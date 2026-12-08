@@ -8,6 +8,7 @@ A different suite gets its own clean app.
 import pytest
 
 from termihub_harness import ConnectionsUi, SidebarUi, SystemTest, TerminalUi
+from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
 
@@ -16,8 +17,9 @@ class TestTerminalBasics(TerminalUi, ConnectionsUi, SidebarUi, SystemTest):
     def test_echo_runs(self):
         self.ensure_terminal()
         self.delay4user(1, reason="terminal opened")  # no-op unless --delay4user
-        self.run_command("echo basics-echo-marker")
-        assert "basics-echo-marker" in self.wait_for_output("basics-echo-marker")
+        # Split in the typed line, so only the echo's output matches (#6912).
+        self.run_command(ShellCommands.for_host().echo_marker("basics-echo-marker"))
+        self.wait_for_output("basics-echo-marker")
         self.delay4user(2, reason="echo output visible")
 
     def test_pwd_runs_in_the_same_instance(self):

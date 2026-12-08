@@ -135,9 +135,18 @@ const _: () = assert!(GRAPHICAL_BACKOFF.max_attempts == MAX_RECONNECT_ATTEMPTS a
 /// (and the "Attempt n of N" overlay) indefinitely.
 pub(crate) const RECONNECT_DIAL_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The pixel size most recently requested for a session, re-sent to the
-/// backend after a reconnect so the remote matches the canvas again.
-pub(crate) type LastSize = Arc<StdMutex<Option<(u16, u16)>>>;
+/// A resolution the tab asked for: pixels plus the client's display scale in
+/// percent (#6928), which an RDP server uses to scale its UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RequestedSize {
+    pub(crate) width: u16,
+    pub(crate) height: u16,
+    pub(crate) scale_percent: Option<u32>,
+}
+
+/// The size most recently requested for a session, re-sent to the backend
+/// after a reconnect so the remote matches the canvas again.
+pub(crate) type LastSize = Arc<StdMutex<Option<RequestedSize>>>;
 
 /// The receivers of one connected backend instance ("generation").
 pub(crate) struct Generation {
@@ -578,10 +587,13 @@ impl<S: GraphicalEventSink> Supervisor<S> {
         }
 
         let size = self.last_size.lock().ok().and_then(|g| *g);
-        if let Some((width, height)) = size {
+        if let Some(size) = size {
             let slot = self.connection.lock().await;
             if let Some(backend) = slot.graphical() {
-                if let Err(e) = backend.resize(width, height).await {
+                if let Err(e) = backend
+                    .resize_scaled(size.width, size.height, size.scale_percent)
+                    .await
+                {
                     debug!(session_id = %self.session_id, error = %e, "re-sending size after reconnect failed");
                 }
             }

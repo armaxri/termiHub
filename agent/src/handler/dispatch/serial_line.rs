@@ -1,5 +1,5 @@
 //! `connection.serialLineState` / `connection.serialLine` (protocol 0.49.0,
-//! #6761).
+//! #6761; the baud rate switch since 0.51.0, #6931).
 //!
 //! Line control of a held serial session's port on the agent host: the DTR /
 //! RTS levels for the desktop's terminal menus, and a BREAK, a DTR / RTS
@@ -68,9 +68,10 @@ pub(super) fn register(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
 /// caller's mistake, anything else a port failure.
 fn line_error(e: SerialLineError) -> ErrorObjectOwned {
     let code = match e {
-        SerialLineError::RtsFlowControlled | SerialLineError::InvalidDuration(_) => {
-            errors::INVALID_PARAMS
-        }
+        SerialLineError::RtsFlowControlled
+        | SerialLineError::InvalidDuration(_)
+        | SerialLineError::InvalidBaudRate(_)
+        | SerialLineError::BaudRateUnsupported => errors::INVALID_PARAMS,
         SerialLineError::Io(_) | SerialLineError::Remote(_) => errors::SERIAL_LINE_FAILED,
     };
     rpc_err(code, e.to_string())

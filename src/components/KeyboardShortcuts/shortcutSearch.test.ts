@@ -1,0 +1,84 @@
+import { describe, it, expect } from "vitest";
+import { keyNames, keyTextMatchesQuery, shortcutMatchesQuery } from "./shortcutSearch";
+
+describe("keyNames (#6905)", () => {
+  it("reads '+' and spaces alike, any case", () => {
+    expect(keyNames("Ctrl+Shift+W")).toEqual(["ctrl", "shift", "w"]);
+    expect(keyNames("ctrl shift w")).toEqual(["ctrl", "shift", "w"]);
+    expect(keyNames("CTRL + shift+w")).toEqual(["ctrl", "shift", "w"]);
+  });
+
+  it("reads macOS symbols, also written together", () => {
+    expect(keyNames("⌘⇧P")).toEqual(["cmd", "shift", "p"]);
+    expect(keyNames("⌃⌥ ←")).toEqual(["ctrl", "alt", "left"]);
+    expect(keyNames("Command Option Esc")).toEqual(["cmd", "alt", "esc"]);
+  });
+
+  it("reads the German key names", () => {
+    expect(keyNames("Strg+Umschalt+W")).toEqual(["ctrl", "shift", "w"]);
+    expect(keyNames("Entf Einfg Pos1 Ende Leertaste Eingabe Rücktaste")).toEqual([
+      "delete",
+      "insert",
+      "home",
+      "end",
+      "space",
+      "enter",
+      "backspace",
+    ]);
+  });
+
+  it("reads the '+' key as the '=' key bindings name, but not a trailing separator", () => {
+    expect(keyNames("Ctrl++")).toEqual(["ctrl", "="]);
+    expect(keyNames("Strg +")).toEqual(["ctrl", "="]);
+    expect(keyNames("ctrl+")).toEqual(["ctrl"]);
+  });
+});
+
+describe("keyTextMatchesQuery (#6905)", () => {
+  it("finds a combo by all of the keys named", () => {
+    expect(keyTextMatchesQuery("Ctrl+Shift+W", "ctrl shift w")).toBe(true);
+    expect(keyTextMatchesQuery("Ctrl+Shift+W", "Ctrl+W")).toBe(true);
+    expect(keyTextMatchesQuery("Ctrl+Shift+W", "Alt+W")).toBe(false);
+  });
+
+  it("names keys whole: F1 is not F10", () => {
+    expect(keyTextMatchesQuery("F1", "F1")).toBe(true);
+    expect(keyTextMatchesQuery("F10", "F1")).toBe(false);
+  });
+
+  it("matches each alternative on its own, a chord as one", () => {
+    expect(keyTextMatchesQuery("Cmd+P / Cmd+Shift+P", "⌘⇧P")).toBe(true);
+    expect(keyTextMatchesQuery("Cmd+P / Ctrl+Shift+X", "cmd x")).toBe(false);
+    expect(keyTextMatchesQuery("Cmd+K Cmd+S", "cmd k s")).toBe(true);
+  });
+
+  it("finds the text-size key by the German '+' key", () => {
+    expect(keyTextMatchesQuery("Ctrl+=", "Strg++")).toBe(true);
+    expect(keyTextMatchesQuery("Ctrl+Shift+=", "Strg+Umschalt++")).toBe(true);
+  });
+
+  it("finds arrow keys by name or arrow", () => {
+    expect(keyTextMatchesQuery("Ctrl+Shift+←", "ctrl shift left")).toBe(true);
+    expect(keyTextMatchesQuery("Alt+Up", "alt ↑")).toBe(true);
+  });
+
+  it("matches nothing for a search without keys", () => {
+    expect(keyTextMatchesQuery("Ctrl+W", "   ")).toBe(false);
+  });
+});
+
+describe("shortcutMatchesQuery (#6905)", () => {
+  it("still finds words as a substring", () => {
+    expect(shortcutMatchesQuery(["Close tab"], ["Ctrl+W"], "clo")).toBe(true);
+  });
+
+  it("finds the key text as written and normalised", () => {
+    expect(shortcutMatchesQuery(["Close tab"], ["Ctrl+W"], "Ctrl+W")).toBe(true);
+    expect(shortcutMatchesQuery(["Close tab"], ["Ctrl+W"], "strg w")).toBe(true);
+    expect(shortcutMatchesQuery(["Close tab"], ["Ctrl+W"], "alt w")).toBe(false);
+  });
+
+  it("matches everything for an empty search", () => {
+    expect(shortcutMatchesQuery(["Close tab"], [], "  ")).toBe(true);
+  });
+});

@@ -1,0 +1,114 @@
+/**
+ * #6931: the serial baud rate — the editor's picker with every common rate and
+ * "Custom…", a custom rate typed in, and the status-bar chip's menu that
+ * switches an open tab's rate and offers to save it. Each at the default and
+ * the minimum window, in dark and light, audited for layout.
+ *
+ * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts serialBaudRate --workers=1`.
+ * The shots land in `test-results/screens/serial-baud/`, named
+ * `<state>--<window>--<theme>.png`, with `index.json` beside them.
+ */
+
+import { expect, test, type Page } from "@playwright/test";
+
+import { boot, CAPTURE_THEMES, CAPTURE_WINDOWS, CaptureSet, id, store } from "./captureKit";
+import type { VisualScenario } from "./harness/mockBackend";
+
+/** The connection editor of the active tab (inactive editor tabs are `display: none`). */
+const EDITOR = '.connection-editor:not([style*="display: none"])';
+
+const serial = (name: string, baudRate: string) => ({
+  id: `Work/${name}`,
+  name,
+  folderId: "Work",
+  config: {
+    type: "serial",
+    config: {
+      port: "/dev/ttyUSB0",
+      baudRate,
+      dataBits: "8",
+      stopBits: "1",
+      parity: "none",
+      flowControl: "none",
+    },
+  },
+});
+
+const BENCH = serial("Bench console", "115200");
+const CUSTOM = serial("Odd modem", "1843200");
+
+const STATES = {
+  "editor-list": "Pick a serial baud rate: are all the common rates there, and Custom…?",
+  "editor-custom": "A serial connection with a rate outside the list: is it shown, and editable?",
+  "chip-menu":
+    "Switch an open serial tab's baud rate from the status bar: which rate is it on, and can the switched rate be saved?",
+} as const;
+
+const CAPTURES = new CaptureSet("serial-baud", STATES);
+
+const SCENARIO: VisualScenario = {
+  builtinTypes: true,
+  extraConnections: [BENCH, CUSTOM],
+  answers: {
+    list_serial_ports: ["/dev/ttyUSB0", "/dev/ttyACM0"],
+    // The open port was switched to 921600, the connection stores 115200.
+    get_serial_line_state: { dtr: true, rts: true, rtsFlowControlled: false, baudRate: 921600 },
+  },
+};
+
+test.beforeAll(() => CAPTURES.writeIndex());
+
+/** Open a seeded connection's editor, scrolled to its Baud rate field. */
+async function openEditor(page: Page, connectionId: string): Promise<void> {
+  await store(page, "openConnectionEditorTab", connectionId);
+  const field = page.locator(`${EDITOR} ${id("dynamic-field-baudRate")}`);
+  await field.waitFor();
+  await field.evaluate((el) => el.scrollIntoView({ block: "center" }));
+}
+
+/** Open a connected serial terminal tab on the bench connection. */
+async function openSerialTab(page: Page): Promise<void> {
+  await page.evaluate(
+    ({ config, connectionId }) => {
+      window.__visual.store.getState().addTab("Bench console", "serial", config as never, {
+        contentType: "terminal",
+        sessionId: "serial-1",
+        connectionId,
+      });
+    },
+    { config: BENCH.config, connectionId: BENCH.id }
+  );
+}
+
+for (const win of CAPTURE_WINDOWS) {
+  for (const theme of CAPTURE_THEMES) {
+    test.describe(`serial baud rate at ${win.width}x${win.height}, ${theme}`, () => {
+      test.use({ viewport: win });
+
+      test("editor picker and the chip's live switch", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+
+        await openEditor(page, BENCH.id);
+        await page.locator(`${EDITOR} ${id("field-baudRate")}`).click();
+        const list = page.locator(id("field-baudRate-listbox"));
+        await expect(list).toBeVisible();
+        await expect(list.getByRole("option", { name: "Custom…" })).toBeAttached();
+        await CAPTURES.shoot(page, "editor-list", win, theme, "body");
+        await page.keyboard.press("Escape");
+
+        await openEditor(page, CUSTOM.id);
+        await expect(page.locator(`${EDITOR} ${id("field-baudRate-custom")}`)).toHaveValue(
+          "1843200"
+        );
+        await CAPTURES.shoot(page, "editor-custom", win, theme, EDITOR);
+
+        await openSerialTab(page);
+        const chip = page.locator(id("status-bar-serial"));
+        await expect(chip).toContainText("921600");
+        await chip.click();
+        await expect(page.locator(id("status-bar-serial-baud-save"))).toBeVisible();
+        await CAPTURES.shoot(page, "chip-menu", win, theme, "body");
+      });
+    });
+  }
+}

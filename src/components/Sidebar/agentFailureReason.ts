@@ -4,6 +4,7 @@
  * place for this wording, so the connection-state copy (#6159) can reuse it.
  */
 import { t } from "@/i18n/catalog";
+import { LOOK_UP_HOST_LABEL, PING_HOST_LABEL } from "@/utils/networkToolActions";
 import type { AgentErrorCategory, ClassifiedAgentError } from "@/utils/classifyAgentError";
 
 /** A next step the reason row offers. */
@@ -14,6 +15,8 @@ export type AgentFailureStepId =
   | "setup"
   | "update"
   | "force-reconnect"
+  | "ping"
+  | "dns-lookup"
   | "details";
 
 /** A next step and its label. */
@@ -55,6 +58,9 @@ const STEP_LABELS: Record<AgentFailureStepId, string> = {
   setup: "Set up agent",
   update: "Update agent",
   "force-reconnect": "Force reconnect",
+  // The network tool that helps with a host that is not there (#6833).
+  ping: PING_HOST_LABEL,
+  "dns-lookup": LOOK_UP_HOST_LABEL,
   // Says what it opens: the full error, not a log or the settings (#6526).
   details: "Show error",
 };
@@ -71,10 +77,11 @@ const BY_CATEGORY: Record<
     steps: AgentFailureStepId[];
   } | null
 > = {
-  unreachable: { text: (host) => `Host unreachable: ${host}.`, steps: ["edit"] },
+  // A host that is not there is pinged or looked up next (#6833).
+  unreachable: { text: (host) => `Host unreachable: ${host}.`, steps: ["edit", "ping"] },
   refused: { text: (host) => `Connection refused by ${host}.`, steps: ["edit"] },
-  dns: { text: (host) => `Host not found: ${host}.`, steps: ["edit"] },
-  timeout: { text: (host) => `Timed out connecting to ${host}.`, steps: ["edit"] },
+  dns: { text: (host) => `Host not found: ${host}.`, steps: ["edit", "dns-lookup"] },
+  timeout: { text: (host) => `Timed out connecting to ${host}.`, steps: ["edit", "ping"] },
   "auth-failure": { text: (host) => `${host} rejected the sign-in.`, steps: ["edit"] },
   "agent-auth": { text: (_host, error) => `${error.title}.`, steps: ["copy-command", "edit"] },
   "host-key-rejected": {

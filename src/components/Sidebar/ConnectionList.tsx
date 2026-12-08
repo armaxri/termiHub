@@ -7,6 +7,7 @@ import {
   folderMoveTargetsFor,
   folderNeighbourPlacement,
   folderSubtreeIds,
+  folderDropRefusal,
   resolveFolderDrop,
 } from "@/utils/folderMove";
 import {
@@ -18,6 +19,7 @@ import {
   useSensors,
   pointerWithin,
   DragEndEvent,
+  DragOverEvent,
   DragStartEvent,
 } from "@dnd-kit/core";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
@@ -64,7 +66,6 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from "@/components/ui";
-import { openLocalCommandTab } from "@/utils/openLocalCommandTab";
 import { ConnectionIcon, FolderIcon } from "@/utils/connectionIcons";
 import { FolderAppearanceDialog } from "./FolderAppearanceDialog";
 import {
@@ -107,7 +108,13 @@ import {
   type ConnectionTreeFilter,
 } from "@/utils/connectionSearch";
 import { connectionConfigHost } from "@/utils/connectionConfigFields";
-import { readConfigString } from "@/utils/connectionConfigFields";
+import { connectionConfigFields } from "@/utils/connectionConfigFields";
+import {
+  CONNECTION_NETWORK_TOOLS,
+  connectionNetworkTarget,
+  connectionToolPrefill,
+} from "@/utils/networkToolActions";
+import type { NetworkTool } from "@/types/terminal";
 import {
   agentNameMatchesQuery,
   agentTreeHasMatch,
@@ -276,7 +283,8 @@ interface TreeNodeProps extends TreeNavProps {
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
   onDuplicate: (connectionId: string) => void;
-  onPingHost: (connection: SavedConnection) => void;
+  /** Open a network tool on the connection's host (#6833). */
+  onNetworkTool: (connection: SavedConnection, tool: NetworkTool) => void;
   onDeleteFolder: (folderId: string) => void;
   onCreateSubfolder: (parentId: string, name: string) => void;
   onNewConnectionInFolder: (folderId: string) => void;
@@ -297,7 +305,7 @@ const TreeNode = memo(function TreeNode({
   onEdit,
   onDelete,
   onDuplicate,
-  onPingHost,
+  onNetworkTool,
   onDeleteFolder,
   onCreateSubfolder,
   onNewConnectionInFolder,
@@ -377,8 +385,13 @@ const TreeNode = memo(function TreeNode({
     [setNodeRef, setDragRef, rowRef]
   );
   const drag = useTreeDragSource();
+  // A refused target says why (#6895): itself, a subfolder, or a same-named
+  // sibling. Worked out only for the row the folder is over.
   const folderDragRefused =
-    isOver && drag.type === FOLDER_DRAG_TYPE && !!drag.blockedFolderIds?.has(folder.id);
+    isOver &&
+    drag.type === FOLDER_DRAG_TYPE &&
+    (!!drag.blockedFolderIds?.has(folder.id) ||
+      (!!drag.folderId && moveActions.folders.dropRefusal(drag.folderId, folder.id) !== null));
   const isConnectionOver =
     isOver && drag.type !== "agent" && drag.type !== "agent-connection" && !folderDragRefused;
 
@@ -509,7 +522,7 @@ const TreeNode = memo(function TreeNode({
               onEdit={onEdit}
               onDelete={onDelete}
               onDuplicate={onDuplicate}
-              onPingHost={onPingHost}
+              onNetworkTool={onNetworkTool}
               onDeleteFolder={onDeleteFolder}
               onCreateSubfolder={onCreateSubfolder}
               onNewConnectionInFolder={onNewConnectionInFolder}
@@ -554,7 +567,7 @@ const TreeNode = memo(function TreeNode({
                 onEdit={onEdit}
                 onDelete={onDelete}
                 onDuplicate={onDuplicate}
-                onPingHost={onPingHost}
+                onNetworkTool={onNetworkTool}
                 onConnectionClick={onConnectionClick}
                 rowIndex={connIndex}
                 tabStop={connIndex === activeIndex}
@@ -592,7 +605,8 @@ interface ConnectionItemProps extends Pick<
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
   onDuplicate: (connectionId: string) => void;
-  onPingHost: (connection: SavedConnection) => void;
+  /** Open a network tool on the connection's host (#6833). */
+  onNetworkTool: (connection: SavedConnection, tool: NetworkTool) => void;
   onConnectionClick: (connectionId: string, event: React.MouseEvent) => void;
   /** The names shown at this row's level, for its name's cut (#6461). */
   siblingNames?: readonly string[];
@@ -637,7 +651,7 @@ const ConnectionItem = memo(function ConnectionItem({
   onEdit,
   onDelete,
   onDuplicate,
-  onPingHost,
+  onNetworkTool,
   onConnectionClick,
   rowIndex,
   tabStop,
@@ -741,6 +755,12 @@ const ConnectionItem = memo(function ConnectionItem({
   }, [pluginIssue, selectPlugin, setSidebarView]);
 
   const jumpHosts = getJumpHosts(connection.config);
+  // Where the connection connects to, for its "Network tools" submenu (#6833).
+  const networkTarget = useMemo(
+    () =>
+      connectionNetworkTarget(connection.config.type, connectionConfigFields(connection.config)),
+    [connection.config]
+  );
   const filterHit = useFilterHit(connection, filterQuery);
   const [showConnectionPath, setShowConnectionPath] = useState(false);
 
@@ -979,10 +999,23 @@ const ConnectionItem = memo(function ConnectionItem({
                 : `Install plugin '${pluginIssue.pluginId}'…`}
             </MenuItem>
           )}
-          {!!readConfigString(connection.config, "host") && (
-            <MenuItem onSelect={() => onPingHost(connection)} data-testid="context-connection-ping">
-              <Activity size={ICON_SIZE.sm} /> Ping host
-            </MenuItem>
+          {networkTarget && (
+            <MenuSub>
+              <MenuSubTrigger data-testid="context-connection-network-tools">
+                <Activity size={ICON_SIZE.sm} /> Network tools
+              </MenuSubTrigger>
+              <MenuSubContent data-testid="context-connection-network-tools-submenu">
+                {CONNECTION_NETWORK_TOOLS.map(({ tool, label, testId }) => (
+                  <MenuItem
+                    key={tool}
+                    onSelect={() => onNetworkTool(connection, tool)}
+                    data-testid={`context-connection-${testId}`}
+                  >
+                    {label}
+                  </MenuItem>
+                ))}
+              </MenuSubContent>
+            </MenuSub>
           )}
           <MenuItem onSelect={() => onEdit(connection.id)} data-testid="context-connection-edit">
             <Pencil size={ICON_SIZE.sm} /> Edit
@@ -1187,6 +1220,8 @@ export function ConnectionList() {
   const [filterQuery, setFilterQuery] = useState("");
   const [draggingConnection, setDraggingConnection] = useState<SavedConnection | null>(null);
   const [draggingFolder, setDraggingFolder] = useState<ConnectionFolder | null>(null);
+  // Why the dragged folder cannot drop where it is (#6895), shown in its overlay.
+  const [folderDropReason, setFolderDropReason] = useState<string | null>(null);
   const [draggingAgentName, setDraggingAgentName] = useState<string | null>(null);
   const [draggingAgentDef, setDraggingAgentDef] = useState<AgentDefinitionInfo | null>(null);
   const [draggingSelectionCount, setDraggingSelectionCount] = useState(0);
@@ -1220,6 +1255,7 @@ export function ConnectionList() {
   const setFoldersExpanded = useAppStore((s) => s.setFoldersExpanded);
   const updateConnection = useAppStore((s) => s.updateConnection);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
+  const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   // The empty window's welcome holds the one primary "New connection" (#6578).
   const windowEmpty = useWindowEmpty();
@@ -1550,6 +1586,8 @@ export function ConnectionList() {
       },
       moveTo: (folderId, parentId) => moveFolder(folderId, parentId, null),
       subtreeIds: (folderId) => folderSubtreeIds(folders, folderId),
+      dropRefusal: (folderId, overId) =>
+        folderDropRefusal(folders, folderId, { id: overId, type: "folder" }),
     }),
     [folders, moveFolder]
   );
@@ -1872,11 +1910,20 @@ export function ConnectionList() {
     openConnectionEditorTab("new-remote-agent");
   }, [openConnectionEditorTab]);
 
-  const handlePingHost = useCallback(async (connection: SavedConnection) => {
-    const host = readConfigString(connection.config, "host");
-    if (!host) return;
-    await openLocalCommandTab(`Ping ${host}`, `ping ${host}`);
-  }, []);
+  // A saved connection's host opens a network tool prefilled, titled after
+  // the host, under the idle-tab reuse rules (#6832, #6833).
+  const handleNetworkTool = useCallback(
+    (connection: SavedConnection, tool: NetworkTool) => {
+      const target = connectionNetworkTarget(
+        connection.config.type,
+        connectionConfigFields(connection.config)
+      );
+      if (!target) return;
+      const { host, ports } = connectionToolPrefill(tool, target);
+      openNetworkDiagnosticTab(tool, host, connection.id, ports);
+    },
+    [openNetworkDiagnosticTab]
+  );
 
   // Row handlers with stable identities: they close over the selection and the
   // visible rows, which change often, and would otherwise re-render every
@@ -1941,10 +1988,26 @@ export function ConnectionList() {
     [remoteAgents, selectedConnectionIds, selectConnectionSingle]
   );
 
+  // A dragged folder's overlay says why the target under it refuses it (#6895).
+  // dnd-kit calls this when the target changes, not on every pointer move.
+  const handleDragOver = useCallback(
+    (event: DragOverEvent) => {
+      const { active, over } = event;
+      if (active.data.current?.type !== FOLDER_DRAG_TYPE) return;
+      const dragged = active.data.current.folder as ConnectionFolder;
+      const target = over
+        ? { id: over.id as string, type: over.data.current?.type as string | undefined }
+        : null;
+      setFolderDropReason(folderDropRefusal(folders, dragged.id, target));
+    },
+    [folders]
+  );
+
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       setDraggingConnection(null);
       setDraggingFolder(null);
+      setFolderDropReason(null);
       setDraggingAgentName(null);
       setDraggingAgentDef(null);
       setDraggingSelectionCount(0);
@@ -2236,7 +2299,12 @@ export function ConnectionList() {
         sensors={sensors}
         collisionDetection={pointerWithin}
         onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
+        onDragCancel={() => {
+          setDraggingFolder(null);
+          setFolderDropReason(null);
+        }}
       >
         <TreeDragSourceProvider>
           <div
@@ -2312,7 +2380,7 @@ export function ConnectionList() {
                 onEdit={stableEdit}
                 onDelete={stableDelete}
                 onDuplicate={stableDuplicate}
-                onPingHost={handlePingHost}
+                onNetworkTool={handleNetworkTool}
                 onDeleteFolder={stableDeleteFolder}
                 onCreateSubfolder={stableCreateFolder}
                 onNewConnectionInFolder={stableNewConnectionInFolder}
@@ -2439,6 +2507,15 @@ export function ConnectionList() {
                   iconEmoji={draggingFolder.iconEmoji}
                 />
                 <span>{draggingFolder.name}</span>
+                {folderDropReason && (
+                  <span
+                    className="connection-tree__drag-overlay-refusal"
+                    role="status"
+                    data-testid="connection-tree-folder-drag-refusal"
+                  >
+                    {folderDropReason}
+                  </span>
+                )}
               </div>
             ) : draggingSelectionCount > 1 ? (
               <div className="connection-tree__drag-overlay">
@@ -2545,7 +2622,8 @@ interface RootDropZoneProps extends TreeNavProps {
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
   onDuplicate: (connectionId: string) => void;
-  onPingHost: (connection: SavedConnection) => void;
+  /** Open a network tool on the connection's host (#6833). */
+  onNetworkTool: (connection: SavedConnection, tool: NetworkTool) => void;
   onDeleteFolder: (folderId: string) => void;
   onCreateSubfolder: (parentId: string, name: string) => void;
   onNewConnectionInFolder: (folderId: string) => void;
@@ -2573,7 +2651,7 @@ function RootDropZone({
   onEdit,
   onDelete,
   onDuplicate,
-  onPingHost,
+  onNetworkTool,
   onDeleteFolder,
   onCreateSubfolder,
   onNewConnectionInFolder,
@@ -2658,7 +2736,7 @@ function RootDropZone({
               onEdit={onEdit}
               onDelete={onDelete}
               onDuplicate={onDuplicate}
-              onPingHost={onPingHost}
+              onNetworkTool={onNetworkTool}
               onDeleteFolder={onDeleteFolder}
               onCreateSubfolder={onCreateSubfolder}
               onNewConnectionInFolder={onNewConnectionInFolder}
@@ -2693,7 +2771,7 @@ function RootDropZone({
                 onEdit={onEdit}
                 onDelete={onDelete}
                 onDuplicate={onDuplicate}
-                onPingHost={onPingHost}
+                onNetworkTool={onNetworkTool}
                 onConnectionClick={onConnectionClick}
                 rowIndex={connIndex}
                 tabStop={connIndex === activeIndex}

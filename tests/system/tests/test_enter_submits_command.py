@@ -23,6 +23,7 @@ PLATFORM CAVEAT — read before trusting a green run:
 import pytest
 
 from termihub_harness import SystemTest, TerminalUi
+from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
 
@@ -33,6 +34,8 @@ class TestEnterSubmitsCommand(TerminalUi, SystemTest):
         self.delay4user(1, reason="terminal opened")  # no-op unless --delay4user
         # Default line ending (CR after #827). run_command appends the line break
         # that send_input normalizes — the same choke point as pressing Enter.
-        self.run_command("echo enter-submit-marker")
-        assert "enter-submit-marker" in self.wait_for_output("enter-submit-marker")
+        # The marker is split in the typed line: an unsubmitted command never
+        # matches, only the shell's output does (#6912).
+        self.run_command(ShellCommands.for_host().echo_marker("enter-submit-marker"))
+        self.wait_for_output("enter-submit-marker")
         self.delay4user(2, reason="command output visible")

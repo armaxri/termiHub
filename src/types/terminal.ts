@@ -160,6 +160,12 @@ export interface ConnectionEditorMeta {
   prefill?: ConnectionConfig;
 }
 
+/**
+ * The starting type and settings of a new connection's editor (#6833, #6685):
+ * a connection config laid over the type's defaults, e.g. `{ host, port }`.
+ */
+export type ConnectionEditorPrefill = ConnectionConfig;
+
 /** A request to focus one field of the connection editor (#5183). */
 export interface ConnectionEditorFocusRequest {
   /** The schema field key, e.g. `host`, `port`, `keyPath` or `proxyHost`. */
@@ -243,6 +249,11 @@ export interface NetworkDiagnosticMeta {
   tool: NetworkTool;
   /** Pre-fill the host/hostname field with this value. */
   prefillHost?: string;
+  /**
+   * Pre-fill the port scanner's ports field (#6833): a saved connection's
+   * port, or the port of a scan result to check again.
+   */
+  prefillPorts?: string;
   /** Connection ID that triggered this diagnostic (for context). */
   connectionId?: string;
   /**

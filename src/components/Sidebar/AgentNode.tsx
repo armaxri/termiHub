@@ -1255,6 +1255,7 @@ export function AgentNode({
   // Where focus goes once a keyboard-started delete removes this agent (#5181).
   const deleteFocusRef = useRef<FocusTarget | null>(null);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
+  const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
   const requestPassword = useAppStore((s) => s.requestPassword);
   const addTab = useAppStore((s) => s.addTab);
   // This agent's live sessions, saved definitions and folders, sourced from the
@@ -1632,6 +1633,12 @@ export function AgentNode({
       failedError ? focusRequestForFailure(failedError.kind, "ssh") : undefined
     );
   }, [agent.id, openConnectionEditorTab, failedError]);
+  // The agent's host is reached over SSH from this computer, so the tool
+  // runs here too, prefilled with the host (#6833).
+  const handleNetworkStep = useCallback(
+    (tool: "ping" | "dns-lookup") => openNetworkDiagnosticTab(tool, agent.config.host),
+    [agent.config.host, openNetworkDiagnosticTab]
+  );
   const handleFailureStep = useCallback(
     (step: AgentFailureStepId) => {
       switch (step) {
@@ -1652,12 +1659,17 @@ export function AgentNode({
         case "force-reconnect":
           void handleForceReconnect();
           return;
+        // A host that is not there is pinged or looked up from here (#6833).
+        case "ping":
+        case "dns-lookup":
+          handleNetworkStep(step);
+          return;
         case "details":
           setConnectionError(failedError);
           setErrorDialogOpen(true);
       }
     },
-    [handleEditForFailure, handleConnect, handleForceReconnect, failedError]
+    [handleEditForFailure, handleConnect, handleForceReconnect, handleNetworkStep, failedError]
   );
 
   // Disconnect (detach) — drop the transport but leave persistent daemon-backed
@@ -2511,6 +2523,7 @@ export function AgentNode({
         onForceReconnect={handleForceReconnect}
         onEditConnection={handleEditForFailure}
         onReviewKey={() => void handleConnect()}
+        onNetworkStep={handleNetworkStep}
       />
 
       {agent.isExpanded && (

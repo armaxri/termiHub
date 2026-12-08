@@ -193,6 +193,15 @@ pub enum FieldType {
         /// Available choices.
         options: Vec<SelectOption>,
     },
+    /// Serial baud rate picker (#6931): a dropdown of the common `options`
+    /// plus a "Custom…" entry that accepts any other positive integer.
+    ///
+    /// The value is a positive integer, stored as a numeric string (as a
+    /// picked option is) or a JSON number.
+    BaudRate {
+        /// The rates the dropdown lists.
+        options: Vec<SelectOption>,
+    },
     /// Port number input (constrained to 1..=65535).
     Port,
     /// Serial device path picker — renders a dropdown populated from `list_serial_ports`.
@@ -474,6 +483,22 @@ mod tests {
         let ft = FieldType::Port;
         let json = serde_json::to_value(&ft).unwrap();
         assert_eq!(json, serde_json::json!({"type": "port"}));
+    }
+
+    #[test]
+    fn field_type_baud_rate_serialization() {
+        let ft = FieldType::BaudRate {
+            options: vec![SelectOption {
+                value: "74880".into(),
+                label: "74880".into(),
+                description: None,
+            }],
+        };
+        let json = serde_json::to_value(&ft).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({"type": "baudRate", "options": [{"value": "74880", "label": "74880"}]})
+        );
     }
 
     #[test]

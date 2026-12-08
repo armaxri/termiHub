@@ -24,7 +24,7 @@ use ironrdp_connector::{
 };
 use ironrdp_core::{MonotonicInstant, WriteBuf};
 use ironrdp_displaycontrol::client::DisplayControlClient;
-use ironrdp_displaycontrol::pdu::MonitorLayoutEntry;
+use ironrdp_displaycontrol::pdu::{DeviceScaleFactor, MonitorLayoutEntry};
 use ironrdp_dvc::DrdynvcClient;
 use ironrdp_graphics::image_processing::PixelFormat;
 use ironrdp_pdu::gcc::{
@@ -49,7 +49,9 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tracing::{debug, info, warn};
 
-use termihub_core::backends::rdp_sidecar::config::{RdpConfig, SecurityMode};
+use termihub_core::backends::rdp_sidecar::config::{
+    clamp_desktop_scale_percent, RdpConfig, SecurityMode,
+};
 use termihub_core::backends::rdp_sidecar::protocol::{
     write_message, HostMessage, MessageReader, SidecarFailureKind, SidecarMessage,
 };
@@ -98,6 +100,7 @@ pub(crate) fn build_connector_config(cfg: &RdpConfig) -> Result<ConnectorConfig>
     let color_depth = cfg.color_depth_bpp();
     // The fixed size (PROD-026) or the dynamic default; see `desktop_size`.
     let (width, height) = cfg.desktop_size();
+    let desktop_scale = cfg.desktop_scale_factor();
     // A multi-monitor session advertises its layout in the Connect Initial's
     // GCC client monitor blocks (#3696, #5141); `desktop_size` above is then
     // the layout's bounding box, as the connector requires.
@@ -129,13 +132,17 @@ pub(crate) fn build_connector_config(cfg: &RdpConfig) -> Result<ConnectorConfig>
         desktop_size: DesktopSize { width, height },
         monitor_layout,
         monitor_extended_layout,
-        desktop_scale_factor: 0,
+        // The client display's scale when the tab drives the size (#6928), so a
+        // Retina tab gets a sharp desktop whose UI is not tiny; 0 = no scaling.
+        desktop_scale_factor: desktop_scale.unwrap_or(0),
         // The wire values the connector sent before these were configurable
-        // (#5117): zero physical size, orientation from the desktop size and the
-        // default device scale factor.
+        // (#5117): zero physical size and orientation from the desktop size.
         desktop_physical_size: None,
         desktop_orientation: None,
-        device_scale_factor: None,
+        // Windows accepts only 100, 140 and 180 % here: the plateau the
+        // desktop scale reaches, as the Display Control layout sends it.
+        device_scale_factor: desktop_scale
+            .map(|scale| DeviceScaleFactor::from_desktop_scale_factor(scale).value()),
         // The sidecar sends absolute pointer positions only.
         relative_mouse_input: false,
         bitmap: Some(BitmapConfig {
@@ -697,6 +704,7 @@ where
             HostMessage::Connect(_)
             | HostMessage::Input(_)
             | HostMessage::Resize { .. }
+            | HostMessage::ResizeScaled { .. }
             | HostMessage::SetClipboard(_)
             | HostMessage::SetClipboardImage(_)
             | HostMessage::SetMonitorLayout(_)
@@ -1405,13 +1413,19 @@ where
                         // Ask the server for a new resolution over the Display
                         // Control channel (#1755). The server applies it via a
                         // Deactivation-Reactivation Sequence, handled below.
-                        // Dimensions must be clamped to the MS-RDPEDISP range
-                        // (200..=8192, even width) before encoding.
-                        let (width, height) = MonitorLayoutEntry::adjust_display_size(
-                            u32::from(width),
-                            u32::from(height),
-                        );
-                        gate.request(LayoutRequest::Size { width, height });
+                        gate.request(size_request(width, height, None));
+                        if !send_pending_layout(&mut gate, &mut stage, &image, &mut writer).await {
+                            break;
+                        }
+                    }
+                    HostMessage::ResizeScaled {
+                        width,
+                        height,
+                        scale_percent,
+                    } => {
+                        // The same, with the client's HiDPI scale so the
+                        // server scales its UI (#6928).
+                        gate.request(size_request(width, height, Some(scale_percent)));
                         if !send_pending_layout(&mut gate, &mut stage, &image, &mut writer).await {
                             break;
                         }
@@ -1797,6 +1811,19 @@ fn check_desktop_size(width: u16, height: u16) -> Result<()> {
     Ok(())
 }
 
+/// A single-monitor layout request for a host resize: the size clamped to the
+/// MS-RDPEDISP range (200..=8192, even width) and the display scale (#6928)
+/// limited to the 100..=500 % a server honours (`None` outside it).
+fn size_request(width: u16, height: u16, scale_percent: Option<u32>) -> LayoutRequest {
+    let (width, height) =
+        MonitorLayoutEntry::adjust_display_size(u32::from(width), u32::from(height));
+    LayoutRequest::Size {
+        width,
+        height,
+        scale: scale_percent.and_then(clamp_desktop_scale_percent),
+    }
+}
+
 /// Send the gate's waiting layout when the Display Control channel is open and
 /// no other layout is in flight (#4845); otherwise it keeps waiting. A single
 /// size the desktop already has is skipped: a server answers it with no
@@ -1818,13 +1845,17 @@ async fn send_pending_layout<T: FramedWrite>(
         return true;
     }
     let encoded = match &layout {
-        LayoutRequest::Size { width, height } => {
+        LayoutRequest::Size {
+            width,
+            height,
+            scale,
+        } => {
             if (u32::from(image.width()), u32::from(image.height())) == (*width, *height) {
                 debug!(width, height, "desktop already has the requested size");
                 return true;
             }
             stage
-                .encode_resize(*width, *height, None, None)
+                .encode_resize(*width, *height, *scale, None)
                 .map(|r| r.map_err(|e| anyhow!("{e}")))
         }
         LayoutRequest::Monitors(monitors) => crate::monitors::encode_layout(stage, monitors),
@@ -2648,6 +2679,57 @@ mod tests {
         };
         let conn = build_connector_config(&cfg).unwrap();
         assert_eq!(conn.bitmap.as_ref().unwrap().color_depth, 24);
+    }
+
+    #[test]
+    fn connector_config_sends_the_client_display_scale() {
+        // #6928: a Retina tab asks for 200 %, with the nearest device scale.
+        let cfg = RdpConfig {
+            host: "h".to_string(),
+            desktop_scale_percent: Some(200),
+            ..Default::default()
+        };
+        let conn = build_connector_config(&cfg).unwrap();
+        assert_eq!(conn.desktop_scale_factor, 200);
+        assert_eq!(conn.device_scale_factor, Some(180));
+
+        let unscaled = build_connector_config(&RdpConfig {
+            host: "h".to_string(),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(unscaled.desktop_scale_factor, 0);
+        assert_eq!(unscaled.device_scale_factor, None);
+    }
+
+    #[test]
+    fn a_scaled_resize_carries_the_clamped_display_scale() {
+        // #6928: the scale rides the Display Control layout; one out of RDP's
+        // range is dropped (below 100 %) or capped (above 500 %).
+        assert_eq!(
+            size_request(2401, 1600, Some(200)),
+            LayoutRequest::Size {
+                width: 2400,
+                height: 1600,
+                scale: Some(200),
+            }
+        );
+        assert_eq!(
+            size_request(1280, 800, Some(50)),
+            LayoutRequest::Size {
+                width: 1280,
+                height: 800,
+                scale: None,
+            }
+        );
+        assert_eq!(
+            size_request(1280, 800, Some(800)),
+            LayoutRequest::Size {
+                width: 1280,
+                height: 800,
+                scale: Some(500),
+            }
+        );
     }
 
     #[test]
