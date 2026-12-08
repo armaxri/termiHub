@@ -470,11 +470,12 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<CloseLiveSessionConfirm>", optional))]
     pub close_live_session_confirm: Option<CloseLiveSessionConfirm>,
-    /// What a local or Docker shell tab does when its shell exits normally
-    /// (exit code 0, not ended by the user or a dropped link) (#6751):
+    /// What a local, WSL or Docker shell tab does when its shell exits normally
+    /// (exit code 0, or the shell ended at its prompt with its last command's
+    /// status; not ended by the user or a dropped link) (#6751, #6992):
     /// `"close"` the tab, or `"keep"` it open on its session-end strip.
-    /// `None` → the frontend default `"close"`. A non-zero exit, a drop or a
-    /// crash always keeps the tab. Owned by the frontend
+    /// `None` → the frontend default `"close"`. Any other non-zero exit, a drop
+    /// or a crash always keeps the tab. Owned by the frontend
     /// `AppSettings.shellExitTabAction`; the backend only persists it.
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<ShellExitTabAction>", optional))]
