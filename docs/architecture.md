@@ -4019,10 +4019,18 @@ terminal sessions for people who expect nothing to leave their machine.
   keys and tokens, hostnames, IP addresses, MAC addresses, usernames and home-directory paths,
   biased toward over-redaction.
 - **Every other way out uses the same pass** (#7017). Log Viewer Copy entry / Copy all / Save
-  logs and Settings → General → **Copy debug info** call the `redact_diagnostic_text` command
-  (`redactForExport` in `src/utils/exportRedaction.ts`) after the frontend secret layer. When it
-  fails nothing is copied or saved. All of them, and the export and Report a problem dialogs, say
-  what is masked with the one shared `MASKED_IDENTIFIERS_NOTE` sentence.
+  logs, the build-info block's **Copy build info**, the crash report viewer's **Copy**, the crash
+  screens' Copy error details and the prefilled issue form call the `redact_diagnostic_text`
+  command (`redactForExport` in `src/utils/exportRedaction.ts`) after the frontend secret layer.
+  When it fails nothing is copied, saved or opened. All of them, and the export and Report a
+  problem dialogs, say what is masked with the one shared `MASKED_IDENTIFIERS_NOTE` sentence.
+- **Report a problem is the hub** (#7020). It shows the one build-info block (version, build,
+  build date, branch, OS: `buildInfoRows` in `src/services/helpLinks.ts`, also on About and
+  Settings → Updates) that the issue form is prefilled with, runs Export diagnostics from inside
+  the report and returns to it with the saved zip named and **Show in folder**, then opens the
+  issue form. The export dialog previews any bundle entry's redacted text
+  (`preview_diagnostics_entry`, the same `redacted_entry_text` the zip writer uses), and
+  Settings → General → Diagnostics lists past local crash reports (`list_crash_reports`).
 - **The user decides what leaves the machine.** On the next start after a crash, a non-blocking
   bottom banner (the shared `BottomBanner`, which outranks every other bottom banner) says a crash
   report was saved locally and nothing was sent. Its actions are **Don't show again** (persists

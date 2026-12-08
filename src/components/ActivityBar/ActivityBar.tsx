@@ -161,15 +161,10 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   <RefreshCw size={ICON_SIZE.sm} />
                   Updates
                 </MenuItem>
-                <MenuItem
-                  onSelect={() => openDiagnosticsExport()}
-                  data-testid="settings-menu-export-diagnostics"
-                >
-                  <FileArchive size={ICON_SIZE.sm} />
-                  Export diagnostics…
-                </MenuItem>
                 <MenuSeparator />
-                {/* Help (#6900): where to read, what changed, where to report. */}
+                {/* Help (#6900): where to read, what changed, where to report. The
+                    reporting tools sit together here (#7020): Log viewer, Export
+                    diagnostics, Report a problem. */}
                 <MenuLabel data-testid="settings-menu-help-label">Help</MenuLabel>
                 <MenuItem
                   onSelect={() => setShortcutsOverlayOpen(true)}
@@ -192,6 +187,17 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 >
                   <ScrollText size={ICON_SIZE.sm} />
                   {releaseNotesLabel(appInfo)}
+                </MenuItem>
+                <MenuItem onSelect={openLogViewerTab} data-testid="settings-menu-log-viewer">
+                  <FileText size={ICON_SIZE.sm} />
+                  Log viewer
+                </MenuItem>
+                <MenuItem
+                  onSelect={() => openDiagnosticsExport()}
+                  data-testid="settings-menu-export-diagnostics"
+                >
+                  <FileArchive size={ICON_SIZE.sm} />
+                  Export diagnostics…
                 </MenuItem>
                 <MenuItem onSelect={openReportProblem} data-testid="settings-menu-report-problem">
                   <Bug size={ICON_SIZE.sm} />

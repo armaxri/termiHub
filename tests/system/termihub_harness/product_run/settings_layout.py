@@ -49,7 +49,8 @@ HINTS: dict[str, tuple[str, ...]] = {
     # General and Terminal hints moved behind the "?" by #5846 / #5900.
     "general": (
         "settings-file-log-level-hint",
-        "settings-copy-debug-info-hint",
+        "settings-report-problem-hint",
+        "settings-crash-reports-hint",
         "settings-show-crash-report-notice-hint",
         "settings-export-diagnostics-hint",
     ),

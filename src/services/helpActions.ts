@@ -10,8 +10,10 @@ import { loadAppInfo } from "@/hooks/useAppInfo";
 import type { AppInfo } from "@/types/generated/AppInfo";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { redactForExport } from "@/utils/exportRedaction";
+import { getPlatform, type Platform } from "@/utils/platform";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
-import { DOCS_URL, buildInfoText, releaseNotesUrl } from "./helpLinks";
+import { DOCS_URL, buildInfoLines, releaseNotesUrl } from "./helpLinks";
 
 /** Open `url` in the browser; a failure is logged and rethrown for the caller to show. */
 export async function openHelpUrl(url: string): Promise<void> {
@@ -45,14 +47,21 @@ export async function openReleaseNotes(info?: AppInfo | null): Promise<void> {
 }
 
 /**
- * Copy the one-line build info for a bug report. A failure raises its own
- * error toast and rejects, so the calling Button passes `errorToast={false}`.
+ * Copy the build-info block (#7020), the one copy action for a bug report:
+ * the same rows About, Settings ▸ Updates and Report a problem show. It goes
+ * through the shared export redaction (#7017) like every other way out; when
+ * that fails nothing is copied. A failure raises its own error toast and
+ * rejects, so the calling Button passes `errorToast={false}`.
  */
-export async function copyBuildInfo(info: AppInfo): Promise<void> {
+export async function copyBuildInfo(
+  info: AppInfo | null,
+  platform: Platform = getPlatform()
+): Promise<void> {
   try {
+    const text = await redactForExport(buildInfoLines(info, platform).join("\n"));
     // Tauri clipboard plugin: navigator.clipboard rejects on macOS/WKWebView
     // when the window is not focused (#4327).
-    await writeText(buildInfoText(info));
+    await writeText(text);
   } catch (err) {
     frontendLog("help", `Failed to copy build info: ${errorMessage(err)}`);
     toast.failure({ title: "Couldn't copy build info", reason: err });

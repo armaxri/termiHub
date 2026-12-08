@@ -1008,17 +1008,20 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "termihub.log",
       "file log",
       "support",
+      "report a problem",
+      "log viewer",
     ],
   },
   {
     id: "showCrashReportNotice",
     label: "Crash report notice",
     description:
-      "Offer to view or export the local crash report on the next start after a crash; export a diagnostics bundle",
+      "Offer to view or export the local crash report on the next start after a crash; list past crash reports; export a diagnostics bundle",
     category: "general",
     keywords: [
       "crash",
       "crash report",
+      "crash reports",
       "diagnostics",
       "export diagnostics",
       "bug report",

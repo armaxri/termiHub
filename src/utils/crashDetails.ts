@@ -1,13 +1,14 @@
 /**
  * The text a crash screen's "Copy error details" puts on the clipboard (#7018):
- * what crashed, the error message, its stack, React's component stack and the
- * build, run through the same redaction as every other way out of the app
+ * what crashed, the build-info block, the error message, its stack and React's
+ * component stack, run through the same redaction as every other way out of the app
  * ({@link redactForExport}, #7017).
  */
 
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { loadAppInfo } from "@/hooks/useAppInfo";
-import { buildInfoText } from "@/services/helpLinks";
+import { buildInfoLines } from "@/services/helpLinks";
+import { getPlatform } from "@/utils/platform";
 import { redactForExport } from "@/utils/exportRedaction";
 
 /** What a crash screen knows about the crash it shows. */
@@ -39,14 +40,14 @@ export class CrashCopyError extends Error {
  * may let it leave the app.
  *
  * @param details - The crash.
- * @param buildInfo - The one-line build info, or `null` when it is unknown.
+ * @param buildInfo - The build-info block (#7020), or `null` when it is unknown.
  * @returns The details, one section after the other.
  */
 export function formatCrashDetails(details: CrashDetails, buildInfo: string | null): string {
   const { title, error, componentStack } = details;
   const sections = [
     title,
-    `Build: ${buildInfo ?? "unknown"}`,
+    buildInfo ?? "Build info: unknown",
     `Error: ${error.message || error.name || "Unknown error"}`,
   ];
   if (error.stack) sections.push(`Stack:\n${error.stack.trim()}`);
@@ -54,10 +55,13 @@ export function formatCrashDetails(details: CrashDetails, buildInfo: string | nu
   return sections.join("\n\n");
 }
 
-/** The build info line, or `null` when the build info cannot be read. */
+/**
+ * The build-info block every screen shows and copies (#7020), or `null` when
+ * the build info cannot be read.
+ */
 async function buildInfoLine(): Promise<string | null> {
   try {
-    return buildInfoText(await loadAppInfo());
+    return buildInfoLines(await loadAppInfo(), getPlatform()).join("\n");
   } catch {
     return null;
   }

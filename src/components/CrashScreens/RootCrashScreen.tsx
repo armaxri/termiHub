@@ -6,10 +6,12 @@ import { ReportProblemModal } from "@/components/Help/ReportProblemDialog";
 import { CrashFallback, InlineStatus, TooltipProvider } from "@/components/ui";
 import type { ErrorBoundaryCrashInfo } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { exportDiagnosticsBundle } from "@/services/api";
+import type { SavedDiagnosticsExport } from "@/components/Help/reportProblemStore";
+import { exportDiagnosticsBundle, localOpenFolder } from "@/services/api";
 import { save } from "@/services/nativeDialog";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendError } from "@/utils/frontendLog";
+import { parentDir } from "@/utils/paths";
 
 /** What a window reload keeps, said on the root crash screen. */
 export const ROOT_RELOAD_NOTE =
@@ -32,13 +34,15 @@ export interface RootCrashScreenProps {
  * gone, so it uses none of them: Report a problem opens the store-free
  * {@link ReportProblemModal}, and Export diagnostics saves this computer's
  * bundle directly (remote agents are not included) and shows the result in
- * place.
+ * place. Exported from the report, it comes back to the report, which names
+ * the zip and offers Show in folder (#7020).
  */
 export function RootCrashScreen({ error, info }: RootCrashScreenProps) {
   const [reportOpen, setReportOpen] = useState(false);
   const [exportStatus, setExportStatus] = useState<ExportStatus>(null);
+  const [savedExport, setSavedExport] = useState<SavedDiagnosticsExport | null>(null);
 
-  const handleExport = async () => {
+  const runExport = async (fromReport: boolean) => {
     setReportOpen(false);
     setExportStatus(null);
     try {
@@ -46,19 +50,36 @@ export function RootCrashScreen({ error, info }: RootCrashScreenProps) {
         defaultPath: defaultDiagnosticsFileName(),
         filters: [{ name: "Zip archive", extensions: ["zip"] }],
       });
-      if (!destination) return;
-      const result = await exportDiagnosticsBundle(destination);
-      setExportStatus({
-        kind: "success",
-        message: `Diagnostics saved (${result.fileCount} files): ${result.path}`,
-      });
+      if (destination) {
+        const result = await exportDiagnosticsBundle(destination);
+        if (fromReport) {
+          setSavedExport({ path: result.path, fileCount: result.fileCount });
+        } else {
+          setExportStatus({
+            kind: "success",
+            message: `Diagnostics saved (${result.fileCount} files): ${result.path}`,
+          });
+        }
+      }
     } catch (err) {
       frontendError(
         "crash",
         `export diagnostics from the crash screen failed: ${errorMessage(err)}`
       );
       setExportStatus({ kind: "error", message: `Export failed: ${errorMessage(err)}` });
+      return;
     }
+    if (fromReport) setReportOpen(true);
+  };
+
+  const handleReveal = (path: string) => {
+    localOpenFolder(parentDir(path)).catch((err: unknown) => {
+      setReportOpen(false);
+      setExportStatus({
+        kind: "error",
+        message: `Couldn't open the folder: ${errorMessage(err)}`,
+      });
+    });
   };
 
   return (
@@ -77,7 +98,7 @@ export function RootCrashScreen({ error, info }: RootCrashScreenProps) {
           onClick: () => window.location.reload(),
         }}
         onReport={() => setReportOpen(true)}
-        onExportDiagnostics={handleExport}
+        onExportDiagnostics={() => runExport(false)}
         data-testid="root-crash"
       >
         <InlineStatus
@@ -89,7 +110,9 @@ export function RootCrashScreen({ error, info }: RootCrashScreenProps) {
       <ReportProblemModal
         open={reportOpen}
         onOpenChange={setReportOpen}
-        onExportDiagnostics={handleExport}
+        onExportDiagnostics={() => runExport(true)}
+        savedExport={savedExport}
+        onRevealExport={handleReveal}
       />
     </TooltipProvider>
   );

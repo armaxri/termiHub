@@ -1,0 +1,32 @@
+/* Settings ▸ General ▸ Diagnostics: past crash reports (#7020). Tokens only. */
+
+.crash-reports {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  font-size: var(--font-size-sm);
+  min-width: 0;
+}
+
+.crash-reports__summary {
+  color: var(--text-secondary);
+}
+
+.crash-reports__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.crash-reports__row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.crash-reports__time {
+  color: var(--text-primary);
+}

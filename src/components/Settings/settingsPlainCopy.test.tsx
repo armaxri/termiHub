@@ -121,7 +121,7 @@ describe("Connections ▸ Connection defaults ▸ File browser (R-030, #5860)", 
 
   it("keeps every General hint touched by #5900 to one short line with a help tip", async () => {
     await render(<GeneralSettings settings={SETTINGS} onChange={vi.fn()} />);
-    for (const id of ["settings-file-log-level", "settings-copy-debug-info"]) {
+    for (const id of ["settings-file-log-level", "settings-report-problem"]) {
       const hint = text(`${id}-hint`);
       expect(hint.length, id).toBeGreaterThan(0);
       expect(hint.length, hint).toBeLessThanOrEqual(MAX_HINT_CHARS);

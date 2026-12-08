@@ -1,15 +1,13 @@
 import { useState } from "react";
-import { Copy, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { setUpdateAutoCheck } from "@/services/api";
-import { useAppInfo } from "@/hooks/useAppInfo";
-import { copyBuildInfo } from "@/services/helpActions";
+import { BuildInfoBlock } from "@/components/Help/BuildInfoBlock";
 import { frontendLog } from "@/utils/frontendLog";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
 import { resolveUiLocale } from "@/utils/locale";
-import { formatBuildDate } from "@/utils/formatters";
-import { Button, Spinner, StatusDot, Toggle, Tooltip, toast } from "@/components/ui";
+import { Button, Spinner, StatusDot, Toggle, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import {
   capitalize,
@@ -51,10 +49,6 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
   const updateSettings = useAppStore((s) => s.updateSettings);
 
   const [savingAutoCheck, setSavingAutoCheck] = useState(false);
-  const appInfo = useAppInfo();
-  // Commit time of this build (#5652); empty when unknown or unparseable, which
-  // hides the row rather than rendering "Invalid Date".
-  const buildDate = formatBuildDate(appInfo?.buildCommitTime);
 
   const autoCheck = settings.updates?.autoCheck ?? true;
   const lastCheckTime = settings.updates?.lastCheckTime;
@@ -123,46 +117,16 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
 
       {show("updateStatus") && (
         <div className="settings-panel__section">
-          <div className="update-settings__info-table">
-            <div className="update-settings__row">
-              <span className="update-settings__label">Current version</span>
-              <span data-testid="update-current-version">
-                {appInfo ? `v${appInfo.version}` : "—"}
-              </span>
-            </div>
-            <div className="update-settings__row">
-              <span className="update-settings__label">Build</span>
-              <span
-                className="update-settings__build-hash"
-                data-testid="update-build-hash"
-                title="Git commit hash"
-              >
-                {appInfo ? appInfo.gitHash : "—"}
-              </span>
-              {appInfo && (
-                <Tooltip content="Copy version and build">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    icon={<Copy size={ICON_SIZE.xs} />}
-                    onClick={() => copyBuildInfo(appInfo)}
-                    errorToast={false}
-                    aria-label="Copy version and build"
-                    data-testid="update-copy-build-info"
-                  />
-                </Tooltip>
-              )}
-            </div>
-            {buildDate && (
-              <div className="update-settings__row">
-                <span className="update-settings__label">Build date</span>
-                <span data-testid="update-build-date" title="Commit time of this build">
-                  {buildDate}
-                </span>
-              </div>
-            )}
-
+          <BuildInfoBlock
+            data-testid="update-build-info"
+            rowTestIds={{
+              version: "update-current-version",
+              build: "update-build-hash",
+              buildDate: "update-build-date",
+            }}
+            copyTestId="update-copy-build-info"
+          />
+          <div className="update-settings__info-table update-settings__latest">
             <div className="update-settings__row">
               <span className="update-settings__label">
                 {isDevelop ? "Latest develop build" : "Latest version"}
