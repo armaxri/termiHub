@@ -1252,10 +1252,13 @@
 }
 
 .ui-modal {
+  /* The vertical shift from `top`: -50% centres; a top-anchored dialog uses 0.
+     The enter/exit motion reads it too, so both placements share one keyframe. */
+  --ui-modal-shift-y: -50%;
   position: fixed;
   top: 50%;
   left: 50%;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, var(--ui-modal-shift-y));
   width: 420px;
   max-width: calc(100vw - var(--spacing-xl) * 2);
   max-height: calc(100vh - var(--spacing-xl) * 2);
@@ -1279,6 +1282,16 @@
 
 .ui-modal--lg {
   width: 640px;
+}
+
+/* Top-anchored (#6973): the top edge stays put while the content's height
+   changes, so a search field at the top of a narrowing list never moves under
+   the user's typing. It grows and shrinks downwards only. */
+.ui-modal--top {
+  --ui-modal-top: clamp(var(--spacing-xl), 10vh, 96px);
+  --ui-modal-shift-y: 0px;
+  top: var(--ui-modal-top);
+  max-height: calc(100vh - var(--ui-modal-top) - var(--spacing-xl));
 }
 
 /* Fills the window (minus a gutter) to host a whole surface, e.g. a zoomed tab
@@ -1482,21 +1495,21 @@
 @keyframes ui-modal-in {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 8px));
+    transform: translate(-50%, calc(var(--ui-modal-shift-y) + 8px));
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%);
+    transform: translate(-50%, var(--ui-modal-shift-y));
   }
 }
 @keyframes ui-modal-out {
   from {
     opacity: 1;
-    transform: translate(-50%, -50%);
+    transform: translate(-50%, var(--ui-modal-shift-y));
   }
   to {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 8px));
+    transform: translate(-50%, calc(var(--ui-modal-shift-y) + 8px));
   }
 }
 
