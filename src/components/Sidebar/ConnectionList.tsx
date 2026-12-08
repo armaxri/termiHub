@@ -7,6 +7,7 @@ import {
   folderMoveTargetsFor,
   folderNeighbourPlacement,
   folderSubtreeIds,
+  folderDropRefusal,
   resolveFolderDrop,
 } from "@/utils/folderMove";
 import {
@@ -18,6 +19,7 @@ import {
   useSensors,
   pointerWithin,
   DragEndEvent,
+  DragOverEvent,
   DragStartEvent,
 } from "@dnd-kit/core";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
@@ -383,8 +385,13 @@ const TreeNode = memo(function TreeNode({
     [setNodeRef, setDragRef, rowRef]
   );
   const drag = useTreeDragSource();
+  // A refused target says why (#6895): itself, a subfolder, or a same-named
+  // sibling. Worked out only for the row the folder is over.
   const folderDragRefused =
-    isOver && drag.type === FOLDER_DRAG_TYPE && !!drag.blockedFolderIds?.has(folder.id);
+    isOver &&
+    drag.type === FOLDER_DRAG_TYPE &&
+    (!!drag.blockedFolderIds?.has(folder.id) ||
+      (!!drag.folderId && moveActions.folders.dropRefusal(drag.folderId, folder.id) !== null));
   const isConnectionOver =
     isOver && drag.type !== "agent" && drag.type !== "agent-connection" && !folderDragRefused;
 
@@ -1213,6 +1220,8 @@ export function ConnectionList() {
   const [filterQuery, setFilterQuery] = useState("");
   const [draggingConnection, setDraggingConnection] = useState<SavedConnection | null>(null);
   const [draggingFolder, setDraggingFolder] = useState<ConnectionFolder | null>(null);
+  // Why the dragged folder cannot drop where it is (#6895), shown in its overlay.
+  const [folderDropReason, setFolderDropReason] = useState<string | null>(null);
   const [draggingAgentName, setDraggingAgentName] = useState<string | null>(null);
   const [draggingAgentDef, setDraggingAgentDef] = useState<AgentDefinitionInfo | null>(null);
   const [draggingSelectionCount, setDraggingSelectionCount] = useState(0);
@@ -1577,6 +1586,8 @@ export function ConnectionList() {
       },
       moveTo: (folderId, parentId) => moveFolder(folderId, parentId, null),
       subtreeIds: (folderId) => folderSubtreeIds(folders, folderId),
+      dropRefusal: (folderId, overId) =>
+        folderDropRefusal(folders, folderId, { id: overId, type: "folder" }),
     }),
     [folders, moveFolder]
   );
@@ -1977,10 +1988,26 @@ export function ConnectionList() {
     [remoteAgents, selectedConnectionIds, selectConnectionSingle]
   );
 
+  // A dragged folder's overlay says why the target under it refuses it (#6895).
+  // dnd-kit calls this when the target changes, not on every pointer move.
+  const handleDragOver = useCallback(
+    (event: DragOverEvent) => {
+      const { active, over } = event;
+      if (active.data.current?.type !== FOLDER_DRAG_TYPE) return;
+      const dragged = active.data.current.folder as ConnectionFolder;
+      const target = over
+        ? { id: over.id as string, type: over.data.current?.type as string | undefined }
+        : null;
+      setFolderDropReason(folderDropRefusal(folders, dragged.id, target));
+    },
+    [folders]
+  );
+
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       setDraggingConnection(null);
       setDraggingFolder(null);
+      setFolderDropReason(null);
       setDraggingAgentName(null);
       setDraggingAgentDef(null);
       setDraggingSelectionCount(0);
@@ -2272,7 +2299,12 @@ export function ConnectionList() {
         sensors={sensors}
         collisionDetection={pointerWithin}
         onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
+        onDragCancel={() => {
+          setDraggingFolder(null);
+          setFolderDropReason(null);
+        }}
       >
         <TreeDragSourceProvider>
           <div
@@ -2475,6 +2507,15 @@ export function ConnectionList() {
                   iconEmoji={draggingFolder.iconEmoji}
                 />
                 <span>{draggingFolder.name}</span>
+                {folderDropReason && (
+                  <span
+                    className="connection-tree__drag-overlay-refusal"
+                    role="status"
+                    data-testid="connection-tree-folder-drag-refusal"
+                  >
+                    {folderDropReason}
+                  </span>
+                )}
               </div>
             ) : draggingSelectionCount > 1 ? (
               <div className="connection-tree__drag-overlay">

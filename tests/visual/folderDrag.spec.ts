@@ -79,6 +79,8 @@ for (const theme of ["dark", "light"] as const) {
       "Lab"
     );
     await expect(target).toHaveClass(/connection-tree__folder--drop-over/);
+    // An accepted target gives no reason (#6895).
+    await expect(page.locator("[data-testid=connection-tree-folder-drag-refusal]")).toHaveCount(0);
     const file = join(SCREENS, "folder-drag", `nest-${theme}.png`);
     await page.screenshot({ path: file, animations: "disabled" });
     await testInfo.attach(`folder dragged onto a folder (${theme})`, {
@@ -103,6 +105,29 @@ for (const theme of ["dark", "light"] as const) {
 
     await expect(sub).toHaveClass(/connection-tree__folder--drop-refused/);
     await expect(sub).not.toHaveClass(/connection-tree__folder--drop-over/);
+    // The drag preview says why, while dragging (#6895): below the folder's
+    // name, inside the preview, in the refused outline's colour.
+    const overlay = page.locator("[data-testid=connection-tree-folder-drag-overlay]");
+    const reason = page.locator("[data-testid=connection-tree-folder-drag-refusal]");
+    await expect(reason).toHaveText(
+      "A folder cannot be moved into itself or one of its subfolders"
+    );
+    const layout = await reason.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const parent = el.parentElement!.getBoundingClientRect();
+      const name = el.parentElement!.querySelector("span:not([role])")!.getBoundingClientRect();
+      return {
+        inside:
+          box.left >= parent.left - 0.5 &&
+          box.right <= parent.right + 0.5 &&
+          box.bottom <= parent.bottom + 0.5,
+        below: box.top >= name.bottom - 0.5,
+        clipped: el.scrollWidth > el.clientWidth + 1,
+        inViewport: box.left >= 0 && box.right <= window.innerWidth,
+      };
+    });
+    expect(layout).toEqual({ inside: true, below: true, clipped: false, inViewport: true });
+    await expect(overlay).toContainText("Work");
     const file = join(SCREENS, "folder-drag", `refused-${theme}.png`);
     await page.screenshot({ path: file, animations: "disabled" });
     await testInfo.attach(`folder dragged onto its subfolder (${theme})`, {

@@ -15,6 +15,10 @@
  *   title line (#6693).
  * - The result a dialog raises as it closes itself (#6718): it shows as a toast
  *   once the dialog has gone, instead of vanishing with the dialog.
+ * - The status bar bell with the count of notifications that came while the
+ *   window was in the background, and the "Recent notifications" panel it
+ *   opens (#6904): each notification with its time and the button still on
+ *   offer.
  *
  * jsdom has no layout, so `toastStack.test.tsx` can only read the CSS rules;
  * this spec checks what they render to.
@@ -60,6 +64,13 @@ const STATES = {
   "dialog-result":
     "A shared password was changed and its dialog closed itself: the confirmation shows as a " +
     "toast after the dialog has gone.",
+  "history-bell":
+    "Three notifications came while termiHub was in the background: they are in the toast " +
+    "stack, and the bell at the right of the status bar shows '3' (its name says '3 missed'). " +
+    "Can the bell be found and read?",
+  history:
+    "The bell was pressed: 'Recent notifications' lists the three newest first, each with how " +
+    "long ago it came; the failure still offers Retry and the deleted connection Undo.",
 } as const;
 type State = keyof typeof STATES;
 
@@ -317,6 +328,55 @@ for (const viewport of WINDOWS) {
         await expectNoOverlap(page, 3, "stack-grown");
         await expect(page.locator(id("visual-toast-retry"))).toBeVisible();
         await shot(page, "stack-grown");
+      });
+
+      test("the bell and the recent notifications panel (#6904)", async ({ page }) => {
+        await boot(page, theme);
+        await page.evaluate(async () => {
+          const { toast } = await import("/src/components/ui/Toast/toast.ts");
+          // The window is in the background while they come.
+          const hasFocus = document.hasFocus.bind(document);
+          document.hasFocus = () => false;
+          toast.failure({
+            title: "Couldn't stop tunnel “db”",
+            reason: "Port 5432 is still in use by another process.",
+            retry: () => {},
+          });
+          // toast-policy: background — a transfer finished off-screen
+          toast.success("Downloaded “deploy.log”", { description: "to ~/Downloads" });
+          // toast-policy: undo — offers Undo for what was just deleted
+          toast.info("Deleted “prod-db”", {
+            duration: Infinity,
+            action: { label: "Undo", onClick: () => {} },
+          });
+          document.hasFocus = hasFocus;
+        });
+        const bell = page.locator(id("notification-bell"));
+        await expect(bell).toBeVisible();
+        await expect(bell).toHaveAttribute("aria-label", /3 missed/);
+        await expect(page.locator(id("notification-bell-count"))).toHaveText("3");
+        await shot(page, "history-bell");
+
+        await bell.click();
+        const panel = page.locator(id("notification-history"));
+        await expect(panel).toBeVisible();
+        const rows = panel.locator(id("notification-history-entry"));
+        await expect(rows).toHaveCount(3);
+        await expect(rows.nth(0)).toContainText("Deleted “prod-db”");
+        await expect(rows.nth(2)).toContainText("Couldn't stop tunnel “db”");
+        // The failure's Retry stands, and so does the undo offer's Undo: the
+        // offer is only hidden while the panel is open (#5914).
+        await expect(rows.nth(2).locator(id("notification-history-action"))).toHaveText("Retry");
+        await expect(rows.nth(0).locator(id("notification-history-action"))).toHaveText("Undo");
+        await expect(rows.nth(1).locator(id("notification-history-action"))).toHaveCount(0);
+        await expect(page.locator(id("notification-bell-count"))).toHaveCount(0);
+        // Every row is whole inside the panel.
+        const panelBox = (await panel.boundingBox())!;
+        for (let i = 0; i < 3; i++) {
+          const box = (await rows.nth(i).boundingBox())!;
+          expect(contains(panelBox, box), `history: row ${i} sticks out of the panel`).toBe(true);
+        }
+        await shot(page, "history");
       });
 
       test("compact, docked over a tall dialog", async ({ page }) => {
