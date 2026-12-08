@@ -32,6 +32,7 @@ import { formatElapsed } from "@/utils/formatters";
 import { CredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
 import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
 import { NetworkStepButton } from "./NetworkStepButton";
+import { failureStepRunLocation } from "@/utils/networkToolActions";
 import { markTerminalRefocusPending } from "./terminalRefocus";
 import { MAX_AGENT_SPAWN_ATTEMPTS } from "./terminalConnectionPlan";
 import { reconnectAttemptLabel } from "@/utils/reconnectStatus";
@@ -55,6 +56,8 @@ interface TerminalConnectionOverlayProps {
   sessionType?: string;
   /** The session runs on a remote agent (a `remote-session` tab). */
   viaAgent?: boolean;
+  /** The agent an agent session runs on (#6878). */
+  agentId?: string;
   /** Host / port path from the tab's config; falls back to the tab title. */
   target?: string;
   /** Detail chips (port, jump host, baud rate). */
@@ -110,6 +113,7 @@ export function TerminalConnectionOverlay({
   isVisible,
   sessionType = "",
   viaAgent = false,
+  agentId,
   target,
   details = [],
   connectionId,
@@ -133,6 +137,8 @@ export function TerminalConnectionOverlay({
   // Typed failure kind from the backend's locale-independent error code
   // (I18N-009) — the only input, with the backend family, to hint selection.
   const errorKind = useAppStore((s) => s.terminalSpawnErrorKinds[tabId] ?? "other");
+  // Where a Ping host / Look up host step runs (#6878); `null`: none can.
+  const stepRunLocation = failureStepRunLocation(viaAgent, agentId);
   // The latest backend stage report for this tab's attempt (#5068).
   const progress = useTabConnectProgress(tabId);
 
@@ -459,16 +465,20 @@ export function TerminalConnectionOverlay({
                 Retry
               </Button>
             )}
-            {/* A host that is not there is pinged or looked up from this
-                computer (#6833); an agent session's host is the agent's to reach. */}
-            {!viaAgent && NETWORK_HOST_TYPES.has(sessionType) && phase !== "aborted" && (
-              <NetworkStepButton
-                errorKind={errorKind}
-                host={target}
-                connectionId={connectionId}
-                testId="terminal-connection-network-step-btn"
-              />
-            )}
+            {/* A host that is not there is pinged or looked up (#6833): from
+                this computer, or for an agent session from its agent (#6878),
+                the network path the session took. */}
+            {stepRunLocation !== null &&
+              NETWORK_HOST_TYPES.has(sessionType) &&
+              phase !== "aborted" && (
+                <NetworkStepButton
+                  errorKind={errorKind}
+                  host={target}
+                  connectionId={connectionId}
+                  runLocation={stepRunLocation}
+                  testId="terminal-connection-network-step-btn"
+                />
+              )}
             {connectionId && !viaAgent && phase !== "aborted" && (
               <Button
                 size="sm"

@@ -12,16 +12,23 @@ vi.mock("@/store/appStore", () => ({
   useAppStore: (select: (s: object) => unknown) => select({ openNetworkDiagnosticTab }),
 }));
 
+import type { RunLocation } from "@/types/tunnel";
 import type { ConnectionErrorKind } from "@/utils/connectionErrorHints";
 import { NetworkStepButton } from "./NetworkStepButton";
 
 let container: HTMLDivElement;
 let root: Root;
 
-function render(errorKind: ConnectionErrorKind, host?: string) {
+function render(errorKind: ConnectionErrorKind, host?: string, runLocation?: RunLocation) {
   act(() =>
     root.render(
-      <NetworkStepButton errorKind={errorKind} host={host} connectionId="conn-1" testId="step" />
+      <NetworkStepButton
+        errorKind={errorKind}
+        host={host}
+        connectionId="conn-1"
+        testId="step"
+        runLocation={runLocation}
+      />
     )
   );
   return container.querySelector<HTMLButtonElement>('[data-testid="step"]');
@@ -56,6 +63,19 @@ describe("NetworkStepButton (#6833)", () => {
     expect(button?.textContent).toBe("Look up host");
     act(() => button!.click());
     expect(openNetworkDiagnosticTab).toHaveBeenCalledWith("dns-lookup", "db1.typo", "conn-1");
+  });
+
+  it("runs an agent session's step on its agent (#6878)", () => {
+    const agent: RunLocation = { kind: "agent", agentId: "agent-lab" };
+    const button = render("unreachable", "db1", agent);
+    act(() => button!.click());
+    expect(openNetworkDiagnosticTab).toHaveBeenCalledWith(
+      "ping",
+      "db1",
+      "conn-1",
+      undefined,
+      agent
+    );
   });
 
   it("offers nothing for a host that answered, or without a host", () => {

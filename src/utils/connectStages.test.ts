@@ -68,7 +68,7 @@ describe("connectOverlayIdentity", () => {
         type: "remote-session",
         config: { agentId: "a", sessionType: "ssh", host: "db" },
       })
-    ).toEqual({ sessionType: "ssh", viaAgent: true, target: "db", details: [] });
+    ).toEqual({ sessionType: "ssh", viaAgent: true, agentId: "a", target: "db", details: [] });
     expect(connectOverlayIdentity({ type: "local", config: {} })).toEqual({
       sessionType: "local",
       viaAgent: false,
