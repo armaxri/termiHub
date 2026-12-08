@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Cable } from "lucide-react";
-import { Button, Checkbox } from "@/components/ui";
+import { Button, Checkbox, EmptyState } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useSerialPortRescan } from "@/components/DynamicForm/useSerialPortRescan";
 import {
@@ -54,9 +54,7 @@ export function SerialPortQuickPicks({
     <div className="serial-port-picks" ref={listRef} data-testid="serial-port-picks">
       <p className="serial-port-picks__heading">{t("serialPort.pick.heading")}</p>
       {detected.loaded && ranked.length === 0 && (
-        <p className="serial-port-picks__empty" role="status" data-testid="serial-port-picks-none">
-          {t("serialPort.found.none")}
-        </p>
+        <EmptyState title={t("serialPort.found.none")} data-testid="serial-port-picks-none" />
       )}
       {ranked.length > 0 && (
         <ul className="serial-port-picks__list">
