@@ -426,7 +426,7 @@
               "fieldType": {
                 "type": "boolean"
               },
-              "helpText": "When enabled, termiHub saves your credentials in the credential store chosen under Settings ▸ Security, so you are not prompted on every connection.\n\nFor password authentication, the SSH password is saved.\nFor key authentication, the passphrase protecting your private key is saved (not the key file itself — keys are never stored by termiHub).",
+              "helpText": "When enabled, termiHub saves your credentials in the credential store chosen under Settings ▸ Passwords, so you are not prompted on every connection.\n\nFor password authentication, the SSH password is saved.\nFor key authentication, the passphrase protecting your private key is saved (not the key file itself — keys are never stored by termiHub).",
               "key": "savePassword",
               "label": "Save credentials",
               "required": false,
