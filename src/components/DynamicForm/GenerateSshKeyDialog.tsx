@@ -223,6 +223,7 @@ export function GenerateSshKeyDialog({
         result ? (
           <>
             <Button
+              key="copy"
               variant="secondary"
               icon={<Copy size={ICON_SIZE.sm} aria-hidden="true" />}
               onClick={handleCopy}
@@ -232,6 +233,7 @@ export function GenerateSshKeyDialog({
               Copy public key
             </Button>
             <Button
+              key="close"
               variant="primary"
               onClick={() => onOpenChange(false)}
               data-testid="generate-ssh-key-done"
@@ -241,10 +243,11 @@ export function GenerateSshKeyDialog({
           </>
         ) : (
           <>
-            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            <Button key="cancel" variant="secondary" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button
+              key="generate"
               type="submit"
               form="generate-ssh-key-form"
               variant="primary"
