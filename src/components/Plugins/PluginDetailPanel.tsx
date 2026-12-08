@@ -1,6 +1,16 @@
 import { useMemo, useState } from "react";
-import { CircleAlert, Power, Shield, SlidersHorizontal, Trash2, TriangleAlert } from "lucide-react";
+import {
+  CircleAlert,
+  Info,
+  Power,
+  Settings2,
+  Shield,
+  SlidersHorizontal,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useLayoutRenderTree } from "@/store/layoutSelectors";
 import { getAllLeaves } from "@/utils/panelTree";
 import { pluginConnectionTypeId } from "@/utils/pluginConnectionTypes";
@@ -13,6 +23,9 @@ import {
   extensionPoints,
   hasSettings,
   pluginDotState,
+  pluginGateWait,
+  pluginGateWaitCopy,
+  type PluginGateWait,
   pluginDotTone,
   pluginStatusLabel,
   pluginTypeIcon,
@@ -23,6 +36,11 @@ import { PluginPlatformList } from "./PluginPlatformList";
 import { PluginFilesystemPaths } from "./PluginFilesystemPaths";
 import { describeConnectionPolicy } from "./pluginAccessDiff";
 import { autoDisabledReason } from "@/components/Settings/nativePluginSandbox";
+import {
+  FRONTEND_PLUGIN_GATE_ANCHOR,
+  NATIVE_PLUGIN_GATE_ANCHOR,
+  nativePluginTrustAnchor,
+} from "@/components/Settings/settingsAnchors";
 import { usePluginSandbox } from "@/store/usePluginSandbox";
 import { PluginUpdateSection } from "./PluginUpdateSection";
 import { currentIndexOffer, usePluginUpdateStore } from "@/plugins/pluginUpdateStore";
@@ -62,12 +80,34 @@ function useActiveSessionCount(plugin: InstalledPlugin | undefined): number {
 }
 
 /**
+ * The Settings ▸ Plugins section a waiting plugin's button opens (#6922): the
+ * native switch, the plugin's trust row, or the frontend switch.
+ */
+function gateWaitSection(wait: PluginGateWait, pluginId: string): string {
+  switch (wait) {
+    case "nativeOff":
+      return NATIVE_PLUGIN_GATE_ANCHOR;
+    case "nativeUntrusted":
+      return nativePluginTrustAnchor(pluginId);
+    case "frontendOff":
+      return FRONTEND_PLUGIN_GATE_ANCHOR;
+  }
+}
+
+/**
  * The plugin detail panel shown in the main area (#1997). Renders a plugin's
  * identity, extension points, supported platforms (native plugins, #3507),
  * requested permissions, and state-appropriate
  * actions: Enable/Disable, Retry (on error), Settings… (when the plugin declares
  * settings — deep-links into the Plugins settings category, #2000), and Uninstall.
  * Uninstall warns first when the plugin has live sessions.
+ *
+ * A plugin held back by a Settings ▸ Plugins switch or trust step (#6922) —
+ * a native plugin while native plugins are off or it is not trusted, or a
+ * JavaScript plugin while frontend plugins are off — reads "Not running" with
+ * the reason and a button that opens that switch or trust row, instead of a
+ * red Error with a Retry that could only fail again. The panel never changes
+ * the gate itself.
  *
  * A plugin whose `manifest.json` no longer validates (`invalidManifest`, #4392)
  * is listed under a placeholder manifest and can never be enabled, so the panel
@@ -84,6 +124,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const disablePlugin = useAppStore((s) => s.disablePlugin);
   const uninstallPlugin = useAppStore((s) => s.uninstallPlugin);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
+  const frontendPluginsEnabled = useProjectedSettings().frontendPluginsEnabled ?? false;
 
   const [confirmUninstall, setConfirmUninstall] = useState(false);
   const activeSessions = useActiveSessionCount(plugin);
@@ -107,13 +148,18 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
     );
   }
 
-  const { manifest, state, errorMessage } = plugin;
+  const { manifest, errorMessage } = plugin;
+  const gateWait = pluginGateWait(plugin, frontendPluginsEnabled);
+  const state = gateWait ? "waiting" : plugin.state;
+  const gateCopy = gateWait ? pluginGateWaitCopy(gateWait, manifest.name) : undefined;
   const dot = pluginDotState(state);
   const TypeIcon = pluginTypeIcon(manifest.extensions);
   const points = extensionPoints(manifest.extensions);
   const isError = dot === "error";
   const isInvalidManifest = plugin.invalidManifest === true;
-  const isEnabled = dot === "enabled";
+  // A JavaScript plugin waiting for the frontend switch is still switched on,
+  // so it keeps its Disable button (#6922).
+  const isEnabled = plugin.state === "active";
   const showSettings = hasSettings(manifest);
   const platforms = pluginPlatformSupport(manifest, hostPlatform);
   // Why the host turned the plugin off, e.g. "Disabled after 3 crashes"
@@ -145,7 +191,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
               className={`plugin-detail__status plugin-detail__status--${dot}`}
               data-testid="plugin-detail-status"
             >
-              <StatusDot tone={pluginDotTone(dot)} ariaHidden />
+              <StatusDot tone={pluginDotTone(dot)} hollow={dot === "waiting"} ariaHidden />
               {pluginStatusLabel(state)}
             </span>
           </div>
@@ -174,6 +220,18 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {gateWait && gateCopy && (
+        <div
+          className="plugin-detail__notice plugin-detail__notice--info"
+          role="status"
+          data-testid="plugin-detail-gate-wait"
+          data-gate={gateWait}
+        >
+          <Info className="plugin-detail__notice-icon" aria-hidden="true" />
+          <div>{gateCopy.reason}</div>
         </div>
       )}
 
@@ -271,7 +329,34 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
       )}
 
       <div className="plugin-detail__actions">
-        {isInvalidManifest ? null : isError ? (
+        {isInvalidManifest ? null : gateWait && gateCopy ? (
+          <>
+            <Button
+              variant="primary"
+              icon={<Settings2 size={ICON_SIZE.sm} />}
+              onClick={() =>
+                openSettingsTab({
+                  category: "plugins",
+                  section: gateWaitSection(gateWait, manifest.id),
+                })
+              }
+              data-testid="plugin-action-open-gate"
+            >
+              {gateCopy.action}
+            </Button>
+            {/* A JavaScript plugin waiting for the frontend switch is still switched on. */}
+            {isEnabled && (
+              <Button
+                variant="secondary"
+                icon={<Power size={ICON_SIZE.sm} />}
+                onClick={() => disablePlugin(manifest.id)}
+                data-testid="plugin-action-disable"
+              >
+                Disable
+              </Button>
+            )}
+          </>
+        ) : isError ? (
           <Button
             variant="primary"
             icon={<Power size={ICON_SIZE.sm} />}

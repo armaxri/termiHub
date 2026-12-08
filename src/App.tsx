@@ -51,6 +51,7 @@ import { UpdateNotification } from "@/components/UpdateNotification/UpdateNotifi
 import { XServerConnectConsent } from "@/components/OpenConnections/XServerConnectConsent";
 import { PluginDenialToasts } from "@/components/Plugins/PluginDenialToasts";
 import { Announcer, ErrorBoundary, ToastProvider, TooltipProvider } from "@/components/ui";
+import { NotificationHistory } from "@/components/ui/Toast/NotificationHistory";
 import { installSessionAnnouncements } from "@/store/statusAnnouncements";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { useFocusRecovery } from "@/hooks/useFocusRecovery";
@@ -507,6 +508,7 @@ function App() {
           <SessionRestoreDialog />
           <XServerConnectConsent />
           <ToastProvider />
+          <NotificationHistory />
           <Announcer />
         </div>
       </TooltipProvider>

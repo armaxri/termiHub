@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   computeStepDelay,
+  lineLeftAfter,
   runMacroPlayback,
   DEFAULT_FIXED_DELAY_MS,
   MAX_STEP_DELAY_MS,
@@ -68,7 +69,7 @@ describe("runMacroPlayback", () => {
     const handle = runMacroPlayback(steps([0, 100, 200]), inject, { timingMode: "instant" });
     const result = await handle.done;
 
-    expect(result).toEqual({ status: "completed", stepsPlayed: 3 });
+    expect(result).toEqual({ status: "completed", stepsPlayed: 3, lineLeft: true });
     expect(inject.mock.calls.map((c) => c[0])).toEqual(["s0", "s1", "s2"]);
   });
 
@@ -87,7 +88,7 @@ describe("runMacroPlayback", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(inject).toHaveBeenCalledTimes(2);
 
-    expect(await handle.done).toEqual({ status: "completed", stepsPlayed: 2 });
+    expect(await handle.done).toEqual({ status: "completed", stepsPlayed: 2, lineLeft: true });
   });
 
   it("reports progress after each injected step", async () => {
@@ -120,7 +121,7 @@ describe("runMacroPlayback", () => {
     handle.cancel();
     const result = await handle.done;
 
-    expect(result).toEqual({ status: "cancelled", stepsPlayed: 1 });
+    expect(result).toEqual({ status: "cancelled", stepsPlayed: 1, lineLeft: true });
     // No further injection despite the 10s delay never elapsing.
     expect(inject).toHaveBeenCalledTimes(1);
   });
@@ -143,9 +144,72 @@ describe("runMacroPlayback", () => {
     const handle = runMacroPlayback(steps([0, 0, 0]), inject, { timingMode: "instant" });
     const result = await handle.done;
 
-    expect(result).toEqual({ status: "error", stepsPlayed: 1 });
+    expect(result).toEqual({ status: "error", stepsPlayed: 1, lineLeft: true });
     // The third step is never attempted after the second fails.
     expect(inject).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("lineLeftAfter (#6926)", () => {
+  it.each([
+    [false, "", false],
+    [false, "ls -l", true],
+    [true, "", true],
+    [false, "ls\r", false],
+    [false, "ls\n", false],
+    [true, "\x15", false],
+    [true, "\x03", false],
+    [false, "make\rgit st", true],
+    [true, "a\nb\r", false],
+  ])("after %s and %j: %s", (before, data, left) => {
+    expect(lineLeftAfter(before, data)).toBe(left);
+  });
+});
+
+describe("runMacroPlayback — what a stop leaves on the line (#6926)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const keys = (...data: string[]): MacroStep[] => data.map((d) => ({ data: d, delayMs: 100 }));
+
+  it("says the line holds what it typed when stopped between keys", async () => {
+    const inject = vi.fn(async () => true);
+    const handle = runMacroPlayback(keys("g", "i", "t", "\r"), inject, { timingMode: "real-time" });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(inject).toHaveBeenCalledTimes(2);
+    handle.cancel();
+    expect(await handle.done).toEqual({ status: "cancelled", stepsPlayed: 2, lineLeft: true });
+  });
+
+  it("says nothing is left when stopped after an Enter", async () => {
+    const inject = vi.fn(async () => true);
+    const handle = runMacroPlayback(keys("ls\r", "x"), inject, { timingMode: "real-time" });
+    await vi.advanceTimersByTimeAsync(0);
+    handle.cancel();
+    expect(await handle.done).toEqual({ status: "cancelled", stepsPlayed: 1, lineLeft: false });
+  });
+
+  it("says nothing is left when stopped before the first key", async () => {
+    const handle = runMacroPlayback(
+      keys("a"),
+      vi.fn(async () => true),
+      { timingMode: "instant" }
+    );
+    handle.cancel();
+    expect((await handle.done).lineLeft).toBe(false);
+  });
+
+  it("never sends anything of its own on a stop", async () => {
+    const inject = vi.fn(async (_data: string) => true);
+    const handle = runMacroPlayback(keys("a", "b"), inject, { timingMode: "real-time" });
+    await vi.advanceTimersByTimeAsync(0);
+    handle.cancel();
+    await handle.done;
+    expect(inject.mock.calls.map((c) => c[0])).toEqual(["a"]);
   });
 });
 

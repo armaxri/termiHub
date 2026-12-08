@@ -8,6 +8,7 @@ import {
   computeLatencyTicks,
   computeYMax,
   formatLatencyTicks,
+  latencyLegend,
 } from "./latencyChartData";
 
 interface LatencyChartProps {
@@ -17,6 +18,8 @@ interface LatencyChartProps {
   intervalMs?: number;
   /** Chart height in pixels. */
   height?: number;
+  /** What the line measures, named in the legend (default `Latency`, #6895). */
+  valueLabel?: string;
 }
 
 const CHART_HEIGHT = 120;
@@ -56,7 +59,7 @@ function dropMarkersPlugin(getDrops: () => number[], color: string): uPlot.Plugi
 
 /**
  * uPlot plugin that keeps the legend read-out populated with the most recent
- * sample whenever the cursor isn't hovering the chart, so "t" / "latency" always
+ * sample whenever the cursor isn't hovering the chart, so both series always
  * show a value instead of going blank.
  */
 function latestValuePlugin(): uPlot.Plugin {
@@ -78,7 +81,12 @@ function latestValuePlugin(): uPlot.Plugin {
  * Real-time latency line chart backed by uPlot, with a zero-baselined ms y axis,
  * an elapsed-time x axis, hover read-out, and drop markers for timeouts.
  */
-export function LatencyChart({ points, intervalMs, height = CHART_HEIGHT }: LatencyChartProps) {
+export function LatencyChart({
+  points,
+  intervalMs,
+  height = CHART_HEIGHT,
+  valueLabel = "Latency",
+}: LatencyChartProps) {
   // Latest drops, read by the plugin closure without recreating the chart.
   const dropsRef = useRef<number[]>([]);
   // Y bound currently on screen, so the axis shrinks with hysteresis instead of
@@ -97,6 +105,7 @@ export function LatencyChart({ points, intervalMs, height = CHART_HEIGHT }: Late
     const dropColor = cssVar(styles, "--color-error");
 
     const timeAxis = intervalMs != null;
+    const legend = latencyLegend(timeAxis, valueLabel);
     const yMax = computeYMax(chart.peak, yMaxRef.current);
     yMaxRef.current = yMax;
     const axisBase = {
@@ -130,9 +139,9 @@ export function LatencyChart({ points, intervalMs, height = CHART_HEIGHT }: Late
         },
       ],
       series: [
-        { label: timeAxis ? "t" : "#" },
+        { label: legend.x.label, value: (_u, v) => legend.x.value(v) },
         {
-          label: "latency",
+          label: legend.y.label,
           stroke: accent,
           width: 1.5,
           spanGaps: false,
@@ -148,7 +157,7 @@ export function LatencyChart({ points, intervalMs, height = CHART_HEIGHT }: Late
     data: chart.data,
     makeOptions,
     // Recreate on structural options (axis mode / height); useUplot adds the theme.
-    recreateDeps: [intervalMs, height],
+    recreateDeps: [intervalMs, height, valueLabel],
     canvasTestId: "latency-chart-canvas", // sampled by the theme grades (#4930)
     onUpdate: (plot) => {
       // Refresh drop positions before setData triggers the plugin's redraw.

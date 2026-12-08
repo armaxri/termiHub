@@ -7,6 +7,7 @@ import type { PluginSandboxStatus, PluginSandboxView } from "@/store/pluginSandb
 import type { InstalledPlugin } from "@/types/plugin";
 import type { NativeAckInfo } from "@/types/generated/NativeAckInfo";
 import { NativePluginSandboxStatus } from "./NativePluginSandboxStatus";
+import { nativePluginTrustAnchor } from "./settingsAnchors";
 import { accessChips, isolationBadge, layerName, missingLayerWarning } from "./nativePluginSandbox";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -197,6 +198,8 @@ export function NativePluginRow({
     <li
       className="settings-panel__file-item native-plugin-row"
       data-testid={`native-plugin-row-${id}`}
+      // A waiting plugin's detail tab links to this row (#6922).
+      data-settings-anchor={nativePluginTrustAnchor(id)}
       aria-description={rowTooltipDescription(tooltip)}
     >
       <div className="native-plugin-row__main">

@@ -19,6 +19,11 @@ vi.mock("@/hooks/usePluginHostPlatform", () => ({
   usePluginHostPlatform: () => hostPlatform.value,
 }));
 
+const frontendGate = vi.hoisted(() => ({ enabled: false }));
+vi.mock("@/store/useProjectedSettings", () => ({
+  useProjectedSettings: () => ({ frontendPluginsEnabled: frontendGate.enabled }),
+}));
+
 function manifest(overrides: Partial<PluginManifest> = {}): PluginManifest {
   return {
     id: "k8s",
@@ -68,6 +73,7 @@ describe("PluginDetailPanel (#1997)", () => {
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     hostPlatform.value = "aarch64-apple-darwin";
+    frontendGate.enabled = false;
   });
 
   afterEach(() => {
@@ -190,6 +196,116 @@ describe("PluginDetailPanel (#1997)", () => {
       btn!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     expect(enablePlugin).toHaveBeenCalledWith("k8s");
+  });
+
+  describe("a plugin waiting for a switch or trust (#6922)", () => {
+    const DISABLED =
+      "native plugins are disabled; enable native plugins and trust this plugin to load it";
+    const UNTRUSTED =
+      "native plugin `k8s` is not trusted for its current library and access; review and trust it to load";
+
+    function gated(errorMessage: string): InstalledPlugin {
+      return { ...plugin("error"), errorMessage };
+    }
+
+    function testId(id: string) {
+      return container.querySelector(`[data-testid="${id}"]`);
+    }
+
+    it("shows a native plugin refused by the off switch as Not running with a way forward", async () => {
+      const openSettingsTab = vi.fn();
+      const enablePlugin = vi.fn(() => Promise.resolve());
+      useAppStore.setState({ plugins: [gated(DISABLED)], openSettingsTab, enablePlugin });
+      render();
+
+      expect(testId("plugin-detail-status")?.textContent).toBe("Not running");
+      // No raw backend sentence, no red error block, no dead Retry.
+      expect(testId("plugin-detail-error")).toBeNull();
+      expect(testId("plugin-action-retry")).toBeNull();
+      expect(container.textContent).not.toContain(DISABLED);
+      expect(testId("plugin-detail-gate-wait")?.textContent).toBe(
+        "Not running: native plugins are switched off. Turn them on and trust Kubernetes Exec in Settings ▸ Plugins."
+      );
+
+      const open = testId("plugin-action-open-gate");
+      expect(open?.textContent).toBe("Open native plugin settings");
+      await act(async () => {
+        open!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(openSettingsTab).toHaveBeenCalledWith({
+        category: "plugins",
+        section: "plugin-native-gate",
+      });
+      // The panel never flips the gate or retries the load itself.
+      expect(enablePlugin).not.toHaveBeenCalled();
+      // Uninstall stays available.
+      expect(testId("plugin-action-uninstall")).not.toBeNull();
+    });
+
+    it("links a native plugin that is not trusted to its trust row", async () => {
+      const openSettingsTab = vi.fn();
+      useAppStore.setState({ plugins: [gated(UNTRUSTED)], openSettingsTab });
+      render();
+
+      expect(testId("plugin-detail-status")?.textContent).toBe("Not running");
+      expect(testId("plugin-detail-gate-wait")?.textContent).toContain(
+        "Kubernetes Exec is not trusted yet"
+      );
+      const open = testId("plugin-action-open-gate");
+      expect(open?.textContent).toBe("Review and trust Kubernetes Exec");
+      await act(async () => {
+        open!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      expect(openSettingsTab).toHaveBeenCalledWith({
+        category: "plugins",
+        section: "native-plugin-trust-k8s",
+      });
+    });
+
+    it("shows an active JavaScript plugin as Not running while frontend plugins are off", async () => {
+      const openSettingsTab = vi.fn();
+      const parser: Partial<PluginManifest> = {
+        name: "Hex Parser",
+        extensions: {
+          protocolParser: { name: "hex", description: "Hex", entryPoint: "parser.js" },
+        },
+      };
+      useAppStore.setState({ plugins: [plugin("active", parser)], openSettingsTab });
+      render();
+
+      expect(testId("plugin-detail-status")?.textContent).toBe("Not running");
+      expect(testId("plugin-detail-gate-wait")?.textContent).toContain(
+        "frontend (JavaScript) plugins are switched off"
+      );
+      // Still switched on, so it can still be disabled.
+      expect(testId("plugin-action-disable")).not.toBeNull();
+      await act(async () => {
+        testId("plugin-action-open-gate")!.dispatchEvent(
+          new MouseEvent("click", { bubbles: true })
+        );
+      });
+      expect(openSettingsTab).toHaveBeenCalledWith({
+        category: "plugins",
+        section: "plugin-frontend-gate",
+      });
+    });
+
+    it("shows a JavaScript plugin as Enabled once frontend plugins are on", () => {
+      frontendGate.enabled = true;
+      useAppStore.setState({
+        plugins: [
+          plugin("active", {
+            extensions: {
+              protocolParser: { name: "hex", description: "Hex", entryPoint: "parser.js" },
+            },
+          }),
+        ],
+      });
+      render();
+      expect(testId("plugin-detail-status")?.textContent).toBe("Enabled");
+      expect(testId("plugin-detail-gate-wait")).toBeNull();
+      expect(testId("plugin-action-open-gate")).toBeNull();
+    });
   });
 
   it("shows the Settings… action only when settings are declared", () => {

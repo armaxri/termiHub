@@ -15,6 +15,9 @@ import {
   claimWorkflowRunToast,
   collapseWorkflowRunOutcome,
   keepWorkflowRunFailure,
+  lineLeftAt,
+  lineLeftNote,
+  type TargetRunResult,
 } from "./workflowRunToasts";
 import { localReadFile } from "@/services/api";
 import { isScriptSourceConfirmed } from "@/services/workflowScriptSources";
@@ -31,7 +34,7 @@ import {
   runAutomationOnTargets,
   type AutomationTargetDeps,
 } from "@/services/automationRunner";
-import { getTerminalInputInjector } from "@/services/macroPlayback";
+import { getTerminalInputInjector, lineLeftAfter } from "@/services/macroPlayback";
 import { onTerminalOutput } from "@/services/events";
 import { newId } from "@/services/transport/ids";
 import {
@@ -64,7 +67,8 @@ import {
 import { t, tf } from "@/i18n/catalog";
 import { LOCAL_PROCESS_REASON } from "@/utils/localProcessGate";
 import type { AppState } from "../appStore";
-import { collectLiveTabs } from "../layoutHelpers";
+import { collectLiveTabs, getComposedLayout } from "../layoutHelpers";
+import { findLeafByTab } from "@/utils/panelTree";
 import { currentSettingsView } from "../settingsBridge";
 import {
   appendWorkflowOutputLine,
@@ -208,7 +212,9 @@ export function toastRunOutcome(
   toastId: string,
   automation?: Pick<Automation, "id" | "steps">,
   /** The terminal it ran in. */
-  where?: string
+  where?: string,
+  /** Brings that terminal to the front; absent when it is gone. */
+  showTerminal?: () => void
 ): void {
   const tolerated = result.continuedFailures ?? [];
   if (result.status === "completed" && tolerated.length === 0) {
@@ -226,22 +232,37 @@ export function toastRunOutcome(
     );
     keepWorkflowRunFailure(toastId);
   } else if (result.status === "cancelled") {
-    // toast-policy: explains-outcome — says how far the canceled run got
     const at = automation?.steps[result.stepsCompleted];
+    // Something of the step it was at may have been typed (C-004); when keys are
+    // left on the command line, the next thing typed there is appended (#6926).
+    const left = lineLeftAt(result);
+    const history = automation ? failedRunActions(automation.id).cancel : undefined;
+    const show =
+      left !== undefined && showTerminal
+        ? {
+            label: `Show ${where ?? "terminal"}`,
+            testId: "automation-stopped-show",
+            onClick: showTerminal,
+          }
+        : undefined;
+    // toast-policy: explains-outcome — says how far the canceled run got
     toast.info(`“${workflowName}” stopped`, {
       id: toastId,
-      // Something of the step it was at may have been typed (C-004).
       description: [
         `Stopped${where ? ` in ${where}` : ""} at ${stepProgress(result.stepsCompleted, total).toLowerCase()}${
           at ? stepWhat(at) : ""
         }.`,
         ranBefore(result.stepsCompleted, result),
+        left !== undefined ? lineLeftNote(where ?? "the terminal", left) : "",
       ]
         .filter(Boolean)
         .join(" "),
-      ...(automation ? { action: failedRunActions(automation.id).cancel } : {}),
+      ...(show ? { action: show, ...(history ? { cancel: history } : {}) } : {}),
+      ...(!show && history ? { action: history } : {}),
     });
-    collapseWorkflowRunOutcome(toastId);
+    // A warning about the command line is not replaced by the next run's outcome.
+    if (left !== undefined) keepWorkflowRunFailure(toastId);
+    else collapseWorkflowRunOutcome(toastId);
   } else {
     const index = result.failedStepIndex ?? result.stepsCompleted;
     const step = automation?.steps[index];
@@ -262,6 +283,23 @@ export function toastRunOutcome(
     );
     keepWorkflowRunFailure(toastId);
   }
+}
+
+/** Brings `tabId` to the front of its panel; `undefined` when it is not in the layout. */
+function terminalShower(get: () => AppState, tabId: string): (() => void) | undefined {
+  const leafOf = () => {
+    try {
+      return findLeafByTab(getComposedLayout(get()).rootPanel, tabId);
+    } catch {
+      // No layout to look in (headless tests): nothing to show.
+      return null;
+    }
+  };
+  if (!leafOf()) return undefined;
+  return () => {
+    const leaf = leafOf();
+    if (leaf) get().setActiveTab(tabId, leaf.id);
+  };
 }
 
 /**
@@ -377,9 +415,19 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
       name: workflow.name,
       origin: triggeredBy,
     });
-  const send: WorkflowSendSeam = (data) => {
+  // What it typed and left on the input line without an Enter, and in which
+  // step (#6926), so a stop can say so.
+  let completedSteps = 0;
+  let lineLeft = false;
+  let lineStep = 0;
+  const send: WorkflowSendSeam = async (data) => {
     if (!marked || sessionless) return false;
-    return marked(targetTabId, data);
+    const delivered = await marked(targetTabId, data);
+    if (delivered) {
+      if (!lineLeft) lineStep = completedSteps;
+      lineLeft = lineLeftAfter(lineLeft, data);
+    }
+    return delivered;
   };
 
   // The authorization gate for a `run-local-process` step (#1857). The backend
@@ -757,6 +805,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
   const automation = automationForRun(get(), workflowId) ?? workflowToAutomation(workflow);
   const hooks: WorkflowRunHooks = {
     onProgress: (completed) => {
+      completedSteps = completed;
       // Advance the authoritative run progress (guarded server-side to the
       // still-current run). Fire-and-forget: the intent is submitted
       // synchronously, so successive advances apply in order.
@@ -810,7 +859,9 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     },
   };
 
-  const settle = async (result: WorkflowRunResult): Promise<WorkflowRunResult> => {
+  const settle = async (ended: WorkflowRunResult): Promise<TargetRunResult> => {
+    const result: TargetRunResult =
+      ended.status === "cancelled" && lineLeft ? { ...ended, lineLeftAt: lineStep } : ended;
     // Persist a metadata-only record of this run (PROD-0046). Fire-and-forget:
     // a history-write failure must NEVER fail or block the run, so it is logged
     // (never rethrown) and the returned, capped list is mirrored into the store.
@@ -853,7 +904,17 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     );
 
     // A fan-out run summarises all targets once at the end instead (PROD-047).
-    if (!fanout) toastRunOutcome(workflow.name, result, total, toastId, automation, tabTitle);
+    if (!fanout) {
+      toastRunOutcome(
+        workflow.name,
+        result,
+        total,
+        toastId,
+        automation,
+        tabTitle,
+        result.lineLeftAt === undefined ? undefined : terminalShower(get, targetTabId)
+      );
+    }
     return { ...result, historyRunId: runRecord.id };
   };
 

@@ -754,7 +754,7 @@ export interface Commands {
   };
   remote_desktop_request_full_frame: { args: { sessionId: string }; result: unknown };
   remote_desktop_resize: {
-    args: { sessionId: string; width: number; height: number };
+    args: { scalePercent?: undefined | number; sessionId: string; width: number; height: number };
     result: unknown;
   };
   remote_desktop_send_clipboard: { args: { sessionId: string; text: string }; result: unknown };
