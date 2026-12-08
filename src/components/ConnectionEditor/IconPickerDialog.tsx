@@ -57,6 +57,7 @@ export function IconPickerDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Choose icon"
+      anchor="top"
       footer={
         <>
           <Button variant="secondary" onClick={handleClear} data-testid="icon-picker-clear">
