@@ -2676,7 +2676,7 @@ remote hosts, where no keychain item depends on them.
   password again, see below); from then on the new certificate is stable again.
 - **The fallback for users stays:** if macOS asks for keychain access, **Always Allow** trusts the
   build that asked. People who never want OS keychain prompts can use the master-password
-  credential store instead (Settings ▸ Security), which no code signature affects.
+  credential store instead (Settings ▸ Passwords), which no code signature affects.
 
 ### Hotfix Process
 

@@ -2,6 +2,7 @@ import { useState, useCallback } from "react";
 import { Play, StopCircle } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Field, Input, NumberInput } from "@/components/ui";
+import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, tracerouteHopsTable, tracerouteHopsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
@@ -53,13 +54,13 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
     register(
       await onTracerouteError((p) =>
         forTask(p.taskId, () => {
-          finish("error", p.error);
+          finish("error", p.error, p.code);
         })
       )
     );
   }, []);
 
-  const { status, error, run, stop } = useNetworkTask({
+  const { status, error, errorCode, run, stop } = useNetworkTask({
     logScope: "traceroute",
     start: useCallback(() => networkTraceroute(host, Number(maxHops)), [host, maxHops]),
     cancel: networkTracerouteCancel,
@@ -192,7 +193,7 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
         </div>
       </div>
 
-      {error && <div className="network-panel__error">{error}</div>}
+      {error && <NetworkToolError error={error} code={errorCode} tool="traceroute" host={host} />}
 
       <DiagnosticResultsTable
         columns={columns}

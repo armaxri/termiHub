@@ -24,6 +24,16 @@
   font-size: var(--font-size-xs);
 }
 
+/* "3 selected · Clear" while the tree holds a multi-selection (#6838). */
+.connection-list__selection {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xxs) var(--spacing-md);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
 /* Wrapper for the entire Remote Agents section (header + agents) */
 .connection-list__remote-agents {
   display: flex;
@@ -777,4 +787,38 @@
 .connection-list__new-menu {
   gap: var(--spacing-xxs);
   padding: 0 var(--spacing-xs);
+}
+
+/* "N matches" beside the filter (#6840). Empty without a query, but never
+   display:none: the live region must stay in the accessibility tree. */
+.connection-list__filter-count {
+  flex-shrink: 0;
+  margin-left: var(--spacing-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.connection-list__filter-count:empty {
+  margin-left: 0;
+}
+
+/* The part of a row that matched the filter (#6840): a name is painted with the
+   CSS Custom Highlight API, so its middle cut keeps its DOM; a subline uses <mark>. */
+::highlight(tree-filter-match),
+.connection-tree__match {
+  background-color: color-mix(in srgb, var(--accent-color) 35%, transparent);
+  color: inherit;
+}
+
+.connection-tree__match {
+  border-radius: var(--radius-xs);
+}
+
+@media (forced-colors: active) {
+  ::highlight(tree-filter-match),
+  .connection-tree__match {
+    background-color: Mark;
+    color: MarkText;
+  }
 }

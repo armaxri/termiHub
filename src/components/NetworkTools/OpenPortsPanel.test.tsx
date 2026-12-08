@@ -79,6 +79,20 @@ describe("OpenPortsPanel — Button migration", () => {
     expect(container.textContent).toContain("permission denied");
   });
 
+  it("explains a permission error and drops the Refresh placeholder (#6836)", async () => {
+    vi.mocked(networkOpenPorts).mockRejectedValue(
+      new Error("Permission denied reading the socket table")
+    );
+    await act(async () => {
+      root.render(<OpenPortsPanel />);
+    });
+    await flush();
+
+    expect(container.textContent).toContain("termiHub can only see its own user's ports");
+    expect(container.querySelector('[data-testid="open-ports-placeholder"]')).toBeNull();
+    expect(container.textContent).not.toContain("Click “Refresh”");
+  });
+
   it("shows the 'update the agent' message for an agent that is too old (#3731)", async () => {
     // A command error arrives as the structured IPC envelope, not an Error.
     vi.mocked(networkOpenPorts).mockRejectedValue({

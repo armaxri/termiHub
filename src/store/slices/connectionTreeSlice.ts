@@ -35,6 +35,13 @@ import { readConfigBoolean, readConfigString } from "@/utils/connectionConfigFie
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { deferDelete, isDeleteUndone, showUndoToast } from "@/utils/undoableDelete";
+import {
+  folderPathLabel,
+  importDestination,
+  removeImportWithUndo,
+  revealImport,
+  showImportResultToast,
+} from "./connectionImportResult";
 
 /**
  * Connection-tree domain slice — a cut of the appStore god-module split
@@ -70,7 +77,18 @@ export interface ConnectionTreeSlice {
    * Save and connect awaits it to bind its tab to the saved connection (#5257).
    */
   addConnection: (connection: SavedConnection) => Promise<string | null>;
-  bulkAddConnections: (connections: SavedConnection[]) => void;
+  /**
+   * Persist imported connections, then raise the import result (#6812): how
+   * many landed in which folder, with "Show" and "Undo". `createdFolders` are
+   * the folders this import created (parents first), which Undo removes too.
+   */
+  bulkAddConnections: (connections: SavedConnection[], createdFolders?: ConnectionFolder[]) => void;
+  /**
+   * Undo an import (#6812): remove exactly these connections (with their
+   * stored credentials) and these new folders, behind a 10 s Undo toast like
+   * {@link deleteConnectionsWithUndo}.
+   */
+  removeImportWithUndo: (connectionIds: readonly string[], folderIds: readonly string[]) => void;
   /**
    * Persist an imported folder tree (#4850): `folders` (parents first) are
    * saved one after another so each exists before its children and
@@ -90,6 +108,18 @@ export interface ConnectionTreeSlice {
   updateConnection: (connection: SavedConnection) => Promise<string | null>;
   deleteConnection: (connectionId: string) => void;
   bulkDeleteConnections: (connectionIds: string[]) => void;
+  /**
+   * Delete one or more saved connections with a 10 s Undo toast (#6837), the
+   * connection counterpart of {@link deleteFolderWithUndo}. The rows disappear
+   * at once, but nothing is written until the undo window ends: the backend
+   * delete (which also removes the connection's stored credentials) and the
+   * referential sweep of sessions, tabs and bookmarks run only on commit. Undo
+   * therefore restores each connection's id, order, folder, credentials and
+   * references exactly. A delete still pending when the app quits is committed
+   * then (`flushPendingDeletes`), so no secret is orphaned. A commit that fails
+   * drops its overlay and the row shows again from disk.
+   */
+  deleteConnectionsWithUndo: (connectionIds: readonly string[]) => void;
   addFolder: (folder: ConnectionFolder) => void;
   /**
    * Replace a folder's persisted fields (e.g. its icon colour / emoji, #5020).
@@ -343,31 +373,54 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         });
     },
 
-    bulkAddConnections: (newConnections) => {
+    bulkAddConnections: (newConnections, createdFolders = []) => {
       if (newConnections.length === 0) return;
       frontendLog(
         "connection_sync",
         `bulkAddConnections: persisting ${newConnections.length} connections`
       );
       // One overlay per item: a partial import failure leaves exactly the rows
-      // that reached disk (FES-005, #2831).
-      Promise.all(
+      // that reached disk (FES-005, #2831), and Undo offers exactly those.
+      void Promise.allSettled(
         newConnections.map((c) =>
           persistWithOverlay(upsertConnection(c), () => persistConnection(stripPassword(c)), {
             previewId: c.id,
-          })
+          }).then((persistedId) => ({ ...c, id: persistedId || c.id }))
         )
-      )
-        .then(() => {
-          // toast-policy: off-screen — the import runs from Settings, off the connection tree
-          toast.success(
-            `Imported ${newConnections.length} ${newConnections.length === 1 ? "connection" : "connections"}`
-          );
-        })
-        .catch((err) => {
+      ).then((results) => {
+        const failed = results.find((r) => r.status === "rejected");
+        if (failed) {
+          const err = (failed as PromiseRejectedResult).reason;
           frontendLog("app_store", `Failed to persist imported connections: ${errorMessage(err)}`);
           toast.error(`Failed to import connections: ${errorMessage(err)}`);
+        }
+        const saved = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+        if (saved.length === 0) return;
+        const folders = [...currentConnectionsView().folders, ...createdFolders];
+        const destination = importDestination(saved, folders);
+        showImportResultToast({
+          count: saved.length,
+          destination: folderPathLabel(destination, folders),
+          onShow: () =>
+            revealImport(destination, saved[0]?.id, {
+              showConnectionsView: () => {
+                const layout = { sidebarView: "connections" as const, sidebarCollapsed: false };
+                set(layout);
+                get().updateLayoutConfig(layout);
+              },
+              toggleFolder: (id) => get().toggleFolder(id),
+            }),
+          onUndo: () =>
+            get().removeImportWithUndo(
+              saved.map((c) => c.id),
+              createdFolders.map((f) => f.id)
+            ),
         });
+      });
+    },
+
+    removeImportWithUndo: (connectionIds, folderIds) => {
+      removeImportWithUndo(connectionIds, folderIds, sweepDeletedConnectionRefs);
     },
 
     importConnectionTree: async (folders, connections) => {
@@ -384,7 +437,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         toast.error(`Failed to import connections: ${errorMessage(err)}`);
         return;
       }
-      get().bulkAddConnections(connections);
+      get().bulkAddConnections(connections, folders);
     },
 
     updateConnection: (connection) => {
@@ -464,6 +517,69 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
           );
           toast.error(`Failed to delete connections: ${errorMessage(err)}`);
         });
+    },
+
+    deleteConnectionsWithUndo: (connectionIds) => {
+      const idSet = new Set(connectionIds);
+      const toDelete = currentConnectionsView().connections.filter((c) => idSet.has(c.id));
+      if (toDelete.length === 0) return;
+      frontendLog(
+        "connection_sync",
+        `deleteConnectionsWithUndo: hiding ${toDelete.map((c) => c.id).join(", ")}`
+      );
+      // One deferred commit + overlay per connection: a commit that fails shows
+      // exactly that row again from disk (FES-005), and its siblings still go.
+      const deferred = toDelete.map((c) => {
+        const pending = deferDelete(() => removeConnection(c.id, c.sourceFile));
+        const persisted = persistWithOverlay(removeConnectionFold(c.id), () => pending.promise);
+        // Sweep only once this id's delete is durable (FES-009): an undone or
+        // failed delete keeps its sessions, tabs and bookmarks.
+        void persisted.then(
+          () => sweepDeletedConnectionRefs([c.id]),
+          () => {}
+        );
+        return { conn: c, pending, persisted };
+      });
+      const failures: string[] = [];
+      void Promise.allSettled(
+        deferred.map(({ conn, persisted }) =>
+          persisted.catch((err: unknown) => {
+            if (isDeleteUndone(err)) return;
+            frontendLog(
+              "app_store",
+              `Failed to persist connection deletion of ${conn.id}: ${errorMessage(err)}`
+            );
+            failures.push(`${conn.name}: ${errorMessage(err)}`);
+          })
+        )
+      ).then(() => {
+        if (failures.length === 0) return;
+        toast.error(
+          failures.length === 1
+            ? `Failed to delete ${failures[0]}`
+            : `Failed to delete ${failures.length} connections: ${failures.join("; ")}`
+        );
+      });
+
+      const message =
+        toDelete.length === 1
+          ? `Deleted \u201c${toDelete[0].name}\u201d`
+          : `Deleted ${toDelete.length} connections`;
+      showUndoToast(message, {
+        testId: "connection-delete-undo-toast",
+        onUndo: () => {
+          // Cancel every delete still inside its window; one that already ran
+          // (the app flushed it) cannot come back.
+          const late = deferred.filter(({ pending }) => !pending.cancel());
+          if (late.length > 0) {
+            toast.error(
+              late.length === 1
+                ? `\u201c${late[0].conn.name}\u201d was already deleted`
+                : `${late.length} connections were already deleted`
+            );
+          }
+        },
+      });
     },
 
     addFolder: (folder) => {

@@ -822,3 +822,64 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     });
   });
 });
+
+describe("CloseWindowDecisionDialog — running programs apart from idle sessions (#6805)", () => {
+  beforeEach(() => {
+    useAppStore.setState(useAppStore.getInitialState());
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const shell = (
+    title: string,
+    activity: NonNullable<WindowCloseRequest["sessions"][number]["activity"]>
+  ) => ({
+    tabId: title,
+    sessionId: `s-${title}`,
+    title,
+    connectionType: "local",
+    contentType: "terminal" as const,
+    outcome: "terminate" as const,
+    activity,
+  });
+
+  it("says one build runs and two prompts sit idle, on the rows too", () => {
+    render();
+    act(() =>
+      useAppStore.getState().setPendingWindowClose(
+        request({
+          sessions: [
+            shell("build", { state: "running", program: "make" }),
+            shell("idle-1", { state: "idle" }),
+            shell("idle-2", { state: "idle" }),
+          ],
+        })
+      )
+    );
+    expect(q("close-window-decision-lead-activity").textContent).toBe(
+      '1 program is still running ("make") and 2 sessions sit idle at the prompt.'
+    );
+    expect(qa("close-window-decision-row-activity").map((el) => el.textContent)).toEqual([
+      ' · running "make"',
+      " · idle",
+      " · idle",
+    ]);
+  });
+
+  it("adds nothing when what runs is unknown", () => {
+    render();
+    act(() =>
+      useAppStore
+        .getState()
+        .setPendingWindowClose(request({ sessions: [shell("plain", { state: "unknown" })] }))
+    );
+    expect(q("close-window-decision-lead-activity")).toBeNull();
+    expect(qa("close-window-decision-row-activity")).toHaveLength(0);
+  });
+});

@@ -156,3 +156,12 @@
 .mobaxterm-import__change-after {
   color: var(--text-primary);
 }
+
+/* Sessions already in termiHub (#6812): what Import does with them, and the
+   switch to import them all again as copies. */
+.mobaxterm-import__present-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs) var(--spacing-sm-md);
+}

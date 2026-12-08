@@ -84,6 +84,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         "jump-next-prompt",
         "select-last-command-output",
         "copy-last-command-output",
+        // #6752
+        "scroll-to-latest-output",
         "show-services",
         "stop-all-services",
         // #6753

@@ -2,8 +2,9 @@
  * Tests for jump-host delete protection (#941).
  *
  * Deleting a connection that other connections reference as a saved jump host
- * must warn first (it would silently break their chains); deleting an
- * unreferenced connection deletes immediately as before.
+ * must warn first (it would break their chains). Every delete now goes through
+ * the undoable delete (#6837); a referenced one always confirms, even after the
+ * "don't ask again" opt-out, and never offers that opt-out.
  */
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import React, { act } from "react";
@@ -59,15 +60,15 @@ setupSettingsRegion();
 describe("ConnectionList — jump-host delete protection", () => {
   let container: HTMLDivElement;
   let root: Root;
-  let deleteConnection: Mock<(connectionId: string) => void>;
+  let deleteConnectionsWithUndo: Mock<(connectionIds: readonly string[]) => void>;
 
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
-    deleteConnection = vi.fn<(connectionId: string) => void>();
-    useAppStore.setState({ deleteConnection });
+    deleteConnectionsWithUndo = vi.fn<(connectionIds: readonly string[]) => void>();
+    useAppStore.setState({ deleteConnectionsWithUndo });
     seedSettings({ ...baseSettings });
   });
 
@@ -110,10 +111,10 @@ describe("ConnectionList — jump-host delete protection", () => {
     expect(dialog.textContent).toContain("used as a jump host");
     expect(dialog.textContent).toContain("app-server");
     // Not deleted until confirmed.
-    expect(deleteConnection).not.toHaveBeenCalled();
+    expect(deleteConnectionsWithUndo).not.toHaveBeenCalled();
 
     act(() => q("confirm-delete-confirm").click());
-    expect(deleteConnection).toHaveBeenCalledWith("bastion");
+    expect(deleteConnectionsWithUndo).toHaveBeenCalledWith(["bastion"]);
   });
 
   it("cancelling the warning leaves the connection in place", async () => {
@@ -124,7 +125,7 @@ describe("ConnectionList — jump-host delete protection", () => {
     clickDelete("bastion");
     act(() => q("confirm-delete-cancel").click());
     expect(q("confirm-delete-dialog")).toBeNull();
-    expect(deleteConnection).not.toHaveBeenCalled();
+    expect(deleteConnectionsWithUndo).not.toHaveBeenCalled();
   });
 
   it("confirms before deleting an unreferenced connection (no silent delete)", async () => {
@@ -139,10 +140,10 @@ describe("ConnectionList — jump-host delete protection", () => {
     expect(dialog.textContent).toContain("lonely");
     expect(dialog.textContent).not.toContain("used as a jump host");
     // Not deleted until confirmed.
-    expect(deleteConnection).not.toHaveBeenCalled();
+    expect(deleteConnectionsWithUndo).not.toHaveBeenCalled();
 
     act(() => q("confirm-delete-confirm").click());
-    expect(deleteConnection).toHaveBeenCalledWith("lonely");
+    expect(deleteConnectionsWithUndo).toHaveBeenCalledWith(["lonely"]);
   });
 
   it("cancelling an ordinary delete leaves the connection in place", async () => {
@@ -150,7 +151,7 @@ describe("ConnectionList — jump-host delete protection", () => {
     clickDelete("lonely");
     act(() => q("confirm-delete-cancel").click());
     expect(q("confirm-delete-dialog")).toBeNull();
-    expect(deleteConnection).not.toHaveBeenCalled();
+    expect(deleteConnectionsWithUndo).not.toHaveBeenCalled();
   });
 
   it("warns before deleting a connection used as a file-transfer route (#4380)", async () => {
@@ -170,10 +171,10 @@ describe("ConnectionList — jump-host delete protection", () => {
     );
     expect(dialog.textContent).toContain("office-desktop");
     expect(dialog.textContent).not.toContain("used as a jump host");
-    expect(deleteConnection).not.toHaveBeenCalled();
+    expect(deleteConnectionsWithUndo).not.toHaveBeenCalled();
 
     act(() => q("confirm-delete-confirm").click());
-    expect(deleteConnection).toHaveBeenCalledWith("tiger");
+    expect(deleteConnectionsWithUndo).toHaveBeenCalledWith(["tiger"]);
   });
 
   it("names both jump-host and file-route dependents (#4380)", async () => {
@@ -195,5 +196,18 @@ describe("ConnectionList — jump-host delete protection", () => {
     expect(text).toContain(
       "It is also used as the file-transfer route by 1 other connection(s): office-desktop."
     );
+  });
+
+  it("never offers the opt-out on a referenced delete, and asks even after it (#6837)", async () => {
+    seedSettings({ ...baseSettings, confirmUndoableDelete: false });
+    await renderWith([
+      sshConnection("bastion"),
+      sshConnection("app-server", { proxyJump: [ref("bastion")] }),
+    ]);
+    clickDelete("bastion");
+    expect(q("confirm-delete-dialog")).not.toBeNull();
+    expect(q("confirm-delete-dialog").textContent).not.toContain("cannot be undone");
+    expect(q("confirm-delete-dont-ask-again")).toBeNull();
+    expect(deleteConnectionsWithUndo).not.toHaveBeenCalled();
   });
 });

@@ -19,6 +19,7 @@ pub mod clipboard_image;
 pub mod connect_progress;
 pub mod connect_timeout;
 pub mod end_cause;
+pub mod foreground_program;
 pub mod graphical;
 pub mod graphical_files;
 pub mod graphical_monitors;
@@ -58,6 +59,7 @@ pub use connect_timeout::{
     LEGACY_FTP_TIMEOUT_KEY,
 };
 pub use end_cause::{EndCauseSlot, SessionEndCause};
+pub use foreground_program::ForegroundProgram;
 pub use graphical::{
     clipboard_sync_enabled, rgba_len, shared_field_base, AuthKind, CertPrompt, CertPromptReceiver,
     ClipboardTextReceiver, CursorReceiver, CursorShape, CursorUpdate, CursorViolation, DirtyRect,
@@ -516,6 +518,17 @@ pub trait ConnectionType: Send + Sync {
     /// decided on the far host (SSH's own channel modes say nothing about what
     /// a program there does later), so the frontend reads the prompt's words.
     fn hidden_input(&self) -> Option<bool> {
+        None
+    }
+
+    /// What runs in the foreground of the session's terminal now (#6804),
+    /// asked on demand when a close must tell an idle prompt from a running
+    /// program. The local shell reads the PTY's foreground process group on
+    /// Unix. `None`, the default, means the backend cannot tell: Windows
+    /// ConPTY has no foreground process group, and a remote session's
+    /// processes live on the far host. The caller must then assume a program
+    /// may be running.
+    fn foreground_program(&self) -> Option<ForegroundProgram> {
         None
     }
 

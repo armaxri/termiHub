@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Play, StopCircle } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Field, Input, NumberInput } from "@/components/ui";
+import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, pingResultsTable, pingResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
@@ -20,6 +21,7 @@ import { LatencyChart } from "./LatencyChart";
 import { deriveLivePingStats } from "./pingStats";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { errorMessage } from "@/utils/errorMessage";
+import { parseBackendError } from "@/utils/backendErrorCode";
 import { frontendLog } from "@/utils/frontendLog";
 import { formatLatencyMs } from "@/utils/formatters";
 
@@ -50,6 +52,8 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   const [stats, setStats] = useState<PingStats | null>(null);
   const [tcpFallback, setTcpFallback] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The failure's machine slug (#6846), read with `error`.
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
   const hostRef = useAutofocusSelect<HTMLInputElement>();
 
@@ -146,6 +150,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
           gate.deliver(payload.taskId, () => {
             frontendLog("ping_panel", `ping ${payload.taskId} failed: ${payload.error}`);
             setError(payload.error);
+            setErrorCode(payload.code ?? null);
             setStatus("error");
             endSession();
           })
@@ -172,7 +177,9 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
       gate.bind(taskId);
     } catch (err) {
       if (isStale()) return;
-      setError(errorMessage(err));
+      const failure = parseBackendError(err);
+      setError(failure.message);
+      setErrorCode(failure.code ?? null);
       setStatus("error");
       endSession();
       frontendLog("ping_panel", `Ping failed: ${errorMessage(err)}`);
@@ -264,7 +271,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
         </Field>
         <Field
           className="network-panel__field network-panel__field--small"
-          label="Interval (ms)"
+          label="Every (ms)"
           htmlFor="ping-interval"
           error={intervalError ?? undefined}
         >
@@ -278,7 +285,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
         </Field>
         <Field
           className="network-panel__field network-panel__field--small"
-          label="Count (∞ = empty)"
+          label="Count"
           htmlFor="ping-count"
           error={countError ?? undefined}
         >
@@ -286,7 +293,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
             id="ping-count"
             value={count}
             onValueChange={setCount}
-            placeholder="∞"
+            placeholder="Until stopped"
             error={!!countError}
             data-testid="ping-count"
           />
@@ -337,7 +344,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
           Using TCP ping — ICMP requires elevated privileges. TTL is not available over TCP.
         </div>
       )}
-      {error && <div className="network-panel__error">{error}</div>}
+      {error && <NetworkToolError error={error} code={errorCode} tool="ping" host={host} />}
 
       {results.length > 0 && (
         <div className="network-panel__chart-section" data-testid="ping-chart">

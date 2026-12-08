@@ -11,16 +11,22 @@ import { highContrastDarkTheme } from "@/themes/high-contrast-dark";
 import { highContrastLightTheme } from "@/themes/high-contrast-light";
 
 /**
- * A disabled primary still reads as the primary action (#6719).
+ * A disabled primary still reads as the primary action (#6719), and has one
+ * look whether it is natively disabled or aria-disabled (#6798).
  *
  * The unlock dialog's Unlock is disabled while the password field is empty.
  * It used to fall back to the generic `.ui-btn[disabled]` grey box, the same
  * look as the secondary Cancel beside it, so the dialog's main action was not
  * recognisable. A disabled primary now keeps a dimmed accent fill.
  *
- * Disabled controls are exempt from SC 1.4.3, so these bars are "still
- * recognisable", not AA: the fill must stand apart from a secondary button's
- * surface and from the live accent, and the label must stay legible on it.
+ * The connection editor's Save is aria-disabled instead (keyboard-reachable,
+ * #5286). It had its own 50% fill and body-text label (#6695), while the
+ * native one used a 60% fill and a 70% on-accent label, so the same state
+ * looked different. Both selectors now share one rule.
+ *
+ * The label must reach 3:1 against the fill in every built-in theme, high
+ * contrast included; the fill must stand apart from a secondary button's
+ * surface and from the live accent.
  */
 
 const UI_CSS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ui.css"), "utf8");
@@ -34,25 +40,38 @@ const THEMES = [
   highContrastLightTheme,
 ];
 
+const NATIVE = ".ui-btn--primary[disabled]";
+const ARIA = '.ui-btn--primary[aria-disabled="true"]:not([disabled])';
+
 /** The disabled fill must differ visibly from a secondary button's surface. */
 const MIN_FILL_VS_SECONDARY = 1.5;
-/** The disabled label must stay legible on its fill (inactive: exempt from AA). */
-const MIN_LABEL_ON_FILL = 2;
+/** The disabled label must reach 3:1 on its fill (#6798). */
+const MIN_LABEL_ON_FILL = 3;
 /** The disabled fill must be visibly weaker than the live accent. */
 const MIN_FILL_VS_ACCENT = 1.2;
 
-/** Declarations of the single rule whose selector is exactly `selector`. */
-function ruleDecls(selector: string): Map<string, string> {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const m = UI_CSS.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`));
-  expect(m, `rule ${selector}`).not.toBeNull();
-  const decls = new Map<string, string>();
-  for (const decl of (m as RegExpMatchArray)[1].split(";")) {
-    const idx = decl.indexOf(":");
-    if (idx < 0) continue;
-    decls.set(decl.slice(0, idx).trim(), decl.slice(idx + 1).trim());
+/** Every rule as `[selectors, declarations]`, selectors split on commas. */
+function rules(): Array<[string[], Map<string, string>]> {
+  const out: Array<[string[], Map<string, string>]> = [];
+  const css = UI_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selectors = m[1].split(",").map((sel) => sel.trim());
+    const decls = new Map<string, string>();
+    for (const decl of m[2].split(";")) {
+      const idx = decl.indexOf(":");
+      if (idx < 0) continue;
+      decls.set(decl.slice(0, idx).trim(), decl.slice(idx + 1).trim());
+    }
+    out.push([selectors, decls]);
   }
-  return decls;
+  return out;
+}
+
+/** Declarations of the single rule listing `selector`. */
+function ruleDecls(selector: string): Map<string, string> {
+  const found = rules().filter(([selectors]) => selectors.includes(selector));
+  expect(found.length, `rules listing ${selector}`).toBe(1);
+  return found[0][1];
 }
 
 /** `#rrggbb` → RGB channels. */
@@ -76,26 +95,34 @@ function mix(a: string, b: string, percent: number): string {
   );
 }
 
-const RULE = ruleDecls(".ui-btn--primary[disabled]");
+const RULE = ruleDecls(NATIVE);
 const FILL_DECL = RULE.get("--ui-btn-primary-disabled-fill") ?? "";
 const FILL_PCT = Number(
   /^color-mix\(in srgb, var\(--accent-color\) (\d+)%, var\(--bg-tertiary\)\)$/.exec(FILL_DECL)?.[1]
 );
-const LABEL_PCT = Number(
-  /^color-mix\(in srgb, var\(--text-on-accent\) (\d+)%, var\(--ui-btn-primary-disabled-fill\)\)$/.exec(
-    RULE.get("color") ?? ""
-  )?.[1]
-);
 
-describe("disabled primary Button keeps the primary look (#6719)", () => {
+describe("disabled primary Button keeps the primary look (#6719, #6798)", () => {
   it("overrides the generic grey disabled box with a dimmed accent fill", () => {
     expect(ruleDecls(".ui-btn[disabled]").get("background")).toBe("var(--bg-tertiary)");
     expect(FILL_PCT).toBeGreaterThan(0);
     expect(FILL_PCT).toBeLessThan(100);
-    expect(LABEL_PCT).toBeGreaterThan(0);
-    expect(LABEL_PCT).toBeLessThan(100);
     expect(RULE.get("background")).toBe("var(--ui-btn-primary-disabled-fill)");
     expect(RULE.get("border-color")).toBe("var(--ui-btn-primary-disabled-fill)");
+    expect(RULE.get("color")).toBe("var(--text-primary)");
+  });
+
+  it("gives native and aria-disabled primaries the same single rule (#6798)", () => {
+    const shared = rules().filter(([sels]) => sels.includes(NATIVE) && sels.includes(ARIA));
+    expect(shared.length).toBe(1);
+    expect(ruleDecls(ARIA)).toEqual(RULE);
+    // No other rule overrides a colour for just one of the two.
+    for (const [selectors, decls] of rules()) {
+      const one = selectors.some((sel) => sel === NATIVE || sel === ARIA);
+      if (!one || (selectors.includes(NATIVE) && selectors.includes(ARIA))) continue;
+      for (const prop of ["background", "border-color", "color"]) {
+        expect(decls.has(prop), `${selectors.join(", ")} sets ${prop}`).toBe(false);
+      }
+    }
   });
 
   it("uses tokens only and no element opacity", () => {
@@ -103,16 +130,15 @@ describe("disabled primary Button keeps the primary look (#6719)", () => {
     expect(RULE.has("opacity")).toBe(false);
   });
 
-  it.each(THEMES)("stays recognisable as the primary in the $id theme", (theme) => {
-    const { accentColor, bgTertiary, textOnAccent } = theme.colors;
+  it.each(THEMES)("stays recognisable and legible in the $id theme", (theme) => {
+    const { accentColor, bgTertiary, textPrimary } = theme.colors;
     const fill = mix(accentColor, bgTertiary, FILL_PCT);
-    const label = mix(textOnAccent, fill, LABEL_PCT);
     // Not the secondary look: the fill stands apart from a secondary's surface.
     expect(contrastRatio(fill, bgTertiary)).toBeGreaterThanOrEqual(MIN_FILL_VS_SECONDARY);
     // Reduced emphasis: visibly weaker than the live accent.
     expect(contrastRatio(fill, accentColor)).toBeGreaterThanOrEqual(MIN_FILL_VS_ACCENT);
-    // The label stays readable on the dimmed fill.
-    expect(contrastRatio(label, fill)).toBeGreaterThanOrEqual(MIN_LABEL_ON_FILL);
+    // The label reaches 3:1 on the dimmed fill.
+    expect(contrastRatio(textPrimary, fill)).toBeGreaterThanOrEqual(MIN_LABEL_ON_FILL);
   });
 });
 

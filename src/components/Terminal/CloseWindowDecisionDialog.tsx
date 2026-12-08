@@ -33,6 +33,7 @@ import type {
 } from "@/types/window";
 import "./CloseWindowDecisionDialog.css";
 import { joinWords } from "@/utils/joinWords";
+import { windowCloseActivityLabel, windowCloseActivitySentence } from "@/utils/windowClose";
 import { servicesAtQuitSentence } from "@/utils/servicesAtQuit";
 import { CutName } from "@/components/ui/TruncatedText";
 
@@ -135,6 +136,8 @@ export function CloseWindowDecisionDialog() {
   // Connections still starting (#5112) are listed apart from the live sessions.
   const startingCount = request.sessions.filter((session) => session.starting).length;
   const liveCount = count - startingCount;
+  // Running programs apart from idle prompts, as a tab or group close counts them (#6805).
+  const activitySentence = windowCloseActivitySentence(request.sessions);
   const dirtyEditors = request.dirtyEditors ?? [];
   const dirtyCount = dirtyEditors.length;
   const { recording } = request;
@@ -324,6 +327,9 @@ export function CloseWindowDecisionDialog() {
             <p data-testid="close-window-decision-lead-sessions">
               This window owns {sessionCountPhrase(liveCount, startingCount)}.
             </p>
+          )}
+          {activitySentence && (
+            <p data-testid="close-window-decision-lead-activity">{activitySentence}</p>
           )}
           {count > 0 && showMove && (
             <p data-testid="close-window-decision-lead-move">
@@ -685,13 +691,25 @@ function SessionRow({
   destination: string;
 }) {
   const Icon = session.connectionType === "ssh" ? Network : Terminal;
+  const activity = windowCloseActivityLabel(session);
   return (
     <div className="close-window-decision__row" data-testid="close-window-decision-row">
       <Icon className="li close-window-decision__row-icon" aria-hidden="true" />
       <span className="close-window-decision__row-name">
         <CutName text={session.title} tooltip />
       </span>
-      <span className="close-window-decision__row-type">{session.connectionType}</span>
+      <span className="close-window-decision__row-type">
+        {session.connectionType}
+        {activity && (
+          <span
+            className={`close-window-decision__row-activity close-window-decision__row-activity--${session.activity?.state}`}
+            data-testid="close-window-decision-row-activity"
+          >
+            {" · "}
+            {activity}
+          </span>
+        )}
+      </span>
       {session.starting ? (
         <span
           className="close-window-decision__pill close-window-decision__pill--terminate"
