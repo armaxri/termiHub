@@ -87,7 +87,7 @@ export function PluginManagerView() {
     if (failed > 0) {
       toast.error(`Update check failed for ${failed} ${failed === 1 ? "plugin" : "plugins"}`);
     } else if (indexError !== null) {
-      toast.error(`Could not check the plugin index: ${indexError}`);
+      toast.failure({ title: "Couldn't check the plugin index", reason: indexError });
     } else {
       // toast-policy: explains-outcome — the check changed nothing, and this says so
       toast.info("All plugins are up to date");

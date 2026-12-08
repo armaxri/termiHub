@@ -1,7 +1,6 @@
 import { Download, RotateCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { Button, Progress, toast } from "@/components/ui";
-import { errorMessage } from "@/utils/errorMessage";
 import { downloadLabel } from "./installRoute";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./AppUpdateInstallActions.css";
@@ -29,7 +28,7 @@ export function AppUpdateInstallActions({ testIdPrefix }: AppUpdateInstallAction
       // toast-policy: background — the download finished in the background
       toast.success("Update downloaded and verified. Restart to finish.");
     } catch (err) {
-      toast.error(`Could not download the update: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't download the update`, reason: err });
     }
   };
 
@@ -37,7 +36,7 @@ export function AppUpdateInstallActions({ testIdPrefix }: AppUpdateInstallAction
     try {
       await restartToInstallUpdate();
     } catch (err) {
-      toast.error(`Could not install the update: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't install the update`, reason: err });
     }
   };
 
