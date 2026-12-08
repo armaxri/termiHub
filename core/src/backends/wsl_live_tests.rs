@@ -604,6 +604,45 @@ async fn live_wsl_exit_reports_the_shell_exit_code() {
     wsl.disconnect().await.expect("disconnect");
 }
 
+/// #7000: a starting directory that does not exist inside the distribution
+/// starts the shell in home instead of failing the launch, says so in the
+/// terminal, and reports the fallback for the desktop's strip.
+#[tokio::test]
+async fn live_wsl_missing_starting_directory_starts_in_home() {
+    let Some(distro) = live_distro() else {
+        return;
+    };
+    let _alive = KeepAlive::start(&distro);
+
+    let missing = "/no/such/dir/termihub-7000";
+    let mut wsl = Wsl::new();
+    let mut rx = wsl.subscribe_output();
+    wsl.connect(serde_json::json!({
+        "distribution": distro,
+        "startingDirectory": missing,
+    }))
+    .await
+    .expect("connect");
+    let mut out = Transcript::new(&mut rx, &distro);
+
+    // The notice comes first, then the shell is up in home.
+    out.wait_for(
+        b"starting directory /no/such/dir/termihub-7000 not found",
+        0,
+    )
+    .await;
+    out.wait_for(b"\x1b]7;file:///", 0).await;
+    let fallback = wsl.directory_fallback().expect("the fallback is reported");
+    assert_eq!(fallback.missing, missing);
+    let home = fallback.started_in.expect("home is named");
+    assert!(
+        home.starts_with('/'),
+        "home inside the distribution: {home:?}"
+    );
+    assert!(wsl.is_connected(), "transcript:\n{:?}", out.text());
+    wsl.disconnect().await.expect("disconnect");
+}
+
 /// #5013: a default WSL session types nothing and changes nothing in the
 /// distro shell, shows the shell's own startup output, and the file browser
 /// still follows `cd` (OSC 7 added by termiHub from the shell's `/proc` cwd).
