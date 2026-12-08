@@ -1,6 +1,8 @@
 import { createElement } from "react";
 import { toast as sonnerToast } from "sonner";
 import { clock } from "@/utils/clock";
+import { backendErrorMessage } from "@/utils/backendErrorCode";
+import { frontendError } from "@/utils/frontendLog";
 
 /**
  * A single inline action button rendered on a toast (a token-styled skin over
@@ -74,6 +76,59 @@ export interface ToastOptions {
    * dialog, over a backdrop that blocks it.
    */
   dismissOnModal?: boolean;
+}
+
+/**
+ * A failed action, for {@link ToastApi.failure} (#6903). It follows the error
+ * toast rule in `docs/copy-style.md`: the title says what did not happen, the
+ * description says why, and a Retry is offered when trying again is safe.
+ */
+export interface ToastFailure {
+  /**
+   * What did not happen, as "Couldn't <verb> <thing>" in sentence case
+   * ("Couldn't stop tunnel “db”"). Never contains the error text.
+   */
+  title: string;
+  /**
+   * Why: the caught error (or a sentence). It is mapped to its human message
+   * (any backend code marker stripped) and shown as the description; only its
+   * first line shows, the full text goes to the log viewer.
+   */
+  reason?: unknown;
+  /**
+   * Run the action again. Adds a "Retry" button; pass it only when trying
+   * again is safe (stop, pause, resume, save, reload, connect).
+   */
+  retry?: () => void;
+  /** Another recovery button ("Show", "Open settings"). Ignored with `retry`. */
+  action?: ToastAction;
+  /** Test id of the Retry button, so a system test can press it. */
+  retryTestId?: string;
+  /** Explicit id, to replace a loading toast or an earlier failure in place. */
+  id?: string | number;
+  /** `data-testid` rendered on the toast element. */
+  testId?: string;
+}
+
+/** Longest description a failure toast shows; longer reasons are cut. */
+export const FAILURE_REASON_MAX = 200;
+
+/**
+ * The description line for a failure's `reason`: its human message, first line
+ * only, cut to {@link FAILURE_REASON_MAX}. `undefined` when there is none.
+ * The second value is the full text when it had to be shortened.
+ */
+export function failureReason(reason: unknown): {
+  description: string | undefined;
+  full: string | undefined;
+} {
+  if (reason === undefined || reason === null) return { description: undefined, full: undefined };
+  const text = backendErrorMessage(reason).trim();
+  if (text === "") return { description: undefined, full: undefined };
+  const first = text.split(/\r?\n/, 1)[0].trim();
+  const cut =
+    first.length > FAILURE_REASON_MAX ? `${first.slice(0, FAILURE_REASON_MAX - 1)}…` : first;
+  return { description: cut, full: cut === text ? undefined : text };
 }
 
 /** The success/error messages a loading toast resolves into. */
@@ -530,6 +585,12 @@ export interface ToastApi {
   success(message: string, opts?: ToastOptions): string | number;
   /** Recoverable error. Persists until dismissed. Returns the toast id. */
   error(message: string, opts?: ToastOptions): string | number;
+  /**
+   * A failed action, in the one error toast form (#6903): `title` as the
+   * title, the human message of `reason` as the description, and a Retry
+   * button when `retry` is given. Persists until dismissed. Returns the id.
+   */
+  failure(failure: ToastFailure): string | number;
   /** Neutral informational message (auto-dismiss). Returns the toast id. */
   info(message: string, opts?: ToastOptions): string | number;
   /**
@@ -590,6 +651,15 @@ export const toast: ToastApi = {
     trackTransient(id, false);
     trackModalStale(id, opts?.dismissOnModal);
     return id;
+  },
+
+  failure({ title, reason, retry, action, retryTestId, id, testId }) {
+    const { description, full } = failureReason(reason);
+    if (full !== undefined) frontendError("toast", `${title}: ${full}`);
+    const recovery: ToastAction | undefined = retry
+      ? { label: "Retry", onClick: retry, testId: retryTestId }
+      : action;
+    return toast.error(title, { description, action: recovery, id, testId });
   },
 
   info(message, opts) {

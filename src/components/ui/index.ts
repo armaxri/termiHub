@@ -149,7 +149,7 @@ export { LiveRegion } from "./LiveRegion";
 export type { LiveRegionProps, LiveRegionPoliteness } from "./LiveRegion";
 
 export { ToastProvider, toast, TOAST_AVOID_PROPS, TOAST_AVOID_FORM_PROPS } from "./Toast";
-export type { ToastApi, ToastOptions, ToastPromiseMessages } from "./Toast";
+export type { ToastApi, ToastFailure, ToastOptions, ToastPromiseMessages } from "./Toast";
 
 export { ErrorBoundary } from "./ErrorBoundary";
 export type { ErrorBoundaryProps } from "./ErrorBoundary";
