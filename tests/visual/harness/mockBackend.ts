@@ -1457,14 +1457,14 @@ export function handleCommand(cmd: string, args: Args): unknown {
         portable: false,
         detectedFileManagers: [],
       };
+    // get_restore_safety_notice: no restore to undo unless a scenario answers one (#6811).
+    case "get_restore_safety_notice":
     case "get_crash_report_notice":
     case "take_pending_spawn":
     case "get_active_workspace":
     case "get_cli_workspace":
     case "load_last_session":
     case "get_default_shell":
-    // No restore to undo unless a scenario answers one (#6811).
-    case "get_restore_safety_notice":
       return null;
     case "get_session_history":
     case "get_agent_crash_notices":
