@@ -212,6 +212,7 @@ export function WolPanel() {
             icon={<Power size={ICON_SIZE.sm} />}
             pendingLabel="Sending…"
             errorToast={false}
+            successFlash={false}
             type="submit"
             disabled={!canSend}
             onClick={handleSend}
