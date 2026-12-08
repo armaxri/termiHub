@@ -23,8 +23,10 @@ Divergences from the original, by design:
   not pinned here (the categorization itself is covered by the
   ``classifyAgentError`` / ``ConnectionErrorDialog`` unit tests). This port
   asserts the real outcome: a failed connect shows its reason row (no dialog
-  opens by itself, #6184), the row's Show error opens the error, which is not a
-  host-key failure, and it dismisses.
+  opens by itself, #6184), and the row's Show error opens the error and it
+  dismisses. A host without the agent is no failure but a next step (#6692):
+  its row is neutral (``info`` tone), says the agent is not installed (not a
+  host-key failure) and offers only Set up agent, with no Show error.
 * **The SSH host-key prompt** (#1959) raised by the handshake on the first
   connect to the container is accepted while waiting for the reason row
   (:meth:`AgentUi.wait_connect_failure`). Left unanswered it failed every
@@ -163,8 +165,10 @@ class TestRemoteAgent(
     @pytest.mark.native_sshd
     def test_missing_agent_errors_and_close_keeps_agent(self):
         # The password container accepts SSH but has no agent binary, so the
-        # connect fails after auth; the reason row appears, its Details opens the
-        # error, Close dismisses it, and the agent stays in the list (disconnected).
+        # connect fails after auth. A host without the agent is a next step,
+        # not an error (#6692): the reason row is neutral, says the agent is
+        # not installed and offers Set up agent with no Show error; no dialog
+        # opens, and the agent stays in the list (disconnected).
         # The native sshd's user is also the deployed-agent host, with an agent
         # at the default path (#5424, #5511): there the definition names an
         # absent binary, so "no agent binary" holds the same way (#5449).
@@ -179,14 +183,19 @@ class TestRemoteAgent(
         self.connect_agent(name)
         self.handle_password_prompt(SSH_PASSWORD)
 
-        self.wait_connect_failure(name)
-        title = self.open_connect_failure_details(name)
-        assert title.strip()
+        reason = self.wait_connect_failure(name)
         # It failed past the handshake (no agent binary), not on an unanswered
         # host-key prompt — which used to make this pass vacuously (#4017).
-        assert "server key" not in self.connection_error_message().lower()
-        self.dismiss_connection_error()
+        assert "not installed" in reason, reason
+        assert "server key" not in reason.lower(), reason
+        agent_id = self.require_agent(name)["id"]
+        tone = self.driver.get_attribute(self.reason_testid(agent_id), "data-state")
+        assert tone == "info", f"reason row tone {tone!r}: {reason}"
+        assert self.has_failure_step(name, "setup"), reason
+        assert not self.has_failure_step(name, "details"), reason
+        assert not self.connection_error_present(), "a dialog opened by itself (#6184)"
         assert self.find_agent(name) is not None
+        assert self.agent_connection_state(name) != "connected"
 
     # ── setup wizard ────────────────────────────────────────────────────────────
     @pytest.mark.native_sshd
