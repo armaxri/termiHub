@@ -805,6 +805,7 @@ export interface Commands {
     args: { agentId: string; binaryPath: undefined | string; version: undefined | string };
     result: AgentCoordinatedUpdateResult;
   };
+  rescan_connection_type: { args: { typeId: string }; result: Array<ConnectionTypeInfo> };
   reset_credential_store: { args: undefined; result: unknown };
   resize_terminal: { args: { sessionId: string; cols: number; rows: number }; result: unknown };
   resolve_container_spawn: {
