@@ -227,6 +227,8 @@ declare global {
      * intent), so a check can compare what two triggers of one action did.
      */
     __VISUAL_INVOKED__?: string[];
+    /** Made-up backend log entries `get_logs` answers with (Log Viewer, #7019). */
+    __VISUAL_LOGS__?: unknown[];
     /** `false` releases the connect-overlay scenario's held session folds (#5068). */
     __VISUAL_HOLD_CONNECT__?: boolean;
     /** Connect ids the app cancelled with `cancel_connecting` (#5081). */
@@ -1638,6 +1640,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
 
     case "get_home_dir":
       return "/home/visual";
+    case "get_logs":
+      return window.__VISUAL_LOGS__ ?? [];
     case "get_log_file_path":
       return "/home/visual/.local/share/termihub/termihub.log";
     case "redact_diagnostic_text":
