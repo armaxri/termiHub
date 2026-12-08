@@ -29,6 +29,43 @@ describe("fileOpError (#6592)", () => {
     expect(fileOpFailureKind(new Error("plain"))).toBe("other");
   });
 
+  it('titles every kind "Couldn\'t <action> …" (the error toast rule, #7012)', () => {
+    // FileBrowser raises failure.title as its toast title; the error toast guard
+    // (errorToastCopy.test.ts, CHECKED_TITLES) relies on this test.
+    const errors: unknown[] = [
+      ...[
+        "not_found",
+        "permission_denied",
+        "already_exists",
+        "is_directory",
+        "too_large",
+        "disk_full",
+        "connection_lost",
+        "timeout",
+        "not_supported",
+        "remote_error",
+      ].map((code) => envelope(code, "server words")),
+      new Error("plain"),
+      envelope("remote_error", ""),
+    ];
+    const actions = [
+      "delete",
+      "rename",
+      "change permissions for",
+      "change the owner of",
+      "create symlink",
+      "create folder",
+      "create file",
+    ];
+    for (const action of actions) {
+      for (const err of errors) {
+        const { title } = describeFileOpFailure(action, "a.txt", err);
+        expect(title.startsWith(`Couldn't ${action} "a.txt"`), title).toBe(true);
+        expect(title).not.toMatch(/^(Failed to|Could not)\b/);
+      }
+    }
+  });
+
   it("words the title from the operation, the name and the cause", () => {
     const failure = describeFileOpFailure(
       "delete",
