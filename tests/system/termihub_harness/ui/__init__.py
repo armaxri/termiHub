@@ -23,6 +23,7 @@ Mixin → concern:
 - :class:`MonitoringUi`      — remote system-monitoring status bar
 - :class:`SftpUi`            — the SFTP file browser
 - :class:`FilesUi`           — the local file browser (path, rows, create, navigate)
+- :class:`TransferPaneUi`    — the transfer view's panes (find / filter / refresh rows)
 - :class:`EditorUi`          — the Monaco file editor + status-bar controls
 - :class:`SettingsUi`        — the Settings editor
 - :class:`ManualUi`          — operator prompts for guided-manual tests (#914)
@@ -78,6 +79,7 @@ from .sidebar import SidebarUi
 from .ssh import SshUi
 from .tabs import TabsUi
 from .terminal import TerminalUi
+from .transfer_view import TransferPaneUi, transfer_pane_row_testid
 from .windows import WindowsUi
 from .automation_sidebar import AutomationSidebarUi
 from .workflow import WorkflowUi
@@ -98,6 +100,7 @@ __all__ = [
     "MonitoringUi",
     "SftpUi",
     "FilesUi",
+    "TransferPaneUi",
     "EditorUi",
     "SettingsUi",
     "SETTINGS_REGION",
@@ -119,6 +122,7 @@ __all__ = [
     "connection_item_testid",
     "folder_toggle_testid",
     "file_row_testid",
+    "transfer_pane_row_testid",
     "iter_tabs",
     "find_leaf",
     "active_leaf",
