@@ -94,6 +94,7 @@ import type { KillSignal } from "@/types/generated/KillSignal";
 import type { LastSession } from "@/types/generated/LastSession";
 import type { LineEnding } from "@/types/generated/LineEnding";
 import type { LocalCopyStarted } from "@/types/generated/LocalCopyStarted";
+import type { LocalCrashReport } from "@/types/generated/LocalCrashReport";
 import type { LocalProcessCheck } from "@/types/generated/LocalProcessCheck";
 import type { LocalProcessOutcome } from "@/types/generated/LocalProcessOutcome";
 import type { LocalSessionInfo } from "@/types/generated/LocalSessionInfo";
@@ -497,6 +498,7 @@ export interface Commands {
   list_backup_sections: { args: undefined; result: Array<BackupSectionInfo> };
   list_config_files: { args: { dir: string }; result: Array<ConfigFileStatus> };
   list_confirmed_local_commands: { args: undefined; result: Array<ConfirmedLocalCommands> };
+  list_crash_reports: { args: undefined; result: Array<LocalCrashReport> };
   list_docker_containers: { args: { runtime: null | string }; result: Array<DockerContainerInfo> };
   list_file_browser_bookmarks: { args: { scope: null | string }; result: Array<FileBookmark> };
   list_http_monitor_checks: {
@@ -650,6 +652,7 @@ export interface Commands {
     result: VaultImportPreview;
   };
   preview_diagnostics_bundle: { args: undefined; result: Array<DiagnosticsBundleEntry> };
+  preview_diagnostics_entry: { args: { name: string }; result: string };
   preview_import: { args: { json: string }; result: ImportPreview };
   preview_mobaxterm_import: { args: { path: string }; result: MobaxtermImportPreview };
   preview_plugin: { args: { path: string }; result: PluginPackagePreview };

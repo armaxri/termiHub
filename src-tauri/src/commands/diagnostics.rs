@@ -49,6 +49,21 @@ pub struct DiagnosticsExportResult {
     pub file_count: usize,
 }
 
+/// One local crash report, for the list in Settings ▸ General ▸ Diagnostics
+/// (#7020). The file name carries its UTC time; no path is sent, so nothing
+/// names the user's home folder.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct LocalCrashReport {
+    /// Report file name (pass to [`read_crash_report`]).
+    pub name: String,
+    /// Size in bytes.
+    #[cfg_attr(test, ts(type = "number"))]
+    pub size: u64,
+}
+
 fn crash_dir() -> Option<PathBuf> {
     file_log::log_dir().map(|d| crash_report::crash_dir_in(&d))
 }
@@ -79,6 +94,43 @@ pub fn acknowledge_crash_reports() -> Result<(), String> {
 pub fn read_crash_report(name: String) -> Result<String, String> {
     let dir = crash_dir().ok_or("no crash-report directory on this platform")?;
     crash_report::read_report(&dir, &name).map_err(|e| e.to_string())
+}
+
+/// Every local crash report, newest first, seen or not (#7020): the crash
+/// notice is shown once, and this keeps past reports reachable.
+#[tauri::command]
+pub fn list_crash_reports() -> Vec<LocalCrashReport> {
+    crash_dir()
+        .map(|dir| local_crash_reports(&dir))
+        .unwrap_or_default()
+}
+
+fn local_crash_reports(dir: &Path) -> Vec<LocalCrashReport> {
+    crash_report::list_reports(dir)
+        .into_iter()
+        .map(|r| LocalCrashReport {
+            name: r.name,
+            size: r.size,
+        })
+        .collect()
+}
+
+/// The redacted text one bundle entry will hold, by its name in the zip, so
+/// the export dialog shows exactly what the zip will contain (#7020). It runs
+/// the same redaction as [`export_diagnostics_bundle`].
+#[tauri::command]
+pub async fn preview_diagnostics_entry(name: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        let log_dir = file_log::log_dir();
+        let entries = diagnostics_bundle::plan_bundle(
+            log_dir.as_deref(),
+            &BuildInfo::current(),
+            SystemTime::now(),
+        );
+        diagnostics_bundle::preview_entry(&entries, &name, &Redactor::for_current_environment())
+    })
+    .await
+    .map_err(|e| format!("previewing the diagnostics file failed: {e}"))?
 }
 
 /// The files a diagnostics export would contain, for the preview list.
@@ -317,6 +369,30 @@ mod tests {
         assert!(
             validate_destination(tmp.path().join("nope").join("d.zip").to_str().unwrap()).is_err()
         );
+    }
+
+    #[test]
+    fn local_crash_reports_are_listed_newest_first_without_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        for name in [
+            "crash-20260101T000000Z-1.txt",
+            "crash-20260202T000000Z-2.txt",
+            "notes.txt",
+        ] {
+            std::fs::write(tmp.path().join(name), "panic").unwrap();
+        }
+        let names: Vec<String> = local_crash_reports(tmp.path())
+            .into_iter()
+            .map(|r| r.name)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "crash-20260202T000000Z-2.txt",
+                "crash-20260101T000000Z-1.txt"
+            ]
+        );
+        assert!(local_crash_reports(&tmp.path().join("missing")).is_empty());
     }
 
     #[test]
