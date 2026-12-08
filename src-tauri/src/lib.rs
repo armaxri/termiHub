@@ -718,6 +718,7 @@ pub fn run() -> anyhow::Result<()> {
             // Session-based monitoring
             commands::session::session_get_capabilities,
             commands::session::session_input_hidden,
+            commands::session::session_foreground_program,
             commands::session::session_monitoring_open,
             commands::session::session_monitoring_close,
             commands::session::session_monitoring_set_paused,
@@ -726,6 +727,9 @@ pub fn run() -> anyhow::Result<()> {
             // Process list + kill (PROD-0028)
             commands::session::list_processes,
             commands::session::get_ssh_algorithms,
+            commands::session::get_serial_line_state,
+            commands::session::get_serial_input_lines,
+            commands::session::serial_line_control,
             commands::session::kill_process,
             // Session output logging (#1960)
             commands::session::session_logging_start,
@@ -743,8 +747,10 @@ pub fn run() -> anyhow::Result<()> {
             // Connection management
             commands::connection::load_connections_and_folders,
             commands::connection::save_connection,
+            commands::connection::duplicate_connection,
             commands::connection::delete_connection,
             commands::connection::save_folder,
+            commands::connection::move_folder,
             commands::connection::delete_folder,
             commands::connection::get_settings,
             commands::connection::save_settings,

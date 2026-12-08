@@ -1,6 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { classifyWindowCloseSessions, windowCloseWouldLoseData } from "./windowClose";
+import {
+  classifyWindowCloseSessions,
+  windowCloseActivityLabel,
+  windowCloseActivitySentence,
+  windowCloseEndsOnlyIdleSessions,
+  windowCloseWouldLoseData,
+} from "./windowClose";
 import type { TerminalTab } from "@/types/terminal";
+import type { WindowCloseSessionRow } from "@/types/window";
 
 /** Build a minimal terminal tab for classification tests. */
 function tab(overrides: Partial<TerminalTab>): TerminalTab {
@@ -95,5 +102,95 @@ describe("windowCloseWouldLoseData (#1903)", () => {
       tab({ id: "t2", sessionId: "s2" }),
     ]);
     expect(windowCloseWouldLoseData(rows)).toBe(true);
+  });
+});
+
+describe("window close activity (#6805)", () => {
+  const row = (
+    title: string,
+    activity?: WindowCloseSessionRow["activity"],
+    extra: Partial<WindowCloseSessionRow> = {}
+  ): WindowCloseSessionRow => ({
+    tabId: title,
+    sessionId: `s-${title}`,
+    title,
+    connectionType: "local",
+    contentType: "terminal",
+    outcome: "terminate",
+    ...(activity ? { activity } : {}),
+    ...extra,
+  });
+
+  it("counts running programs apart from idle prompts", () => {
+    expect(
+      windowCloseActivitySentence([
+        row("build", { state: "running", program: "make" }),
+        row("a", { state: "idle" }),
+        row("b", { state: "idle" }),
+      ])
+    ).toBe('1 program is still running ("make") and 2 sessions sit idle at the prompt.');
+    expect(
+      windowCloseActivitySentence([
+        row("x", { state: "running", program: "vim" }),
+        row("y", { state: "running", program: null }),
+        row("z", { state: "running", program: "vim" }),
+      ])
+    ).toBe('3 programs are still running ("vim").');
+    expect(windowCloseActivitySentence([row("a", { state: "idle" })])).toBe(
+      "1 session sits idle at the prompt."
+    );
+  });
+
+  it("says nothing of unknown, detached or starting sessions", () => {
+    expect(
+      windowCloseActivitySentence([
+        row("u", { state: "unknown" }),
+        row("d", { state: "idle" }, { outcome: "detach" }),
+        row("s", undefined, { starting: true, sessionId: null }),
+      ])
+    ).toBeNull();
+  });
+
+  it("labels a row by what runs in it", () => {
+    expect(windowCloseActivityLabel(row("b", { state: "running", program: "make" }))).toBe(
+      'running "make"'
+    );
+    expect(windowCloseActivityLabel(row("b", { state: "running", program: null }))).toBe(
+      "running a program"
+    );
+    expect(windowCloseActivityLabel(row("a", { state: "idle" }))).toBe("idle");
+    expect(windowCloseActivityLabel(row("u", { state: "unknown" }))).toBeNull();
+  });
+
+  it("ends only idle sessions when every ended one is known idle", () => {
+    const idle = row("a", { state: "idle" });
+    expect(
+      windowCloseEndsOnlyIdleSessions([idle, row("d", undefined, { outcome: "detach" })])
+    ).toBe(true);
+    expect(windowCloseEndsOnlyIdleSessions([idle, row("u", { state: "unknown" })])).toBe(false);
+    expect(
+      windowCloseEndsOnlyIdleSessions([idle, row("r", { state: "running", program: null })])
+    ).toBe(false);
+    expect(
+      windowCloseEndsOnlyIdleSessions([
+        idle,
+        row("s", undefined, { starting: true, sessionId: null }),
+      ])
+    ).toBe(false);
+    expect(windowCloseEndsOnlyIdleSessions([row("d", undefined, { outcome: "detach" })])).toBe(
+      false
+    );
+  });
+
+  it("classifies the activity of sessions the close ends only", () => {
+    const rows = classifyWindowCloseSessions(
+      [
+        tab({ id: "t1", sessionId: "s1" }),
+        tab({ id: "t2", sessionId: "s2", persistentConnectionId: "p" }),
+      ],
+      new Set(),
+      (id) => (id === "t1" ? { state: "running", command: "make" } : { state: "idle" })
+    );
+    expect(rows.map((r) => r.activity)).toEqual([{ state: "running", program: "make" }, undefined]);
   });
 });

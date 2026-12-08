@@ -14,9 +14,11 @@
  *    when the shell reports a running program, #6751), with "Don't ask again"
  *    and a Reopen toast. Gated by the one `closeLiveSessionConfirm` choice for
  *    the trigger (#5844) and, for `"running"`, by what the session is doing: an
- *    idle prompt closes at once, an unknown activity still asks. The opt-out
- *    stops asking for that trigger only — so nobody loses the confirm they kept
- *    for the other kind of close.
+ *    idle prompt closes at once, an unknown activity still asks. A local shell
+ *    whose marks cannot tell is asked of the backend's foreground probe first
+ *    (#6804), so that one close waits for it (bounded, see `foregroundProbe`).
+ *    The opt-out stops asking for that trigger only — so nobody loses the
+ *    confirm they kept for the other kind of close.
  * 4. Anything else (exited / failed terminal, settings, clean editor, …) closes
  *    immediately, with a Reopen toast when the tab has a reconnectable config.
  */
@@ -27,14 +29,25 @@ import { tabCommandActivity, tabHasLiveSession } from "@/utils/tabLiveSession";
 import { routeDirtyTabClose } from "@/utils/tabCloseGuard";
 import { reopenPayloadForTab, showReopenToast } from "@/utils/reopenTab";
 import { settingsAskBeforeClose, type TabCloseTrigger } from "@/utils/closeConfirm";
+import { withProbedActivity } from "@/utils/foregroundProbe";
+import { openTabIds } from "@/store/layoutSelectors";
 import type { TerminalTab } from "@/types/terminal";
 
 export type { TabCloseTrigger };
 
 type ClosableTab = Pick<
   TerminalTab,
-  "id" | "title" | "connectionType" | "config" | "contentType" | "persistentConnectionId"
+  | "id"
+  | "title"
+  | "connectionType"
+  | "config"
+  | "contentType"
+  | "persistentConnectionId"
+  | "sessionId"
 >;
+
+/** Tabs whose close waits for the foreground probe; a repeated close is ignored meanwhile. */
+const probingTabs = new Set<string>();
 
 /**
  * Run the close decision for `tab` (in `panelId`), including the unsaved-edits
@@ -76,27 +89,55 @@ export function continueTabClose(
     return;
   }
 
-  const isLive = tabHasLiveSession(tab, {
+  if (!isLiveNow(tab)) {
+    closeAndOfferReopen(tab, panelId);
+    return;
+  }
+  if (probingTabs.has(tab.id)) return;
+  // Ask the probe only when a confirm could follow: for a choice that never
+  // asks for this trigger, the answer changes nothing.
+  const mayAsk = settingsAskBeforeClose(settings, trigger);
+  probingTabs.add(tab.id);
+  withProbedActivity(
+    [tab],
+    (probed, waited) => {
+      probingTabs.delete(tab.id);
+      if (waited) {
+        // The tab may have closed, or its session ended, while the probe ran.
+        if (!openTabIds().has(tab.id)) return;
+        if (!isLiveNow(tab)) {
+          closeAndOfferReopen(tab, panelId);
+          return;
+        }
+      }
+      const activity = tabCommandActivity(tab.id, probed);
+      if (settingsAskBeforeClose(currentSettingsView(), trigger, activity.state)) {
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "tab",
+          tabId: tab.id,
+          panelId,
+          label: tab.title,
+          reopen: reopenPayloadForTab(tab),
+          trigger,
+          ...(activity.state === "running" ? { running: { program: activity.command } } : {}),
+        });
+        return;
+      }
+      closeAndOfferReopen(tab, panelId);
+    },
+    mayAsk
+  );
+}
+
+function isLiveNow(tab: ClosableTab): boolean {
+  return tabHasLiveSession(tab, {
     // #2625: region-only exited map, read synchronously in this imperative path.
     terminalExitedTabs: effectiveExitedMap(currentSessionView()),
-    terminalSpawnErrors: state.terminalSpawnErrors,
+    terminalSpawnErrors: useAppStore.getState().terminalSpawnErrors,
   });
-  if (isLive) {
-    const activity = tabCommandActivity(tab.id);
-    if (settingsAskBeforeClose(settings, trigger, activity.state)) {
-      state.setPendingSessionCloseConfirm({
-        kind: "tab",
-        tabId: tab.id,
-        panelId,
-        label: tab.title,
-        reopen: reopenPayloadForTab(tab),
-        trigger,
-        ...(activity.state === "running" ? { running: { program: activity.command } } : {}),
-      });
-      return;
-    }
-  }
+}
 
-  state.closeTab(tab.id, panelId);
+function closeAndOfferReopen(tab: ClosableTab, panelId: string): void {
+  useAppStore.getState().closeTab(tab.id, panelId);
   showReopenToast(reopenPayloadForTab(tab));
 }

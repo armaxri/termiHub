@@ -123,7 +123,7 @@ function rowLabel(row: ConfirmationRow): string {
 }
 
 /**
- * Settings → Security: the imported workspace commands and inline connection
+ * Settings ▸ Trusted hosts: the imported workspace commands and inline connection
  * configs confirmed on this machine (#4445, follow-up to #4434), with revoke-one
  * and revoke-all. Each entry is a content hash, so the list matches the keys
  * against the held items of the saved workspaces to show what they confirm;

@@ -11,6 +11,10 @@ interface ActivityBarItemProps {
   view?: string;
   isActive: boolean;
   onClick: () => void;
+  /** A count that needs attention, shown on the icon (e.g. monitors down, #6829). */
+  badge?: number;
+  /** What the badge counts, said with the label ("1 monitor down"). */
+  badgeLabel?: string;
 }
 
 export function ActivityBarItem({
@@ -20,19 +24,32 @@ export function ActivityBarItem({
   view,
   isActive,
   onClick,
+  badge,
+  badgeLabel,
 }: ActivityBarItemProps) {
+  const counted = badge !== undefined && badge > 0;
+  const name = counted && badgeLabel ? `${label}, ${badgeLabel}` : label;
   return (
-    <Tooltip content={label}>
+    <Tooltip content={name}>
       <button
         className={`activity-bar__item ${isActive ? "activity-bar__item--active" : ""}`}
         onClick={onClick}
-        aria-label={label}
+        aria-label={name}
         aria-current={isActive ? "page" : undefined}
         data-testid={`activity-bar-${label.toLowerCase().replace(/\s+/g, "-")}`}
         data-icon={iconName}
         data-view={view}
       >
         <Icon size={ICON_SIZE.xl} strokeWidth={1.5} />
+        {counted && (
+          <span
+            className="activity-bar__badge"
+            aria-hidden="true"
+            data-testid={`activity-bar-badge-${view ?? label}`}
+          >
+            {badge > 99 ? "99+" : badge}
+          </span>
+        )}
         {isActive && <div className="activity-bar__indicator" aria-hidden="true" />}
       </button>
     </Tooltip>

@@ -29,6 +29,7 @@ vi.mock("@/services/storage", () => ({
     Promise.resolve({ connections: [], folders: [], agents: [], externalErrors: [] })
   ),
   persistConnection: vi.fn(() => Promise.resolve("persisted-id")),
+  persistDuplicate: vi.fn((c: { id: string }) => Promise.resolve({ id: c.id, secrets: "none" })),
   removeConnection: vi.fn(() => Promise.resolve()),
   persistFolder: vi.fn(() => Promise.resolve()),
   removeFolder: vi.fn(() => Promise.resolve()),
@@ -87,6 +88,7 @@ import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connection
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import {
   persistConnection,
+  persistDuplicate,
   removeConnection,
   persistFolder,
   removeFolder,
@@ -201,7 +203,7 @@ describe("#1472 — connection mutating actions surface errors", () => {
   });
 
   it("duplicateConnection toasts on a rejected persist", async () => {
-    vi.mocked(persistConnection).mockRejectedValueOnce(new Error("boom"));
+    vi.mocked(persistDuplicate).mockRejectedValueOnce(new Error("boom"));
     const conn = makeConnection({ name: "orig" });
     seedConnectionsRegion({ connections: [conn] });
     useAppStore.getState().duplicateConnection(conn.id);

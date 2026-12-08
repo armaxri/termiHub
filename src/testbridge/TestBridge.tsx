@@ -26,6 +26,7 @@ import { isTestBridgeEnabled, getTestBridgePort } from "./testMode";
 import { runBridgeWebSocketClient, type BridgeWebSocketClient } from "./wsClient";
 import { bridgeRunnerUrl } from "./wsProtocol";
 import { errorMessage } from "@/utils/errorMessage";
+import type { SerialInputLines } from "@/types/generated/SerialInputLines";
 import { clock } from "@/utils/clock";
 
 /**
@@ -201,6 +202,11 @@ export function TestBridge() {
         if (!isTestBridgeEnabled()) throw new Error("test bridge is not enabled");
         return await invoke<boolean>("test_sever_agent_transport", { agentId });
       },
+      // Read a serial session's DSR / CTS / CD / RI from the device (#6770), so
+      // a guided test on a looped adapter asserts the DTR / RTS levels. A pure
+      // read: it never changes the port.
+      readSerialInputLines: async (sessionId) =>
+        await invoke<SerialInputLines | null>("get_serial_input_lines", { sessionId }),
       // Request this window's close through the real OS close path (#3720), so
       // the app's own `onCloseRequested` interceptor (#1903) decides whether to
       // prompt, detach, or destroy — the bridge never force-destroys. Deferred so

@@ -28,6 +28,9 @@
   min-width: 0;
   /* The row keeps the height its in-flow buttons used to give it. */
   min-height: var(--control-height-md);
+  /* The hover overlay's width, measured by SidebarListItem.tsx into an inline
+     style on the header (#6853); 0 until measured. */
+  --sidebar-list-item-overlay-width: 0px;
 }
 
 /* The leading status dot now comes from the shared StatusDot primitive
@@ -219,10 +222,12 @@
 /* With a run control, the revealed group stands in the flow before it on
    hover/focus, so the name ends before the group instead of running on under
    it (#6853), as on an errored row. It was first in the group all along, so
-   the run control does not move. */
+   the run control does not move. A row that keeps the group an overlay
+   (`moreOverlaysName`, the automation row, #6723) opts out. */
 .sidebar-list-item--primary-action:is(:hover, :focus-within):not(
     .sidebar-list-item--error,
-    .sidebar-list-item--stacked-actions
+    .sidebar-list-item--stacked-actions,
+    .sidebar-list-item--more-overlay
   )
   .sidebar-list-item__more {
   position: static;

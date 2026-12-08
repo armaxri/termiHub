@@ -206,7 +206,20 @@ export interface WindowCloseSessionRow {
   contentType: TabContentType;
   /** Whether this session detaches (survives) or would be terminated. */
   outcome: WindowCloseOutcome;
+  /**
+   * What runs in a session the close would end (#6805), from its shell's OSC
+   * 133 marks or the local foreground probe (#6804): a program (`running`,
+   * by name when known), the shell at its prompt (`idle`), or `unknown`.
+   * Absent for a session that detaches and for a connection still starting.
+   */
+  activity?: WindowCloseSessionActivity;
 }
+
+/** What runs in a session a window close would end (#6805). */
+export type WindowCloseSessionActivity =
+  | { state: "running"; program: string | null }
+  | { state: "idle" }
+  | { state: "unknown" };
 
 /** An automation that is running in the window. */
 export interface WindowCloseRun {

@@ -318,7 +318,7 @@ for (const viewport of WINDOWS) {
             list_confirmed_local_commands: CONFIRMED,
           },
         });
-        await settings(page, "security");
+        await settings(page, "local-programs");
         await page.locator(id("confirmed-commands")).waitFor();
         await page.locator(id("workflow-allowlist")).evaluate((e) => e.scrollIntoView());
         await shot(page, "commands", SETTINGS);

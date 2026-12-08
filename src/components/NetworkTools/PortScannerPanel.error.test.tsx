@@ -77,6 +77,36 @@ describe("PortScannerPanel — error handling", () => {
     expect(container.textContent).toContain("invalid target");
   });
 
+  it("types the failure by the event's code (#6846)", async () => {
+    await act(async () => {
+      root.render(<PortScannerPanel prefillHost="host" />);
+    });
+    await start();
+
+    const errorCb = vi.mocked(onScanError).mock.calls[0][0];
+    await act(async () => {
+      errorCb({ taskId: "task-1", error: "Zeitüberschreitung", code: "timeout" });
+    });
+    await flush();
+
+    const error = container.querySelector('[data-testid="port-scanner-error"]');
+    expect(error?.getAttribute("data-kind")).toBe("timeout");
+  });
+
+  it("types a rejected start by the envelope code (#6846)", async () => {
+    vi.mocked(networkPortScan).mockRejectedValueOnce({
+      code: "invalid_params",
+      message: "Ungültiger Wert",
+    });
+    await act(async () => {
+      root.render(<PortScannerPanel prefillHost="host" />);
+    });
+    await start();
+
+    const error = container.querySelector('[data-testid="port-scanner-error"]');
+    expect(error?.getAttribute("data-kind")).toBe("invalid");
+  });
+
   it("ignores errors for a different task id", async () => {
     await act(async () => {
       root.render(<PortScannerPanel prefillHost="host" />);

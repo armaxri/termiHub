@@ -118,3 +118,8 @@ export function getAllTabsAcrossGroupTrees(): TerminalTab[] {
   const c = getComposedLayout(useAppStore.getState());
   return c.tabGroups.flatMap((g) => getAllLeaves(g.rootPanel).flatMap((l) => l.tabs));
 }
+
+/** The ids of every tab open in this window, to re-check after an await (#6804). Non-reactive. */
+export function openTabIds(): Set<string> {
+  return new Set(getAllTabsAcrossGroupTrees().map((t) => t.id));
+}

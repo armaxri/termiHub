@@ -147,7 +147,7 @@ pub async fn run_one_shot(
                 CancellationToken::new(),
             )
             .await
-            .map_err(|e| TerminalError::NetworkError(e.to_string())),
+            .map_err(|e| TerminalError::network_failure(e.code(), e)),
         ToolTarget::Agent { client, agent_id } => {
             let request = json!({ "toolId": tool_id, "params": params });
             let (client, agent_id) = (Arc::clone(client), agent_id.clone());
@@ -230,9 +230,16 @@ async fn run_local_streaming<E>(
         Ok(result) => StreamOutcome::Done {
             result: Some(result),
             error: None,
+            error_code: None,
             cancelled: cancel.is_cancelled(),
         },
-        Err(e) => StreamOutcome::Failed(e.to_string()),
+        // A failure keeps its machine slug for the `*-error` event (#6846).
+        Err(e) => StreamOutcome::Done {
+            result: None,
+            error: Some(e.to_string()),
+            error_code: e.code().map(str::to_string),
+            cancelled: cancel.is_cancelled(),
+        },
     };
     let (name, payload) = tool.completion_payload(task_id, outcome);
     emit(name, payload);

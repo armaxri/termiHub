@@ -16,6 +16,9 @@ import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktop
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
+import type { ForegroundProgram } from "@/types/generated/ForegroundProgram";
+import type { SerialLineAction } from "@/types/generated/SerialLineAction";
+import type { SerialLineState } from "@/types/generated/SerialLineState";
 import type {
   ClipboardImageInfo,
   ClipboardImageStatus,
@@ -1527,6 +1530,35 @@ export async function saveConnection(connection: SavedConnection): Promise<strin
   return await invoke<string>("save_connection", { connection });
 }
 
+/** What happened to a duplicated connection's stored secrets (#6841). */
+export type DuplicateSecrets = "copied" | "none" | "notCopied";
+
+/** The result of {@link duplicateConnectionInBackend}. */
+export interface DuplicatedConnection {
+  /** The id the copy was saved under (recomputed from folder + name). */
+  id: string;
+  /** Whether the original's stored secrets were copied to the copy. */
+  secrets: DuplicateSecrets;
+}
+
+/**
+ * Save `connection` as a duplicate of `originalId` (#6841). The backend puts
+ * the copy right after the original when they share a folder and copies the
+ * original's stored secrets inside the credential store, so no secret crosses
+ * IPC.
+ */
+export async function duplicateConnectionInBackend(
+  connection: SavedConnection,
+  originalId: string,
+  originalSource: string | null
+): Promise<DuplicatedConnection> {
+  return await invoke<DuplicatedConnection>("duplicate_connection", {
+    connection,
+    originalId,
+    originalSource,
+  });
+}
+
 /** Delete a connection by ID, optionally from an external file */
 export async function deleteConnectionFromBackend(
   id: string,
@@ -1566,6 +1598,20 @@ export async function saveConnectionToFile(
 /** Save (add or update) a folder */
 export async function saveFolder(folder: ConnectionFolder): Promise<void> {
   await invoke("save_folder", { folder });
+}
+
+/**
+ * Move a folder under `parentId` (`null` = the top level) to `index` among its
+ * new siblings (`null` = last) (#6839). Resolves with the folder's id after the
+ * move (ids are paths, so a re-parent changes it); rejects with the reason a
+ * move into itself, a subfolder or onto a sibling's name is refused.
+ */
+export async function moveFolderInBackend(
+  folderId: string,
+  parentId: string | null,
+  index: number | null
+): Promise<string> {
+  return await invoke<string>("move_folder", { folderId, parentId, index });
 }
 
 /** Delete a folder by ID */
@@ -2905,6 +2951,17 @@ export async function sessionInputHidden(sessionId: string): Promise<boolean | n
   return await invoke<boolean | null>("session_input_hidden", { sessionId });
 }
 
+/**
+ * What runs in the foreground of a local shell's terminal (#6804): the shell
+ * itself at its prompt (`isShell`) or the program it runs, by name. `null`
+ * where the backend cannot tell (remote sessions, Windows).
+ */
+export async function sessionForegroundProgram(
+  sessionId: string
+): Promise<ForegroundProgram | null> {
+  return await invoke<ForegroundProgram | null>("session_foreground_program", { sessionId });
+}
+
 /** Return the capabilities of an active session. */
 export async function sessionGetCapabilities(
   sessionId: string
@@ -2925,6 +2982,25 @@ export async function sessionGetCapabilities(
  */
 export async function getSshAlgorithms(sessionId: string): Promise<SshNegotiatedAlgorithms | null> {
   return await invoke<SshNegotiatedAlgorithms | null>("get_ssh_algorithms", { sessionId });
+}
+
+/**
+ * The DTR / RTS levels of a direct serial session (#6753); `null` for any
+ * other session, which hides the serial rows of the terminal menus.
+ */
+export async function getSerialLineState(sessionId: string): Promise<SerialLineState | null> {
+  return await invoke<SerialLineState | null>("get_serial_line_state", { sessionId });
+}
+
+/**
+ * Send a BREAK, set DTR / RTS, or pulse DTR on a direct serial session
+ * (#6753). Resolves with the line levels once the line is restored.
+ */
+export async function serialLineControl(
+  sessionId: string,
+  action: SerialLineAction
+): Promise<SerialLineState> {
+  return await invoke<SerialLineState>("serial_line_control", { sessionId, action });
 }
 
 /**

@@ -975,6 +975,23 @@ class Driver:
             )
         )
 
+    def read_serial_input_lines(
+        self, session_id: str, *, timeout: Optional[float] = None
+    ) -> Optional[dict[str, bool]]:
+        """Read a direct serial session's input lines from the device (#6770).
+
+        Returns ``{"dsr", "cts", "cd", "ri"}`` booleans, or ``None`` when the
+        session has no serial line control (unknown, not serial, agent-hosted).
+        On an adapter wired DTR→DSR and RTS→CTS, DSR and CTS follow the levels
+        termiHub drove, so a guided test asserts them instead of asking. Routes
+        to the read-only ``get_serial_input_lines`` Tauri command, which waits
+        out a running BREAK or DTR pulse and never changes the port.
+        """
+        value = self._call(
+            {"action": "readSerialInputLines", "sessionId": session_id}, timeout=timeout
+        )
+        return value if isinstance(value, dict) else None
+
     def stub_native_dialog(self, kind: str, path: Optional[str | Path] = None) -> None:
         """Pre-program the next native ``kind`` dialog's result (#4122).
 
