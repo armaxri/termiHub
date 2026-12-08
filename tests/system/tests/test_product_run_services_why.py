@@ -62,7 +62,7 @@ def why_problems(
         problems.append(f"Activity marks {failing!r} as failing, not the SSH server")
     if after_retry != "connected":
         problems.append(f"Retry left the tunnel {after_retry!r}")
-    if "Failed to start" in toasts:
+    if "Couldn't start" in toasts:
         problems.append(f"a failure toast stays after Retry: {toasts!r}")
     if tab_title.startswith("Edit:"):
         problems.append(f"the tab says it edits while it shows Activity: {tab_title!r}")
@@ -83,7 +83,7 @@ def test_grade_a_bare_error_fails():
         steps=[],
         failing=None,
         after_retry="error",
-        toasts="Failed to start db: refused",
+        toasts="Couldn't start db\nrefused",
         tab_title="Edit: db",
     )
     assert len(problems) == 6, problems
@@ -95,10 +95,11 @@ def test_grade_a_failure_toast_left_after_retry_fails():
         steps=["editConnection"],
         failing="server",
         after_retry="connected",
-        toasts=f"Failed to start db: Bastion {REFUSED}",
+        toasts=f"Couldn't start db\nBastion {REFUSED}",
         tab_title="db",
     )
-    assert problems == [f"a failure toast stays after Retry: 'Failed to start db: Bastion {REFUSED}'"]
+    left = f"Couldn't start db\nBastion {REFUSED}"
+    assert problems == [f"a failure toast stays after Retry: {left!r}"]
 
 
 # ── live grade ────────────────────────────────────────────────────────────

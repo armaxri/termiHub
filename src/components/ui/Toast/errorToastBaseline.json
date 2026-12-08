@@ -28,8 +28,6 @@
   "components/Schedules/ScheduleSwitchOn.tsx": 1,
   "components/ServiceActivity/ServerAccessLog.tsx": 2,
   "components/ServiceListItem/ServiceListItem.tsx": 1,
-  "components/ServicesSidebar/useFileServerActions.ts": 2,
-  "components/ServicesSidebar/useTunnelActions.ts": 2,
   "components/Settings/AppearanceSettings.tsx": 3,
   "components/Settings/BackupExportDialog.tsx": 1,
   "components/Settings/BiometricUnlockSettings.tsx": 1,
@@ -60,7 +58,6 @@
   "components/TransferQueue/TransferQueue.tsx": 1,
   "components/TransferView/TransferView.tsx": 1,
   "components/TransferView/usePaneFileActions.tsx": 1,
-  "components/TunnelEditor/TunnelEditor.tsx": 1,
   "components/ui/ResponsiveToolbar.tsx": 1,
   "components/ui/TrustPrompt.tsx": 1,
   "components/UnlockDialog/UnlockDialog.tsx": 1,
@@ -84,7 +81,6 @@
   "store/slices/recordingSlice.ts": 1,
   "store/slices/settingsSlice.ts": 1,
   "store/slices/startupSlice.ts": 1,
-  "store/slices/tunnelSlice.ts": 6,
   "store/slices/windowManagementSlice.ts": 2,
   "store/slices/workspacesSlice.ts": 1
 }
