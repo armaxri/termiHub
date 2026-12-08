@@ -807,6 +807,7 @@ const en = {
   "automation.missingCalleeChoose": "Choose one",
   "automation.importedNote": "Imported in part, without {parts}. Check what it does, then save it.",
   "automation.blockedShort.unknown": "needs a newer termiHub",
+  "automation.blockedShort.missingCallee": "runs a deleted automation",
   "automation.blockedShort.local": "needs experimental features",
   "automation.blockedShort.localPrograms": "local programs are off in Security",
   "automation.replace.title": "Run “{name}”?",
@@ -846,6 +847,10 @@ const en = {
     "Step {step} ({kind}) is from a newer termiHub. Update termiHub or delete the step.",
   "automation.blocked.unknownStepIn":
     "Step {step} runs “{name}”, which has a step ({kind}) from a newer termiHub. Update termiHub or delete the step.",
+  "automation.blocked.missingCallee":
+    "Step {step} runs an automation that was deleted, so the run would stop there. Choose another one in the step.",
+  "automation.blocked.missingCalleeIn":
+    "Step {step} runs “{name}”, which runs an automation that was deleted, so the run would stop there. Choose another one in that step.",
   "automation.blocked.localProcess":
     "It starts a program on this computer, which is experimental. Turn on {path}.",
   "automation.blocked.localPrograms": "It starts a program on this computer, and {path} is off.",

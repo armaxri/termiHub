@@ -3,7 +3,13 @@
  * the palette and the menus say so instead of offering Run; the run itself is
  * refused elsewhere (`automationRunner`, `localProcessRefusal`). All **pure**.
  */
-import { findUnknownStep, unknownStepReason, visitSteps } from "@/services/automationRunner";
+import {
+  findStoppingMissingCallee,
+  findUnknownStep,
+  missingCalleeReason,
+  unknownStepReason,
+  visitSteps,
+} from "@/services/automationRunner";
 import { t, tf } from "@/i18n/catalog";
 import type { Automation } from "@/types/generated/Automation";
 import { EXPERIMENTAL_SETTING_PATH } from "@/utils/experimentalSetting";
@@ -25,6 +31,9 @@ export function runBlockedReason(
 ): string | null {
   const unknown = findUnknownStep(automation, resolve);
   if (unknown) return unknownStepReason(automation, unknown);
+  // A deleted automation the run would stop at: refused before step 1 (#6925).
+  const missing = findStoppingMissingCallee(automation, resolve);
+  if (missing) return missingCalleeReason(automation, missing);
   if (localProcessBlockedReason(automation, resolve, switches) === null) return null;
   // Which switch it waits for (#6178): experimental features, then local programs.
   return localProcessSwitchOff(switches) === "experimental"
@@ -59,6 +68,9 @@ export function runBlockedShort(
   switches: boolean | LocalProcessSwitches
 ): string | null {
   if (findUnknownStep(automation, resolve)) return t("automation.blockedShort.unknown");
+  if (findStoppingMissingCallee(automation, resolve)) {
+    return t("automation.blockedShort.missingCallee");
+  }
   if (localProcessBlockedReason(automation, resolve, switches) === null) return null;
   return localProcessSwitchOff(switches) === "experimental"
     ? t("automation.blockedShort.local")
@@ -68,8 +80,9 @@ export function runBlockedShort(
 /**
  * The 1-based top-level step of `automation` that runs an automation the library
  * does not hold, or chooses none; `null` when there is none (live review files-2).
- * The run is not refused for it (the step may be skipped or continue on error),
- * but its row keeps saying so until the step is fixed.
+ * Its row keeps saying so, with "Choose one", until the step is fixed. When that
+ * step would stop the run, the run is refused as well ({@link runBlockedReason},
+ * #6925); when it is tolerated (continue on error) or sits in a branch, it runs.
  */
 export function missingCalleeStep(
   automation: Automation,
@@ -83,4 +96,19 @@ export function missingCalleeStep(
     if (missing) return index + 1;
   }
   return null;
+}
+
+/**
+ * Whether what keeps `automation` from running is a deleted automation one of its
+ * steps runs (#6925). Its row then says "Cannot run" and shows the missing step
+ * with its "Choose one" instead of repeating the reason. A **pure** helper.
+ */
+export function blockedByMissingCallee(
+  automation: Automation,
+  resolve: ResolveAutomation
+): boolean {
+  if (findUnknownStep(automation, resolve) !== null) return false;
+  const missing = findStoppingMissingCallee(automation, resolve);
+  // The row names the first such step; it stands in only when that is this one.
+  return missing !== null && missingCalleeStep(automation, resolve) === missing.stepIndex + 1;
 }

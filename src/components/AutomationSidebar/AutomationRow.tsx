@@ -1,5 +1,5 @@
 import { AlertTriangle, Ban, Hand, MoreHorizontal, Pencil, Play, Square } from "lucide-react";
-import { missingCalleeStep } from "@/utils/runBlocked";
+import { blockedByMissingCallee, missingCalleeStep } from "@/utils/runBlocked";
 import {
   Button,
   ContextMenuContent,
@@ -313,7 +313,7 @@ export function AutomationRow({
         id={id}
         name={name}
         targets={targets}
-        blocked={running ? null : blocked}
+        blocked={running || blockedByMissingCallee(automation, resolve) ? null : blocked}
         importedInPart={automation.importedInPart ?? []}
         missingCalleeStep={missingCalleeStep(automation, resolve)}
         onEdit={() => actions.onEdit(id)}
