@@ -4,6 +4,8 @@
  * Undo window ends. Undo keeps the monitor and its history.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 
 vi.mock("@/services/networkApi", () => ({
@@ -14,7 +16,12 @@ vi.mock("@/services/networkHistoryApi", () => ({
 }));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 vi.mock("@/components/ui", () => ({
-  toast: { info: vi.fn(), error: vi.fn(), success: vi.fn() },
+  toast: {
+    info: vi.fn(),
+    error: vi.fn(),
+    success: vi.fn(),
+    failure: (f: ToastFailure) => failureTo(toast.error, f),
+  },
 }));
 
 import { networkHttpMonitorRemove } from "@/services/networkApi";
@@ -85,7 +92,7 @@ describe("deleteMonitorWithUndo (#6831)", () => {
       await Promise.resolve();
     });
     expect(useDeletedMonitors.getState().ids).toEqual([]);
-    expect(toast.error).toHaveBeenCalledWith("Failed to delete monitor: busy");
+    expect(toast.error).toHaveBeenCalledWith("Couldn't delete monitor — busy");
   });
 
   it("words the message by the number of checks", () => {

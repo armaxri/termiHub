@@ -3,11 +3,13 @@
  *
  * The multi-delete path must use `Promise.allSettled` so a partial failure
  * never hides which items actually deleted, and it must surface the per-item
- * outcome via the shared toast API ("Deleted N items, M failed: <names>").
+ * outcome via the shared toast API ("Couldn't delete M items — <names> (N items deleted)").
  * A single-delete failure must likewise be surfaced (error toast) instead of
  * failing silently.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
 import { flushAsync } from "@/test/flushAsync";
 import { createRoot, Root } from "react-dom/client";
@@ -35,6 +37,7 @@ vi.mock("@/components/ui/Toast", async () => {
     toast: {
       success: (...args: unknown[]) => toastSuccess(...args),
       error: (...args: unknown[]) => toastError(...args),
+      failure: (f: ToastFailure) => failureTo(toastError, f),
       info: vi.fn(),
       loading: vi.fn(),
       dismiss: vi.fn(),
@@ -191,8 +194,7 @@ describe("FileBrowser — multi-delete outcome reporting (#1394)", () => {
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalledTimes(1);
     const message = String(toastError.mock.calls[0][0]);
-    expect(message).toContain("2");
-    expect(message).toContain("1 failed");
+    expect(message).toMatch(/^Couldn't delete 1 item — .*\(2 items deleted\)$/);
     expect(message).toContain("b.txt");
   });
 
