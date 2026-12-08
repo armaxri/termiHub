@@ -168,4 +168,28 @@ describe("TerminalContextMenu serial section", () => {
       durationMs: 300,
     });
   });
+
+  it("offers the baud rate submenu when the port can switch its rate (#6931)", async () => {
+    api.getSerialLineState.mockResolvedValue({
+      dtr: true,
+      rts: true,
+      rtsFlowControlled: false,
+      baudRate: 115200,
+    });
+    act(() => root.render(<Harness serialSessionId="s1" />));
+    openMenu();
+    await flush();
+
+    expect(q("terminal-context-serial-baud")!.textContent).toContain("Baud rate: 115200");
+  });
+
+  it("hides the baud rate submenu when the port cannot switch it (#6931)", async () => {
+    api.getSerialLineState.mockResolvedValue({ dtr: true, rts: true, rtsFlowControlled: false });
+    act(() => root.render(<Harness serialSessionId="s1" />));
+    openMenu();
+    await flush();
+
+    expect(q("terminal-context-serial-break")).not.toBeNull();
+    expect(q("terminal-context-serial-baud")).toBeNull();
+  });
 });

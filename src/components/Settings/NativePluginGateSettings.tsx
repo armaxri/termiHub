@@ -17,6 +17,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { SettingsField } from "./SettingsField";
 import { NativePluginRow, openSessionsLabel } from "./NativePluginRow";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { NATIVE_PLUGIN_GATE_ANCHOR } from "./settingsAnchors";
 
 /**
  * Settings → Plugins → the native plugin trust gate (SEC-002 / PLG-006 /
@@ -217,6 +218,7 @@ export function NativePluginGateSettings() {
           hintTestId="settings-native-plugins-enabled-hint"
           helpTestId="settings-native-plugins-enabled-help"
           hintVariant="warning"
+          anchor={NATIVE_PLUGIN_GATE_ANCHOR}
         >
           <Toggle
             checked={enabled}

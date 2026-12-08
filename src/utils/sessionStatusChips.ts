@@ -108,14 +108,19 @@ export function sshStatusChip(
 /**
  * The serial chip: `<device> · <baud> <data><parity><stop>`, e.g.
  * `ttyPR0 · 9600 8N1`, with the full port path in the tooltip (#5831). Missing settings fall back to the backend defaults.
- * Returns `null` for non-serial configs or one without a port.
+ * Returns `null` for non-serial configs or one without a port. `liveBaudRate`,
+ * the rate the open port runs at after a live switch (#6931), wins over the
+ * configured one.
  */
-export function serialStatusChip(config: ConnectionConfig | undefined | null): SessionChip | null {
+export function serialStatusChip(
+  config: ConnectionConfig | undefined | null,
+  liveBaudRate?: number
+): SessionChip | null {
   if (config?.type !== "serial") return null;
   const fields = connectionConfigFields(config);
   const port = typeof fields.port === "string" ? fields.port.trim() : "";
   if (!port) return null;
-  const baud = numberOr(fields.baudRate, SERIAL_DEFAULTS.baudRate);
+  const baud = liveBaudRate ?? numberOr(fields.baudRate, SERIAL_DEFAULTS.baudRate);
   const dataBits = numberOr(fields.dataBits, SERIAL_DEFAULTS.dataBits);
   const stopBits = numberOr(fields.stopBits, SERIAL_DEFAULTS.stopBits);
   const parity = typeof fields.parity === "string" ? fields.parity : SERIAL_DEFAULTS.parity;

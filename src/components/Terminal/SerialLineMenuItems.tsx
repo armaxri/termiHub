@@ -1,6 +1,16 @@
 import { useEffect, type ReactNode } from "react";
-import { Check, OctagonPause, Plug, RotateCcw, ToggleRight } from "lucide-react";
-import { MenuCheckboxItem, MenuItem, MenuItemIndicator, MenuSeparator } from "@/components/ui";
+import { Check, Gauge, OctagonPause, Plug, RotateCcw, ToggleRight } from "lucide-react";
+import {
+  MenuCheckboxItem,
+  MenuItem,
+  MenuItemIndicator,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+} from "@/components/ui";
+import { tf } from "@/i18n/catalog";
+import { SerialBaudRateRows } from "./SerialBaudRateRows";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { getActionAccelerator } from "@/services/keybindings";
 import {
@@ -31,8 +41,10 @@ export interface SerialLineMenuItemsProps {
 /**
  * The serial-only section of a terminal menu (#6753): Send break, DTR and
  * RTS checkbox rows showing the current line levels, and Pulse DTR. RTS is
- * disabled, and says why, while hardware flow control drives it. Rendered
- * only while its menu is open, so each opening re-reads the line levels.
+ * disabled, and says why, while hardware flow control drives it. A
+ * "Baud rate" submenu switches the open port's rate (#6931) when the backend
+ * reports one it can switch. Rendered only while its menu is open, so each
+ * opening re-reads the line levels.
  */
 export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMenuItemsProps) {
   const state = useSerialLineStore((s) => s.states[tab.sessionId]);
@@ -93,6 +105,19 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
       >
         {SERIAL_LINE_LABELS.pulseDtr()}
       </MenuItem>
+      {state?.baudRate != null && (
+        <MenuSub>
+          <MenuSubTrigger
+            icon={icon(<Gauge size={ICON_SIZE.sm} />, false)}
+            data-testid={`${testIdPrefix}-serial-baud`}
+          >
+            {tf("serialLine.baudRate.current", { rate: state.baudRate })}
+          </MenuSubTrigger>
+          <MenuSubContent data-testid={`${testIdPrefix}-serial-baud-menu`}>
+            <SerialBaudRateRows tab={tab} liveRate={state.baudRate} testIdPrefix={testIdPrefix} />
+          </MenuSubContent>
+        </MenuSub>
+      )}
     </>
   );
 }
