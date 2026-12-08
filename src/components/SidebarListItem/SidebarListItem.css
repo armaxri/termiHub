@@ -28,6 +28,9 @@
   min-width: 0;
   /* The row keeps the height its in-flow buttons used to give it. */
   min-height: var(--control-height-md);
+  /* The hover overlay's width, measured by SidebarListItem.tsx into an inline
+     style on the header (#6853); 0 until measured. */
+  --sidebar-list-item-overlay-width: 0px;
 }
 
 /* The leading status dot now comes from the shared StatusDot primitive
