@@ -152,6 +152,12 @@ export interface ConnectionEditorMeta {
    * request so a repeat request refocuses an editor that is already open.
    */
   focusRequest?: ConnectionEditorFocusRequest;
+  /**
+   * The type and settings a new connection starts from instead of the default
+   * local shell — e.g. the host a palette search named (#6685). Unsaved: the
+   * editor opens dirty, as if the user had typed them.
+   */
+  prefill?: ConnectionConfig;
 }
 
 /** A request to focus one field of the connection editor (#5183). */
