@@ -22,7 +22,7 @@ import { applyTheme } from "@/themes";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { AppSettings } from "@/types/connection";
-import type { ActiveWorkspaceInfo, WorkspaceEnvVar, WorkspaceSettings } from "@/types/workspace";
+import type { ActiveWorkspaceInfo, WorkspaceSettings } from "@/types/workspace";
 import {
   getActiveWorkspace as apiGetActiveWorkspace,
   loadWorkspace as apiLoadWorkspace,
@@ -31,6 +31,7 @@ import {
 } from "@/services/workspaceApi";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { envVarRowError } from "@/utils/envVars";
 
 /** Global settings a workspace can override (ids match `SETTINGS_REGISTRY`). */
 export type WorkspaceOverridableKey = "theme" | "fontFamily" | "fontSize";
@@ -198,22 +199,9 @@ export function useEffectiveSettings(): AppSettings {
 }
 
 // ── Environment variable helpers for the workspace settings editor ────────────
+// The rules are shared with the connection editor's list (#6995).
 
-const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const SECRET_NAME_RE = /(PASS(WORD|WD)?|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|CREDENTIAL|AUTH)/i;
-
-/** Whether `name` is a valid environment variable name (mirrors the backend rule). */
-export function isValidEnvVarName(name: string): boolean {
-  return name.length <= 256 && ENV_NAME_RE.test(name);
-}
-
-/**
- * Whether `name` looks like it holds a secret. Workspace env vars are stored in
- * plain text in `workspaces.json` (and backups), so the editor warns on these.
- */
-export function looksLikeSecretName(name: string): boolean {
-  return SECRET_NAME_RE.test(name);
-}
+export { isValidEnvVarName, looksLikeSecretName } from "@/utils/envVars";
 
 /**
  * Test-only: reset module state.
@@ -225,21 +213,7 @@ export function __resetActiveWorkspaceForTest(): void {
   listeners.clear();
 }
 
-/**
- * Validation problem for env var row `index` of `envVars`, or `null` when the
- * row is valid. A fully blank row is valid (it is dropped on save).
- */
-export function envVarRowError(envVars: WorkspaceEnvVar[], index: number): string | null {
-  const row = envVars[index];
-  if (!row || (row.key === "" && row.value === "")) return null;
-  if (!isValidEnvVarName(row.key)) {
-    return "Use letters, digits and underscores; must not start with a digit";
-  }
-  if (envVars.findIndex((v) => v.key === row.key) !== index) {
-    return `Duplicate variable "${row.key}"`;
-  }
-  return null;
-}
+export { envVarRowError };
 
 /**
  * Normalize editor input for storage: trim text, drop blank values and blank
