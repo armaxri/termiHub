@@ -89,7 +89,11 @@ export function WolPanel() {
       setError(errorMessage(err));
       recordWol(startedAt, device.mac, device.broadcast, device.port, "error", errorMessage(err));
       frontendLog("wol_panel", `WoL wake failed: ${errorMessage(err)}`);
-      toast.error(`Wake failed: ${errorMessage(err)}`);
+      toast.failure({
+        title: `Couldn't wake ${device.name}`,
+        reason: err,
+        retry: () => void handleWakeDevice(device),
+      });
     }
   }, []);
 
@@ -126,7 +130,7 @@ export function WolPanel() {
     } catch (err) {
       setError(errorMessage(err));
       frontendLog("wol_panel", `WoL device save failed: ${errorMessage(err)}`);
-      toast.error(`Save failed: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't save device", reason: err });
       throw err; // keep the async Button in its error path (no success flash)
     }
   }, [saveName, macError, mac, broadcast, port, loadDevices]);
@@ -142,13 +146,13 @@ export function WolPanel() {
           onUndo: () => {
             networkWolDeviceSave(device)
               .then(loadDevices)
-              .catch((err) => toast.error(`Undo failed: ${errorMessage(err)}`));
+              .catch((err) => toast.failure({ title: "Couldn't undo the delete", reason: err }));
           },
         });
       } catch (err) {
         setError(errorMessage(err));
         frontendLog("wol_panel", `WoL device delete failed: ${errorMessage(err)}`);
-        toast.error(`Delete failed: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't delete ${device.name}`, reason: err });
       }
     },
     [loadDevices]
