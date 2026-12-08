@@ -4,3 +4,5 @@
   a narrow sidebar. The name is cut before the matched word instead of
   around it, so `Production…datacenter` reads `Production…Frankfurt
 datacenter` while "frankfurt" is filtered (#6847).
+- Where the matched word and the name's end leave the name no room for its
+  first letter and "…", the usual cut stays instead of a bare stub (#6847).

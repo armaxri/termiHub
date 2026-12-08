@@ -354,6 +354,10 @@ export function TruncatedText({
   const matchKey = highlight ? `${highlight.start}:${highlight.end}:${fullText}` : null;
   const [matchCut, setMatchCut] = useState<{ key: string; tailStart: number } | null>(null);
   const matchTail = matchCut !== null && matchCut.key === matchKey ? matchCut.tailStart : undefined;
+  // A match tail too long to leave the head its first character and "…"
+  // (#6471) is given up for this text and width: the usual cut, which keeps
+  // the name's end, shows instead of a bare stub.
+  const [matchRefused, setMatchRefused] = useState<string | null>(null);
   const split = useNameSplit(
     fullText,
     keepEnd,
@@ -362,11 +366,24 @@ export function TruncatedText({
   );
   const parts = typeof children === "string" && (atTail || keepEnd > 0) ? split.parts : null;
   const middle = parts !== null && parts.tail !== "";
-  // The tail starts right at the drawn "…" (#6405).
-  const closeGap = useCloseEllipsisGap(
-    middle ? `${parts.head}|${parts.tail}` : "",
-    split.onSiblingRoom
+  const matchTailText = matchTail !== undefined && middle ? parts.tail : undefined;
+  const onSiblingRoom = split.onSiblingRoom;
+  // The match tail is measured like a sibling tail (#6471): one that leaves
+  // the head no room for "…" falls back to the usual cut.
+  const onTailRoom = useCallback(
+    (fits: boolean) => {
+      if (matchTailText === undefined) {
+        onSiblingRoom(fits);
+        return;
+      }
+      if (fits || matchKey === null) return;
+      setMatchCut(null);
+      setMatchRefused(matchKey);
+    },
+    [matchTailText, matchKey, onSiblingRoom]
   );
+  // The tail starts right at the drawn "…" (#6405).
+  const closeGap = useCloseEllipsisGap(middle ? `${parts.head}|${parts.tail}` : "", onTailRoom);
   const [armed, setArmed] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -396,6 +413,7 @@ export function TruncatedText({
       if (Math.abs(next - width) < 1) return;
       width = next;
       setMatchCut(null);
+      setMatchRefused(null);
       setWidthTick((t) => t + 1);
     });
     observer.observe(root);
@@ -407,13 +425,24 @@ export function TruncatedText({
   // why it matched.
   useLayoutEffect(() => {
     if (matchKey === null || highlightStart === undefined || highlightEnd === undefined) return;
+    if (matchRefused === matchKey) return;
     if (matchTail !== undefined || headText === undefined || !tailText) return;
     const head = ref.current;
     const match = { start: highlightStart, end: highlightEnd };
     if (!head || !matchHiddenInHead(head, match)) return;
     const at = tailStartForMatch(fullText, match);
     if (at !== null && at < headText.length) setMatchCut({ key: matchKey, tailStart: at });
-  }, [matchKey, matchTail, highlightStart, highlightEnd, headText, tailText, fullText, widthTick]);
+  }, [
+    matchKey,
+    matchTail,
+    matchRefused,
+    highlightStart,
+    highlightEnd,
+    headText,
+    tailText,
+    fullText,
+    widthTick,
+  ]);
 
   const isClipped = useCallback(() => {
     const el = ref.current;
@@ -448,7 +477,7 @@ export function TruncatedText({
       <span
         className="ui-truncate__tail"
         data-cut="word"
-        data-sibling-tail={split.siblingTail}
+        data-sibling-tail={matchTailText ?? split.siblingTail}
         ref={closeGap}
       >
         {parts.tail}
