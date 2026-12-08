@@ -49,4 +49,9 @@ reachableFrom?: import("./ReachableFrom").ReachableFrom,
  * While it runs: its saved settings differ from the ones it runs with, and
  * apply when it restarts (#6774).
  */
-restartPending?: boolean, };
+restartPending?: boolean, 
+/**
+ * While it waits: until when, in epoch milliseconds, so the row formats the
+ * time itself; after that, it is not started (#6892). Older builds send none.
+ */
+waitsUntilMs?: number, };

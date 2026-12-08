@@ -63,10 +63,10 @@ function text(testId: string): string {
 function helpText(testId: string): string {
   const help = container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
   expect(help, testId).not.toBeNull();
-  act(() => help!.focus());
+  act(() => help!.click());
   const content = document.querySelector(`[data-testid="${testId}-content"]`);
   const out = content?.textContent ?? "";
-  act(() => help!.blur());
+  act(() => help!.click());
   return out;
 }
 

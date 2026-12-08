@@ -162,7 +162,7 @@ describe("the Default marker and the reset (#5843)", () => {
 });
 
 describe("the help tip (#5843)", () => {
-  it("sits on the label row and shows its details on focus", () => {
+  it("sits on the label row and shows its details on click, not on focus (#6902)", () => {
     render(
       <SettingsField
         label="Scrollback buffer"
@@ -178,6 +178,8 @@ describe("the help tip (#5843)", () => {
     expect(help.getAttribute("aria-label")).toBe("More about scrollback buffer");
     expect(document.body.textContent).not.toContain("Roughly 1–2 MB");
     act(() => help.focus());
+    expect(document.body.textContent).not.toContain("Roughly 1–2 MB");
+    act(() => help.click());
     expect(document.body.textContent).toContain("Roughly 1–2 MB");
   });
 

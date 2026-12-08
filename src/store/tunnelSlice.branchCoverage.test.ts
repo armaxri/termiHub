@@ -19,6 +19,8 @@
  *   detail fallbacks, when the projected error view omits the config/detail.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 
 import type { IntentAck, ProjectionCacheState } from "@/services/transport";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
@@ -34,6 +36,7 @@ const { clientHooks, dispatchMock, startMock, toastMock } = vi.hoisted(() => ({
     loading: vi.fn(() => "toast-id"),
     success: vi.fn(),
     error: vi.fn(),
+    failure: (f: ToastFailure) => failureTo(toastMock.error, f),
     dismiss: vi.fn(),
   },
 }));
@@ -166,7 +169,7 @@ describe("tunnelSlice — residual branch coverage (TFE-006)", () => {
       });
       dispatchMock.mockRejectedValueOnce(new Error("gone"));
       await expect(useAppStore.getState().keepTunnelRunning("tun-3")).rejects.toThrow("gone");
-      expect(toastMock.error).toHaveBeenCalledWith("Failed to keep it running: gone");
+      expect(toastMock.error).toHaveBeenCalledWith("Couldn't keep the tunnel running — gone");
     });
 
     it("no-ops a reconnect while a start for the same tunnel is in flight", async () => {
@@ -198,7 +201,7 @@ describe("tunnelSlice — residual branch coverage (TFE-006)", () => {
 
       dispatchMock.mockRejectedValueOnce(new Error("gone"));
       await expect(useAppStore.getState().retryTunnelNow("tun-3")).rejects.toThrow("gone");
-      expect(toastMock.error).toHaveBeenCalledWith("Failed to retry Third: gone");
+      expect(toastMock.error).toHaveBeenCalledWith("Couldn't reconnect Third — gone");
     });
 
     it("asks the agents again, and says when it cannot (#6068)", async () => {
@@ -207,7 +210,7 @@ describe("tunnelSlice — residual branch coverage (TFE-006)", () => {
       expect(dispatchedKinds()).toEqual(["tunnel.checkAgain"]);
       dispatchMock.mockRejectedValueOnce(new Error("gone"));
       await expect(useAppStore.getState().checkTunnelsAgain()).rejects.toThrow("gone");
-      expect(toastMock.error).toHaveBeenCalledWith("Failed to check again: gone");
+      expect(toastMock.error).toHaveBeenCalledWith("Couldn't check tunnels again — gone");
     });
 
     it("no-ops a reconnect while a stop for the same tunnel is in flight", async () => {
@@ -283,6 +286,6 @@ describe("tunnelSlice — residual branch coverage (TFE-006)", () => {
     // the `error` detail (→ "connection failed" fallback) — both in one transition.
     pushView({ t1: makeState("t1", "error") }, []);
     expect(toastMock.error).toHaveBeenCalledTimes(1);
-    expect(toastMock.error.mock.calls[0][0]).toBe("Failed to start tunnel: connection failed");
+    expect(toastMock.error.mock.calls[0][0]).toBe("Couldn't start tunnel — connection failed");
   });
 });

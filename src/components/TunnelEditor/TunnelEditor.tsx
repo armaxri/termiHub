@@ -516,7 +516,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       tab.close();
     } catch (err) {
       frontendLog("tunnel_editor", `Failed to chain hop: ${errorMessage(err)}`);
-      toast.error("Failed to chain a hop to this computer");
+      toast.failure({ title: "Couldn't chain a hop to this computer", reason: err });
     }
   };
 

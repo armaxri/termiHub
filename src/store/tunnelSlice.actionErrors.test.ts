@@ -9,6 +9,8 @@
  * `?? "tunnel"` name fallback when the id is unknown.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 
 import type { IntentAck, ProjectionCacheState } from "@/services/transport";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
@@ -24,6 +26,7 @@ const { clientHooks, dispatchMock, startMock, toastMock } = vi.hoisted(() => ({
     loading: vi.fn(() => "toast-id"),
     success: vi.fn(),
     error: vi.fn(),
+    failure: (f: ToastFailure) => failureTo(toastMock.error, f),
     dismiss: vi.fn(),
   },
 }));
@@ -165,7 +168,7 @@ describe("tunnelSlice — action rejection branches (#2979)", () => {
     dispatchMock.mockResolvedValueOnce(rejected);
     await expect(useAppStore.getState().startTunnel("t1")).rejects.toThrow("backend refused");
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Failed to start db"),
+      expect.stringContaining("Couldn't start db"),
       expect.objectContaining({ id: "toast-id" })
     );
     // The in-flight guard was released in `finally`, so a retry can dispatch again.
@@ -178,7 +181,7 @@ describe("tunnelSlice — action rejection branches (#2979)", () => {
     dispatchMock.mockResolvedValueOnce(rejected);
     await expect(useAppStore.getState().stopTunnel("t1")).rejects.toThrow("backend refused");
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Failed to stop db"),
+      expect.stringContaining("Couldn't stop db"),
       expect.objectContaining({ id: "toast-id" })
     );
   });
@@ -188,7 +191,7 @@ describe("tunnelSlice — action rejection branches (#2979)", () => {
     dispatchMock.mockResolvedValueOnce(rejected);
     await expect(useAppStore.getState().reconnectTunnel("t1")).rejects.toThrow("backend refused");
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Failed to reconnect db"),
+      expect.stringContaining("Couldn't reconnect db"),
       expect.objectContaining({ id: "toast-id" })
     );
   });

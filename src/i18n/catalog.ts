@@ -80,6 +80,7 @@ const en = {
   "connection.hint.dns":
     "The host name could not be resolved. Check its spelling, and your DNS or VPN settings.",
   "connection.action.edit": "Edit connection",
+  "connection.action.openSettings": "Open Settings",
   // The user rejected the server's host key in the trust prompt (#5185).
   "connection.heading.hostKeyRejected": "You rejected the host key",
   "connection.hint.hostKeyRejected":
@@ -136,6 +137,15 @@ const en = {
   "connection.hint.shellFix.connection": "Check the Shell setting of this connection.",
   "connection.hint.shellFix.default": "Check the default shell in Settings ▸ General.",
   "connection.hint.shellFix.named": "Check the path, or choose another shell.",
+  // A local shell that started in home because its starting directory is
+  // missing (#6757): the strip above the terminal.
+  "terminal.directoryFallback.heading": "Starting directory not found",
+  "terminal.directoryFallback.detail":
+    "{missing} does not exist, so the shell started in {startedIn}.",
+  "terminal.directoryFallback.defaultDirectory": "the default directory",
+  "terminal.directoryFallback.editConnection": "Edit connection",
+  "terminal.directoryFallback.editWorkspace": "Edit workspace",
+  "terminal.directoryFallback.dismiss": "Dismiss starting directory notice",
   "connection.details.show": "Details",
   "connection.details.copy": "Copy error",
   "connection.details.copied": "Error copied to clipboard",
@@ -1197,7 +1207,7 @@ const en = {
   "service.agent.tip.unknown": "May still run there: {services}",
   "service.agent.tip.stopping": "Stop when it connects: {services}",
   "service.agent.keepAll": "Keep all running",
-  "service.agent.keepFailed": "Failed to keep them running",
+  "service.agent.keepFailed": "Couldn't keep them running",
   "service.agent.tunnel": "1 tunnel",
   "service.agent.tunnels": "{count} tunnels",
   "service.agent.server": "1 file server",

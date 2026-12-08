@@ -29,7 +29,13 @@ import {
 import type { RestoreSafetyNotice } from "@/types/backup";
 import { useAppStore } from "@/store/appStore";
 import { RestoreSafetyNoticeHost } from "./RestoreSafetyNoticeHost";
-import { noticeText, partsText, undoConfirmText } from "./RestoreSafetyNotice";
+import {
+  DELETE_CONFIRM_TEXT,
+  KEEP_HINT,
+  noticeText,
+  partsText,
+  undoConfirmText,
+} from "./RestoreSafetyNotice";
 
 const RESTORED: RestoreSafetyNotice = {
   kind: "restored",
@@ -55,7 +61,8 @@ async function render() {
 }
 
 function query(id: string): HTMLElement | null {
-  return container.querySelector(`[data-testid="${id}"]`);
+  // The delete confirm is a modal portalled to the body.
+  return document.body.querySelector(`[data-testid="${id}"]`);
 }
 
 async function click(id: string) {
@@ -87,10 +94,20 @@ describe("restore safety notice texts", () => {
 
   it("says what was restored, from where, and that it can be undone", () => {
     expect(noticeText(RESTORED)).toBe(
-      "Restored connections and settings from old-laptop.json. Your previous setup was saved, so you can undo this restore."
+      "Restored connections and settings from old-laptop.json. A safety copy of your previous setup was saved, so you can undo this restore. Undo is only offered here."
     );
     expect(noticeText({ ...RESTORED, kind: "undone" })).toMatch(/was undone/);
     expect(undoConfirmText(RESTORED)).toMatch(/credentials included.*restarts termiHub/);
+  });
+
+  it("names the safety copy one way and says what keeping and deleting it mean", () => {
+    expect(KEEP_HINT).toMatch(/keeps the safety copy until the next restore or for 30 days/);
+    expect(DELETE_CONFIRM_TEXT).toMatch(/deletes the safety copy of your previous setup/);
+    expect(DELETE_CONFIRM_TEXT).toMatch(/no longer undo this restore/);
+    for (const text of [noticeText(RESTORED), KEEP_HINT, DELETE_CONFIRM_TEXT]) {
+      expect(text).toMatch(/safety copy/);
+      expect(text).not.toMatch(/\bfile\b|Your previous setup|\bthe copy\b/);
+    }
   });
 });
 
@@ -140,21 +157,62 @@ describe("RestoreSafetyNoticeHost", () => {
     expect(restartAfterBackupRestore).not.toHaveBeenCalled();
   });
 
-  it("shows the file's folder, keeps or deletes the copy", async () => {
+  it("labels every action with the safety copy, delete last", async () => {
+    vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
+    await render();
+    const labels = Array.from(
+      container.querySelectorAll(".restore-safety__actions button"),
+      (b) => b.textContent
+    );
+    expect(labels).toEqual([
+      "Show safety copy",
+      "Keep safety copy",
+      "Undo restore",
+      "Delete safety copy…",
+    ]);
+    expect(query("restore-safety-keep-hint")?.textContent).toBe(KEEP_HINT);
+  });
+
+  it("shows the safety copy's folder and keeps it on Keep safety copy", async () => {
     vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
     await render();
     await click("restore-safety-show-file");
     expect(localOpenFolder).toHaveBeenCalledWith("/cfg/restore-safety");
     await click("restore-safety-keep");
     expect(dismissRestoreSafetyNotice).toHaveBeenCalledTimes(1);
+    expect(deleteRestoreSafetyCopy).not.toHaveBeenCalled();
     expect(query("restore-safety-notice")).toBeNull();
+  });
 
-    act(() => root.unmount());
-    root = createRoot(container);
+  it("asks before deleting the safety copy, saying Undo goes away", async () => {
+    vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
     await render();
     await click("restore-safety-delete");
+    expect(deleteRestoreSafetyCopy).not.toHaveBeenCalled();
+    const dialog = query("restore-safety-delete-dialog");
+    expect(dialog?.textContent).toMatch(/Delete the safety copy\?/);
+    expect(dialog?.textContent).toMatch(/You can no longer undo this restore/);
+
+    await click("restore-safety-delete-cancel");
+    expect(deleteRestoreSafetyCopy).not.toHaveBeenCalled();
+    expect(query("restore-safety-delete-dialog")).toBeNull();
+    expect(query("restore-safety-notice")).not.toBeNull();
+
+    await click("restore-safety-delete");
+    await click("restore-safety-delete-confirm");
     expect(deleteRestoreSafetyCopy).toHaveBeenCalledTimes(1);
     expect(query("restore-safety-notice")).toBeNull();
+  });
+
+  it("shows a failed delete in place and keeps the notice", async () => {
+    vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
+    vi.mocked(deleteRestoreSafetyCopy).mockRejectedValue(new Error("disk is read-only"));
+    await render();
+    await click("restore-safety-delete");
+    await click("restore-safety-delete-confirm");
+    expect(query("restore-safety-error")?.textContent).toMatch(/disk is read-only/);
+    expect(query("restore-safety-delete-dialog")).toBeNull();
+    expect(query("restore-safety-undo")).not.toBeNull();
   });
 
   it("reports a finished undo with a single Close", async () => {
