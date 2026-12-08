@@ -92,6 +92,12 @@ pub(crate) mod wsl_cwd;
 #[cfg(any(all(feature = "wsl", windows), test))]
 pub(crate) mod wsl_distro;
 
+// A WSL starting directory that does not exist: checked before the spawn,
+// the shell starts in home and reports the fallback (#7000). Compiled on
+// every platform under `test`.
+#[cfg(any(all(feature = "wsl", windows), test))]
+pub(crate) mod wsl_start_dir;
+
 // The exit status of a WSL shell that ended on its own (#5796). Compiled on
 // every platform under `test`.
 #[cfg(any(all(feature = "wsl", windows), test))]

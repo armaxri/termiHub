@@ -6,7 +6,9 @@
 //! show a dismissible strip with an **Edit connection** action instead of
 //! leaving the user to read terminal text. A direct session reports it
 //! through [`ConnectionType::directory_fallback`](super::ConnectionType::directory_fallback),
-//! an agent-hosted one in the agent's `connection.create` result.
+//! an agent-hosted one in the agent's `connection.create` result. A WSL shell
+//! whose starting directory is missing inside the distribution reports it the
+//! same way (#7000).
 
 use serde::{Deserialize, Serialize};
 
