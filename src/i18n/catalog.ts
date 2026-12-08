@@ -154,6 +154,12 @@ const en = {
   "credentialReentry.open": "Update credentials",
   "credentialReentry.target": "New credentials for {target}",
   "credentialReentry.password.label": "Password",
+  // RDP only (#6933): a rejected sign-in may be a wrong user name or domain.
+  "credentialReentry.username.label": "User name",
+  "credentialReentry.domain.label": "Domain",
+  "credentialReentry.domain.hint": "Leave empty for a local account or a user@domain name.",
+  "credentialReentry.domain.hintSaved":
+    "Leave empty for a local account or a user@domain name. A changed user name or domain is saved to the connection once sign-in succeeds.",
   "credentialReentry.passphrase.label": "Key passphrase",
   "credentialReentry.passphrase.hint": "Leave empty if the key has no passphrase.",
   "credentialReentry.keyPath.label": "Private key file",
