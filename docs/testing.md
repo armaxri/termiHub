@@ -759,7 +759,7 @@ and 1280x800 in dark and light. Its screenshots land in
     cut by an ellipsis shows its full text in a `title` or in the tooltip that
     hovering the start of the name opens, and hovering the row or giving it
     keyboard focus shows every row action painted, unclipped and on top;
-  - Settings → Security with confirmed imported workspace commands (#4445),
+  - Settings → Trusted hosts with confirmed imported workspace commands (#4445),
     and its revoke-all dialog;
   - the unlock, password-prompt, shortcuts, command-palette, customize-layout
     and export dialogs (the unlock dialog also with a wrong-password error);

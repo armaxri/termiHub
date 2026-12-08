@@ -85,6 +85,9 @@ const STATES = {
   "connections--external-files": "Keep connections in a file shared with others.",
   "automation--schedules": "Find where the scheduled runs are and what they do.",
   "automation--schedules-opened": "Open schedules was chosen: the list, next to its automations.",
+  "automation--local-programs":
+    "Let automations run programs on this computer, and see which are allowed (#6677).",
+  "security--trusted-hosts": "Forget a remembered SSH host key: where is the list? (#6677)",
   "security--password-backup":
     "Back up the passwords saved in the OS Keychain: where does that happen?",
   "security--password-backup-off": "Passwords are not saved: is there anything to back up?",
@@ -108,6 +111,7 @@ const STATES = {
   "search--old-name": "Search by the old name 'vault': find where backing up passwords went.",
   "search--advanced": "Search by the old group name 'advanced': find what used to be folded there.",
   "search--ssh-default": "Search 'default user': find the SSH default where it lives now.",
+  "search--host-key": "Search 'host key': find the remembered host keys on Trusted hosts (#6677).",
 } as const;
 type State = keyof typeof STATES;
 
@@ -247,6 +251,28 @@ for (const viewport of WINDOWS) {
         await shot(page, "automation--schedules-opened", "body");
       });
 
+      test("automation, local programs", async ({ page }) => {
+        await boot(page, theme, "local-programs", {
+          localProgramsOn: true,
+          allowedPrograms: ["/usr/bin/notify-send"],
+        });
+        await page.locator(id("workflow-local-process-toggle")).waitFor();
+        await page.locator(id("workflow-allowlist")).waitFor();
+        await shot(page, "automation--local-programs");
+      });
+
+      test("security, trusted hosts", async ({ page }) => {
+        await boot(page, theme, "trusted-hosts", {
+          answers: {
+            ssh_trust_list: [
+              { host: "build.example.com:22", fingerprints: ["SHA256:Qm9vdHN0cmFwIGtleSBvbmU"] },
+            ],
+          },
+        });
+        await page.locator(id("ssh-trust-host")).waitFor();
+        await shot(page, "security--trusted-hosts");
+      });
+
       test("security and data", async ({ page }) => {
         await boot(page, theme, "security", KEYCHAIN);
         const section = page.locator(id("password-backup"));
@@ -329,6 +355,12 @@ for (const viewport of WINDOWS) {
         await search.fill("default user");
         await page.locator(id("settings-default-user")).waitFor();
         await shot(page, "search--ssh-default");
+        await search.fill("host key");
+        await page.locator(id("settings-ssh-trust")).waitFor();
+        await expect(page.locator(id("settings-result-path-trusted-hosts"))).toContainText(
+          "Trusted hosts"
+        );
+        await shot(page, "search--host-key");
       });
     });
   }

@@ -169,7 +169,11 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         keys: ["ArrowUp", "ArrowDown", "Home", "End"],
         action: "Move to another result",
       },
-      { id: "run", keys: ["Enter"], action: "Run the highlighted command or open the connection" },
+      {
+        id: "run",
+        keys: ["Enter"],
+        action: "Run or open the highlighted result; with no match, search Settings",
+      },
       {
         id: "back",
         keys: ["Backspace"],

@@ -341,7 +341,7 @@ impl BiometricUnlock {
         BiometricUnlockError::Invalidated {
             message: format!(
                 "{why} Biometric unlock has been turned off — unlock with your master password, \
-                 then turn it on again in Settings → Security."
+                 then turn it on again in Settings ▸ Passwords."
             ),
         }
     }

@@ -224,12 +224,13 @@ describe("CATEGORY_GROUPS (#5561)", () => {
     expect(CATEGORIES.map((c) => c.id)).toEqual(grouped);
   });
 
-  // Six groups by object and 19 open categories since #5860; settingsPolish.spec.ts
+  // Six groups by object since #5860, 21 open categories since Security split
+  // into Passwords, Trusted hosts and Local programs (#6677); settingsPolish.spec.ts
   // proves the nav still fits 1280x800 with no scrolling.
-  it("keeps at most six headings and at most 19 always-visible categories", () => {
+  it("keeps at most six headings and at most 21 always-visible categories", () => {
     expect(CATEGORY_GROUPS.length).toBeLessThanOrEqual(6);
     const visible = CATEGORY_GROUPS.filter((g) => !g.collapsible).flatMap((g) => g.categories);
-    expect(visible.length).toBeLessThanOrEqual(19);
+    expect(visible.length).toBeLessThanOrEqual(21);
     expect(visible).toContain("general");
     expect(visible).toContain("security");
   });
@@ -249,7 +250,14 @@ describe("CATEGORY_GROUPS (#5561)", () => {
     expect(groupOf("schedules")).toBe("automation");
     expect(groupOf("shell-integration")).toBe("general");
     // Found by browsing, not folded away.
-    for (const category of ["plugins", "import", "schedules", "backup"]) {
+    for (const category of [
+      "plugins",
+      "import",
+      "schedules",
+      "backup",
+      "trusted-hosts",
+      "local-programs",
+    ]) {
       const group = CATEGORY_GROUPS.find((g) => g.id === groupOf(category))!;
       expect(group.collapsible, category).toBeFalsy();
     }

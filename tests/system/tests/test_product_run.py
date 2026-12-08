@@ -111,7 +111,7 @@ CATEGORY_LABELS = {
 ALL_CATEGORIES = (
     "general connection-defaults appearance terminal serial accessibility shell-integration "
     "keyboard sessions safety-prompts x-server security external-files monitoring editor plugins "
-    "backup import schedules portable updates"
+    "backup import schedules portable updates trusted-hosts local-programs"
 ).split()
 #: Always-open Settings nav headings (``settingsRegistry.ts`` CATEGORY_GROUPS, #5561).
 SETTINGS_NAV_GROUPS = ("general", "terminal", "connections", "automation", "security")

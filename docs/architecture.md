@@ -1733,7 +1733,7 @@ passwords?", with **OS Keychain** pre-selected, **Master password** and **Don't 
 passwords** (`src/components/CredentialStorage/CredentialStorageChooser.tsx`).
 
 - Choosing a store switches to it (`switch_credential_store`); Master password first asks for the
-  new master password with the same setup fields as Settings → Security. Only then does the
+  new master password with the same setup fields as Settings → Passwords. Only then does the
   waiting save write the secret, through its normal path — nothing is written before the choice
   is confirmed.
 - "Don't save passwords" keeps None mode and records the choice
@@ -1744,7 +1744,7 @@ The choice is persisted as the backend-owned `credentialStorageChosen` setting a
 `storageChosen` on the credential-store status. Any store switch records it, and an install with
 a persisted storage mode or an active store counts as chosen (`storage_choice_made`), so existing
 users are never asked. The frontend's whole-document settings save never changes the storage
-mode or the choice. Both stay changeable under Settings → Security → Credential storage.
+mode or the choice. Both stay changeable under Settings → Passwords → Credential storage.
 
 A later switch there that moves or deletes saved passwords asks first (#5837): the confirmation
 names how many and from where, using `count_saved_credentials`, which lists the current store's
@@ -1762,7 +1762,7 @@ service and account names are looked up.
 
 #### Credential vault export / import
 
-Settings → Security → **Credential vault backup** exported every saved credential to an encrypted
+Settings → Passwords → **Credential vault backup** exported every saved credential to an encrypted
 file and imported such a file into the **current** store (PROD-063, `src-tauri/src/credential/vault/`).
 Since #5860 there is one backup flow: passwords are backed up with everything else in Backup &
 restore, Security ▸ **Back up saved passwords** points there, and the export action is gone from the
@@ -1816,7 +1816,7 @@ exported still restores: Backup & restore ▸ **Restore passwords from an older 
 
 ```mermaid
 sequenceDiagram
-    participant UI as Settings → Security
+    participant UI as Settings → Passwords
     participant BE as credential::vault
     participant Store as Current store
     UI->>BE: export(master password, passphrase)
@@ -1837,7 +1837,7 @@ credentials section.
 A **shared (named) credential** is one password or SSH key passphrase that several saved
 connections and remote agents use, so a shared bastion secret is stored and rotated in one place
 ([#3557](https://github.com/armaxri/termiHub/issues/3557), PROD-065,
-`src-tauri/src/credential/named/`). Settings → Security → **Shared credentials** creates, renames,
+`src-tauri/src/credential/named/`). Settings → Passwords → **Shared credentials** creates, renames,
 rotates and deletes them; a connection picks one in its Authentication settings (the picker offers
 only credentials of the kind its auth method needs and hides the connection's own password fields
 while one is chosen).
@@ -2018,7 +2018,7 @@ It is used for two things:
   the credentials section. Nothing is cached: two exports prompt twice. The export passphrase is
   validated first so a weak passphrase never costs a prompt. Master-password mode is unchanged
   (the master password is re-entered; OS verification cannot stand in for it).
-- **Biometric unlock of the master-password store** (opt-in, Settings → Security → Master password
+- **Biometric unlock of the master-password store** (opt-in, Settings → Passwords → Master password
   Options → _Unlock with Touch ID / Windows Hello_; the option is only shown where supported). The
   master password is **not** weakened or replaced — the vault stays sealed with its Argon2id key,
   and the master password remains required to set up, change, or opt in.

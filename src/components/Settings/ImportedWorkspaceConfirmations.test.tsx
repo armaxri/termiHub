@@ -1,5 +1,5 @@
 /**
- * #4445: Settings → Security lists the imported workspace commands and inline
+ * #4445: Settings ▸ Trusted hosts lists the imported workspace commands and inline
  * connections confirmed on this machine and lets the user revoke them.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";

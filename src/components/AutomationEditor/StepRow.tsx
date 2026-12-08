@@ -215,7 +215,9 @@ export function StepRow({
                   variant="secondary"
                   size="sm"
                   onClick={() =>
-                    openSettings(blocked === LOCAL_PROCESS_STEP_REASON ? "general" : "security")
+                    openSettings(
+                      blocked === LOCAL_PROCESS_STEP_REASON ? "general" : "local-programs"
+                    )
                   }
                   data-testid={`automation-editor-step-open-settings-${path}`}
                 >

@@ -51,8 +51,11 @@ const PANEL_CATEGORY: Record<string, SettingsCategory> = {
   "SafetyPromptSettings.tsx": "safety-prompts",
   "XServerSettings.tsx": "x-server",
   "SecuritySettings.tsx": "security",
-  "RdpTrustSettings.tsx": "security",
-  "SshTrustSettings.tsx": "security",
+  // Split off Security by task (#6677).
+  "TrustedHostsSettings.tsx": "trusted-hosts",
+  "RdpTrustSettings.tsx": "trusted-hosts",
+  "SshTrustSettings.tsx": "trusted-hosts",
+  "LocalProgramsSettings.tsx": "local-programs",
   "StoredDataSettings.tsx": "backup",
   // Rendered beside EditorSettingsSection on the Editor page (#6548).
   "EditorOpeningSettings.tsx": "editor",

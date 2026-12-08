@@ -141,7 +141,7 @@ describe("StatusBar — security chips (#5839)", () => {
     await act(async () => {
       manage.click();
     });
-    expect(openSettingsTab).toHaveBeenCalledWith({ category: "security" });
+    expect(openSettingsTab).toHaveBeenCalledWith({ category: "trusted-hosts" });
   });
 
   it("asks for the negotiated algorithms on open and names them in the popover (#5896)", async () => {

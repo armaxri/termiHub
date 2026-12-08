@@ -48,7 +48,7 @@ describe("the Security switch for local programs (#6178)", () => {
   it("blocks it while the Security switch is off, and names that switch", () => {
     expect(blocked({ experimental: true, localPrograms: false })).toBe(LOCAL_PROGRAMS_OFF_REASON);
     expect(LOCAL_PROGRAMS_OFF_REASON).toContain(
-      "Settings ▸ Security ▸ Allow automations to run local programs"
+      "Settings ▸ Local programs ▸ Allow automations to run local programs"
     );
   });
 

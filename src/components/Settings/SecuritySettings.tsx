@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { CredentialStorageMode } from "@/types/credential";
@@ -14,10 +14,6 @@ import { SettingsField } from "./SettingsField";
 import { PasswordBackupLink } from "./PasswordBackupLink";
 import { SharedCredentialsSettings } from "./SharedCredentialsSettings";
 import { BiometricUnlockSettings } from "./BiometricUnlockSettings";
-import { AllowedPrograms } from "./AllowedPrograms";
-import { LocalProgramsSwitch } from "./LocalProgramsSwitch";
-import { ConfirmedCommands } from "./ConfirmedCommands";
-import { ImportedWorkspaceConfirmations } from "./ImportedWorkspaceConfirmations";
 import { MasterPasswordSetupFields } from "@/components/CredentialStorage/MasterPasswordSetupFields";
 import { credentialStorageRadioOptions } from "@/components/CredentialStorage/credentialStorageOptions";
 import { validateNewMasterPassword } from "@/utils/masterPasswordValidation";
@@ -42,7 +38,7 @@ interface SecuritySettingsProps {
 }
 
 /**
- * Settings ▸ Security test id of each storage-mode card. The cards themselves
+ * Settings ▸ Passwords test id of each storage-mode card. The cards themselves
  * (order, names, descriptions, badge) come from the shared option list the
  * first-use chooser renders too (#5553).
  */
@@ -88,7 +84,9 @@ const AUTO_LOCK_SELECT_OPTIONS = AUTO_LOCK_OPTIONS.map((opt) => ({
 }));
 
 /**
- * Security settings panel for credential storage configuration.
+ * Settings ▸ Passwords (category id `security`): where saved passwords are kept,
+ * the master password options, shared credentials and backing them up. The
+ * trust lists and the local-programs switch have their own pages (#6677).
  */
 export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
@@ -314,27 +312,6 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
       setAutoLockTimeout(value === 0 ? null : value);
     },
     [settings, updateSettings]
-  );
-
-  const localProcessEnabled = settings.workflowLocalProcessEnabled ?? false;
-  const localProcessAllowlist = useMemo(
-    () => settings.workflowLocalProcessAllowlist ?? [],
-    [settings.workflowLocalProcessAllowlist]
-  );
-
-  const handleToggleLocalProcess = useCallback(
-    (enabled: boolean) => {
-      void updateSettings({ ...settings, workflowLocalProcessEnabled: enabled });
-    },
-    [settings, updateSettings]
-  );
-
-  const handleRemoveAllowedProgram = useCallback(
-    (program: string) => {
-      const next = localProcessAllowlist.filter((p) => p !== program);
-      void updateSettings({ ...settings, workflowLocalProcessAllowlist: next });
-    },
-    [settings, updateSettings, localProcessAllowlist]
   );
 
   return (
@@ -569,32 +546,6 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
       {show("sharedCredentials") && <SharedCredentialsSettings />}
 
       {show("credentialVaultBackup") && <PasswordBackupLink />}
-
-      {show("workflowLocalProcess") && (
-        <div className="settings-panel__section">
-          <SettingsSectionHeading>Local programs run by automations</SettingsSectionHeading>
-          <p className="settings-panel__description">
-            The “Run local process” step of an automation runs a program on this computer. This is
-            off by default. When enabled, each not-yet-trusted program still requires a one-time
-            confirmation before it can run; imported automations are never pre-authorized.
-          </p>
-
-          <LocalProgramsSwitch
-            checked={localProcessEnabled}
-            onCheckedChange={handleToggleLocalProcess}
-          />
-
-          {localProcessEnabled && (
-            <AllowedPrograms
-              programs={localProcessAllowlist}
-              onRemove={handleRemoveAllowedProgram}
-            />
-          )}
-          <ConfirmedCommands />
-        </div>
-      )}
-
-      {show("workspaceImportConfirmations") && <ImportedWorkspaceConfirmations />}
     </div>
   );
 }
