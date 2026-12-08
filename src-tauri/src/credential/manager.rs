@@ -696,6 +696,15 @@ impl CredentialStore for CredentialManager {
         }
     }
 
+    fn keeps_secrets(&self) -> bool {
+        let inner = self.inner.read().unwrap_or_else(|e| e.into_inner());
+        match *inner {
+            StoreBackend::Null(ref s) => s.keeps_secrets(),
+            StoreBackend::MasterPassword(ref s) => s.keeps_secrets(),
+            StoreBackend::OsKeychain(ref s) => s.keeps_secrets(),
+        }
+    }
+
     fn vault_file(&self) -> Option<PathBuf> {
         let inner = self.inner.read().unwrap_or_else(|e| e.into_inner());
         match *inner {

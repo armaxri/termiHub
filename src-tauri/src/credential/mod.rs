@@ -15,6 +15,7 @@ pub mod named;
 pub mod null;
 pub mod os_auth;
 pub mod os_keychain;
+pub mod read_error;
 pub mod types;
 pub mod vault;
 
@@ -25,6 +26,7 @@ pub use manager::CredentialManager;
 pub use master_password::{MasterPasswordStore, UnlockFailure};
 pub use null::NullStore;
 pub use os_keychain::OsKeychainStore;
+pub use read_error::CredentialReadError;
 pub use types::{CredentialKey, CredentialStoreStatus, CredentialType, StorageMode};
 
 /// Abstraction over credential storage backends.
@@ -67,6 +69,16 @@ pub trait CredentialStore: Send + Sync {
 
     /// Return the current status of the credential store.
     fn status(&self) -> CredentialStoreStatus;
+
+    /// Whether this store is a chosen place for secrets, even while it is
+    /// [`CredentialStoreStatus::Unavailable`] (#6964). `false` means there is
+    /// no store at all (storage off, no master password set up), so callers
+    /// may keep secrets in session memory instead. The OS keychain stays a
+    /// store while the platform store cannot be reached: callers wait and
+    /// retry rather than drop what it should keep.
+    fn keeps_secrets(&self) -> bool {
+        self.status() != CredentialStoreStatus::Unavailable
+    }
 
     /// The single on-disk file that holds every credential, for backends that
     /// keep one (the master-password vault). A backup restore copies it before
