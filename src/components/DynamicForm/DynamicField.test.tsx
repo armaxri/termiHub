@@ -495,6 +495,70 @@ describe("DynamicField", () => {
       });
       expect(onChange).toHaveBeenCalledWith([{ key: "B", value: "2" }]);
     });
+
+    // #6995: the workspace editor's labelled row, validation and warnings.
+    it("labels each row's name, value and remove button by its number", () => {
+      renderField(
+        kvField,
+        [
+          { key: "A", value: "1" },
+          { key: "B", value: "2" },
+        ],
+        vi.fn()
+      );
+      expect(query("field-envVars-key-1")?.getAttribute("aria-label")).toBe("Variable name 2");
+      expect(query("field-envVars-value-1")?.getAttribute("aria-label")).toBe("Value 2");
+      expect(query("field-envVars-remove-1")?.getAttribute("aria-label")).toBe("Remove variable 2");
+      expect(query("field-envVars-field-0")?.textContent).toContain("Name");
+    });
+
+    it.each([
+      ["MY VAR", /letters, digits/],
+      ["A=B", /letters, digits/],
+      ["1X", /letters, digits/],
+    ])("shows an error under the invalid name %s", (key, message) => {
+      renderField(kvField, [{ key, value: "x" }], vi.fn());
+      expect(query("field-envVars-error-0")?.textContent).toMatch(message);
+      expect(query("field-envVars-key-0")?.getAttribute("aria-invalid")).toBe("true");
+    });
+
+    it("flags a duplicate and a value without a name", () => {
+      renderField(
+        kvField,
+        [
+          { key: "A", value: "1" },
+          { key: "A", value: "2" },
+          { key: "", value: "orphan" },
+        ],
+        vi.fn()
+      );
+      expect(query("field-envVars-error-0")).toBeNull();
+      expect(query("field-envVars-error-1")?.textContent).toMatch(/Duplicate variable "A"/);
+      expect(query("field-envVars-error-2")?.textContent).toMatch(/Enter a name/);
+    });
+
+    it("leaves a fully blank row unflagged", () => {
+      renderField(kvField, [{ key: "", value: "" }], vi.fn());
+      expect(query("field-envVars-error-0")).toBeNull();
+    });
+
+    it("warns on a secret-looking name and always notes plain-text storage", () => {
+      renderField(kvField, [{ key: "GITHUB_TOKEN", value: "x" }], vi.fn());
+      expect(query("field-envVars-field-0")?.textContent).toMatch(/looks like a secret/);
+      expect(query("field-envVars-plain-text-note")?.textContent).toMatch(/plain text/);
+    });
+
+    it("renders a saved list unchanged and does not touch it on render", () => {
+      const onChange = vi.fn();
+      const items = [
+        { key: "PATH_EXTRA", value: "/opt/bin" },
+        { key: "STAGE", value: "dev" },
+      ];
+      renderField(kvField, items, onChange);
+      expect((query("field-envVars-key-1") as HTMLInputElement).value).toBe("STAGE");
+      expect((query("field-envVars-value-0") as HTMLInputElement).value).toBe("/opt/bin");
+      expect(onChange).not.toHaveBeenCalled();
+    });
   });
 
   describe("serialPort field", () => {
