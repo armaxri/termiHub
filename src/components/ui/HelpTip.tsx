@@ -109,11 +109,10 @@ export function HelpTip({
     [clearTimer]
   );
 
-  // Speak the help once it is on screen. The region is always mounted and is
-  // written in the render after the help's, so a screen reader sees a change;
-  // it is emptied on close so the next open is a change again.
+  // The region is emptied on close, so the next open is a change a screen
+  // reader announces ({@link SpeakOnMount} writes it once the help shows).
   React.useEffect(() => {
-    setSpoken(open ? (contentRef.current?.textContent?.trim() ?? "") : "");
+    if (!open) setSpoken("");
   }, [open]);
 
   // A help opening closes any tooltip showing, so two bubbles never stack.
@@ -187,6 +186,7 @@ export function HelpTip({
             data-testid={testId ? `${testId}-content` : undefined}
           >
             {children}
+            <SpeakOnMount from={contentRef} onSpeak={setSpoken} />
             <RadixPopover.Arrow className="ui-help-tip__arrow" />
           </RadixPopover.Content>
         </RadixPopover.Portal>
@@ -205,4 +205,23 @@ export function HelpTip({
       )}
     </>
   );
+}
+
+/**
+ * Hands the help's text to the live region once the help is in the page.
+ * Radix mounts the help a render after it is asked to open, so this sits
+ * inside it rather than reading it when `open` flips. The always-mounted
+ * region then changes from empty to the text, which a screen reader speaks.
+ */
+function SpeakOnMount({
+  from,
+  onSpeak,
+}: {
+  from: React.RefObject<HTMLElement | null>;
+  onSpeak: (text: string) => void;
+}): null {
+  React.useEffect(() => {
+    onSpeak(from.current?.textContent?.trim() ?? "");
+  }, [from, onSpeak]);
+  return null;
 }
