@@ -2,11 +2,12 @@ import { useState, useEffect } from "react";
 import { X, Shield, ScrollText } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { Button, StatusDot, TOAST_AVOID_PROPS } from "@/components/ui";
+import { Button, StatusDot, TOAST_AVOID_PROPS, toast } from "@/components/ui";
 import { useDesktopVersion } from "@/hooks/useAppInfo";
 import { frontendLog } from "@/utils/frontendLog";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
 import { errorMessage } from "@/utils/errorMessage";
+import { showUndoToast } from "@/utils/undoableDelete";
 import {
   DEVELOP_UPDATE_TITLE,
   capitalize,
@@ -38,6 +39,7 @@ export function UpdateNotification() {
   const updateNotificationDismissed = useAppStore((s) => s.updateNotificationDismissed);
   const dismissUpdateNotification = useAppStore((s) => s.dismissUpdateNotification);
   const skipUpdate = useAppStore((s) => s.skipUpdate);
+  const undoSkipUpdate = useAppStore((s) => s.undoSkipUpdate);
   const failure = useAppStore((s) => s.appUpdateFailure);
   const settings = useProjectedSettings();
 
@@ -79,6 +81,13 @@ export function UpdateNotification() {
 
   const handleSkip = async () => {
     await skipUpdate();
+    // The popup is gone and the chip turns neutral: offer the way back (#6899).
+    showUndoToast(isDevelop ? "Skipped this build" : `Skipped v${updateInfo.latestVersion}`, {
+      testId: "update-skip-toast",
+      onUndo: () => {
+        undoSkipUpdate().catch((err: unknown) => toast.error(errorMessage(err)));
+      },
+    });
   };
 
   return (

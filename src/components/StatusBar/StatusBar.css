@@ -623,6 +623,12 @@
   margin-left: var(--spacing-xs);
 }
 
+/* Only a restart is left (#6899): the chip takes the accent colour. */
+.update-indicator--ready {
+  color: var(--text-accent);
+  font-weight: var(--font-weight-semibold);
+}
+
 .update-indicator__develop-badge {
   display: inline-block;
   margin-left: var(--spacing-xs);

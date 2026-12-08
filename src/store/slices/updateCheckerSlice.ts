@@ -72,6 +72,11 @@ export interface UpdateCheckerSlice {
   dismissUpdateNotification: () => void;
   skipUpdate: () => Promise<void>;
   clearSkippedUpdateVersion: () => Promise<void>;
+  /**
+   * Undo "Skip this version" (#6899): clear the skipped version and show the
+   * popup again. Rejects when the setting cannot be saved.
+   */
+  undoSkipUpdate: () => Promise<void>;
   /** In-app update install state (#5758). */
   appUpdateInstall: AppUpdateInstallState;
   /** The last in-app update failure, or `null` (cleared by a new download). */
@@ -231,6 +236,17 @@ export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateChec
       frontendLog("update", `In-app update install failed (${failure.kind}): ${failure.message}`);
       throw failure;
     }
+  },
+  undoSkipUpdate: async () => {
+    try {
+      await apiClearSkippedVersion();
+      mirrorSettingsIntent("settings.replace", { settings: await getSettings() });
+    } catch (err) {
+      const reason = errorMessage(err);
+      frontendLog("update", `Failed to undo the skip: ${reason}`);
+      throw new Error(`Could not undo the skip: ${reason}`);
+    }
+    set({ updateNotificationDismissed: false });
   },
   clearSkippedUpdateVersion: async () => {
     try {
