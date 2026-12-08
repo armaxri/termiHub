@@ -399,6 +399,14 @@ combineEmoji?: boolean,
  */
 networkHostOrder?: "address" | "response", 
 /**
+ * What the macOS ⌘ Command key sends to a remote desktop (#6930):
+ * `"ctrl"` (Ctrl, so ⌘C/⌘V copy and paste on Windows) or `"meta"` (the
+ * Windows / Super key). `None` → the frontend default (`"ctrl"`). Only
+ * read on macOS; owned by the frontend
+ * `AppSettings.remoteDesktopCommandKey`, the backend only persists it.
+ */
+remoteDesktopCommandKey?: "ctrl" | "meta", 
+/**
  * Collect host metrics (CPU, memory, disk, network) for local shell tabs
  * (#5754). `None`/`Some(false)` keeps them off, the frontend default: the
  * machine termiHub runs on has its own system monitor. Remote sessions

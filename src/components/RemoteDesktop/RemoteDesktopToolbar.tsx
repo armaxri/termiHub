@@ -9,12 +9,14 @@ import {
   LogOut,
   Columns2,
   FolderOpen,
+  Grid2x2,
 } from "lucide-react";
 import { Button } from "@/components/ui";
 import type { MonitorRect, ScaleMode } from "@/types/remoteDesktop";
 import { SCALE_MODE_LABELS } from "@/types/remoteDesktop";
 import { monitorLabel } from "./monitorLayout";
 import { useReleaseChordLabel } from "./releaseChord";
+import type { CommandKeyMode } from "./keyboardInput";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface RemoteDesktopToolbarProps {
@@ -27,6 +29,14 @@ interface RemoteDesktopToolbarProps {
   /** Active scale mode (the button cycles through the three). */
   scaleMode: ScaleMode;
   onSendCtrlAltDel: () => void;
+  /**
+   * What ⌘ sends on macOS (#6930), disclosed in the keyboard hint; `null`
+   * (other platforms) says nothing. With `"ctrl"` the toolbar also offers
+   * {@link onSendWindowsKey}, the one way left to press the Windows key.
+   */
+  commandKey?: CommandKeyMode | null;
+  /** Press and release the Windows/Super key on the remote. */
+  onSendWindowsKey?: () => void;
   onToggleClipboard: () => void;
   onCycleScaleMode: () => void;
   onToggleFullscreen: () => void;
@@ -68,6 +78,18 @@ interface RemoteDesktopToolbarProps {
   revealed?: boolean;
 }
 
+/** The keyboard hint's ⌘ note (#6930): short in the bar, spelled out on hover. */
+const COMMAND_KEY_NOTE: Record<CommandKeyMode, { label: string; title: string }> = {
+  ctrl: {
+    label: "⌘ = Ctrl",
+    title: "⌘ is sent as Ctrl; change it in the keyboard settings",
+  },
+  meta: {
+    label: "⌘ = Windows key",
+    title: "⌘ is sent as the Windows key; change it in the keyboard settings",
+  },
+};
+
 /** The Files button's state. */
 export type FilesButtonState = "hidden" | "disabled" | "active" | "warning";
 
@@ -95,6 +117,8 @@ export function RemoteDesktopToolbar({
   viewOnly,
   scaleMode,
   onSendCtrlAltDel,
+  commandKey = null,
+  onSendWindowsKey,
   onToggleClipboard,
   onCycleScaleMode,
   onToggleFullscreen,
@@ -112,6 +136,7 @@ export function RemoteDesktopToolbar({
   revealed = false,
 }: RemoteDesktopToolbarProps) {
   const releaseChord = useReleaseChordLabel();
+  const commandNote = commandKey ? COMMAND_KEY_NOTE[commandKey] : null;
   const scaleLabel = SCALE_MODE_LABELS[scaleMode];
   const scaleTitle = nextScaleMode
     ? `Scaling: ${scaleLabel} — click for ${SCALE_MODE_LABELS[nextScaleMode]}`
@@ -130,12 +155,23 @@ export function RemoteDesktopToolbar({
         (captured ? (
           <span
             className="rd-toolbar__hint rd-toolbar__hint--captured"
-            title={`Press ${releaseChord} to return keyboard focus to termiHub`}
+            title={
+              commandNote
+                ? `${commandNote.title}. Press ${releaseChord} to return keyboard focus to termiHub`
+                : `Press ${releaseChord} to return keyboard focus to termiHub`
+            }
             data-testid="remote-desktop-release-hint"
             data-state="captured"
+            data-command-key={commandKey ?? undefined}
           >
             <Keyboard size={ICON_SIZE.sm} aria-hidden />
-            Keyboard to remote · <kbd>{releaseChord}</kbd> release
+            Keyboard to remote ·{" "}
+            {commandNote && (
+              <>
+                <span data-testid="remote-desktop-command-hint">{commandNote.label}</span> ·{" "}
+              </>
+            )}
+            <kbd>{releaseChord}</kbd> release
           </span>
         ) : (
           <span
@@ -161,6 +197,18 @@ export function RemoteDesktopToolbar({
           title="Send Ctrl+Alt+Del"
           onClick={onSendCtrlAltDel}
           data-testid="remote-desktop-cad"
+        />
+      )}
+      {!viewOnly && commandKey === "ctrl" && onSendWindowsKey && (
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          icon={<Grid2x2 size={ICON_SIZE.sm} />}
+          title="Send Windows key (⌘ is sent as Ctrl)"
+          aria-label="Send Windows key"
+          onClick={onSendWindowsKey}
+          data-testid="remote-desktop-windows-key"
         />
       )}
       <Button

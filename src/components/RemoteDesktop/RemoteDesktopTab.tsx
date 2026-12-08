@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FileDown, X } from "lucide-react";
 import { Button, Spinner, ContentOverlay, Textarea, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
+import { isMac } from "@/utils/platform";
 import { activeTreeTabs } from "@/store/layoutSelectors";
 import { useRemoteDesktopSession } from "@/hooks/useRemoteDesktopSession";
 import { useWindowEviction } from "@/hooks/useWindowEviction";
@@ -30,6 +32,7 @@ import { RemoteDesktopClipboardImage } from "./RemoteDesktopClipboardImage";
 import { RemoteDesktopFirstFrameOverlay } from "./RemoteDesktopFirstFrameOverlay";
 import { sshTunnelVia } from "./graphicalStages";
 import { viewportsFor } from "./monitorLayout";
+import { commandSendsControl } from "./keyboardInput";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./RemoteDesktopTab.css";
 import { clock } from "@/utils/clock";
@@ -342,6 +345,17 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     sshTunnelVia(activeTreeTabs(s).find((t) => t.id === tabId)?.config)
   );
 
+  // ⌘ goes to the remote as Ctrl on macOS unless the user chose the Windows
+  // key (#6930); the toolbar then offers the Windows key as an action.
+  const commandKeySetting = useProjectedSettings().remoteDesktopCommandKey;
+  const mac = isMac();
+  const commandAsControl = commandSendsControl(commandKeySetting, mac);
+  const commandKey = mac ? (commandAsControl ? "ctrl" : "meta") : null;
+  const handleSendWindowsKey = useCallback(() => {
+    session.sendInput({ kind: "key", code: "MetaLeft", pressed: true });
+    session.sendInput({ kind: "key", code: "MetaLeft", pressed: false });
+  }, [session]);
+
   const handleCtrlAltDel = useCallback(() => {
     // Press then release Ctrl, Alt, Delete.
     const codes = ["ControlLeft", "AltLeft", "Delete"];
@@ -472,6 +486,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           viewport={viewport}
           label={title || host}
           onCaptureChange={handleCaptureChange}
+          commandSendsControl={commandAsControl}
         />
       )}
 
@@ -503,6 +518,8 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           captured={captured}
           revealed={revealedFor !== null && revealedFor === session.sessionId}
           onSendCtrlAltDel={handleCtrlAltDel}
+          commandKey={commandKey}
+          onSendWindowsKey={handleSendWindowsKey}
           onToggleClipboard={handleToggleClipboard}
           onCycleScaleMode={handleCycleScaleMode}
           onToggleFullscreen={handleFullscreen}

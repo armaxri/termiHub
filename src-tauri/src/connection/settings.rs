@@ -794,6 +794,14 @@ pub struct AppSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(type = "\"address\" | \"response\"", optional))]
     pub network_host_order: Option<String>,
+    /// What the macOS ⌘ Command key sends to a remote desktop (#6930):
+    /// `"ctrl"` (Ctrl, so ⌘C/⌘V copy and paste on Windows) or `"meta"` (the
+    /// Windows / Super key). `None` → the frontend default (`"ctrl"`). Only
+    /// read on macOS; owned by the frontend
+    /// `AppSettings.remoteDesktopCommandKey`, the backend only persists it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(type = "\"ctrl\" | \"meta\"", optional))]
+    pub remote_desktop_command_key: Option<String>,
     /// Collect host metrics (CPU, memory, disk, network) for local shell tabs
     /// (#5754). `None`/`Some(false)` keeps them off, the frontend default: the
     /// machine termiHub runs on has its own system monitor. Remote sessions
@@ -940,6 +948,7 @@ impl Default for AppSettings {
             terminal_inline_images: None,
             combine_emoji: None,
             network_host_order: None,
+            remote_desktop_command_key: None,
             monitor_local_shells: None,
             status_bar_metrics: None,
             palette_recents: None,
@@ -3028,6 +3037,27 @@ mod tests {
                 "command:new-terminal".to_string()
             ])
         );
+    }
+
+    #[test]
+    fn remote_desktop_command_key_defaults_unset_and_survives_save_load() {
+        // #6930: what ⌘ sends to a remote desktop is remembered. Absent means
+        // the frontend default (Ctrl).
+        assert!(AppSettings::default().remote_desktop_command_key.is_none());
+
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let incoming = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "remoteDesktopCommandKey": "meta"
+        }"#;
+        let settings: AppSettings = serde_json::from_str(incoming).unwrap();
+        assert!(settings.extra.is_empty(), "{:?}", settings.extra);
+        storage.save(&settings).unwrap();
+
+        let reloaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(reloaded.remote_desktop_command_key.as_deref(), Some("meta"));
     }
 
     #[test]

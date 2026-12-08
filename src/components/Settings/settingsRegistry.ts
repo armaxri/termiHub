@@ -601,7 +601,19 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     label: "Keyboard shortcuts",
     description: "Customize keyboard shortcuts and key bindings",
     category: "keyboard",
-    keywords: ["keyboard", "shortcut", "keybinding", "hotkey", "key combination", "binding"],
+    keywords: [
+      "keyboard",
+      "shortcut",
+      "keybinding",
+      "hotkey",
+      "key combination",
+      "binding",
+      // The ⌘ → Ctrl remote-desktop mapping lives on this panel (#6930).
+      "command key",
+      "cmd",
+      "windows key",
+      "remote desktop",
+    ],
   },
   {
     id: "credentialStorageMode",
