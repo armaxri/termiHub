@@ -31,11 +31,29 @@
 //! The format version is kept in a `<file>.version` sidecar, and loading is
 //! version-gated with backup + per-entry salvage of a corrupt file (#2745) —
 //! see [`trust_store_file`](super::trust_store_file).
+//!
+//! ## Key details (#6968)
+//!
+//! The settings page shows each remembered key's type and the date it was
+//! trusted. Those details live in a second file, `ssh_known_hosts.meta.json`:
+//!
+//! ```json
+//! { "server.example:22": { "SHA256:AB…": { "key_type": "ssh-ed25519",
+//!                                          "added_at": "2026-12-08T10:00:00Z" } } }
+//! ```
+//!
+//! The trust file itself is untouched, so every existing store loads unchanged
+//! and older builds keep reading it. The details are display-only: they never
+//! decide trust. A key without details (remembered before this change, or by
+//! an older build) shows without them; a missing or unreadable details file
+//! starts empty. Details of a key no longer trusted are dropped on the next
+//! write.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use serde::{Deserialize, Serialize};
 use tracing::warn;
 
 use super::trust_store_file::{self, PersistError};
@@ -43,6 +61,57 @@ use crate::connection::recovery::RecoveryWarning;
 
 /// The trust-store file name inside the config directory.
 const FILE_NAME: &str = "ssh_known_hosts.json";
+
+/// The key-details file name inside the config directory (#6968).
+const META_FILE_NAME: &str = "ssh_known_hosts.meta.json";
+
+/// Display details of one remembered key (#6968). Both fields are optional so
+/// a key remembered before details existed needs no migration.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyDetails {
+    /// The key algorithm, e.g. `ssh-ed25519`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_type: Option<String>,
+    /// When the key was trusted, as an RFC 3339 UTC timestamp.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_at: Option<String>,
+}
+
+/// `host:port` → fingerprint → details.
+type KeyMeta = BTreeMap<String, BTreeMap<String, KeyDetails>>;
+
+/// One remembered key with its details, for the settings UI (#6968).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrustedKey {
+    /// The SHA-256 fingerprint in OpenSSH `SHA256:BASE64` form.
+    pub fingerprint: String,
+    /// The key algorithm, when known.
+    pub key_type: Option<String>,
+    /// When the key was trusted (RFC 3339), when known.
+    pub added_at: Option<String>,
+}
+
+/// The current time as the RFC 3339 UTC timestamp stored in `added_at`.
+fn now_rfc3339() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+/// Load the key-details file. Never fails: details are display-only, so a
+/// missing or unreadable file starts empty (logged) rather than blocking trust.
+fn load_meta(path: &Path) -> KeyMeta {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return KeyMeta::new(),
+        Err(e) => {
+            warn!(path = %path.display(), error = %e, "cannot read SSH key details");
+            return KeyMeta::new();
+        }
+    };
+    serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+        warn!(path = %path.display(), error = %e, "ignoring unreadable SSH key details");
+        KeyMeta::new()
+    })
+}
 
 /// The verdict of consulting the trust store for a presented fingerprint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +134,10 @@ pub struct SshTrustStore {
     path: Option<PathBuf>,
     /// `host:port` → accepted fingerprints.
     entries: Mutex<BTreeMap<String, Vec<String>>>,
+    /// Display details per remembered key (#6968), persisted beside the store.
+    meta: Mutex<KeyMeta>,
+    /// The clock stamping `added_at` (a seam for tests).
+    now: fn() -> String,
     /// `Some(reason)` when the file on disk must never be written by this
     /// build (newer/unknown format, or corrupt and not backed up) — #2745.
     write_refused: Mutex<Option<String>>,
@@ -83,9 +156,12 @@ impl SshTrustStore {
     pub fn open(config_dir: PathBuf) -> Self {
         let path = config_dir.join(FILE_NAME);
         let loaded = trust_store_file::load(&path, FILE_NAME);
+        let meta = load_meta(&config_dir.join(META_FILE_NAME));
         Self {
             path: Some(path),
             entries: Mutex::new(loaded.entries),
+            meta: Mutex::new(meta),
+            now: now_rfc3339,
             write_refused: Mutex::new(loaded.write_refused),
             load_warnings: Mutex::new(loaded.warnings),
         }
@@ -97,6 +173,8 @@ impl SshTrustStore {
         Self {
             path: None,
             entries: Mutex::new(BTreeMap::new()),
+            meta: Mutex::new(KeyMeta::new()),
+            now: now_rfc3339,
             write_refused: Mutex::new(None),
             load_warnings: Mutex::new(Vec::new()),
         }
@@ -117,27 +195,70 @@ impl SshTrustStore {
     /// Idempotent: remembering an already-trusted pair is a no-op. Persistence
     /// failures are logged, not surfaced — the in-memory decision still holds for
     /// the session.
+    #[cfg(test)]
     pub fn remember(&self, host: &str, fingerprint: &str) {
+        self.remember_key(host, fingerprint, None);
+    }
+
+    /// Remember `fingerprint` as trusted for `host` and persist immediately,
+    /// recording the key's type and the date it was trusted for the settings
+    /// UI (#6968). Idempotent: remembering an already-trusted key again keeps
+    /// its date and only fills a missing key type. Persistence failures are
+    /// logged, not surfaced.
+    pub fn remember_key(&self, host: &str, fingerprint: &str, key_type: Option<&str>) {
         {
             let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
             let fps = entries.entry(host.to_string()).or_default();
-            if fps.iter().any(|f| f == fingerprint) {
+            let known = fps.iter().any(|f| f == fingerprint);
+            if !known {
+                fps.push(fingerprint.to_string());
+            }
+            let mut meta = self.meta.lock().unwrap_or_else(|e| e.into_inner());
+            let details = meta
+                .entry(host.to_string())
+                .or_default()
+                .entry(fingerprint.to_string())
+                .or_default();
+            let mut changed = !known;
+            if !known && details.added_at.is_none() {
+                details.added_at = Some((self.now)());
+            }
+            if details.key_type.is_none() {
+                if let Some(t) = key_type {
+                    details.key_type = Some(t.to_string());
+                    changed = true;
+                }
+            }
+            if !changed {
                 return;
             }
-            fps.push(fingerprint.to_string());
         }
         self.persist();
     }
 
     /// Trust `fingerprint` as the **only** key for `host`, dropping any key
     /// remembered before, and persist immediately. Used when the user replaces
-    /// a changed key (#5627), so the old key is no longer trusted.
-    pub fn replace(&self, host: &str, fingerprint: &str) {
-        self.entries
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(host.to_string(), vec![fingerprint.to_string()]);
+    /// a changed key (#5627), so the old key is no longer trusted. The key's
+    /// type and today's date are recorded (#6968).
+    pub fn replace(&self, host: &str, fingerprint: &str, key_type: Option<&str>) {
+        {
+            let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+            entries.insert(host.to_string(), vec![fingerprint.to_string()]);
+            let mut meta = self.meta.lock().unwrap_or_else(|e| e.into_inner());
+            meta.insert(
+                host.to_string(),
+                BTreeMap::from([(fingerprint.to_string(), self.details(key_type))]),
+            );
+        }
         self.persist();
+    }
+
+    /// Fresh details for a key trusted now.
+    fn details(&self, key_type: Option<&str>) -> KeyDetails {
+        KeyDetails {
+            key_type: key_type.map(str::to_string),
+            added_at: Some((self.now)()),
+        }
     }
 
     /// Remember `fingerprint` for `host` **only** when the host has nothing
@@ -147,7 +268,12 @@ impl SshTrustStore {
     /// trusted one (that would silently trust a possibly-MITM key). Returns the
     /// lookup verdict before the call: `Unknown` means the key was added,
     /// `Trusted` that it already was, `Changed` that it was refused.
-    pub fn remember_if_unknown(&self, host: &str, fingerprint: &str) -> TrustLookup {
+    pub fn remember_if_unknown(
+        &self,
+        host: &str,
+        fingerprint: &str,
+        key_type: Option<&str>,
+    ) -> TrustLookup {
         let verdict = {
             let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
             let verdict = match entries.get(host) {
@@ -157,6 +283,10 @@ impl SshTrustStore {
             };
             if verdict == TrustLookup::Unknown {
                 entries.insert(host.to_string(), vec![fingerprint.to_string()]);
+                self.meta.lock().unwrap_or_else(|e| e.into_inner()).insert(
+                    host.to_string(),
+                    BTreeMap::from([(fingerprint.to_string(), self.details(key_type))]),
+                );
             }
             verdict
         };
@@ -182,11 +312,51 @@ impl SshTrustStore {
     /// Snapshot every remembered host and its trusted fingerprints, for the
     /// trust-management settings UI. Cloned so callers never hold the lock; the
     /// store is tiny.
+    #[cfg(test)]
     pub fn entries(&self) -> BTreeMap<String, Vec<String>> {
         self.entries
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
+    }
+
+    /// Every remembered host with its keys and their details, for the
+    /// trust-management settings UI (#6968). Keys keep their stored order; a
+    /// key without recorded details has `None` for them.
+    pub fn trusted_keys(&self) -> BTreeMap<String, Vec<TrustedKey>> {
+        let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        let meta = self.meta.lock().unwrap_or_else(|e| e.into_inner());
+        entries
+            .iter()
+            .map(|(host, fps)| {
+                let keys = fps
+                    .iter()
+                    .map(|fp| {
+                        let details = meta.get(host).and_then(|m| m.get(fp));
+                        TrustedKey {
+                            fingerprint: fp.clone(),
+                            key_type: details.and_then(|d| d.key_type.clone()),
+                            added_at: details.and_then(|d| d.added_at.clone()),
+                        }
+                    })
+                    .collect();
+                (host.clone(), keys)
+            })
+            .collect()
+    }
+
+    /// The keys remembered for `host` with their details (#6968); empty when
+    /// the host has none.
+    #[cfg(test)]
+    pub fn keys_for(&self, host: &str) -> Vec<TrustedKey> {
+        self.trusted_keys().remove(host).unwrap_or_default()
+    }
+
+    /// Use `now` to stamp `added_at` (tests).
+    #[cfg(test)]
+    pub fn with_clock(mut self, now: fn() -> String) -> Self {
+        self.now = now;
+        self
     }
 
     /// Forget a single `fingerprint` for `host`, persisting immediately.
@@ -255,7 +425,7 @@ impl SshTrustStore {
         }
         let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
         match trust_store_file::persist(path, &entries, FILE_NAME) {
-            Ok(()) => {}
+            Ok(()) => self.persist_meta(path, &entries),
             Err(PersistError::Refused(reason)) => {
                 warn!(path = %path.display(), "not persisting SSH trust store: {reason}");
                 *refused = Some(reason);
@@ -265,249 +435,33 @@ impl SshTrustStore {
             }
         }
     }
+
+    /// Write the key details beside the store (#6968), keeping only keys that
+    /// are still trusted. Best effort: details are display-only, so a failure
+    /// is logged and never affects trust.
+    fn persist_meta(&self, store_path: &Path, entries: &BTreeMap<String, Vec<String>>) {
+        let mut meta = self.meta.lock().unwrap_or_else(|e| e.into_inner());
+        meta.retain(|host, keys| {
+            let Some(fps) = entries.get(host) else {
+                return false;
+            };
+            keys.retain(|fp, _| fps.contains(fp));
+            !keys.is_empty()
+        });
+        let meta_path = store_path.with_file_name(META_FILE_NAME);
+        let json = match serde_json::to_string_pretty(&*meta) {
+            Ok(json) => json,
+            Err(e) => {
+                warn!(error = %e, "cannot serialize SSH key details");
+                return;
+            }
+        };
+        if let Err(e) = crate::utils::fs::write_atomic(&meta_path, json) {
+            warn!(path = %meta_path.display(), error = %e, "failed to persist SSH key details");
+        }
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const FP_A: &str = "SHA256:AABBCC";
-    const FP_B: &str = "SHA256:112233";
-
-    #[test]
-    fn unknown_host_prompts() {
-        let store = SshTrustStore::in_memory();
-        assert_eq!(store.lookup("host:22", FP_A), TrustLookup::Unknown);
-    }
-
-    /// Regression (ERR-001 / TAURI-004): a thread that panics while holding the
-    /// entries mutex poisons it, but the store must keep serving by recovering
-    /// the inner guard rather than panicking on every subsequent operation —
-    /// otherwise one localized panic cascades into a permanently unusable
-    /// host-key trust path.
-    #[test]
-    fn poisoned_lock_recovers_instead_of_cascading() {
-        use std::sync::Arc;
-
-        let store = Arc::new(SshTrustStore::in_memory());
-        store.remember("host:22", FP_A);
-
-        // Poison the entries mutex by panicking while its guard is held.
-        let poisoner = Arc::clone(&store);
-        let joined = std::thread::spawn(move || {
-            let _guard = poisoner.entries.lock().unwrap();
-            panic!("intentional panic while holding the entries lock");
-        })
-        .join();
-        assert!(joined.is_err(), "poisoning thread should have panicked");
-        assert!(
-            store.entries.is_poisoned(),
-            "entries mutex should now be poisoned"
-        );
-
-        // Every public operation must still work via the recovered guard.
-        assert_eq!(store.lookup("host:22", FP_A), TrustLookup::Trusted);
-        assert_eq!(store.lookup("host:22", FP_B), TrustLookup::Changed);
-        store.remember("host:22", FP_B);
-        assert_eq!(store.lookup("host:22", FP_B), TrustLookup::Trusted);
-        assert_eq!(store.entries(), {
-            let mut expected = BTreeMap::new();
-            expected.insert(
-                "host:22".to_string(),
-                vec![FP_A.to_string(), FP_B.to_string()],
-            );
-            expected
-        });
-        assert!(store.forget_host("host:22"));
-        assert_eq!(store.lookup("host:22", FP_A), TrustLookup::Unknown);
-    }
-
-    #[test]
-    fn remembered_fingerprint_is_trusted_silently() {
-        let store = SshTrustStore::in_memory();
-        store.remember("host:22", FP_A);
-        assert_eq!(store.lookup("host:22", FP_A), TrustLookup::Trusted);
-        // A different host is still unknown.
-        assert_eq!(store.lookup("other:22", FP_A), TrustLookup::Unknown);
-    }
-
-    #[test]
-    fn changed_fingerprint_is_flagged_as_mitm() {
-        let store = SshTrustStore::in_memory();
-        store.remember("host:22", FP_A);
-        // Same host, different key → the changed/MITM case, not "unknown".
-        assert_eq!(store.lookup("host:22", FP_B), TrustLookup::Changed);
-    }
-
-    #[test]
-    fn remember_is_idempotent_and_allows_rotation() {
-        let store = SshTrustStore::in_memory();
-        store.remember("host:22", FP_A);
-        store.remember("host:22", FP_A); // idempotent
-        store.remember("host:22", FP_B); // rotation: both now trusted
-        assert_eq!(store.lookup("host:22", FP_A), TrustLookup::Trusted);
-        assert_eq!(store.lookup("host:22", FP_B), TrustLookup::Trusted);
-    }
-
-    #[test]
-    fn persists_and_reloads_across_instances() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().to_path_buf();
-        {
-            let store = SshTrustStore::open(dir.clone());
-            store.remember("host:22", FP_A);
-            assert_eq!(store.lookup("host:22", FP_A), TrustLookup::Trusted);
-        }
-        // A fresh instance over the same directory sees the remembered trust.
-        let reopened = SshTrustStore::open(dir);
-        assert_eq!(reopened.lookup("host:22", FP_A), TrustLookup::Trusted);
-        assert_eq!(reopened.lookup("host:22", FP_B), TrustLookup::Changed);
-    }
-
-    /// The atomic write must leave only the store files behind — no leftover
-    /// temporary write artifacts in the config directory.
-    #[test]
-    fn persist_leaves_no_stray_files() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().to_path_buf();
-        let store = SshTrustStore::open(dir.clone());
-        store.remember("host:22", FP_A);
-        store.remember("host:22", FP_B);
-
-        let mut names: Vec<String> = std::fs::read_dir(&dir)
-            .unwrap()
-            .filter_map(|e| e.ok())
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        // The store file plus its format-version sidecar (#2745), nothing else.
-        assert_eq!(
-            names,
-            vec![FILE_NAME.to_string(), format!("{FILE_NAME}.version")],
-            "atomic persist must leave only the store file and its sidecar, got {names:?}"
-        );
-    }
-
-    #[test]
-    fn corrupt_file_starts_empty() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().to_path_buf();
-        std::fs::write(dir.join(FILE_NAME), b"not json").unwrap();
-        let store = SshTrustStore::open(dir);
-        assert_eq!(store.lookup("host:22", FP_A), TrustLookup::Unknown);
-    }
-
-    #[test]
-    fn entries_returns_snapshot_of_all_hosts() {
-        let store = SshTrustStore::in_memory();
-        store.remember("a:22", FP_A);
-        store.remember("a:22", FP_B);
-        store.remember("b:22", FP_A);
-        let entries = store.entries();
-        assert_eq!(entries.len(), 2);
-        assert_eq!(
-            entries.get("a:22").unwrap(),
-            &vec![FP_A.to_string(), FP_B.to_string()]
-        );
-        assert_eq!(entries.get("b:22").unwrap(), &vec![FP_A.to_string()]);
-    }
-
-    #[test]
-    fn fingerprints_for_returns_stored_keys_or_empty() {
-        let store = SshTrustStore::in_memory();
-        store.remember("a:22", FP_A);
-        store.remember("a:22", FP_B);
-        assert_eq!(
-            store.fingerprints_for("a:22"),
-            vec![FP_A.to_string(), FP_B.to_string()]
-        );
-        // A host with nothing remembered has no prior fingerprints.
-        assert!(store.fingerprints_for("missing:22").is_empty());
-    }
-
-    #[test]
-    fn forget_fingerprint_removes_one_and_keeps_others() {
-        let store = SshTrustStore::in_memory();
-        store.remember("a:22", FP_A);
-        store.remember("a:22", FP_B);
-        assert!(store.forget_fingerprint("a:22", FP_A));
-        // The revoked key is now the changed/MITM case; the sibling still trusts.
-        assert_eq!(store.lookup("a:22", FP_A), TrustLookup::Changed);
-        assert_eq!(store.lookup("a:22", FP_B), TrustLookup::Trusted);
-    }
-
-    #[test]
-    fn forgetting_last_fingerprint_drops_host_and_reprompts() {
-        let store = SshTrustStore::in_memory();
-        store.remember("a:22", FP_A);
-        assert!(store.forget_fingerprint("a:22", FP_A));
-        // Host is gone entirely: the next contact is first contact, not "changed".
-        assert_eq!(store.lookup("a:22", FP_A), TrustLookup::Unknown);
-        assert!(store.entries().is_empty());
-    }
-
-    #[test]
-    fn forget_fingerprint_returns_false_when_absent() {
-        let store = SshTrustStore::in_memory();
-        store.remember("a:22", FP_A);
-        assert!(!store.forget_fingerprint("a:22", FP_B));
-        assert!(!store.forget_fingerprint("missing:22", FP_A));
-        // The untouched entry is still trusted.
-        assert_eq!(store.lookup("a:22", FP_A), TrustLookup::Trusted);
-    }
-
-    #[test]
-    fn forget_host_removes_all_fingerprints() {
-        let store = SshTrustStore::in_memory();
-        store.remember("a:22", FP_A);
-        store.remember("a:22", FP_B);
-        assert!(store.forget_host("a:22"));
-        assert_eq!(store.lookup("a:22", FP_A), TrustLookup::Unknown);
-        // Idempotent: forgetting an already-forgotten host removes nothing.
-        assert!(!store.forget_host("a:22"));
-    }
-
-    #[test]
-    fn revocations_persist_across_instances() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().to_path_buf();
-        {
-            let store = SshTrustStore::open(dir.clone());
-            store.remember("a:22", FP_A);
-            store.remember("a:22", FP_B);
-            store.remember("b:22", FP_A);
-            assert!(store.forget_fingerprint("a:22", FP_A));
-            assert!(store.forget_host("b:22"));
-        }
-        // A fresh instance over the same directory sees the revocations.
-        let reopened = SshTrustStore::open(dir);
-        assert_eq!(reopened.lookup("a:22", FP_A), TrustLookup::Changed);
-        assert_eq!(reopened.lookup("a:22", FP_B), TrustLookup::Trusted);
-        assert_eq!(reopened.lookup("b:22", FP_A), TrustLookup::Unknown);
-    }
-
-    /// #4852: a bulk import adds a key only for a host with nothing remembered,
-    /// and never beside a different trusted key.
-    #[test]
-    fn remember_if_unknown_never_adds_beside_a_different_key() {
-        let tmp = tempfile::tempdir().unwrap();
-        let store = SshTrustStore::open(tmp.path().to_path_buf());
-        assert_eq!(
-            store.remember_if_unknown("a:22", FP_A),
-            TrustLookup::Unknown
-        );
-        assert_eq!(store.lookup("a:22", FP_A), TrustLookup::Trusted);
-        assert_eq!(
-            store.remember_if_unknown("a:22", FP_A),
-            TrustLookup::Trusted
-        );
-        assert_eq!(
-            store.remember_if_unknown("a:22", FP_B),
-            TrustLookup::Changed
-        );
-        assert_eq!(store.fingerprints_for("a:22"), vec![FP_A.to_string()]);
-        // Persisted: a fresh instance sees the added key.
-        let reopened = SshTrustStore::open(tmp.path().to_path_buf());
-        assert_eq!(reopened.lookup("a:22", FP_A), TrustLookup::Trusted);
-    }
-}
+#[path = "ssh_trust_store_tests.rs"]
+mod tests;
