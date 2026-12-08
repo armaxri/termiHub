@@ -1,15 +1,42 @@
 import { useState, useEffect, useCallback } from "react";
 import { Trash2 } from "lucide-react";
 import { sshTrustList, sshTrustForget, type SshTrustedHost } from "@/services/api";
-import { Button, Tooltip, EmptyState, FingerprintText, toast } from "@/components/ui";
+import { Button, Tooltip, EmptyState, FingerprintText, SearchInput, toast } from "@/components/ui";
+import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
+import { formatCalendarDate } from "@/utils/formatters";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface SshTrustSettingsProps {
   visibleFields?: Set<string>;
 }
+
+/** Above this many hosts the list gets a filter field (#6968). */
+export const SSH_TRUST_FILTER_THRESHOLD = 8;
+
+/** The key type and the date a remembered key was trusted, when recorded. */
+function keyDetails(host: SshTrustedHost, fingerprint: string) {
+  // `keys` is absent from an older backend; the list still renders.
+  return host.keys?.find((k) => k.fingerprint === fingerprint);
+}
+
+/** One line of key details, e.g. "ssh-ed25519 · trusted on Dec 8, 2026". */
+export function trustedKeyDetailText(
+  keyType: string | null | undefined,
+  addedAt: string | null | undefined
+): string {
+  const date = formatCalendarDate(addedAt);
+  return [keyType ?? "", date ? `trusted on ${date}` : ""].filter(Boolean).join(" · ");
+}
+
+/** A host matches the filter on its name, a fingerprint or a key type. */
+const hostFields: ListFilterFields<SshTrustedHost> = (h) => [
+  h.host,
+  ...h.fingerprints,
+  ...(h.keys ?? []).map((k) => k.key_type),
+];
 
 /**
  * Settings section to review and revoke remembered SSH host-key trust (#1968).
@@ -20,6 +47,9 @@ interface SshTrustSettingsProps {
 export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
   const [hosts, setHosts] = useState<SshTrustedHost[]>([]);
   const [loading, setLoading] = useState(true);
+  const { query, setQuery, filtered } = useListFilter(hosts, hostFields);
+  const showFilter = hosts.length > SSH_TRUST_FILTER_THRESHOLD;
+  const shown = showFilter ? filtered : hosts;
 
   const load = useCallback(async () => {
     try {
@@ -79,6 +109,24 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
           Hosts whose SSH host key you chose to trust ("Accept for host") are remembered here.
           Revoke a single fingerprint or forget a host to be prompted again on the next connect.
         </p>
+        <p className="settings-panel__description" data-testid="ssh-trust-known-hosts-note">
+          Hosts in your <code>~/.ssh/known_hosts</code> are trusted too and are managed there, so
+          they connect without a prompt and are not listed here. Replacing a changed key here does
+          not edit that file, so plain <code>ssh</code> may still warn about the host.
+        </p>
+
+        {showFilter && (
+          <SearchInput
+            size="sm"
+            className="settings-panel__trust-filter"
+            placeholder="Filter hosts…"
+            aria-label="Filter remembered hosts"
+            value={query}
+            onValueChange={setQuery}
+            clearLabel="Clear host filter"
+            data-testid="ssh-trust-filter"
+          />
+        )}
 
         {loading ? (
           <EmptyState variant="panel" loading />
@@ -86,10 +134,17 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
           <EmptyState
             variant="panel"
             title="No remembered SSH host keys."
+            description="Hosts in ~/.ssh/known_hosts are trusted without being listed here."
             data-testid="ssh-trust-empty"
           />
+        ) : shown.length === 0 ? (
+          <EmptyState
+            variant="panel"
+            title="No remembered host matches the filter."
+            data-testid="ssh-trust-no-match"
+          />
         ) : (
-          hosts.map((h) => (
+          shown.map((h) => (
             <div key={h.host} className="settings-panel__field" data-testid="ssh-trust-host">
               <div className="settings-panel__section-header">
                 <h4 className="settings-panel__subsection-title">{h.host}</h4>
@@ -104,28 +159,42 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
                 </Button>
               </div>
               <ul className="settings-panel__file-list">
-                {h.fingerprints.map((fp) => (
-                  <li key={fp} className="settings-panel__file-item settings-panel__trust-item">
-                    {/* The full fingerprint, never ellipsized (#6704): a user
-                        revoking one of several keys compares whole values. */}
-                    <FingerprintText
-                      value={fp}
-                      className="settings-panel__fingerprint"
-                      testId="ssh-trust-fingerprint"
-                    />
-                    <Tooltip content="Revoke this host key">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        iconOnly
-                        icon={<Trash2 size={ICON_SIZE.sm} />}
-                        onClick={() => handleForgetFingerprint(h.host, fp)}
-                        errorToast={false}
-                        aria-label={`Revoke host key ${fp} for ${h.host}`}
-                      />
-                    </Tooltip>
-                  </li>
-                ))}
+                {h.fingerprints.map((fp) => {
+                  const key = keyDetails(h, fp);
+                  const detail = trustedKeyDetailText(key?.key_type, key?.added_at);
+                  return (
+                    <li key={fp} className="settings-panel__file-item settings-panel__trust-item">
+                      <div className="settings-panel__trust-key">
+                        {/* The full fingerprint, never ellipsized (#6704): a user
+                          revoking one of several keys compares whole values. */}
+                        <FingerprintText
+                          value={fp}
+                          className="settings-panel__fingerprint"
+                          testId="ssh-trust-fingerprint"
+                        />
+                        {detail && (
+                          <span
+                            className="settings-panel__trust-key-detail"
+                            data-testid="ssh-trust-key-detail"
+                          >
+                            {detail}
+                          </span>
+                        )}
+                      </div>
+                      <Tooltip content="Revoke this host key">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          iconOnly
+                          icon={<Trash2 size={ICON_SIZE.sm} />}
+                          onClick={() => handleForgetFingerprint(h.host, fp)}
+                          errorToast={false}
+                          aria-label={`Revoke host key ${fp} for ${h.host}`}
+                        />
+                      </Tooltip>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))
