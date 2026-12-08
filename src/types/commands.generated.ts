@@ -696,6 +696,7 @@ export interface Commands {
     args: { connectionType: string; config: ConnectionConfig; title: string; limit: number };
     result: Array<SessionHistoryEntry>;
   };
+  redact_diagnostic_text: { args: { text: string }; result: string };
   register_schedule_window: { args: undefined; result: unknown };
   release_session: { args: { sessionId: string }; result: boolean };
   reload_external_connections: { args: undefined; result: Array<SavedConnection> };
