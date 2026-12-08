@@ -307,6 +307,22 @@ export interface TestTerminalOptions {
 }
 
 /**
+ * The settings an agent (`remote-session`) tab's session is created with.
+ * The agent's serial backend reads the port as `port` only (#6970); a tab
+ * config written before that, or restored from one, may still carry it as
+ * `serialPort`, so it is sent as `port` — a `port` already there wins.
+ */
+export function agentSessionSettings(
+  sessionType: string,
+  settings: Record<string, unknown>
+): Record<string, unknown> {
+  if (sessionType !== "serial" || !("serialPort" in settings)) return settings;
+  const { serialPort, ...rest } = settings;
+  if (typeof rest.port === "string" && rest.port !== "") return rest;
+  return typeof serialPort === "string" ? { ...rest, port: serialPort } : rest;
+}
+
+/**
  * Test a {@link ConnectionConfig} without saving it — the {@link createTerminal}
  * analogue for validation (UX-007). Routes an agent (`remote-session`) config to
  * its `agentId` + `sessionType` exactly as {@link createTerminal} does; a direct
@@ -325,7 +341,14 @@ export async function testTerminal(
       sessionType: string;
       [key: string]: unknown;
     };
-    return await testConnection(sessionType, rest, agentId, connectId, reviewCert, connectionName);
+    return await testConnection(
+      sessionType,
+      agentSessionSettings(sessionType, rest),
+      agentId,
+      connectId,
+      reviewCert,
+      connectionName
+    );
   }
   return await testConnection(
     config.type,
@@ -535,7 +558,7 @@ export async function createTerminal(
     };
     return await createConnection(
       sessionType,
-      rest,
+      agentSessionSettings(sessionType, rest),
       agentId,
       connectId,
       undefined,

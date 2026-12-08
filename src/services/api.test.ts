@@ -24,6 +24,7 @@ const mockedInvoke = vi.mocked(invoke);
 // Import after mock setup
 import {
   createTerminal,
+  agentSessionSettings,
   createConnection,
   cancelConnecting,
   getConnectionTypes,
@@ -254,6 +255,63 @@ describe("api service", () => {
         resilientReconnect: false,
       });
       expect(result).toBe("session-remote");
+    });
+
+    it("an ad-hoc agent serial tab opens its port as `port`, the key the agent reads (#6970)", async () => {
+      // Exactly the tab config the agent's "New serial session" menu builds.
+      mockedInvoke.mockResolvedValue("session-serial");
+      const config = {
+        type: "remote-session",
+        config: {
+          agentId: "agent-1",
+          sessionType: "serial",
+          port: "/dev/ttyUSB0",
+          persistent: false,
+        },
+      };
+
+      await createTerminal(config);
+
+      expect(mockedInvoke).toHaveBeenCalledWith("create_connection", {
+        typeId: "serial",
+        settings: { port: "/dev/ttyUSB0", persistent: false },
+        agentId: "agent-1",
+        connectId: null,
+        spawned: false,
+        resilientReconnect: false,
+      });
+    });
+
+    it("a tab config still carrying `serialPort` is sent as `port` (#6970)", async () => {
+      mockedInvoke.mockResolvedValue("session-serial");
+      const config = {
+        type: "remote-session",
+        config: {
+          agentId: "agent-1",
+          sessionType: "serial",
+          serialPort: "/dev/ttyUSB0",
+          persistent: false,
+        },
+      };
+
+      await createTerminal(config);
+
+      expect(mockedInvoke).toHaveBeenCalledWith(
+        "create_connection",
+        expect.objectContaining({ settings: { port: "/dev/ttyUSB0", persistent: false } })
+      );
+    });
+
+    it("agentSessionSettings keeps a set `port` and leaves other session types alone (#6970)", () => {
+      expect(
+        agentSessionSettings("serial", { port: "/dev/ttyUSB1", serialPort: "/dev/ttyUSB0" })
+      ).toEqual({ port: "/dev/ttyUSB1" });
+      expect(agentSessionSettings("serial", { port: "", serialPort: "/dev/ttyUSB0" })).toEqual({
+        port: "/dev/ttyUSB0",
+      });
+      expect(agentSessionSettings("serial", { baudRate: 9600 })).toEqual({ baudRate: 9600 });
+      const shell = { shell: "bash", serialPort: "x" };
+      expect(agentSessionSettings("shell", shell)).toBe(shell);
     });
 
     it("createTerminal forwards resilientReconnect on the remote-session (agent) path (#2476)", async () => {
