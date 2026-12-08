@@ -556,6 +556,31 @@ for (const win of WINDOWS) {
         page.locator(`${VISIBLE_EDITOR} [data-testid=jump-host-password-0-label]`)
       ).toContainText("Jump host password");
       await report.check("editor/stored-hop-secret", VISIBLE_EDITOR);
+
+      // The connection's own saved password (#6965): the same row, with Clear,
+      // learned from key names only — then cleared, with Undo.
+      await store(page, "openConnectionEditorTab", STORED_SECRET_CONNECTIONS.password);
+      const savedPassword = page.locator(
+        `${VISIBLE_EDITOR} [data-testid=field-password-secret-saved]`
+      );
+      await savedPassword.waitFor();
+      await expect(savedPassword).toHaveText("Password saved in credential store");
+      await report.check("editor/saved-password", VISIBLE_EDITOR);
+      await page.locator(`${VISIBLE_EDITOR} [data-testid=field-password-secret-clear]`).click();
+      await expect(
+        page.locator(`${VISIBLE_EDITOR} [data-testid=field-password-secret-cleared]`)
+      ).toHaveText("Saved password will be removed on save");
+      await report.check("editor/saved-password-cleared", VISIBLE_EDITOR);
+
+      // A saved key passphrase shows under the key path (#6965).
+      await store(page, "openConnectionEditorTab", STORED_SECRET_CONNECTIONS.passphrase);
+      const savedPassphrase = page.locator(
+        `${VISIBLE_EDITOR} [data-testid=field-keyPath-secret-saved]`
+      );
+      await savedPassphrase.waitFor();
+      await savedPassphrase.scrollIntoViewIfNeeded();
+      await expect(savedPassphrase).toHaveText("Key passphrase saved in credential store");
+      await report.check("editor/saved-passphrase", VISIBLE_EDITOR);
       await report.finish();
     });
 
