@@ -446,6 +446,7 @@ fn section(schema_version: u32, data: Value) -> BackupSection {
         id: plugins::SECTION_ID.into(),
         schema_version,
         data,
+        details: None,
     }
 }
 

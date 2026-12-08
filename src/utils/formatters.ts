@@ -310,6 +310,22 @@ export function formatShortDate(value: DateInput): string {
 }
 
 /**
+ * Format a calendar date (day, short month, year) in the UI locale, e.g.
+ * `Dec 8, 2026` in `en-US` or `8. Dez. 2026` in `de-DE` (#6968). Returns an
+ * empty string for a missing or unparseable input.
+ */
+export function formatCalendarDate(value: DateInput | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "";
+  const date = toValidDate(value);
+  if (!date) return "";
+  return date.toLocaleDateString(resolveUiLocale(), {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/**
  * Format a build timestamp (date, time and time zone) in the UI locale, e.g.
  * `Nov 13, 2026, 10:42 AM GMT+1` in `en-US` or `13. Nov. 2026, 10:42 MEZ` in
  * `de-DE` (#5652). Returns an empty string for a missing or unparseable input so

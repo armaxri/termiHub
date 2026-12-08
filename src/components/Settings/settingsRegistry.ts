@@ -884,7 +884,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     id: "shellExitTabAction",
     label: "When a shell exits normally",
     description:
-      "Close a local or Docker shell's tab when you end the shell with exit or Ctrl+D, or keep it open",
+      "Close a local, WSL or Docker shell's tab when you end the shell with exit or Ctrl+D, or keep it open",
     category: "safety-prompts",
     keywords: [
       "exit",

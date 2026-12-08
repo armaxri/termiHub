@@ -34,7 +34,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use serde::Serialize;
 use termihub_core::backends::ssh::host_key::{
-    HostKeyDecision, HostKeyInfo, HostKeyVerifier, KnownHostsStatus, RecordedHostKey,
+    HostKeyDecision, HostKeyInfo, HostKeyRole, HostKeyVerifier, KnownHostsStatus, RecordedHostKey,
 };
 use termihub_core::backends::ssh::prompt_owner::current_prompt_connection_name;
 use tokio::sync::oneshot;
@@ -82,6 +82,38 @@ pub struct SshHostKeyPromptEvent {
     #[cfg_attr(test, ts(optional))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub connection_name: Option<String>,
+    /// Where the host sits on a jump-host path (#6968): a hop, or the target
+    /// behind hops. The dialog says so, so a bastion that is not the
+    /// connection's own host is explained rather than alarming. Absent for a
+    /// direct connect, so its wire shape is unchanged.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<SshHostKeyRole>,
+}
+
+/// Where a host whose key is prompted for sits on a jump-host path (#6968).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+pub enum SshHostKeyRole {
+    /// Jump host `index` (1-based, outermost first) of `count`.
+    JumpHost { index: u32, count: u32 },
+    /// The connection's own target, reached through `hops` jump hosts.
+    Target { hops: u32 },
+}
+
+impl From<HostKeyRole> for SshHostKeyRole {
+    fn from(role: HostKeyRole) -> Self {
+        let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+        match role {
+            HostKeyRole::JumpHost { index, count } => SshHostKeyRole::JumpHost {
+                index: n(index),
+                count: n(count),
+            },
+            HostKeyRole::Target { hops } => SshHostKeyRole::Target { hops: n(hops) },
+        }
+    }
 }
 
 /// A host key that was trusted for a host before its key changed (#5627).
@@ -352,6 +384,7 @@ impl SshHostKeyVerifier {
             previous_keys,
             owner: current_prompt_owner(),
             connection_name: current_prompt_connection_name(),
+            role: info.role.map(SshHostKeyRole::from),
         });
 
         let decision = rx.await.unwrap_or(Decision {
@@ -412,11 +445,13 @@ impl HostKeyVerifier for SshHostKeyVerifier {
         let trust = match (decision.remember, changed) {
             (true, true) => {
                 // "Replace trusted key": the old key is no longer trusted (#5627).
-                self.trust_store.replace(&host_port, &info.fingerprint);
+                self.trust_store
+                    .replace(&host_port, &info.fingerprint, Some(&info.key_type));
                 SshHostKeyTrust::ChangedReplaced
             }
             (true, false) => {
-                self.trust_store.remember(&host_port, &info.fingerprint);
+                self.trust_store
+                    .remember_key(&host_port, &info.fingerprint, Some(&info.key_type));
                 SshHostKeyTrust::FirstSeenRemembered
             }
             (false, true) => SshHostKeyTrust::ChangedOnce,
@@ -511,6 +546,7 @@ mod tests {
             fingerprint: fp.to_string(),
             known_hosts,
             known_hosts_previous: Vec::new(),
+            role: None,
         }
     }
 
@@ -642,6 +678,52 @@ mod tests {
             1,
             "no re-prompt after remember"
         );
+    }
+
+    /// #6968: a jump-host prompt carries the hop's place on the path, and an
+    /// accepted-for-host key is remembered with its key type.
+    #[tokio::test]
+    async fn hop_prompt_carries_its_role_and_remember_keeps_the_key_type() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store.clone(), sink.clone()));
+
+        let hop = HostKeyInfo {
+            role: Some(HostKeyRole::JumpHost { index: 1, count: 2 }),
+            ..info("bastion", 22, "SHA256:HOP")
+        };
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.verify(&hop).await });
+        resolve_when_ready(&verifier, &sink, true, true).await;
+        assert!(handle.await.unwrap());
+
+        let prompt = sink.prompts.lock().unwrap()[0].clone();
+        assert_eq!(
+            prompt.role,
+            Some(SshHostKeyRole::JumpHost { index: 1, count: 2 })
+        );
+        let wire = serde_json::to_value(&prompt).unwrap();
+        assert_eq!(
+            wire["role"],
+            serde_json::json!({ "kind": "jumpHost", "index": 1, "count": 2 })
+        );
+        let key = &store.keys_for("bastion:22")[0];
+        assert_eq!(key.key_type.as_deref(), Some("ssh-ed25519"));
+        assert!(key.added_at.is_some(), "the date it was trusted is kept");
+    }
+
+    /// A direct connect's prompt has no role on the wire (#6968).
+    #[tokio::test]
+    async fn direct_prompt_has_no_role_field() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store, sink.clone()));
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.verify(&info("h", 22, "SHA256:D")).await });
+        resolve_when_ready(&verifier, &sink, false, false).await;
+        assert!(!handle.await.unwrap());
+        let wire = serde_json::to_value(&sink.prompts.lock().unwrap()[0]).unwrap();
+        assert!(wire.get("role").is_none(), "got {wire}");
     }
 
     /// Verify `info` as connect `owner`, answering any prompt with

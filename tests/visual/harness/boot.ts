@@ -15,4 +15,12 @@ const { useAppStore } = await import("../../../src/store/appStore");
 // `applyTheme` switches the theme without a settings round trip (#4949).
 const { emit } = await import("@tauri-apps/api/event");
 const { applyTheme } = await import("../../../src/themes/engine");
-(window as unknown as { __visual: unknown }).__visual = { store: useAppStore, emit, applyTheme };
+// `rememberSerialDevices` seeds the devices seen earlier in the session, so a
+// "port not found" screen can show the same device first (#6932).
+const { rememberSerialDevices } = await import("../../../src/utils/serialPorts");
+(window as unknown as { __visual: unknown }).__visual = {
+  store: useAppStore,
+  emit,
+  applyTheme,
+  rememberSerialDevices,
+};

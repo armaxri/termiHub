@@ -470,6 +470,7 @@ mod tests {
             InputEvent::Key {
                 code: "Enter".to_string(),
                 pressed: true,
+                keysym: None,
             },
             InputEvent::Pointer {
                 x: 10,
