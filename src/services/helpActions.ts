@@ -54,9 +54,8 @@ export async function copyBuildInfo(info: AppInfo): Promise<void> {
     // when the window is not focused (#4327).
     await writeText(buildInfoText(info));
   } catch (err) {
-    const message = `Failed to copy build info: ${errorMessage(err)}`;
-    frontendLog("help", message);
-    toast.error(message);
+    frontendLog("help", `Failed to copy build info: ${errorMessage(err)}`);
+    toast.failure({ title: "Couldn't copy build info", reason: err });
     throw err;
   }
   // toast-policy: no-in-place-surface — the build info is on the clipboard
@@ -69,6 +68,6 @@ export async function copyBuildInfo(info: AppInfo): Promise<void> {
  */
 export function runHelpAction(action: () => Promise<void>): void {
   action().catch((err: unknown) => {
-    toast.error(`Could not open the page: ${errorMessage(err)}`);
+    toast.failure({ title: "Couldn't open the page", reason: err });
   });
 }
