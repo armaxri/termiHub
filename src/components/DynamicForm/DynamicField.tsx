@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { open } from "@/services/nativeDialog";
 import { ChevronDown, FolderOpen, Info, Plus, RefreshCw, TriangleAlert, X } from "lucide-react";
 import type { SettingsField, FieldType } from "@/types/schema";
+import { SshKeyActions } from "./SshKeyActions";
 import { KeyPathInput } from "@/components/Settings/KeyPathInput";
 import { listAgentDockerContainers, listDockerContainers } from "@/services/api";
 import type { DockerContainerInfo } from "@/services/api";
@@ -1301,6 +1302,11 @@ function FilePathField({
           testIdPrefix={testIdBase}
           aria-describedby={a11y.describedBy}
           aria-invalid={a11y.invalid}
+        />
+        <SshKeyActions
+          keyPath={(value as string) ?? ""}
+          onKeyPathChange={(v) => onChange(v)}
+          testIdPrefix={testIdBase}
         />
       </>
     );
