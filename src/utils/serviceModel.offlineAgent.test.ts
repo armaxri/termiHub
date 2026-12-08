@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
 import type { ServiceCause } from "@/types/generated/ServiceCause";
-import { offlineAgentOf, tunnelModel, type ServiceContext } from "./serviceModel";
+import { offlineAgentOf, tunnelModel, withoutAgent, type ServiceContext } from "./serviceModel";
 
 const STATS = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
 const OFFLINE = "Its agent is not connected. It may still run there; termiHub cannot tell.";
@@ -64,5 +64,52 @@ describe("a mixed agentOffline / agentSilent set (#6778)", () => {
     expect(model.reason).toBe(SILENT);
     expect(model.nextSteps.map((s) => s.id)).toEqual(["checkAgain"]);
     expect(offlineAgentOf(model)).toBeUndefined();
+  });
+});
+
+describe("a row under its offline agent's line (#6888)", () => {
+  const WAITS = "Starts when its agent connects. Waits until 14:32; after that, start it yourself.";
+  const waiting: TunnelState = {
+    tunnelId: "w",
+    status: "waiting",
+    cause: "agentOffline",
+    error: WAITS,
+    stats: STATS,
+  };
+
+  it("explains Stop on a not-reachable row: the stop waits for the agent", () => {
+    const [[id, state]] = MIXED;
+    const model = withoutAgent(tunnelModel(tunnel(id), state, context("disconnected")));
+    expect(model.stateLabel).toBe("Not reachable");
+    expect(model.reason).toBeUndefined();
+    const stop = model.actions.find((a) => a.id === "stop");
+    expect(stop?.label).toBe("Stop");
+    expect(stop?.help).toBe("Stops it when the agent connects");
+  });
+
+  it("does not add that help to Stop while it runs", () => {
+    const running: TunnelState = { tunnelId: "r", status: "connected", stats: STATS };
+    const model = tunnelModel(tunnel("r"), running, context("connected"));
+    expect(model.actions.find((a) => a.id === "stop")?.help).toBeUndefined();
+  });
+
+  it("says only 'Waiting for agent · until 14:32'; the rest is Don't start's tooltip", () => {
+    const own = tunnelModel(tunnel("w"), waiting, context("disconnected"));
+    // Not under the line, the row keeps the whole sentence.
+    expect(own.reason).toBe(WAITS);
+    const model = withoutAgent(own);
+    expect(model.stateLabel).toBe("Waiting for agent");
+    expect(model.dot.label).toBe("Waiting for agent");
+    expect(model.reason).toBe("until 14:32");
+    const dontStart = model.actions.find((a) => a.id === "stopWaiting");
+    expect(dontStart?.label).toBe("Don't start");
+    expect(dontStart?.help).toBe(WAITS);
+  });
+
+  it("keeps a waiting reason it cannot shorten", () => {
+    const odd = { ...waiting, error: "Starts later." };
+    const model = withoutAgent(tunnelModel(tunnel("w"), odd, context("disconnected")));
+    expect(model.stateLabel).toBe("Waiting");
+    expect(model.reason).toBe("Starts later.");
   });
 });
