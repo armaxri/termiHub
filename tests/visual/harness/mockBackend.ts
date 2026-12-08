@@ -177,7 +177,9 @@ export interface VisualScenario {
    * `refused.example` (rejects with the typed `refused` code, #5183) and
    * `rejected.example` (rejects with the typed `auth_failed` code, #6485),
    * the Docker attach targets `missing-web` (`not_found`), `stopped-web`
-   * (`not_running`) and `docker-down` (`runtime_unavailable`, #6588), the
+   * (`not_running`; asked to start it, the engine refuses, #6993),
+   * `docker-down` (`runtime_unavailable`, #6588) and `podman-down` (the
+   * same, for a Podman connection, #6993), the
    * serial port `/dev/tty.missing` (`not_found`, #6631), and
    * the SSH hosts `badkey.example` (`key_unusable`) and `oldswitch.example`
    * (`no_common_algorithm`, #6589).
@@ -1733,6 +1735,24 @@ export function handleCommand(cmd: string, args: Args): unknown {
             code: "not_found",
             message:
               "Container 'missing-web' was not found or is not accessible: Docker responded with status code 404: No such container: missing-web",
+          });
+        }
+        const startAsked =
+          (args?.settings as { startStoppedContainer?: boolean } | undefined)
+            ?.startStoppedContainer === true;
+        if (container === "stopped-web" && startAsked) {
+          // "Start container and connect" whose start the engine refuses (#6993).
+          return Promise.reject({
+            code: "not_running",
+            message:
+              "Could not start container 'stopped-web': driver failed programming external connectivity: Bind for 0.0.0.0:8080 failed: port is already allocated",
+          });
+        }
+        if (container === "podman-down") {
+          return Promise.reject({
+            code: "runtime_unavailable",
+            message:
+              "Selected runtime is Podman but the socket at unix:///run/podman/podman.sock is unreachable: No such file or directory (os error 2)",
           });
         }
         if (container === "stopped-web") {

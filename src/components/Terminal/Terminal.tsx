@@ -567,14 +567,20 @@ export function Terminal({
         // backend creates the PTY at the right size and calculates the OSC 7
         // line-erase correctly.  Only override cols/rows when they are valid
         // (> 0); otherwise keep whatever the connection config specifies.
+        // "Start container and connect" (#6993): this connect asks the backend
+        // to start the stopped container it attaches to. One-shot, cleared once
+        // the session is up (or by a plain Retry).
+        const startContainer =
+          useAppStore.getState().terminalStartContainerOnConnect[tabId] ?? false;
+        const sized = xterm.cols > 0 && xterm.rows > 0;
         const sessionConfig: typeof config =
-          xterm.cols > 0 && xterm.rows > 0
+          sized || startContainer
             ? {
                 ...config,
                 config: {
                   ...(config.config as Record<string, unknown>),
-                  cols: xterm.cols,
-                  rows: xterm.rows,
+                  ...(sized ? { cols: xterm.cols, rows: xterm.rows } : {}),
+                  ...(startContainer ? { startStoppedContainer: true } : {}),
                 },
               }
             : config;
@@ -908,6 +914,13 @@ export function Terminal({
               useAppStore.getState().setTerminalConnecting(tabId, false);
               useAppStore.getState().setTerminalAutoRetrying(tabId, 0);
               useAppStore.getState().setTerminalSpawnError(tabId, null);
+              if (startContainer) {
+                useAppStore.setState((st) => {
+                  const next = { ...st.terminalStartContainerOnConnect };
+                  delete next[tabId];
+                  return { terminalStartContainerOnConnect: next };
+                });
+              }
               // List the new session under its agent right away (#5907): the
               // agent's list is otherwise only refreshed when the agent connects.
               if (agentId) void useAppStore.getState().refreshAgentSessions(agentId);

@@ -120,6 +120,19 @@ export interface TerminalSessionStateSlice {
   terminalConnectDeadline: Record<string, ConnectDeadline>;
   setTerminalSpawnError: (tabId: string, error: string | null, kind?: ConnectionErrorKind) => void;
   retryTerminalSpawn: (tabId: string) => void;
+  /**
+   * Tabs whose next connect starts their stopped Docker container before
+   * attaching (#6993). Set by {@link startContainerAndConnect}; the connect
+   * sends it as the one-shot `startStoppedContainer` setting and clears it
+   * once the session is up. While set, a still-stopped container means the
+   * start itself failed. A plain Retry clears it. Runtime-only.
+   */
+  terminalStartContainerOnConnect: Record<string, boolean>;
+  /**
+   * "Start container and connect" on a stopped container's failure screen
+   * (#6993): retry the connect, asking the backend to start the container.
+   */
+  startContainerAndConnect: (tabId: string) => void;
   setTerminalConnecting: (tabId: string, connecting: boolean) => void;
   /** Auto-retry attempt count for agent sessions (> 0 = actively auto-retrying). */
   terminalAutoRetryCount: Record<string, number>;
@@ -336,6 +349,7 @@ export const createTerminalSessionStateSlice: StateCreator<
   terminalSpawnErrorKinds: {},
   terminalRetryCounters: {},
   terminalConnectDeadline: {},
+  terminalStartContainerOnConnect: {},
   terminalAutoRetryCount: {},
   terminalAutoRetryNextAt: {},
   terminalWaitingForAgent: {},
@@ -365,11 +379,23 @@ export const createTerminalSessionStateSlice: StateCreator<
       terminalAutoRetryNextAt: omitKey(state.terminalAutoRetryNextAt, tabId),
       terminalWaitingForAgent: omitKey(state.terminalWaitingForAgent, tabId),
       terminalConnectDeadline: omitKey(state.terminalConnectDeadline, tabId),
+      terminalStartContainerOnConnect: omitKey(state.terminalStartContainerOnConnect, tabId),
       terminalRetryCounters: {
         ...state.terminalRetryCounters,
         [tabId]: (state.terminalRetryCounters[tabId] ?? 0) + 1,
       },
     })),
+  startContainerAndConnect: (tabId) => {
+    // The retry clears the flag, so arm it after: both writes land before the
+    // connect effect re-runs and reads it.
+    get().retryTerminalSpawn(tabId);
+    set((state) => ({
+      terminalStartContainerOnConnect: {
+        ...state.terminalStartContainerOnConnect,
+        [tabId]: true,
+      },
+    }));
+  },
   setTerminalConnecting: (tabId, connecting) => {
     // Session-intents cut (#2203): an initial connect entering "Connecting…" is
     // `session.connect` (a fresh connect resets any stale record). Skipped while
