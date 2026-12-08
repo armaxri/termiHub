@@ -226,6 +226,13 @@ export interface NetworkDiagnosticMeta {
   prefillHost?: string;
   /** Connection ID that triggered this diagnostic (for context). */
   connectionId?: string;
+  /**
+   * The tab has run at least once (#6832): its title names the run's target and
+   * a quick action never reuses it, since its results may still be wanted.
+   */
+  hasRun?: boolean;
+  /** The tab's form holds input the user typed (#6832); a quick action never reuses it. */
+  edited?: boolean;
 }
 
 /**

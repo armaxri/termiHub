@@ -10,6 +10,7 @@ import {
   moveConnectionToFile,
   saveConnectionToFile,
   saveFolder,
+  moveFolderInBackend,
   deleteFolderFromBackend,
   getSettings,
   saveSettings,
@@ -20,6 +21,8 @@ import {
   reorderRemoteAgents as apiReorderRemoteAgents,
   reorderConnections as apiReorderConnections,
   getRecoveryWarnings,
+  duplicateConnectionInBackend,
+  type DuplicatedConnection,
 } from "./api";
 
 /** Load all saved connections, folders, and agents from the backend (unified) */
@@ -43,6 +46,18 @@ export async function persistConnection(connection: SavedConnection): Promise<st
   return await saveConnection(connection);
 }
 
+/**
+ * Persist `connection` as a duplicate of `originalId` (#6841): the backend
+ * places it after the original and copies the original's stored secrets.
+ */
+export async function persistDuplicate(
+  connection: SavedConnection,
+  originalId: string,
+  originalSource: string | null
+): Promise<DuplicatedConnection> {
+  return await duplicateConnectionInBackend(connection, originalId, originalSource);
+}
+
 /** Delete a connection from persistent storage */
 export async function removeConnection(id: string, sourceFile?: string | null): Promise<void> {
   await deleteConnectionFromBackend(id, sourceFile);
@@ -57,6 +72,15 @@ export { saveConnectionToFile };
 /** Persist a folder (add or update) */
 export async function persistFolder(folder: ConnectionFolder): Promise<void> {
   await saveFolder(folder);
+}
+
+/** Move a folder (#6839); resolves with its id after the move. */
+export async function persistFolderMove(
+  folderId: string,
+  parentId: string | null,
+  index: number | null
+): Promise<string> {
+  return await moveFolderInBackend(folderId, parentId, index);
 }
 
 /** Delete a folder from persistent storage */

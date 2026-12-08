@@ -12,6 +12,7 @@ import {
   networkWolSend,
   networkWolDevicesList,
   networkWolDeviceDelete,
+  networkWolDeviceSave,
 } from "@/services/networkApi";
 import { toast } from "@/components/ui";
 import { withTooltip } from "@/test/tooltip";
@@ -31,7 +32,7 @@ vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
   return {
     ...actual,
-    toast: { success: vi.fn(), error: vi.fn() },
+    toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
   };
 });
 
@@ -157,5 +158,30 @@ describe("WolPanel — Button migration", () => {
 
     expect(networkWolDeviceDelete).toHaveBeenCalledWith("d1");
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("Delete failed"));
+  });
+
+  // #6831: a saved device is deleted with Undo, which saves it back as it was.
+  it("offers Undo after deleting a saved device, which saves it back", async () => {
+    const nas = {
+      id: "d1",
+      name: "NAS",
+      mac: "11:22:33:44:55:66",
+      broadcast: "255.255.255.255",
+      port: 9,
+    };
+    vi.mocked(networkWolDevicesList).mockResolvedValueOnce([nas]);
+    await renderPanel();
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[aria-label="Delete NAS"]')!.click();
+    });
+    await flush();
+
+    expect(networkWolDeviceDelete).toHaveBeenCalledWith("d1");
+    const [message, opts] = vi.mocked(toast.info).mock.calls[0];
+    expect(message).toBe("Deleted device “NAS”.");
+    expect(opts?.action?.label).toBe("Undo");
+    await act(async () => opts?.action?.onClick());
+    expect(networkWolDeviceSave).toHaveBeenCalledWith(nas);
   });
 });

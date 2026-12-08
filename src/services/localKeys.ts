@@ -139,7 +139,7 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       {
         id: "reorder",
         keys: ["Mod+Shift+ArrowUp", "Mod+Shift+ArrowDown"],
-        action: "Move the connection or agent up / down",
+        action: "Move the connection, folder or agent up / down",
       },
       {
         id: "extend-selection",
@@ -155,6 +155,21 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         id: "select-all",
         keys: ["Mod+A"],
         action: "Connections: select every connection the tree shows",
+      },
+      {
+        id: "duplicate",
+        keys: ["Mod+D"],
+        action: "Connections: duplicate the row, or every selected row",
+      },
+      {
+        id: "copy",
+        keys: ["Mod+C"],
+        action: "Connections: copy the row, or every selected row",
+      },
+      {
+        id: "paste",
+        keys: ["Mod+V"],
+        action: "Paste copied connections into the folder, or into the row's folder",
       },
       { id: "clear-selection", keys: ["Escape"], action: "Clear the selection" },
     ],

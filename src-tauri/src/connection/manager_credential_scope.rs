@@ -438,9 +438,11 @@ impl ConnectionManager {
         connection: SavedConnection,
         mode: PlaceMode,
         folder_source: &[ConnectionFolder],
+        after: Option<&str>,
     ) -> Result<WrittenTree> {
         let is_new = !Path::new(path).exists();
-        let written = super::place_in_external_file(path, scope, connection, mode, folder_source)?;
+        let written =
+            super::place_in_external_file(path, scope, connection, mode, folder_source, after)?;
         if is_new {
             self.file_scopes.complete_migration(scope, None, &[]);
         }

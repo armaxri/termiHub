@@ -688,6 +688,19 @@ When a serial port disappears — a USB adapter is unplugged or re-enumerates �
 - Only the port you configured is reopened. For a USB adapter, termiHub also remembers the USB identity of the adapter (vendor, product and serial number). A different adapter that shows up under the same name is not opened: termiHub keeps waiting for the original, and if it gives up, the **Connection failed** notice names the other device. If the same adapter comes back under a new name (for example `/dev/ttyUSB1` instead of `/dev/ttyUSB0`, or `COM7` instead of `COM3`) and it reports a serial number, termiHub follows it to the new name. This works on Linux, macOS and Windows. Two adapters of the same model without a serial number cannot be told apart. A port that is not a USB adapter is matched by its name only.
 - A serial connection hosted on a remote agent reconnects too. The agent reopens the port on its own host, in the same session, with the same rules: the same countdown and attempts, only the configured adapter, and a rename followed only on a matching serial number. **Stop reconnecting** stops the agent from retrying and closes the session. This needs an up-to-date agent (protocol 0.37.0 or later); with an older agent the session ends when the port drops, as before.
 
+### Line Control: Break, DTR and RTS
+
+A connected serial tab has a serial section in the terminal **…** menu and in the terminal's right-click menu. The same actions are in the command palette (they show only while a serial tab is active) and can be given a key in **Settings ▸ Keyboard**; none has a key by default, so every key you type still reaches the device.
+
+| Action                      | What it does                                                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **Send break**              | Holds the line in the BREAK condition for 300 ms. Use it for Linux Magic SysRq, Cisco/Juniper ROMMON and some bootloader interrupts. |
+| **DTR**                     | Raises or drops DTR. The tick shows the level termiHub set; a newly opened port starts with DTR and RTS raised.                      |
+| **RTS**                     | Raises or drops RTS. Disabled while the connection uses hardware (RTS/CTS) flow control, because the flow control drives RTS then.   |
+| **Pulse DTR (reset board)** | Flips DTR for 100 ms and puts it back, which resets boards whose reset is wired to DTR (Arduino, many ESP32 boards).                 |
+
+Each action writes a dimmed marker into the scrollback, such as `— break sent 12:04:31 —`, in the same style as the disconnect markers. Line control is available on direct serial connections; serial connections hosted on a remote agent do not offer it yet.
+
 ### Terminal Size
 
 A serial line has no way to tell the device the terminal size. SSH, local shells and telnet (via NAWS, see [Telnet](#telnet)) report every resize to the other side; a serial connection cannot. When you resize a serial tab, termiHub reflows the text in its own view, but the device keeps whatever size it assumes (often 80×24). Full-screen programs on the device (vi, top, menu UIs) may then draw at the wrong size.

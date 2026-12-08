@@ -37,6 +37,8 @@ UNHANDLED_ACTIONS: frozenset[str] = frozenset(
         "editorCursor",
         # Needs the real agent transport.
         "severAgentTransport",
+        # Needs a real serial port's modem-status lines.
+        "readSerialInputLines",
         # Projection verbs need the real backend substrate; they are exercised
         # live by test_projection_bridge.py (integration lane).
         "projectionSubscribe",

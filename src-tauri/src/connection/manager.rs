@@ -10,12 +10,13 @@ use super::config::{
 };
 use super::credential_migration::follow_id_changes;
 use super::credential_scope::{owner_id, FileScopes, STATE_FILE_NAME};
+use super::folder_move::{apply_folder_move, FolderMoveTarget};
 use super::id_changes::{diff_connection_ids, ConnectionIdRemap};
 pub use super::id_changes::{ConnectionIdChange, ConnectionIdChangeListener};
 use super::jump_host_resolver::{
     follow_jump_host_refs_in, JumpHostScope, ReferenceRole, UnavailableFile,
 };
-use super::placement::{place_connection, PlaceMode};
+use super::placement::{move_after, place_connection, PlaceMode};
 use super::plugin_type_ids::migrate_connections;
 use super::recovery::RecoveryWarning;
 use super::secret_fields;
@@ -782,6 +783,17 @@ impl ConnectionManager {
     /// in-memory copy immediately instead of waiting for a disk reload — closing
     /// the window in which a credential could be stored under the stale id.
     pub fn save_connection(&self, connection: SavedConnection) -> Result<String> {
+        self.save_connection_after(connection, None)
+    }
+
+    /// [`Self::save_connection`], placing a connection that is new to the
+    /// store directly after the connection with id `after` (#6841) instead of
+    /// at the end. An `after` that is not in the store appends.
+    pub(crate) fn save_connection_after(
+        &self,
+        connection: SavedConnection,
+        after: Option<&str>,
+    ) -> Result<String> {
         self.migrate_credential_scopes();
         let _pruning = self.hop_prune.lock().unwrap_or_else(|e| e.into_inner());
         let connection = prepare_for_storage(connection, None, &*self.credential_store)?;
@@ -798,13 +810,16 @@ impl ConnectionManager {
         let previous = connections.iter().find(|c| c.id == connection.id).cloned();
         // The editor's copy may predate a connect: never move the stamp back.
         let connection = keep_newest_last_used(connection, previous.as_ref());
-        let placement = place_connection(
+        let mut placement = place_connection(
             connections,
             folders,
             connection,
             PlaceMode::ReplaceById,
             &[],
         );
+        if let (Some(after), None) = (after, &previous) {
+            placement.index = move_after(connections, placement.index, after);
+        }
         let persisted_id = connections[placement.index].id.clone();
         // Jump-host references in this file follow in the same write (#3596).
         follow_jump_host_refs_in(connections, &ConnectionIdRemap::new(&placement.changes));
@@ -921,6 +936,56 @@ impl ConnectionManager {
         self.follow_references(&id_changes, ChangeOrigin::MainStore);
         self.notify_id_changes(&id_changes);
         Ok(())
+    }
+
+    /// Move a folder under `parent_id` (`None` = the top level) to `index`
+    /// among its new siblings (`None` = last), see [`apply_folder_move`].
+    ///
+    /// The folder's and its descendants' path ids follow the move like a
+    /// rename: stored credentials, jump-host references and open-tab
+    /// references are re-pointed, and the id changes are announced. Returns the
+    /// folder's id after the move. A refused move (into itself or a
+    /// subfolder, or onto a sibling's name) changes nothing.
+    pub fn move_folder(
+        &self,
+        folder_id: &str,
+        parent_id: Option<&str>,
+        index: Option<usize>,
+    ) -> Result<String> {
+        self.migrate_credential_scopes();
+        let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        self.sync_from_disk(&mut store);
+        let ids_before = connection_ids(&store.connections);
+
+        let FlatConnectionStore {
+            connections,
+            folders,
+            ..
+        } = &mut *store;
+        let new_id = apply_folder_move(
+            folders,
+            connections,
+            folder_id,
+            &FolderMoveTarget { parent_id, index },
+        )?;
+        let id_changes = diff_connection_ids(&ids_before, connections, folders);
+        // Jump-host references in this file follow in the same write (#3596).
+        follow_jump_host_refs_in(connections, &ConnectionIdRemap::new(&id_changes));
+
+        self.storage
+            .save_flat(&store)
+            .context("Failed to persist folder move")?;
+        self.follow_credentials(
+            &id_changes,
+            &[],
+            None,
+            (&store.connections, &store.folders),
+            &HashSet::new(),
+        );
+        drop(store);
+        self.follow_references(&id_changes, ChangeOrigin::MainStore);
+        self.notify_id_changes(&id_changes);
+        Ok(new_id)
     }
 
     /// Delete a folder by ID. Moves its connections to root (folder_id = None)
@@ -1134,39 +1199,53 @@ impl ConnectionManager {
                 // External-file connections keep their incoming id (best-effort);
                 // the frontend reload still reconciles if it changed on disk.
                 let conn_id = connection.id.clone();
-                let scope = self.external_scope(&file_path);
-                let pruning = self.hop_prune.lock().unwrap_or_else(|e| e.into_inner());
-                let previous = self.read_connection(&conn_id, Some(&file_path)).ok();
-                let connection = keep_newest_last_used(connection, previous.as_ref());
-                let mut conn =
-                    prepare_for_storage(connection, Some(&scope), &*self.credential_store)?;
-                conn.source_file = None; // Strip before writing to disk
-                let main_folders = self.main_folders();
-                let written = self.place_in_external_file(
-                    &file_path,
-                    &scope,
-                    conn,
-                    PlaceMode::ReplaceById,
-                    &main_folders,
-                )?;
-                self.follow_credentials(
-                    &written.changes,
-                    &[],
-                    Some(&scope),
-                    (&written.connections, &written.folders),
-                    &HashSet::new(),
-                );
-                self.prune_hop_secrets_after_save(
-                    &written.connections[written.index],
-                    previous.as_ref(),
-                    Some(&scope),
-                );
-                drop(pruning);
-                self.follow_references(&written.changes, ChangeOrigin::ExternalFile(&file_path));
-                self.notify_id_changes(&written.changes);
+                self.save_external_connection(connection, &file_path, None)?;
                 Ok(conn_id)
             }
         }
+    }
+
+    /// Save `connection` into the external file at `file_path`, placing a
+    /// connection that is new to the file directly after the one with id
+    /// `after` (#6841). Returns the id the connection was written under.
+    pub(crate) fn save_external_connection(
+        &self,
+        connection: SavedConnection,
+        file_path: &str,
+        after: Option<&str>,
+    ) -> Result<String> {
+        let conn_id = connection.id.clone();
+        let scope = self.external_scope(file_path);
+        let pruning = self.hop_prune.lock().unwrap_or_else(|e| e.into_inner());
+        let previous = self.read_connection(&conn_id, Some(file_path)).ok();
+        let connection = keep_newest_last_used(connection, previous.as_ref());
+        let mut conn = prepare_for_storage(connection, Some(&scope), &*self.credential_store)?;
+        conn.source_file = None; // Strip before writing to disk
+        let main_folders = self.main_folders();
+        let written = self.place_in_external_file(
+            file_path,
+            &scope,
+            conn,
+            PlaceMode::ReplaceById,
+            &main_folders,
+            after.filter(|_| previous.is_none()),
+        )?;
+        self.follow_credentials(
+            &written.changes,
+            &[],
+            Some(&scope),
+            (&written.connections, &written.folders),
+            &HashSet::new(),
+        );
+        self.prune_hop_secrets_after_save(
+            &written.connections[written.index],
+            previous.as_ref(),
+            Some(&scope),
+        );
+        drop(pruning);
+        self.follow_references(&written.changes, ChangeOrigin::ExternalFile(file_path));
+        self.notify_id_changes(&written.changes);
+        Ok(written.connections[written.index].id.clone())
     }
 
     /// Delete a connection from its appropriate file based on `source_file`.
@@ -1469,6 +1548,7 @@ impl ConnectionManager {
                     disk_conn,
                     PlaceMode::Append,
                     &main_folders,
+                    None,
                 )?
             }
             _ => self.place_in_main_store(disk_conn)?,
@@ -1625,7 +1705,7 @@ fn connection_ids(connections: &[SavedConnection]) -> Vec<String> {
 }
 
 /// Recompute path-based IDs for all descendants of a folder whose ID changed.
-fn recompute_descendant_ids(
+pub(crate) fn recompute_descendant_ids(
     connections: &mut [SavedConnection],
     folders: &mut [ConnectionFolder],
     old_folder_id: &str,
@@ -1877,11 +1957,15 @@ fn place_in_external_file(
     connection: SavedConnection,
     mode: PlaceMode,
     folder_source: &[ConnectionFolder],
+    after: Option<&str>,
 ) -> Result<WrittenTree> {
     let mut ext_store = read_external_store(file_path)?;
     ext_store.file_id.get_or_insert_with(|| file_id.to_string());
     let (mut conns, mut folders) = flatten_tree(&ext_store.children, None);
-    let placement = place_connection(&mut conns, &mut folders, connection, mode, folder_source);
+    let mut placement = place_connection(&mut conns, &mut folders, connection, mode, folder_source);
+    if let Some(after) = after {
+        placement.index = move_after(&mut conns, placement.index, after);
+    }
     // Jump-host references in this file follow in the same write (#3596).
     follow_jump_host_refs_in(&mut conns, &ConnectionIdRemap::new(&placement.changes));
     ext_store.children = build_tree(&conns, &folders);
@@ -1989,6 +2073,7 @@ mod tests {
             connection,
             PlaceMode::ReplaceById,
             &[],
+            None,
         )
     }
 
@@ -3474,6 +3559,10 @@ mod credential_scopes;
 #[path = "manager_hop_secrets.rs"]
 mod hop_secrets;
 
+#[path = "manager_duplicate.rs"]
+mod duplicate;
+pub use duplicate::DuplicatedConnection;
+
 #[cfg(test)]
 #[path = "manager_credential_scope_tests.rs"]
 mod credential_scope_tests;
@@ -3517,3 +3606,7 @@ mod agent_install_path_tests;
 #[cfg(test)]
 #[path = "manager_last_used_tests.rs"]
 mod last_used_tests;
+
+#[cfg(test)]
+#[path = "manager_folder_move_tests.rs"]
+mod folder_move_tests;

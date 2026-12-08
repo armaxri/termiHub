@@ -1,0 +1,171 @@
+/**
+ * The serial section of the terminal context menu (#6753): Send break, DTR
+ * and RTS rows ticked by the current line levels, Pulse DTR, and RTS disabled
+ * while hardware flow control drives it.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+
+const registry = {
+  getTerminalSelection: vi.fn(() => undefined),
+  clearTerminalSelection: vi.fn(),
+  copySelectionToClipboard: vi.fn(),
+  copyTerminalToClipboard: vi.fn(),
+  pasteToTerminal: vi.fn(() => Promise.resolve()),
+  selectAllInTerminal: vi.fn(),
+  saveTerminalToFile: vi.fn(),
+  clearTerminal: vi.fn(),
+  isMouseReportingActive: vi.fn(() => false),
+};
+vi.mock("@/components/Terminal/TerminalRegistry", () => ({
+  useTerminalRegistry: () => registry,
+}));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
+  writeText: vi.fn(() => Promise.resolve()),
+}));
+const store = { setTerminalSearchVisible: vi.fn(), setActivePanel: vi.fn(), splitPanel: vi.fn() };
+vi.mock("@/store/appStore", () => ({
+  useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),
+}));
+vi.mock("@/store/useProjectedSettings", () => ({ useProjectedSettings: () => ({}) }));
+vi.mock("@/utils/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/platform")>()),
+  isWindows: () => false,
+  isMac: () => false,
+}));
+
+const api = vi.hoisted(() => ({
+  getSerialLineState: vi.fn(),
+  serialLineControl: vi.fn(),
+}));
+vi.mock("@/services/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/api")>()),
+  ...api,
+}));
+
+import { TerminalContextMenu } from "./TerminalContextMenu";
+import { useSerialLineStore } from "@/services/serialLine";
+
+let container: HTMLDivElement;
+let root: Root;
+const q = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+
+function openMenu() {
+  act(() => {
+    q("term")!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 })
+    );
+  });
+}
+
+async function flush() {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+function Harness({ serialSessionId }: { serialSessionId: string | null }) {
+  return (
+    <TerminalContextMenu
+      tabId="t1"
+      quickAction={false}
+      triggerTestId="trigger-t1"
+      className="terminal-context-trigger"
+      horizontalScrolling={false}
+      onToggleHorizontalScrolling={vi.fn()}
+      onRename={vi.fn()}
+      onSetColor={vi.fn()}
+      serialSessionId={serialSessionId}
+    >
+      <div data-testid="term">terminal</div>
+    </TerminalContextMenu>
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useSerialLineStore.setState({ states: {} });
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+
+describe("TerminalContextMenu serial section", () => {
+  it("is absent on a tab that is not a serial session", () => {
+    act(() => root.render(<Harness serialSessionId={null} />));
+    openMenu();
+    expect(q("terminal-context-paste")).not.toBeNull();
+    expect(q("terminal-context-serial-break")).toBeNull();
+    expect(api.getSerialLineState).not.toHaveBeenCalled();
+  });
+
+  it("shows the line levels it reads when the menu opens", async () => {
+    api.getSerialLineState.mockResolvedValue({ dtr: true, rts: false, rtsFlowControlled: false });
+    act(() => root.render(<Harness serialSessionId="s1" />));
+    openMenu();
+    await flush();
+
+    expect(api.getSerialLineState).toHaveBeenCalledWith("s1");
+    expect(q("terminal-context-serial-break")!.textContent).toContain("Send break");
+    expect(q("terminal-context-serial-pulse-dtr")!.textContent).toContain("Pulse DTR");
+    expect(q("terminal-context-serial-dtr")!.getAttribute("aria-checked")).toBe("true");
+    expect(q("terminal-context-serial-rts")!.getAttribute("aria-checked")).toBe("false");
+    expect(q("terminal-context-serial-rts")!.hasAttribute("data-disabled")).toBe(false);
+  });
+
+  it("disables RTS, saying why, under hardware flow control", async () => {
+    api.getSerialLineState.mockResolvedValue({ dtr: true, rts: true, rtsFlowControlled: true });
+    act(() => root.render(<Harness serialSessionId="s1" />));
+    openMenu();
+    await flush();
+
+    const rts = q("terminal-context-serial-rts")!;
+    expect(rts.hasAttribute("data-disabled")).toBe(true);
+    expect(rts.getAttribute("title")).toBe("Hardware flow control drives RTS");
+  });
+
+  it("toggles DTR from its shown level", async () => {
+    api.getSerialLineState.mockResolvedValue({ dtr: true, rts: true, rtsFlowControlled: false });
+    api.serialLineControl.mockResolvedValue({ dtr: false, rts: true, rtsFlowControlled: false });
+    act(() => root.render(<Harness serialSessionId="s1" />));
+    openMenu();
+    await flush();
+
+    act(() => {
+      q("terminal-context-serial-dtr")!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true })
+      );
+    });
+    await flush();
+
+    expect(api.serialLineControl).toHaveBeenCalledWith("s1", { kind: "setDtr", on: false });
+    expect(useSerialLineStore.getState().states.s1.dtr).toBe(false);
+  });
+
+  it("sends a break", async () => {
+    api.getSerialLineState.mockResolvedValue({ dtr: true, rts: true, rtsFlowControlled: false });
+    api.serialLineControl.mockResolvedValue({ dtr: true, rts: true, rtsFlowControlled: false });
+    act(() => root.render(<Harness serialSessionId="s1" />));
+    openMenu();
+    await flush();
+
+    act(() => {
+      q("terminal-context-serial-break")!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true })
+      );
+    });
+    await flush();
+
+    expect(api.serialLineControl).toHaveBeenCalledWith("s1", {
+      kind: "sendBreak",
+      durationMs: 300,
+    });
+  });
+});

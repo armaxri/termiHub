@@ -100,7 +100,10 @@ import { PanelDropZone } from "./PanelDropZone";
 import { EmptyWindowState } from "./EmptyWindowState";
 import { PanelErrorBoundary } from "./PanelErrorBoundary";
 import { ZoomOverlay } from "./ZoomOverlay";
+import { NetworkToolHost } from "./NetworkToolHost";
+import { NetworkToolSlot } from "./NetworkToolSlot";
 import { TerminalContextMenu, useTerminalQuickActionMode } from "./TerminalContextMenu";
+import { isSerialTerminalTab } from "@/services/serialLine";
 import {
   describePointerHits,
   dispatchTabDrop,
@@ -212,11 +215,6 @@ const TunnelEditor = lazy(() =>
 const WorkspaceEditor = lazy(() =>
   import("@/components/WorkspaceEditor/WorkspaceEditor").then((m) => ({
     default: m.WorkspaceEditor,
-  }))
-);
-const NetworkDiagnosticPanel = lazy(() =>
-  import("@/components/NetworkTools/NetworkDiagnosticPanel").then((m) => ({
-    default: m.NetworkDiagnosticPanel,
   }))
 );
 const TransferView = lazy(() =>
@@ -458,6 +456,8 @@ export function SplitView() {
 
   return (
     <div className="split-view-groups">
+      {/* Every network tool tab's panel, rendered once; slots show it (#6873). */}
+      <NetworkToolHost />
       {tabGroups.map((group) => {
         const isActive = group.id === activeTabGroupId;
         // The group that owns the drag in flight, else the visible one (#6201).
@@ -616,6 +616,7 @@ export function SplitView() {
                 // in-panel one (#4915) — previously only the title's tab menu.
                 <TerminalContextMenu
                   tabId={zoomedTabId}
+                  serialSessionId={isSerialTerminalTab(zoomedTab) ? zoomedTab.sessionId : null}
                   quickAction={zoomQuickAction}
                   triggerTestId={`zoom-terminal-context-trigger-${zoomedTabId}`}
                   className="terminal-context-trigger"
@@ -682,11 +683,8 @@ export function SplitView() {
                 />
               ) : zoomedTab.contentType === "network-diagnostic" &&
                 zoomedTab.networkDiagnosticMeta ? (
-                <NetworkDiagnosticPanel
-                  key={`zoom-${zoomedTabId}`}
-                  meta={zoomedTab.networkDiagnosticMeta}
-                  isVisible={true}
-                />
+                // The zoom shows the tab's live tool, not a fresh copy (#6873).
+                <NetworkToolSlot key={`zoom-${zoomedTabId}`} tabId={zoomedTabId} isVisible={true} />
               ) : zoomedTab.contentType === "transfer-view" && zoomedTab.transferViewMeta ? (
                 <TransferView
                   key={`zoom-${zoomedTabId}`}
@@ -1005,12 +1003,11 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
                 />
               </Suspense>
             ) : tab.contentType === "network-diagnostic" && tab.networkDiagnosticMeta ? (
-              <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-                <NetworkDiagnosticPanel
-                  meta={tab.networkDiagnosticMeta}
-                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-                />
-              </Suspense>
+              <NetworkToolSlot
+                key={tab.id}
+                tabId={tab.id}
+                isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+              />
             ) : tab.contentType === "transfer-view" && tab.transferViewMeta ? (
               <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
                 <TransferView
@@ -1066,6 +1063,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
               <TerminalContextMenu
                 key={tab.id}
                 tabId={tab.id}
+                serialSessionId={isSerialTerminalTab(tab) ? tab.sessionId : null}
                 quickAction={useQuickAction}
                 triggerTestId={`terminal-context-trigger-${tab.id}`}
                 className={

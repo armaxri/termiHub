@@ -33,7 +33,10 @@ import "./toast.css";
  * column fits beside it (#5715), the stack docks at the top edge: one compact,
  * single-line toast at a time over the dialog head, never its body, and
  * success/info toasts wait until the dialog closes — errors and undo offers
- * (a toast with a button, #5904) stay visible.
+ * (a toast with a button, #5904) stay visible. The docked toast keeps clear of
+ * what the dialog head shows (#6797): its title, hints and close button. When
+ * the top-centre spot would hide any of it, the toast moves into the widest gap
+ * between them, or below the head when no gap is wide enough.
  *
  * The status bar is a keep-clear zone too (#5830), so the stack always starts
  * above it and never hides its lock indicator. While an editor's form fields
@@ -83,15 +86,28 @@ const TOAST_OFFSET = {
 const DOCKED_OFFSET = { ...TOAST_OFFSET, top: DOCKED_TOP };
 
 export function ToastProvider() {
-  const { docked, pinnedTop } = useToastAvoidInset(TOAST_WIDTH, TOAST_EDGE);
+  const { docked, pinnedTop, dockedSpan } = useToastAvoidInset(TOAST_WIDTH, TOAST_EDGE, DOCKED_TOP);
   useDismissOnModalOpen();
   const pinned = pinnedTop !== null;
-  const offset = docked
-    ? DOCKED_OFFSET
-    : pinned
-      ? { ...TOAST_OFFSET, top: pinnedTop }
-      : TOAST_OFFSET;
-  const position = docked ? "top-center" : pinned ? "top-right" : "bottom-right";
+  // Docked, the toast moves off a dialog's head text and buttons (#6797):
+  // anchored top-left at the gap `dockedSpan` found, its width from
+  // `--app-toast-docked-width` (toast.css).
+  const offset =
+    docked && dockedSpan
+      ? { ...TOAST_OFFSET, top: dockedSpan.top, left: dockedSpan.left }
+      : docked
+        ? DOCKED_OFFSET
+        : pinned
+          ? { ...TOAST_OFFSET, top: pinnedTop }
+          : TOAST_OFFSET;
+  const position =
+    docked && dockedSpan
+      ? "top-left"
+      : docked
+        ? "top-center"
+        : pinned
+          ? "top-right"
+          : "bottom-right";
   return (
     // `toast-region` lets the product run measure the stack (#5618).
     <div data-testid="toast-region">
