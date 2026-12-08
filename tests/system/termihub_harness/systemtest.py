@@ -482,6 +482,22 @@ class SystemTest:
         timing.record(op, time.monotonic() - started, budget, timed_out=True)
         raise AssertionError(f"timed out waiting for {what} (last error: {last_error})")
 
+    def wait_for_own_sessions(self, control, before, *, what: str = "its sshd session") -> set[str]:
+        """Poll ``control.new_sessions(before, <this app's PID>)`` until it names
+        this app's server-side connection(s), for a server-side drop.
+
+        On a timeout the failure carries ``control.attribution_note()``: the
+        app's client ports against the connections seen and the ports mapped
+        to them, so a red names the gap rather than "last error: None" (#6882).
+        """
+        try:
+            return self.wait(lambda: control.new_sessions(before, self.app.pid) or False, what=what)
+        except AssertionError as exc:
+            note = getattr(control, "attribution_note", None)
+            if note is None:
+                raise
+            raise AssertionError(f"{exc}; last poll: {note()}") from None
+
     # ── Watch-along ──────────────────────────────────────────────────────────
     def delay4user(self, seconds: float = 1.0, reason: str = "") -> None:
         """Sleep so a human can see the last UI change — only under ``--delay4user``.

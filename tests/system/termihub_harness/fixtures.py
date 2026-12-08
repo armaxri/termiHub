@@ -1565,6 +1565,10 @@ class SshServerControl:
         del app_pid
         return self.session_pids() - before.pids
 
+    def attribution_note(self) -> str:
+        """No per-app attribution here: :meth:`new_sessions` is a plain diff."""
+        return "the container's sessions are a plain before/after diff"
+
     def read_file(self, path: str) -> str:
         """The contents of ``path`` inside the container (read as root).
 
