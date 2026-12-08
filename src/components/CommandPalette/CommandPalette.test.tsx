@@ -442,6 +442,32 @@ describe("CommandPalette", () => {
       expect(runAutomation).not.toHaveBeenCalled();
     });
 
+    it("says on the target line that a tolerated deleted automation is skipped (#6937)", () => {
+      const target = (id: string) =>
+        row(id)?.querySelector(".command-palette__target")?.textContent;
+      seed();
+      setStore({
+        ...automationLibraryState([
+          automation("skip-1", "Deploy and check", {
+            steps: [
+              { kind: "send-command", command: "make deploy" },
+              { kind: "run-automation", automationId: "gone", continueOnError: true },
+            ],
+          }),
+          automation("stop-1", "Deploy and stop", {
+            steps: [{ kind: "run-automation", automationId: "gone" }],
+          }),
+        ]),
+      });
+      typeInto("deploy and");
+      expect(target("skip-1")).toBe("Run in prod-web · step 2 will be skipped");
+      // Refused before step 1 (#6925): the reason, not the notice.
+      expect(target("stop-1")).toBe("Cannot run: runs a deleted automation");
+      typeInto("deploy and check");
+      keydown("Enter");
+      expect(runAutomation).toHaveBeenCalledWith("skip-1", { origin: "palette" });
+    });
+
     it("asks where without an active terminal", () => {
       const asked: unknown[] = [];
       const listen = (e: Event) => asked.push((e as CustomEvent).detail);

@@ -113,6 +113,10 @@ const STATES = {
   "run--failed": "A run failed: see which step and why, and what to do.",
   "run--missing-refused":
     "A step runs a deleted automation: see that it cannot run, and choose another (#6925).",
+  "run--missing-skipped":
+    "Run one whose tolerated step runs a deleted automation: see before it starts that it is skipped (#6937).",
+  "run--missing-skipped-confirmation":
+    "Confirm it on several terminals: the skipped step is said there too (#6937).",
   "editor--missing-refused":
     "Edit one whose step runs a deleted automation: see why it cannot run (#6925).",
   "run--history": "Find out what ran, when, where and how it ended.",
@@ -503,6 +507,22 @@ const running = {
   ],
   runs: [],
   schedules: { paused: false, schedules: [] },
+};
+
+/** One whose tolerated step runs a deleted automation: it runs, and says so first (#6937). */
+const skipping = {
+  ...running,
+  automations: [
+    automation({
+      id: "skipping",
+      name: "Deploy and check",
+      steps: [
+        { kind: "send-command", command: "make deploy" },
+        { kind: "run-automation", automationId: "deleted", continueOnError: true },
+        { kind: "send-command", command: "make smoke-test" },
+      ],
+    }),
+  ],
 };
 
 /** The store actions and fields the states are set up with. */
@@ -1550,6 +1570,21 @@ for (const viewport of WINDOWS) {
           "Cannot run: step 2 runs an automation that was deleted."
         );
         await shot(page, "editor--missing-refused", EDITOR);
+      });
+
+      test("run, a tolerated deleted automation (#6937)", async ({ page }) => {
+        await bootWithTerminals(page, theme, 2, { automationData: skipping });
+        await runOn(page, "skipping");
+        await expect(page.locator(id("run-targets-notice"))).toHaveText(
+          "Step 2 runs a deleted automation and will be skipped. The other steps run."
+        );
+        await expect(page.locator(id("run-targets-run"))).toBeEnabled();
+        await shot(page, "run--missing-skipped", id("run-targets-dialog"));
+        await page.locator(id("run-targets-target-all")).click();
+        await page.locator(id("run-targets-run")).click();
+        await page.locator(id("run-targets-confirm-step")).waitFor();
+        await expect(page.locator(id("run-targets-notice"))).toBeVisible();
+        await shot(page, "run--missing-skipped-confirmation", id("run-targets-dialog"));
       });
 
       test("history", async ({ page }) => {

@@ -794,6 +794,12 @@ const en = {
   "automation.importedNote": "Imported in part, without {parts}. Check what it does, then save it.",
   "automation.blockedShort.unknown": "needs a newer termiHub",
   "automation.blockedShort.missingCallee": "runs a deleted automation",
+  "automation.notice.missingSkipped":
+    "Step {step} runs a deleted automation and will be skipped. The other steps run.",
+  "automation.notice.missingMayStop":
+    "Step {step} runs a deleted automation. The run stops there if it reaches that step.",
+  "automation.noticeShort.missingSkipped": "step {step} will be skipped",
+  "automation.noticeShort.missingMayStop": "step {step} may stop the run",
   "automation.blockedShort.local": "needs experimental features",
   "automation.blockedShort.localPrograms": "local programs are off in Security",
   "automation.replace.title": "Run “{name}”?",
