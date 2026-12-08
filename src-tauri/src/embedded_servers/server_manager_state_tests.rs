@@ -318,6 +318,20 @@ fn an_auto_start_waits_for_its_agent_and_then_starts_there_once() {
         ServerStatus::Waiting,
         "Starts when its agent connects. Waits until ",
     );
+    // Until when, as data too: the same time the sentence names (#6892).
+    let until_ms = h
+        .state("web")
+        .waits_until_ms
+        .expect("a waiting row sends its deadline");
+    let until = chrono::DateTime::from_timestamp_millis(until_ms)
+        .unwrap()
+        .with_timezone(&chrono::Local);
+    let said = h.state("web").error.unwrap_or_default();
+    assert!(
+        said.contains(&format!("Waits until {};", until.format("%H:%M"))),
+        "{said:?} names another time than {until}"
+    );
+    assert!(until > chrono::Local::now(), "{until} is not ahead");
     tick(h);
     tick(h);
     assert_row(h, "web", ServerStatus::Waiting, "its agent");
@@ -327,6 +341,7 @@ fn an_auto_start_waits_for_its_agent_and_then_starts_there_once() {
     tick(h);
     tick(h);
     assert_row(h, "web", ServerStatus::Running, "");
+    assert_eq!(h.state("web").waits_until_ms, None, "it no longer waits");
     assert!(machine.hosts("web"));
     assert_eq!(sent(agent, SERVICE_START), 1);
 }

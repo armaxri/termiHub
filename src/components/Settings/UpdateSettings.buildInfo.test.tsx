@@ -6,6 +6,8 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { TooltipProvider } from "@/components/ui";
+import type { ToastFailure } from "@/components/ui";
+import { failureTo } from "@/test/toastFailure";
 import { UpdateSettings } from "./UpdateSettings";
 
 const toastSuccess = vi.hoisted(() => vi.fn());

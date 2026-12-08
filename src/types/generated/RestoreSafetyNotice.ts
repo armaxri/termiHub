@@ -7,7 +7,7 @@ import type { SafetyNoticeKind } from "./SafetyNoticeKind";
  */
 export type RestoreSafetyNotice = { kind: SafetyNoticeKind, record: SafetyCopyRecord, 
 /**
- * The folder that holds the safety copy ("Show file").
+ * The folder that holds the safety copy ("Show safety copy").
  */
 folder: string, 
 /**

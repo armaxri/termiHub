@@ -27,6 +27,7 @@ vi.mock("lucide-react", () => ({
   Clock: () => null,
   Copy: () => null,
   Pencil: () => null,
+  Settings: () => null,
 }));
 
 // The type glyph comes from the shared connection-type map (#5622), covered by
@@ -629,6 +630,66 @@ describe("TerminalConnectionOverlay — failed state", () => {
     const text = await renderFailure("The shell program zsh was not found", "not-found", "local");
     expect(text).toContain("Couldn't start the shell");
     expect(text).toContain("Check the default shell in Settings ▸ General.");
+  });
+
+  // #6757: the default shell's fix is in Settings, one click away.
+  it("opens Settings on the default shell when the default shell cannot start", async () => {
+    const openSettingsTab = vi.fn();
+    useAppStore.setState({ openSettingsTab });
+    await renderFailure("The shell program zsh was not found", "not-found", "local");
+    const button = container.querySelector<HTMLButtonElement>(
+      "[data-testid=terminal-connection-open-settings-btn]"
+    );
+    expect(button?.textContent).toBe("Open Settings");
+    act(() => button?.click());
+    expect(openSettingsTab).toHaveBeenCalledWith({ category: "general", section: "default-shell" });
+  });
+
+  it("offers no Settings link for a saved connection's own shell (#6757)", async () => {
+    act(() => {
+      useAppStore.setState({
+        terminalSpawnErrors: { [TAB_ID]: "The shell program /opt/foo/mysh was not found" },
+        terminalSpawnErrorKinds: { [TAB_ID]: "not-found" },
+      });
+      root.render(
+        <TerminalConnectionOverlay
+          tabId={TAB_ID}
+          panelId={PANEL_ID}
+          tabTitle="Local"
+          isVisible={true}
+          sessionType="local"
+          shellProgram="/opt/foo/mysh"
+          connectionId="conn-1"
+        />
+      );
+    });
+    await flushAsync();
+    expect(
+      container.querySelector("[data-testid=terminal-connection-open-settings-btn]")
+    ).toBeNull();
+    expect(container.querySelector("[data-testid=terminal-connection-edit-btn]")).not.toBeNull();
+    // Other backends never get it.
+    await renderFailure("No such file or directory", "not-found", "serial");
+    expect(
+      container.querySelector("[data-testid=terminal-connection-open-settings-btn]")
+    ).toBeNull();
+  });
+
+  // #6757: WSL and a shell exec'd into an existing container start a shell,
+  // they do not connect; a missing container and a new container keep theirs.
+  it("heads a WSL or Docker exec start failure 'Couldn't start the shell'", async () => {
+    for (const [type, container] of [
+      ["wsl", undefined],
+      ["docker", "web"],
+    ] as const) {
+      const text = await renderFailure("exec failed", "other", type, container);
+      expect(text).toContain("Couldn't start the shell");
+      expect(text).not.toContain("Connection failed");
+    }
+    expect(await renderFailure("run failed", "other", "docker")).toContain("Connection failed");
+    expect(await renderFailure("No such container", "not-found", "docker", "web")).not.toContain(
+      "Couldn't start the shell"
+    );
   });
 
   // Without a curated hint the raw text is all there is, so it stays in view.

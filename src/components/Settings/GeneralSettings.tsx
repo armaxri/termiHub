@@ -19,6 +19,7 @@ import { CrashDiagnosticsFields } from "./CrashDiagnosticsFields";
 import { SettingsField } from "./SettingsField";
 import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { DEFAULT_SHELL_ANCHOR } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 type FileLogLevel = NonNullable<AppSettings["fileLogLevel"]>;
@@ -138,6 +139,7 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
           <SettingsField
             label="Default shell"
             hint="Default shell for new local terminal sessions."
+            anchor={DEFAULT_SHELL_ANCHOR}
           >
             <Select
               data-testid="settings-default-shell"

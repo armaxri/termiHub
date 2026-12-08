@@ -88,6 +88,7 @@ import { TerminalViewModeBanner } from "@/components/Terminal/TerminalViewModeBa
 import { TerminalReconnectPrompt } from "@/components/Terminal/TerminalReconnectPrompt";
 import { ImportedCommandBanner } from "@/components/Terminal/ImportedCommandBanner";
 import { InitialCommandHeldNotice } from "@/components/Terminal/InitialCommandHeldNotice";
+import { DirectoryFallbackStrip } from "@/components/Terminal/DirectoryFallbackStrip";
 import { ImportedConnectionPrompt } from "@/components/Terminal/ImportedConnectionPrompt";
 import {
   Spinner,
@@ -1329,6 +1330,11 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
         />
       )}
       {showDisconnectOverlay && <TerminalDisconnectOverlay tabId={tabId} isActive={isVisible} />}
+      {/* #6757: a live local shell that started in home — its directory is missing.
+          It shares the top-notice inset, so only while no other top strip shows. */}
+      {!isEvicted && !isExited && !showDisconnectOverlay && setupNotice === null && (
+        <DirectoryFallbackStrip tabId={tabId} />
+      )}
       {/* #4078: the host refused the shell but SFTP works — no terminal to show. */}
       {!isEvicted && <TerminalFilesOnlyPanel tabId={tabId} isActive={isVisible} />}
       {isImportedConnectionHeld && <ImportedConnectionPrompt tabId={tabId} isVisible />}
