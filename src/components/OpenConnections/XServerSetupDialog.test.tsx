@@ -262,7 +262,11 @@ describe("XServerSetupDialog", () => {
     });
     await flush();
 
-    expect(errorSpy).toHaveBeenCalledWith("installer needs administrator rights");
+    // The outcome is the title, the IPC error's message the reason (#7012).
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Couldn't install VcXsrv",
+      expect.objectContaining({ description: "installer needs administrator rights" })
+    );
     errorSpy.mockRestore();
   });
 });

@@ -1,6 +1,4 @@
 {
-  "components/OpenConnections/XServerConnectConsent.tsx": 2,
-  "components/OpenConnections/XServerSetupDialog.tsx": 1,
   "components/Settings/NativePluginGateSettings.tsx": 1,
   "components/Sidebar/FileBrowser.tsx": 1,
   "components/SplitView/TerminalContextMenu.tsx": 1,
