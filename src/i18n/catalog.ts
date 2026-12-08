@@ -695,6 +695,19 @@ const en = {
   "drop.separator.restarted": "— restarted {time} —",
   "drop.separator.reconnectedTelnet":
     "— reconnected {time} — new telnet session; the remote state was not restored",
+  // ── Serial line control (#6753): menu rows and scrollback markers ──────
+  "serialLine.sendBreak": "Send break",
+  "serialLine.dtr": "DTR",
+  "serialLine.rts": "RTS",
+  "serialLine.pulseDtr": "Pulse DTR (reset board)",
+  "serialLine.rtsFlowControlled": "Hardware flow control drives RTS",
+  "serialLine.marker.break": "— break sent {time} —",
+  "serialLine.marker.dtrOn": "— DTR on {time} —",
+  "serialLine.marker.dtrOff": "— DTR off {time} —",
+  "serialLine.marker.rtsOn": "— RTS on {time} —",
+  "serialLine.marker.rtsOff": "— RTS off {time} —",
+  "serialLine.marker.pulseDtr": "— DTR pulsed {time} —",
+  "serialLine.failed": "Serial line control failed: {error}",
   "drop.overlay.scrollbackKept": "Scrollback is kept.",
   // ── Why a session ended: one cause line everywhere (#5831) ──────────────
   "drop.cause.user": "You disconnected this session.",

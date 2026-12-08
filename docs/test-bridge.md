@@ -255,6 +255,7 @@ unmount.
 | `screenshot`               | Capture a PNG of the rendered app as a data URL (see below)    |
 | `emitEvent`                | Inject a Tauri event to drive event-only UI (see below)        |
 | `severAgentTransport`      | Test-only: sever a connected agent's transport (see below)     |
+| `readSerialInputLines`     | Read a serial session's DSR / CTS / CD / RI lines (see below)  |
 | `closeWindow`              | Close this window through the OS close path (see below)        |
 | `listWindows`              | Read the backend window registry (`[{ label, tabCount? }]`)    |
 | `osInputProbe`             | Read the OS key/pointer events the webview got (`isTrusted`)   |
@@ -772,6 +773,23 @@ The Python harness exposes it as `driver.sever_agent_transport(agent_id)`.
 `test_sever_agent_transport` Tauri command **also** refuses unless the test bridge
 is enabled (`TERMIHUB_TEST_BRIDGE_PORT` set), so a production launch can never
 reach the sever. Unit tests inject a stub via the `severAgentTransport` dep.
+
+### Reading serial input lines (`readSerialInputLines`)
+
+termiHub cannot read an output line (DTR, RTS) back on any platform, but it can
+read the modem-status inputs. On an adapter wired DTR→DSR and RTS→CTS the
+inputs follow the levels termiHub drove, so the guided serial line-control test
+(`test_real_hardware.py`, #6770) asserts them instead of asking the operator.
+
+- `{ action: "readSerialInputLines", sessionId }` → `ok: true`, `value:
+{ dsr, cts, cd, ri }`, or `value: null` for an unknown session, another
+  connection type or an agent-hosted serial session. An empty `sessionId` fails
+  fast (`ok: false`).
+
+The Python harness exposes it as `driver.read_serial_input_lines(session_id)`.
+It calls the read-only `get_serial_input_lines` Tauri command, which waits out a
+running BREAK or DTR pulse and never changes the port. Unit tests inject a stub
+via the `readSerialInputLines` dep.
 
 ### Closing a window (`closeWindow`) and listing windows (`listWindows`)
 

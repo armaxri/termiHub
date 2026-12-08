@@ -17,6 +17,8 @@ import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFi
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { ForegroundProgram } from "@/types/generated/ForegroundProgram";
+import type { SerialLineAction } from "@/types/generated/SerialLineAction";
+import type { SerialLineState } from "@/types/generated/SerialLineState";
 import type {
   ClipboardImageInfo,
   ClipboardImageStatus,
@@ -2980,6 +2982,25 @@ export async function sessionGetCapabilities(
  */
 export async function getSshAlgorithms(sessionId: string): Promise<SshNegotiatedAlgorithms | null> {
   return await invoke<SshNegotiatedAlgorithms | null>("get_ssh_algorithms", { sessionId });
+}
+
+/**
+ * The DTR / RTS levels of a direct serial session (#6753); `null` for any
+ * other session, which hides the serial rows of the terminal menus.
+ */
+export async function getSerialLineState(sessionId: string): Promise<SerialLineState | null> {
+  return await invoke<SerialLineState | null>("get_serial_line_state", { sessionId });
+}
+
+/**
+ * Send a BREAK, set DTR / RTS, or pulse DTR on a direct serial session
+ * (#6753). Resolves with the line levels once the line is restored.
+ */
+export async function serialLineControl(
+  sessionId: string,
+  action: SerialLineAction
+): Promise<SerialLineState> {
+  return await invoke<SerialLineState>("serial_line_control", { sessionId, action });
 }
 
 /**
