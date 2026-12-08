@@ -569,20 +569,36 @@ function servicesText(models: readonly ServiceModel[]): string {
 }
 
 /**
- * What the line of an offline agent says. Services that wait for it read the
- * same as their rows ("Starts when its agent connects"); only the others may
- * still run there (#6327, svc-r2).
+ * The short line under an offline agent's name (#6888): what its services do
+ * while it is offline, said once. Waiting rows say "Waiting for agent" on their
+ * own; only when every one waits is that the line.
  */
-function headerText(own: readonly ServiceModel[], pending: boolean): string {
-  if (pending) return tf("service.agent.stopping", { services: servicesText(own) });
+function agentNote(own: readonly ServiceModel[], pending: boolean): string {
+  if (pending) return t("service.agent.note.stopping");
+  if (own.every((model) => model.state === "waiting")) return t("service.agent.note.waiting");
+  return t("service.agent.note.unknown");
+}
+
+/** The tooltip of an offline agent's line: which of its services do what (#6888). */
+function agentTooltip(own: readonly ServiceModel[], pending: boolean): string[] {
+  if (pending) return [tf("service.agent.tip.stopping", { services: servicesText(own) })];
   const waiting = own.filter((model) => model.state === "waiting");
   const others = own.filter((model) => model.state !== "waiting");
-  if (waiting.length === 0) return tf("service.agent.offline", { services: servicesText(own) });
-  if (others.length === 0) return tf("service.agent.waiting", { services: servicesText(waiting) });
-  return tf("service.agent.waitingAndOffline", {
-    waiting: servicesText(waiting),
-    services: servicesText(others),
-  });
+  return [
+    ...(waiting.length > 0
+      ? [tf("service.agent.tip.waiting", { services: servicesText(waiting) })]
+      : []),
+    ...(others.length > 0
+      ? [tf("service.agent.tip.unknown", { services: servicesText(others) })]
+      : []),
+  ];
+}
+
+/** "1 service", "5 services". */
+function agentCount(count: number): string {
+  return count === 1
+    ? t("service.agent.count.one")
+    : tf("service.agent.count", { count: String(count) });
 }
 
 interface AgentHeaderProps extends RowProps {
@@ -591,61 +607,75 @@ interface AgentHeaderProps extends RowProps {
   onKeepAll: (models: readonly ServiceModel[]) => void | Promise<void>;
 }
 
-/** The line of an offline agent: what its services share, said once. */
+/**
+ * The line of an offline agent: a group header like the others (#6888), its name,
+ * "Offline" and how many services it has, then one short line with Connect.
+ */
 function AgentHeader({ row, onConnect, onKeepAll, rowRef, rowProps }: AgentHeaderProps) {
   // Not the part of a chained tunnel that runs here.
   const own = row.models.filter((model) => offlineAgentOf(model) === row.agentId);
   // Said once, for all of them (V-004).
-  const pending = own.every((model) => model.state === "stopping");
+  const pending = own.length > 0 && own.every((model) => model.state === "stopping");
+  // The list takes Enter on the line, not on its buttons.
+  const keepKeys = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+  };
   return (
-    <div
-      ref={rowRef}
-      {...rowProps}
-      className="services-sidebar__agent"
-      data-testid={`service-agent-${row.agentId}`}
-    >
-      <span className="services-sidebar__agent-name">
-        <HardDrive size={ICON_SIZE.xs} aria-hidden="true" />
-        <MiddleEllipsis text={row.name} />
-      </span>
-      <span className="services-sidebar__agent-text">
-        {headerText(own, pending)}{" "}
-        <button
-          type="button"
-          className="service-row__next"
-          // The list takes Enter on the line, not on its button.
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") e.stopPropagation();
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            void onConnect();
-          }}
-          data-testid={`service-agent-connect-${row.agentId}`}
-        >
-          {t("service.next.connectAgent")}
-        </button>
-        {pending && (
-          <>
+    <Tooltip content={agentTooltip(own, pending).join(" · ")} side="right">
+      <div
+        ref={rowRef}
+        {...rowProps}
+        className="services-sidebar__agent"
+        data-testid={`service-agent-${row.agentId}`}
+      >
+        <span className="services-sidebar__agent-head">
+          <HardDrive size={ICON_SIZE.xs} aria-hidden="true" />
+          <span className="services-sidebar__agent-name">
+            <MiddleEllipsis text={row.name} />
+          </span>
+          <span
+            className="services-sidebar__group-count"
+            data-testid={`service-agent-count-${row.agentId}`}
+          >
+            <span className="services-sidebar__agent-state">{t("service.agent.offline")}</span>
             {" · "}
-            <button
-              type="button"
-              className="service-row__next"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") e.stopPropagation();
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                void onKeepAll(own);
-              }}
-              data-testid={`service-agent-keep-${row.agentId}`}
-            >
-              {t("service.agent.keepAll")}
-            </button>
-          </>
-        )}
-      </span>
-    </div>
+            {agentCount(own.length)}
+          </span>
+        </span>
+        <span className="services-sidebar__agent-text">
+          <span data-testid={`service-agent-note-${row.agentId}`}>{agentNote(own, pending)}</span>{" "}
+          <button
+            type="button"
+            className="service-row__next"
+            onKeyDown={keepKeys}
+            onClick={(e) => {
+              e.stopPropagation();
+              void onConnect();
+            }}
+            data-testid={`service-agent-connect-${row.agentId}`}
+          >
+            {t("service.next.connectAgent")}
+          </button>
+          {pending && (
+            <>
+              {" · "}
+              <button
+                type="button"
+                className="service-row__next"
+                onKeyDown={keepKeys}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void onKeepAll(own);
+                }}
+                data-testid={`service-agent-keep-${row.agentId}`}
+              >
+                {t("service.agent.keepAll")}
+              </button>
+            </>
+          )}
+        </span>
+      </div>
+    </Tooltip>
   );
 }
 
