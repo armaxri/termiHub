@@ -2,6 +2,7 @@ import { StateCreator } from "zustand";
 
 import type { AppState, AgentPendingUpdate, AgentUpdatePending } from "../appStore";
 import type { RemoteAgentDefinition, AgentCapabilities, AgentSettings } from "@/types/connection";
+import { forgetSerialDevicesOfHost } from "@/utils/serialPorts";
 import { persistAgent, removeAgent, reorderAgents as persistAgentOrder } from "@/services/storage";
 import {
   cancelAgentUpdateReconnect as apiCancelAgentUpdateReconnect,
@@ -417,6 +418,8 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
         // drop them from the UI cache too.
         const prefix = agentBookmarkScopePrefix(agentId);
         useFileBookmarksStore.getState().forgetScopes((scope) => scope.startsWith(prefix));
+        // Its hosts' serial ports are gone with it (#6969).
+        forgetSerialDevicesOfHost(agentId);
       })
       .catch((err) => {
         frontendLog("app_store", `Failed to persist agent deletion: ${errorMessage(err)}`);
