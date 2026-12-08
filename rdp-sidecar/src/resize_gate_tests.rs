@@ -1,7 +1,11 @@
 use super::*;
 
 fn size(width: u32, height: u32) -> LayoutRequest {
-    LayoutRequest::Size { width, height }
+    LayoutRequest::Size {
+        width,
+        height,
+        scale: None,
+    }
 }
 
 /// Take the waiting layout and record it as sent now.

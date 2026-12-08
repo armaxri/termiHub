@@ -570,10 +570,28 @@ describe("markers", () => {
     await render([{ ...steps, steps: [{ kind: "run-automation", automationId: "gone" }] }]);
     const line = query("automation-missing-callee-workflow-1")!;
     expect(line.textContent).toContain("Step 1 runs an automation that is not in your library");
-    // It can still run (the step may be skipped); the mark leads to the step.
-    expect(query("automation-start-workflow-1")).not.toBeNull();
+    // The run would stop there, so it cannot run (#6925): "Cannot run", no Run, and the
+    // mark with its "Choose one" stands in for the reason.
+    expect(query("automation-start-workflow-1")).toBeNull();
+    expect(query("automation-blocked-workflow-1")).not.toBeNull();
+    expect(query("automation-blocked-reason-workflow-1")).toBeNull();
+    const item = query("automation-item-workflow-1")!;
+    key(item, "Enter", { ctrlKey: true });
+    expect(storeFns.runAutomation).not.toHaveBeenCalled();
     click("automation-missing-callee-edit-workflow-1");
     expect(useAutomationEditor.getState().editing).not.toBeNull();
+  });
+
+  it("still runs one whose deleted automation is tolerated, and marks it (#6925)", async () => {
+    await render([
+      {
+        ...steps,
+        steps: [{ kind: "run-automation", automationId: "gone", continueOnError: true }],
+      },
+    ]);
+    expect(query("automation-missing-callee-workflow-1")).not.toBeNull();
+    expect(query("automation-start-workflow-1")).not.toBeNull();
+    expect(query("automation-blocked-workflow-1")).toBeNull();
   });
 
   it("says which step cannot run instead of offering Run (A-016)", async () => {

@@ -439,7 +439,7 @@ async fn drop_reconnects_reattaches_pumps_and_resends_size() {
     h.ctl.send_frame().await;
     wait_until("first frame", || h.sink.frames.load(Ordering::SeqCst) == 1).await;
     h.mgr
-        .resize(&h.sid, 640, 480, h.sink.clone())
+        .resize(&h.sid, 640, 480, None, h.sink.clone())
         .await
         .expect("resize");
     let before = h.sink.states().len();
@@ -503,7 +503,7 @@ async fn fixed_resolution_survives_reconnect_without_any_resize() {
     h.ctl.send_frame().await;
     wait_until("first frame", || h.sink.frames.load(Ordering::SeqCst) == 1).await;
     h.mgr
-        .resize(&h.sid, 640, 480, h.sink.clone())
+        .resize(&h.sid, 640, 480, None, h.sink.clone())
         .await
         .expect("a refused resize is not an error");
 

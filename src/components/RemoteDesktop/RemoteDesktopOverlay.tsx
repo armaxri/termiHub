@@ -31,6 +31,7 @@ import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateC
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { NetworkStepButton } from "@/components/Terminal/NetworkStepButton";
 interface RemoteDesktopOverlayProps {
   state: GraphicalSessionState;
   host: string;
@@ -252,6 +253,15 @@ export function RemoteDesktopOverlay({
                 >
                   {t("connection.action.reviewCertificate")}
                 </Button>
+              )}
+              {/* A host that is not there is pinged or looked up (#6833);
+                  a tunnelled host is the gateway's to reach. */}
+              {!via && (
+                <NetworkStepButton
+                  errorKind={kind}
+                  host={host}
+                  testId="remote-desktop-network-step"
+                />
               )}
               <ConnectFailureActions
                 // No Retry beside Review certificate, nor for a missing or
