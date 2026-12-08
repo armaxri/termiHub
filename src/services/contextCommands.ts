@@ -427,6 +427,12 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     run: () => dispatchToActiveTerminal("termihub:copy-last-command-output"),
     unavailableReason: NO_MARKS,
   },
+  // The "Latest output" pill's action (#6752), handled by the tab's pill.
+  "scroll-to-latest-output": {
+    isAvailable: () => activeTerminalTab() !== null,
+    run: () => dispatchToActiveTerminal("termihub:scroll-to-latest-output"),
+    unavailableReason: NO_TERMINAL,
+  },
   "move-tab-to-new-window": {
     isAvailable: () => activeTerminalTab() !== null,
     run: moveActiveTabToNewWindow,

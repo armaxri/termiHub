@@ -163,6 +163,20 @@ also works in a focused terminal, and every yielding row says that a focused
 terminal keeps its key. The recorder enforces the rule for every
 other action: it refuses a plain function key and asks for a modifier.
 
+## Latest output
+
+When you scroll up to read earlier output, the terminal stops following new
+output. While output keeps arriving below, a **Latest output** pill at the
+bottom-right of the terminal says how many new lines arrived. Click it, or use
+the shortcut below or the palette's **Scroll to latest output**, to jump back
+to the bottom. The pill hides once you are at the bottom, and clicking it
+leaves the keyboard focus in the terminal. With screen reader mode on, "New
+output below" is announced once each time you scroll up.
+
+| Action                  | macOS     | Windows / Linux  |
+| ----------------------- | --------- | ---------------- |
+| Scroll to latest output | `Cmd+End` | `Ctrl+Shift+End` |
+
 ## Prompt navigation and command output (OSC 133)
 
 When the shell emits **OSC 133** semantic-prompt marks, termiHub knows where
