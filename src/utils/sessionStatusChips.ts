@@ -108,17 +108,21 @@ export function sshStatusChip(
 /**
  * The serial chip: `<device> · <baud> <data><parity><stop>`, e.g.
  * `ttyPR0 · 9600 8N1`, with the full port path in the tooltip (#5831). Missing settings fall back to the backend defaults.
- * Returns `null` for non-serial configs or one without a port. `liveBaudRate`,
- * the rate the open port runs at after a live switch (#6931), wins over the
- * configured one.
+ * Returns `null` for non-serial configs or one without a port. An
+ * agent-hosted serial session (#6945) gets the same chip: its port is
+ * `port` when opened from a definition, `serialPort` when opened ad hoc.
+ * `liveBaudRate`, the rate the open port runs at after a live switch (#6931),
+ * wins over the configured one.
  */
 export function serialStatusChip(
   config: ConnectionConfig | undefined | null,
   liveBaudRate?: number
 ): SessionChip | null {
-  if (config?.type !== "serial") return null;
   const fields = connectionConfigFields(config);
-  const port = typeof fields.port === "string" ? fields.port.trim() : "";
+  const agentSerial = config?.type === "remote-session" && fields.sessionType === "serial";
+  if (config?.type !== "serial" && !agentSerial) return null;
+  const rawPort = agentSerial ? (fields.port ?? fields.serialPort) : fields.port;
+  const port = typeof rawPort === "string" ? rawPort.trim() : "";
   if (!port) return null;
   const baud = liveBaudRate ?? numberOr(fields.baudRate, SERIAL_DEFAULTS.baudRate);
   const dataBits = numberOr(fields.dataBits, SERIAL_DEFAULTS.dataBits);

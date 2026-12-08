@@ -339,6 +339,7 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 | Desktop Version | Agent Version | Compatible?                                                                                                                           |
 | --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.52.0        | Yes (the desktop requests 0.24.0; `serial.list_ports` `details` names each agent-hosted serial port's device)                         |
 | 0.24.0          | 0.51.0        | Yes (the desktop requests 0.24.0; `setBaudRate` switches an agent-hosted serial port's baud rate while it stays open)                 |
 | 0.24.0          | 0.50.0        | Yes (the desktop requests 0.24.0; `errorCode` / `data.tool_failure` type a network tool's failure, e.g. `dns`)                        |
 | 0.24.0          | 0.49.0        | Yes (the desktop requests 0.24.0; `connection.serialLine` sends BREAK / DTR / RTS to an agent-hosted serial port)                     |
@@ -434,6 +435,8 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                            |
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                  |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                   |
+
+**0.52.0 (additive, minor)** — [`serial.list_ports`](#seriallist_ports) gains an optional `details` array (#6932): the ports worth offering, each with the device behind it (`description`, `manufacturer`, `vendorId`, `productId`, `serialNumber`, every one optional). On a macOS host it holds one `cu.*` entry per device, without the `tty.*` twins, Bluetooth-Incoming-Port and debug consoles; elsewhere every port. `ports` stays the full enumeration, so a configured port missing from `details` still counts as present. The connection editor's Port field lists an agent-hosted serial port with its device name. An older desktop ignores the member; from an older agent the desktop lists the bare `ports`. There is no capability flag; the desktop still requests `0.24.0`.
 
 **0.51.0 (additive, minor)** — adds the `setBaudRate` action of [`connection.serialLine`](#connectionserialline) and the optional `state.baudRate` of [`connection.serialLineState`](#connectionseriallinestate) (#6931): the desktop switches an agent-hosted serial port to another baud rate while the session stays open, from the status-bar chip or the tab's serial menu, as for a direct serial tab. The session daemon reports `baudRate` only when its platform can reconfigure the open port (a Unix host; a Windows host reports none), and the desktop offers the switch only when the key is present. A daemon started by an older agent never sends the key, so its session keeps its rate; an older agent never sends it either. An older desktop ignores the key and never sends the action. The rate holds until the port is reopened (an in-place reconnect reopens it at the configured rate). There is no capability flag; the desktop still requests `0.24.0`.
 
@@ -3869,7 +3872,7 @@ Result: `{"runId": "<runId>"}`.
 
 Errors: [`-32602` Invalid params](#standard-json-rpc-errors) for a malformed request or an empty/over-long `runId`; [`-32022` Tool run rejected](#application-errors) for an unknown tool, a duplicate `runId`, the concurrency limit, or a connection that cannot stream.
 
-The streamed events per tool: `ping` → `result` (a `PingResult`), `port_scan` → `result` (a `PortScanResult`), `ping_sweep` → `result` (`{host, latencyMs, hostname}`), `traceroute` → `hop` (a `TracerouteHop`). `latencyMs` is fractional milliseconds for a desktop that sent `clientCapabilities.fractionalLatency` and whole milliseconds otherwise (0.31.0+, #4542). One-shot tools (`dns`, `open_ports`, `wol`) emit no events; their whole result is `tool.done`'s `result`.
+The streamed events per tool: `ping` → `result` (a `PingResult`), `port_scan` → `result` (a `PortScanResult`), `ping_sweep` → `result` (`{host, latencyMs, hostname}`), `traceroute` → `hop` (a `TracerouteHop`; its optional `host` is the router's reverse-DNS name when one resolves within 1.5 s and is omitted otherwise — an agent from before #6835 put the bare address there, so a reader treats a `host` equal to `ip` as no name). `latencyMs` is fractional milliseconds for a desktop that sent `clientCapabilities.fractionalLatency` and whole milliseconds otherwise (0.31.0+, #4542). One-shot tools (`dns`, `open_ports`, `wol`) emit no events; their whole result is `tool.done`'s `result`.
 
 ### `tool.cancel`
 
@@ -4351,9 +4354,12 @@ No params (any given are ignored).
 }
 ```
 
-| Result Field | Type       | Description                                                                   |
-| ------------ | ---------- | ----------------------------------------------------------------------------- |
-| `ports`      | `string[]` | The host's serial port paths / names in natural order; empty when it has none |
+| Result Field | Type                | Description                                                                                                                                           |
+| ------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ports`      | `string[]`          | The host's serial port paths / names in natural order; empty when it has none                                                                         |
+| `details`    | `SerialPortInfo[]?` | The ports to offer, with their devices (0.52.0+, #6932): one `cu.*` entry per macOS device, no Bluetooth / debug consoles; absent from an older agent |
+
+A `SerialPortInfo` is `{ "path": "/dev/ttyUSB0", "description": "FT232R USB UART", "manufacturer": "FTDI", "vendorId": "0403", "productId": "6001", "serialNumber": "A10K3Z" }`; every member but `path` is optional and omitted when the host does not report it (a built-in UART, a virtual port). The description is the USB product string on Linux and macOS and the device manager's friendly name on Windows (`USB Serial Device (COM5)`).
 
 **Errors:** `-32007` before `initialize`. A pre-0.34.0 agent answers `-32601`, which the desktop treats as "keep the connect-time snapshot".
 

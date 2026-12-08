@@ -235,6 +235,24 @@ pub struct HostKeyInfo {
     /// host, so a prompt can show what was trusted before (#5627). Empty
     /// otherwise.
     pub known_hosts_previous: Vec<RecordedHostKey>,
+    /// Where this host sits on the connect's path (#6968): a jump-host hop or
+    /// the target reached through hops. `None` for a direct connect, so a
+    /// prompt for a host that is not the connection's own can say it is a hop.
+    pub role: Option<HostKeyRole>,
+}
+
+/// Where a host whose key is checked sits on a connect's jump-host path
+/// (#6968).
+///
+/// A connection through `ssh -J edge,bastion prod` checks three host keys; the
+/// trust prompt for `edge` would otherwise show a host the user did not open
+/// and could not tell from an attack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostKeyRole {
+    /// Hop `index` (1-based, outermost first) of a chain of `count` jump hosts.
+    JumpHost { index: usize, count: usize },
+    /// The connection's own target, reached through `hops` jump hosts.
+    Target { hops: usize },
 }
 
 impl HostKeyInfo {
@@ -418,6 +436,7 @@ mod tests {
             fingerprint: "SHA256:AABBCC".to_string(),
             known_hosts: KnownHostsStatus::Unknown,
             known_hosts_previous: Vec::new(),
+            role: None,
         }
     }
 

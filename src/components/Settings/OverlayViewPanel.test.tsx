@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { OverlayViewPanel } from "./OverlayViewPanel";
+import { withTooltip } from "@/test/tooltip";
 
 // Mock storage and API modules (required by appStore + About/Update children)
 vi.mock("@/services/storage", () => ({
@@ -56,7 +57,7 @@ function query(testId: string): HTMLElement | null {
 
 async function renderPanel() {
   await act(async () => {
-    root.render(<OverlayViewPanel />);
+    root.render(withTooltip(<OverlayViewPanel />));
   });
 }
 

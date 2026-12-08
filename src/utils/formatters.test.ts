@@ -14,6 +14,7 @@ import {
   formatDayTime,
   formatRelativeDay,
   formatShortDate,
+  formatCalendarDate,
   truncate,
 } from "./formatters";
 import * as locale from "./locale";
@@ -383,6 +384,18 @@ describe("UI-locale date helpers (#4374, I18N2-004)", () => {
       month: "short",
     });
     expect(formatShortDate(at)).toBe(expected);
+  });
+
+  it("formatCalendarDate renders day, month and year in the UI locale (#6968)", () => {
+    setLocale("de-DE");
+    const expected = at.toLocaleDateString("de-DE", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+    expect(formatCalendarDate(at.toISOString())).toBe(expected);
+    expect(formatCalendarDate(null)).toBe("");
+    expect(formatCalendarDate("not a date")).toBe("");
   });
 
   it("formatAbsoluteTime uses the UI locale", () => {

@@ -13,7 +13,6 @@ import { getSerialLineState, serialLineControl } from "@/services/api";
 import { toast } from "@/components/ui";
 import { formatClock } from "@/components/Terminal/dropCopy";
 import { t, tf } from "@/i18n/catalog";
-import { errorMessage } from "@/utils/errorMessage";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
@@ -156,7 +155,7 @@ export async function runSerialLineAction(
     };
     window.dispatchEvent(new CustomEvent(TERMINAL_NOTE_EVENT, { detail }));
   } catch (err) {
-    toast.error(tf("serialLine.failed", { error: errorMessage(err) }));
+    toast.failure({ title: t("serialLine.failed"), reason: err });
   }
 }
 

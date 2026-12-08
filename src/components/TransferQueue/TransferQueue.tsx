@@ -190,7 +190,14 @@ export function TransferQueue() {
     const failed = results.filter((r) => r.status === "rejected").length;
     if (failed > 0) {
       frontendLog("transfer_queue", `cancelAll: ${failed}/${pending.length} cancels failed`);
-      toast.error(`Failed to cancel ${failed} transfer${failed === 1 ? "" : "s"}`);
+      const reason = results.find(
+        (r): r is PromiseRejectedResult => r.status === "rejected"
+      )?.reason;
+      toast.failure({
+        title: `Couldn't cancel ${failed} transfer${failed === 1 ? "" : "s"}`,
+        reason,
+        retry: () => void handleCancelAll(),
+      });
     }
   };
 

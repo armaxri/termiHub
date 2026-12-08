@@ -7,7 +7,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 
-const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+const toastMock = vi.hoisted(() => ({ error: vi.fn(), failure: vi.fn(), success: vi.fn() }));
 vi.mock("@/components/ui", () => ({ toast: toastMock }));
 
 const connectMock = vi.hoisted(() => vi.fn());
@@ -46,8 +46,9 @@ describe("useConnectAgent (#6591)", () => {
   it("toasts the row's words with Show agent", async () => {
     connectMock.mockRejectedValueOnce("[thub-code:timeout] timed out");
     await act(async () => connect("agent-1"));
-    expect(toastMock.error).toHaveBeenCalledWith("Failed to connect Edge gateway", {
-      description: "Timed out connecting to edge.example.",
+    expect(toastMock.failure).toHaveBeenCalledWith({
+      title: "Couldn't connect to Edge gateway",
+      reason: "Timed out connecting to edge.example.",
       action: { label: "Show agent", onClick: expect.any(Function) },
     });
   });
@@ -55,7 +56,7 @@ describe("useConnectAgent (#6591)", () => {
   it("keeps an unknown code's own message (an older agent)", async () => {
     connectMock.mockRejectedValueOnce("[thub-code:future_kind] odd failure");
     await act(async () => connect("agent-1"));
-    expect(toastMock.error.mock.calls[0][1].description).toBe("odd failure");
+    expect(toastMock.failure.mock.calls[0][0].reason).toBe("odd failure");
   });
 });
 

@@ -553,6 +553,8 @@ pub(crate) fn init_credentials_and_connections_with<R: tauri::Runtime>(
             // Scope pre-#3591 external-file secrets by file now when the store
             // is readable (OS keychain); a locked store does it on unlock.
             manager.migrate_credential_scopes();
+            // Give connections with a saved secret the Save flag (#6963).
+            manager.migrate_save_password_flags();
             app.manage(manager);
         }
         Err(e) => {

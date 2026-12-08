@@ -6,6 +6,8 @@
  * the staged copies are reused, and failures are cleaned up.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { FileEntry } from "@/types/connection";
@@ -40,6 +42,9 @@ vi.mock("./transferFeedback", async () => {
 const toasts = vi.hoisted(() => ({
   success: vi.fn(),
   error: vi.fn(),
+  failure(f: ToastFailure) {
+    return failureTo(this.error, f);
+  },
   info: vi.fn(),
   loading: vi.fn(() => "toast-id"),
   dismiss: vi.fn(),

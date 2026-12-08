@@ -4043,6 +4043,7 @@ dependencies = [
  "sha2 0.11.1",
  "symphonia-codec-adpcm",
  "symphonia-core",
+ "sys-locale",
  "tempfile",
  "termihub-core",
  "tokio",

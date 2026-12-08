@@ -9,9 +9,14 @@
 //! This module maps the *physical* key to its *base* (unshifted) keysym. Shift,
 //! Ctrl, Alt and Meta are themselves ordinary keys that travel as their own
 //! `KeyEvent`s, so the server reconstructs shifted characters from the base key
-//! plus a held modifier — exactly how a real VNC viewer behaves. Layout-aware
-//! mapping (producing the shifted glyph directly) is intentionally out of scope;
-//! see the follow-up noted on the PR.
+//! plus a held modifier — exactly how a real VNC viewer behaves.
+//!
+//! RFB keysyms are *characters*, so the code mapping alone types the US
+//! character at the physical position whatever layout the user has (#6929). A
+//! printable key therefore arrives with the keysym of the character the user's
+//! layout produced (`InputEvent::Key::keysym`, from `KeyboardEvent.key`), and
+//! this mapping is only the fallback for non-printing keys. [`HeldKeysyms`]
+//! pairs each release with the keysym its press sent.
 
 /// Map a browser `KeyboardEvent.code` to its base X11 keysym.
 ///
@@ -115,9 +120,69 @@ pub fn code_to_keysym(code: &str) -> Option<u32> {
     Some(keysym)
 }
 
+/// The keysym each held key was pressed with, keyed by `KeyboardEvent.code`.
+///
+/// A key-up must release the keysym its key-down pressed: with a layout
+/// character the two can differ (Shift released first, a synthetic release
+/// that carries no keysym, …), and a server left holding a keysym repeats it.
+#[derive(Debug, Default)]
+pub struct HeldKeysyms {
+    held: std::collections::HashMap<String, u32>,
+}
+
+impl HeldKeysyms {
+    /// The keysym to send for a key event: the layout character's keysym when
+    /// the event carries one, else the physical key's base keysym. A release
+    /// sends whatever its press sent.
+    pub fn resolve(&mut self, code: &str, pressed: bool, keysym: Option<u32>) -> Option<u32> {
+        if pressed {
+            let resolved = keysym.or_else(|| code_to_keysym(code))?;
+            self.held.insert(code.to_string(), resolved);
+            Some(resolved)
+        } else {
+            self.held
+                .remove(code)
+                .or(keysym)
+                .or_else(|| code_to_keysym(code))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layout_keysym_wins_over_the_physical_position() {
+        let mut held = HeldKeysyms::default();
+        // German layout: the KeyZ position types `y`.
+        assert_eq!(held.resolve("KeyZ", true, Some('y' as u32)), Some(0x79));
+        assert_eq!(held.resolve("KeyZ", false, Some('y' as u32)), Some(0x79));
+        // `ö` sits on the US Semicolon position.
+        assert_eq!(held.resolve("Semicolon", true, Some(0xF6)), Some(0xF6));
+    }
+
+    #[test]
+    fn release_mirrors_its_press() {
+        let mut held = HeldKeysyms::default();
+        // Shift+Digit2 on a German layout types `"`; Shift goes up first, so
+        // the key-up reports `2` — it must still release `"`.
+        assert_eq!(held.resolve("Digit2", true, Some(0x22)), Some(0x22));
+        assert_eq!(held.resolve("Digit2", false, Some(0x32)), Some(0x22));
+        // A synthetic release without a keysym (held-input cleanup) too.
+        assert_eq!(held.resolve("KeyQ", true, Some(0x40)), Some(0x40));
+        assert_eq!(held.resolve("KeyQ", false, None), Some(0x40));
+    }
+
+    #[test]
+    fn non_printing_keys_fall_back_to_the_code() {
+        let mut held = HeldKeysyms::default();
+        assert_eq!(held.resolve("Enter", true, None), Some(0xFF0D));
+        assert_eq!(held.resolve("Enter", false, None), Some(0xFF0D));
+        // A release never pressed through this session maps from the code.
+        assert_eq!(held.resolve("ShiftLeft", false, None), Some(0xFFE1));
+        assert_eq!(held.resolve("Unidentified", true, None), None);
+    }
 
     #[test]
     fn letters_map_to_lowercase_ascii() {

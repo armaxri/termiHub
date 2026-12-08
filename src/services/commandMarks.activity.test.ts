@@ -135,3 +135,67 @@ describe("CommandMarkTracker.commandActivity", () => {
     expect(tracker.commandActivity()).toEqual({ state: "unknown" });
   });
 });
+
+describe("CommandMarkTracker.shellEndState (#6992)", () => {
+  let term: XTerm;
+  let host: HTMLDivElement;
+  let tracker: CommandMarkTracker;
+
+  beforeEach(() => {
+    term = new XTerm({ cols: 40, rows: 10, scrollback: 1000, allowProposedApi: true });
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    term.open(host);
+    tracker = new CommandMarkTracker(term);
+    term.parser.registerOscHandler(OSC_133, tracker.handleOsc);
+  });
+
+  afterEach(() => {
+    tracker.dispose();
+    term.dispose();
+    host.remove();
+  });
+
+  it("is null for a shell that reports no finished command", async () => {
+    await write(term, "$ grep foo bar\r\n");
+    expect(tracker.shellEndState()).toBeNull();
+    await write(term, `${A}$ ${B}`);
+    expect(tracker.shellEndState()).toBeNull();
+  });
+
+  it("is the last status at an idle prompt (Ctrl+D after Ctrl+C on a command)", async () => {
+    await write(term, `${A}$ ${B}sleep 100\r\n${C}^C\r\n${D(130)}${A}$ ${B}`);
+    expect(tracker.shellEndState()).toEqual({ lastStatus: 130, pending: null });
+  });
+
+  it("names the typed `exit` the shell accepted after a failed grep", async () => {
+    await write(term, `${A}$ ${B}grep foo bar\r\n${C}${D(1)}${A}$ ${B}exit\r\n${C}`);
+    expect(tracker.shellEndState()).toEqual({ lastStatus: 1, pending: { line: "exit" } });
+  });
+
+  it("keeps the argument of a typed `exit 3`", async () => {
+    await write(term, `${A}$ ${B}true\r\n${C}${D(0)}${A}$ ${B}exit 3\r\n${C}`);
+    expect(tracker.shellEndState()).toEqual({ lastStatus: 0, pending: { line: "exit 3" } });
+  });
+
+  it("has no typed line when the shell did not mark where the input starts", async () => {
+    await write(term, `${A}$ false\r\n${C}${D(1)}${A}$ exit\r\n${C}`);
+    expect(tracker.shellEndState()).toEqual({ lastStatus: 1, pending: { line: null } });
+  });
+
+  it("forgets the status on a D without one, at session end and on reset", async () => {
+    await write(term, `${A}$ ${B}false\r\n${C}${D(1)}${A}$ ${B}`);
+    expect(tracker.shellEndState()?.lastStatus).toBe(1);
+    await write(term, `${ESC}]133;D${BEL}`);
+    expect(tracker.shellEndState()).toBeNull();
+
+    await write(term, `${D(2)}`);
+    expect(tracker.shellEndState()?.lastStatus).toBe(2);
+    tracker.endSession();
+    expect(tracker.shellEndState()).toBeNull();
+
+    await write(term, `${D(2)}`);
+    tracker.reset();
+    expect(tracker.shellEndState()).toBeNull();
+  });
+});

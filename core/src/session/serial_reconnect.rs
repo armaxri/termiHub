@@ -288,10 +288,22 @@ pub(crate) fn usb_identity_from_sysfs(
     class_tty: &std::path::Path,
     tty: &str,
 ) -> Option<SerialDeviceIdentity> {
+    usb_details_from_sysfs(class_tty, tty).and_then(|d| d.identity)
+}
+
+/// Read the USB device behind tty `tty` from a sysfs `class/tty` directory:
+/// walk up from the tty's device to the first ancestor with `idVendor` and
+/// `idProduct`, and read its identity plus its `product` and `manufacturer`
+/// strings (#6932). `None` for a tty without a USB ancestor (a built-in UART).
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn usb_details_from_sysfs(
+    class_tty: &std::path::Path,
+    tty: &str,
+) -> Option<SerialDeviceDetails> {
     fn read_trimmed(path: &std::path::Path) -> Option<String> {
         let raw = std::fs::read_to_string(path).ok()?;
         let value = raw.trim();
-        (!value.is_empty()).then(|| value.to_ascii_lowercase())
+        (!value.is_empty()).then(|| value.to_string())
     }
 
     let device = std::fs::canonicalize(class_tty.join(tty).join("device")).ok()?;
@@ -302,19 +314,68 @@ pub(crate) fn usb_identity_from_sysfs(
             read_trimmed(&d.join("idProduct")),
         ) {
             // The serial number is case-sensitive; keep it as reported.
-            let serial_number = std::fs::read_to_string(d.join("serial"))
-                .ok()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty());
-            return Some(SerialDeviceIdentity {
-                vendor_id,
-                product_id,
-                serial_number,
+            return Some(SerialDeviceDetails {
+                description: read_trimmed(&d.join("product")),
+                manufacturer: read_trimmed(&d.join("manufacturer")),
+                identity: Some(SerialDeviceIdentity {
+                    vendor_id: vendor_id.to_ascii_lowercase(),
+                    product_id: product_id.to_ascii_lowercase(),
+                    serial_number: read_trimmed(&d.join("serial")),
+                }),
             });
         }
         dir = d.parent();
     }
     None
+}
+
+/// What the OS says about the device behind a serial port (#6932): its name,
+/// its maker and its USB identity, each when the platform reports it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SerialDeviceDetails {
+    /// The device's name: the USB product string (macOS, Linux) or the device
+    /// manager's friendly name (Windows).
+    pub description: Option<String>,
+    /// The USB manufacturer string.
+    pub manufacturer: Option<String>,
+    /// The USB identity.
+    pub identity: Option<SerialDeviceIdentity>,
+}
+
+/// The device details of each of `ports`, in the same order: from sysfs on
+/// Linux, the IOKit registry on macOS and the device tree on Windows. It only
+/// reads; no port is opened. A port the platform says nothing about gets
+/// empty details.
+pub fn platform_port_details(ports: &[String]) -> Vec<SerialDeviceDetails> {
+    #[cfg(target_os = "linux")]
+    {
+        ports
+            .iter()
+            .map(|port| {
+                let tty = std::fs::canonicalize(port).ok().and_then(|real| {
+                    real.file_name()
+                        .and_then(|n| n.to_str())
+                        .map(str::to_string)
+                });
+                tty.and_then(|tty| {
+                    usb_details_from_sysfs(std::path::Path::new("/sys/class/tty"), &tty)
+                })
+                .unwrap_or_default()
+            })
+            .collect()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos_usb::port_details(ports)
+    }
+    #[cfg(windows)]
+    {
+        ports.iter().map(|p| windows_usb::port_details(p)).collect()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    {
+        vec![SerialDeviceDetails::default(); ports.len()]
+    }
 }
 
 #[cfg(test)]

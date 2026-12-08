@@ -119,6 +119,10 @@ hex = "0.4"
 # resolved transitively in this graph, so naming it directly adds no new locked
 # crate.
 percent-encoding = "2"
+# The user's locale, the fallback for the keyboard layout id the RDP client
+# advertises (#6929) where the OS layout cannot be read. Already in this graph
+# through termihub-core; pure Rust over libc.
+sys-locale = "0.3"
 
 # Host audio output for rdpsnd audio redirection (#1764). `rodio` (a maintained,
 # widely-used Rust audio library on top of `cpal`) opens the default output
@@ -181,6 +185,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     "NSObject",
     "NSString",
     "NSURL",
+    "NSUserDefaults",
     "NSValue",
 ] }
 objc2-app-kit = { version = "0.3", default-features = false, features = [

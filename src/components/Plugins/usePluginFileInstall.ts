@@ -34,7 +34,7 @@ export function usePluginFileInstall(): PluginFileInstall {
       })) as string | null;
     } catch (err) {
       frontendLog("plugin_manager", `File picker failed: ${errorMessage(err)}`);
-      toast.error(`Could not open file picker: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't open file picker`, reason: err });
       return;
     }
     if (!filePath) return;
@@ -45,9 +45,7 @@ export function usePluginFileInstall(): PluginFileInstall {
       toast.dismiss(toastId);
       setPending(review);
     } catch (err) {
-      toast.error(`Invalid plugin package: ${errorMessage(err)}`, {
-        id: toastId,
-      });
+      toast.failure({ title: "Couldn't read the plugin package", reason: err, id: toastId });
     }
   }, []);
 

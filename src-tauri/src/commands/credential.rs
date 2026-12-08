@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+
+use crate::commands::connection::{commit, Fold};
 use tracing::{debug, info, warn};
 
 use crate::connection::manager::ConnectionManager;
@@ -463,6 +465,11 @@ fn sync_embedded_server_secrets(app_handle: &AppHandle) {
 pub(crate) fn sync_connection_credential_scopes(app_handle: &AppHandle) {
     if let Some(connections) = app_handle.try_state::<ConnectionManager>() {
         connections.migrate_credential_scopes();
+        // Connections holding a saved secret without the Save flag get it
+        // (#6963); the fold shows the flag before the next connect reads it.
+        let _ = commit(app_handle, &[Fold::Connections], || {
+            Ok::<bool, ()>(connections.migrate_save_password_flags())
+        });
     }
 }
 
@@ -884,20 +891,27 @@ fn parse_credential_type(s: &str) -> Result<CredentialType, String> {
 ///
 /// Used to persist a password or passphrase that was entered via the
 /// password prompt, so it can be retrieved automatically on the next
-/// connection attempt (when `savePassword` is enabled on the connection).
+/// connection attempt. A saved connection's password or key passphrase also
+/// turns its "Save credentials" flag on (#6963): the flag decides whether a
+/// stored secret is used, so a secret saved without it would never be read.
 ///
 /// `source_file` is the external connection file the connection is stored in
 /// (`None` for the main store): secrets are scoped by file (#3591).
 #[tauri::command]
-pub fn store_credential(
+pub fn store_credential<R: Runtime>(
     connection_id: String,
     credential_type: String,
     value: String,
     source_file: Option<String>,
+    app: AppHandle<R>,
     manager: State<'_, Arc<CredentialManager>>,
     connection_manager: State<'_, ConnectionManager>,
 ) -> Result<(), String> {
     let cred_type = parse_credential_type(&credential_type)?;
+    let prompted = matches!(
+        cred_type,
+        CredentialType::Password | CredentialType::KeyPassphrase
+    );
     let key = connection_manager.connection_credential_key(
         &connection_id,
         source_file.as_deref(),
@@ -908,7 +922,18 @@ pub fn store_credential(
         credential_type = %credential_type,
         "Storing credential"
     );
-    manager.set(&key, &value).map_err(|e| e.to_string())
+    manager.set(&key, &value).map_err(|e| e.to_string())?;
+    if prompted {
+        let marked = commit(&app, &[Fold::Connections], || {
+            connection_manager.mark_secret_saved(&connection_id, source_file.as_deref())
+        });
+        if let Err(e) = marked {
+            // The secret is stored; the one-time flag migration picks the
+            // connection up on the next start.
+            warn!(connection_id = %connection_id, error = %e, "Could not turn on Save credentials");
+        }
+    }
+    Ok(())
 }
 
 /// Resolve a stored credential for a connection.

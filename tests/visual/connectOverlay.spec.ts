@@ -39,8 +39,16 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function boot(page: Page): Promise<void> {
-  const scenario: VisualScenario = { connectOverlay: true };
+async function boot(
+  page: Page,
+  answers?: Record<string, unknown>,
+  extra: Partial<VisualScenario> = {}
+): Promise<void> {
+  const scenario: VisualScenario = {
+    connectOverlay: true,
+    ...(answers ? { answers } : {}),
+    ...extra,
+  };
   await page.addInitScript((s) => {
     window.__VISUAL_SCENARIO__ = s;
   }, scenario);
@@ -272,9 +280,38 @@ test("docker attach failures name the container or the runtime", async ({ page }
 });
 
 // #6631: a missing serial port names itself like a missing container, with the
-// OS text behind Details.
+// OS text behind Details. #6932: it offers the ports that are there now, the
+// same USB device (seen on the missing port earlier) first.
 test("a missing serial port names itself", async ({ page }, testInfo) => {
-  await boot(page);
+  await boot(page, {
+    list_serial_port_infos: [
+      {
+        path: "/dev/cu.usbmodem14201",
+        description: "STM32 STLink",
+        vendorId: "0483",
+        productId: "374b",
+      },
+      {
+        path: "/dev/cu.usbserial-2",
+        description: "CP2102 USB to UART Bridge Controller",
+        vendorId: "10c4",
+        productId: "ea60",
+        serialNumber: "0001",
+      },
+    ],
+  });
+  // The adapter was seen on the missing port before it came back renamed.
+  await page.evaluate(() =>
+    window.__visual.rememberSerialDevices([
+      {
+        path: "/dev/tty.missing",
+        description: "CP2102 USB to UART Bridge Controller",
+        vendorId: "10c4",
+        productId: "ea60",
+        serialNumber: "0001",
+      },
+    ])
+  );
   await page.evaluate(() => {
     window.__VISUAL_HOLD_CONNECT__ = false;
   });
@@ -292,7 +329,82 @@ test("a missing serial port names itself", async ({ page }, testInfo) => {
   await expect(
     page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
   ).toContainText("Serial port '/dev/tty.missing' not found");
+  const picks = page.locator(`${OVERLAY} [data-testid=serial-port-picks] li`);
+  await expect(picks).toHaveCount(2);
+  await expect(picks.first()).toContainText("Use /dev/cu.usbserial-2");
+  await expect(picks.first()).toContainText("Same device");
+  await expect(picks.nth(1)).toContainText("STM32 STLink");
+  await expect(page.locator(`${OVERLAY} [data-testid=serial-port-picks-save]`)).toBeVisible();
   await shoot(page, "serial-port-not-found", testInfo);
+});
+
+// #6956: an agent-hosted serial tab whose port is missing offers the agent
+// host's ports, the device last seen on that host's missing port first, and
+// saving the pick to the agent definition the tab was opened from.
+test("a missing agent-hosted serial port offers the agent host's ports", async ({
+  page,
+}, testInfo) => {
+  await boot(
+    page,
+    {
+      list_agent_serial_ports: {
+        supported: true,
+        ports: ["/dev/ttyACM0", "/dev/ttyUSB1"],
+        details: [
+          { path: "/dev/ttyACM0", description: "Arduino Uno", vendorId: "2341", productId: "0043" },
+          {
+            path: "/dev/ttyUSB1",
+            description: "FT232R USB UART",
+            manufacturer: "FTDI",
+            vendorId: "0403",
+            productId: "6001",
+            serialNumber: "A10K3Z",
+          },
+        ],
+      },
+    },
+    { agentSerialDefinition: true }
+  );
+  // The adapter was seen on the agent host's missing port before it came back renamed.
+  await page.evaluate(() =>
+    window.__visual.rememberSerialDevices(
+      [
+        {
+          path: "/dev/ttyUSB9",
+          description: "FT232R USB UART",
+          vendorId: "0403",
+          productId: "6001",
+          serialNumber: "A10K3Z",
+        },
+      ],
+      "agent-lab"
+    )
+  );
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  await openTab(page, "Bench board", {
+    type: "remote-session",
+    config: {
+      agentId: "agent-lab",
+      sessionType: "serial",
+      port: "/dev/ttyUSB9",
+      baudRate: "115200",
+      persistent: false,
+      title: "Bench board",
+      definitionId: "def-bench",
+    },
+  });
+  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
+    "Serial port not found"
+  );
+  const picks = page.locator(`${OVERLAY} [data-testid=serial-port-picks] li`);
+  await expect(picks).toHaveCount(2);
+  await expect(picks.first()).toContainText("Use /dev/ttyUSB1");
+  await expect(picks.first()).toContainText("Same device");
+  await expect(picks.nth(1)).toContainText("Arduino Uno");
+  await expect(page.locator(`${OVERLAY} [data-testid=serial-port-picks-save]`)).toBeVisible();
+  await shoot(page, "serial-port-not-found-agent", testInfo);
 });
 
 // #6589: an unusable SSH key and a server with no shared SSH algorithm each

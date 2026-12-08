@@ -6,7 +6,16 @@ the part of them that runs on every PR (normal, non-integration lane).
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+
 import pytest
+
+from termihub_harness import skip_guard
+from termihub_harness.artifacts import ARTIFACT_ROOT_ENV
 
 from termihub_harness.guided import (
     PODMAN_MACHINE_SMOKE_TEST,
@@ -253,3 +262,61 @@ class TestSerialLoopbackLines:
 
     def test_no_reading_is_a_problem(self):
         assert "no input lines" in serial_input_lines_problem(None, dtr=True, rts=True)
+
+
+class TestGuidedGateBeatsEnvMarkers:
+    """A guided test with its own env-var ``skipif`` still reports the
+    guided-manual gate in a default run (#6985).
+
+    pytest checks every ``skipif`` before any ``skip``, so a gate added as a
+    plain ``skip`` lost to ``_needs_serial_device`` and the nightly skip guard
+    saw an ``[UNEXPECTED]`` missing-env reason instead.
+    """
+
+    def test_a_default_run_skips_with_the_guided_manual_reason(self, tmp_path):
+        harness_root = Path(skip_guard.__file__).resolve().parents[1]
+        env_reason = missing_env_reason("TERMIHUB_TEST_UNSET", "x", "a device")
+        test_file = tmp_path / "test_gated.py"
+        test_file.write_text(
+            textwrap.dedent(
+                f"""
+                import pytest
+
+                pytestmark = pytest.mark.manual
+
+                @pytest.mark.skipif(True, reason={env_reason!r})
+                def test_needs_a_device():
+                    pass
+                """
+            ),
+            encoding="utf-8",
+        )
+        env = {k: v for k, v in os.environ.items() if k != skip_guard.LANE_ENV}
+        env.pop("PYTEST_XDIST_WORKER", None)
+        env[ARTIFACT_ROOT_ENV] = str(tmp_path / "artifacts")
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-p",
+                "no:cacheprovider",
+                "-p",
+                "conftest",
+                "--rootdir",
+                str(harness_root),
+                "-c",
+                str(harness_root / "pyproject.toml"),
+                "-rs",
+                str(test_file),
+            ],
+            cwd=harness_root,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        out = result.stdout + result.stderr
+        assert result.returncode == 0, out
+        assert "guided-manual test: pass --manual to run" in out
+        assert env_reason not in out

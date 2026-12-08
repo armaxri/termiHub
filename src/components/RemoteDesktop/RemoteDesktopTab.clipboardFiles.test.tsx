@@ -204,7 +204,7 @@ describe("RemoteDesktopTab — remote clipboard files (#1804/#1814/#1815)", () =
       await Promise.resolve();
     });
     expect(hoisted.toastError).toHaveBeenCalledWith(
-      "Could not read the remote clipboard",
+      "Couldn't read the remote clipboard",
       expect.objectContaining({ description: "session closed", duration: Infinity })
     );
   });

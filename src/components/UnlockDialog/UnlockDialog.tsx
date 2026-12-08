@@ -209,7 +209,7 @@ export function UnlockDialog({
     } catch (err) {
       const message = errorMessage(err);
       frontendLog("credential", `Failed to reset credential store: ${message}`);
-      toast.error(`Failed to reset credential store: ${message}`);
+      toast.failure({ title: `Couldn't reset credential store`, reason: message });
     } finally {
       setResetting(false);
     }
