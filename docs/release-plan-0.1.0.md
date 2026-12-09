@@ -168,7 +168,8 @@ as you go.
    two `### Fixed`, two `### Changed` blocks — merge them)
 6. Add a brief release summary paragraph at the top of the version section
 7. Leave an empty `[Unreleased]` section above for future changes
-8. `git rm docs/changes/**/*.md` (leaves `docs/changes/README.md`); confirm
+8. `git rm -r -q -- "docs/changes" ":(exclude)docs/changes/README.md"` (keeps
+   `docs/changes/README.md`; see `docs/contributing.md` -> Finalize Changelog); confirm
    `./scripts/release-check.sh` reports no unconsolidated fragments
 
 ### 3.2 Version Bump Verification (~10 min)
