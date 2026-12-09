@@ -192,6 +192,44 @@ describe("CommandPalette", () => {
     expect(connectSpy).not.toHaveBeenCalled();
   });
 
+  describe("network tools (#7089)", () => {
+    const keys = () =>
+      Array.from(document.querySelectorAll('[data-testid^="command-palette-item-"]')).map((row) =>
+        row.getAttribute("data-testid")?.replace("command-palette-item-", "")
+      );
+
+    it.each([
+      ["ping", "network-tool-ping"],
+      ["dns", "network-tool-dns-lookup"],
+      ["nslookup", "network-tool-dns-lookup"],
+      ["dig", "network-tool-dns-lookup"],
+      ["traceroute", "network-tool-traceroute"],
+      ["tracert", "network-tool-traceroute"],
+      ["port", "network-tool-port-scanner"],
+      ["check port", "network-tool-port-scanner"],
+      ["scan ports", "network-tool-port-scanner"],
+      ["sweep", "network-tool-ping-sweep"],
+      ["wake", "network-tool-wol"],
+    ])("finds %s", (word, id) => {
+      typeInto(word);
+      expect(keys()).toContain(`command:${id}`);
+    });
+
+    it("opens the tool's tab on Enter, as the Network tools view does", () => {
+      const openNetworkDiagnosticTab = vi.fn();
+      setStore({ openNetworkDiagnosticTab });
+      typeInto("dns lookup");
+      expect(activeLabel()).toBe("DNS lookup…");
+      keydown("Enter");
+      expect(openNetworkDiagnosticTab).toHaveBeenCalledWith("dns-lookup");
+    });
+
+    it("names the port tool Port check", () => {
+      typeInto("port check");
+      expect(activeLabel()).toBe("Port check…");
+    });
+  });
+
   describe("services (#6028)", () => {
     const keys = () =>
       Array.from(document.querySelectorAll('[data-testid^="command-palette-item-"]')).map((row) =>

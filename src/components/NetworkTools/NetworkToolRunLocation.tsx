@@ -11,6 +11,7 @@ import { useRunLocationStore } from "@/store/runLocationStore";
 import { setNetworkToolRunLocation } from "@/services/networkApi";
 import { THIS_COMPUTER, type RunLocation } from "@/utils/runLocation";
 import type { NetworkTool } from "@/types/terminal";
+import { NETWORK_TOOL_TAB_LABEL } from "@/utils/networkToolTabTitle";
 import { NETWORK_TOOL_LOCATION, runLocationAgentState } from "./networkToolLocation";
 
 interface NetworkToolRunLocationProps {
@@ -85,7 +86,7 @@ export function NetworkToolRunLocation({ tool, tabId, tabLocation }: NetworkTool
         agents={agents}
         onChange={handleChange}
         agentAllowed={info.agentAllowed}
-        aria-label={`Run ${tool} on`}
+        aria-label={`Run ${NETWORK_TOOL_TAB_LABEL[tool]} on`}
         data-testid={`network-runloc-${tool}`}
       />
       {tabOwned && (
