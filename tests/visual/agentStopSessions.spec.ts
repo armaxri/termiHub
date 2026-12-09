@@ -142,7 +142,7 @@ for (const theme of ["dark", "light"]) {
     await page.locator(id("running-sessions-stop-all")).click();
     const confirm = page.locator(id("running-sessions-stop-all-dialog"));
     await expect(confirm).toContainText("3 sessions running on");
-    await expect(confirm).toContainText("1 of them is used by another desktop");
+    await expect(confirm).toContainText("1 of them is used by another termiHub");
     await settle(page);
     await page.screenshot({ path: join(DIR, `stop-all-confirm-${theme}.png`) });
   });

@@ -208,6 +208,13 @@ describe("AgentNode — agent rows (#5851)", () => {
       expect(openEditor).toHaveBeenCalledWith(AGENT_ID, "new", null);
     });
 
+    it("a reconnecting agent with nothing saved offers no New connection (#7127)", () => {
+      renderAgent(makeAgent({ connectionState: "reconnecting" }));
+      const empty = q(`agent-empty-${AGENT_ID}`);
+      expect(empty?.textContent).toBe("No connections yet.");
+      expect(q(`agent-empty-new-connection-${AGENT_ID}`)).toBeNull();
+    });
+
     it("a disconnected agent offers one Connect: the row's action, no second link", async () => {
       // #5980: the expanded row showed the play icon and a "Connect" link under it.
       const connect = vi.fn().mockResolvedValue(undefined);

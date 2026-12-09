@@ -522,7 +522,9 @@ describe("AgentUpdateBanner", () => {
       expect(mockedApi.requestAgentDeferredUpdate).not.toHaveBeenCalled();
       // The progress notice mentions the hosts that were warned.
       expect(toastMocks.loading).toHaveBeenCalledTimes(1);
-      expect(toastMocks.loading.mock.calls[0][1].description).toContain("2 other hosts were told");
+      expect(toastMocks.loading.mock.calls[0][1].description).toContain(
+        "2 other termiHubs were told"
+      );
     });
 
     it("shows the deferred message when the coordinated apply is deferred", async () => {

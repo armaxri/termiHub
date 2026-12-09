@@ -184,6 +184,8 @@ describe("StatusBar — monitoring controls (#1233)", () => {
 
     const cancel = container.querySelector('[data-testid="monitoring-cancel-btn"]');
     expect(cancel).not.toBeNull();
+    // The shared verb for stopping a connect, as on a tab and an agent row (#7127).
+    expect(cancel!.textContent).toBe("Abort");
 
     act(() => {
       cancel!.dispatchEvent(new MouseEvent("click", { bubbles: true }));

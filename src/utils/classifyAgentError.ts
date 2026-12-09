@@ -112,9 +112,9 @@ const AGENT_PRESENTATION: Record<
       "SSH connected successfully, but the termihub-agent binary could not be started on the remote host.",
   },
   "agent-outdated": {
-    title: "Agent version incompatible",
+    title: "Agent update required",
     message:
-      "The remote agent binary is not compatible with this version of termiHub. Please re-deploy the agent to update it.",
+      "The agent on this machine does not work with this termiHub. Update the agent to connect.",
   },
   "already-connected": {
     title: "Already connected",
