@@ -43,8 +43,11 @@ export type ConnectSecretResult =
       status: "resolved";
       passwordKey: string;
       secret: string;
-      /** Whether it came from the credential store or an interactive prompt. */
-      source: "stored" | "prompt";
+      /**
+       * Whether it came from the credential store, an interactive prompt, or
+       * the caller (`knownKeyPassphrase`: a key generated in the editor, #7075).
+       */
+      source: "stored" | "prompt" | "known";
       credentialType: PasswordPromptKind;
       /**
        * Whether the user ticked this prompt's own "Save password" box
@@ -100,6 +103,12 @@ export interface ResolveConnectSecretOptions {
    * unlock. Same as choosing "Type password instead" in the unlock dialog.
    */
   skipStoredCredential?: boolean;
+  /**
+   * A key passphrase the caller already knows — the one a key made with
+   * "Generate new key…" in the editor was given (#7075). Used for key auth
+   * as is: no store lookup, no prompt, never saved from here.
+   */
+  knownKeyPassphrase?: string;
 }
 
 /**
@@ -116,8 +125,23 @@ export async function resolveConnectSecret({
   label,
   transport,
   skipStoredCredential = false,
+  knownKeyPassphrase,
 }: ResolveConnectSecretOptions): Promise<ConnectSecretResult> {
   if (!schema) return { status: "none" };
+
+  if (knownKeyPassphrase) {
+    const known = findKeyPassphrasePromptInfo(schema, settings, true);
+    if (known) {
+      return {
+        status: "resolved",
+        passwordKey: known.passwordKey,
+        secret: knownKeyPassphrase,
+        source: "known",
+        credentialType: "key_passphrase",
+        shouldSave: false,
+      };
+    }
+  }
 
   // For key auth, prompt based on the key's actual encryption rather than the
   // savePassword flag (#885). If the file can't be read, default to prompting.
