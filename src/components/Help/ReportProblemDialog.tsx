@@ -11,15 +11,50 @@ import { useReportProblemStore } from "./reportProblemStore";
 import "./ReportProblem.css";
 
 /**
- * Help → "Report a problem…" (#6900). Shows exactly what a report prefills (the
- * build and the OS) before anything leaves the dialog, then offers three ways
- * on: copy the build info, export diagnostics, or open the tracker's issue form
- * in the browser with those lines filled in. termiHub sends nothing itself, and
- * never attaches logs.
+ * Help → "Report a problem…" (#6900), wired to its store. The app mounts this
+ * one; see {@link ReportProblemModal} for what it shows.
  */
 export function ReportProblemDialog() {
   const open = useReportProblemStore((s) => s.open);
   const setOpen = useReportProblemStore((s) => s.setOpen);
+
+  const handleExportDiagnostics = () => {
+    setOpen(false);
+    openDiagnosticsExport();
+  };
+
+  return (
+    <ReportProblemModal
+      open={open}
+      onOpenChange={setOpen}
+      onExportDiagnostics={handleExportDiagnostics}
+    />
+  );
+}
+
+/** Props for {@link ReportProblemModal}. */
+export interface ReportProblemModalProps {
+  /** Whether the dialog is open. */
+  open: boolean;
+  /** Open or close the dialog. */
+  onOpenChange: (open: boolean) => void;
+  /** Export diagnostics, from the dialog's footer. */
+  onExportDiagnostics: () => void | Promise<void>;
+}
+
+/**
+ * The Report a problem dialog without any store (#7018), so the root crash
+ * screen can show it after the app's tree is gone. Shows exactly what a report
+ * prefills (the build and the OS) before anything leaves the dialog, then
+ * offers three ways on: copy the build info, export diagnostics, or open the
+ * tracker's issue form in the browser with those lines filled in. termiHub
+ * sends nothing itself, and never attaches logs.
+ */
+export function ReportProblemModal({
+  open,
+  onOpenChange,
+  onExportDiagnostics,
+}: ReportProblemModalProps) {
   const appInfo = useAppInfo();
   const platform = getPlatform();
   const lines = reportEnvironmentLines(appInfo, platform);
@@ -28,15 +63,10 @@ export function ReportProblemDialog() {
     await openHelpUrl(reportIssueUrl(appInfo, platform));
   };
 
-  const handleExportDiagnostics = () => {
-    setOpen(false);
-    openDiagnosticsExport();
-  };
-
   return (
     <Modal
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={onOpenChange}
       size="lg"
       title="Report a problem"
       description="See what a problem report includes, then open the issue form"
@@ -46,7 +76,7 @@ export function ReportProblemDialog() {
           <Button
             variant="secondary"
             icon={<FileArchive size={ICON_SIZE.xs} />}
-            onClick={handleExportDiagnostics}
+            onClick={onExportDiagnostics}
             data-testid="report-problem-export-diagnostics"
           >
             Export diagnostics…
