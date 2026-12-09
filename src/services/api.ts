@@ -110,6 +110,9 @@ import type { SessionLogStatus } from "@/types/generated/SessionLogStatus";
 import type { ShellSpawn } from "@/types/generated/ShellSpawn";
 import type { SpawnOptions } from "@/types/generated/SpawnOptions";
 import type { SshKeyValidation } from "@/types/generated/SshKeyValidation";
+import type { SshKeygenDefaults } from "@/types/generated/SshKeygenDefaults";
+import type { GenerateSshKeyRequest } from "@/types/generated/GenerateSshKeyRequest";
+import type { GeneratedSshKey } from "@/types/generated/GeneratedSshKey";
 import type { ScrollbackReplay } from "@/types/generated/ScrollbackReplay";
 import type { SshTrustedHost } from "@/types/generated/SshTrustedHost";
 import type { TransferProgress } from "@/types/generated/TransferProgress";
@@ -197,6 +200,9 @@ export type {
   SpawnOptions,
   SshKeyValidation,
   SshTrustedHost,
+  SshKeygenDefaults,
+  GenerateSshKeyRequest,
+  GeneratedSshKey,
 };
 
 // --- Terminal / session commands ---
@@ -1529,6 +1535,27 @@ export async function validateSshKey(path: string): Promise<SshKeyValidation> {
  */
 export async function isSshKeyEncrypted(path: string): Promise<boolean> {
   return await invoke<boolean>("is_ssh_key_encrypted", { path });
+}
+
+/** Defaults for "Generate new key…": a free path in ~/.ssh and `user@host` (#6967). */
+export async function sshKeygenDefaults(): Promise<SshKeygenDefaults> {
+  return await invoke<SshKeygenDefaults>("ssh_keygen_defaults");
+}
+
+/**
+ * Generate an Ed25519 keypair (#6967). Rejects, writing nothing, when the
+ * private key or its `.pub` file already exists.
+ */
+export async function generateSshKey(request: GenerateSshKeyRequest): Promise<GeneratedSshKey> {
+  return await invoke<GeneratedSshKey>("generate_ssh_key", { request });
+}
+
+/**
+ * The public key (`authorized_keys` line) for a private key path (#6967): its
+ * `.pub` file, or derived when that is missing and the key is unencrypted.
+ */
+export async function readSshPublicKey(path: string): Promise<string> {
+  return await invoke<string>("read_ssh_public_key", { path });
 }
 
 /** Check if Docker is available on the local system. */

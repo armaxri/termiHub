@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { open } from "@/services/nativeDialog";
 import { ChevronDown, FolderOpen, Info, Plus, RefreshCw, TriangleAlert, X } from "lucide-react";
 import type { SettingsField, FieldType } from "@/types/schema";
+import { SshKeyActions } from "./SshKeyActions";
 import { KeyPathInput } from "@/components/Settings/KeyPathInput";
 import { listAgentDockerContainers, listDockerContainers } from "@/services/api";
 import type { DockerContainerInfo } from "@/services/api";
@@ -54,8 +55,6 @@ interface DynamicFieldProps {
   onBlur?: () => void;
   /** Validation error message to display inline below the field. */
   error?: string;
-  /** When true, shows a "Password saved in credential store" hint below password fields. */
-  credentialSaved?: boolean;
   /**
    * When true, credential storage is off (None mode, #5186): a boolean "save"
    * field renders disabled and unticked, with a hint and an "Enable credential
@@ -160,7 +159,6 @@ export function DynamicField({
   onChange,
   onBlur,
   error,
-  credentialSaved,
   credentialStorageOff: credentialStorageOffProp = false,
   credentialStorageChoose: credentialStorageChooseProp = false,
   passwordNotSaved = false,
@@ -290,13 +288,7 @@ export function DynamicField({
       hintTestId={`${testIdBase}-hint`}
       labelTestId={`${testIdBase}-label`}
       details={
-        platformNote ||
-        storageOffId ||
-        notSavedId ||
-        credentialSaved ||
-        storedSecret ||
-        chosenNote ||
-        extraHint ? (
+        platformNote || storageOffId || notSavedId || storedSecret || chosenNote || extraHint ? (
           <>
             {extraHint}
             <FieldStatusNotes
@@ -305,7 +297,6 @@ export function DynamicField({
               platformNoteId={platformNoteId}
               storageOffId={storageOffId}
               notSavedId={notSavedId}
-              credentialSaved={credentialSaved}
               storedSecret={storedSecret}
               storageChosen={chosenNote}
               storageChosenId={chosenNoteId}
@@ -347,7 +338,6 @@ interface FieldStatusNotesProps {
   storageOffId?: string;
   /** Set on a password field nothing will save (#5835): id of its "not saved" line. */
   notSavedId?: string;
-  credentialSaved?: boolean;
   storedSecret?: StoredSecretState;
   /** Where the chooser just set storage up from this toggle (#5825), or null. */
   storageChosen?: string | null;
@@ -365,7 +355,6 @@ function FieldStatusNotes({
   platformNoteId,
   storageOffId,
   notSavedId,
-  credentialSaved,
   storedSecret,
   storageChosen,
   storageChosenId,
@@ -410,14 +399,6 @@ function FieldStatusNotes({
           data-testid={`${testIdBase}-storage-chosen`}
         >
           {storageChosen}
-        </p>
-      )}
-      {credentialSaved && (
-        <p
-          className="settings-form__hint settings-form__hint--success"
-          data-testid={`${testIdBase}-credential-saved`}
-        >
-          Password saved in credential store
         </p>
       )}
       {storedSecret && <StoredSecretHint state={storedSecret} testIdBase={testIdBase} />}
@@ -705,6 +686,10 @@ export interface StoredSecretState {
   onClear: () => void;
   /** Take back a pending removal. */
   onUndo: () => void;
+  /** The "saved" line; defaults to "Saved in credential store". */
+  savedText?: string;
+  /** The "cleared" line; defaults to "Saved secret will be removed on save". */
+  clearedText?: string;
 }
 
 /**
@@ -721,7 +706,7 @@ function StoredSecretHint({ state, testIdBase }: { state: StoredSecretState; tes
             className="settings-form__hint settings-form__hint--warning"
             data-testid={`${testIdBase}-secret-cleared`}
           >
-            Saved secret will be removed on save
+            {state.clearedText ?? "Saved secret will be removed on save"}
           </p>
           <Button
             type="button"
@@ -739,7 +724,7 @@ function StoredSecretHint({ state, testIdBase }: { state: StoredSecretState; tes
             className="settings-form__hint settings-form__hint--success"
             data-testid={`${testIdBase}-secret-saved`}
           >
-            Saved in credential store
+            {state.savedText ?? "Saved in credential store"}
           </p>
           <Button
             type="button"
@@ -1353,6 +1338,11 @@ function FilePathField({
           testIdPrefix={testIdBase}
           aria-describedby={a11y.describedBy}
           aria-invalid={a11y.invalid}
+        />
+        <SshKeyActions
+          keyPath={(value as string) ?? ""}
+          onKeyPathChange={(v) => onChange(v)}
+          testIdPrefix={testIdBase}
         />
       </>
     );

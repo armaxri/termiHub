@@ -94,6 +94,8 @@ describe("SecuritySettings", () => {
         throw new Error("not counted in this test");
       },
       list_named_credentials: () => [],
+      // Settings ▸ Passwords lists connections with a saved secret (#6965).
+      list_saved_secret_owners: () => [],
       list_confirmed_local_commands: () => [],
       interpreters_among: () => [],
       save_settings: () => undefined,

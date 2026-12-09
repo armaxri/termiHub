@@ -14,6 +14,7 @@ import { Button, RadioGroup, Select, toast } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { PasswordBackupLink } from "./PasswordBackupLink";
 import { SharedCredentialsSettings } from "./SharedCredentialsSettings";
+import { SavedConnectionSecretsSettings } from "./SavedConnectionSecretsSettings";
 import { OsKeychainUnavailableNotice } from "./OsKeychainUnavailableNotice";
 import { BiometricUnlockSettings } from "./BiometricUnlockSettings";
 import { MasterPasswordSetupFields } from "@/components/CredentialStorage/MasterPasswordSetupFields";
@@ -577,6 +578,8 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
           )}
         </>
       )}
+
+      {show("savedConnectionSecrets") && <SavedConnectionSecretsSettings />}
 
       {show("sharedCredentials") && <SharedCredentialsSettings />}
 
