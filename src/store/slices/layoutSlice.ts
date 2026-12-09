@@ -68,6 +68,7 @@ import { numberedTabTitle, shellTabName } from "@/utils/defaultTabTitle";
 import { prunedSessionState, prunedTabState, releaseTabFromSharedRegions } from "../tabTeardown";
 import { runsReplacedBy } from "./runningAutomations";
 import { tf } from "@/i18n/catalog";
+import { clampToPinGroup, isPinned, pinnedCount } from "@/utils/pinnedTabs";
 
 /**
  * Core tabs/panel layout slice (ARCH-001/FES-011, appStore god-module split via
@@ -257,6 +258,13 @@ export interface LayoutSlice {
 
   // Rename tab
   renameTab: (tabId: string, newTitle: string) => void;
+
+  /**
+   * Pin or unpin a tab (#7060). A pinned tab moves to the end of its panel's
+   * pinned tabs; an unpinned one to the start of the rest. A no-op when the
+   * tab already is in that state.
+   */
+  setTabPinned: (tabId: string, pinned: boolean) => void;
 }
 
 /**
@@ -849,7 +857,8 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
         rootPanel = updateLeaf(rootPanel, toPanelId, (leaf) => {
           const tabs = [...leaf.tabs.map((t) => ({ ...t, isActive: false }))];
           const idx = newIndex < 0 ? tabs.length : Math.min(newIndex, tabs.length);
-          tabs.splice(idx, 0, movedTab);
+          // Pinned tabs stay first (#7060): a drop past the boundary stops at it.
+          tabs.splice(clampToPinGroup(tabs, isPinned(movedTab), idx), 0, movedTab);
           return { ...leaf, tabs, activeTabId: movedTab.id };
         });
 
@@ -865,10 +874,22 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       });
     },
 
-    reorderTabs: (panelId, oldIndex, newIndex) => {
+    reorderTabs: (panelId, oldIndex, requestedIndex) => {
       // Region-authoritative op (#2283 slice E2): reorder a tab within its leaf,
       // leaving focus untouched; the region mirror composes the result back.
       const prev = get();
+      // Pinned tabs stay first (#7060): a move past the boundary stops at it.
+      const leafTabs = findLeaf(getComposedLayout(prev).rootPanel, panelId)?.tabs;
+      const movedTab = leafTabs?.[oldIndex];
+      const newIndex =
+        leafTabs && movedTab
+          ? clampToPinGroup(
+              leafTabs.filter((_, i) => i !== oldIndex),
+              isPinned(movedTab),
+              requestedIndex
+            )
+          : requestedIndex;
+      if (newIndex === oldIndex) return;
       const pre = currentLayoutSnapshot(prev);
       const next = setLayoutLocal((state) => ({
         rootPanel: updateLeaf(state.rootPanel, panelId, (leaf) => {
@@ -1120,5 +1141,22 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
           tabContent: patchTabContentEntry(raw.tabContent, tabId, { title: newTitle }),
         };
       }),
+
+    setTabPinned: (tabId, pinned) => {
+      const leaf = findLeafByTab(getComposedLayout(get()).rootPanel, tabId);
+      const tab = leaf?.tabs.find((t) => t.id === tabId);
+      if (!leaf || !tab || isPinned(tab) === pinned) return;
+      // A content flag like the title (#2562); the move below is the structural part.
+      set((raw) => ({
+        tabContent: patchTabContentEntry(raw.tabContent, tabId, {
+          pinned: pinned ? true : undefined,
+        }),
+      }));
+      const from = leaf.tabs.findIndex((t) => t.id === tabId);
+      // The end of the pinned tabs, or the start of the rest: the other tabs'
+      // pinned count either way.
+      const to = pinnedCount(leaf.tabs.filter((t) => t.id !== tabId));
+      if (from !== to) get().reorderTabs(leaf.id, from, to);
+    },
   };
 };

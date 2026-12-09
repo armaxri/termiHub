@@ -30,10 +30,12 @@ import {
   CircleHelp,
   CircleStop,
   LayoutGrid,
+  Pin,
   ServerCrash,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { TerminalTab } from "@/types/terminal";
+import { isPinned } from "@/utils/pinnedTabs";
 import { networkToolIcon } from "@/components/NetworkTools/networkToolIcon";
 import { TabStatus } from "@/utils/tabStatus";
 import { TabConnectionIcon } from "./TabConnectionIcon";
@@ -168,6 +170,12 @@ interface TabProps {
   onCloseOthers?: () => void;
   /** Close the panel's tabs right of this one (#6161); absent when there are none. */
   onCloseToRight?: () => void;
+  /** Close every unpinned tab of the panel (#7060); absent when there are none. */
+  onCloseAll?: () => void;
+  /** Pinned tabs each bulk close leaves open, for the menu's hints (#7060). */
+  keepsPinned?: { others?: number; right?: number; all?: number };
+  /** Pin or unpin the tab (#7060); the menu item follows `tab.pinned`. */
+  onPin?: () => void;
   onSetColor?: () => void;
   /**
    * Disconnect the tab's live backend session while keeping the tab open in a
@@ -265,6 +273,9 @@ export function Tab({
   onRename,
   onCloseOthers,
   onCloseToRight,
+  onCloseAll,
+  keepsPinned,
+  onPin,
   onSetColor,
   onDisconnect,
   status,
@@ -334,8 +345,11 @@ export function Tab({
   const serviceState = useServiceTabState(tab);
   const shownStatus = status ?? serviceState?.status;
   const statusLabel = shownStatus && (serviceState?.word ?? STATUS_LABELS[shownStatus]);
+  const pinned = isPinned(tab);
   const tabLabel = serviceState
-    ? serviceTabLabel(shownTitle, serviceState) + (isDirty ? ", unsaved changes" : "")
+    ? serviceTabLabel(shownTitle, serviceState) +
+      (isDirty ? ", unsaved changes" : "") +
+      (pinned ? ", pinned" : "")
     : undefined;
 
   // Keyboard handling on the focused tab itself (`e.target === e.currentTarget`,
@@ -386,7 +400,7 @@ export function Tab({
     <div
       ref={setNodeRef}
       style={style}
-      className={`tab ${tab.isActive ? "tab--active" : ""}`}
+      className={`tab ${tab.isActive ? "tab--active" : ""}${pinned ? " tab--pinned" : ""}`}
       onClick={onActivate}
       onAuxClick={(e) => {
         // Middle-click closes the tab (routes through the same live-session
@@ -533,24 +547,41 @@ export function Tab({
           data-testid={`tab-unencrypted-badge-${tab.id}`}
         />
       )}
-      {/* Pointer-only close glyph (A11Y2-011). A focusable button nested in
+      {/* A pinned tab (#7060) shows a pin where the close X goes: it is not
+          closed by a stray click. Close tab in the menu, a middle-click,
+          Delete and the close shortcut still close it. The pin is a labelled
+          image, so the tab's name says it is pinned. */}
+      {pinned ? (
+        <Tooltip content="Pinned" side="bottom">
+          <span
+            className="tab__pin"
+            role="img"
+            aria-label="Pinned"
+            data-testid={`tab-pin-${tab.id}`}
+          >
+            <Pin size={ICON_SIZE.xs} aria-hidden />
+          </span>
+        </Tooltip>
+      ) : (
+        /* Pointer-only close glyph (A11Y2-011). A focusable button nested in
           `role="tab"` is invalid and folded its label into the tab's name, so
           it is hidden from assistive tech; keyboard users close the focused
           tab with Delete/Backspace or the "Close tab" context-menu item
-          (Shift+F10 / ContextMenu key). */}
-      <Tooltip content="Close" side="bottom">
-        <span
-          className="tab__close"
-          aria-hidden
-          onClick={(e) => {
-            e.stopPropagation();
-            onClose();
-          }}
-          data-testid={`tab-close-${tab.id}`}
-        >
-          <X size={ICON_SIZE.sm} />
-        </span>
-      </Tooltip>
+          (Shift+F10 / ContextMenu key). */
+        <Tooltip content="Close" side="bottom">
+          <span
+            className="tab__close"
+            aria-hidden
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            data-testid={`tab-close-${tab.id}`}
+          >
+            <X size={ICON_SIZE.sm} />
+          </span>
+        </Tooltip>
+      )}
     </div>
   );
 
@@ -558,6 +589,7 @@ export function Tab({
   // (#7061), then a recording's or automation's Stop and a terminal's Disconnect.
   const hasTopItems =
     !!onRename ||
+    !!onPin ||
     (isRecording && !!onStopRecording) ||
     (!!runningAutomation && !!onStopAutomation) ||
     (isTerminalTab && !!onDisconnect);
@@ -568,7 +600,7 @@ export function Tab({
     <ContextMenuRoot onOpenChange={(open) => onContextMenuOpenChange?.(open)}>
       <ContextMenuTrigger asChild>{tabElement}</ContextMenuTrigger>
       <ContextMenuContent>
-        <TabManagementTop onRename={onRename} />
+        <TabManagementTop onRename={onRename} onPin={onPin} pinned={pinned} />
         {isRecording && onStopRecording && (
           <MenuItem onSelect={() => onStopRecording()} data-testid="tab-context-stop-recording">
             <CircleStop size={ICON_SIZE.sm} /> Stop recording
@@ -635,6 +667,8 @@ export function Tab({
           onClose={onClose}
           onCloseOthers={onCloseOthers}
           onCloseToRight={onCloseToRight}
+          onCloseAll={onCloseAll}
+          keepsPinned={keepsPinned}
         />
       </ContextMenuContent>
     </ContextMenuRoot>

@@ -1,6 +1,6 @@
 /**
- * Close others / Close tabs to the right (#6161): several tabs of one panel at
- * once, through the same bulk-close guard as a panel or tab group close
+ * Close others / Close tabs to the right (#6161) and Close all (#7060):
+ * several tabs of one panel at once, through the same bulk-close guard as a panel or tab group close
  * (#5189): unsaved editors always ask, live sessions ask as the user chose.
  * Each closed tab joins the Reopen toast and can be reopened later.
  */
@@ -8,19 +8,31 @@ import { useAppStore } from "@/store/appStore";
 import { assessBulkClose, closeAfterProbe } from "@/utils/tabGroupCloseGuard";
 import { openTabIds } from "@/store/layoutSelectors";
 import { reopenPayloadForTab, showReopenToast } from "@/utils/reopenTab";
+import { isPinned } from "@/utils/pinnedTabs";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 
-/** Which tabs of `panel` a close of the others / the ones right of `tabId` takes. */
+/** Which bulk close: the others, the ones right of a tab, or every tab. */
+export type BulkCloseKind = "others" | "right" | "all";
+
+/**
+ * Which tabs of `panel` a close of the others / the ones right of `tabId` /
+ * all of them takes. Pinned tabs (#7060) are never taken: only "Close tab", a
+ * middle-click and the close shortcut close a pinned tab.
+ */
 export function tabsToClose(
   panel: Pick<LeafPanel, "tabs">,
   tabId: string,
-  which: "others" | "right"
+  which: BulkCloseKind
 ): TerminalTab[] {
   const index = panel.tabs.findIndex((t) => t.id === tabId);
   if (index < 0) return [];
-  return which === "others"
-    ? panel.tabs.filter((t) => t.id !== tabId)
-    : panel.tabs.slice(index + 1);
+  const taken =
+    which === "others"
+      ? panel.tabs.filter((t) => t.id !== tabId)
+      : which === "right"
+        ? panel.tabs.slice(index + 1)
+        : panel.tabs;
+  return taken.filter((t) => !isPinned(t));
 }
 
 /** Close `tabs` of `panelId` now, each with its Reopen. */

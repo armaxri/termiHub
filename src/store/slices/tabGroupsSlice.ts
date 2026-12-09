@@ -57,6 +57,7 @@ import { createLayoutCommit } from "./layoutCommit";
 import { prunedTabState, prunedTabsState, releaseTabFromSharedRegions } from "../tabTeardown";
 import { notifyWorkflowTabClosing, notifyWorkflowTabDeparted } from "../workflowSessionTriggers";
 import { errorMessage } from "@/utils/errorMessage";
+import { clampToPinGroup, isPinned } from "@/utils/pinnedTabs";
 import {
   deliverCarriedFormDraft,
   stashCarriedBuffer,
@@ -685,6 +686,7 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
           ...(h.persistentConnectionId ? { persistentConnectionId: h.persistentConnectionId } : {}),
           ...(h.connectionId ? { connectionId: h.connectionId } : {}),
           ...(h.spawned ? { spawned: true } : {}),
+          ...(h.pinned ? { pinned: true } : {}),
           // A moved file editor keeps its metadata and any unsaved buffer (#4412).
           ...(h.editorMeta ? { editorMeta: h.editorMeta } : {}),
           // Every other moved tab keeps the metadata it reopens from (#4501).
@@ -703,11 +705,12 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
           ...(h.sessionId ? { pendingScrollbackReplay: true } : {}),
         };
 
-        const newRootPanel = updateLeaf(state.rootPanel, targetLeaf.id, (leaf) => ({
-          ...leaf,
-          tabs: [...leaf.tabs.map((t) => ({ ...t, isActive: false })), newTab],
-          activeTabId: newTab.id,
-        }));
+        const newRootPanel = updateLeaf(state.rootPanel, targetLeaf.id, (leaf) => {
+          const tabs = leaf.tabs.map((t) => ({ ...t, isActive: false }));
+          // A pinned tab lands after the strip's pinned tabs (#7060), others last.
+          tabs.splice(clampToPinGroup(tabs, isPinned(newTab), tabs.length), 0, newTab);
+          return { ...leaf, tabs, activeTabId: newTab.id };
+        });
         const tabGroups = state.tabGroups.map((g) =>
           g.id === state.activeTabGroupId ? { ...g, rootPanel: newRootPanel } : g
         );

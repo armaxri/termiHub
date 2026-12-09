@@ -38,6 +38,7 @@ import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
 import { tabListLabel, usePanePosition } from "@/components/SplitView/paneA11y";
 import { panelMoveTargets } from "@/utils/panelTargets";
 import { moveTabToPanel } from "@/utils/panelMove";
+import { isPinned, pinnedCount } from "@/utils/pinnedTabs";
 import "./TabBar.css";
 
 interface TabBarProps {
@@ -56,6 +57,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   const tabColors = useAppStore((s) => s.tabColors);
   const setTabColor = useAppStore((s) => s.setTabColor);
   const renameTab = useAppStore((s) => s.renameTab);
+  const setTabPinned = useAppStore((s) => s.setTabPinned);
   const moveTabToWindow = useAppStore((s) => s.moveTabToWindow);
   const reorderTabs = useAppStore((s) => s.reorderTabs);
   const splitPanelWithTab = useAppStore((s) => s.splitPanelWithTab);
@@ -343,6 +345,11 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
     rename: setRenameTabId,
     closeOthers: (tabId) => closeTabsGuarded(panelId, tabsToClose({ tabs }, tabId, "others")),
     closeToRight: (tabId) => closeTabsGuarded(panelId, tabsToClose({ tabs }, tabId, "right")),
+    closeAll: (tabId) => closeTabsGuarded(panelId, tabsToClose({ tabs }, tabId, "all")),
+    togglePinned: (tabId) => {
+      const tab = tabs.find((t) => t.id === tabId);
+      if (tab) setTabPinned(tabId, !isPinned(tab));
+    },
     setColor: setColorPickerTabId,
     disconnect: (tabId) => disconnectTerminal(tabId),
     contextMenuOpenChange: refreshWindowsOnOpen,
@@ -376,6 +383,8 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
       rename: call("rename"),
       closeOthers: call("closeOthers"),
       closeToRight: call("closeToRight"),
+      closeAll: call("closeAll"),
+      togglePinned: call("togglePinned"),
       setColor: call("setColor"),
       disconnect: call("disconnect"),
       contextMenuOpenChange: call("contextMenuOpenChange"),
@@ -391,6 +400,8 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   }, []);
   // One tab list per pane, each named for its pane when split (#6594).
   const tabListName = tabListLabel(usePanePosition(panelId));
+  // Pinned tabs come first in the strip (#7060).
+  const stripPinnedCount = pinnedCount(tabs);
   const overflow = useTabStripOverflow({
     scrollerRef,
     activeTabId,
@@ -428,9 +439,9 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
                   key={tab.id}
                   tab={tab}
                   actions={tabActions}
-                  first={index === 0}
-                  last={index === tabs.length - 1}
-                  alone={tabs.length === 1}
+                  index={index}
+                  count={tabs.length}
+                  pinnedCount={stripPinnedCount}
                   liveSession={tabHasLiveSession(tab, { terminalExitedTabs, terminalSpawnErrors })}
                   horizontalScrolling={tabHorizontalScrolling[tab.id] ?? false}
                   isDirty={editorDirtyTabs[tab.id] ?? false}

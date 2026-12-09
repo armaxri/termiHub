@@ -165,6 +165,7 @@ function serializeHandoffTab(tab: TerminalTab): HandoffTab {
     ...(tab.persistentConnectionId ? { persistentConnectionId: tab.persistentConnectionId } : {}),
     ...(tab.connectionId ? { connectionId: tab.connectionId } : {}),
     ...(tab.spawned ? { spawned: true } : {}),
+    ...(tab.pinned ? { pinned: true } : {}),
     ...(tab.workspaceAgentRef ? { workspaceAgentRef: tab.workspaceAgentRef } : {}),
     ...editorHandoffFields(tab),
     ...tabMetaHandoffFields(tab),
