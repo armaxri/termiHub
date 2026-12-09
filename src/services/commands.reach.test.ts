@@ -66,7 +66,8 @@ describe("the palette reaches the gear menu and the activity bar (#6158)", () =>
   it("offers every sidebar view once, and New connection…", () => {
     const setSidebarView = vi.fn();
     const openConnectionEditorTab = vi.fn();
-    useAppStore.setState({ setSidebarView, openConnectionEditorTab });
+    // Collapsed, so every "Show …" opens its view (#7171: a shown view stays open).
+    useAppStore.setState({ setSidebarView, openConnectionEditorTab, sidebarCollapsed: true });
     for (const [label, view] of [
       ["Show connections", "connections"],
       ["Show file browser", "files"],

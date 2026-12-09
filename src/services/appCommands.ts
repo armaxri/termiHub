@@ -38,6 +38,7 @@ import {
 import { openReportProblem } from "@/components/Help/reportProblemStore";
 import { openDocumentation, openReleaseNotes, runHelpAction } from "@/services/helpActions";
 import { useAppStore } from "@/store/appStore";
+import { showSidebarView } from "@/services/sidebarFocus";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { currentPluginUpdateCount } from "@/plugins/usePluginUpdateCount";
 import { NETWORK_TOOL_ICON } from "@/components/NetworkTools/networkToolIcon";
@@ -128,7 +129,7 @@ function viewCommands(): AppCommand[] {
       id: `show-view-${item.view}`,
       label: `Show ${item.label.toLowerCase()}`,
       icon: item.icon,
-      run: () => useAppStore.getState().setSidebarView(item.view),
+      run: () => showSidebarView(item.view),
     }));
 }
 
@@ -144,7 +145,7 @@ function pluginUpdateCommands(): AppCommand[] {
       id: "review-plugin-updates",
       label: `Review ${count} plugin ${count === 1 ? "update" : "updates"}`,
       icon: Puzzle,
-      run: () => useAppStore.getState().setSidebarView("plugins"),
+      run: () => showSidebarView("plugins"),
     },
   ];
 }

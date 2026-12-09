@@ -1,5 +1,6 @@
 import { getDefaultBindings, getActionAccelerator } from "@/services/keybindings";
 import { useAppStore } from "@/store/appStore";
+import { toggleSidebarFocused } from "@/services/sidebarFocus";
 import { CONTEXT_COMMANDS, ContextCommand } from "@/services/contextCommands";
 import type { LucideIcon } from "lucide-react";
 import { buildAppCommands } from "@/services/appCommands";
@@ -43,7 +44,7 @@ export interface PaletteCommand {
  * keyboard handler share one implementation and one availability check.
  */
 const STORE_RUNNERS: Record<string, () => void> = {
-  "toggle-sidebar": () => useAppStore.getState().toggleSidebar(),
+  "toggle-sidebar": toggleSidebarFocused,
   "open-settings": () => useAppStore.getState().openSettingsTab(),
   "show-shortcuts": () => useAppStore.getState().setShortcutsOverlayOpen(true),
   "new-terminal": () => {

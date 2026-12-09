@@ -12,6 +12,7 @@ import {
 } from "@/services/keybindings";
 import { CONTEXT_COMMANDS } from "@/services/contextCommands";
 import { cycleLandmarkFocus } from "@/services/landmarkFocus";
+import { toggleSidebarFocused } from "@/services/sidebarFocus";
 import { matchHotkeyAutomation } from "@/services/workflowTriggers";
 import {
   activeContextFromTab,
@@ -116,7 +117,7 @@ export function useKeyboardShortcuts() {
       switch (action) {
         case "toggle-sidebar":
           e.preventDefault();
-          useAppStore.getState().toggleSidebar();
+          toggleSidebarFocused();
           break;
 
         case "new-terminal":
