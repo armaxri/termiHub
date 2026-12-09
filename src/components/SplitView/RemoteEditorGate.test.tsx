@@ -16,7 +16,14 @@ vi.mock("@/store/restoredRemoteEditor", async (importOriginal) => ({
   bindRestoredRemoteEditor: vi.fn(() => Promise.resolve("bound")),
 }));
 
+vi.mock("@/utils/connectSavedConnection", () => ({
+  connectSavedConnection: vi.fn(() => Promise.resolve({})),
+}));
+
 import { useAppStore } from "@/store/appStore";
+import { connectSavedConnection } from "@/utils/connectSavedConnection";
+import { seedConnectionsRegion, setupConnectionsRegion } from "@/test/connectionsHarness";
+import type { SavedConnection } from "@/types/connection";
 import { bindRestoredRemoteEditor } from "@/store/restoredRemoteEditor";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import { seedLayoutState } from "@/test/layoutState";
@@ -51,8 +58,23 @@ function seed(tabs: TerminalTab[]): void {
   });
 }
 
+setupConnectionsRegion();
+
+function savedConn(id: string, type: string, config: Record<string, unknown>): SavedConnection {
+  return { id, name: `Conn ${id}`, folderId: null, config: { type, config } };
+}
+
+function clickConnect(): void {
+  const button = Array.from(container.querySelectorAll("button")).find(
+    (b) => b.textContent === "Connect"
+  );
+  if (!button) throw new Error("no Connect button");
+  act(() => button.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+}
+
+let container: HTMLDivElement;
+
 describe("RemoteEditorGate (#7070)", () => {
-  let container: HTMLDivElement;
   let root: Root;
   const q = (id: string) => container.querySelector(`[data-testid="${id}"]`);
   const render = () =>
@@ -70,6 +92,7 @@ describe("RemoteEditorGate (#7070)", () => {
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     vi.mocked(bindRestoredRemoteEditor).mockClear();
+    vi.mocked(connectSavedConnection).mockClear();
   });
 
   afterEach(() => {
@@ -97,6 +120,26 @@ describe("RemoteEditorGate (#7070)", () => {
     });
     act(() => seed([waiting, browser]));
     expect(bindRestoredRemoteEditor).toHaveBeenCalledWith("ed");
+  });
+
+  it("warns before connecting an insecure FTP connection, as the sidebar does", () => {
+    seedConnectionsRegion({
+      connections: [savedConn("ssh-1", "ftp", { host: "f", tlsMode: "none" })],
+    });
+    seed([waiting]);
+    render();
+    clickConnect();
+    expect(document.querySelector('[data-testid="insecure-ftp-warning"]')).not.toBeNull();
+    expect(connectSavedConnection).not.toHaveBeenCalled();
+  });
+
+  it("connects a connection that needs no warning at once", () => {
+    seedConnectionsRegion({ connections: [savedConn("ssh-1", "ssh", { host: "prod" })] });
+    seed([waiting]);
+    render();
+    clickConnect();
+    expect(document.querySelector('[data-testid="insecure-ftp-warning"]')).toBeNull();
+    expect(connectSavedConnection).toHaveBeenCalledTimes(1);
   });
 
   it("renders any other editor straight through", () => {
