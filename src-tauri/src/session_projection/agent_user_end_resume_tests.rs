@@ -124,3 +124,73 @@ fn another_tab_never_adopts_the_session() {
     assert_eq!(rig.agent.host().minted(), vec!["remote-0", "remote-1"]);
     assert!(!rig.take_resumed(&session));
 }
+
+/// The `session.getBuffer` answer of an agent whose buffer is `bytes`, all of
+/// it sent since its attach replay `replay_id` (#5990).
+fn agent_buffer(bytes: &[u8], replay_id: u64) -> crate::test_support::agent_rpc::Step {
+    use base64::Engine;
+    crate::test_support::agent_rpc::Step::Reply(serde_json::json!({
+        "session_id": "remote-0",
+        "data": base64::engine::general_purpose::STANDARD.encode(bytes),
+        "replay_id": replay_id,
+        "end_position": bytes.len(),
+    }))
+}
+
+/// #7043: the repaint of a resumed session ends where the session was resumed,
+/// so the "session resumed" line the tab writes below it sits between the
+/// output from before and what came after.
+///
+/// Before the fix the repaint held everything the session printed until the
+/// tab asked for it: a command typed right after the Reconnect, and its output,
+/// landed above the line.
+#[test]
+fn the_resumed_repaint_ends_where_the_session_was_resumed() {
+    const REPLAY: u64 = 7;
+    let before: &[u8] = b"$ echo BEFORE\r\nBEFORE\r\n$ ";
+    let after: &[u8] = b"echo AFTER\r\nAFTER\r\n$ ";
+    let all = [before, after].concat();
+
+    let rig = Rig::new(&["tab-a"]);
+    rig.end_agent(AgentEndReason::User);
+    // What the agent holds when the session is resumed, then once it went on.
+    rig.agent.push("session.getBuffer", agent_buffer(before, REPLAY));
+    rig.agent.push("session.getBuffer", agent_buffer(&all, REPLAY));
+
+    let session = rig
+        .reconnect_tab("tab-a", 1)
+        .expect("the reconnect connects");
+    let route = rig
+        .agent
+        .session_outputs
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .expect("the resumed session's output route");
+    // The attach sends the session's buffer again, then the answer to a
+    // command typed right after the Reconnect arrives.
+    route.send_replay_start(REPLAY, before.to_vec()).unwrap();
+    route.send(after.to_vec()).unwrap();
+
+    let manager = rig.handle.state::<SessionManager>();
+    tauri::async_runtime::block_on(async {
+        for _ in 0..300 {
+            if manager.replay_scrollback(&session).await.end_offset == all.len() as u64 {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("the output was never captured");
+    });
+
+    assert!(rig.take_resumed(&session));
+    let repaint = tauri::async_runtime::block_on(manager.get_remote_session_buffer(&session))
+        .expect("the resumed session's buffer");
+    assert_eq!(
+        String::from_utf8_lossy(&repaint.data),
+        String::from_utf8_lossy(before),
+        "the repaint ends where the session was resumed"
+    );
+    assert_eq!(repaint.end_offset, before.len() as u64);
+}
