@@ -33,6 +33,33 @@
   overflow-y: hidden;
 }
 
+/* An over-full pinned group (#7092) fades the edges with tabs out of view,
+   like the scroller's fades. The tab cut at an edge is clipped away
+   (`usePinnedTabGroup` writes the clip and its insets), so the fade sits just
+   inside the clip. A mask, not an overlay: the group itself scrolls. */
+.tab-bar__pinned--fade-start,
+.tab-bar__pinned--fade-end {
+  --pinned-fade-start: 0px;
+  --pinned-fade-end: 0px;
+  --pinned-mask: linear-gradient(
+    to right,
+    transparent var(--pinned-clip-left, 0px),
+    black calc(var(--pinned-clip-left, 0px) + var(--pinned-fade-start)),
+    black calc(100% - var(--pinned-clip-right, 0px) - var(--pinned-fade-end)),
+    transparent calc(100% - var(--pinned-clip-right, 0px))
+  );
+  -webkit-mask-image: var(--pinned-mask);
+  mask-image: var(--pinned-mask);
+}
+
+.tab-bar__pinned--fade-start {
+  --pinned-fade-start: var(--spacing-sm);
+}
+
+.tab-bar__pinned--fade-end {
+  --pinned-fade-end: var(--spacing-sm);
+}
+
 /* Icon-only pinned tabs: the title stays in the accessible name (visually
    hidden, like `.sr-only`) and in the tab's tooltip. `!important` beats the
    title floor's inline min-width (see `Tab`). */
