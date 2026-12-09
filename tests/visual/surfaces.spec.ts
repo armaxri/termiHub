@@ -704,6 +704,16 @@ for (const win of WINDOWS) {
         }
         await report.check(`plugin/detail-${kind}`, "[data-testid=plugin-detail]");
       }
+      // #7160: a tab restored after its plugin was removed elsewhere says so
+      // and offers a way back to the plugin list.
+      await store(page, "selectPlugin", "removed-elsewhere");
+      await expect(detail.locator("[data-testid=plugin-detail-missing]")).toContainText(
+        "This plugin is no longer installed."
+      );
+      await expect(detail.locator("[data-testid=plugin-detail-missing-show-plugins]")).toHaveText(
+        "Show plugins"
+      );
+      await report.check("plugin/detail-missing", "[data-testid=plugin-detail]");
       await report.finish();
     });
 
