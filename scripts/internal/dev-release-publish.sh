@@ -13,8 +13,8 @@
 #                             required dev artifact is in <dir>: the primary
 #                             installer per desktop platform and every agent
 #                             binary. The best-effort secondary bundles
-#                             (…-setup.exe, linux-x64 .deb, linux-arm64 .rpm) are
-#                             not required.
+#                             (…-setup.exe, linux-x64 .deb, the linux .rpm files)
+#                             are not required.
 #   publish --tag <tag> --sha <sha> --dir <dir> --title <title> --notes <file>
 #                             Replace release <tag> with the files in <dir>.
 #

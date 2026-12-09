@@ -1040,7 +1040,7 @@ jobs:
       # Stage the release assets under their published names in release-assets/
       # (the upload job publishes that directory as-is): the primary bundle
       # termiHub-<version>-<platform><ext>, plus the .deb (linux-x64) and .rpm
-      # (linux-arm64) side-assets.
+      # (linux-x64 and linux-arm64, #7227) side-assets.
       - name: Find and rename release artifact
         shell: bash
         run: |
@@ -1067,16 +1067,21 @@ jobs:
             mv "$DEB_FILE" "release-assets/$DEB_FILENAME"
           fi
 
-      # ARM64 builds deb,rpm (extra_args above); the deb is the primary artifact,
-      # so stage the .rpm too — matches dev-build.yml's "Collect .rpm" step.
-      - name: Stage .rpm (Linux ARM64 only)
-        if: matrix.platform == 'linux-arm64'
+      # Both Linux legs build an .rpm: linux-x64 with `targets: all`, ARM64 with
+      # extra_args above. Neither has it as its primary artifact, so stage it
+      # here (x64 since #7227, before that only ARM64). The verify step above
+      # already checked it, so a missing .rpm fails rather than skips.
+      - name: Stage .rpm (Linux)
+        if: startsWith(matrix.os, 'ubuntu')
         run: |
+          set -euo pipefail
           RPM_FILE=$(find target/${{ matrix.rust_target }}/release/bundle/rpm -name "*.rpm" | head -n 1)
-          if [ -n "$RPM_FILE" ]; then
-            RPM_FILENAME="termiHub-${{ needs.release-version.outputs.version }}-${{ matrix.platform }}.rpm"
-            mv "$RPM_FILE" "release-assets/$RPM_FILENAME"
+          if [ -z "$RPM_FILE" ]; then
+            echo "::error::no .rpm built for ${{ matrix.platform }}"
+            exit 1
           fi
+          RPM_FILENAME="termiHub-${{ needs.release-version.outputs.version }}-${{ matrix.platform }}.rpm"
+          mv "$RPM_FILE" "release-assets/$RPM_FILENAME"
 
       # In-app updater (#5758): stage each platform's updater bundle next to
       # the installer (published names, see scripts/internal/updater-platforms.json),
@@ -1349,7 +1354,7 @@ jobs:
       # Stage the release assets under their published names in release-assets/
       # (the upload job publishes that directory as-is): the primary bundle
       # termiHub-<version>-<platform><ext>, plus the .deb (linux-x64) and .rpm
-      # (linux-arm64) side-assets.
+      # (linux-x64 and linux-arm64, #7227) side-assets.
       - name: Find and rename release artifact
         shell: bash
         run: |
@@ -1789,7 +1794,7 @@ jobs:
           set -euo pipefail
           expected=(THIRD_PARTY_NOTICES.txt)
           for a in macos-x64.dmg macos-arm64.dmg windows-x64.msi linux-x64.AppImage \
-            linux-x64.deb linux-arm64.deb linux-arm64.rpm; do
+            linux-x64.deb linux-x64.rpm linux-arm64.deb linux-arm64.rpm; do
             expected+=("termiHub-${VERSION}-${a}")
           done
           # In-app updater bundles and signatures (#5758), once the key is set up.
@@ -2785,6 +2790,7 @@ jobs:
             "termiHub-${VERSION}-windows-x64.msi"
             "termiHub-${VERSION}-linux-x64.AppImage"
             "termiHub-${VERSION}-linux-x64.deb"
+            "termiHub-${VERSION}-linux-x64.rpm"
             "termiHub-${VERSION}-linux-arm64.deb"
             "termiHub-${VERSION}-linux-arm64.rpm"
           )

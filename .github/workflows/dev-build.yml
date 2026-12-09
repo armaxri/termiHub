@@ -461,8 +461,9 @@ jobs:
             cp "$DEB" "termiHub-dev-${{ matrix.platform }}.deb"
           fi
 
-      - name: Collect .rpm (Linux arm64 only)
-        if: matrix.platform == 'linux-arm64'
+      # Both Linux legs build an .rpm (x64 since #7227, as the release does).
+      - name: Collect .rpm (Linux)
+        if: startsWith(matrix.platform, 'linux-')
         shell: bash
         run: |
           RPM=$(find "target/${{ matrix.rust_target }}/release/bundle/rpm" -name "*.rpm" | head -n 1)
@@ -757,7 +758,7 @@ jobs:
             echo "| macOS Intel | \`termiHub-dev-macos-x64.dmg\` |"
             echo "| macOS Apple Silicon | \`termiHub-dev-macos-arm64.dmg\` |"
             echo "| Windows x64 | \`termiHub-dev-windows-x64.msi\`, \`termiHub-dev-windows-x64-setup.exe\` |"
-            echo "| Linux x64 | \`termiHub-dev-linux-x64.AppImage\`, \`termiHub-dev-linux-x64.deb\` |"
+            echo "| Linux x64 | \`termiHub-dev-linux-x64.AppImage\`, \`termiHub-dev-linux-x64.deb\`, \`termiHub-dev-linux-x64.rpm\` |"
             echo "| Linux ARM64 | \`termiHub-dev-linux-arm64.deb\`, \`termiHub-dev-linux-arm64.rpm\` |"
             echo ""
             # The macOS first-launch steps come from the single source release.yml
