@@ -31,6 +31,8 @@ function setActiveTab(tab: Partial<TerminalTab> & { config: ConnectionConfig }) 
     rootPanel: { type: "leaf", id: leafId, tabs: [fullTab], activeTabId: fullTab.id },
     activePanelId: leafId,
   });
+  // A live session unless a test says otherwise (#7112).
+  useAppStore.getState().setRemoteDesktopState(fullTab.id, "active");
 }
 
 describe("StatusBar — remote-desktop segment", () => {
@@ -168,6 +170,58 @@ describe("StatusBar — remote-desktop segment", () => {
     await flushAsync();
 
     expect(query()!.classList.contains("status-bar__item--with-icon")).toBe(true);
+  });
+
+  it.each([
+    ["reconnecting", "Reconnecting"],
+    ["serverClosed", "Session ended"],
+    ["disconnected", "Session ended"],
+    ["closed", "Session ended"],
+    ["connectFailed", "Connection failed"],
+    ["authenticating", "Connecting"],
+  ] as const)(
+    "shows the %s session's state, not its last resolution (#7112)",
+    async (state, word) => {
+      setActiveTab({
+        config: { type: "rdp", config: { host: "desk.example", port: 3389, colorDepth: "32" } },
+      });
+      act(() => {
+        useAppStore.getState().setRemoteDesktopResolution("s1", 1280, 720);
+        useAppStore.getState().setRemoteDesktopState("tab-1", state);
+      });
+
+      act(() => root.render(React.createElement(StatusBar)));
+      await flushAsync();
+
+      const item = query()!;
+      expect(item.textContent).toBe(`desk.example:3389 · ${word}`);
+      expect(item.getAttribute("title")).toBe(`Remote desktop: desk.example:3389 · ${word}`);
+    }
+  );
+
+  it("brings the resolution back once the session is live again (#7112)", async () => {
+    setActiveTab({ config: { type: "rdp", config: { host: "desk.example", port: 3389 } } });
+    act(() => {
+      useAppStore.getState().setRemoteDesktopResolution("s1", 1280, 720);
+      useAppStore.getState().setRemoteDesktopState("tab-1", "reconnecting");
+    });
+    act(() => root.render(React.createElement(StatusBar)));
+    await flushAsync();
+    expect(query()!.textContent).not.toContain("1280×720");
+
+    act(() => useAppStore.getState().setRemoteDesktopState("tab-1", "resizing"));
+    expect(query()!.textContent).toBe("desk.example:3389 · 1280×720");
+  });
+
+  it("claims nothing before the tab's pane reports a state (#7112)", async () => {
+    setActiveTab({ config: { type: "rdp", config: { host: "desk.example", port: 3389 } } });
+    act(() => {
+      useAppStore.setState({ remoteDesktopStates: {} });
+      useAppStore.getState().setRemoteDesktopResolution("s1", 1280, 720);
+    });
+    act(() => root.render(React.createElement(StatusBar)));
+    await flushAsync();
+    expect(query()!.textContent).toBe("desk.example:3389");
   });
 
   it("renders nothing when the active tab is not a remote-desktop tab", async () => {

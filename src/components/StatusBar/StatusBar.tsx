@@ -121,6 +121,7 @@ import {
   connectionStateHeading,
   connectionStateWord,
   connectionVerb,
+  graphicalConnectionState,
 } from "@/utils/connectionStateCopy";
 
 /**
@@ -360,7 +361,9 @@ function effectiveColorDepth(type: string, value: unknown): string | undefined {
  * session and (RDP / VNC) colour depth come from the connection config, and the
  * live `WxH` resolution comes from the framebuffer surfaced to the store
  * (`remoteDesktopResolutions`, keyed by session id) once a frame painted —
- * the depth shows only with it (#5626). Renders nothing for any
+ * the depth shows only with it (#5626). While the session is not up
+ * (`remoteDesktopStates`, keyed by tab id) it shows `host:port · <state>`
+ * instead, such as "Reconnecting" or "Session ended" (#7112). Renders nothing for any
  * other active tab, so it disappears the moment a non-graphical tab is focused.
  */
 function RemoteDesktopStatus() {
@@ -371,6 +374,9 @@ function RemoteDesktopStatus() {
   const sessionId = activeTab?.sessionId ?? null;
   const resolution = useAppStore((s) =>
     sessionId ? s.remoteDesktopResolutions[sessionId] : undefined
+  );
+  const sessionState = useAppStore((s) =>
+    activeTab ? s.remoteDesktopStates[activeTab.id] : undefined
   );
 
   if (!activeTab) return null;
@@ -386,10 +392,17 @@ function RemoteDesktopStatus() {
   const parts = [hostPort];
   if (via) parts.push(`via SSH ${via}`);
   // The live session details (resolution, depth) show only once the canvas
-  // painted a frame — the tab surfaces the resolution no earlier (#5626).
-  if (resolution) {
-    parts.push(`${resolution.width}×${resolution.height}`);
-    if (colorDepth !== undefined) parts.push(`${colorDepth}-bit`);
+  // painted a frame — the tab surfaces the resolution no earlier (#5626) — and
+  // only while the session is up (#7112). Otherwise the segment says the
+  // session's state, in the words its tab uses, instead of a stale size.
+  const shared = sessionState ? graphicalConnectionState(sessionState) : undefined;
+  if (shared === "connected") {
+    if (resolution) {
+      parts.push(`${resolution.width}×${resolution.height}`);
+      if (colorDepth !== undefined) parts.push(`${colorDepth}-bit`);
+    }
+  } else if (shared) {
+    parts.push(connectionStateWord(shared));
   }
   const label = parts.join(" · ");
 
