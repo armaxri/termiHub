@@ -10,9 +10,12 @@
 //   ts.worker alone is about 7 MB), so it gets 4 GB.
 // - A coverage build (TERMIHUB_FRONTEND_COVERAGE=1, only the nightly
 //   system-integration Linux leg) runs every src/ module through Istanbul
-//   first. The instrumented code is about 1.5x the plain JS, and Rollup holds
-//   all of it at once: it peaked at 4.3 GB on 2026-12-09 and ran out under the
-//   4 GB limit. It gets 6 GB. The Linux runner has 16 GB.
+//   first, and Rollup holds all of it at once: it peaked at 4.3 GB on
+//   2026-12-09 and ran out under the 4 GB limit. Embedding the coverage maps
+//   as JSON.parse (#7223) cut the instrumented JS from ~42 MB to ~24 MB and
+//   its AST from ~6.0M to ~1.9M nodes (plain src/: ~5.8 MB, ~0.75M nodes),
+//   but the peak under this 6 GB limit only fell from 4.23 to 4.03 GiB, so
+//   the build keeps 6 GB. The Linux runner has 16 GB.
 //
 // NODE_OPTIONS cannot raise this: a --max-old-space-size on the command line
 // wins over the one in NODE_OPTIONS.

@@ -81,16 +81,18 @@ jobs:
             # Sideloaded ConPTY host next to termihub.exe (#4121).
             extra_config: '--config src-tauri/tauri.conpty.conf.json'
 
-          # Linux x64
+          # Linux x64 — ubuntu-22.04, like release.yml (#7226): the binaries need
+          # the build runner's glibc, and 22.04's 2.35 keeps Ubuntu 22.04, Debian 12
+          # and Raspberry Pi OS Bookworm supported.
           - platform: linux-x64
-            os: ubuntu-latest
+            os: ubuntu-22.04
             rust_target: x86_64-unknown-linux-gnu
             file_ext: .AppImage
             bundle_path: appimage
 
           # Linux ARM64 — AppImage not supported on ARM64 (linuxdeploy is x86_64-only)
           - platform: linux-arm64
-            os: ubuntu-24.04-arm
+            os: ubuntu-22.04-arm
             rust_target: aarch64-unknown-linux-gnu
             file_ext: .deb
             bundle_path: deb
@@ -123,7 +125,11 @@ jobs:
           # Shared with build.yml (same rust target → same shared-key): these
           # full release builds on push to develop/main warm the cache that PR
           # builds restore, so PRs don't start from a cold Rust cache.
-          shared-key: tauri-${{ matrix.rust_target }}
+          # The Linux (gnu) legs carry a "-jammy" suffix (#7226): they build on
+          # ubuntu-22.04 now, and a cache written on 24.04 holds build scripts and
+          # proc-macros linked against glibc 2.39, which cannot run on 22.04. A
+          # 22.04-built cache still restores fine on build.yml's ubuntu-latest.
+          shared-key: tauri-${{ matrix.rust_target }}${{ contains(matrix.rust_target, '-linux-gnu') && '-jammy' || '' }}
           # Budget guard (#1006): only the three targets the PR Build workflow
           # (build.yml) actually restores — Linux x64, macOS arm64, Windows x64 —
           # are worth persisting into the shared 10 GB repo cache. The two
@@ -315,6 +321,13 @@ jobs:
                   exit 1
                 fi
                 check "$D/usr/bin/termihub"
+                # Package fields and the launcher entry, not Tauri's template
+                # values ("A Tauri App" by "you", empty Categories=, #7184).
+                case "$kind" in
+                deb) scripts/internal/verify-package-metadata.sh --deb "$pkg" --root "$D" ;;
+                rpm) scripts/internal/verify-package-metadata.sh --rpm "$pkg" --root "$D" ;;
+                appimage) scripts/internal/verify-package-metadata.sh --root "$D" ;;
+                esac
               done
               if [ "$found" -eq 0 ]; then
                 echo "::error::no $kind package built under $B/$kind"
@@ -448,8 +461,9 @@ jobs:
             cp "$DEB" "termiHub-dev-${{ matrix.platform }}.deb"
           fi
 
-      - name: Collect .rpm (Linux arm64 only)
-        if: matrix.platform == 'linux-arm64'
+      # Both Linux legs build an .rpm (x64 since #7227, as the release does).
+      - name: Collect .rpm (Linux)
+        if: startsWith(matrix.platform, 'linux-')
         shell: bash
         run: |
           RPM=$(find "target/${{ matrix.rust_target }}/release/bundle/rpm" -name "*.rpm" | head -n 1)
@@ -744,7 +758,7 @@ jobs:
             echo "| macOS Intel | \`termiHub-dev-macos-x64.dmg\` |"
             echo "| macOS Apple Silicon | \`termiHub-dev-macos-arm64.dmg\` |"
             echo "| Windows x64 | \`termiHub-dev-windows-x64.msi\`, \`termiHub-dev-windows-x64-setup.exe\` |"
-            echo "| Linux x64 | \`termiHub-dev-linux-x64.AppImage\`, \`termiHub-dev-linux-x64.deb\` |"
+            echo "| Linux x64 | \`termiHub-dev-linux-x64.AppImage\`, \`termiHub-dev-linux-x64.deb\`, \`termiHub-dev-linux-x64.rpm\` |"
             echo "| Linux ARM64 | \`termiHub-dev-linux-arm64.deb\`, \`termiHub-dev-linux-arm64.rpm\` |"
             echo ""
             # The macOS first-launch steps come from the single source release.yml

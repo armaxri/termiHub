@@ -233,9 +233,9 @@ does today rather than the development history.
 - **Unsigned binaries**: macOS Gatekeeper, and on Windows the browser's download check and
   SmartScreen, warn on first launch. The README describes the workaround for each platform. On macOS the keychain may ask for
   saved passwords again after an update.
-- **Linux needs glibc 2.39 or newer**: Ubuntu 24.04, Debian 13, Fedora 40, 64-bit
-  Raspberry Pi OS Trixie or newer. The Linux builds do not start on Ubuntu 22.04, Debian 12
-  or Raspberry Pi OS Bookworm.
+- **Linux needs glibc 2.35 or newer**: Ubuntu 22.04, Debian 12, Fedora 36, 64-bit
+  Raspberry Pi OS Bookworm or newer. The Linux builds do not start on Ubuntu 20.04, Debian 11
+  or Raspberry Pi OS Bullseye.
 - **No silent auto-update**: termiHub never installs an update on its own. `.deb`, `.rpm`
   and portable installs take new versions from the Releases page.
 - **Experimental features** are hidden until you turn on **Settings → General → Allow

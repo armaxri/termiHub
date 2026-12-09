@@ -318,6 +318,13 @@ jobs:
           Write-Output "  InstallLocation: $($entry.InstallLocation)"
           Write-Output "  Publisher:       $($entry.Publisher)"
 
+          # bundle.publisher (#7184): without it Tauri derives "termihub" from
+          # the identifier, and Apps & features shows that as the publisher.
+          if ("$($entry.Publisher)" -cne 'termiHub') {
+            Write-Output "::error::MSI Publisher is '$($entry.Publisher)', expected 'termiHub' (bundle.publisher)"
+            exit 1
+          }
+
           # DisplayVersion is the MSI ProductVersion: it must equal the mapped
           # wix.version exactly (#4441), not just share the X.Y.Z core.
           ./scripts/internal/assert-msi-display-version.ps1 -Actual "$($entry.DisplayVersion)" -Expected $env:MSI_VERSION

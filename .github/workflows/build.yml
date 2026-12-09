@@ -114,7 +114,10 @@ jobs:
           # shared-key (keyed by rust target, identical in dev-build.yml) lets the
           # full release builds on every push to develop/main warm the exact cache
           # these PR builds restore — so a fresh PR starts from a hot cache.
-          shared-key: tauri-${{ matrix.rust_target }}
+          # "-jammy" (#7226): dev-build.yml writes the Linux cache on ubuntu-22.04
+          # under this suffix. Its glibc 2.35 build scripts and proc-macros run
+          # on this ubuntu-latest (24.04) reader; the reverse would not.
+          shared-key: tauri-${{ matrix.rust_target }}-jammy
           # PR builds are pure readers. The writer for this shared-key is
           # dev-build.yml, which runs when a PR merges into develop (a push event
           # on develop) — that's where integration actually happens. A PR based on

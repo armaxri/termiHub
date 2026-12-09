@@ -17,6 +17,14 @@ import "./styles/global.css";
 import { installCspViolationReporter } from "./security/cspViolationReporter";
 import { installGlobalErrorHandlers } from "./utils/globalErrorHandlers";
 import { clock } from "@/utils/clock";
+import { applyTheme } from "@/themes/engine";
+import { earlyThemeSetting, readBootTheme } from "@/themes/bootTheme";
+
+// Apply the startup theme (System or a built-in theme) before React renders,
+// so a light theme never shows the dark defaults of variables.css first. The
+// settings-driven apply at startup follows with the same result (#7229).
+const earlyTheme = earlyThemeSetting(readBootTheme());
+if (earlyTheme) applyTheme(earlyTheme);
 
 // Surface any Content-Security-Policy violation (LogViewer + a bridge-readable
 // DOM sink) so a real-build boot/render check can assert the shipped CSP does

@@ -280,6 +280,35 @@ for (const theme of THEMES) {
       await page.screenshot({ path: file, animations: "disabled" });
       await testInfo.attach(`appearance (${theme.id})`, { path: file, contentType: "image/png" });
     });
+    test("searching high contrast finds the theme, which previews on hover (#7232)", async ({
+      page,
+    }, testInfo) => {
+      await boot(page, theme.id);
+      await page.evaluate(() => {
+        void window.__visual.store.getState().openSettingsTab();
+      });
+      await page.locator(SETTINGS_PANEL).waitFor();
+      await expect(page.locator(".settings-panel__lazy-fallback")).toHaveCount(0);
+      const search = page.locator(`${SETTINGS_PANEL} .settings-search input`);
+      for (const query of ["accessibility", "high contrast"]) {
+        await search.fill(query);
+        await expect(page.locator("[data-testid=settings-result-path-appearance]")).toBeVisible();
+        await expect(page.locator("[data-testid=appearance-theme-select]")).toBeVisible();
+      }
+      await settle(page);
+      await shoot(page, "search", theme.id, testInfo);
+
+      // Hovering the option reveals its preview (window chrome, text, terminal).
+      await page.locator("[data-testid=appearance-theme-select]").click();
+      const option = page.getByRole("option", { name: theme.name });
+      await option.waitFor();
+      await option.hover();
+      const preview = page.locator(`[data-testid=appearance-theme-preview-${theme.id}]`);
+      await expect(preview).toBeVisible();
+      await settle(page);
+      await shoot(page, "preview", theme.id, testInfo);
+    });
+
     test("a terminal shows the 16 ANSI colours, bold, dim, a selection and the cursor (#6633)", async ({
       page,
     }, testInfo) => {

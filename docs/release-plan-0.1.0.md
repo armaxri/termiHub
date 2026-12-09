@@ -603,10 +603,15 @@ laptop and check back later with `gh run list`.
   The current pattern `v[0-9]+.[0-9]+.[0-9]+*` should match.
 - `v0.1.0`: Simpler. Mark as "Pre-release" in GitHub Release UI.
 
-**Recommendation**: Use `v0.1.0` as the tag (matches the version in all
-config files). The release workflow publishes every release as a GitHub
-**pre-release** by default, so nothing extra is needed — just leave the
-`TERMIHUB_STABLE_RELEASE` repository variable unset (see the release runbook in
+**Decision (maintainer, 2026-12-09, #7211)**: tag `v0.1.0` (matches the
+version in all config files) and ship it as a **normal, latest GitHub
+release** whose title says "Public Beta" — not a GitHub pre-release. The
+update check, the in-app updater (`releases/latest/download/latest.json`) and
+the agent self-updater all read GitHub's "Latest release", which never points
+at a pre-release, so a pre-release-only v0.1.0 would leave every update check
+failing. The release workflow makes a plain `vX.Y.Z` tag stable by default:
+leave the `TERMIHUB_STABLE_RELEASE` repository variable unset (or `true`);
+only `false` turns it into a pre-release (see the release runbook in
 [contributing.md](contributing.md)).
 
 This avoids version string mismatches between the tag and the binary.
@@ -660,7 +665,8 @@ After all artifacts are uploaded, review the GitHub Release page:
 - [ ] All 7+ artifacts are present (2 macOS DMGs, 1 MSI, 1 AppImage, 1 deb,
       1 ARM64 deb, 2 agent binaries)
 - [ ] Release notes match the CHANGELOG
-- [ ] Pre-release flag is set (if using beta designation)
+- [ ] Pre-release flag is **not** set, the title says "Public Beta", and the
+      release is marked Latest (`mark-latest` passed)
 - [ ] Checksums or signatures are provided (optional for beta)
 
 ---

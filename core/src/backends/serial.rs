@@ -221,51 +221,61 @@ impl SerialLinePort for serial2_tokio::SerialPort {
     fn read_ri(&self) -> std::io::Result<bool> {
         serial2_tokio::SerialPort::read_ri(self)
     }
-    /// Unix reconfigures the open port through a duplicated descriptor
-    /// (#6931). On Windows the async handle is bound to one I/O completion
-    /// port and cannot be duplicated into a second one, so the rate is fixed
-    /// for the session there.
+    /// Every platform reconfigures the open port in place (#6931, #6944).
     fn can_set_baud_rate(&self) -> bool {
-        cfg!(unix)
+        true
     }
     fn set_baud_rate(&self, baud_rate: u32) -> std::io::Result<()> {
-        set_open_port_baud_rate(self, baud_rate)
+        switch_baud_rate(self, baud_rate)
+    }
+}
+
+/// An open port whose settings can be read and rewritten through a shared
+/// reference: the seam [`switch_baud_rate`] is tested through without a
+/// device.
+trait PortConfiguration {
+    /// The port's full line settings.
+    type Settings: Clone;
+    fn get_configuration(&self) -> std::io::Result<Self::Settings>;
+    fn set_configuration(&self, settings: &Self::Settings) -> std::io::Result<()>;
+    fn with_baud_rate(settings: &mut Self::Settings, baud_rate: u32) -> std::io::Result<()>;
+}
+
+/// `set_configuration` takes `&self` in the vendored `serial2-tokio` fork
+/// (#6944), so the port is reconfigured while the reader and writer tasks
+/// share it. On Windows this is `SetCommState` on the open handle, on Unix
+/// `tcsetattr` (and macOS's `IOSSIOSPEED`) on the open descriptor.
+impl PortConfiguration for serial2_tokio::SerialPort {
+    type Settings = serial2_tokio::Settings;
+    fn get_configuration(&self) -> std::io::Result<Self::Settings> {
+        serial2_tokio::SerialPort::get_configuration(self)
+    }
+    fn set_configuration(&self, settings: &Self::Settings) -> std::io::Result<()> {
+        serial2_tokio::SerialPort::set_configuration(self, settings)
+    }
+    fn with_baud_rate(settings: &mut Self::Settings, baud_rate: u32) -> std::io::Result<()> {
+        settings.set_baud_rate(baud_rate)
     }
 }
 
 /// Switch an open port to `baud_rate`, keeping its other settings (#6931).
 ///
-/// `set_configuration` needs `&mut`, while the reader and writer tasks share
-/// the port, so it runs on a duplicated descriptor: `tcsetattr` (and macOS's
-/// `IOSSIOSPEED`) act on the terminal device, not on the descriptor. If the
-/// device refuses the rate, the previous settings are written back — macOS
-/// applies a placeholder speed before the custom-speed ioctl, so a refusal
-/// would otherwise leave the port at 9600.
-#[cfg(unix)]
-fn set_open_port_baud_rate(
-    port: &serial2_tokio::SerialPort,
+/// If the device refuses the rate, the previous settings are written back:
+/// macOS applies a placeholder speed before the custom-speed ioctl, and a
+/// Windows driver may have taken part of the DCB, so a refusal would otherwise
+/// leave the port at neither rate.
+fn switch_baud_rate<P: PortConfiguration + ?Sized>(
+    port: &P,
     baud_rate: u32,
 ) -> std::io::Result<()> {
-    let mut handle = port.try_clone()?;
-    let previous = handle.get_configuration()?;
+    let previous = port.get_configuration()?;
     let mut settings = previous.clone();
-    settings.set_baud_rate(baud_rate)?;
-    if let Err(e) = handle.set_configuration(&settings) {
-        let _ = handle.set_configuration(&previous);
+    P::with_baud_rate(&mut settings, baud_rate)?;
+    if let Err(e) = port.set_configuration(&settings) {
+        let _ = port.set_configuration(&previous);
         return Err(e);
     }
     Ok(())
-}
-
-#[cfg(not(unix))]
-fn set_open_port_baud_rate(
-    _port: &serial2_tokio::SerialPort,
-    _baud_rate: u32,
-) -> std::io::Result<()> {
-    Err(std::io::Error::new(
-        std::io::ErrorKind::Unsupported,
-        "baud rate change not supported on this platform",
-    ))
 }
 
 /// Minimal async byte-source abstraction for the serial reader loop.
@@ -1358,6 +1368,71 @@ mod tests {
             alive.load(Ordering::SeqCst),
             "Drop with the disconnected flag set must not touch alive"
         );
+    }
+
+    // --- switch_baud_rate (#6931, #6944) ----------------------------------
+
+    /// A port whose settings are just a baud rate, refusing the rates in
+    /// `refused`. It records every rate written, so a test sees the rollback.
+    struct FakeConfigPort {
+        current: std::sync::Mutex<u32>,
+        refused: Vec<u32>,
+        written: std::sync::Mutex<Vec<u32>>,
+    }
+
+    impl FakeConfigPort {
+        fn new(rate: u32, refused: &[u32]) -> Self {
+            Self {
+                current: std::sync::Mutex::new(rate),
+                refused: refused.to_vec(),
+                written: std::sync::Mutex::new(Vec::new()),
+            }
+        }
+        fn rate(&self) -> u32 {
+            *self.current.lock().expect("lock")
+        }
+        fn written(&self) -> Vec<u32> {
+            self.written.lock().expect("lock").clone()
+        }
+    }
+
+    impl PortConfiguration for FakeConfigPort {
+        type Settings = u32;
+        fn get_configuration(&self) -> std::io::Result<u32> {
+            Ok(self.rate())
+        }
+        fn set_configuration(&self, settings: &u32) -> std::io::Result<()> {
+            self.written.lock().expect("lock").push(*settings);
+            // Like macOS's placeholder speed: a refused write still moves the
+            // port off its previous rate.
+            *self.current.lock().expect("lock") = *settings;
+            if self.refused.contains(settings) {
+                *self.current.lock().expect("lock") = 9600;
+                return Err(std::io::Error::other("rate refused"));
+            }
+            Ok(())
+        }
+        fn with_baud_rate(settings: &mut u32, baud_rate: u32) -> std::io::Result<()> {
+            *settings = baud_rate;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn switch_baud_rate_reconfigures_through_a_shared_reference() {
+        let port = FakeConfigPort::new(9600, &[]);
+        switch_baud_rate(&port, 115_200).expect("switch");
+        assert_eq!(port.rate(), 115_200);
+        assert_eq!(port.written(), vec![115_200]);
+    }
+
+    #[test]
+    fn switch_baud_rate_restores_the_previous_settings_on_refusal() {
+        let port = FakeConfigPort::new(57_600, &[250_000]);
+        let err = switch_baud_rate(&port, 250_000).expect_err("refused rate");
+        assert_eq!(err.to_string(), "rate refused");
+        assert_eq!(port.rate(), 57_600, "the previous rate is written back");
+        assert_eq!(port.written(), vec![250_000, 57_600]);
     }
 
     // --- run_serial_reader / lost-port disconnect (#1824) -----------------

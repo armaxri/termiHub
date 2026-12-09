@@ -413,15 +413,17 @@ jobs:
           VERSION: ${{ steps.get_version.outputs.version }}
         run: node scripts/internal/install-first-launch.mjs --version "$VERSION" >> release_notes.md
 
-      # Release channel (PKG-014): there is no `latest` git tag — clients (the
-      # desktop update check and the agent self-updater) follow GitHub's own
-      # "Latest release" marker via the releases/latest API. Safe by default:
-      # every release is a GitHub prerelease (never marked latest, so no update
-      # check or agent self-update picks it up) — v0.x ships as an unsigned
-      # public beta. A plain vX.Y.Z tag becomes a stable release only when the
-      # maintainer opts in with the TERMIHUB_STABLE_RELEASE repository variable
-      # ("true"). A semver prerelease tag (vX.Y.Z-beta.1, vX.Y.Z-rc.1, …) is
-      # always a prerelease, even with the variable set.
+      # Release channel (PKG-014, #7211): there is no `latest` git tag — clients
+      # (the desktop update check, the in-app updater's
+      # releases/latest/download/latest.json and the agent self-updater) follow
+      # GitHub's own "Latest release" marker via the releases/latest API, which
+      # never points at a prerelease. So a plain vX.Y.Z tag is a STABLE release
+      # (maintainer decision 2026-12-09: v0.1.0 ships as a normal release whose
+      # title says "Public Beta"). A semver prerelease tag (vX.Y.Z-beta.1,
+      # vX.Y.Z-rc.1, …) is always a prerelease; setting the
+      # TERMIHUB_STABLE_RELEASE repository variable to "false" also makes a plain
+      # tag one. The rule lives in scripts/internal/release-channel.sh, which
+      # release-cut.sh shares, and release-channel.test.mjs pins it.
       # Every release is created with --latest=false; mark-latest promotes a
       # stable release to "Latest" only after verify-release has passed, so no
       # client can pick up a half-uploaded release.
@@ -437,12 +439,14 @@ jobs:
           TERMIHUB_STABLE_RELEASE: ${{ vars.TERMIHUB_STABLE_RELEASE }}
         run: |
           set -euo pipefail
-          prerelease_flag=(--prerelease)
-          if [[ "$VERSION" != *-* && "${TERMIHUB_STABLE_RELEASE}" == "true" ]]; then
-            echo "TERMIHUB_STABLE_RELEASE=true: v${VERSION} will be a stable release."
+          channel="$(scripts/internal/release-channel.sh "$VERSION")"
+          if [ "$channel" = stable ]; then
+            echo "v${VERSION} will be a stable release; mark-latest makes it Latest."
             prerelease_flag=()
           else
-            echo "v${VERSION} will be a prerelease (never marked latest)."
+            echo "::warning::v${VERSION} will be a prerelease: never marked latest, so" \
+              "installed copies are not told about it and cannot update to it."
+            prerelease_flag=(--prerelease)
           fi
           scripts/internal/release-draft.sh create --tag "v${VERSION}" \
             --title "termiHub v${VERSION} — Public Beta" \
@@ -666,8 +670,13 @@ jobs:
             extra_config: '--config src-tauri/tauri.conpty.conf.json'
 
           # Linux x64
+          # Built on ubuntu-22.04, not ubuntu-latest (#7226): the binaries link
+          # against the build runner's glibc, and 22.04's glibc 2.35 is the floor
+          # that lets them run on Ubuntu 22.04, Debian 12 and Raspberry Pi OS
+          # Bookworm. LINUX_GLIBC_FLOOR in scripts/internal/install-first-launch.mjs
+          # states it; change both together.
           - platform: 'linux-x64'
-            os: ubuntu-latest
+            os: ubuntu-22.04
             rust_target: 'x86_64-unknown-linux-gnu'
             file_ext: '.AppImage'
             bundle_path: 'appimage'
@@ -675,11 +684,12 @@ jobs:
             profile_strip: 'none'
 
           # Linux ARM64 (Raspberry Pi)
-          # Uses native ARM64 runner — no cross-compilation needed.
+          # Uses native ARM64 runner — no cross-compilation needed. ubuntu-22.04-arm
+          # for the same glibc floor as linux-x64 (#7226).
           # AppImage is not supported on ARM64 (linuxdeploy is x86_64-only),
           # so we build .deb and .rpm only.
           - platform: 'linux-arm64'
-            os: ubuntu-24.04-arm
+            os: ubuntu-22.04-arm
             rust_target: 'aarch64-unknown-linux-gnu'
             file_ext: '.deb'
             bundle_path: 'deb'
@@ -713,7 +723,10 @@ jobs:
         with:
           # Reader/writer split (#3328, #5328): restore everywhere, save only on develop/main.
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
-          key: release-${{ matrix.platform }}
+          # The runner image is in the key (#7226): the Linux legs moved to
+          # ubuntu-22.04, and a 24.04 cache's glibc 2.39 build scripts and
+          # proc-macros would not run there.
+          key: release-${{ matrix.platform }}-${{ matrix.os }}
 
       - name: Make apt retry downloads
         if: startsWith(matrix.os, 'ubuntu')
@@ -1012,6 +1025,13 @@ jobs:
                   exit 1
                 fi
                 check "$D/usr/bin/termihub"
+                # Package fields and the launcher entry, not Tauri's template
+                # values ("A Tauri App" by "you", empty Categories=, #7184).
+                case "$kind" in
+                deb) scripts/internal/verify-package-metadata.sh --deb "$pkg" --root "$D" ;;
+                rpm) scripts/internal/verify-package-metadata.sh --rpm "$pkg" --root "$D" ;;
+                appimage) scripts/internal/verify-package-metadata.sh --root "$D" ;;
+                esac
               done
               if [ "$found" -eq 0 ]; then
                 echo "::error::no $kind package built under $B/$kind"
@@ -1024,7 +1044,7 @@ jobs:
       # Stage the release assets under their published names in release-assets/
       # (the upload job publishes that directory as-is): the primary bundle
       # termiHub-<version>-<platform><ext>, plus the .deb (linux-x64) and .rpm
-      # (linux-arm64) side-assets.
+      # (linux-x64 and linux-arm64, #7227) side-assets.
       - name: Find and rename release artifact
         shell: bash
         run: |
@@ -1051,16 +1071,21 @@ jobs:
             mv "$DEB_FILE" "release-assets/$DEB_FILENAME"
           fi
 
-      # ARM64 builds deb,rpm (extra_args above); the deb is the primary artifact,
-      # so stage the .rpm too — matches dev-build.yml's "Collect .rpm" step.
-      - name: Stage .rpm (Linux ARM64 only)
-        if: matrix.platform == 'linux-arm64'
+      # Both Linux legs build an .rpm: linux-x64 with `targets: all`, ARM64 with
+      # extra_args above. Neither has it as its primary artifact, so stage it
+      # here (x64 since #7227, before that only ARM64). The verify step above
+      # already checked it, so a missing .rpm fails rather than skips.
+      - name: Stage .rpm (Linux)
+        if: startsWith(matrix.os, 'ubuntu')
         run: |
+          set -euo pipefail
           RPM_FILE=$(find target/${{ matrix.rust_target }}/release/bundle/rpm -name "*.rpm" | head -n 1)
-          if [ -n "$RPM_FILE" ]; then
-            RPM_FILENAME="termiHub-${{ needs.release-version.outputs.version }}-${{ matrix.platform }}.rpm"
-            mv "$RPM_FILE" "release-assets/$RPM_FILENAME"
+          if [ -z "$RPM_FILE" ]; then
+            echo "::error::no .rpm built for ${{ matrix.platform }}"
+            exit 1
           fi
+          RPM_FILENAME="termiHub-${{ needs.release-version.outputs.version }}-${{ matrix.platform }}.rpm"
+          mv "$RPM_FILE" "release-assets/$RPM_FILENAME"
 
       # In-app updater (#5758): stage each platform's updater bundle next to
       # the installer (published names, see scripts/internal/updater-platforms.json),
@@ -1215,7 +1240,10 @@ jobs:
         with:
           # Reader/writer split (#3328, #5328): restore everywhere, save only on develop/main.
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
-          key: release-${{ matrix.platform }}
+          # The runner image is in the key (#7226): the Linux legs moved to
+          # ubuntu-22.04, and a 24.04 cache's glibc 2.39 build scripts and
+          # proc-macros would not run there.
+          key: release-${{ matrix.platform }}-${{ matrix.os }}
 
       - name: Install frontend dependencies
         # --ignore-scripts (CI2-007, #4360): no dependency lifecycle script runs
@@ -1330,7 +1358,7 @@ jobs:
       # Stage the release assets under their published names in release-assets/
       # (the upload job publishes that directory as-is): the primary bundle
       # termiHub-<version>-<platform><ext>, plus the .deb (linux-x64) and .rpm
-      # (linux-arm64) side-assets.
+      # (linux-x64 and linux-arm64, #7227) side-assets.
       - name: Find and rename release artifact
         shell: bash
         run: |
@@ -1770,7 +1798,7 @@ jobs:
           set -euo pipefail
           expected=(THIRD_PARTY_NOTICES.txt)
           for a in macos-x64.dmg macos-arm64.dmg windows-x64.msi linux-x64.AppImage \
-            linux-x64.deb linux-arm64.deb linux-arm64.rpm; do
+            linux-x64.deb linux-x64.rpm linux-arm64.deb linux-arm64.rpm; do
             expected+=("termiHub-${VERSION}-${a}")
           done
           # In-app updater bundles and signatures (#5758), once the key is set up.
@@ -2766,6 +2794,7 @@ jobs:
             "termiHub-${VERSION}-windows-x64.msi"
             "termiHub-${VERSION}-linux-x64.AppImage"
             "termiHub-${VERSION}-linux-x64.deb"
+            "termiHub-${VERSION}-linux-x64.rpm"
             "termiHub-${VERSION}-linux-arm64.deb"
             "termiHub-${VERSION}-linux-arm64.rpm"
           )

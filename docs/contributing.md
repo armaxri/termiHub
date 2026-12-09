@@ -1307,8 +1307,8 @@ termiHub builds for ARM64 Linux, covering Raspberry Pi 3 (64-bit OS), Pi 4, Pi 5
 
 **Prerequisites:**
 
-- 64-bit OS whose glibc is new enough for the release packages (Raspberry Pi OS Trixie or newer;
-  Bookworm's is too old — see [README → System requirements](../README.md#system-requirements))
+- 64-bit OS whose glibc is new enough for the release packages (Raspberry Pi OS Bookworm or newer;
+  Bullseye's is too old — see [README → System requirements](../README.md#system-requirements))
 - At least 2GB RAM (4GB+ recommended)
 
 Verify your architecture:
@@ -1837,15 +1837,22 @@ run in the `macos-signing` environment: a deployment-branch rule there must allo
 branch.
 `workflow-token-hygiene.test.mjs` pins this.
 
-There is no `latest` git tag. The desktop update check and the agent self-updater
-follow GitHub's own "Latest release" marker through the `releases/latest` API, as do
-`releases/latest/download/…` links. **Every release is a GitHub prerelease by default**
-— never marked latest and never offered as an update (v0.x ships as an unsigned public
-beta). To publish a plain `vX.Y.Z` tag as a **stable** release that `mark-latest` promotes
-to "Latest" (and that desktop update checks and agent self-updates then pick up), set the
-`TERMIHUB_STABLE_RELEASE` repository variable to `true` before pushing the tag (and clear
-it afterwards). A tag with a semver prerelease suffix (`vX.Y.Z-beta.1`, `vX.Y.Z-rc.1`) is
-always a prerelease, even with the variable set.
+There is no `latest` git tag. The desktop update check, the in-app updater
+(`releases/latest/download/latest.json`) and the agent self-updater follow GitHub's own
+"Latest release" marker through the `releases/latest` API, as do
+`releases/latest/download/…` links. GitHub never points that marker at a prerelease, and
+while a repository has no stable release at all, `releases/latest` answers 404 and every
+update check fails. So **a plain `vX.Y.Z` tag is a stable release**: `mark-latest`
+promotes it to "Latest" once `verify-release` and the install smokes pass, and update
+checks and the updaters then offer it (maintainer decision 2026-12-09, #7211). v0.x ships
+this way, titled "termiHub vX.Y.Z — Public Beta". A tag with a semver prerelease suffix
+(`vX.Y.Z-beta.1`, `vX.Y.Z-rc.1`) is always a prerelease, never offered as an update. To
+publish a plain tag as a prerelease after all, set the `TERMIHUB_STABLE_RELEASE`
+repository variable to `false` before pushing the tag (and delete it afterwards); any value
+other than `true`, `false` or unset fails the release. The rule lives in
+[`release-channel.sh`](../scripts/internal/release-channel.sh), which both release.yml and
+`release-cut.sh` call; `release-cut.sh prepare` and `gate` print the channel and warn when
+the tag would be a prerelease. `release-channel.test.mjs` pins it.
 
 ### Prerelease tags and the Windows MSI version
 
@@ -2012,13 +2019,13 @@ the calling run's workflow artifacts instead of the release assets and skips onl
 attestation check. Artifact mode accepts only the dry-run tag `v0.0.0-dryrun`, so a tag
 run keeps every check:
 
-| Workflow                                                                            | Runner(s)                                      | What it asserts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ----------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Release Linux Smoke](../.github/workflows/release-linux-smoke.yml)                 | `ubuntu-latest`                                | AppImage extracts and `.deb` installs; both ship a plugin runner that starts and matches the app's embedded digest (`verify-plugin-runner-bundle.sh`) and run `--version` and `scripts/smoke-test.sh` headless under Xvfb                                                                                                                                                                                                                                                                                                                                                                                                  |
-| [Release Linux arm64 Smoke](../.github/workflows/release-linux-arm64-smoke.yml)     | `ubuntu-24.04-arm`                             | arm64 `.deb` installs and the `.rpm` payload extracts to an aarch64 binary; both ship a plugin runner that starts and matches the app's embedded digest and print the same `--version`; the `.deb` also runs `scripts/smoke-test.sh` and the app-log / single-instance lifecycle headless under Xvfb (#4934)                                                                                                                                                                                                                                                                                                               |
-| [Release macOS Smoke](../.github/workflows/release-macos-smoke.yml)                 | `macos-latest` (arm64), `macos-15-intel` (x64) | Both DMGs carry valid provenance, mount, and hold a consistently ad-hoc-signed `termiHub.app` (`codesign --verify --deep --strict`; `spctl` is advisory for the unsigned beta) of the release version and the runner's native architecture, whose bundled plugin runner starts and matches the app's embedded digest; `--version` prints the release version; the launched app's frontend reaches the backend over IPC and the app stays alive; the matching agent binary passes its checksum and `--version`                                                                                                              |
-| [Release Windows Smoke](../.github/workflows/release-windows-smoke.yml)             | `windows-latest`                               | The MSI carries valid provenance, installs silently, registers its uninstall entry with exactly the MSI version `msi-version.mjs` maps the tag to (the MSI's ProductVersion is checked against it first), and installs `termihub.exe` + the RDP helper + a plugin runner that starts without the VC++ redistributable and matches the app's embedded digest; `--version` prints the release version; the launched app's frontend reaches the backend over IPC and the app stays alive; the agent binary passes its checksum and `--version`; a silent uninstall removes the entry and binaries (msiexec logs are uploaded) |
-| [Release Windows arm64 Smoke](../.github/workflows/release-windows-arm64-smoke.yml) | `windows-11-arm`                               | The cross-compiled `termihub-agent-windows-arm64.exe` passes its `.sha256` checksum and provenance, is a native ARM64 binary (PE machine `0xAA64`) on an ARM64 runner, and `--version` prints the release version                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Workflow                                                                            | Runner(s)                                                  | What it asserts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Release Linux Smoke](../.github/workflows/release-linux-smoke.yml)                 | `ubuntu-22.04` and `ubuntu-24.04`; a `fedora:44` container | AppImage extracts and `.deb` installs; both ship a plugin runner that starts and matches the app's embedded digest (`verify-plugin-runner-bundle.sh`) and run `--version` and `scripts/smoke-test.sh` headless under Xvfb. The x64 `.rpm` installs with `dnf` on Fedora, its dependencies cover every library the app links, its sidecars match, its package metadata is termiHub's, `--version` prints the release version, and `dnf remove` leaves no packaged file behind (#7227)                                                                                                                                       |
+| [Release Linux arm64 Smoke](../.github/workflows/release-linux-arm64-smoke.yml)     | `ubuntu-22.04-arm` and `ubuntu-24.04-arm`                  | arm64 `.deb` installs and the `.rpm` payload extracts to an aarch64 binary; both ship a plugin runner that starts and matches the app's embedded digest and print the same `--version`; the `.deb` also runs `scripts/smoke-test.sh` and the app-log / single-instance lifecycle headless under Xvfb (#4934)                                                                                                                                                                                                                                                                                                               |
+| [Release macOS Smoke](../.github/workflows/release-macos-smoke.yml)                 | `macos-latest` (arm64), `macos-15-intel` (x64)             | Both DMGs carry valid provenance, mount, and hold a consistently ad-hoc-signed `termiHub.app` (`codesign --verify --deep --strict`; `spctl` is advisory for the unsigned beta) of the release version and the runner's native architecture, whose bundled plugin runner starts and matches the app's embedded digest; `--version` prints the release version; the launched app's frontend reaches the backend over IPC and the app stays alive; the matching agent binary passes its checksum and `--version`                                                                                                              |
+| [Release Windows Smoke](../.github/workflows/release-windows-smoke.yml)             | `windows-latest`                                           | The MSI carries valid provenance, installs silently, registers its uninstall entry with exactly the MSI version `msi-version.mjs` maps the tag to (the MSI's ProductVersion is checked against it first), and installs `termihub.exe` + the RDP helper + a plugin runner that starts without the VC++ redistributable and matches the app's embedded digest; `--version` prints the release version; the launched app's frontend reaches the backend over IPC and the app stays alive; the agent binary passes its checksum and `--version`; a silent uninstall removes the entry and binaries (msiexec logs are uploaded) |
+| [Release Windows arm64 Smoke](../.github/workflows/release-windows-arm64-smoke.yml) | `windows-11-arm`                                           | The cross-compiled `termihub-agent-windows-arm64.exe` passes its `.sha256` checksum and provenance, is a native ARM64 binary (PE machine `0xAA64`) on an ARM64 runner, and `--version` prints the release version                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 Since #4933 the Linux x64, macOS and Windows x64 smokes also grade, on the shipped
 artifacts, checks that used to be guided-manual release steps:
@@ -2056,7 +2063,9 @@ artifacts, checks that used to be guided-manual release steps:
   removes and then purges the `.deb`. Every file `dpkg -L` listed must be gone,
   `termihub` must be off `PATH`, and dpkg must no longer know the package. Sentinels
   seeded in the user's config and data directories, and the app log, must survive. The
-  arm64 `.rpm` is only extracted, never installed, so there is nothing to remove.
+  arm64 `.rpm` is only extracted, never installed, so there is nothing to remove. The x64
+  `.rpm` is installed on Fedora and removed with `dnf remove`, which must leave none of
+  the files `rpm -ql` listed (#7227).
 
 The new checks act only on processes the smoke launched (by pid or window handle), never
 on an app by name. The smokes still belong on CI runners: on a machine where termiHub is
