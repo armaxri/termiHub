@@ -1381,23 +1381,34 @@ export function FileEditor({
   const handleSaveCopySubmit = useCallback(
     async (destPath: string) => {
       if (content === null || !advancedOps) return;
-      setSaveCopyBusy(true);
-      const toastId = toast.loading(`Saving a copy to ${destPath}…`);
-      try {
-        await advancedOps.writeContent(destPath, content);
-        // toast-policy: no-in-place-surface — the copy is a file the editor does not show
-        toast.success(`Saved a copy to ${destPath}`, { id: toastId });
-        setSaveCopyDialogOpen(false);
-        frontendLog("file_editor", `saved a copy of ${meta.filePath} to ${destPath}`);
-      } catch (err) {
-        const message = errorMessage(err);
-        toast.error(`Save a copy failed: ${message}`, { id: toastId });
-        frontendLog("file_editor", `save a copy of ${meta.filePath} failed: ${message}`);
-      } finally {
-        setSaveCopyBusy(false);
-      }
+      // Retry writes the same buffer to the same path again (#7098).
+      const writeCopy = async (): Promise<void> => {
+        setSaveCopyBusy(true);
+        const toastId = toast.loading(`Saving a copy to ${destPath}…`);
+        try {
+          await advancedOps.writeContent(destPath, content);
+          // toast-policy: no-in-place-surface — the copy is a file the editor does not show
+          toast.success(`Saved a copy to ${destPath}`, { id: toastId });
+          setSaveCopyDialogOpen(false);
+          frontendLog("file_editor", `saved a copy of ${meta.filePath} to ${destPath}`);
+        } catch (err) {
+          toast.failure({
+            title: `Couldn't save a copy of \u201c${fileName}\u201d`,
+            reason: err,
+            retry: () => void writeCopy(),
+            id: toastId,
+          });
+          frontendLog(
+            "file_editor",
+            `save a copy of ${meta.filePath} failed: ${errorMessage(err)}`
+          );
+        } finally {
+          setSaveCopyBusy(false);
+        }
+      };
+      await writeCopy();
     },
-    [content, advancedOps, meta.filePath]
+    [content, advancedOps, meta.filePath, fileName]
   );
 
   // Download the read-only remote file to a user-chosen local path (#1330). The
@@ -1408,21 +1419,29 @@ export function FileEditor({
     if (!advancedOps) return;
     const localPath = await save({ title: "Download a copy…", defaultPath: fileName });
     if (!localPath) return;
-    const toastId = toast.loading(`Downloading ${fileName}…`);
-    try {
-      await advancedOps.download(meta.filePath, localPath);
-      toast.dismiss(toastId);
-      frontendLog("file_editor", `downloaded ${meta.filePath} to ${localPath}`);
-    } catch (err) {
-      if (err instanceof TransferTerminalError) {
-        // The transfer-progress event path already surfaced this outcome.
+    // An early failure sent nothing, so Retry downloads to the same path (#7098).
+    const download = async (): Promise<void> => {
+      const toastId = toast.loading(`Downloading ${fileName}…`);
+      try {
+        await advancedOps.download(meta.filePath, localPath);
         toast.dismiss(toastId);
-        return;
+        frontendLog("file_editor", `downloaded ${meta.filePath} to ${localPath}`);
+      } catch (err) {
+        if (err instanceof TransferTerminalError) {
+          // The transfer-progress event path already surfaced this outcome.
+          toast.dismiss(toastId);
+          return;
+        }
+        toast.failure({
+          title: `Couldn't download \u201c${fileName}\u201d`,
+          reason: err,
+          retry: () => void download(),
+          id: toastId,
+        });
+        frontendLog("file_editor", `download of ${meta.filePath} failed: ${errorMessage(err)}`);
       }
-      const message = errorMessage(err);
-      toast.error(`Download failed: ${message}`, { id: toastId });
-      frontendLog("file_editor", `download of ${meta.filePath} failed: ${message}`);
-    }
+    };
+    await download();
   }, [advancedOps, meta.filePath, fileName]);
 
   // Before a remote write (#7097): stat the file and compare it with the

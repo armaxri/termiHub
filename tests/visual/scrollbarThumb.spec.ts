@@ -73,7 +73,7 @@ for (const theme of THEMES) {
       document.body.appendChild(box);
     });
     const probe = page.locator("[data-testid=scroll-probe]");
-    const geometry = await probe.evaluate((el) => ({
+    const geometry = await probe.evaluate((el: HTMLElement) => ({
       bar: el.offsetWidth - el.clientWidth,
       width: el.offsetWidth,
       height: el.offsetHeight,

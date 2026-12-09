@@ -25,6 +25,7 @@ function render(
     editable: boolean;
     via: string | null;
     protocol: string;
+    securityMode: string;
     reentry: boolean;
   }> = {}
 ) {
@@ -49,6 +50,7 @@ function render(
         aborted={overrides.aborted}
         via={overrides.via ?? null}
         protocol={overrides.protocol}
+        securityMode={overrides.securityMode}
         isActive
         credentialReentry={
           overrides.reentry === false ? null : (
@@ -367,6 +369,27 @@ describe("RemoteDesktopOverlay", () => {
         expect(el?.textContent).toContain("The server's security type isn't supported");
         expect(el?.textContent).toContain("VNC password authentication");
         expect(query("terminal-connection-error-details")?.textContent).toContain(raw);
+      });
+
+      it("an RDP server refusing TLS-only security asks for NLA, with its code in Details", () => {
+        // The server answered a TLS-only offer with HYBRID_REQUIRED_BY_SERVER
+        // (#7108): the hint names the Security setting, the code stays in Details.
+        const raw =
+          "RDP connection sequence failed: negotiation failure: server requires Enhanced RDP Security with CredSSP (server failure code HYBRID_REQUIRED_BY_SERVER)";
+        const { onEditConnection } = render("connectFailed", {
+          message: raw,
+          protocol: "rdp",
+          securityMode: "tls",
+          errorKind: connectionErrorKindFromCode("security_unsupported"),
+        });
+        const el = query("remote-desktop-overlay-error");
+        expect(el?.textContent).toContain("The server's security type isn't supported");
+        expect(el?.textContent).toContain("Set Security to Auto or NLA");
+        expect(query("terminal-connection-error-details")?.textContent).toContain(
+          "HYBRID_REQUIRED_BY_SERVER"
+        );
+        act(() => query("remote-desktop-edit")?.click());
+        expect(onEditConnection).toHaveBeenCalledOnce();
       });
     });
   });

@@ -82,9 +82,31 @@ function skipExpression(text: string, i: number, close: string): number {
   return j;
 }
 
-/** A raw error in a title: the error itself, or its message interpolated. */
-const RAW_ERROR =
-  /\b(errorMessage|backendErrorMessage)\(|\$\{\s*(e|err|error|ex|reason)\s*\}|\bString\(\s*(e|err|error)\s*\)|^(e|err|error|ex)$|\+\s*(e|err|error)\b/;
+/**
+ * An error-ish name: the error itself (`e`, `err`, `lastError`), its text
+ * (`message`, `errMsg`, `errorText`) or its cause (`reason`, `detail`).
+ */
+const ERRORISH =
+  "(?:e|ex|err|errMsg|errText|errorText|\\w*[Ee]rror|\\w*[Mm]essage|msg|\\w*Msg|reason|detail|details|cause)";
+/**
+ * A raw error in a title: the error itself, or its text interpolated. Any
+ * `${…}` that opens with an error-ish value counts, also behind a property
+ * chain or a fallback: `${message}`, `${err.message}`, `${error?.message}`,
+ * `${message ?? "Transfer failed"}`. So does any `: ${…}` tail that ends
+ * the title, whatever its name (`Cannot move “x”: ${refusal}`): after a colon
+ * an interpolated value is the reason, and the reason is the description's
+ * (#7098).
+ */
+const RAW_ERROR = new RegExp(
+  [
+    "\\b(errorMessage|backendErrorMessage)\\(",
+    `\\$\\{\\s*(?:[\\w$]+\\??\\.)*${ERRORISH}\\s*(?:\\}|\\?\\?|\\|\\||\\?\\.|\\.)`,
+    "\\bString\\(\\s*(e|err|error)\\s*\\)",
+    "^(e|err|error|ex)$",
+    "\\+\\s*(e|err|error)\\b",
+    ":\\s*\\$\\{[^{}`]*\\}`$",
+  ].join("|")
+);
 /** The phrasings the rule replaces with "Couldn't …". */
 const OLD_PHRASING = /^["'`](Failed to|Could not)\b/;
 
@@ -273,6 +295,32 @@ describe("error toast copy (#6903)", () => {
     expect(
       errorToastViolations("x.ts", text).map((v) => `${v.line} ${v.checks.join("+")}`)
     ).toEqual(["1 phrasing+raw-error", "2 phrasing", "3 raw-error", "4 raw-error", "7 raw-error"]);
+  });
+
+  it("flags any interpolated error-ish value or `: ${…}` tail in a title (#7098)", () => {
+    const text = [
+      "toast.error(`Download of ${fileName} failed: ${message}`);",
+      'toast.error(`${verb} failed: ${message ?? "Transfer failed"}`, { id });',
+      "toast.error(`${name} was not trusted: ${err.message}`);",
+      "toast.error(`Cannot open: ${gateway.error}`);",
+      "toast.failure({ title: `Couldn't save: ${lastError}` });",
+      "toast.error(`Couldn't load ${n}: ${errMsg} (try again)`);",
+      "toast.error(`Cannot move \u201c${folder.name}\u201d: ${refusal}`);",
+      "toast.failure({ title: `Couldn't download \u201c${fileName}\u201d`, reason: message });",
+      "toast.failure({ title: `Couldn't ${failedAction(label)}`, reason: error });",
+      "toast.error(`Couldn't open ${messages.length} files`);",
+    ].join("\n");
+    expect(
+      errorToastViolations("x.ts", text).map((v) => `${v.line} ${v.checks.join("+")}`)
+    ).toEqual([
+      "1 raw-error",
+      "2 raw-error",
+      "3 raw-error",
+      "4 raw-error",
+      "5 raw-error",
+      "6 raw-error",
+      "7 raw-error",
+    ]);
   });
 
   it("reads a title that starts on the next line", () => {

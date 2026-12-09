@@ -1,0 +1,23 @@
+{
+  // Type-checks the rendered visual checks (specs, helpers and harness), which
+  // the root tsconfig.json (include: ["src"]) does not cover (#7116).
+  // Run with `pnpm typecheck:visual`.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    // Specs run in Node (Playwright) and in current Chromium; neither needs
+    // the app's ES2020 floor.
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "allowJs": true,
+    "baseUrl": "../..",
+    "paths": {
+      "@/*": ["./src/*"],
+      // Specs import app modules inside page.evaluate() as "/src/…", which the
+      // visual Vite server serves from the repo root.
+      "/src/*": ["./src/*"]
+    }
+  },
+  "include": ["./**/*.ts", "./**/*.tsx", "../../src/**/*.d.ts"],
+  "exclude": ["./test-results"]
+}

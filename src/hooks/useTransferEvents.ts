@@ -2,13 +2,15 @@ import { useEffect } from "react";
 import { useAppStore } from "@/store/appStore";
 import { onTransferProgress, onSessionOwnershipChanged } from "@/services/events";
 import { toast } from "@/components/ui";
-import { LOCAL_TRANSFER_SESSION, type TransferProgress } from "@/services/api";
+import { LOCAL_TRANSFER_SESSION, transferRetry, type TransferProgress } from "@/services/api";
 import { isBatchTransfer } from "@/hooks/batchTransferToasts";
 import { subscribeGuarded } from "@/hooks/useTauriListener";
 import { isTransferSummaryShown } from "@/components/TransferQueue/transferSummaryVisibility";
 import { revealDownload, revealDownloadLabel } from "@/components/TransferQueue/revealDownload";
 import { currentTransfersView } from "@/store/transfersBridge";
 import { clock } from "@/utils/clock";
+import { errorMessage } from "@/utils/errorMessage";
+import { frontendLog } from "@/utils/frontendLog";
 
 /**
  * Raise the single terminal-phase toast for a settled transfer (#1286).
@@ -22,7 +24,8 @@ import { clock } from "@/utils/clock";
  *
  * - `done`      → `toast.success` ("Downloaded …" / "Uploaded …"; "Copied …"
  *   for a queued local copy).
- * - `error`     → recoverable `toast.error` carrying the backend `message`.
+ * - `error`     → `toast.failure` ("Couldn't download “a.txt”") with the backend
+ *   `message` as the reason and a Retry that re-queues the transfer (#7098).
  * - `cancelled` → stay quiet: the user initiated the cancel, and the Cancel
  *   button already raises its own "Transfer cancelled" confirmation
  *   (`FileBrowser`/`OpenConnectionsModal`), so toasting the `cancelled` phase
@@ -60,12 +63,34 @@ function toastTerminalPhase(progress: TransferProgress): void {
         : {}),
     });
   } else if (phase === "error") {
-    const verb = isLocalCopy ? "Copy" : direction === "download" ? "Download" : "Upload";
-    toast.error(`${verb} of ${fileName} failed: ${message ?? "Transfer failed"}`, {
+    const verb = isLocalCopy ? "copy" : direction === "download" ? "download" : "upload";
+    // The queue keeps the failed row, so Retry re-queues it (#7098).
+    toast.failure({
+      title: `Couldn't ${verb} \u201c${fileName}\u201d`,
+      reason: message ?? undefined,
+      retry: () => retryFailedTransfer(progress.transferId),
+      retryTestId: "transfer-error-toast-retry",
       testId: "transfer-error-toast",
     });
   }
   // `cancelled` and `transferring` intentionally emit no toast.
+}
+
+/**
+ * Retry a failed transfer from its failure toast (#7098), with the same
+ * feedback as the Transfers panel's Retry button: a no-op says so, a refused
+ * retry gets its own failure toast.
+ */
+function retryFailedTransfer(transferId: string): void {
+  transferRetry(transferId)
+    .then((changed) => {
+      // toast-policy: explains-outcome — the retry did nothing, and this says why
+      if (!changed) toast.info("Retry isn't available for this transfer");
+    })
+    .catch((err: unknown) => {
+      frontendLog("transfer_queue", `retry transfer failed: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't retry transfer", reason: err });
+    });
 }
 
 /**

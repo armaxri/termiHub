@@ -146,7 +146,13 @@ export function classifyTestFailure(
   const keyPath = text(settings, "keyPath") ?? text(settings, "sshKeyPath");
   // A rejected key gets its own hint (#7075).
   const authMethod = text(settings, "authMethod");
-  const hint = connectionErrorHint(family, kind, getPlatform(), { keyPath, authMethod });
+  // A refused RDP security negotiation says what to set instead (#7108).
+  const securityMode = text(settings, "securityMode");
+  const hint = connectionErrorHint(family, kind, getPlatform(), {
+    keyPath,
+    authMethod,
+    securityMode,
+  });
   return {
     heading: testFailureHeading(kind, family),
     hint: hint?.text ?? null,

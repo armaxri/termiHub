@@ -437,6 +437,11 @@ export interface ConnectionErrorHintContext {
   savedConnection?: boolean;
   /** How an SSH connection signs in (`password`, `key`, …): a key gets its own hint (#7075). */
   authMethod?: string;
+  /**
+   * An RDP connection's Security setting (`auto`, `nla`, `tls`): a refused
+   * security negotiation says what to set instead (#7108).
+   */
+  securityMode?: string;
 }
 
 /**
@@ -635,6 +640,7 @@ export function connectionErrorHint(
     case "helper-unavailable":
       return { text: t("connection.hint.helperUnavailable") };
     case "security-unsupported":
+      if (family === "rdp") return { text: t(rdpSecurityUnsupportedHint(context.securityMode)) };
       return {
         text: t(
           family === "vnc"
@@ -644,6 +650,24 @@ export function connectionErrorHint(
       };
     case "other":
       return null;
+  }
+}
+
+/**
+ * The hint for an RDP server that refused the protocols the Security setting
+ * offered (#7108). Chosen from the setting, never from the server's words: NLA
+ * offers only NLA, so the server does not accept it; TLS offers only TLS, so
+ * the server wants NLA; Auto offers both, so the server wants something
+ * termiHub cannot speak (its failure code is in "Details").
+ */
+function rdpSecurityUnsupportedHint(securityMode: string | undefined): MessageId {
+  switch (securityMode?.toLowerCase()) {
+    case "nla":
+      return "connection.hint.securityUnsupported.rdpNla";
+    case "tls":
+      return "connection.hint.securityUnsupported.rdpTls";
+    default:
+      return "connection.hint.securityUnsupported.rdp";
   }
 }
 
@@ -677,6 +701,10 @@ export function editFieldsForFailure(
     // (#6590).
     case "tls-failed":
       if (family === "vnc") return ["tlsCaPath", "tlsVerify"];
+      return family === "rdp" ? ["securityMode"] : defaultEditFields(family);
+    // A refused RDP security negotiation is fixed in the Security setting
+    // (#7108).
+    case "security-unsupported":
       return family === "rdp" ? ["securityMode"] : defaultEditFields(family);
     default:
       return defaultEditFields(family);

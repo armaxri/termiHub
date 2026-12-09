@@ -76,8 +76,6 @@ export interface VisualScenario {
    * on agent folders and its highlight (#6848).
    */
   agentFilterTree?: boolean;
-  /** Saved definitions on each agent, by agent id (#6945). */
-  agentDefinitions?: Record<string, unknown[]>;
   /** The lab agent is connected and too old to read the access log of (#3453). */
   oldAgent?: boolean;
   /** The lab agent is connected and one minor version behind the desktop (#6901). */
@@ -204,8 +202,8 @@ export interface VisualScenario {
   /** Seed root connections (#5008) and folders (#5020) with icon colours and emoji. */
   iconStyles?: boolean;
   /**
-   * Connections saved on agents, by agent id (#6878): each listed agent shows
-   * expanded with these definitions.
+   * Connections saved on agents, by agent id (#6878, #6945): each listed agent
+   * shows expanded with these definitions.
    */
   agentDefinitions?: Record<string, unknown[]>;
   /**
@@ -848,7 +846,6 @@ const CHOICE_HELP_TYPES = [
                   option("auto", "Auto (recommended)"),
                   option("nla", "NLA (CredSSP)"),
                   option("tls", "TLS"),
-                  option("rdp", "Legacy RDP (insecure)"),
                 ],
               },
               required: false,
