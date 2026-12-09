@@ -154,7 +154,10 @@ a stack of toasts, and screen readers announce the short title first, then the r
 
 Titles that already name the outcome ("Connection failed", "Upload interrupted") are fine; the rule
 is about the action toasts. `src/components/ui/Toast/errorToastCopy.test.ts` fails on a new error
-toast title that starts "Failed to" or "Could not" or carries the raw error. The toasts written
+toast title that starts "Failed to" or "Could not" or carries the raw error. A raw error is any
+interpolated error-ish value (`${err}`, `${message}`, `${err.message}`, `${lastError}`, `${reason}`)
+and any `: ${…}` tail that ends the title, whatever the value is called
+([#7098](https://github.com/armaxri/termiHub/issues/7098)). The toasts written
 before the rule are counted per file in `src/components/ui/Toast/errorToastBaseline.json`; the
 counts must match exactly, so the list only shrinks. After fixing toasts, lower the file's count
 (or remove the entry) in the same commit.

@@ -46,6 +46,7 @@ vi.mock("@/components/ui", () => ({
   toast: {
     success: vi.fn((_message: unknown, _opts?: unknown) => undefined),
     error: vi.fn((_message: unknown, _opts?: unknown) => undefined),
+    failure: vi.fn((_failure: unknown) => undefined),
     info: vi.fn((_message: unknown, _opts?: unknown) => undefined),
     loading: vi.fn((_message: unknown, _opts?: unknown) => "toast-id"),
     promise: vi.fn(),
@@ -67,7 +68,7 @@ import {
   resetTransferSummaries,
   showTransferSummary,
 } from "@/components/TransferQueue/transferSummaryVisibility";
-import type { TransferProgress } from "@/services/api";
+import { transferRetry, type TransferProgress } from "@/services/api";
 import { fileManagerActionLabel } from "@/utils/platform";
 
 // The global `invoke` stub (src/test/setup.ts) resolves `undefined`, but the
@@ -76,6 +77,7 @@ import { fileManagerActionLabel } from "@/utils/platform";
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
   listSessionOwners: vi.fn(() => Promise.resolve({})),
+  transferRetry: vi.fn(() => Promise.resolve(true)),
 }));
 
 function progress(overrides: Partial<TransferProgress> = {}): TransferProgress {
@@ -164,7 +166,7 @@ describe("useTransferEvents — terminal-phase toasts (D2, #1286)", () => {
 
     // A failure toasts even with the summary showing.
     act(() => emit!(progress({ transferId: "t3", phase: "error", message: "EIO" })));
-    expect(vi.mocked(toast.error)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(toast.failure)).toHaveBeenCalledTimes(1);
 
     // Once the summary is gone, the toast is back.
     hide();
@@ -207,8 +209,9 @@ describe("useTransferEvents — terminal-phase toasts (D2, #1286)", () => {
     expect(vi.mocked(toast.success).mock.calls[0][1]).toEqual({
       testId: "transfer-done-toast",
     });
-    expect(vi.mocked(toast.error).mock.calls[0][1]).toEqual({
+    expect(vi.mocked(toast.failure).mock.calls[0][0]).toMatchObject({
       testId: "transfer-error-toast",
+      retryTestId: "transfer-error-toast-retry",
     });
   });
 
@@ -262,7 +265,7 @@ describe("useTransferEvents — terminal-phase toasts (D2, #1286)", () => {
       emit!(progress({ transferId: "b", sessionId: "rd-1", direction: "upload", phase: "error" }));
     });
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
-    expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
 
     // Other transfers — and the same session once the batch is queued — still toast.
     act(() => {
@@ -281,30 +284,69 @@ describe("useTransferEvents — terminal-phase toasts (D2, #1286)", () => {
     });
 
     expect(vi.mocked(toast.success).mock.calls[0][0]).toBe("Copied disk.img");
-    expect(vi.mocked(toast.error).mock.calls[0][0]).toBe("Copy of disk.img failed: EIO");
+    expect(vi.mocked(toast.failure).mock.calls[0][0]).toMatchObject({
+      title: "Couldn't copy \u201cdisk.img\u201d",
+      reason: "EIO",
+    });
   });
 
-  it("shows exactly one recoverable error toast using the event message on error", async () => {
+  it("shows one failure toast, the event message as its reason, never in the title (#7098)", async () => {
     await mountHook();
 
     act(() => {
       emit!(progress({ phase: "error", message: "permission denied" }));
     });
 
-    expect(vi.mocked(toast.error)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(toast.error).mock.calls[0][0]).toContain("permission denied");
+    expect(vi.mocked(toast.failure)).toHaveBeenCalledTimes(1);
+    const failure = vi.mocked(toast.failure).mock.calls[0][0] as { title: string; reason: unknown };
+    expect(failure.title).toBe("Couldn't download \u201cfile.txt\u201d");
+    expect(failure.reason).toBe("permission denied");
+    expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
   });
 
-  it("falls back to a generic error message when the event carries none", async () => {
+  it("names an upload in the title and shows no reason when the event carries none", async () => {
     await mountHook();
 
     act(() => {
-      emit!(progress({ phase: "error" }));
+      emit!(progress({ direction: "upload", phase: "error" }));
     });
 
-    expect(vi.mocked(toast.error)).toHaveBeenCalledTimes(1);
-    expect(String(vi.mocked(toast.error).mock.calls[0][0])).toMatch(/fail/i);
+    expect(vi.mocked(toast.failure)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(toast.failure).mock.calls[0][0]).toMatchObject({
+      title: "Couldn't upload \u201cfile.txt\u201d",
+      reason: undefined,
+    });
+  });
+
+  it("retries the failed transfer from the toast's Retry (#7098)", async () => {
+    await mountHook();
+
+    act(() => {
+      emit!(progress({ transferId: "t9", phase: "error", message: "EIO" }));
+    });
+    const { retry } = vi.mocked(toast.failure).mock.calls[0][0] as { retry?: () => void };
+    await act(async () => {
+      retry?.();
+    });
+
+    expect(vi.mocked(transferRetry)).toHaveBeenCalledWith("t9");
+    expect(vi.mocked(toast.info)).not.toHaveBeenCalled();
+  });
+
+  it("says so when the toast's Retry finds nothing to retry", async () => {
+    vi.mocked(transferRetry).mockResolvedValueOnce(false);
+    await mountHook();
+
+    act(() => {
+      emit!(progress({ transferId: "t9", phase: "error", message: "EIO" }));
+    });
+    const { retry } = vi.mocked(toast.failure).mock.calls[0][0] as { retry?: () => void };
+    await act(async () => {
+      retry?.();
+    });
+
+    expect(vi.mocked(toast.info)).toHaveBeenCalledWith("Retry isn't available for this transfer");
   });
 
   it("stays quiet on a user-initiated cancel (no success/error toast)", async () => {
@@ -315,7 +357,7 @@ describe("useTransferEvents — terminal-phase toasts (D2, #1286)", () => {
     });
 
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
-    expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
   });
 
   it("does not toast on intermediate transferring updates", async () => {
@@ -327,7 +369,7 @@ describe("useTransferEvents — terminal-phase toasts (D2, #1286)", () => {
     });
 
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
-    expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
   });
 
   it("still folds the terminal phase into the store (row cleared)", async () => {

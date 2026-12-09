@@ -1037,7 +1037,10 @@ const ConnectionItem = memo(function ConnectionItem({
                   );
                   if (!gateway) return;
                   if ("error" in gateway) {
-                    toast.error(`Cannot open jump host terminal: ${gateway.error}`);
+                    toast.failure({
+                      title: "Couldn't open jump host terminal",
+                      reason: gateway.error,
+                    });
                     return;
                   }
                   onConnect(gateway.connection);
