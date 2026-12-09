@@ -19,6 +19,8 @@ import { TooltipProvider } from "@/components/ui";
 import type { LocalSessionInfo } from "@/services/api";
 
 const toastError = vi.fn();
+// Every toast.failure the modal raised, so a test can press its Retry (#6903).
+const toastFailures: ToastFailure[] = [];
 const frontendErrorMock = vi.fn();
 
 const closeTerminal = vi.fn<(id: string, intentional?: boolean) => Promise<void>>();
@@ -60,7 +62,10 @@ vi.mock("@/components/ui", async (importOriginal) => {
     toast: {
       ...actual.toast,
       error: (m: string) => toastError(m),
-      failure: (f: ToastFailure) => toastError(failureLine(f)),
+      failure: (f: ToastFailure) => {
+        toastFailures.push(f);
+        return toastError(failureLine(f));
+      },
       success: vi.fn(),
     },
   };
@@ -96,6 +101,7 @@ describe("OpenConnectionsModal — swallowed teardown failures are surfaced", ()
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     toastError.mockClear();
+    toastFailures.length = 0;
     frontendErrorMock.mockClear();
     closeTerminal.mockReset();
     xServerStop.mockReset();
@@ -218,5 +224,97 @@ describe("OpenConnectionsModal — swallowed teardown failures are surfaced", ()
       expect.stringContaining("X server")
     );
     expect(toastError).toHaveBeenCalledTimes(1);
+  });
+  /** Press the Retry of the last failure toast and let the retried call settle. */
+  async function pressRetry() {
+    const retry = toastFailures[toastFailures.length - 1]?.retry;
+    expect(retry).toBeTypeOf("function");
+    await act(async () => {
+      retry?.();
+      await Promise.resolve();
+    });
+    await flush();
+  }
+
+  describe("Retry on the failure toast tries the same stop again (#6903)", () => {
+    it("retries a failed local-session stop and drops the row once it succeeds", async () => {
+      listLocalSessions.mockResolvedValue([localSession("sess-1", "My Shell")]);
+      closeTerminal.mockRejectedValueOnce(new Error("backend down"));
+      closeTerminal.mockResolvedValue(undefined);
+      await renderModal();
+
+      const row = rowsMatching("My Shell")[0];
+      const killBtn = row?.querySelector(".oc-row__kill") as HTMLButtonElement;
+      await act(async () => {
+        killBtn.click();
+        await Promise.resolve();
+      });
+      await flush();
+      expect(rowsMatching("My Shell")).toHaveLength(1);
+
+      await pressRetry();
+
+      expect(closeTerminal).toHaveBeenCalledTimes(2);
+      expect(closeTerminal).toHaveBeenLastCalledWith("sess-1", true);
+      expect(rowsMatching("My Shell")).toHaveLength(0);
+    });
+
+    it("retries only the sessions whose bulk stop failed", async () => {
+      listLocalSessions.mockResolvedValue([
+        localSession("sess-ok", "Good Shell"),
+        localSession("sess-bad", "Bad Shell"),
+      ]);
+      let badAttempts = 0;
+      closeTerminal.mockImplementation((id: string) => {
+        if (id !== "sess-bad") return Promise.resolve();
+        badAttempts += 1;
+        return badAttempts === 1 ? Promise.reject(new Error("stuck")) : Promise.resolve();
+      });
+      await renderModal();
+
+      const killAll = Array.from(document.querySelectorAll("button")).find(
+        (b) => b.getAttribute("aria-label") === "Stop all Local sessions"
+      ) as HTMLButtonElement;
+      await act(async () => killAll.click());
+      const confirm = document.querySelector(
+        '[data-testid="confirm-dialog-confirm"]'
+      ) as HTMLButtonElement;
+      await act(async () => {
+        confirm.click();
+        await Promise.resolve();
+      });
+      await flush();
+      expect(rowsMatching("Bad Shell")).toHaveLength(1);
+      closeTerminal.mockClear();
+
+      await pressRetry();
+
+      // Only the failed session is stopped again; the one already gone is not.
+      expect(closeTerminal).toHaveBeenCalledTimes(1);
+      expect(closeTerminal).toHaveBeenCalledWith("sess-bad", true);
+      expect(rowsMatching("Bad Shell")).toHaveLength(0);
+    });
+
+    it("retries a failed X server stop", async () => {
+      xServerStop.mockRejectedValueOnce(new Error("cannot stop"));
+      xServerStop.mockResolvedValue(undefined);
+      await renderModal();
+
+      const stopBtn = document.querySelector(
+        '[data-testid="open-connections-x-server-stop"]'
+      ) as HTMLButtonElement;
+      await act(async () => {
+        stopBtn.click();
+        await Promise.resolve();
+      });
+      await flush();
+      expect(xServerStop).toHaveBeenCalledTimes(1);
+
+      await pressRetry();
+
+      expect(xServerStop).toHaveBeenCalledTimes(2);
+      // The retried stop succeeded, so no second failure toast.
+      expect(toastError).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -12,6 +12,7 @@ import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
 import { useAppStore } from "@/store/appStore";
 import { TooltipProvider } from "@/components/ui";
+import type { ToastFailure } from "@/components/ui";
 import type { HttpMonitorState } from "@/types/network";
 
 // jsdom lacks the observer/pointer-capture APIs Radix Tooltip touches when it
@@ -53,6 +54,21 @@ vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorStopAll: () => networkHttpMonitorStopAll(),
   networkHttpMonitorList: () => networkHttpMonitorList(),
 }));
+
+// Every toast.failure the modal raised, so a test can press its Retry (#6903).
+const toastFailures: ToastFailure[] = [];
+vi.mock("@/components/ui", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/ui")>();
+  return {
+    ...actual,
+    toast: {
+      ...actual.toast,
+      failure: (f: ToastFailure) => {
+        toastFailures.push(f);
+      },
+    },
+  };
+});
 
 import { OpenConnectionsModal } from "./OpenConnectionsModal";
 
@@ -101,6 +117,9 @@ describe("OpenConnectionsModal — HTTP monitors section", () => {
     networkHttpMonitorStop.mockClear();
     networkHttpMonitorStopAll.mockClear();
     networkHttpMonitorList.mockClear();
+    networkHttpMonitorStop.mockImplementation(() => Promise.resolve());
+    networkHttpMonitorStopAll.mockImplementation(() => Promise.resolve());
+    toastFailures.length = 0;
   });
 
   afterEach(() => {
@@ -194,5 +213,60 @@ describe("OpenConnectionsModal — HTTP monitors section", () => {
   it("renders no HTTP monitors section when there are no monitors", async () => {
     await renderModal();
     expect(monitorSection()).toBeNull();
+  });
+  it("a failed stop offers a Retry that stops the same monitor again (#6903)", async () => {
+    useAppStore.setState({
+      httpMonitors: [monitorState("m1", "https://up.example.com", true)],
+    });
+    networkHttpMonitorStop.mockImplementationOnce(() => Promise.reject(new Error("busy")));
+    await renderModal();
+
+    const killBtn = monitorRows()[0]?.querySelector("button") as HTMLButtonElement;
+    await act(async () => {
+      killBtn.click();
+    });
+    await flushAsync();
+    expect(toastFailures.map((f) => f.title)).toEqual(["Couldn't stop monitor"]);
+
+    await act(async () => {
+      toastFailures[0].retry?.();
+    });
+    await flushAsync();
+
+    expect(networkHttpMonitorStop).toHaveBeenCalledTimes(2);
+    expect(networkHttpMonitorStop).toHaveBeenLastCalledWith("m1");
+    expect(toastFailures).toHaveLength(1);
+  });
+
+  it("a failed Stop all offers a Retry that stops every monitor again (#6903)", async () => {
+    useAppStore.setState({
+      httpMonitors: [
+        monitorState("m1", "https://up.example.com", true),
+        monitorState("m2", "https://down.example.com", false),
+      ],
+    });
+    networkHttpMonitorStopAll.mockImplementationOnce(() => Promise.reject(new Error("busy")));
+    await renderModal();
+
+    const killAll = monitorSection()?.querySelector(".oc-section__kill-all") as HTMLButtonElement;
+    await act(async () => {
+      killAll.click();
+    });
+    const confirm = document.querySelector(
+      '[data-testid="confirm-dialog-confirm"]'
+    ) as HTMLButtonElement;
+    await act(async () => {
+      confirm.click();
+    });
+    await flushAsync();
+    expect(toastFailures.map((f) => f.title)).toEqual(["Couldn't stop monitors"]);
+
+    await act(async () => {
+      toastFailures[0].retry?.();
+    });
+    await flushAsync();
+
+    expect(networkHttpMonitorStopAll).toHaveBeenCalledTimes(2);
+    expect(toastFailures).toHaveLength(1);
   });
 });
