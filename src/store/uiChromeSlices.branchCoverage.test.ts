@@ -92,10 +92,7 @@ describe("uiChromeSlice (#2979)", () => {
     useAppStore.getState().updateLayoutConfig({ sidebarCollapsed: true });
     await flushPersist();
 
-    expect(m.frontendLog).toHaveBeenCalledWith(
-      "app_store",
-      "Failed to persist layout config: disk full"
-    );
+    expect(m.frontendLog).toHaveBeenCalledWith("app_store", "Failed to save settings: disk full");
   });
 
   it("applies and persists a preset, logging a failed save", async () => {
@@ -107,10 +104,7 @@ describe("uiChromeSlice (#2979)", () => {
     expect(useAppStore.getState().layoutConfig).toEqual(LAYOUT_PRESETS.zen);
     // The preset's save superseded the pending config save.
     expect(m.saveSettings).toHaveBeenCalledTimes(1);
-    expect(m.frontendLog).toHaveBeenCalledWith(
-      "app_store",
-      "Failed to persist layout preset: disk full"
-    );
+    expect(m.frontendLog).toHaveBeenCalledWith("app_store", "Failed to save settings: disk full");
   });
 
   it("ignores an unknown preset", () => {
@@ -144,10 +138,7 @@ describe("uiChromeSlice (#2979)", () => {
       await flushPersist();
 
       expect(useAppStore.getState().layoutConfig.hiddenActivityBarViews).toEqual([]);
-      expect(m.frontendLog).toHaveBeenCalledWith(
-        "app_store",
-        "Failed to persist layout config: ro"
-      );
+      expect(m.frontendLog).toHaveBeenCalledWith("app_store", "Failed to save settings: ro");
     });
   });
 });

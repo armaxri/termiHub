@@ -99,14 +99,14 @@ describe("appStore — layout state", () => {
     });
   });
 
-  it("updateLayoutConfig debounce-persists settings after 300ms", () => {
+  it("updateLayoutConfig debounce-persists settings after 300ms", async () => {
     useAppStore.getState().updateLayoutConfig({ statusBarVisible: false });
 
     // Not persisted yet
     expect(mockSaveSettings).not.toHaveBeenCalled();
 
     // Advance past debounce
-    vi.advanceTimersByTime(300);
+    await vi.advanceTimersByTimeAsync(300);
 
     expect(mockSaveSettings).toHaveBeenCalledTimes(1);
     const savedSettings = mockSaveSettings.mock.calls[0][0];
@@ -116,7 +116,7 @@ describe("appStore — layout state", () => {
     });
   });
 
-  it("updateLayoutConfig debounces multiple rapid calls", () => {
+  it("updateLayoutConfig debounces multiple rapid calls", async () => {
     useAppStore.getState().updateLayoutConfig({ statusBarVisible: false });
     vi.advanceTimersByTime(100);
     useAppStore.getState().updateLayoutConfig({ sidebarVisible: false });
@@ -126,7 +126,7 @@ describe("appStore — layout state", () => {
     // Nothing persisted yet
     expect(mockSaveSettings).not.toHaveBeenCalled();
 
-    vi.advanceTimersByTime(300);
+    await vi.advanceTimersByTimeAsync(300);
 
     // Only one persist call with the last updateLayoutConfig's value
     expect(mockSaveSettings).toHaveBeenCalledTimes(1);
@@ -139,12 +139,12 @@ describe("appStore — layout state", () => {
     expect(state.layoutConfig).toEqual(LAYOUT_PRESETS["zen"]);
   });
 
-  it("applyLayoutPreset debounce-persists settings after 300ms", () => {
+  it("applyLayoutPreset debounce-persists settings after 300ms", async () => {
     useAppStore.getState().applyLayoutPreset("focus");
 
     expect(mockSaveSettings).not.toHaveBeenCalled();
 
-    vi.advanceTimersByTime(300);
+    await vi.advanceTimersByTimeAsync(300);
 
     expect(mockSaveSettings).toHaveBeenCalledTimes(1);
     const savedSettings = mockSaveSettings.mock.calls[0][0];
@@ -264,9 +264,9 @@ describe("appStore — layout state", () => {
     expect(useAppStore.getState().sidebarCollapsed).toBe(false);
   });
 
-  it("setSidebarView persists the new view and collapsed state to layoutConfig", () => {
+  it("setSidebarView persists the new view and collapsed state to layoutConfig", async () => {
     useAppStore.getState().setSidebarView("files");
-    vi.runAllTimers();
+    await vi.runAllTimersAsync();
 
     expect(mockSaveSettings).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -275,11 +275,11 @@ describe("appStore — layout state", () => {
     );
   });
 
-  it("toggleSidebar persists the collapsed state to layoutConfig", () => {
+  it("toggleSidebar persists the collapsed state to layoutConfig", async () => {
     useAppStore.getState().setSidebarView("files");
     vi.clearAllMocks();
     useAppStore.getState().toggleSidebar();
-    vi.runAllTimers();
+    await vi.runAllTimersAsync();
 
     expect(mockSaveSettings).toHaveBeenCalledWith(
       expect.objectContaining({

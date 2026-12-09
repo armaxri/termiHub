@@ -8,7 +8,10 @@ import type {
   ShellIntegrationSettings,
   ShellIntegrationStatus,
 } from "@/types/connection";
-import { saveSettings as persistSettings } from "@/services/storage";
+import {
+  getSettings as readSavedSettings,
+  saveSettings as persistSettings,
+} from "@/services/storage";
 import { saveShellIntegrationSettings } from "@/services/api";
 import { applyEffectiveTheme } from "@/services/workspaceSettings";
 import { currentSettingsView, mirrorSettingsIntent } from "@/store/settingsBridge";
@@ -65,10 +68,16 @@ export interface SettingsSlice {
    * the document those saves left, so it cannot put back a field another save
    * just changed. Use it for edits of a few fields; `updateSettings` saves a
    * whole document built by the caller.
+   *
+   * With `base: "saved"` the updater gets the document the backend saved last
+   * instead of this window's view (#7143). Another window may have saved since,
+   * and its change can still be on its way to this window's view. Use it for a
+   * write that waits (the debounced layout write), so it cannot put back what
+   * another window saved meanwhile.
    */
   updateSettingsWith: (
     update: (latest: AppSettings) => AppSettings,
-    options?: SettingsSaveOptions
+    options?: UpdateSettingsWithOptions
   ) => Promise<void>;
   /**
    * Persist edited shell-integration settings through the dedicated
@@ -80,6 +89,18 @@ export interface SettingsSlice {
    * registration / staleness state.
    */
   updateShellIntegration: (nextSi: ShellIntegrationSettings) => Promise<ShellIntegrationStatus>;
+}
+
+/**
+ * Options of {@link SettingsSlice.updateSettingsWith}: how the save reports a
+ * failure (#7135) and which document the updater builds on (#7143).
+ */
+export interface UpdateSettingsWithOptions extends SettingsSaveOptions {
+  /**
+   * The document the updater builds on: this window's freshest view (the
+   * default) or the document the backend saved last (`"saved"`).
+   */
+  base?: "window" | "saved";
 }
 
 /** Saves started by `updateSettings` that have not finished yet. */
@@ -99,6 +120,19 @@ let lastSave: { doc: AppSettings; view: AppSettings } | null = null;
 function freshestSettings(): AppSettings {
   const view = currentSettingsView();
   return lastSave && lastSave.view === view ? lastSave.doc : view;
+}
+
+/**
+ * The document the backend saved last, which may be newer than this window's
+ * view (#7143). If it cannot be read, the freshest document this window knows.
+ */
+async function savedSettingsDocument(): Promise<AppSettings> {
+  try {
+    return await readSavedSettings();
+  } catch (err) {
+    frontendLog("app_store", `Failed to read saved settings: ${errorMessage(err)}`);
+    return freshestSettings();
+  }
 }
 
 /** Remember a finished save, for {@link freshestSettings}. */
@@ -202,13 +236,28 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
   },
 
   updateSettingsWith: (update, options) => {
-    // Pass the options on only when given, so the save call stays one argument.
+    const { base, ...saveOptions } = options ?? {};
+    const fromSaved = base === "saved";
+    // Pass the save options on only when given, so the save call stays one argument.
+    const hasSaveOptions = Object.keys(saveOptions).length > 0;
     const save = (doc: AppSettings) =>
-      options ? get().updateSettings(doc, options) : get().updateSettings(doc);
+      hasSaveOptions ? get().updateSettings(doc, saveOptions) : get().updateSettings(doc);
     // Nothing in flight: save now, so an idle edit is as immediate as before.
-    if (inFlightSaves.size === 0) return save(update(currentSettingsView()));
-    lastSave = null;
-    return Promise.allSettled([...inFlightSaves]).then(() => save(update(freshestSettings())));
+    if (!fromSaved && inFlightSaves.size === 0) {
+      return save(update(currentSettingsView()));
+    }
+    if (!fromSaved) lastSave = null;
+    // After the saves in flight, build on the freshest document. The saved one
+    // also holds what another window saved that this view has not received yet.
+    const write = Promise.allSettled([...inFlightSaves])
+      .then(() => (fromSaved ? savedSettingsDocument() : freshestSettings()))
+      .then((latest) => save(update(latest)));
+    if (fromSaved) {
+      // A later edit of this window waits for this write too.
+      inFlightSaves.add(write);
+      void write.finally(() => inFlightSaves.delete(write));
+    }
+    return write;
   },
 
   updateShellIntegration: async (nextSi) => {
