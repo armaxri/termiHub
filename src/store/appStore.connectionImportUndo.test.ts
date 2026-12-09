@@ -266,8 +266,16 @@ describe("appStore — import result with Show and Undo (#6812)", () => {
     transport.failNext("persistConnection", new Error("disk full"), { id: "conn-2" });
     useAppStore.getState().bulkAddConnections([makeConnection("conn-1"), makeConnection("conn-2")]);
     await settle();
-    expect(toastMock.error).toHaveBeenCalledWith(expect.stringContaining("disk full"));
-    expect(resultToast().message).toBe("Imported 1 connection into Connections");
+    // One result for the whole import (#7197), not a failure beside a success.
+    expect(toastMock.success).not.toHaveBeenCalled();
+    expect(toastMock.error).toHaveBeenCalledWith(
+      "Imported 1 of 2 connections into Connections — 1 couldn't be saved: conn-2 (disk full)"
+    );
+    const failure = toastMock.failure.mock.calls[0][0];
+    expect(failure.cancel?.label).toBe("Show");
+    expect(failure.action?.label).toBe("Undo");
+    failure.action?.onClick();
+    expect(removedToast().message).toBe("Removed the 1 imported connection");
   });
 
   it("Show switches to the Connections view and expands the destination", async () => {

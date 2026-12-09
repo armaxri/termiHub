@@ -35,6 +35,7 @@ import { readConfigBoolean, readConfigString } from "@/utils/connectionConfigFie
 
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
+import { failureReasonLine } from "@/utils/failureList";
 import { deferDelete, isDeleteUndone, showUndoToast } from "@/utils/undoableDelete";
 import { duplicateConnections, type DuplicateTarget } from "./connectionDuplicate";
 import { setFoldersExpandedPersisted, sortLevelByName } from "./connectionTreeTools";
@@ -48,6 +49,7 @@ import {
   importDestination,
   removeImportWithUndo,
   revealImport,
+  showImportFailedToast,
   showImportResultToast,
 } from "./connectionImportResult";
 
@@ -483,18 +485,28 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
           }).then((persistedId) => ({ ...c, id: persistedId || c.id }))
         )
       ).then((results) => {
-        const failed = results.find((r) => r.status === "rejected");
-        if (failed) {
-          const err = (failed as PromiseRejectedResult).reason;
-          frontendLog("app_store", `Failed to persist imported connections: ${errorMessage(err)}`);
-          toast.failure({ title: `Couldn't import connections`, reason: err });
-        }
+        // One outcome for the whole import (#7197): how many were saved, and
+        // which of the rest failed and why.
+        const failures = results.flatMap((r, i) =>
+          r.status === "rejected"
+            ? [{ name: newConnections[i].name, reason: failureReasonLine(r.reason) }]
+            : []
+        );
+        results.forEach((r, i) => {
+          if (r.status !== "rejected") return;
+          const why = errorMessage(r.reason);
+          frontendLog("app_store", `Failed to persist imported ${newConnections[i].name}: ${why}`);
+        });
         const saved = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-        if (saved.length === 0) return;
+        if (saved.length === 0) {
+          showImportFailedToast(failures);
+          return;
+        }
         const folders = [...currentConnectionsView().folders, ...createdFolders];
         const destination = importDestination(saved, folders);
         showImportResultToast({
           count: saved.length,
+          failures,
           destination: folderPathLabel(destination, folders),
           onShow: () =>
             revealImport(destination, saved[0]?.id, {
