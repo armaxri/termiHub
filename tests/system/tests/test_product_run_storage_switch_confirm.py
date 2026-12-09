@@ -36,6 +36,7 @@ from termihub_harness import (
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.storage_switch import (
     FADE_DEADLINE_S,
+    PLACE,
     confirm_problems,
     expected_result,
     faded_problems,
@@ -74,7 +75,7 @@ def test_the_old_uncounted_confirmation_is_named():
 
 
 def test_a_move_confirmation_must_keep_the_vault():
-    title = "Move 1 saved password to the OS Keychain?"
+    title = f"Move 1 saved password to {PLACE['os_keychain']}?"
     assert confirm_problems(
         "os_keychain", "master_password", 1, title=title, text="Your vault stays on this computer."
     ) == []
@@ -90,7 +91,7 @@ def test_the_plain_results_pass():
     ) == []
     assert result_problems("none", "master_password", 0, result="Stopped saving passwords.", toasts="") == []
     assert expected_result("os_keychain", "master_password", 2) == (
-        "Moved 2 saved passwords to the OS Keychain. Your master-password vault is kept."
+        f"Moved 2 saved passwords to {PLACE['os_keychain']}. Your master-password vault is kept."
     )
     assert expected_result("master_password", "none", 0) == (
         "Passwords are now saved in your master-password vault."

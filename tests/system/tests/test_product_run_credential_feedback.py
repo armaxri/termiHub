@@ -35,6 +35,7 @@ from termihub_harness import (
     SystemTest,
     unique_name,
 )
+from termihub_harness.credential_store_names import credential_store_name
 from termihub_harness.product_run import ProductRunUi
 
 pytestmark = [pytest.mark.product_run, pytest.mark.integration]
@@ -144,7 +145,9 @@ class TestProductRunCredentialFeedback(
             action = self.driver.get_text("confirm-switch-confirm-btn").strip()
             self.evidence(f"confirmation {text!r}; action {action!r}")
             try:
-                assert action == "Move to OS Keychain", action
+                # Named for this platform's store (#7183).
+                want = f"Move to {credential_store_name().label}"
+                assert action == want, action
                 assert "vault" in text, "the confirmation does not say what happens to the vault"
                 assert "credential store" not in text.lower(), "the target is named two ways"
             finally:
