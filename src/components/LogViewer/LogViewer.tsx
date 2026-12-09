@@ -26,7 +26,7 @@ import {
 } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { subscribeGuarded } from "@/hooks/useTauriListener";
-import { redactLogText } from "@/utils/redactLogText";
+import { MASKED_IDENTIFIERS_NOTE, redactForExport } from "@/utils/exportRedaction";
 import { displayTimestamp, exportTimestamp, mergeChronological } from "./logTime";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./LogViewer.css";
@@ -173,9 +173,10 @@ export function LogViewer({ isVisible }: LogViewerProps) {
 
   const handleSave = useCallback(async (entriesToSave: LogEntry[]) => {
     try {
-      // Redact secrets before the logs leave the app — a user saving logs to
-      // attach to a bug report must not leak passwords/tokens/keys (OBS-008).
-      const content = redactLogText(entriesToSave.map(formatEntry).join("\n"));
+      // Redact before the logs leave the app (OBS-008, #7017): a user saving
+      // logs to attach to a bug report must not leak secrets, host names, IPs,
+      // usernames or home paths. A failed redaction saves nothing.
+      const content = await redactForExport(entriesToSave.map(formatEntry).join("\n"));
       const filePath = await save({
         title: "Save logs",
         defaultPath: "termihub-logs.txt",
@@ -184,7 +185,7 @@ export function LogViewer({ isVisible }: LogViewerProps) {
       if (!filePath) return;
       await writeTextFile(filePath, content);
       // toast-policy: no-in-place-surface — the logs are a file on disk
-      toast.success("Logs saved", { description: filePath });
+      toast.success("Logs saved", { description: `${filePath}. ${MASKED_IDENTIFIERS_NOTE}` });
     } catch (err) {
       // A cancelled dialog resolves to null above; reaching here is a real failure.
       reportFailure("Could not save logs", "save logs", err);
@@ -193,12 +194,12 @@ export function LogViewer({ isVisible }: LogViewerProps) {
 
   const handleCopyEntry = useCallback(async (entry: LogEntry) => {
     try {
-      // Redact secrets before copying to the clipboard (OBS-008). The Tauri
+      // Redact before copying to the clipboard (OBS-008, #7017). The Tauri
       // clipboard plugin, not navigator.clipboard, which rejects on
       // macOS/WKWebView when the window is not focused (#4327).
-      await writeText(redactLogText(formatEntry(entry)));
+      await writeText(await redactForExport(formatEntry(entry)));
       // toast-policy: no-in-place-surface — the entry is on the clipboard
-      toast.success("Log entry copied");
+      toast.success("Log entry copied", { description: MASKED_IDENTIFIERS_NOTE });
     } catch (err) {
       reportFailure("Could not copy log entry", "copy log entry", err);
     }
@@ -206,13 +207,13 @@ export function LogViewer({ isVisible }: LogViewerProps) {
 
   const handleCopyAll = useCallback(async (entriesToCopy: LogEntry[]) => {
     try {
-      // Redact secrets before copying to the clipboard (OBS-008).
-      const content = redactLogText(entriesToCopy.map(formatEntry).join("\n"));
+      // Redact before copying to the clipboard (OBS-008, #7017).
+      const content = await redactForExport(entriesToCopy.map(formatEntry).join("\n"));
       await writeText(content);
       const count = entriesToCopy.length;
       // toast-policy: no-in-place-surface — the logs are on the clipboard
       toast.success("Logs copied", {
-        description: `${count} ${count === 1 ? "entry" : "entries"}`,
+        description: `${count} ${count === 1 ? "entry" : "entries"}. ${MASKED_IDENTIFIERS_NOTE}`,
       });
     } catch (err) {
       reportFailure("Could not copy logs", "copy logs", err);

@@ -13,7 +13,8 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { GitBashSetupDialog } from "@/components/OpenConnections/GitBashSetupDialog";
 import { setFileLogLevel, getLogFilePath, getCredentialStoreStatus } from "@/services/api";
 import { useAppInfo } from "@/hooks/useAppInfo";
-import { buildDebugInfo } from "@/utils/debugInfo";
+import { buildRedactedDebugInfo } from "@/utils/debugInfo";
+import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
 import { frontendError, frontendLog } from "@/utils/frontendLog";
 import { CrashDiagnosticsFields } from "./CrashDiagnosticsFields";
 import { SettingsField } from "./SettingsField";
@@ -95,7 +96,7 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
       );
     }
     try {
-      const info = buildDebugInfo({
+      const info = await buildRedactedDebugInfo({
         version: appInfo?.version ?? null,
         gitHash: appInfo?.gitHash ?? null,
         buildBranch: appInfo?.buildBranch ?? null,
@@ -257,8 +258,8 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
 
               <SettingsField
                 label="Debug info"
-                hint="Copy a summary for a bug report. Secrets are left out."
-                help="The summary holds the app version, build, platform, log file path and credential store mode. Secrets are redacted before the text leaves the app."
+                hint={MASKED_IDENTIFIERS_NOTE}
+                help={`Copies a summary for a bug report: the app version, build, platform, log file path and credential store mode. ${MASKED_IDENTIFIERS_NOTE}`}
                 hintTestId="settings-copy-debug-info-hint"
                 helpTestId="settings-copy-debug-info-help"
               >

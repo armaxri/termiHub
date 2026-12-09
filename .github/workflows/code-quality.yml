@@ -591,29 +591,24 @@ jobs:
   # (#4711) reached user testing. This boots the real Vite frontend in headless
   # Chromium against the in-browser IPC mock (tests/visual/harness) and audits
   # Settings, every sidebar at default + minimum width and the main dialogs at
-  # three window sizes with baseline-free layout assertions. It is a PR gate for
-  # frontend changes. The screenshots are uploaded for human review on every
-  # run, pass or fail.
+  # three window sizes with baseline-free layout assertions. The screenshots are
+  # uploaded for human review on every run, pass or fail.
   #
-  # Sharded four ways on a PR (CI strategy 2026-12-08): on one runner the suite
-  # took ~35 min and was the critical path of every frontend PR (a third of
-  # all PR runner minutes). Each PR shard runs `--shard=k/4` of the tests and
-  # uploads its own screenshots; together they run every test. Pushes and
-  # dispatch keep one unsharded job (`--shard=1/1`) under the plain job name, with the
-  # complete `visual-check-screenshots` artifact and the stale-allowlist
-  # warning, which only a complete run reports (globalTeardown.ts).
+  # POST-MERGE ONLY (lean PR lane, 2026-12-09), not a PR gate (pr-gate.mjs
+  # GATE_EXCLUDED). It is a rendered UI grade, not a build/lint/unit check: even
+  # sharded four ways it was 4 of a PR's ~14 jobs and ~45% of PR runner minutes
+  # (13 min per shard, 36 min queue p50), and its PR reds were almost all
+  # develop drift. Every push to develop/main and workflow_dispatch run it as
+  # one complete job with the `visual-check-screenshots` artifact and the
+  # stale-allowlist warning (globalTeardown.ts); a red develop run is the alarm
+  # (docs/contributing.md, "Post-merge lane"). Locally: `pnpm test:visual`.
   visual-checks:
-    name: >-
-      ${{ strategy.job-total == 1 && 'Rendered Visual Checks' ||
-      format('Rendered Visual Checks ({0}/{1})', matrix.shard, strategy.job-total) }}
+    name: Rendered Visual Checks
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.frontend != 'false' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: >-
-          ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4]' || '[1]') }}
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request' &&
+      needs.changes.outputs.frontend != 'false' }}
 
     steps:
       - name: Checkout code
@@ -640,17 +635,13 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run rendered visual checks
-        env:
-          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-        run: pnpm test:visual --shard="$SHARD"
+        run: pnpm test:visual
 
       - name: Upload screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: >-
-            ${{ strategy.job-total == 1 && 'visual-check-screenshots' ||
-            format('visual-check-screenshots-shard-{0}', matrix.shard) }}
+          name: visual-check-screenshots
           path: tests/visual/test-results/
           if-no-files-found: warn
 
@@ -668,7 +659,7 @@ jobs:
   # arm64 pool, where ~1 in 5 PR runs it was never placed on a runner (#6449).
   # Every push to develop/main and workflow_dispatch grade it; a red develop run
   # is the alarm (docs/contributing.md, "Post-merge lane"). The Linux glyph rows
-  # still gate the PR inside Rendered Visual Checks.
+  # run in Rendered Visual Checks, also post-merge.
   terminal-glyph-checks:
     name: Terminal Glyph Checks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -1121,12 +1112,17 @@ jobs:
   # which broke cmdlet autoload in the old Get-FileHash line, #4029). It also runs
   # build-rdp-sidecar.cmd end to end against a stub cargo (#3475), and runs
   # ci-local.cmd's --help and every verdict path against stub tools (#4584).
-  # PR lane: only when scripts change. Post-merge: always.
+  # POST-MERGE ONLY (lean PR lane, 2026-12-09; pr-gate.mjs GATE_EXCLUDED): it
+  # runs scripts on a Windows runner (a smoke, not a lint), so a PR never waits
+  # on a Windows slot for it. Shell Script Quality still lints the .cmd flags on
+  # the PR. Every push to develop/main and workflow_dispatch run it.
   cmd-scripts-windows:
     name: Windows cmd Script Smoke
     runs-on: windows-latest
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.scripts != 'false' }}
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request' &&
+      needs.changes.outputs.scripts != 'false' }}
 
     steps:
       - name: Checkout code
@@ -2305,10 +2301,8 @@ jobs:
       - plugin-fuzz-check
       - rdp-sidecar-quality
       - frontend-quality
-      - visual-checks
       - shellcheck
       - actionlint
-      - cmd-scripts-windows
       - tests
       - frontend-tests
       - system-test-machinery
