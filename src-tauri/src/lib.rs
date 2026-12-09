@@ -864,6 +864,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::diagnostics::read_crash_report,
             commands::diagnostics::preview_diagnostics_bundle,
             commands::diagnostics::export_diagnostics_bundle,
+            commands::diagnostics::redact_diagnostic_text,
             commands::diagnostics::list_agent_crash_reports,
             commands::diagnostics::list_agent_logs,
             commands::diagnostics::get_agent_crash_notices,
