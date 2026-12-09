@@ -50,12 +50,27 @@ set FAILED=0
 set "FAILED_GATES="
 set INCOMPLETE=0
 
-if not exist node_modules (
-    echo node_modules missing, running pnpm install...
-    call pnpm install
-    if errorlevel 1 exit /b 1
-    echo.
-)
+REM Install, or reinstall when pnpm-lock.yaml changed since the last install
+REM (#7142), exactly as ci-local.sh: ci-local.mjs compares the lockfile with the
+REM hash it stored in node_modules after the previous install.
+call node scripts\internal\ci-local.mjs deps-check
+if not errorlevel 1 goto deps_done
+call pnpm install --frozen-lockfile
+set "INSTALL_STATUS=!errorlevel!"
+if not "!INSTALL_STATUS!"=="0" goto deps_failed
+call node scripts\internal\ci-local.mjs deps-record
+if errorlevel 1 echo ci-local: could not record the install marker; the next run reinstalls. 1>&2
+echo.
+goto deps_done
+:deps_failed
+echo. 1>&2
+echo ci-local: 'pnpm install --frozen-lockfile' failed (exit !INSTALL_STATUS!); no gate ran. 1>&2
+echo   node_modules does not match pnpm-lock.yaml, so the gates would fail on a stale 1>&2
+echo   install. The pnpm error above names the cause. Usually package.json changed 1>&2
+echo   without pnpm-lock.yaml (run pnpm install and commit the lockfile), or the 1>&2
+echo   package registry is unreachable. 1>&2
+exit /b 1
+:deps_done
 
 echo Reproducing the per-PR CI gate locally (mode: %MODE%)
 
