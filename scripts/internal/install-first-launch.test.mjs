@@ -62,7 +62,8 @@ describe("canonical steps", () => {
   it("install the .deb with apt so dependencies resolve, never dpkg -i", () => {
     const steps = linuxInstallSteps("1.2.3");
     expect(steps).toContain("`sudo apt install ./termiHub-1.2.3-linux-x64.deb`");
-    expect(steps).toContain("`sudo dnf install ./termiHub-1.2.3-linux-arm64.rpm`");
+    expect(steps).toContain("`sudo dnf install ./termiHub-1.2.3-linux-x64.rpm`");
+    expect(steps).toContain("`./termiHub-1.2.3-linux-arm64.rpm`");
     expect(steps).not.toMatch(/sudo dpkg -i/);
   });
 
@@ -124,6 +125,8 @@ describe("README.md", () => {
     expect(install).not.toMatch(/^\s*sudo dpkg -i/m);
     expect(install).toContain("sudo apt install ./termiHub-0.1.0-linux-x64.deb");
     expect(install).toContain("sudo apt install ./termiHub-0.1.0-linux-arm64.deb");
+    expect(install).toContain("sudo dnf install ./termiHub-0.1.0-linux-x64.rpm");
+    expect(install).toContain("sudo dnf install ./termiHub-0.1.0-linux-arm64.rpm");
     expect(install).toContain("libfuse2t64");
     expect(install).toContain("--appimage-extract-and-run");
     expect(install).toMatch(/^### Uninstalling$/m);
