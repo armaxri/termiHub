@@ -89,6 +89,8 @@ export interface VisualScenario {
   outdatedAgent?: boolean;
   /** The lab agent holds a saved serial connection, "Bench board" (#6956). */
   agentSerialDefinition?: boolean;
+  /** The whole `agents` region instead of the default agents (#7215: README screenshots). */
+  agentsView?: unknown;
   /** Each listed agent's last connect error, by agent id (#6591). */
   agentErrors?: Record<string, string>;
   /** Agents whose link dropped and is being reconnected, expanded (#7125). */
@@ -1285,6 +1287,7 @@ function regionView(region: string, populated: boolean): unknown {
   }
   if (region === "agents") {
     if (!populated) return {};
+    if (window.__VISUAL_SCENARIO__?.agentsView) return window.__VISUAL_SCENARIO__.agentsView;
     if (window.__VISUAL_SCENARIO__?.agentAddresses) {
       return {
         ...AGENTS_VIEW,
