@@ -105,6 +105,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const disablePlugin = useAppStore((s) => s.disablePlugin);
   const uninstallPlugin = useAppStore((s) => s.uninstallPlugin);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
+  const setSidebarView = useAppStore((s) => s.setSidebarView);
   const frontendPluginsEnabled = useProjectedSettings().frontendPluginsEnabled ?? false;
 
   const [confirmUninstall, setConfirmUninstall] = useState(false);
@@ -122,9 +123,25 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   if (!plugin) {
     return (
       <div className="plugin-detail" data-testid="plugin-detail">
+        {/* Only a tab restored after the plugin was removed elsewhere lands
+            here: an uninstall from this tab closes it (#7160). */}
         <EmptyState
           variant="card"
           title="This plugin is no longer installed."
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                const { sidebarView, sidebarCollapsed } = useAppStore.getState();
+                // setSidebarView folds an open view, so only switch when needed.
+                if (sidebarView !== "plugins" || sidebarCollapsed) setSidebarView("plugins");
+              }}
+              data-testid="plugin-detail-missing-show-plugins"
+            >
+              Show plugins
+            </Button>
+          }
           data-testid="plugin-detail-missing"
         />
       </div>

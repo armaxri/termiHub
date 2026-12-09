@@ -46,6 +46,7 @@ describe("TerminalPluginExitOverlay (#4188)", () => {
   let transport: FakeSessionTransport;
   const reconnectTerminal = vi.fn();
   const closeTab = vi.fn();
+  const openSettingsTab = vi.fn();
 
   beforeEach(() => {
     container = document.createElement("div");
@@ -54,8 +55,9 @@ describe("TerminalPluginExitOverlay (#4188)", () => {
     transport = new FakeSessionTransport();
     setSessionTransportForTest(transport);
     mockSandbox = { plugins: {} };
-    useAppStore.setState({ terminalViewMode: {}, reconnectTerminal, closeTab });
+    useAppStore.setState({ terminalViewMode: {}, reconnectTerminal, closeTab, openSettingsTab });
     reconnectTerminal.mockReset();
+    openSettingsTab.mockReset();
     closeTab.mockReset();
   });
 
@@ -116,7 +118,7 @@ describe("TerminalPluginExitOverlay (#4188)", () => {
     expect(reconnectTerminal).toHaveBeenCalledWith(TAB);
   });
 
-  it("disables Restart session once the plugin was disabled after crashes", async () => {
+  it("offers Re-enable… instead of a dead Restart once the plugin was disabled after crashes (#7160)", async () => {
     mockSandbox = {
       plugins: {
         acme: {
@@ -136,7 +138,18 @@ describe("TerminalPluginExitOverlay (#4188)", () => {
     };
     await renderWith(pluginExit("crashed", "plugin process exited"));
     expect(q("terminal-plugin-exit")!.textContent).toContain("Disabled after 3 crashes");
-    expect((q("terminal-plugin-exit-restart-btn") as HTMLButtonElement).disabled).toBe(true);
+    expect(q("terminal-plugin-exit")!.textContent).toContain(
+      "Re-enable it in Settings ▸ Plugins to use it again."
+    );
+    expect(q("terminal-plugin-exit-restart-btn")).toBeNull();
+    const reenable = q("terminal-plugin-exit-reenable-btn") as HTMLButtonElement;
+    expect(reenable.textContent).toBe("Re-enable…");
+    expect(reenable.disabled).toBe(false);
+    act(() => reenable.click());
+    expect(openSettingsTab).toHaveBeenCalledWith({
+      category: "plugins",
+      section: "native-plugin-trust-acme",
+    });
   });
 
   it("keeps the generic overlay for a session without a plugin exit", async () => {

@@ -347,6 +347,28 @@ describe("PluginDetailPanel (#1997)", () => {
     expect(container.querySelector('[data-testid="plugin-detail-missing"]')).not.toBeNull();
   });
 
+  it("offers Show plugins on the missing card, without folding an open Plugins view (#7160)", () => {
+    const setSidebarView = vi.fn();
+    useAppStore.setState({
+      plugins: [],
+      setSidebarView,
+      sidebarView: "connections",
+      sidebarCollapsed: false,
+    });
+    render("gone");
+    const show = container.querySelector<HTMLButtonElement>(
+      '[data-testid="plugin-detail-missing-show-plugins"]'
+    )!;
+    expect(show.textContent).toBe("Show plugins");
+    act(() => show.click());
+    expect(setSidebarView).toHaveBeenCalledWith("plugins");
+
+    setSidebarView.mockReset();
+    useAppStore.setState({ sidebarView: "plugins", sidebarCollapsed: false });
+    act(() => show.click());
+    expect(setSidebarView).not.toHaveBeenCalled();
+  });
+
   it("confirms before uninstalling and dispatches on confirm", async () => {
     const uninstallPlugin = vi.fn(() => Promise.resolve());
     useAppStore.setState({ plugins: [plugin("active")], uninstallPlugin });
