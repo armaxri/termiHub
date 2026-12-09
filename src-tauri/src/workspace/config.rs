@@ -90,8 +90,9 @@ pub struct WorkspaceTabDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub network_tool: Option<WorkspaceNetworkToolDef>,
-    /// The start directories of a `transfer-view` tab (#7057). The remote
-    /// pane is not paired again: its terminal tab has a new id after restore.
+    /// The start directories of a `transfer-view` tab (#7057). Its remote
+    /// pane is saved through the tab's `connectionRef` (#7071): the restored
+    /// view pairs with a connected session of that connection once one is up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub transfer_view: Option<WorkspaceTransferViewDef>,
@@ -99,19 +100,26 @@ pub struct WorkspaceTabDef {
 
 /// The file an `editor` workspace tab reopens (#7057).
 ///
-/// Only a saved local file comes back. A remote file (it needs its session)
-/// and an unsaved buffer are recorded without a path so the restore notice can
-/// name them; their content is never written to the workspace.
+/// A saved local file comes back from its path. A file on a remote session
+/// (#7070) keeps its remote path with `remote` set, and the tab's
+/// `connectionRef` names the saved connection it belongs to: the tab comes
+/// back waiting and loads the file once a session of that connection is
+/// connected. An unsaved buffer, or a remote file of a connection that is not
+/// saved, is recorded without a path so the restore notice can name it. File
+/// content is never written to the workspace.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceEditorTabDef {
-    /// Path of the saved local file. Absent for a tab that cannot be reopened.
+    /// Path of the saved file: a local path, or the remote path when `remote`
+    /// is set. Absent for a tab that cannot be reopened.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub file_path: Option<String>,
-    /// The file was on a remote session, so the tab is not reopened.
+    /// The file is on a remote session. With a path and the tab's
+    /// `connectionRef` it reopens once that connection is up (#7070); without
+    /// them it is named in the restore notice instead.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub remote: bool,
@@ -142,9 +150,17 @@ pub struct WorkspaceNetworkToolDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub connection_id: Option<String>,
+    /// The agent the tab's tool runs on (#7071), when the tab has a run
+    /// location of its own on an agent. Absent: the tool's shared "Run on"
+    /// choice. A restore never moves such a tab to this computer: when the
+    /// agent is gone the tab is named in the restore notice instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub run_agent_id: Option<String>,
 }
 
-/// The start directories of a `transfer-view` workspace tab (#7057).
+/// The start directories of a `transfer-view` workspace tab (#7057). The
+/// remote pane's saved connection is the tab's `connectionRef` (#7071).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -625,6 +641,76 @@ mod tests {
         assert_eq!(windows[0].geometry.unwrap().x, -1200);
         assert!(windows[1].geometry.unwrap().maximized);
         assert_eq!(serde_json::to_value(&def).unwrap(), json);
+    }
+
+    #[test]
+    fn a_transfer_view_and_an_agent_network_tool_keep_their_references() {
+        use crate::connection::id_changes::ConnectionIdChange;
+        // #7071: the remote pane's connection and the tool's agent, flat and
+        // optional, never a session or a result.
+        let json = serde_json::json!({
+            "type": "leaf",
+            "tabs": [
+                {
+                    "kind": "transfer-view",
+                    "title": "File transfer",
+                    "connectionRef": "ssh-1",
+                    "transferView": { "localPath": "/home/me", "remotePath": "/srv" }
+                },
+                {
+                    "kind": "network-tool",
+                    "title": "Ping",
+                    "networkTool": { "tool": "ping", "runAgentId": "agent-7" }
+                }
+            ]
+        });
+        let mut layout: WorkspaceLayoutNode = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&layout).unwrap(), json);
+        let remap = ConnectionIdRemap::new(&[ConnectionIdChange::new("ssh-1", "Work/ssh-1")]);
+        assert!(layout.follow_connection_id_changes(&remap));
+        let WorkspaceLayoutNode::Leaf { tabs, .. } = &layout else {
+            panic!("leaf expected");
+        };
+        assert_eq!(tabs[0].connection_ref.as_deref(), Some("Work/ssh-1"));
+        let tool = tabs[1].network_tool.as_ref().unwrap();
+        assert_eq!(tool.run_agent_id.as_deref(), Some("agent-7"));
+    }
+
+    #[test]
+    fn an_older_network_tool_tab_loads_without_a_run_agent() {
+        let tool: WorkspaceNetworkToolDef =
+            serde_json::from_value(serde_json::json!({ "tool": "dns" })).unwrap();
+        assert_eq!(tool.run_agent_id, None);
+        assert_eq!(
+            serde_json::to_value(&tool).unwrap(),
+            serde_json::json!({ "tool": "dns" })
+        );
+    }
+
+    #[test]
+    fn a_remote_editor_tab_keeps_its_reference_and_follows_an_id_change() {
+        use crate::connection::id_changes::ConnectionIdChange;
+        // #7070: the connection and the remote path, never the file content.
+        let json = serde_json::json!({
+            "type": "leaf",
+            "tabs": [{
+                "kind": "editor",
+                "title": "app.conf",
+                "connectionRef": "ssh-1",
+                "editor": { "filePath": "/etc/app.conf", "remote": true }
+            }]
+        });
+        let mut layout: WorkspaceLayoutNode = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&layout).unwrap(), json);
+        let remap = ConnectionIdRemap::new(&[ConnectionIdChange::new("ssh-1", "Work/ssh-1")]);
+        assert!(layout.follow_connection_id_changes(&remap));
+        let WorkspaceLayoutNode::Leaf { tabs, .. } = &layout else {
+            panic!("leaf expected");
+        };
+        assert_eq!(tabs[0].connection_ref.as_deref(), Some("Work/ssh-1"));
+        let editor = tabs[0].editor.as_ref().unwrap();
+        assert!(editor.remote);
+        assert_eq!(editor.file_path.as_deref(), Some("/etc/app.conf"));
     }
 
     #[test]

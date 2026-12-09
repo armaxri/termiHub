@@ -9,7 +9,7 @@ import {
   setTabContentEntry,
   tabContentFromGroups,
 } from "../layoutHelpers";
-import { resolveEditorSessionKey } from "../tabQueries";
+import { resolveEditorConnectionId, resolveEditorSessionKey } from "../tabQueries";
 import {
   TerminalTab,
   PanelNode,
@@ -177,6 +177,13 @@ export interface TabOpenersSlice {
    * tab `remoteTabId` (PROD-007, #3558); `null` opens it with no remote chosen.
    */
   openTransferViewTab: (meta: import("@/types/terminal").TransferViewMeta) => void;
+
+  /**
+   * Record the tab a transfer view's remote pane is paired with (#7071), and
+   * that tab's saved connection, so the pairing is saved by reference and a
+   * restart pairs the view again. `null` unpairs it.
+   */
+  setTransferViewRemote: (tabId: string, remoteTabId: string | null) => void;
 
   /**
    * Open (or focus) an editor tab for a file.
@@ -513,6 +520,28 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         };
       }),
 
+    setTransferViewRemote: (tabId, remoteTabId) =>
+      set((raw) => {
+        const meta = raw.tabContent[tabId]?.transferViewMeta;
+        if (!meta) return raw;
+        const remoteConnectionId = remoteTabId
+          ? raw.tabContent[remoteTabId]?.connectionId
+          : undefined;
+        if (meta.remoteTabId === remoteTabId && meta.remoteConnectionId === remoteConnectionId) {
+          return raw;
+        }
+        const { remoteConnectionId: _previous, ...rest } = meta;
+        return {
+          tabContent: patchTabContentEntry(raw.tabContent, tabId, {
+            transferViewMeta: {
+              ...rest,
+              remoteTabId,
+              ...(remoteConnectionId ? { remoteConnectionId } : {}),
+            },
+          }),
+        };
+      }),
+
     openTransferViewTab: (meta) =>
       setAndReseed((state) => {
         const allLeaves = getAllLeaves(state.rootPanel);
@@ -560,6 +589,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         // two different remote sessions gets two tabs while a reconnect of the
         // same connection refreshes one (#1599).
         const sessionKey = resolveEditorSessionKey(state, isRemote, sessionBrowser);
+        // Its saved connection, so a restart can reopen the file (#7070).
+        const connectionId = resolveEditorConnectionId(state, isRemote, sessionBrowser);
 
         // Look for an existing editor tab for this file on the same session.
         for (const leaf of allLeaves) {
@@ -568,7 +599,11 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
               t.contentType === "editor" &&
               t.editorMeta?.filePath === filePath &&
               t.editorMeta?.isRemote === isRemote &&
-              t.editorMeta?.sessionKey === sessionKey
+              (t.editorMeta?.sessionKey === sessionKey ||
+                // A restored remote tab still waiting for its connection (#7070).
+                (!!connectionId &&
+                  !t.editorMeta?.sessionBrowser &&
+                  t.editorMeta?.connectionId === connectionId))
           );
           if (existing) {
             // Refresh the backing session so a reconnected session works.
@@ -578,6 +613,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
                 ...existing.editorMeta,
                 sessionBrowser,
                 sessionKey,
+                ...(connectionId ? { connectionId } : {}),
               };
             }
             const rootPanel = updateLeaf(state.rootPanel, leaf.id, (l) => ({
@@ -612,6 +648,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           permissions,
           sessionBrowser,
           sessionKey,
+          ...(connectionId ? { connectionId } : {}),
         };
         const newTab = createTab(fileName, "local", dummyConfig, targetPanelId, "editor");
         newTab.editorMeta = editorMeta;

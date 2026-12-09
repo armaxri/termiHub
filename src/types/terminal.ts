@@ -138,6 +138,13 @@ export interface EditorTabMeta {
   scratch?: boolean;
   /** Initial in-memory content for a {@link scratch} editor. */
   scratchContent?: string;
+  /**
+   * The saved connection a remote file belongs to (#7070), so a restart can
+   * reopen the tab by reference. A restored remote tab has no
+   * {@link sessionBrowser} yet: it waits for a connected session of this
+   * connection and loads the file then.
+   */
+  connectionId?: string;
 }
 
 export interface ConnectionEditorMeta {
@@ -244,6 +251,13 @@ export interface TransferViewMeta {
   localPath?: string;
   /** The directory the remote pane starts in (defaults to the home directory). */
   remotePath?: string;
+  /**
+   * The saved connection of the remote pane's session (#7071), so a restart can
+   * pair the view again by reference. A restored view has no
+   * {@link remoteTabId} yet: it pairs with a connected session of this
+   * connection once one is up.
+   */
+  remoteConnectionId?: string;
 }
 
 export interface NetworkDiagnosticMeta {

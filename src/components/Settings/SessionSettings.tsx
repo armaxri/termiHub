@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { t } from "@/i18n/catalog";
 import { AppSettings } from "@/types/connection";
 import { useAppStore } from "@/store/appStore";
 import { resolveRestoreMode, type RestoreLastSessionMode } from "@/utils/restoreMode";
@@ -80,12 +81,12 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
     <>
       {show("restoreLastSessionOnStartup") && (
         <div className="settings-panel__category">
-          <SettingsSectionHeading>Restore</SettingsSectionHeading>
+          <SettingsSectionHeading>Startup</SettingsSectionHeading>
 
           <SettingsField
-            label="Restore last session on startup"
-            hint="What happens to your previous session's tabs and layout at startup."
-            help="Never starts fresh; Ask offers a restore dialog; Always restores silently. Sessions that can no longer reconnect are shown in a disconnected state."
+            label={t("restore.setting.label")}
+            hint={t("restore.setting.hint")}
+            help={t("restore.setting.help")}
             helpTestId="settings-restore-last-session-mode-help"
             hintTestId="settings-restore-last-session-mode-hint"
           >
@@ -102,7 +103,7 @@ export function SessionSettings({ settings, onChange, visibleFields }: SessionSe
                 { value: "ask", label: "Ask each time" },
                 { value: "always", label: "Always" },
               ]}
-              aria-label="Restore last session on startup"
+              aria-label={t("restore.setting.label")}
               data-testid="settings-restore-last-session-mode"
             />
           </SettingsField>

@@ -68,18 +68,10 @@ import {
 } from "@/components/ui";
 import { ConnectionIcon, FolderIcon } from "@/utils/connectionIcons";
 import { FolderAppearanceDialog } from "./FolderAppearanceDialog";
-import {
-  Button,
-  Tooltip,
-  SearchInput,
-  ConfirmDialog,
-  EmptyState,
-  SidebarEmptyState,
-} from "@/components/ui";
+import { Button, Tooltip, SearchInput, EmptyState, SidebarEmptyState } from "@/components/ui";
 import { ConnectionsEmptyState } from "./ConnectionsEmptyState";
 import { REMOTE_AGENTS_PURPOSE } from "./remoteAgentsCopy";
-import { shouldShowInsecureFtpWarning } from "@/utils/ftpSecurity";
-import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
+import { useGuardedConnect } from "@/hooks/useGuardedConnect";
 import { useSectionResize } from "@/hooks/useSectionResize";
 import { useTreeSelection } from "@/hooks/useTreeSelection";
 import { SelectionCountLine } from "./SelectionCountLine";
@@ -1253,7 +1245,6 @@ export function ConnectionList() {
   }, [experimental, allConnections, connectionTypes]);
   const toggleFolder = useAppStore((s) => s.toggleFolder);
   const setFoldersExpanded = useAppStore((s) => s.setFoldersExpanded);
-  const updateConnection = useAppStore((s) => s.updateConnection);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
@@ -1373,51 +1364,10 @@ export function ConnectionList() {
     HTMLButtonElement
   >(treeNodes, getNodeLabel);
 
-  // The plain-FTP connection awaiting the user's decision in the insecure-
-  // connection warning modal, or null when the modal is closed. The modal is
-  // shown before any control connection is opened (see `handleConnect`).
-  const [insecureFtpConnection, setInsecureFtpConnection] = useState<SavedConnection | null>(null);
-  const [insecureFtpDontWarn, setInsecureFtpDontWarn] = useState(false);
-
-  const { connect: performConnect } = useConnectSavedConnection();
-
-  // Connect entry point: for a plain-FTP connection that has not been suppressed,
-  // surface the insecure-connection warning modal *before* the control
-  // connection opens; every other connection proceeds immediately.
-  const handleConnect = useCallback(
-    async (connection: SavedConnection) => {
-      if (shouldShowInsecureFtpWarning(connection.config)) {
-        setInsecureFtpDontWarn(false);
-        setInsecureFtpConnection(connection);
-        return;
-      }
-      await performConnect(connection);
-    },
-    [performConnect]
-  );
-
-  // "Connect Anyway": optionally persist the per-connection suppression, then
-  // proceed with the connect. Password is never written to connections.json —
-  // `updateConnection` strips it before persisting.
-  const handleInsecureFtpConfirm = useCallback(() => {
-    const connection = insecureFtpConnection;
-    setInsecureFtpConnection(null);
-    if (!connection) return;
-    if (insecureFtpDontWarn) {
-      updateConnection({
-        ...connection,
-        config: {
-          ...connection.config,
-          config: { ...connection.config.config, suppressSecurityWarning: true },
-        },
-      });
-    }
-    void performConnect(connection);
-  }, [insecureFtpConnection, insecureFtpDontWarn, updateConnection, performConnect]);
-
-  const handleInsecureFtpCancel = useCallback(() => {
-    setInsecureFtpConnection(null);
-  }, []);
+  // Connect entry point: a plain-FTP connection that has not been suppressed
+  // shows the insecure-connection warning before its control connection opens;
+  // every other connection proceeds immediately (shared with #7070).
+  const { connect: handleConnect, dialog: insecureFtpDialog } = useGuardedConnect();
 
   // While a search filter is active, folders are force-expanded by the render
   // logic and their stored `isExpanded` is ignored (#1378). Suppress folder
@@ -2565,30 +2515,7 @@ export function ConnectionList() {
         }}
         dontAskAgain={deleteConfirm?.undoable ? folderOptOut.dontAskAgain : undefined}
       />
-      <ConfirmDialog
-        open={insecureFtpConnection !== null}
-        title="Insecure connection"
-        message={
-          <>
-            <p>
-              Plain FTP transmits your username, password, and all data in cleartext. Anyone on the
-              network path can intercept your credentials and files.
-            </p>
-            <p>Consider using FTPS (FTP over TLS) if the server supports it.</p>
-          </>
-        }
-        confirmLabel="Connect anyway"
-        cancelLabel="Cancel"
-        confirmVariant="primary"
-        dontAskAgain={{
-          checked: insecureFtpDontWarn,
-          onChange: setInsecureFtpDontWarn,
-          label: "Don't warn again for this connection",
-        }}
-        onConfirm={handleInsecureFtpConfirm}
-        onCancel={handleInsecureFtpCancel}
-        data-testid="insecure-ftp-warning"
-      />
+      {insecureFtpDialog}
       <FolderAppearanceDialog
         folder={folders.find((f) => f.id === appearanceFolderId) ?? null}
         onOpenChange={(open) => {

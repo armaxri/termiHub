@@ -490,6 +490,12 @@ const en = {
   "statusBar.lock.unlocked": "Unlocked",
   "statusBar.lock.lockNow": "Unlocked, lock the credential store now",
   "statusBar.lock.unlock": "Locked, unlock the credential store",
+  // OS keychain indicator (#7074): working, and unreachable (needs attention, #6901).
+  "statusBar.keychain.label": "Keychain",
+  "statusBar.keychain.title": "Credentials are stored in the native OS credential store",
+  "statusBar.keychain.unavailable": "Keychain unavailable",
+  "statusBar.keychain.unavailableTitle":
+    "termiHub can't reach the OS Keychain, so saved passwords can't be read or saved. Click to open Settings ▸ Passwords.",
 
   // ── Unlock dialog raised by a connect (UnlockDialog, #5684) ──────────────
   // Names the connection waiting on the unlock; several waiting connects
@@ -1732,6 +1738,27 @@ const en = {
   "choice.agentBinarySource.local.how":
     "It must be built for the system and processor chosen above, or it will not start.",
   "choice.agentBinarySource.local.example": "No internet here, or an agent you built yourself.",
+  // ── Reopening tabs at startup (#7078) ──────────────────────────────────
+  // "Session" is one live shell or connection (the quit dialog's word); what
+  // comes back at startup is the tabs. Reopened tabs connect again: shells and
+  // programs start fresh, only background sessions on a remote agent reattach.
+  "restore.prompt.title": "Reopen your last tabs?",
+  "restore.prompt.description": "Choose which tabs to reopen.",
+  "restore.prompt.message.one": "termiHub closed with 1 tab open:",
+  "restore.prompt.message.other": "termiHub closed with {count} tabs open:",
+  "restore.prompt.note":
+    "Shells, remote desktops and other connections start fresh: programs that were running are not restarted. Background sessions on a remote agent reattach.",
+  "restore.prompt.confirm": "Reopen",
+  "restore.prompt.confirmSelected": "Reopen {count} selected",
+  "restore.prompt.cancel": "Start fresh",
+  "restore.prompt.tabCheckbox": "Reopen {title}",
+  "restore.setting.label": "Reopen last tabs on startup",
+  "restore.setting.hint":
+    "What happens to the tabs and layout from last time when termiHub starts.",
+  "restore.setting.help":
+    "Never starts with no tabs; Ask each time lets you choose which tabs to reopen; Always reopens them without asking. Shells start fresh; background sessions on a remote agent reattach. Tabs that can no longer connect show as disconnected.",
+  "restore.setting.description":
+    "Never, ask, or always reopen the tabs and layout from last time when termiHub starts. Shells start fresh; background sessions reattach",
 } as const;
 
 /** A stable id naming one catalog message. */

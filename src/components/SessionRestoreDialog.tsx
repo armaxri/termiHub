@@ -4,6 +4,7 @@ import { Checkbox, ConfirmDialog } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import type { RestoreTabInfo } from "@/utils/restoreMode";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { t, tf } from "@/i18n/catalog";
 import "./SessionRestoreDialog.css";
 import { CutName } from "@/components/ui/TruncatedText";
 
@@ -20,12 +21,17 @@ function isTabChecked(tab: RestoreTabInfo, override: boolean | undefined): boole
 }
 
 /**
- * Startup "Restore previous session?" dialog shown when the restore mode is
+ * Startup "Reopen your last tabs?" dialog shown when the restore mode is
  * `ask` and a previous session is stored (see `resolveRestoreMode`).
+ *
+ * The copy names what comes back — tabs — not "the session" (#7078): the quit
+ * dialog uses "session" for one live shell or connection, and those do not
+ * come back. A note says so once: reopened tabs connect again, shells start
+ * fresh, and only background sessions on a remote agent reattach.
  *
  * Self-contained: it reads the pending {@link RestorePrompt} from the store and
  * resolves it through `confirmRestorePrompt` / `dismissRestorePrompt`. The
- * "Remember my choice" opt-out persists the mode (`always` on Restore, `never`
+ * "Remember my choice" opt-out persists the mode (`always` on Reopen, `never`
  * on the explicit Start fresh button) so the dialog is not shown again.
  *
  * Per-tab selection (#1931): each tab has a checkbox so the user restores only a
@@ -33,7 +39,7 @@ function isTabChecked(tab: RestoreTabInfo, override: boolean | undefined): boole
  * connection target is unavailable (device offline / host unreachable) show a
  * warning icon and start unchecked.
  *
- * Composes the shared {@link ConfirmDialog}: "Restore" is the primary confirm,
+ * Composes the shared {@link ConfirmDialog}: "Reopen" is the primary confirm,
  * "Start fresh" is the cancel, and the opt-out rides the `dontAskAgain` slot.
  *
  * Escape / backdrop click are a *defer*, not "Start fresh" (#5155): they route
@@ -51,20 +57,25 @@ export function SessionRestoreDialog(): React.ReactElement | null {
   if (!restorePrompt) return null;
 
   const { tabCount, tabs } = restorePrompt;
-  const tabWord = tabCount === 1 ? "tab" : "tabs";
-
   const selectedIndices = tabs.map((_, i) => i).filter((i) => isTabChecked(tabs[i], overrides[i]));
   const selectedCount = selectedIndices.length;
-  const confirmLabel = selectedCount === tabCount ? "Restore" : `Restore ${selectedCount} selected`;
+  const confirmLabel =
+    selectedCount === tabCount
+      ? t("restore.prompt.confirm")
+      : tf("restore.prompt.confirmSelected", { count: selectedCount });
+  const message =
+    tabCount === 1
+      ? t("restore.prompt.message.one")
+      : tf("restore.prompt.message.other", { count: tabCount });
 
   return (
     <ConfirmDialog
       open
-      title="Restore previous session?"
-      description="Choose which tabs to reopen from your previous session."
-      message={`You had ${tabCount} ${tabWord} open when termiHub last closed:`}
+      title={t("restore.prompt.title")}
+      description={t("restore.prompt.description")}
+      message={message}
       confirmLabel={confirmLabel}
-      cancelLabel="Start fresh"
+      cancelLabel={t("restore.prompt.cancel")}
       confirmVariant="primary"
       confirmErrorToast={false}
       confirmDisabled={selectedCount === 0}
@@ -93,7 +104,7 @@ export function SessionRestoreDialog(): React.ReactElement | null {
               <Checkbox
                 checked={checked}
                 onCheckedChange={(next) => setOverrides((prev) => ({ ...prev, [index]: next }))}
-                aria-label={`Restore ${tab.title}`}
+                aria-label={tf("restore.prompt.tabCheckbox", { title: tab.title })}
                 data-testid={`session-restore-tab-checkbox-${index}`}
               />
               <span className="session-restore__tab-title">
@@ -115,6 +126,9 @@ export function SessionRestoreDialog(): React.ReactElement | null {
           );
         })}
       </ul>
+      <p className="session-restore__note" data-testid="session-restore-note">
+        {t("restore.prompt.note")}
+      </p>
     </ConfirmDialog>
   );
 }
