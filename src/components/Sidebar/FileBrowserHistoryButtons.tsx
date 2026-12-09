@@ -60,6 +60,7 @@ export function FileBrowserHistoryButtons({
           iconOnly
           icon={<Icon size={ICON_SIZE.sm} />}
           aria-label={`${prefix}${navHistoryLabel(direction, target)}`}
+          className={`file-browser__history-${direction}`}
           disabled={disabled || target === null}
           onClick={direction === "back" ? onBack : onForward}
           data-testid={`${testIdPrefix}-${direction}`}

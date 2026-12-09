@@ -348,26 +348,28 @@ export function TransferPane({
         {headerControls ?? <span className="transfer-pane__title">{title}</span>}
       </div>
       <div className="transfer-pane__toolbar">
-        <FileBrowserHistoryButtons
-          backTarget={listing.backTarget}
-          forwardTarget={listing.forwardTarget}
-          onBack={() => void listing.back()}
-          onForward={() => void listing.forward()}
-          testIdPrefix={`transfer-pane-${side}`}
-          labelPrefix={title}
-          disabled={!!placeholder}
-        />
-        <Tooltip content="Go up" side="top">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<ArrowUp size={ICON_SIZE.sm} />}
-            aria-label={`${title}: go up one folder`}
-            disabled={!path || isRootPath(path)}
-            onClick={() => void listing.up()}
-            data-testid={`transfer-pane-${side}-up`}
+        <div className="transfer-pane__nav">
+          <FileBrowserHistoryButtons
+            backTarget={listing.backTarget}
+            forwardTarget={listing.forwardTarget}
+            onBack={() => void listing.back()}
+            onForward={() => void listing.forward()}
+            testIdPrefix={`transfer-pane-${side}`}
+            labelPrefix={title}
+            disabled={!!placeholder}
           />
-        </Tooltip>
+          <Tooltip content="Go up" side="top">
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<ArrowUp size={ICON_SIZE.sm} />}
+              aria-label={`${title}: go up one folder`}
+              disabled={!path || isRootPath(path)}
+              onClick={() => void listing.up()}
+              data-testid={`transfer-pane-${side}-up`}
+            />
+          </Tooltip>
+        </div>
         <div className="transfer-pane__path">
           <FileBrowserPathBar
             ref={pathBarRef}
