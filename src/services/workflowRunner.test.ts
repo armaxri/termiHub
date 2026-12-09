@@ -313,7 +313,11 @@ describe("executeStep", () => {
           runLocalProcess: spawn,
         })
       );
-      expect(refused).toEqual({ ok: false, error: refusal });
+      expect(refused).toEqual({
+        ok: false,
+        error: refusal,
+        failure: { kind: "programRefused", program: "rm", reason: refusal },
+      });
       expect(spawn).not.toHaveBeenCalled();
       const atTheSpawn = await executeStep(
         step("rm"),
@@ -327,7 +331,11 @@ describe("executeStep", () => {
           })) as WorkflowRunLocalProcessSeam,
         })
       );
-      expect(atTheSpawn).toEqual({ ok: false, error: refusal });
+      expect(atTheSpawn).toEqual({
+        ok: false,
+        error: refusal,
+        failure: { kind: "programError", program: "rm", detail: refusal },
+      });
     });
 
     it("GUARDRAIL: passes args as a discrete array, unmodified (no shell split)", async () => {

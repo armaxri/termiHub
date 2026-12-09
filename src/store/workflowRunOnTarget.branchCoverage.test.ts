@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
     success: vi.fn(),
     info: vi.fn(),
     error: vi.fn(),
+    // As the real one: an error toast with the reason and next step (#7158).
+    failure: vi.fn(),
     loading: vi.fn(),
     dismiss: vi.fn(),
   },
@@ -146,6 +148,22 @@ function run(
 
 beforeEach(() => {
   for (const fn of Object.values(mocks.toast)) fn.mockReset();
+  mocks.toast.failure.mockImplementation(
+    (f: {
+      title: string;
+      reason?: string;
+      next?: string;
+      id?: string;
+      action?: unknown;
+      cancel?: unknown;
+    }) =>
+      mocks.toast.error(f.title, {
+        id: f.id,
+        description: [f.reason, f.next].filter(Boolean).join(" ") || undefined,
+        ...(f.action ? { action: f.action } : {}),
+        ...(f.cancel ? { cancel: f.cancel } : {}),
+      })
+  );
   mocks.outputListeners.length = 0;
   mocks.onTerminalOutput.mockReset().mockImplementation((cb) => {
     mocks.outputListeners.push(cb);
@@ -226,7 +244,7 @@ describe("runWorkflowOnTarget — wait-for-output (PROD-044)", () => {
     expect(result.status).toBe("failed");
     expect(mocks.toast.error).toHaveBeenCalledWith(
       expect.stringMatching(/^“slow” failed at step 1 \(/),
-      expect.objectContaining({ description: expect.stringMatching(/timed out/) })
+      expect.objectContaining({ description: expect.stringMatching(/never appeared/) })
     );
   });
 
@@ -405,7 +423,12 @@ describe("runWorkflowOnTarget — local-process authorization", () => {
     for (const off of [undefined, false]) {
       mocks.settings.experimentalFeaturesEnabled = off;
       const result = await run(workflow([{ kind: "send-command", command: "ls" }, lp]));
-      expect(result).toEqual({ status: "failed", stepsCompleted: 0, error: LOCAL_PROCESS_REASON });
+      expect(result).toEqual({
+        status: "failed",
+        stepsCompleted: 0,
+        error: LOCAL_PROCESS_REASON,
+        failure: { kind: "blocked", reason: LOCAL_PROCESS_REASON },
+      });
     }
     expect(mocks.injector).not.toHaveBeenCalled();
     // No history record and no projected run, so no tab badge.
@@ -491,7 +514,7 @@ describe("toastRunOutcome", () => {
     );
     expect(mocks.toast.info).toHaveBeenCalledWith(
       "Ran automation “wf” with 2 tolerated step failures",
-      { id: "t", description: "Step 1: boom" }
+      { id: "t", description: "Step 1: Boom" }
     );
   });
 
@@ -499,7 +522,7 @@ describe("toastRunOutcome", () => {
     toastRunOutcome("wf", { status: "failed", stepsCompleted: 1, error: "nope" }, 3, "t");
     expect(mocks.toast.error).toHaveBeenCalledWith("“wf” failed at step 2", {
       id: "t",
-      description: "Step 1 was run. nope",
+      description: "Step 1 was run. Nope",
     });
   });
 
@@ -534,8 +557,8 @@ describe("toastRunOutcome", () => {
   });
 
   it.each([
-    [0, "nope"],
-    [2, "Steps 1 to 2 were run. nope"],
+    [0, "Nope"],
+    [2, "Steps 1 to 2 were run. Nope"],
   ])("says what ran before step %i failed (B-010)", (failedStepIndex, description) => {
     toastRunOutcome(
       "wf",

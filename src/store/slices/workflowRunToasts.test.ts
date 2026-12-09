@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     success: vi.fn(),
     info: vi.fn(),
     error: vi.fn(),
+    failure: vi.fn(),
     loading: vi.fn(),
     dismiss: vi.fn(),
   },
@@ -66,7 +67,7 @@ describe("workflow run outcome toasts (#5675)", () => {
     toastRunOutcome("deploy", FAILED, 3, "workflow-run-w1-t1");
     toastRunOutcome("cleanup", CANCELLED, 3, "workflow-run-w2-t1");
     toastRunOutcome("cleanup", CANCELLED, 3, "workflow-run-w2-t2");
-    expect(mocks.toast.error).toHaveBeenCalledTimes(1);
+    expect(mocks.toast.failure).toHaveBeenCalledTimes(1);
     expect(mocks.toast.dismiss.mock.calls).toEqual([["workflow-run-w2-t1"]]);
   });
 

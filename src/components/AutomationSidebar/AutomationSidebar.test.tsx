@@ -641,10 +641,7 @@ describe("markers", () => {
     click("automation-arm-toggle-workflow-2");
     await flushAsync();
     expect(toastError).toHaveBeenCalledWith(
-      "The triggers of “Answer on match” could not be changed",
-      {
-        description: "disk full",
-      }
+      "Couldn't change the triggers of “Answer on match” — disk full"
     );
   });
 

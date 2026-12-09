@@ -204,7 +204,7 @@ export const createAutomationsSlice: StateCreator<AppState, [], [], AutomationsS
     runAutomation: async (automationId, options) => {
       const automation = await get().fetchAutomationForRun(automationId);
       if (!automation) {
-        toast.error("Automation not found");
+        toast.failure({ title: "Couldn't run the automation", reason: "It no longer exists." });
         return;
       }
       const targets = options?.targetTabIds;
@@ -212,7 +212,10 @@ export const createAutomationsSlice: StateCreator<AppState, [], [], AutomationsS
       const origin = options?.origin;
       if (targets?.length === 0) {
         // Never falls back to the active terminal: it was not what was chosen.
-        toast.error("None of the selected terminals are connected");
+        toast.failure({
+          title: "Couldn't run the automation",
+          reason: "None of the selected terminals are connected.",
+        });
         return;
       }
       // Refused or still to be asked for values: nothing is stopped yet. The user is

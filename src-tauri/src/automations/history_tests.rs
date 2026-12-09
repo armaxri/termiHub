@@ -211,6 +211,32 @@ fn manager_bounds_free_text() {
     assert_eq!(listed[0].automation_name.chars().count(), 200);
 }
 
+#[test]
+fn manager_keeps_a_failure_kind_and_drops_an_oversized_one() {
+    let dir = TempDir::new().unwrap();
+    let manager = AutomationRunHistoryManager::with_storage(StoreFile::in_dir(dir.path())).unwrap();
+    let kind = json!({ "kind": "outputTimeout", "pattern": "deployed", "isRegex": false, "timeoutMs": 60000 });
+    let small = AutomationRun {
+        failure: Some(kind.clone()),
+        ..run("small", &at(0, 0))
+    };
+    let big = AutomationRun {
+        failure: Some(json!({ "kind": "other", "detail": "x".repeat(5000) })),
+        ..run("big", &at(0, 1))
+    };
+    manager.record_at(small, now()).unwrap();
+    let listed = manager.record_at(big, now()).unwrap();
+    let by_id = |id: &str| listed.iter().find(|r| r.id == id).unwrap().clone();
+    assert_eq!(by_id("small").failure, Some(kind));
+    assert_eq!(by_id("big").failure, None);
+    // Written as `failure`, omitted when absent.
+    let text = serde_json::to_string(&by_id("small")).unwrap();
+    assert!(text.contains("\"failure\":{"));
+    assert!(!serde_json::to_string(&by_id("big"))
+        .unwrap()
+        .contains("failure"));
+}
+
 fn write_runs(dir: &std::path::Path, name: &str, runs: serde_json::Value) {
     fs::write(
         dir.join(name),

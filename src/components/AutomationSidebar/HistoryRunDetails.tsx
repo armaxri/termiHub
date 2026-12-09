@@ -17,6 +17,7 @@ import {
   automationRunTargets,
   automationRunTook,
   nextStepAfter,
+  whyRunEnded,
 } from "./historyFormat";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -29,11 +30,6 @@ export interface HistoryRunDetailsProps {
   id: string;
   /** Open the run that started this one, when it is in the list (#6183, history-2). */
   onShowRun?: (runId: string) => void;
-}
-
-/** A reason as a sentence: an error starts as it is, mostly without a capital. */
-function sentence(reason: string): string {
-  return reason[0].toUpperCase() + reason.slice(1);
 }
 
 /**
@@ -59,6 +55,7 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
   // The row already says the plain outcome word; repeat it only with more to say.
   const outcomeSaysMore = outcome !== automationRunStatusLabel(run.status);
   const targets = automationRunTargets(run);
+  const why = whyRunEnded(run);
   const next = nextStepAfter(run);
 
   return (
@@ -70,14 +67,14 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
             <dd data-testid={`automation-run-status-${run.id}`}>{outcome}</dd>
           </>
         ) : null}
-        {run.error ? (
+        {why !== null ? (
           <>
             <dt>Why</dt>
             <dd
               className="automation-history__error"
               data-testid={`automation-run-error-${run.id}`}
             >
-              <BreakableToken text={sentence(run.error)} />
+              <BreakableToken text={why} />
             </dd>
           </>
         ) : null}

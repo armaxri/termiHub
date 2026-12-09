@@ -11,6 +11,7 @@ import {
   lineLeftAt,
   lineLeftNote,
 } from "./workflowRunToasts";
+import { describeFailedRun } from "@/components/AutomationSidebar/runFailureText";
 import type { WorkflowRunResult } from "@/services/workflowRunner";
 
 import type { AppState } from "../appStore";
@@ -160,7 +161,9 @@ export function toastFanoutSummary(
   const summary = parts.join(", ");
 
   if (failed.length > 0) {
-    const detail = failed.map((o) => `${o.title}: ${o.result.error ?? "failed"}`).join("; ");
+    const detail = failed
+      .map((o) => `${o.title}: ${describeFailedRun(o.result)?.reason ?? "failed"}`)
+      .join(" ");
     toast.error(`Automation “${workflowName}” failed on ${terminalCount(failed.length)}`, {
       id: toastId,
       description: `${summary}. ${detail}`,

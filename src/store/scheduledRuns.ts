@@ -35,6 +35,7 @@
  * Every outcome — including "nothing to do here" — is reported, so the backend
  * can settle the run and record the reason.
  */
+import { describeFailedRun } from "@/components/AutomationSidebar/runFailureText";
 import { toast } from "@/components/ui";
 import type { ScheduleFire, ScheduleTargets, WindowRunReport } from "@/types/schedule";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
@@ -188,7 +189,7 @@ async function runScheduledWorkflow(
   if (failed) {
     return {
       outcome: "failed",
-      message: `${failed.title}: ${failed.result.error ?? "a step failed"}`,
+      message: `${failed.title}: ${describeFailedRun(failed.result)?.reason ?? "a step failed"}`,
       targetsRun: outcomes.length,
       ...ids,
     };
