@@ -30,6 +30,7 @@ import type {
 } from "@/types/plugin";
 import type { StatusTone } from "@/components/ui";
 import { tf } from "@/i18n/catalog";
+import { updateCount } from "@/utils/attention";
 
 /**
  * Coarse visual state of a plugin's status dot. `waiting` is a plugin that is
@@ -301,7 +302,7 @@ export function pluginDotLabel(state: PluginDisplayState): string {
 
 /** The status bar's plugin item: its visible text and its tooltip/accessible name. */
 export interface PluginsIndicatorCopy {
-  /** Visible text, e.g. "1 plugin" or "3 plugins". */
+  /** Visible text, e.g. "1 plugin", "3 plugins" or "3 plugins · 1 update". */
   text: string;
   /** Tooltip and accessible name; starts with {@link text} (label in name). */
   label: string;
@@ -312,11 +313,23 @@ export interface PluginsIndicatorCopy {
  * installed plugins, with the enabled count and what a click does in the
  * tooltip. Replaces the cryptic "N · M".
  */
-export function pluginsIndicatorCopy(installed: number, enabled: number): PluginsIndicatorCopy {
-  const text = `${installed} ${installed === 1 ? "plugin" : "plugins"}`;
+export function pluginsIndicatorCopy(
+  installed: number,
+  enabled: number,
+  updates = 0
+): PluginsIndicatorCopy {
+  const plugins = `${installed} ${installed === 1 ? "plugin" : "plugins"}`;
+  if (updates === 0) {
+    return {
+      text: plugins,
+      label: `${plugins} installed, ${enabled} enabled — click to open the plugin list`,
+    };
+  }
+  // An update waiting is said on the chip itself (#6901): "3 plugins · 1 update".
+  const text = `${plugins} · ${updateCount(updates)}`;
   return {
     text,
-    label: `${text} installed, ${enabled} enabled — click to open the plugin list`,
+    label: `${text} available, ${enabled} enabled — click to open the plugin list`,
   };
 }
 

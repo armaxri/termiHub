@@ -762,10 +762,7 @@
 
 /* List-row badge: a newer version of this plugin is available. */
 .plugin-row__update {
-  width: 14px;
-  height: 14px;
   flex: 0 0 auto;
-  color: var(--text-accent);
 }
 
 /* ── Supported platforms (multi-platform native packages, #3507) ── */

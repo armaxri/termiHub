@@ -1,8 +1,8 @@
 import { useAppStore } from "@/store/appStore";
 import { useAppInfo } from "@/hooks/useAppInfo";
-import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { StatusDot } from "@/components/ui";
-import { updateChipState } from "./updateChipState";
+import { appUpdateAttention } from "@/utils/attention";
+import { useUpdateChip } from "./useUpdateChip";
 
 /**
  * Update chip in the status bar. The status bar holds live state only
@@ -16,13 +16,10 @@ import { updateChipState } from "./updateChipState";
  */
 export function UpdateIndicator() {
   const appInfo = useAppInfo();
-  const updateInfo = useAppStore((s) => s.updateInfo);
-  const updateCheckState = useAppStore((s) => s.updateCheckState);
   const install = useAppStore((s) => s.appUpdateInstall);
-  const skippedVersion = useProjectedSettings().updates?.skippedVersion;
-
-  const update = updateCheckState === "available" && updateInfo?.available ? updateInfo : null;
-  const chip = update ? updateChipState(update, install, skippedVersion) : null;
+  const chip = useUpdateChip();
+  // The same dot and words as the gear button's (#6901).
+  const attention = appUpdateAttention(chip);
   const isDevelop = appInfo?.buildBranch === "develop";
 
   if (!chip && !isDevelop) return null;
@@ -50,13 +47,13 @@ export function UpdateIndicator() {
           develop
         </span>
       )}
-      {chip?.dot && (
+      {attention && (
         <StatusDot
-          tone={chip.dot}
+          tone={attention.tone}
           size="sm"
           className="update-indicator__dot"
           testId="update-indicator-dot"
-          label={chip.dot === "error" ? "Security update available" : "Update available"}
+          label={attention.label}
         />
       )}
     </>

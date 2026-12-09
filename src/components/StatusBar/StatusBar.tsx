@@ -9,7 +9,6 @@ import {
   Pause,
   Play,
   X,
-  ArrowUpCircle,
   Monitor,
   Highlighter,
   AppWindow,
@@ -52,6 +51,8 @@ import { connectionConfigFields, readConfigString } from "@/utils/connectionConf
 import { CredentialStoreIndicator } from "@/components/CredentialStoreIndicator";
 import { TransferQueueIndicator } from "@/components/TransferQueue";
 import { pluginsIndicatorCopy } from "@/components/Plugins/pluginPresentation";
+import { usePluginUpdateCount } from "@/plugins/usePluginUpdateCount";
+import { servicesAttentionTone, updateCount } from "@/utils/attention";
 import {
   Tooltip,
   Spinner,
@@ -63,6 +64,7 @@ import {
   MenuLabel,
   MenuSeparator,
   TOAST_AVOID_PROPS,
+  StatusDot,
 } from "@/components/ui";
 import { MonitoringHistoryPanel } from "./MonitoringHistoryPanel";
 import { ProcessTablePanel } from "./ProcessTablePanel";
@@ -507,6 +509,9 @@ function ServicesIndicator() {
     Boolean
   );
   const label = `${says.join(", ")} — click to open Services`;
+  // The attention dot (#6901): red for an error, amber for what is in doubt
+  // or waits.
+  const tone = servicesAttentionTone(attention.map((model) => model.health));
   const text = [
     running.length > 0 && `${running.length} running`,
     reconnecting.length > 0 && `${reconnecting.length} reconnecting`,
@@ -524,6 +529,15 @@ function ServicesIndicator() {
       >
         <Server size={ICON_SIZE.xs} />
         <StatusBarCount text={text.join(" · ")} />
+        {tone && (
+          <StatusDot
+            tone={tone}
+            size="sm"
+            className="status-bar__attention-dot"
+            testId="services-indicator-dot"
+            ariaHidden
+          />
+        )}
       </button>
     </Tooltip>
   );
@@ -540,12 +554,13 @@ function ServicesIndicator() {
 function PluginsIndicator() {
   const plugins = useAppStore((s) => s.plugins);
   const setSidebarView = useAppStore((s) => s.setSidebarView);
+  const updates = usePluginUpdateCount();
 
   const total = plugins.length;
   if (total === 0) return null;
 
   const enabled = plugins.filter((p) => p.state === "active").length;
-  const { text, label } = pluginsIndicatorCopy(total, enabled);
+  const { text, label } = pluginsIndicatorCopy(total, enabled, updates);
 
   return (
     <Tooltip content={label} side="top">
@@ -557,6 +572,15 @@ function PluginsIndicator() {
       >
         <Puzzle size={ICON_SIZE.xs} aria-hidden="true" />
         <StatusBarCount text={text} />
+        {updates > 0 && (
+          <StatusDot
+            tone="notice"
+            size="sm"
+            className="status-bar__attention-dot"
+            testId="plugins-indicator-dot"
+            ariaHidden
+          />
+        )}
       </button>
     </Tooltip>
   );
@@ -640,8 +664,15 @@ function AgentUpdatesIndicator() {
         <StatusBarCount text={agentLabel} />
         {updatesAvailable > 0 && (
           <span className="status-bar__agent-updates" data-testid="agent-updates-count">
-            <ArrowUpCircle size={ICON_SIZE.xs} />
-            {updatesAvailable}
+            {` · ${updateCount(updatesAvailable)}`}
+            {/* The same amber dot as every other update (#6901). */}
+            <StatusDot
+              tone="notice"
+              size="sm"
+              className="status-bar__attention-dot"
+              testId="agent-updates-dot"
+              ariaHidden
+            />
           </span>
         )}
       </button>
