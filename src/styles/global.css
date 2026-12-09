@@ -116,6 +116,25 @@ body::after {
   }
 }
 
+/* Forced colors replace the selection tint and drop the inset accent bar of
+   --selected-row-shadow, so a selected row looked like every other row (#7176).
+   An inset outline in the system highlight takes no space, so rows keep their
+   layout, and it leaves the row's text in the forced text colour. Keyboard focus
+   still wins (the !important ring above) and draws in the same colour. */
+@media (forced-colors: active) {
+  .connection-tree__item--selected,
+  .file-browser__row-wrapper--selected,
+  .transfer-pane__row--selected,
+  .plugin-row--selected,
+  .sidebar-list-item.automation-item--selected,
+  .sidebar-list-item.workspace-list-item--active,
+  .settings-nav__item--active,
+  .settings-nav__more-item--active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 /* Button reset */
 button {
   background: none;
