@@ -24,7 +24,8 @@ async fn recv_optional(rx: &mut Option<MonitorStatusReceiver>) -> Option<Monitor
 
 /// Forward `subscription` until its stats channel closes (the collector loop
 /// ended): each sample goes to `on_stats`, each status transition to
-/// `on_status`.
+/// `on_status`. Status updates already queued when stats close are folded
+/// before returning, so the collector's final status is never lost (#7032).
 pub(super) async fn forward_subscription(
     subscription: MonitoringSubscription,
     mut on_stats: impl FnMut(SystemStats),
@@ -40,8 +41,19 @@ pub(super) async fn forward_subscription(
             stats = stats_rx.recv() => {
                 match stats {
                     Some(stats) => on_stats(stats),
-                    // Stats channel closed: the collector loop ended.
-                    None => break,
+                    // Stats channel closed: the collector loop ended. It sends
+                    // its last status (e.g. Offline/unsupported) before it
+                    // closes stats, and `select!` may pick this arm first:
+                    // fold what is queued, or the status bar waits forever
+                    // (#7032).
+                    None => {
+                        if let Some(rx) = status_rx.as_mut() {
+                            while let Ok(update) = rx.try_recv() {
+                                on_status(update);
+                            }
+                        }
+                        break;
+                    }
                 }
             }
             status = recv_optional(&mut status_rx) => {
