@@ -288,3 +288,49 @@ describe("appStore session history — pin/promote/remove/clear", () => {
     expect(useAppStore.getState().sessionHistory).toEqual([]);
   });
 });
+
+describe("appStore session history — a non-list answer (#7058)", () => {
+  const prior = [makeEntry({ dedupKey: "prior" })];
+  // What a mock or broken backend may answer instead of the history list.
+  const notAList = undefined as unknown as SessionHistoryEntry[];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useAppStore.setState({ sessionHistory: prior });
+    seedSettings({ sessionHistoryEnabled: true });
+  });
+
+  const keepsPrior = () => {
+    expect(useAppStore.getState().sessionHistory).toEqual(prior);
+    expect(mockLog).toHaveBeenCalledWith(
+      "session_history",
+      "Ignored a session history that is not a list"
+    );
+  };
+
+  it("recordSession keeps the prior history", async () => {
+    vi.mocked(apiRecordSession).mockResolvedValueOnce(notAList);
+    await useAppStore
+      .getState()
+      .recordSession("ssh", { type: "ssh", config: { host: "h", username: "u" } });
+    keepsPrior();
+  });
+
+  it("loadSessionHistory keeps the prior history", async () => {
+    vi.mocked(getSessionHistory).mockResolvedValueOnce(notAList);
+    await useAppStore.getState().loadSessionHistory();
+    keepsPrior();
+  });
+
+  it("pin/promote/remove/clear keep the prior history", async () => {
+    vi.mocked(apiSetHistoryEntryPinned).mockResolvedValueOnce(notAList);
+    vi.mocked(apiMarkHistoryEntryPromoted).mockResolvedValueOnce(notAList);
+    vi.mocked(apiRemoveHistoryEntry).mockResolvedValueOnce(notAList);
+    vi.mocked(apiClearSessionHistory).mockResolvedValueOnce(notAList);
+    await useAppStore.getState().pinHistoryEntry("prior", true);
+    await useAppStore.getState().markHistoryPromoted("prior");
+    await useAppStore.getState().removeHistoryEntry("prior");
+    await useAppStore.getState().clearSessionHistory();
+    keepsPrior();
+  });
+});
