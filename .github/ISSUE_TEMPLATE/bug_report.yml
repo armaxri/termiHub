@@ -1,0 +1,61 @@
+# Bug report form (#7214). The field ids are part of the in-app "Report a problem…" contract:
+# src/services/helpLinks.ts opens `issues/new?template=bug_report.yml&environment=…`, so
+# renaming this file or the `environment` id silently drops the prefill. Keep them in sync.
+name: Bug report
+description: Something in termiHub does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. **Security issues do not belong here**: report them
+        privately through [Report a vulnerability](https://github.com/armaxri/termiHub/security/advisories/new)
+        (see [SECURITY.md](https://github.com/armaxri/termiHub/blob/main/SECURITY.md)).
+
+        Tip: in termiHub, **gear menu ▸ Report a problem…** opens this form with the
+        Environment field already filled in.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the problem. Error messages and screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect
+      description: What should have happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence of steps that shows the problem.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: false
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: >-
+        Version, build, build date, branch and OS. In termiHub: gear menu ▸ Report a problem…
+        fills this in (About and Settings ▸ Updates show the same block with a Copy button).
+      placeholder: |
+        - Version: v0.1.0
+        - Build: abc1234
+        - Build date: 2026-01-01T00:00:00Z
+        - Branch: main
+        - OS: macOS
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        Attach an exported diagnostics file (Report a problem ▸ Export diagnostics) only if you
+        want to: nothing is attached for you.

@@ -22,8 +22,17 @@ export const DOCS_URL = `${REPO_URL}#usage-guide`;
 /** Every release, for a build that has no release page of its own. */
 export const RELEASES_URL = `${REPO_URL}/releases`;
 
-/** The tracker's blank new-issue form. */
+/** The tracker's new-issue page. */
 export const NEW_ISSUE_URL = `${REPO_URL}/issues/new`;
+
+/**
+ * The bug report issue form, `.github/ISSUE_TEMPLATE/bug_report.yml` (#7214).
+ * Blank issues are disabled, so a prefill must name the form and its field ids.
+ */
+export const BUG_REPORT_TEMPLATE = "bug_report.yml";
+
+/** The id of the bug report form's Environment field, which a problem report prefills. */
+export const ENVIRONMENT_FIELD_ID = "environment";
 
 /**
  * The release page of the installed version. A development build has no tag of
@@ -89,34 +98,30 @@ export function buildInfoLines(info: AppInfo | null, platform: Platform): string
   return buildInfoRows(info, platform).map((row) => `${row.label}: ${row.value}`);
 }
 
-/** The prefilled body of a new issue: prompts to fill in, then the environment. */
-export function reportIssueBody(info: AppInfo | null, platform: Platform): string {
-  return [
-    "### What happened",
-    "",
-    "",
-    "### What did you expect",
-    "",
-    "",
-    "### Steps to reproduce",
-    "",
-    "1. ",
-    "",
-    "### Environment",
-    "",
-    ...buildInfoLines(info, platform).map((line) => `- ${line}`),
-    "",
-    "<!-- Attach an exported diagnostics file only if you want to: nothing is attached for you. -->",
-  ].join("\n");
+/**
+ * The prefilled Environment field of a bug report: the build-info block as a
+ * list. The form's other fields (what happened, expected, steps) start empty
+ * for the reporter; the form itself says that nothing is attached for them.
+ */
+export function reportIssueEnvironment(info: AppInfo | null, platform: Platform): string {
+  return buildInfoLines(info, platform)
+    .map((line) => `- ${line}`)
+    .join("\n");
 }
 
-/** The tracker's new-issue form with `body` prefilled. */
-export function newIssueUrl(body: string): string {
-  const params = new URLSearchParams({ body });
+/**
+ * The tracker's bug report form with the Environment field prefilled (#7214).
+ * Issue forms take one query parameter per field id next to `template`.
+ */
+export function bugReportUrl(environment: string): string {
+  const params = new URLSearchParams({
+    template: BUG_REPORT_TEMPLATE,
+    [ENVIRONMENT_FIELD_ID]: environment,
+  });
   return `${NEW_ISSUE_URL}?${params.toString()}`;
 }
 
-/** The tracker's new-issue form with the environment prefilled. */
+/** The tracker's bug report form with the environment prefilled. */
 export function reportIssueUrl(info: AppInfo | null, platform: Platform): string {
-  return newIssueUrl(reportIssueBody(info, platform));
+  return bugReportUrl(reportIssueEnvironment(info, platform));
 }
