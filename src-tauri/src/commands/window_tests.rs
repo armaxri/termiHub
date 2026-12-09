@@ -10,10 +10,12 @@ use serde_json::json;
 
 use super::{
     cancel_quit_for, claim_session_for, release_session_for, report_window_layout_for,
-    report_window_tab_count_for, send_handoff_to_window_for,
+    report_window_tab_count_for, request_app_quit_with, send_handoff_to_window_for,
 };
 use crate::window::events::WindowEventSink;
-use crate::window::quit::{BeginOutcome, QuitCoordinator};
+use crate::window::quit::{
+    decide_exit_request, BeginOutcome, ExitDecision, QuitCoordinator, QuitPhase,
+};
 use crate::window::{HandoffRecord, OwnershipSupersededPayload, WindowManager};
 
 /// Records each event with the owner of `s1` at the moment it fired.
@@ -270,4 +272,32 @@ fn cancelling_with_no_quit_pending_is_silent() {
 
     assert!(!cancel_quit_for(&QuitCoordinator::new(), &sink));
     assert!(sink.names().is_empty());
+}
+
+/// The in-app "Quit termiHub" on Windows and Linux (#7187) asks for an explicit
+/// exit, which the quit coordinator turns into one decision for every window,
+/// exactly like macOS Cmd+Q.
+#[test]
+fn in_app_quit_reaches_the_quit_coordinator() {
+    let mut requested = None;
+    request_app_quit_with(|code| requested = Some(code));
+    let code = requested.expect("the in-app quit requests an exit");
+
+    for is_macos in [false, true] {
+        assert_eq!(
+            decide_exit_request(Some(code), is_macos, 2, QuitPhase::Idle),
+            ExitDecision::PreventAndPrompt,
+            "open windows are asked first (macos={is_macos})"
+        );
+        assert_eq!(
+            decide_exit_request(Some(code), is_macos, 2, QuitPhase::Prompting),
+            ExitDecision::PreventWhilePrompting
+        );
+        assert_eq!(
+            decide_exit_request(Some(code), is_macos, 2, QuitPhase::Confirmed),
+            ExitDecision::Proceed
+        );
+    }
+    // Not the restart code, which would skip the decision (#5647).
+    assert_ne!(code, tauri::RESTART_EXIT_CODE);
 }

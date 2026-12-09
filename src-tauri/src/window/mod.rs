@@ -35,6 +35,8 @@
 
 /// Windows: `ICON_BIG` on every app window for Alt+Tab and the taskbar (#6304).
 pub mod big_icon;
+/// Title bar theme and background that follow the app theme (#7187).
+pub mod chrome;
 pub mod events;
 /// Screen geometry for finding and placing windows (#7059).
 pub mod geometry;

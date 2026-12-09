@@ -72,6 +72,11 @@ use std::time::Duration;
 
 use super::recover;
 
+/// Exit code of an explicit quit (Cmd+Q, the app menu's Quit, the in-app Quit
+/// termiHub on Windows and Linux, #7187). Any `Some` code goes through
+/// [`decide_exit_request`]; this is the one every quit path uses.
+pub const EXPLICIT_QUIT_EXIT_CODE: i32 = 0;
+
 /// Id of the custom "Quit termiHub" (Cmd+Q) menu item that replaces the stock
 /// predefined Quit on macOS, so a quit raises a preventable `ExitRequested`.
 #[cfg(target_os = "macos")]
@@ -563,7 +568,7 @@ pub fn install_quit_menu(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<
         builder.menu(build_macos_menu).on_menu_event(|app, event| {
             if event.id() == QUIT_MENU_ID {
                 tracing::info!("Quit chosen from the app menu (#4296)");
-                app.exit(0);
+                app.exit(EXPLICIT_QUIT_EXIT_CODE);
             } else if event.id() == CLOSE_WINDOW_MENU_ID {
                 use tauri::Manager;
                 let focused = app

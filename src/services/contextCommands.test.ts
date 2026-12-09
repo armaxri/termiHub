@@ -95,6 +95,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         "stop-all-services",
         // #7141
         "lock-passwords",
+        // #7187
+        "quit-app",
         // #6753
         "serial-send-break",
         "serial-toggle-dtr",
