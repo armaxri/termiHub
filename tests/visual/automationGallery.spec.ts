@@ -111,6 +111,8 @@ const STATES = {
   "run--password-wait-elsewhere": "A run waits in a terminal that does not show.",
   "run--values": "The automation asks for a value before it runs.",
   "run--failed": "A run failed: see which step and why, and what to do.",
+  "run--fanout-failed":
+    "A run on several terminals failed: see where and why, and run it again as one run (#7164).",
   "run--missing-refused":
     "A step runs a deleted automation: see that it cannot run, and choose another (#6925).",
   "run--missing-skipped":
@@ -1564,6 +1566,24 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("automation-failed-again"))).toBeVisible();
         await expect(page.locator(id("automation-failed-edit"))).toHaveCount(0);
         await shot(page, "run--failed", SIDEBAR);
+      });
+
+      test("run on several, failed (#7164)", async ({ page }) => {
+        await bootWithTerminals(page, theme, 2, { automationData: running });
+        await runOn(page, "verify");
+        await page.locator(id("run-targets-target-all")).click();
+        await page.locator(id("run-targets-run")).click();
+        await page.locator(id("run-targets-confirm-step")).waitFor();
+        await page.locator(id("run-targets-run")).click();
+        const region = page.locator(id("toast-region"));
+        await expect(region).toContainText("Couldn't run “Deploy and verify” on 2 terminals");
+        // The same words and way on as a single run's failure (#7158).
+        await expect(region).toContainText("Waited 0.3 s for “deployed”, but it never appeared.");
+        await expect(region).toContainText("If it was only slow, run it again");
+        await expect(page.locator(id("automation-failed-again"))).toBeVisible();
+        await expect(page.locator(id("automation-failed-history"))).toBeVisible();
+        await expect(page.locator(id("automation-failed-edit"))).toHaveCount(0);
+        await shot(page, "run--fanout-failed", SIDEBAR);
       });
 
       test("run, a deleted automation (#6925)", async ({ page }) => {
