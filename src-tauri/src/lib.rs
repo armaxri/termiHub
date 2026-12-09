@@ -673,6 +673,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::mobaxterm_import::discover_mobaxterm_configs,
             commands::mobaxterm_import::preview_mobaxterm_import,
             commands::mobaxterm_import::import_mobaxterm_host_keys,
+            commands::import_local_paths::locate_import_key_files,
             commands::putty_import::discover_putty_sessions,
             commands::putty_import::preview_putty_import,
             commands::putty_import::import_putty_host_keys,

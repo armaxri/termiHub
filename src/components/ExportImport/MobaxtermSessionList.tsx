@@ -4,6 +4,8 @@ import type { MobaxtermSession } from "@/types/connection";
 import { folderLabel } from "@/services/mobaxtermImport";
 import { PRESENT_COPY_LABEL, PRESENT_SKIPPED_LABEL } from "@/services/importPresence";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { missingLocalNote } from "@/services/importLocalPaths";
+import { MissingKeyFilesFix } from "./MissingKeyFilesFix";
 
 interface MobaxtermSessionListProps {
   /** Sessions that can be imported. */
@@ -18,6 +20,11 @@ interface MobaxtermSessionListProps {
   onToggleAll: () => void;
   /** Import every present session again as a copy, or skip them all (#6812). */
   onCopyAll?: (copy: boolean) => void;
+  /**
+   * Swap in sessions the preview changed — key files re-pointed by "Look for
+   * them in…" (#7196). Without it the fix is not offered.
+   */
+  onSessionsChange?: (updated: MobaxtermSession[]) => void;
   /** Prefix of the rows' test ids; the PuTTY import reuses this list (#6583). */
   testIdPrefix?: string;
 }
@@ -68,7 +75,8 @@ function PresentSummary({
 /**
  * The preview list of the MobaXterm import (#4850): every importable session
  * with a checkbox, its type, target and MobaXterm folder, plus any notes on
- * settings that were not carried over; then the skipped sessions with the
+ * settings that were not carried over and any key file, serial port or start
+ * folder that is not on this computer (#7196); then the skipped sessions with the
  * reason each one cannot be imported. Sessions already in termiHub (#6812)
  * are marked, start unticked, and can be imported again as copies one by one
  * or all at once.
@@ -81,6 +89,7 @@ export function MobaxtermSessionList({
   onToggle,
   onToggleAll,
   onCopyAll,
+  onSessionsChange,
   testIdPrefix = "mobaxterm-import",
 }: MobaxtermSessionListProps) {
   const copies = [...present].filter((key) => selected.has(key)).length;
@@ -102,6 +111,13 @@ export function MobaxtermSessionList({
               {selected.size} of {importable.length} selected
             </span>
           </div>
+          {onSessionsChange && (
+            <MissingKeyFilesFix
+              sessions={importable}
+              onSessionsChange={onSessionsChange}
+              testIdPrefix={testIdPrefix}
+            />
+          )}
           {present.size > 0 && (
             <PresentSummary
               present={present.size}
@@ -138,6 +154,16 @@ export function MobaxtermSessionList({
                       <span key={note} className="mobaxterm-import__note">
                         <AlertTriangle size={ICON_SIZE.xs} aria-hidden />
                         {note}
+                      </span>
+                    ))}
+                    {(session.missingLocal ?? []).map((missing) => (
+                      <span
+                        key={missing.setting}
+                        className="mobaxterm-import__note"
+                        data-testid={`${testIdPrefix}-missing-${session.key}`}
+                      >
+                        <AlertTriangle size={ICON_SIZE.xs} aria-hidden />
+                        {missingLocalNote(missing)}
                       </span>
                     ))}
                   </span>

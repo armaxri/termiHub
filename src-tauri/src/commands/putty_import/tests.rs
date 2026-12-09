@@ -434,3 +434,28 @@ fn preview_keys_rows_and_never_sets_folders() {
         ]
     );
 }
+
+/// A key file from the old computer is flagged on the preview row (#7196);
+/// the session stays importable.
+#[test]
+fn preview_flags_a_key_file_that_is_not_on_this_computer() {
+    use crate::commands::import_local_paths::{annotate_missing_local, SystemProbe};
+    let source = PuttySource {
+        sessions: vec![session(
+            "bastion",
+            &[
+                ("Protocol", json!("ssh")),
+                ("HostName", json!("bastion.example.com")),
+                ("PublicKeyFile", json!(r"C:\Users\me\.ssh\id.ppk")),
+            ],
+        )],
+        host_keys: Vec::new(),
+    };
+    let mut preview = preview_source(&source, "x.reg", false, &NothingTrusted);
+    annotate_missing_local(&mut preview.sessions, &SystemProbe::default());
+    let row = &preview.sessions[0];
+    assert_eq!(row.connection_type.as_deref(), Some("ssh"));
+    assert_eq!(row.missing_local.len(), 1);
+    assert_eq!(row.missing_local[0].kind, "keyFile");
+    assert_eq!(row.missing_local[0].path, r"C:\Users\me\.ssh\id.ppk");
+}

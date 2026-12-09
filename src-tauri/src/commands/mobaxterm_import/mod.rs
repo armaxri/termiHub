@@ -53,6 +53,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::State;
 
+use super::import_local_paths::{annotate_missing_local, MissingLocalPath, SystemProbe};
 use crate::connection::config::TerminalOptions;
 use crate::session::ssh_host_key_verifier::SshHostKeyVerifier;
 use crate::utils::errors::TerminalError;
@@ -114,6 +115,12 @@ pub struct MobaxtermSession {
     pub terminal_options: Option<TerminalOptions>,
     /// Settings that were not carried over, or assumptions that were made.
     pub notes: Vec<String>,
+    /// Key files, serial ports and start folders the session refers to that
+    /// are not on this computer (#7196); the preview warns about each one.
+    /// Filled by the preview commands, not by the mapping.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<MissingLocalPath>>", optional))]
+    pub missing_local: Vec<MissingLocalPath>,
 }
 
 /// The parsed contents of a MobaXterm configuration, ready for preview.
@@ -188,6 +195,7 @@ pub fn preview_with_trust(
                 skip_reason,
                 terminal_options: mapped.terminal_options,
                 notes: mapped.notes,
+                missing_local: Vec::new(),
             }
         })
         .collect();
@@ -259,8 +267,10 @@ pub fn preview_mobaxterm_import(
     verifier: State<'_, Arc<SshHostKeyVerifier>>,
 ) -> Result<MobaxtermImportPreview, TerminalError> {
     let trust = StoreTrust::new(verifier.trust_store());
-    preview_file(Path::new(&path), &PlaceholderEnv::from_system(), &trust)
-        .map_err(TerminalError::InvalidParams)
+    let mut preview = preview_file(Path::new(&path), &PlaceholderEnv::from_system(), &trust)
+        .map_err(TerminalError::InvalidParams)?;
+    annotate_missing_local(&mut preview.sessions, &SystemProbe::default());
+    Ok(preview)
 }
 
 /// Trust the host keys the user opted in to importing from the MobaXterm

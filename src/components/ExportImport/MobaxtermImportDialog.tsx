@@ -33,6 +33,7 @@ import {
 } from "@/services/sshConfigImport";
 import { MobaxtermGlobalAppearanceSection } from "./MobaxtermGlobalAppearanceSection";
 import { MobaxtermHostKeyList } from "./MobaxtermHostKeyList";
+import { replaceSessions } from "@/services/importLocalPaths";
 import { MobaxtermSessionList } from "./MobaxtermSessionList";
 import { useImportSessionSelection } from "./useImportSessionSelection";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -152,6 +153,17 @@ export function MobaxtermImportDialog({
     toggleAll,
     setCopyAll,
   } = useImportSessionSelection(importable, present);
+
+  // "Look for them in…" re-pointed missing key files (#7196).
+  const handleSessionsChange = useCallback(
+    (updated: MobaxtermSession[]) =>
+      setState((prev) =>
+        prev.status === "ready"
+          ? { ...prev, sessions: replaceSessions(prev.sessions, updated) }
+          : prev
+      ),
+    []
+  );
 
   const loadPreview = useCallback(
     async (path: string, isCancelled: () => boolean) => {
@@ -382,6 +394,7 @@ export function MobaxtermImportDialog({
               onToggle={toggle}
               onToggleAll={toggleAll}
               onCopyAll={setCopyAll}
+              onSessionsChange={handleSessionsChange}
             />
           </>
         )}
