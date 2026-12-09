@@ -253,9 +253,43 @@ export function automationRunDuration(run: Pick<AutomationRun, "startedAt" | "en
 }
 
 /** The terminals a run went to: every label it recorded, else none. */
-export function automationRunTargets(run: AutomationRun): string[] {
+export function automationRunTargets(
+  run: Pick<AutomationRun, "targetLabel" | "targetLabels">
+): string[] {
   if (run.targetLabels && run.targetLabels.length > 0) return run.targetLabels;
   return run.targetLabel ? [run.targetLabel] : [];
+}
+
+/**
+ * The terminal a run typed into, split for its row (#7246) like
+ * {@link automationRunTriggerParts}: "on " and any "+1" stay, only the name
+ * may be cut. Two runs of one automation that ended together read apart by
+ * it. `null` for a record that names no terminal (an older one may not).
+ */
+export function automationRunTargetParts(
+  run: Pick<AutomationRun, "targetLabel" | "targetLabels">
+): TriggerParts | null {
+  const targets = automationRunTargets(run).filter((label) => label.trim() !== "");
+  if (targets.length === 0) return null;
+  const more = targets.length - 1;
+  const template =
+    more === 0
+      ? t("automationHistory.target.one")
+      : tf("automationHistory.target.many", { name: "{name}", more: String(more) });
+  const at = template.indexOf("{name}");
+  return {
+    before: template.slice(0, at),
+    name: targets[0],
+    after: template.slice(at + "{name}".length),
+  };
+}
+
+/** {@link automationRunTargetParts} as one string, for the row's tooltip; `null` without one. */
+export function automationRunTargetText(
+  run: Pick<AutomationRun, "targetLabel" | "targetLabels">
+): string | null {
+  const parts = automationRunTargetParts(run);
+  return parts ? `${parts.before}${parts.name}${parts.after}` : null;
 }
 
 /**

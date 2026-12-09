@@ -212,6 +212,26 @@
   flex: 0 1 auto;
 }
 
+/* The terminal the run typed into (#7246), cut like the trigger: only its
+   name, in the middle, never "on" or a "+1". */
+.automation-history__terminal {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  white-space: pre;
+}
+
+.automation-history__terminal-fixed {
+  flex-shrink: 0;
+}
+
+.automation-history__terminal .automation-history__terminal-name {
+  flex: 0 1 auto;
+}
+
 /* A completed run is the usual case: its word is there but quiet (#6214). */
 .automation-history__outcome[data-status="completed"] {
   color: var(--text-secondary);

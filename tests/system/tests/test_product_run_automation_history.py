@@ -53,6 +53,7 @@ from termihub_harness.product_run.automation_history import (
     outcome_word_problems,
     record_problems,
     row_problems,
+    run_target,
     tag_prefix_problems,
     time_kept_problems,
 )
@@ -113,6 +114,29 @@ def test_grade_row_punctuation_is_not_settings_text():
     assert row_problems(
         "Deploy · Completed today 02:00", "Deploy", "completed", "today 02:00"
     ) == []
+
+
+def test_grade_row_names_its_terminal():
+    # Two runs of one automation on two terminals, same trigger and second (#7246).
+    one = "Deploy smoke by you · on pr-auto-ssh · 18:18:05 · Completed"
+    two = "Deploy smoke by you · on pr-auto-local · 18:18:05 · Completed"
+    args = ("Deploy smoke", "completed", "18:18:05")
+    assert row_problems(one, *args, "pr-auto-ssh", origin="manual") == []
+    assert row_problems(two, *args, "pr-auto-local", origin="manual") == []
+    # The other twin's terminal is not this row's.
+    wrong = row_problems(two, *args, "pr-auto-ssh", origin="manual")
+    assert any("pr-auto-ssh" in p for p in wrong)
+    fan_out = "Deploy smoke by you · on web-1 +1 · 18:18:05 · Completed"
+    assert row_problems(fan_out, *args, "web-1", origin="manual") == []
+    # A bare "on" with no terminal named is settings text.
+    bare = "Deploy smoke by you · on · 18:18:05 · Completed"
+    assert row_problems(bare, *args, origin="manual") != []
+
+
+def test_run_target_reads_either_record_shape():
+    assert run_target({"targetLabel": "db-1"}) == "db-1"
+    assert run_target({"targetLabels": ["web-1", "web-2"]}) == "web-1"
+    assert run_target({}) == ""
 
 
 def test_grade_row_allows_the_trigger_of_its_run():
@@ -391,8 +415,9 @@ class TestProductRunAutomationHistory(
             expect="the Automations sidebar's History: the four new runs, newest first, each row "
             "the automation's name in full on its own line, and under it on one line "
             "'Completed' beside a check icon, 'HH:MM' without 'today' (with seconds when two "
-            "runs share a minute) and how it started ('by you', 'from palette', 'by History "
-            "caller …'), its 'by' / 'from' never cut and any cut name showing '…'; the nested "
+            "runs share a minute), how it started ('by you', 'from palette', 'by History "
+            "caller …') and the terminal it ran on ('on pr-hist-…', #7246), its 'by' / 'from' "
+            "never cut and any cut name showing '…'; the nested "
             "run's ↳ mark after its name, its text starting where its siblings' does; "
             "the nested run opened, showing 'Started by:' the workflow's name as a link to its "
             "run, its steps and the terminal (#6247, #6318, #6326)",
@@ -407,7 +432,7 @@ class TestProductRunAutomationHistory(
                 self.wait(lambda tid=toggle: self.driver.exists(tid), what=f"the row of {rid}")
                 text = self.driver.get_text(toggle)
                 when = self.driver.get_text(f"automation-run-time-{rid}").strip()
-                # The terminal is in the details, not on the row (#6247).
+                # The row names its terminal, so twin runs read apart (#7246).
                 self.row_times[rid] = when
                 # Every row says how it started after its time (#6259, #6318).
                 problems = row_problems(
@@ -415,6 +440,7 @@ class TestProductRunAutomationHistory(
                     run["automationName"],
                     run["status"],
                     when,
+                    run_target(run),
                     origin=run["origin"],
                     started_by_name=run.get("startedByName") or "",
                 )
@@ -477,6 +503,7 @@ class TestProductRunAutomationHistory(
                     run["automationName"],
                     run["status"],
                     shown[run["id"]],
+                    run_target(run),
                     origin=run["origin"],
                     started_by_name=run.get("startedByName") or "",
                 )
