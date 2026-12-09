@@ -260,6 +260,12 @@
   color: var(--text-primary);
 }
 
+/* Hidden (dot) entries are shown by default (#7145) and dimmed so they read
+   apart. --text-secondary follows the selection's on-selection override. */
+.file-browser__name--hidden {
+  color: var(--text-secondary);
+}
+
 /* A symlink's name never shrinks for its target (#6661): it keeps all the room
    it needs, short of the target's arrow and the gap before it. */
 .file-browser__name--link {

@@ -309,6 +309,12 @@
   white-space: nowrap;
 }
 
+/* Hidden (dot) entries are shown by default (#7145) and dimmed so they read
+   apart. --text-secondary follows the selection's on-selection override. */
+.transfer-pane__name--hidden {
+  color: var(--text-secondary);
+}
+
 .transfer-pane__cell {
   flex: 0 0 auto;
   overflow: hidden;

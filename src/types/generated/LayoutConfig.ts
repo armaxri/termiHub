@@ -25,8 +25,8 @@ sidebarView?: string,
  */
 sidebarCollapsed?: boolean, 
 /**
- * Whether the file browser shows hidden (dot-prefixed) entries. Absent /
- * `false` hides them, matching the standard file-explorer default. Before
+ * Whether the file browser shows hidden (dot-prefixed) entries. Absent
+ * shows them (termiHub is an expert tool, #7145); `false` hides them. Before
  * this field existed the frontend sent it but the settings round-trip
  * dropped it, so the toggle never survived a restart.
  */

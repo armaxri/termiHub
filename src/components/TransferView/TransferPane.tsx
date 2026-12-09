@@ -28,6 +28,7 @@ import { eventKeyMatches } from "@/services/keybindings";
 import {
   fileListEditKey,
   nextFileSort,
+  resolveShowHiddenFiles,
   type FileSortKey,
   type SortDirection,
 } from "@/utils/fileBrowserNav";
@@ -122,9 +123,10 @@ export function TransferPane({
     dir: "asc",
   });
   const [filterQuery, setFilterQuery] = useState("");
-  // Each pane has its own toggle, seeded from the sidebar's preference.
-  const [showHidden, setShowHidden] = useState(
-    () => useAppStore.getState().layoutConfig.showHiddenFiles ?? false
+  // Each pane has its own toggle, seeded from the sidebar's preference
+  // (unset shows hidden entries, #7145).
+  const [showHidden, setShowHidden] = useState(() =>
+    resolveShowHiddenFiles(useAppStore.getState().layoutConfig.showHiddenFiles)
   );
   const { displayEntries: entries, columns } = useFileListView(listing.entries, {
     showHidden,
