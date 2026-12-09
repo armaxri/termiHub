@@ -173,3 +173,35 @@ fn a_refused_downgrade_maps_to_its_own_error_code() {
     assert_eq!(err.code() as i64, errors::UPDATE_DOWNGRADE_REFUSED);
     assert!(err.message().contains("downgrade"));
 }
+
+/// `agent.cancel_deferred_update` (#7126) is gated like the other update RPCs:
+/// it decides whether the agent restarts.
+#[tokio::test]
+async fn cancelling_a_waiting_update_needs_the_token() {
+    let handler = authorized_handler().await;
+    let refused = dispatch(&handler, pm::AGENT_CANCEL_DEFERRED_UPDATE, json!({}), 2).await;
+    assert_eq!(error_code(&refused), Some(errors::UPDATE_UNAUTHORIZED));
+
+    let result = dispatch(
+        &handler,
+        pm::AGENT_CANCEL_DEFERRED_UPDATE,
+        json!({ "authToken": TOKEN }),
+        3,
+    )
+    .await;
+    // The mock session manager has nothing staged.
+    assert_eq!(result["result"]["cancelled"], false, "{result}");
+}
+
+#[tokio::test]
+async fn cancelling_needs_initialize_first() {
+    let handler = make_mock_handler().with_update_auth(UpdateAuth::for_test(TOKEN));
+    let result = dispatch(
+        &handler,
+        pm::AGENT_CANCEL_DEFERRED_UPDATE,
+        json!({ "authToken": TOKEN }),
+        2,
+    )
+    .await;
+    assert_eq!(error_code(&result), Some(errors::NOT_INITIALIZED));
+}

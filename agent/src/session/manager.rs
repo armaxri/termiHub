@@ -273,6 +273,13 @@ pub trait SessionManagerApi: Send + Sync + 'static {
         pinned_version: Option<String>,
     ) -> Result<DeferredUpdateOutcome, DeferredUpdateError>;
 
+    /// Cancel the wait for a deferred update (#7126): keep it staged but stop
+    /// the last session closing from applying it. `false` when none is staged.
+    /// Defaults to `false` so test doubles need not implement it.
+    async fn cancel_deferred_update(&self) -> bool {
+        false
+    }
+
     /// Attach a client to an existing session.
     async fn attach(&self, session_id: &str) -> Result<(), String>;
 
@@ -1854,6 +1861,24 @@ impl SessionManager {
                 .any(|s| s.status == SessionStatus::Running)
         } && self.live_unattached_count().await == 0;
         if idle {
+            // Another worker may have cancelled the wait (#7126): with an
+            // update staged, read the shared state before deciding, not this
+            // worker's copy.
+            if self.state.lock().await.update.pending_update.is_some() {
+                self.persist_state_delta(|_| {}).await;
+            }
+            let held = self
+                .state
+                .lock()
+                .await
+                .update
+                .pending_update
+                .as_ref()
+                .is_some_and(|p| p.held);
+            if held {
+                info!("Staged agent update is on hold: not applying it on last disconnect");
+                return;
+            }
             if let Err(e) = self.apply_pending_update().await {
                 warn!("Deferred agent update failed to apply on last disconnect: {e:#}");
             }
@@ -2549,6 +2574,7 @@ impl SessionManager {
                 signature,
                 // SEC-006: the matched-downgrade pin, re-checked at apply.
                 pinned_version,
+                held: false,
             };
             self.persist_state_delta(move |s| {
                 s.update.pending_update = Some(pending);
@@ -2560,6 +2586,14 @@ impl SessionManager {
         if !has_pending {
             return Err(DeferredUpdateError::NoPendingUpdate);
         }
+        // A new request releases an update the user cancelled the wait for
+        // (#7126): asking again means "update after all".
+        self.persist_state_delta(|s| {
+            if let Some(pending) = s.update.pending_update.as_mut() {
+                pending.held = false;
+            }
+        })
+        .await;
 
         let active = self.active_count().await;
         if should_apply_deferred_update(active, true) {
@@ -2574,6 +2608,28 @@ impl SessionManager {
                 active_sessions: active,
             })
         }
+    }
+
+    /// Cancel the wait for a deferred update (`agent.cancel_deferred_update`,
+    /// #7126): the staged update is kept but put on hold, so the last session
+    /// closing no longer applies it. Returns `false` when nothing is staged.
+    ///
+    /// The binary stays staged so a later "update" needs no new download; the
+    /// next [`request_deferred_update`](Self::request_deferred_update) releases
+    /// the hold.
+    pub async fn cancel_deferred_update(&self) -> bool {
+        let mut cancelled = false;
+        self.persist_state_delta(|s| {
+            if let Some(pending) = s.update.pending_update.as_mut() {
+                pending.held = true;
+                cancelled = true;
+            }
+        })
+        .await;
+        if cancelled {
+            info!("Deferred agent update put on hold at the user's request");
+        }
+        cancelled
     }
 
     /// Record the timestamp of the most recent self-update poll (#1401).
@@ -2614,6 +2670,7 @@ impl SessionManager {
             signature,
             // A self-downloaded update is only ever an upgrade: never pinned.
             pinned_version: None,
+            held: false,
         };
         self.persist_state_delta(move |s| {
             s.update.pending_update = Some(pending);
@@ -3115,6 +3172,10 @@ impl SessionManagerApi for SessionManager {
             pinned_version,
         )
         .await
+    }
+
+    async fn cancel_deferred_update(&self) -> bool {
+        SessionManager::cancel_deferred_update(self).await
     }
 
     async fn attach(&self, session_id: &str) -> Result<(), String> {
@@ -4294,6 +4355,7 @@ mod tests {
                 expected_sha256: None,
                 signature: None,
                 pinned_version: None,
+                held: false,
             }
         }
 
@@ -4330,6 +4392,78 @@ mod tests {
                 mgr.pending_update_for_test().await.is_none(),
                 "successful apply on last disconnect clears pending_update"
             );
+        }
+
+        /// #7126: a cancelled wait keeps the update staged but the last
+        /// session closing does not apply it; asking again releases it.
+        #[tokio::test]
+        async fn a_cancelled_wait_is_not_applied_on_last_disconnect() {
+            let (mgr, applied, _tmp) = manager_with_recording_applier();
+            assert!(
+                !mgr.cancel_deferred_update().await,
+                "nothing staged: nothing to cancel"
+            );
+            mgr.create_stub_session("stub", "A".to_string(), serde_json::json!({}))
+                .await
+                .unwrap();
+            mgr.seed_pending_update_for_test(fake_pending("/tmp/new-agent"))
+                .await;
+            assert!(mgr.cancel_deferred_update().await);
+            let ids: Vec<String> = mgr.list().await.into_iter().map(|s| s.id).collect();
+
+            mgr.close(&ids[0]).await;
+
+            assert!(
+                applied.lock().unwrap().is_empty(),
+                "a held update must not apply on last disconnect"
+            );
+            let pending = mgr.pending_update_for_test().await.expect("still staged");
+            assert!(pending.held);
+        }
+
+        #[tokio::test]
+        async fn a_new_request_releases_a_cancelled_wait() {
+            let (mgr, applied, _tmp) = manager_with_recording_applier();
+            mgr.create_stub_session("stub", "A".to_string(), serde_json::json!({}))
+                .await
+                .unwrap();
+            mgr.seed_pending_update_for_test(fake_pending("/tmp/new-agent"))
+                .await;
+            assert!(mgr.cancel_deferred_update().await);
+
+            let outcome = mgr
+                .request_deferred_update(None, None, None, None, None)
+                .await
+                .expect("the staged update is requested again");
+            assert!(matches!(
+                outcome,
+                DeferredUpdateOutcome::Deferred { active_sessions: 1 }
+            ));
+            assert!(!mgr.pending_update_for_test().await.unwrap().held);
+
+            let ids: Vec<String> = mgr.list().await.into_iter().map(|s| s.id).collect();
+            mgr.close(&ids[0]).await;
+            assert_eq!(applied.lock().unwrap().len(), 1, "applies once released");
+        }
+
+        /// The hold is read from the shared `state.json`, so a cancel made
+        /// through another worker (#7126) is honoured too.
+        #[tokio::test]
+        async fn a_hold_written_by_another_worker_is_honoured() {
+            let (mgr, applied, tmp) = manager_with_recording_applier();
+            mgr.create_stub_session("stub", "A".to_string(), serde_json::json!({}))
+                .await
+                .unwrap();
+            mgr.seed_pending_update_for_test(fake_pending("/tmp/new-agent"))
+                .await;
+            let state_path = tmp.path().join("state.json");
+            AgentState::mutate_locked(&state_path, |s| {
+                s.update.pending_update.as_mut().unwrap().held = true;
+            });
+
+            let ids: Vec<String> = mgr.list().await.into_iter().map(|s| s.id).collect();
+            mgr.close(&ids[0]).await;
+            assert!(applied.lock().unwrap().is_empty());
         }
 
         #[tokio::test]
@@ -4372,6 +4506,7 @@ mod tests {
                 expected_sha256: None,
                 signature: None,
                 pinned_version: None,
+                held: false,
             });
             seeded.save_to(&state_path);
 
@@ -4431,6 +4566,7 @@ mod tests {
                 expected_sha256: None,
                 signature: None,
                 pinned_version: None,
+                held: false,
             });
             seeded.save_to(&state_path);
 

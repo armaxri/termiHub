@@ -129,6 +129,10 @@ pub const AGENT_SHUTDOWN: &str = "agent.shutdown";
 pub const AGENT_SETTINGS_UPDATE: &str = "agent.settingsUpdate";
 pub const AGENT_REQUEST_UPDATE: &str = "agent.request_update";
 pub const AGENT_REQUEST_DEFERRED_UPDATE: &str = "agent.request_deferred_update";
+/// Cancel the wait for a deferred update (protocol 0.54.0, #7126): the staged
+/// update stays staged but the last session closing no longer applies it. An
+/// older agent answers "method not found".
+pub const AGENT_CANCEL_DEFERRED_UPDATE: &str = "agent.cancel_deferred_update";
 /// List the agent's own local crash reports (OBS-010 follow-up, #3574). Added
 /// append-only: an older agent answers "method not found".
 pub const AGENT_CRASH_REPORTS_LIST: &str = "agent.crash_reports.list";
@@ -1787,6 +1791,28 @@ pub struct AgentRequestDeferredUpdateResult {
     pub applied: bool,
     /// Number of sessions still active (0 when applied immediately).
     pub active_sessions: u32,
+}
+
+// ── agent.cancel_deferred_update ────────────────────────────────────
+
+/// Params for `agent.cancel_deferred_update` (protocol 0.54.0, #7126).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentCancelDeferredUpdateParams {
+    /// The agent instance's per-instance update auth token (AGT-003, #3213),
+    /// required as for the other update RPCs: a missing or wrong token is
+    /// refused with `UPDATE_UNAUTHORIZED`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth_token: Option<UpdateAuthToken>,
+}
+
+/// Result of `agent.cancel_deferred_update` (protocol 0.54.0, #7126).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentCancelDeferredUpdateResult {
+    /// `true` when a staged update was put on hold; `false` when none was
+    /// staged (already applied, or never staged).
+    pub cancelled: bool,
 }
 
 // ── agent.request_update ────────────────────────────────────────────
@@ -4796,6 +4822,7 @@ mod tests {
             AGENT_REQUEST_DEFERRED_UPDATE,
             "agent.request_deferred_update"
         );
+        assert_eq!(AGENT_CANCEL_DEFERRED_UPDATE, "agent.cancel_deferred_update");
         assert_eq!(AGENT_FORWARD_OPEN, "agent.forward.open");
         assert_eq!(AGENT_FORWARD_DATA, "agent.forward.data");
         assert_eq!(AGENT_FORWARD_CLOSE, "agent.forward.close");
