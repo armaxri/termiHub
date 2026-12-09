@@ -403,6 +403,16 @@ jobs:
         # greps the body for it).
         run: node scripts/internal/macos-first-launch.mjs >> release_notes.md
 
+      - name: Append Windows and Linux install note
+        # The Windows half of the unsigned beta (browser download warning, then
+        # SmartScreen) and the Linux install steps (apt install ./ so dependencies
+        # resolve, FUSE 2 for the AppImage) plus the system requirements, with the
+        # Linux glibc floor. Single source: scripts/internal/install-first-launch.mjs,
+        # which README.md and CHANGELOG.md are checked against (#7212).
+        env:
+          VERSION: ${{ steps.get_version.outputs.version }}
+        run: node scripts/internal/install-first-launch.mjs --version "$VERSION" >> release_notes.md
+
       # Release channel (PKG-014): there is no `latest` git tag — clients (the
       # desktop update check and the agent self-updater) follow GitHub's own
       # "Latest release" marker via the releases/latest API. Safe by default:
