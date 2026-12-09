@@ -72,6 +72,7 @@ import { serviceTabLabel, useServiceTabState } from "./serviceTabState";
 import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { t } from "@/i18n/catalog";
 /**
  * Human-readable label for each connection status, used as the dot's tooltip.
  * The connection states take the one wording (#6159): a session that dropped
@@ -84,7 +85,7 @@ export const STATUS_LABELS: Record<TabStatus, string> = {
   failed: connectionStateWord("failed"),
   disconnected: connectionStateWord("ended"),
   exited: "Process exited",
-  evicted: "Taken over by another desktop",
+  evicted: t("terminal.evicted.status"),
   finished: "Finished",
   checking: "Checking the agent…",
   unknown: "Agent setup outcome unknown",
