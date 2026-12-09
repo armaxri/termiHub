@@ -49,6 +49,11 @@ failedStepIndex?: number,
  */
 error?: string, 
 /**
+ * For a failed run: why, as a typed failure kind the frontend words
+ * (#7158). Opaque here: the frontend owns its shape and checks it on read.
+ */
+failure?: unknown, 
+/**
  * Step failures tolerated via `continueOnError`.
  */
 continuedFailures?: number, 

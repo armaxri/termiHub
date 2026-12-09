@@ -43,7 +43,7 @@ export function AutomationEditorHost() {
       const id = idOf(e);
       const automation = useAppStore.getState().automations.find((a) => a.id === id);
       if (automation) openEditor(automation, false);
-      else toast.error("The automation no longer exists");
+      else toast.failure({ title: "Couldn't open the automation", reason: "It no longer exists." });
     };
     const onRuns = (e: Event) => showHistoryInSidebar(idOf(e));
     const onAgain = (e: Event) => setRunOnId(idOf(e));

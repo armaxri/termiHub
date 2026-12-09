@@ -30,7 +30,7 @@ describe("the buttons of a failed run's toast (A-037)", () => {
     useAppStore.setState(automationLibraryState([automation("a"), automation("b")]));
     useAutomationEditor.setState(useAutomationEditor.getInitialState());
     vi.spyOn(toast, "info");
-    vi.spyOn(toast, "error");
+    vi.spyOn(toast, "failure");
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -70,6 +70,9 @@ describe("the buttons of a failed run's toast (A-037)", () => {
   it("says when the automation was deleted since", () => {
     press("gone", "action");
     expect(editing()).toBeUndefined();
-    expect(toast.error).toHaveBeenCalledWith("The automation no longer exists");
+    expect(toast.failure).toHaveBeenCalledWith({
+      title: "Couldn't open the automation",
+      reason: "It no longer exists.",
+    });
   });
 });

@@ -81,6 +81,7 @@ describe("runWorkflow — back-compat (no error handling)", () => {
       stepsCompleted: 1,
       failedStepIndex: 1,
       error: "the target terminal is no longer connected",
+      failure: { kind: "disconnected" },
     });
     expect(send).toHaveBeenCalledTimes(2);
   });
@@ -188,7 +189,12 @@ describe("runWorkflow — continueOnError", () => {
       status: "completed",
       stepsCompleted: 3,
       continuedFailures: [
-        { stepIndex: 1, error: "the target terminal is no longer connected", attempts: 1 },
+        {
+          stepIndex: 1,
+          error: "the target terminal is no longer connected",
+          failure: { kind: "disconnected" },
+          attempts: 1,
+        },
       ],
     });
     expect(send.mock.calls.map(([d]) => d)).toEqual(["a\n", "cleanup\n", "b\n"]);
@@ -204,7 +210,12 @@ describe("runWorkflow — continueOnError", () => {
 
     expect(result.status).toBe("completed");
     expect(result.continuedFailures).toEqual([
-      { stepIndex: 0, error: "the target terminal is no longer connected", attempts: 3 },
+      {
+        stepIndex: 0,
+        error: "the target terminal is no longer connected",
+        failure: { kind: "disconnected" },
+        attempts: 3,
+      },
     ]);
   });
 
@@ -231,7 +242,12 @@ describe("runWorkflow — continueOnError", () => {
 
     expect(result.status).toBe("completed");
     expect(result.continuedFailures).toEqual([
-      { stepIndex: 1, error: "the target terminal is no longer connected", attempts: 1 },
+      {
+        stepIndex: 1,
+        error: "the target terminal is no longer connected",
+        failure: { kind: "disconnected" },
+        attempts: 1,
+      },
     ]);
     expect(send.mock.calls.map(([d]) => d)).toEqual(["first\n", "inner\n", "after-inner\n"]);
   });
@@ -261,6 +277,10 @@ describe("executeStepWithPolicy", () => {
 
   it("behaves exactly like executeStep without a policy", async () => {
     const outcome = await executeStepWithPolicy(cmd("x"), deps({ send: vi.fn(async () => false) }));
-    expect(outcome).toEqual({ ok: false, error: "the target terminal is no longer connected" });
+    expect(outcome).toEqual({
+      ok: false,
+      error: "the target terminal is no longer connected",
+      failure: { kind: "disconnected" },
+    });
   });
 });

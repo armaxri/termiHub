@@ -172,17 +172,23 @@ describe("appStore — single automation store (#5818, slice 4)", () => {
 
     it.each(["m1", "w1"])("never falls back to the active terminal for %s", async (id) => {
       // The broadcast group's last terminal can drop between the pick and the run.
-      const error = vi.spyOn(toast, "error");
+      const failure = vi.spyOn(toast, "failure");
       await useAppStore.getState().runAutomation(id, { targetTabIds: [] });
-      expect(error).toHaveBeenCalledWith("None of the selected terminals are connected");
+      expect(failure).toHaveBeenCalledWith({
+        title: "Couldn't run the automation",
+        reason: "None of the selected terminals are connected.",
+      });
       expect(playMacro).not.toHaveBeenCalled();
       expect(runWorkflow).not.toHaveBeenCalled();
     });
 
     it("says so when the automation is gone", async () => {
-      const error = vi.spyOn(toast, "error");
+      const failure = vi.spyOn(toast, "failure");
       await useAppStore.getState().runAutomation("gone");
-      expect(error).toHaveBeenCalledWith("Automation not found");
+      expect(failure).toHaveBeenCalledWith({
+        title: "Couldn't run the automation",
+        reason: "It no longer exists.",
+      });
       expect(playMacro).not.toHaveBeenCalled();
       expect(runWorkflow).not.toHaveBeenCalled();
     });
