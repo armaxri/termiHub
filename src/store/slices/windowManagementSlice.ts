@@ -473,7 +473,8 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
       layout.tabGroups,
       layout.activeTabGroupId,
       layout.rootPanel,
-      currentConnectionsView().connections
+      currentConnectionsView().connections,
+      { tabColors: get().tabColors, activePanelId: layout.activePanelId }
     );
     const activeGroupIndex = Math.max(
       0,

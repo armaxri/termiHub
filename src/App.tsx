@@ -156,7 +156,9 @@ function App() {
     const layoutChanged = (state: StoreState, prevState: StoreState): boolean =>
       state.layoutView !== prevState.layoutView ||
       state.tabContent !== prevState.tabContent ||
-      state.layoutSplitMarks !== prevState.layoutSplitMarks;
+      state.layoutSplitMarks !== prevState.layoutSplitMarks ||
+      // Tab colors are saved with the layout (#7057).
+      state.tabColors !== prevState.tabColors;
 
     // Main window: auto-save the open tabs/layout whenever the panel tree
     // changes, so the session can be restored after a reload or restart.

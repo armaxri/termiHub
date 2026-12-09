@@ -100,6 +100,7 @@ import { InitialCommandHeldNotice } from "@/components/Terminal/InitialCommandHe
 import { DirectoryFallbackStrip } from "@/components/Terminal/DirectoryFallbackStrip";
 import { AgentForwardingStrip } from "@/components/Terminal/AgentForwardingStrip";
 import { ImportedConnectionPrompt } from "@/components/Terminal/ImportedConnectionPrompt";
+import { ConnectOnShowGate } from "./ConnectOnShowGate";
 import {
   Spinner,
   MenuCheckboxItem,
@@ -730,13 +731,13 @@ export function SplitView() {
                   isVisible={true}
                 />
               ) : zoomedTab.contentType === "file-browser" ? (
-                <FileBrowserTab key={`zoom-${zoomedTabId}`} tabId={zoomedTabId} isVisible={true} />
+                <ConnectOnShowGate key={`zoom-${zoomedTabId}`} tabId={zoomedTabId} isVisible>
+                  <FileBrowserTab tabId={zoomedTabId} isVisible={true} />
+                </ConnectOnShowGate>
               ) : zoomedTab.contentType === "remote-desktop" ? (
-                <RemoteDesktopTab
-                  key={`zoom-${zoomedTabId}`}
-                  tabId={zoomedTabId}
-                  isVisible={true}
-                />
+                <ConnectOnShowGate key={`zoom-${zoomedTabId}`} tabId={zoomedTabId} isVisible>
+                  <RemoteDesktopTab tabId={zoomedTabId} isVisible={true} />
+                </ConnectOnShowGate>
               ) : null}
             </Suspense>
           </PanelErrorBoundary>
@@ -1128,17 +1129,27 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
               </Suspense>
             ) : tab.contentType === "file-browser" ? (
               <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-                <FileBrowserTab
+                <ConnectOnShowGate
                   tabId={tab.id}
-                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-                />
+                  isVisible={tab.id === panel.activeTabId || zoomedTabId === tab.id}
+                >
+                  <FileBrowserTab
+                    tabId={tab.id}
+                    isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                  />
+                </ConnectOnShowGate>
               </Suspense>
             ) : tab.contentType === "remote-desktop" ? (
               <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-                <RemoteDesktopTab
+                <ConnectOnShowGate
                   tabId={tab.id}
-                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-                />
+                  isVisible={tab.id === panel.activeTabId || zoomedTabId === tab.id}
+                >
+                  <RemoteDesktopTab
+                    tabId={tab.id}
+                    isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                  />
+                </ConnectOnShowGate>
               </Suspense>
             ) : tab.contentType === "terminal" &&
               (terminalSpawnErrors[tab.id] ||

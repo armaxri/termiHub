@@ -335,8 +335,12 @@ mod tests {
                         initial_command: None,
                         pending_initial_command: None,
                         inline_config_unconfirmed: false,
+                        ..Default::default()
                     }],
+                    active_tab_index: None,
                 },
+                active: false,
+                active_panel_index: None,
             }]
         };
         app.state::<WorkspaceManager>()
@@ -402,7 +406,7 @@ mod tests {
             .collect();
         assert_eq!(live, ["Job/x"]);
         let tab_ref = |groups: &[WorkspaceTabGroupDef]| match &groups[0].layout {
-            WorkspaceLayoutNode::Leaf { tabs } => tabs[0].connection_ref.clone(),
+            WorkspaceLayoutNode::Leaf { tabs, .. } => tabs[0].connection_ref.clone(),
             _ => panic!("leaf expected"),
         };
         let ws = app

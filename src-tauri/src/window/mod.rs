@@ -128,6 +128,12 @@ pub struct WindowLayoutReport {
     pub tab_groups: serde_json::Value,
     /// Index of the active group within this window's own groups.
     pub active_group_index: usize,
+    /// The window's live position and size (#7057), filled in by the
+    /// `collect_window_layouts` command. `None` when it cannot be read (e.g.
+    /// the window is minimized).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub geometry: Option<crate::workspace::config::WorkspaceWindowGeometry>,
 }
 
 /// Recover a lock guard even if a previous holder panicked. Multi-window
@@ -462,6 +468,7 @@ impl WindowManager {
                 label: label.clone(),
                 tab_groups: l.tab_groups.clone(),
                 active_group_index: l.active_group_index,
+                geometry: None,
             })
             .collect()
     }

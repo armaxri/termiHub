@@ -16,7 +16,7 @@ pub struct AgentRef {
 }
 
 /// A tab definition within a workspace leaf panel.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
@@ -61,6 +61,103 @@ pub struct WorkspaceTabDef {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub inline_config_unconfirmed: bool,
+    /// What the tab shows when it is not a terminal (#7057). Absent for a
+    /// terminal tab, which is every tab an older version saved. A graphical
+    /// (`remote-desktop`) or `file-browser` tab names its connection through
+    /// [`Self::connection_ref`] / [`Self::inline_config`] like a terminal;
+    /// the other kinds carry their reference in the field of the same name.
+    /// A kind this version does not know is skipped on restore and named in
+    /// the restore notice, never opened as a terminal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        test,
+        ts(
+            optional,
+            type = "\"remote-desktop\" | \"file-browser\" | \"editor\" | \"network-tool\" | \"transfer-view\" | (string & {})"
+        )
+    )]
+    pub kind: Option<String>,
+    /// The tab's accent color set with "Set color…" (#7057), e.g. `"#ff6b6b"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub color: Option<String>,
+    /// The file an `editor` tab shows (#7057). Never its content: the tab
+    /// reopens the file from disk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub editor: Option<WorkspaceEditorTabDef>,
+    /// The tool a `network-tool` tab shows and its prefilled target (#7057).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub network_tool: Option<WorkspaceNetworkToolDef>,
+    /// The start directories of a `transfer-view` tab (#7057). The remote
+    /// pane is not paired again: its terminal tab has a new id after restore.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub transfer_view: Option<WorkspaceTransferViewDef>,
+}
+
+/// The file an `editor` workspace tab reopens (#7057).
+///
+/// Only a saved local file comes back. A remote file (it needs its session)
+/// and an unsaved buffer are recorded without a path so the restore notice can
+/// name them; their content is never written to the workspace.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceEditorTabDef {
+    /// Path of the saved local file. Absent for a tab that cannot be reopened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub file_path: Option<String>,
+    /// The file was on a remote session, so the tab is not reopened.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub remote: bool,
+    /// The tab held an unsaved buffer, so the tab is not reopened.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub unsaved: bool,
+}
+
+/// The tool a `network-tool` workspace tab reopens (#7057). Results and typed
+/// input are not kept, only what the tab was opened with.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceNetworkToolDef {
+    /// The tool, e.g. `"ping"` or `"port-scanner"`.
+    pub tool: String,
+    /// The host the tool was prefilled with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub prefill_host: Option<String>,
+    /// The ports the port scanner was prefilled with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub prefill_ports: Option<String>,
+    /// The saved connection the tool was opened for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub connection_id: Option<String>,
+}
+
+/// The start directories of a `transfer-view` workspace tab (#7057).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceTransferViewDef {
+    /// The directory the local pane starts in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub local_path: Option<String>,
+    /// The directory the remote pane starts in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub remote_path: Option<String>,
 }
 
 /// Recursive layout tree for a workspace.
@@ -70,7 +167,18 @@ pub struct WorkspaceTabDef {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum WorkspaceLayoutNode {
     /// A leaf panel containing one or more tabs.
-    Leaf { tabs: Vec<WorkspaceTabDef> },
+    Leaf {
+        tabs: Vec<WorkspaceTabDef>,
+        /// Index into `tabs` of the tab that was showing (#7057). Absent on
+        /// older saves; the first tab is shown then.
+        #[serde(
+            default,
+            rename = "activeTabIndex",
+            skip_serializing_if = "Option::is_none"
+        )]
+        #[cfg_attr(test, ts(optional))]
+        active_tab_index: Option<usize>,
+    },
     /// A split container with child panels.
     Split {
         direction: SplitDirection,
@@ -87,7 +195,7 @@ impl WorkspaceLayoutNode {
     /// `remap` (#3596). Returns whether any reference changed.
     pub fn follow_connection_id_changes(&mut self, remap: &ConnectionIdRemap) -> bool {
         match self {
-            WorkspaceLayoutNode::Leaf { tabs } => remap.apply_all(
+            WorkspaceLayoutNode::Leaf { tabs, .. } => remap.apply_all(
                 tabs.iter_mut()
                     .filter_map(|tab| tab.connection_ref.as_mut()),
             ),
@@ -142,6 +250,17 @@ pub struct WorkspaceTabGroupDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub window_id: Option<String>,
+    /// This group was the one shown in its window (#7057). At most one group
+    /// per window carries it; absent on older saves, which show the first
+    /// group (or the last session's `activeGroupIndex`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub active: bool,
+    /// Depth-first index of the leaf panel that had focus in this group
+    /// (#7057). Absent on older saves; the first panel gets focus then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub active_panel_index: Option<usize>,
 }
 
 /// A native window recorded in a saved layout (multi-window persistence, #1905).
@@ -161,6 +280,34 @@ pub struct WorkspaceTabGroupDef {
 pub struct WorkspaceWindowDef {
     /// Logical window id referenced by tab groups. `"main"` is the primary window.
     pub id: String,
+    /// Where the window was and how big it was (#7057). Absent on older saves
+    /// and when the geometry could not be read; the OS places the window then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub geometry: Option<WorkspaceWindowGeometry>,
+}
+
+/// A window's saved position and size (#7057), in **physical** screen pixels:
+/// the outer top-left corner and the inner (content) size. Restore clamps it
+/// onto a monitor that is still connected.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceWindowGeometry {
+    /// Left edge of the window frame.
+    pub x: i32,
+    /// Top edge of the window frame.
+    pub y: i32,
+    /// Width of the window content.
+    pub width: u32,
+    /// Height of the window content.
+    pub height: u32,
+    /// The window was maximized; it is maximized again on the monitor that
+    /// holds the saved rect.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub maximized: bool,
 }
 
 /// A complete workspace definition.
@@ -237,7 +384,7 @@ impl WorkspaceDefinition {
 /// Count the total number of tabs in a layout tree.
 pub fn count_tabs(node: &WorkspaceLayoutNode) -> usize {
     match node {
-        WorkspaceLayoutNode::Leaf { tabs } => tabs.len(),
+        WorkspaceLayoutNode::Leaf { tabs, .. } => tabs.len(),
         WorkspaceLayoutNode::Split { children, .. } => children.iter().map(count_tabs).sum(),
     }
 }
@@ -402,6 +549,93 @@ impl Default for WorkspaceStore {
 mod tests {
     use super::*;
 
+    // ── #7057: tab kinds, colors, shown tab/panel/group, window geometry ──
+
+    /// A workspace an older version saved: none of the #7057 fields.
+    const OLD_WORKSPACE: &str = r#"{"id":"ws-old","name":"Old","tabGroups":[{"name":"Main","layout":{"type":"split","direction":"horizontal","children":[{"type":"leaf","tabs":[{"connectionRef":"c1"}]},{"type":"leaf","tabs":[{"inlineConfig":{"type":"local","config":{}},"title":"zsh"}]}],"sizes":[50.0,50.0]}}],"windows":[{"id":"main"},{"id":"win-1"}]}"#;
+
+    #[test]
+    fn an_old_workspace_loads_unchanged() {
+        let def: WorkspaceDefinition = serde_json::from_str(OLD_WORKSPACE).unwrap();
+        let group = &def.tab_groups[0];
+        assert!(!group.active);
+        assert_eq!(group.active_panel_index, None);
+        let WorkspaceLayoutNode::Split { children, .. } = &group.layout else {
+            panic!("split expected");
+        };
+        let WorkspaceLayoutNode::Leaf {
+            tabs,
+            active_tab_index,
+        } = &children[0]
+        else {
+            panic!("leaf expected");
+        };
+        assert_eq!(*active_tab_index, None);
+        assert_eq!(tabs[0].kind, None);
+        assert_eq!(tabs[0].color, None);
+        assert_eq!(def.windows.as_ref().unwrap()[1].geometry, None);
+        // Saving it again writes exactly what was read: no new keys appear.
+        assert_eq!(
+            serde_json::to_value(&def).unwrap(),
+            serde_json::from_str::<serde_json::Value>(OLD_WORKSPACE).unwrap()
+        );
+    }
+
+    #[test]
+    fn the_new_fields_round_trip() {
+        let json = serde_json::json!({
+            "id": "ws-new",
+            "name": "New",
+            "tabGroups": [{
+                "name": "Main",
+                "active": true,
+                "activePanelIndex": 0,
+                "windowId": "win-1",
+                "layout": {
+                    "type": "leaf",
+                    "activeTabIndex": 1,
+                    "tabs": [
+                        { "kind": "remote-desktop", "connectionRef": "rdp-1", "color": "#ff6b6b" },
+                        { "kind": "editor", "title": "a.txt", "editor": { "filePath": "/tmp/a.txt" } },
+                        { "kind": "editor", "title": "Untitled", "editor": { "unsaved": true } },
+                        { "kind": "network-tool", "networkTool": { "tool": "ping", "prefillHost": "h" } },
+                        { "kind": "transfer-view", "transferView": { "localPath": "/tmp" } },
+                        { "kind": "file-browser", "connectionRef": "ftp-1" }
+                    ]
+                }
+            }],
+            "windows": [
+                { "id": "main", "geometry": { "x": -1200, "y": 40, "width": 1100, "height": 760 } },
+                { "id": "win-1", "geometry": { "x": 50, "y": 60, "width": 900, "height": 600, "maximized": true } }
+            ]
+        });
+        let def: WorkspaceDefinition = serde_json::from_value(json.clone()).unwrap();
+        assert!(def.tab_groups[0].active);
+        let WorkspaceLayoutNode::Leaf {
+            tabs,
+            active_tab_index,
+        } = &def.tab_groups[0].layout
+        else {
+            panic!("leaf expected");
+        };
+        assert_eq!(*active_tab_index, Some(1));
+        assert_eq!(tabs[0].color.as_deref(), Some("#ff6b6b"));
+        assert!(tabs[2].editor.as_ref().unwrap().unsaved);
+        let windows = def.windows.as_ref().unwrap();
+        assert_eq!(windows[0].geometry.unwrap().x, -1200);
+        assert!(windows[1].geometry.unwrap().maximized);
+        assert_eq!(serde_json::to_value(&def).unwrap(), json);
+    }
+
+    #[test]
+    fn an_unknown_tab_kind_still_loads() {
+        // A newer version's kind must not make the whole file unreadable.
+        let tab: WorkspaceTabDef =
+            serde_json::from_value(serde_json::json!({ "kind": "future-thing", "title": "x" }))
+                .unwrap();
+        assert_eq!(tab.kind.as_deref(), Some("future-thing"));
+    }
+
     fn sample_tab_group(name: &str, connection_ref: &str) -> WorkspaceTabGroupDef {
         WorkspaceTabGroupDef {
             name: name.to_string(),
@@ -415,9 +649,13 @@ mod tests {
                     initial_command: None,
                     pending_initial_command: None,
                     inline_config_unconfirmed: false,
+                    ..Default::default()
                 }],
+                active_tab_index: None,
             },
             window_id: None,
+            active: false,
+            active_panel_index: None,
         }
     }
 
@@ -445,7 +683,9 @@ mod tests {
                                     initial_command: Some("cd /app && npm start".to_string()),
                                     pending_initial_command: None,
                                     inline_config_unconfirmed: false,
+                                    ..Default::default()
                                 }],
+                                active_tab_index: None,
                             },
                             WorkspaceLayoutNode::Leaf {
                                 tabs: vec![
@@ -457,6 +697,7 @@ mod tests {
                                         initial_command: None,
                                         pending_initial_command: None,
                                         inline_config_unconfirmed: false,
+                                        ..Default::default()
                                     },
                                     WorkspaceTabDef {
                                         connection_ref: None,
@@ -469,12 +710,16 @@ mod tests {
                                         initial_command: None,
                                         pending_initial_command: None,
                                         inline_config_unconfirmed: false,
+                                        ..Default::default()
                                     },
                                 ],
+                                active_tab_index: None,
                             },
                         ],
                         sizes: None,
                     },
+                    active: false,
+                    active_panel_index: None,
                 },
                 sample_tab_group("Deploy", "conn-3"),
             ],
@@ -508,11 +753,13 @@ mod tests {
                 initial_command: None,
                 pending_initial_command: None,
                 inline_config_unconfirmed: false,
+                ..Default::default()
             }],
+            active_tab_index: None,
         };
         let json = serde_json::to_string(&leaf).unwrap();
         let deserialized: WorkspaceLayoutNode = serde_json::from_str(&json).unwrap();
-        if let WorkspaceLayoutNode::Leaf { tabs } = deserialized {
+        if let WorkspaceLayoutNode::Leaf { tabs, .. } = deserialized {
             assert_eq!(tabs.len(), 1);
             assert_eq!(tabs[0].connection_ref.as_deref(), Some("conn-1"));
         } else {
@@ -534,7 +781,9 @@ mod tests {
                         initial_command: None,
                         pending_initial_command: None,
                         inline_config_unconfirmed: false,
+                        ..Default::default()
                     }],
+                    active_tab_index: None,
                 },
                 WorkspaceLayoutNode::Leaf {
                     tabs: vec![WorkspaceTabDef {
@@ -545,7 +794,9 @@ mod tests {
                         initial_command: None,
                         pending_initial_command: None,
                         inline_config_unconfirmed: false,
+                        ..Default::default()
                     }],
+                    active_tab_index: None,
                 },
             ],
             sizes: None,
@@ -578,6 +829,7 @@ mod tests {
             initial_command: Some("ls -la".to_string()),
             pending_initial_command: None,
             inline_config_unconfirmed: false,
+            ..Default::default()
         };
         let json = serde_json::to_string(&tab).unwrap();
         assert!(!json.contains("connectionRef"));
@@ -598,6 +850,7 @@ mod tests {
             initial_command: None,
             pending_initial_command: None,
             inline_config_unconfirmed: false,
+            ..Default::default()
         };
         let json = serde_json::to_string(&tab).unwrap();
         assert!(!json.contains("inlineConfig"));
@@ -619,6 +872,7 @@ mod tests {
             initial_command: None,
             pending_initial_command: None,
             inline_config_unconfirmed: false,
+            ..Default::default()
         };
         let json = serde_json::to_string(&tab).unwrap();
         assert!(json.contains("agentRef"));
@@ -641,6 +895,7 @@ mod tests {
             initial_command: None,
             pending_initial_command: None,
             inline_config_unconfirmed: false,
+            ..Default::default()
         };
         let json = serde_json::to_string(&tab).unwrap();
         assert!(!json.contains("agentRef"));
@@ -713,6 +968,7 @@ mod tests {
                                     initial_command: None,
                                     pending_initial_command: None,
                                     inline_config_unconfirmed: false,
+                                    ..Default::default()
                                 },
                                 WorkspaceTabDef {
                                     connection_ref: Some("b".to_string()),
@@ -722,8 +978,10 @@ mod tests {
                                     initial_command: None,
                                     pending_initial_command: None,
                                     inline_config_unconfirmed: false,
+                                    ..Default::default()
                                 },
                             ],
+                            active_tab_index: None,
                         },
                         WorkspaceLayoutNode::Leaf {
                             tabs: vec![WorkspaceTabDef {
@@ -734,7 +992,9 @@ mod tests {
                                 initial_command: None,
                                 pending_initial_command: None,
                                 inline_config_unconfirmed: false,
+                                ..Default::default()
                             }],
+                            active_tab_index: None,
                         },
                     ],
                     sizes: None,
@@ -748,7 +1008,9 @@ mod tests {
                         initial_command: None,
                         pending_initial_command: None,
                         inline_config_unconfirmed: false,
+                        ..Default::default()
                     }],
+                    active_tab_index: None,
                 },
             ],
             sizes: None,
@@ -796,8 +1058,13 @@ mod tests {
         let group = WorkspaceTabGroupDef {
             name: "Dev".to_string(),
             color: Some("#ff6b6b".to_string()),
-            layout: WorkspaceLayoutNode::Leaf { tabs: vec![] },
+            layout: WorkspaceLayoutNode::Leaf {
+                tabs: vec![],
+                active_tab_index: None,
+            },
             window_id: None,
+            active: false,
+            active_panel_index: None,
         };
         let json = serde_json::to_string(&group).unwrap();
         let deserialized: WorkspaceTabGroupDef = serde_json::from_str(&json).unwrap();
@@ -818,7 +1085,9 @@ mod tests {
                         initial_command: None,
                         pending_initial_command: None,
                         inline_config_unconfirmed: false,
+                        ..Default::default()
                     }],
+                    active_tab_index: None,
                 },
                 WorkspaceLayoutNode::Leaf {
                     tabs: vec![WorkspaceTabDef {
@@ -829,7 +1098,9 @@ mod tests {
                         initial_command: None,
                         pending_initial_command: None,
                         inline_config_unconfirmed: false,
+                        ..Default::default()
                     }],
+                    active_tab_index: None,
                 },
             ],
             sizes: Some(vec![60.0, 40.0]),
@@ -860,7 +1131,10 @@ mod tests {
     fn split_sizes_omitted_when_none_in_json() {
         let split = WorkspaceLayoutNode::Split {
             direction: SplitDirection::Horizontal,
-            children: vec![WorkspaceLayoutNode::Leaf { tabs: vec![] }],
+            children: vec![WorkspaceLayoutNode::Leaf {
+                tabs: vec![],
+                active_tab_index: None,
+            }],
             sizes: None,
         };
         let json = serde_json::to_string(&split).unwrap();
@@ -884,8 +1158,13 @@ mod tests {
         let group = WorkspaceTabGroupDef {
             name: "Logs".to_string(),
             color: None,
-            layout: WorkspaceLayoutNode::Leaf { tabs: vec![] },
+            layout: WorkspaceLayoutNode::Leaf {
+                tabs: vec![],
+                active_tab_index: None,
+            },
             window_id: Some("win-2".to_string()),
+            active: false,
+            active_panel_index: None,
         };
         let json = serde_json::to_string(&group).unwrap();
         assert!(json.contains("\"windowId\":\"win-2\""));
@@ -899,9 +1178,11 @@ mod tests {
         ws.windows = Some(vec![
             WorkspaceWindowDef {
                 id: "main".to_string(),
+                geometry: None,
             },
             WorkspaceWindowDef {
                 id: "win-1".to_string(),
+                geometry: None,
             },
         ]);
         ws.tab_groups[1].window_id = Some("win-1".to_string());

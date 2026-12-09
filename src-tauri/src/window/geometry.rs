@@ -7,6 +7,8 @@
 //!
 //! Used by the tab tear-off: find the termiHub window under the release point,
 //! or place a window near that point while keeping it fully on one monitor.
+//! Session restore (#7057) puts a window back at its saved rect, clamped onto
+//! a monitor that is still connected.
 
 /// A point in physical screen coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,6 +168,24 @@ pub fn place_at_point(
     };
     Some((
         clamp_rect_into(wanted, monitor.work_area),
+        monitor.scale_factor,
+    ))
+}
+
+/// Put a window back at its saved `rect` (#7057): on the monitor that holds
+/// the rect's centre, or the nearest one when that monitor is gone, shrunk and
+/// shifted so it lies fully on that monitor.
+///
+/// Returns the rect and the chosen monitor's scale factor, or `None` when no
+/// monitor is known (the caller then leaves placement to the OS).
+pub fn place_saved_rect(rect: ScreenRect, monitors: &[MonitorArea]) -> Option<(ScreenRect, f64)> {
+    let centre = ScreenPoint {
+        x: saturate(f64::from(rect.x) + f64::from(rect.width) / 2.0),
+        y: saturate(f64::from(rect.y) + f64::from(rect.height) / 2.0),
+    };
+    let monitor = monitor_for_point(monitors, centre)?;
+    Some((
+        clamp_rect_into(rect, monitor.work_area),
         monitor.scale_factor,
     ))
 }

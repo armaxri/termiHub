@@ -26,7 +26,7 @@ const NON_SPAWNING_TYPES: &[&str] = &["ssh", "telnet", "serial", "remote-session
 /// gets `inline_config_unconfirmed = true`, whatever the file said.
 pub fn mark_layout_untrusted(node: &mut WorkspaceLayoutNode) {
     match node {
-        WorkspaceLayoutNode::Leaf { tabs } => {
+        WorkspaceLayoutNode::Leaf { tabs, .. } => {
             for tab in tabs {
                 if let Some(cmd) = tab.initial_command.take() {
                     if !cmd.is_empty() {
@@ -78,7 +78,7 @@ fn collect_from_layout(
     out: &mut Vec<UntrustedImportedTab>,
 ) {
     match node {
-        WorkspaceLayoutNode::Leaf { tabs } => {
+        WorkspaceLayoutNode::Leaf { tabs, .. } => {
             for tab in tabs {
                 let inline = tab
                     .inline_config
@@ -180,6 +180,7 @@ mod tests {
             initial_command: command.map(str::to_string),
             pending_initial_command: None,
             inline_config_unconfirmed: false,
+            ..Default::default()
         }
     }
 
@@ -189,12 +190,14 @@ mod tests {
             color: None,
             layout,
             window_id: None,
+            active: false,
+            active_panel_index: None,
         }
     }
 
     fn leaf_tabs(node: &WorkspaceLayoutNode) -> &[WorkspaceTabDef] {
         match node {
-            WorkspaceLayoutNode::Leaf { tabs } => tabs,
+            WorkspaceLayoutNode::Leaf { tabs, .. } => tabs,
             WorkspaceLayoutNode::Split { .. } => panic!("expected leaf"),
         }
     }
@@ -207,6 +210,7 @@ mod tests {
                 tab(None, Some(json!({"type": "local", "config": {}}))),
                 tab(None, None),
             ],
+            active_tab_index: None,
         };
         mark_layout_untrusted(&mut node);
         let tabs = leaf_tabs(&node);
@@ -227,9 +231,11 @@ mod tests {
             children: vec![
                 WorkspaceLayoutNode::Leaf {
                     tabs: vec![tab(Some(""), None)],
+                    active_tab_index: None,
                 },
                 WorkspaceLayoutNode::Leaf {
                     tabs: vec![tab(Some("make"), None)],
+                    active_tab_index: None,
                 },
             ],
             sizes: None,
@@ -253,7 +259,10 @@ mod tests {
         // The flag is always re-derived: a file cannot pre-confirm itself.
         let mut t = tab(None, Some(json!({"type": "local", "config": {}})));
         t.inline_config_unconfirmed = false;
-        let mut node = WorkspaceLayoutNode::Leaf { tabs: vec![t] };
+        let mut node = WorkspaceLayoutNode::Leaf {
+            tabs: vec![t],
+            active_tab_index: None,
+        };
         mark_layout_untrusted(&mut node);
         assert!(leaf_tabs(&node)[0].inline_config_unconfirmed);
     }
@@ -278,6 +287,7 @@ mod tests {
                 ),
                 tab(None, None),
             ],
+            active_tab_index: None,
         })];
         mark_groups_untrusted(&mut groups);
         let list = collect_untrusted_tabs("WS", &groups);
@@ -313,6 +323,7 @@ mod tests {
                 None,
                 Some(json!({"type": "some-plugin", "config": {}})),
             )],
+            active_tab_index: None,
         })];
         mark_groups_untrusted(&mut groups);
         let list = collect_untrusted_tabs("WS", &groups);

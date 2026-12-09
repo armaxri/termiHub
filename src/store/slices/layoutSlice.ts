@@ -35,7 +35,10 @@ import {
 } from "@/services/workspaceImportTrust";
 import { dispatchOnConnectTriggers } from "@/services/workflowTriggers";
 import { notifyWorkflowSessionStarted, notifyWorkflowTabClosing } from "../workflowSessionTriggers";
-import { fireAndForget } from "@/utils/frontendLog";
+import { fireAndForget, frontendLog } from "@/utils/frontendLog";
+import { errorMessage } from "@/utils/errorMessage";
+import { currentConnectionsView } from "@/store/connectionsBridge";
+import { withStoredSecret } from "@/utils/restoredTabConnect";
 import { toast } from "@/components/ui";
 import {
   createLeafPanel,
@@ -243,6 +246,14 @@ export interface LayoutSlice {
    * adds it to `workspaceImportAllowlist` and releases the tab so it connects.
    */
   confirmImportedTabConnection: (tabId: string) => Promise<void>;
+
+  /**
+   * Let a restored remote-desktop or file-browser tab connect now that it is
+   * shown (#7057): resolve its saved connection's stored secret into its
+   * in-memory config and clear {@link TerminalTab.connectOnShow}. A no-op for
+   * a tab that is not waiting.
+   */
+  releaseConnectOnShow: (tabId: string) => Promise<void>;
 
   // Rename tab
   renameTab: (tabId: string, newTitle: string) => void;
@@ -512,6 +523,31 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
           void get().startConnectionTunnels(connectedTab.connectionId);
         }
       }
+    },
+
+    releaseConnectOnShow: async (tabId) => {
+      const tab = get().tabContent[tabId];
+      if (!tab?.connectOnShow) return;
+      const saved = tab.connectionId
+        ? currentConnectionsView().connections.find((c) => c.id === tab.connectionId)
+        : undefined;
+      let config = tab.config;
+      try {
+        config = await withStoredSecret(tab.config, saved);
+      } catch (err) {
+        // The tab connects without it and asks, like any connect.
+        frontendLog("workspace", `restored tab ${tabId}: no stored secret: ${errorMessage(err)}`);
+      }
+      set((raw) =>
+        raw.tabContent[tabId]?.connectOnShow
+          ? {
+              tabContent: patchTabContentEntry(raw.tabContent, tabId, {
+                connectOnShow: undefined,
+                config,
+              }),
+            }
+          : raw
+      );
     },
 
     setTabConnectionConfig: (tabId, config) => {

@@ -903,6 +903,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::window::list_windows,
             commands::window_drop::window_at_drop_point,
             commands::window_drop::move_window_to_drop_point,
+            commands::window_geometry::restore_window_geometry,
             commands::window::report_window_tab_count,
             commands::window::report_window_layout,
             commands::window::collect_window_layouts,
@@ -1206,6 +1207,20 @@ pub fn run() -> anyhow::Result<()> {
                             tracing::error!("Failed to recreate window on reopen: {e}");
                         }
                     }
+                }
+            }
+
+            // A moved or resized window re-saves the session (#7057): the
+            // main window persists on `window-layout-changed`, debounced, and
+            // reads every window's live geometry then.
+            if let RunEvent::WindowEvent {
+                event: WindowEvent::Moved(_) | WindowEvent::Resized(_),
+                ..
+            } = &event
+            {
+                use crate::window::events::WindowEventSink;
+                if let Err(e) = app_handle.window_layout_changed() {
+                    tracing::debug!("Failed to emit window-layout-changed on move/resize: {e}");
                 }
             }
 

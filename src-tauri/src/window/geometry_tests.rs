@@ -154,3 +154,43 @@ fn place_at_point_off_every_monitor_lands_on_the_nearest() {
 fn place_at_point_without_monitors_leaves_placement_to_the_os() {
     assert!(place_at_point(pt(0, 0), (800, 600), (0, 0), &[]).is_none());
 }
+
+#[test]
+fn place_saved_rect_keeps_a_rect_that_is_still_on_screen() {
+    let monitors = [monitor(rect(0, 0, 1920, 1080), 1.0)];
+    let (placed, scale) = place_saved_rect(rect(100, 50, 800, 600), &monitors).unwrap();
+    assert_eq!(placed, rect(100, 50, 800, 600));
+    assert_eq!(scale, 1.0);
+}
+
+#[test]
+fn place_saved_rect_follows_the_monitor_under_its_centre() {
+    let monitors = [
+        monitor(rect(0, 0, 1920, 1080), 1.0),
+        monitor(rect(1920, 0, 2560, 1440), 2.0),
+    ];
+    // Mostly on the second monitor and hanging off its right edge.
+    let (placed, scale) = place_saved_rect(rect(4000, 100, 1000, 700), &monitors).unwrap();
+    assert_eq!(placed, rect(3480, 100, 1000, 700));
+    assert_eq!(scale, 2.0);
+}
+
+#[test]
+fn place_saved_rect_from_a_disconnected_monitor_lands_on_the_nearest() {
+    // Saved on a monitor left of the primary that is no longer connected.
+    let monitors = [monitor(rect(0, 0, 1920, 1080), 1.0)];
+    let (placed, _) = place_saved_rect(rect(-2000, 200, 1200, 800), &monitors).unwrap();
+    assert_eq!(placed, rect(0, 200, 1200, 800));
+}
+
+#[test]
+fn place_saved_rect_shrinks_a_rect_larger_than_the_monitor() {
+    let monitors = [monitor(rect(0, 25, 1440, 875), 2.0)];
+    let (placed, _) = place_saved_rect(rect(0, 0, 2560, 1600), &monitors).unwrap();
+    assert_eq!(placed, rect(0, 25, 1440, 875));
+}
+
+#[test]
+fn place_saved_rect_without_monitors_leaves_placement_to_the_os() {
+    assert!(place_saved_rect(rect(0, 0, 800, 600), &[]).is_none());
+}

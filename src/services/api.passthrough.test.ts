@@ -20,6 +20,7 @@ import {
   // multi-window
   openWindow,
   windowAtDropPoint,
+  restoreWindowGeometry,
   moveWindowToDropPoint,
   claimSession,
   releaseSession,
@@ -179,6 +180,7 @@ describe("api pass-through wrappers (#2975)", () => {
         handoff: null,
         restore: null,
         dropPoint: null,
+        geometry: null,
       });
       expect(result).toBe("window-2");
     });
@@ -194,6 +196,7 @@ describe("api pass-through wrappers (#2975)", () => {
         handoff,
         restore,
         dropPoint: null,
+        geometry: null,
       });
     });
 
@@ -206,7 +209,31 @@ describe("api pass-through wrappers (#2975)", () => {
         handoff: null,
         restore: null,
         dropPoint: { x: -40, y: 12 },
+        geometry: null,
       });
+    });
+
+    it("openWindow forwards a saved window geometry (#7057)", async () => {
+      mockedInvoke.mockResolvedValue("window-5");
+      const geometry = { x: 10, y: 20, width: 900, height: 700, maximized: true };
+
+      await openWindow(undefined, undefined, undefined, geometry);
+
+      expect(mockedInvoke).toHaveBeenCalledWith("open_window", {
+        handoff: null,
+        restore: null,
+        dropPoint: null,
+        geometry,
+      });
+    });
+
+    it("restoreWindowGeometry moves this window back (#7057)", async () => {
+      mockedInvoke.mockResolvedValue(undefined);
+      const geometry = { x: -1200, y: 40, width: 1100, height: 760 };
+
+      await restoreWindowGeometry(geometry);
+
+      expect(mockedInvoke).toHaveBeenCalledWith("restore_window_geometry", { geometry });
     });
 
     it("windowAtDropPoint asks for the window under the point (#7059)", async () => {

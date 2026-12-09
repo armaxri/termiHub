@@ -5,7 +5,12 @@ import type { WorkspaceTabDef } from "./WorkspaceTabDef";
 /**
  * Recursive layout tree for a workspace.
  */
-export type WorkspaceLayoutNode = { "type": "leaf", tabs: Array<WorkspaceTabDef>, } | { "type": "split", direction: SplitDirection, children: Array<WorkspaceLayoutNode>, 
+export type WorkspaceLayoutNode = { "type": "leaf", tabs: Array<WorkspaceTabDef>, 
+/**
+ * Index into `tabs` of the tab that was showing (#7057). Absent on
+ * older saves; the first tab is shown then.
+ */
+activeTabIndex?: number, } | { "type": "split", direction: SplitDirection, children: Array<WorkspaceLayoutNode>, 
 /**
  * Optional percentage sizes for each child (must sum to 100, length must match children).
  */

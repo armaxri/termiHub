@@ -100,6 +100,15 @@ pub struct WorkspaceTabDef {
     /// Optional command to run after the session connects.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial_command: Option<String>,
+    /// What a non-terminal tab shows (`remote-desktop`, `file-browser`,
+    /// `editor`, `network-tool`, `transfer-view`; #7057). Absent for a
+    /// terminal tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// Every other stored field (color, editor path, …), carried through a
+    /// partial restore untouched so the frontend gets back what it saved.
+    #[serde(flatten, default)]
+    pub extra: serde_json::Map<String, Value>,
 }
 
 /// A leaf panel holding one or more tabs.
@@ -107,6 +116,13 @@ pub struct WorkspaceTabDef {
 pub struct WorkspaceLeafNode {
     /// The tabs in this leaf, in display order.
     pub tabs: Vec<WorkspaceTabDef>,
+    /// Index into `tabs` of the tab that was showing (#7057).
+    #[serde(
+        default,
+        rename = "activeTabIndex",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub active_tab_index: Option<usize>,
 }
 
 /// Split direction for a container node.
@@ -156,6 +172,13 @@ pub struct WorkspaceTabGroupDef {
     /// Logical id of the window this group belongs to (#1905).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_id: Option<String>,
+    /// Depth-first index of the leaf panel that had focus (#7057).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_panel_index: Option<usize>,
+    /// Every other stored field (e.g. the `active` flag, #7057), carried
+    /// through a partial restore untouched.
+    #[serde(flatten, default)]
+    pub extra: serde_json::Map<String, Value>,
 }
 
 /// A native window recorded in a saved session (#1905). Preserved untouched by
@@ -164,6 +187,9 @@ pub struct WorkspaceTabGroupDef {
 pub struct WorkspaceWindowDef {
     /// Logical window id referenced by tab groups.
     pub id: String,
+    /// Every other stored field (e.g. the window geometry, #7057).
+    #[serde(flatten, default)]
+    pub extra: serde_json::Map<String, Value>,
 }
 
 /// The automatically persisted "last session".
@@ -179,6 +205,10 @@ pub struct LastSession {
     /// The windows the session spanned, in restore order (#1905).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub windows: Option<Vec<WorkspaceWindowDef>>,
+    /// Every other stored field (e.g. `activeWorkspaceId`), carried through a
+    /// partial restore untouched.
+    #[serde(flatten, default)]
+    pub extra: serde_json::Map<String, Value>,
 }
 
 // ── Output types ─────────────────────────────────────────────────────────────
@@ -334,6 +364,25 @@ fn tab_type_label(tab: &WorkspaceTabDef) -> String {
     if tab.agent_ref.is_some() {
         return "Agent".to_string();
     }
+    match tab.kind.as_deref() {
+        Some("editor") => return "Editor".to_string(),
+        Some("network-tool") => return "Network tool".to_string(),
+        Some("transfer-view") => return "File transfer".to_string(),
+        Some("remote-desktop") | Some("file-browser") => {
+            // A graphical or file-browser tab reads as its protocol (#7057).
+            if let Some(t) = tab.inline_config.as_ref().map(|c| c.type_.as_str()) {
+                if !t.is_empty() {
+                    return t.to_uppercase();
+                }
+            }
+            return if tab.kind.as_deref() == Some("file-browser") {
+                "File browser".to_string()
+            } else {
+                "Remote desktop".to_string()
+            };
+        }
+        _ => {}
+    }
     let type_ = tab.inline_config.as_ref().map(|c| c.type_.as_str());
     match type_ {
         Some("ssh") => "SSH".to_string(),
@@ -397,6 +446,19 @@ fn resolve_tab_config<'a>(
 
 /// Derive the reachability [`RestoreTabTarget`] for a stored tab.
 fn derive_tab_target(tab: &WorkspaceTabDef, connections: &[SavedConnection]) -> RestoreTabTarget {
+    // An editor, network tool or transfer view opens no connection (#7057).
+    if matches!(
+        tab.kind.as_deref(),
+        Some("editor") | Some("network-tool") | Some("transfer-view")
+    ) {
+        return RestoreTabTarget {
+            kind: TargetKind::Local,
+            host: None,
+            port: None,
+            device: None,
+            agent_id: None,
+        };
+    }
     if let Some(agent) = &tab.agent_ref {
         return RestoreTabTarget {
             kind: TargetKind::Agent,
@@ -493,20 +555,26 @@ fn filter_node(
 ) -> Option<WorkspaceLayoutNode> {
     match node {
         WorkspaceLayoutNode::Leaf(leaf) => {
-            let tabs: Vec<WorkspaceTabDef> = leaf
-                .tabs
-                .iter()
-                .filter(|_| {
-                    let i = *flat_index;
-                    *flat_index += 1;
-                    selected.contains(&i)
-                })
-                .cloned()
-                .collect();
+            let mut tabs: Vec<WorkspaceTabDef> = Vec::new();
+            let mut active_tab_index = None;
+            for (i, tab) in leaf.tabs.iter().enumerate() {
+                let flat = *flat_index;
+                *flat_index += 1;
+                if selected.contains(&flat) {
+                    // The shown tab keeps showing when it is restored (#7057).
+                    if leaf.active_tab_index == Some(i) {
+                        active_tab_index = Some(tabs.len());
+                    }
+                    tabs.push(tab.clone());
+                }
+            }
             if tabs.is_empty() {
                 None
             } else {
-                Some(WorkspaceLayoutNode::Leaf(WorkspaceLeafNode { tabs }))
+                Some(WorkspaceLayoutNode::Leaf(WorkspaceLeafNode {
+                    tabs,
+                    active_tab_index,
+                }))
             }
         }
         WorkspaceLayoutNode::Split(split) => {
@@ -548,6 +616,30 @@ fn filter_node(
     }
 }
 
+/// The index the leaf at depth-first `leaf_index` of `layout` has once the
+/// layout is pruned to `selected` (#7057), or `None` when that leaf is pruned
+/// away. `first_tab` is the flat index of the layout's first tab.
+fn surviving_leaf_index(
+    layout: &WorkspaceLayoutNode,
+    leaf_index: usize,
+    selected: &HashSet<i64>,
+    first_tab: i64,
+) -> Option<usize> {
+    let mut flat = first_tab;
+    let mut kept = 0usize;
+    for (i, leaf) in get_workspace_leaves(layout).into_iter().enumerate() {
+        let survives = (0..leaf.tabs.len()).any(|t| selected.contains(&(flat + t as i64)));
+        flat += leaf.tabs.len() as i64;
+        if i == leaf_index {
+            return survives.then_some(kept);
+        }
+        if survives {
+            kept += 1;
+        }
+    }
+    None
+}
+
 /// Prune a stored [`LastSession`] down to the tabs the user chose to restore.
 ///
 /// `selected` holds the flat tab indices to keep, in the same order
@@ -562,9 +654,13 @@ pub fn filter_session_by_selection(session: &LastSession, selected: &HashSet<i64
     let mut groups: Vec<WorkspaceTabGroupDef> = Vec::new();
     let mut kept_group_indices: Vec<i64> = Vec::new();
     for (i, group) in session.tab_groups.iter().enumerate() {
+        let first_tab = flat_index;
         if let Some(layout) = filter_node(&group.layout, selected, &mut flat_index) {
             groups.push(WorkspaceTabGroupDef {
                 layout,
+                active_panel_index: group
+                    .active_panel_index
+                    .and_then(|p| surviving_leaf_index(&group.layout, p, selected, first_tab)),
                 ..group.clone()
             });
             kept_group_indices.push(i as i64);

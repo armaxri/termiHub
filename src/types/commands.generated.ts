@@ -176,6 +176,7 @@ import type { WorkspaceExportResult } from "@/types/generated/WorkspaceExportRes
 import type { WorkspaceImportResult } from "@/types/generated/WorkspaceImportResult";
 import type { WorkspaceSummary } from "@/types/generated/WorkspaceSummary";
 import type { WorkspaceTabGroupDef } from "@/types/generated/WorkspaceTabGroupDef";
+import type { WorkspaceWindowGeometry } from "@/types/generated/WorkspaceWindowGeometry";
 import type { Writability } from "@/types/generated/Writability";
 import type { XServerStatusReport } from "@/types/generated/XServerStatusReport";
 import type { JsonValue } from "@/types/plugin";
@@ -695,6 +696,7 @@ export interface Commands {
       handoff: null | TabHandoffRecord;
       restore: null | WindowRestorePayload;
       dropPoint: null | ClientPoint;
+      geometry: null | WorkspaceWindowGeometry;
     };
     result: string;
   };
@@ -914,6 +916,7 @@ export interface Commands {
     args: { session: LastSession; connections: Array<SavedConnection> };
     result: RestorePrompt;
   };
+  restore_window_geometry: { args: { geometry: WorkspaceWindowGeometry }; result: unknown };
   revoke_confirmed_local_commands: {
     args: { automationId: null | string; key: null | string };
     result: unknown;

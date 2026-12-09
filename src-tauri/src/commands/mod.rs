@@ -59,6 +59,8 @@ pub mod update_install;
 pub mod window;
 /// Tab tear-off placement (#7059).
 pub mod window_drop;
+/// Saved window position and size (#7057).
+pub mod window_geometry;
 // Static guard: no synchronous command may reach window creation (#4024).
 #[cfg(test)]
 mod window_creation_guard;

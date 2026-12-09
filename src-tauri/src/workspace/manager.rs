@@ -321,6 +321,8 @@ impl WorkspaceManager {
                                 &mut ambiguous,
                             ),
                             window_id: g.window_id.clone(),
+                            active: g.active,
+                            active_panel_index: g.active_panel_index,
                         })
                         .collect(),
                     windows: ws.windows.clone(),
@@ -410,6 +412,8 @@ impl WorkspaceManager {
                             &mut unresolved,
                         ),
                         window_id: g.window_id,
+                        active: g.active,
+                        active_panel_index: g.active_panel_index,
                     })
                     .collect(),
                 windows: entry.windows,
@@ -556,7 +560,11 @@ fn replace_connection_ids_with_names(
     ambiguous: &mut Vec<(String, String)>,
 ) -> WorkspaceLayoutNode {
     match layout {
-        WorkspaceLayoutNode::Leaf { tabs } => WorkspaceLayoutNode::Leaf {
+        WorkspaceLayoutNode::Leaf {
+            tabs,
+            active_tab_index,
+        } => WorkspaceLayoutNode::Leaf {
+            active_tab_index: *active_tab_index,
             tabs: tabs
                 .iter()
                 .map(|tab| WorkspaceTabDef {
@@ -602,7 +610,11 @@ fn resolve_connection_names_to_ids(
     unresolved: &mut UnresolvedRefs,
 ) -> WorkspaceLayoutNode {
     match layout {
-        WorkspaceLayoutNode::Leaf { tabs } => WorkspaceLayoutNode::Leaf {
+        WorkspaceLayoutNode::Leaf {
+            tabs,
+            active_tab_index,
+        } => WorkspaceLayoutNode::Leaf {
+            active_tab_index: *active_tab_index,
             tabs: tabs
                 .iter()
                 .map(|tab| WorkspaceTabDef {
@@ -860,8 +872,12 @@ mod tests {
                         initial_command: None,
                         pending_initial_command: None,
                         inline_config_unconfirmed: false,
+                        ..Default::default()
                     }],
+                    active_tab_index: None,
                 },
+                active: false,
+                active_panel_index: None,
             }],
         }
     }
@@ -887,8 +903,12 @@ mod tests {
                             initial_command: None,
                             pending_initial_command: None,
                             inline_config_unconfirmed: false,
+                            ..Default::default()
                         }],
+                        active_tab_index: None,
                     },
+                    active: false,
+                    active_panel_index: None,
                 },
                 WorkspaceTabGroupDef {
                     name: "Deploy".to_string(),
@@ -903,8 +923,12 @@ mod tests {
                             initial_command: None,
                             pending_initial_command: None,
                             inline_config_unconfirmed: false,
+                            ..Default::default()
                         }],
+                        active_tab_index: None,
                     },
+                    active: false,
+                    active_panel_index: None,
                 },
             ],
         }
@@ -976,7 +1000,9 @@ mod tests {
                                 initial_command: None,
                                 pending_initial_command: None,
                                 inline_config_unconfirmed: false,
+                                ..Default::default()
                             }],
+                            active_tab_index: None,
                         },
                         WorkspaceLayoutNode::Leaf {
                             tabs: vec![WorkspaceTabDef {
@@ -987,11 +1013,15 @@ mod tests {
                                 initial_command: None,
                                 pending_initial_command: None,
                                 inline_config_unconfirmed: false,
+                                ..Default::default()
                             }],
+                            active_tab_index: None,
                         },
                     ],
                     sizes: None,
                 },
+                active: false,
+                active_panel_index: None,
             }],
         };
         mgr.save_workspace(ws).unwrap();
@@ -1073,9 +1103,11 @@ mod tests {
         def.windows = Some(vec![
             WorkspaceWindowDef {
                 id: "main".to_string(),
+                geometry: None,
             },
             WorkspaceWindowDef {
                 id: "win-1".to_string(),
+                geometry: None,
             },
         ]);
         mgr.save_workspace(def).unwrap();
@@ -1193,7 +1225,7 @@ mod tests {
 
         let ws = mgr.load_workspace(&workspaces[0].id).unwrap();
         assert_eq!(ws.tab_groups.len(), 1);
-        if let WorkspaceLayoutNode::Leaf { tabs } = &ws.tab_groups[0].layout {
+        if let WorkspaceLayoutNode::Leaf { tabs, .. } = &ws.tab_groups[0].layout {
             assert_eq!(tabs[0].connection_ref.as_deref(), Some("conn-1"));
         } else {
             panic!("Expected leaf layout");
@@ -1244,7 +1276,7 @@ mod tests {
 
     fn first_leaf(ws: &WorkspaceDefinition) -> &[WorkspaceTabDef] {
         match &ws.tab_groups[0].layout {
-            WorkspaceLayoutNode::Leaf { tabs } => tabs,
+            WorkspaceLayoutNode::Leaf { tabs, .. } => tabs,
             WorkspaceLayoutNode::Split { .. } => panic!("expected leaf"),
         }
     }
@@ -1307,7 +1339,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let mgr = create_test_manager(&dir);
         let mut def = sample_definition("ws-1", "Local");
-        if let WorkspaceLayoutNode::Leaf { tabs } = &mut def.tab_groups[0].layout {
+        if let WorkspaceLayoutNode::Leaf { tabs, .. } = &mut def.tab_groups[0].layout {
             tabs[0].initial_command = Some("npm start".to_string());
             tabs[0].inline_config = Some(serde_json::json!({"type": "local", "config": {}}));
         }
@@ -1327,7 +1359,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let mgr = create_test_manager(&dir);
         let mut def = sample_definition("ws-1", "Local");
-        if let WorkspaceLayoutNode::Leaf { tabs } = &mut def.tab_groups[0].layout {
+        if let WorkspaceLayoutNode::Leaf { tabs, .. } = &mut def.tab_groups[0].layout {
             tabs[0].initial_command = Some("npm start".to_string());
         }
         mgr.save_workspace(def).unwrap();
@@ -1429,7 +1461,7 @@ mod tests {
         // (a) The tab is still present and its ref is retained verbatim — no data loss.
         let workspaces = mgr.get_workspaces().unwrap();
         let ws = mgr.load_workspace(&workspaces[0].id).unwrap();
-        if let WorkspaceLayoutNode::Leaf { tabs } = &ws.tab_groups[0].layout {
+        if let WorkspaceLayoutNode::Leaf { tabs, .. } = &ws.tab_groups[0].layout {
             assert_eq!(tabs.len(), 1);
             assert_eq!(tabs[0].connection_ref.as_deref(), Some("Deleted Server"));
         } else {
@@ -1491,7 +1523,7 @@ mod tests {
 
         let workspaces = mgr.get_workspaces().unwrap();
         let ws = mgr.load_workspace(&workspaces[0].id).unwrap();
-        if let WorkspaceLayoutNode::Leaf { tabs } = &ws.tab_groups[0].layout {
+        if let WorkspaceLayoutNode::Leaf { tabs, .. } = &ws.tab_groups[0].layout {
             assert_eq!(tabs[0].connection_ref.as_deref(), Some("conn-1"));
         } else {
             panic!("Expected leaf layout");
@@ -1533,7 +1565,7 @@ mod tests {
         assert_eq!(count, 1);
         let id = mgr.get_workspaces().unwrap()[0].id.clone();
         let ws = mgr.load_workspace(&id).unwrap();
-        let WorkspaceLayoutNode::Leaf { tabs } = &ws.tab_groups[0].layout else {
+        let WorkspaceLayoutNode::Leaf { tabs, .. } = &ws.tab_groups[0].layout else {
             panic!("leaf expected");
         };
         let types: Vec<&str> = tabs
@@ -1556,7 +1588,7 @@ mod tests {
     fn refs_of(ws: &WorkspaceDefinition) -> Vec<Option<String>> {
         fn walk(node: &WorkspaceLayoutNode, out: &mut Vec<Option<String>>) {
             match node {
-                WorkspaceLayoutNode::Leaf { tabs } => {
+                WorkspaceLayoutNode::Leaf { tabs, .. } => {
                     out.extend(tabs.iter().map(|t| t.connection_ref.clone()))
                 }
                 WorkspaceLayoutNode::Split { children, .. } => {
@@ -1586,7 +1618,9 @@ mod tests {
                         initial_command: None,
                         pending_initial_command: None,
                         inline_config_unconfirmed: false,
+                        ..Default::default()
                     }],
+                    active_tab_index: None,
                 },
                 WorkspaceLayoutNode::Leaf {
                     tabs: vec![WorkspaceTabDef {
@@ -1597,7 +1631,9 @@ mod tests {
                         initial_command: None,
                         pending_initial_command: None,
                         inline_config_unconfirmed: false,
+                        ..Default::default()
                     }],
+                    active_tab_index: None,
                 },
             ],
             sizes: None,
@@ -1716,7 +1752,7 @@ mod tests {
 
         fn workspace_with_ref(conn_ref: &str) -> WorkspaceDefinition {
             let mut def = sample_definition("ws-1", "Team Setup");
-            if let WorkspaceLayoutNode::Leaf { tabs } = &mut def.tab_groups[0].layout {
+            if let WorkspaceLayoutNode::Leaf { tabs, .. } = &mut def.tab_groups[0].layout {
                 tabs[0].connection_ref = Some(conn_ref.to_string());
             }
             def
@@ -1726,7 +1762,7 @@ mod tests {
             let ws = mgr.get_workspaces().unwrap();
             let def = mgr.load_workspace(&ws[0].id).unwrap();
             match &def.tab_groups[0].layout {
-                WorkspaceLayoutNode::Leaf { tabs } => tabs[0].connection_ref.clone(),
+                WorkspaceLayoutNode::Leaf { tabs, .. } => tabs[0].connection_ref.clone(),
                 _ => panic!("expected leaf layout"),
             }
         }
@@ -1873,7 +1909,7 @@ mod tests {
             let refs: Vec<Option<String>> = children
                 .iter()
                 .map(|c| match c {
-                    WorkspaceLayoutNode::Leaf { tabs } => tabs[0].connection_ref.clone(),
+                    WorkspaceLayoutNode::Leaf { tabs, .. } => tabs[0].connection_ref.clone(),
                     _ => None,
                 })
                 .collect();

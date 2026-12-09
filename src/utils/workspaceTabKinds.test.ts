@@ -1,0 +1,263 @@
+import { describe, it, expect } from "vitest";
+import type { SavedConnection } from "@/types/connection";
+import type { LeafPanel, PanelNode, TabGroup, TerminalTab } from "@/types/terminal";
+import type { WorkspaceTabGroupDef } from "@/types/workspace";
+import { buildTabGroupsFromWorkspace, captureAllTabGroups } from "./workspaceLayout";
+import {
+  buildKindTab,
+  captureKindTab,
+  emptyRestoreOutcome,
+  withoutSecrets,
+} from "./workspaceTabKinds";
+
+const rdp = {
+  id: "rdp-1",
+  name: "Build box",
+  config: { type: "rdp", config: { host: "build", username: "me", savePassword: true } },
+} as unknown as SavedConnection;
+
+const saved: SavedConnection[] = [rdp];
+
+function tab(id: string, panelId: string, rest: Partial<TerminalTab>): TerminalTab {
+  return {
+    id,
+    sessionId: null,
+    title: id,
+    connectionType: "local",
+    contentType: "terminal",
+    config: { type: "local", config: { shell: "zsh" } },
+    panelId,
+    isActive: false,
+    ...rest,
+  };
+}
+
+function leafPanel(id: string, tabs: TerminalTab[], activeTabId: string): LeafPanel {
+  return { type: "leaf", id, tabs, activeTabId };
+}
+
+/** A mixed desk: a shell left; RDP, a saved file and a colored ping right. */
+function mixedDesk(): { root: PanelNode; colors: Record<string, string> } {
+  const left = leafPanel("p-left", [tab("shell", "p-left", { title: "zsh" })], "shell");
+  const right = leafPanel(
+    "p-right",
+    [
+      tab("rd", "p-right", {
+        title: "Build box",
+        contentType: "remote-desktop",
+        connectionType: "rdp",
+        connectionId: "rdp-1",
+        sessionId: "g-1",
+        // The live config carries the resolved password; it must not be saved.
+        config: { type: "rdp", config: { ...rdp.config.config, password: "hunter2" } },
+      }),
+      tab("ed", "p-right", {
+        title: "notes.md",
+        contentType: "editor",
+        editorMeta: { filePath: "/home/me/notes.md", isRemote: false },
+      }),
+      tab("ping", "p-right", {
+        title: "Ping build",
+        contentType: "network-diagnostic",
+        networkDiagnosticMeta: { tool: "ping", prefillHost: "build", hasRun: true },
+      }),
+    ],
+    "ed"
+  );
+  return {
+    root: { type: "split", id: "s", direction: "horizontal", children: [left, right] },
+    colors: { ping: "#ff6b6b", shell: "#00aa00" },
+  };
+}
+
+function groups(root: PanelNode): TabGroup[] {
+  return [
+    {
+      id: "g1",
+      name: "One",
+      rootPanel: leafPanel("p0", [tab("t0", "p0", {})], "t0"),
+      activePanelId: "p0",
+    },
+    { id: "g2", name: "Two", rootPanel: root, activePanelId: "p-right" },
+  ];
+}
+
+describe("withoutSecrets", () => {
+  it("drops secret strings at any depth and keeps everything else", () => {
+    expect(
+      withoutSecrets({
+        host: "h",
+        password: "p",
+        savePassword: true,
+        keyPassphrase: "k",
+        jumpHosts: [{ host: "j", sshPassword: "x" }],
+        apiToken: "t",
+      })
+    ).toEqual({ host: "h", savePassword: true, jumpHosts: [{ host: "j" }] });
+  });
+});
+
+describe("captureKindTab", () => {
+  it("saves a graphical tab by its saved connection, never its password", () => {
+    const def = captureKindTab(tabOf("rd"), saved);
+    expect(def).toEqual({ kind: "remote-desktop", title: "Build box", connectionRef: "rdp-1" });
+    expect(JSON.stringify(def)).not.toContain("hunter2");
+  });
+
+  it("saves an unsaved connection inline without its secrets", () => {
+    const def = captureKindTab(
+      tab("fb", "p", {
+        contentType: "file-browser",
+        config: { type: "ftp", config: { host: "f", password: "pw" } },
+      }),
+      saved
+    );
+    expect(def?.inlineConfig).toEqual({ type: "ftp", config: { host: "f" } });
+  });
+
+  it("keeps an editor by path; an unsaved or remote buffer only by name", () => {
+    expect(captureKindTab(tabOf("ed"), saved)?.editor).toEqual({ filePath: "/home/me/notes.md" });
+    const scratch = tab("sc", "p", {
+      title: "Output",
+      contentType: "editor",
+      editorMeta: { filePath: "out.txt", isRemote: false, scratch: true, scratchContent: "secret" },
+    });
+    const def = captureKindTab(scratch, saved);
+    expect(def).toEqual({ kind: "editor", title: "Output", editor: { unsaved: true } });
+    expect(JSON.stringify(def)).not.toContain("secret");
+    const remote = tab("re", "p", {
+      contentType: "editor",
+      editorMeta: { filePath: "/etc/hosts", isRemote: true },
+    });
+    expect(captureKindTab(remote, saved)?.editor).toEqual({ remote: true });
+  });
+
+  it("does not save settings or other tool tabs", () => {
+    expect(captureKindTab(tab("st", "p", { contentType: "settings" }), saved)).toBeNull();
+  });
+});
+
+describe("buildKindTab", () => {
+  it("restores a graphical tab idle, connecting when shown", () => {
+    const built = buildKindTab({ kind: "remote-desktop", connectionRef: "rdp-1" }, saved);
+    expect("tab" in built && built.tab).toMatchObject({
+      contentType: "remote-desktop",
+      title: "Build box",
+      connectionId: "rdp-1",
+      connectOnShow: true,
+      sessionId: null,
+    });
+  });
+
+  it("names what cannot come back", () => {
+    for (const [def, reason] of [
+      [{ kind: "editor", title: "Untitled", editor: { unsaved: true } }, "it was never saved"],
+      [
+        { kind: "editor", title: "hosts", editor: { remote: true } },
+        "the file is on a remote session",
+      ],
+      [
+        { kind: "remote-desktop", title: "Gone", connectionRef: "nope" },
+        "its connection no longer exists",
+      ],
+      [{ kind: "hologram", title: "Future" }, "this version of termiHub cannot open it"],
+    ] as const) {
+      const built = buildKindTab(def, saved);
+      expect("skipped" in built && built.skipped.reason).toBe(reason);
+    }
+  });
+});
+
+describe("capture → build round trip (#7057)", () => {
+  function roundTrip(): {
+    defs: WorkspaceTabGroupDef[];
+    built: TabGroup[];
+    outcome: ReturnType<typeof emptyRestoreOutcome>;
+  } {
+    const { root, colors } = mixedDesk();
+    const defs = captureAllTabGroups(groups(root), "g2", root, saved, {
+      tabColors: colors,
+      activePanelId: "p-right",
+    });
+    const outcome = emptyRestoreOutcome();
+    const built = buildTabGroupsFromWorkspace(defs, saved, "zsh", undefined, outcome);
+    return { defs, built, outcome };
+  }
+
+  it("brings back every kind, the shown tab, the focused panel and the shown group", () => {
+    const { defs, built } = roundTrip();
+    expect(defs.map((d) => d.active ?? false)).toEqual([false, true]);
+    expect(defs[1].activePanelIndex).toBe(1);
+    const group = built[1];
+    expect(group.rootPanel.type).toBe("split");
+    if (group.rootPanel.type !== "split") return;
+    const right = group.rootPanel.children[1] as LeafPanel;
+    expect(right.tabs.map((t) => t.contentType)).toEqual([
+      "remote-desktop",
+      "editor",
+      "network-diagnostic",
+    ]);
+    expect(right.tabs[1].editorMeta).toEqual({ filePath: "/home/me/notes.md", isRemote: false });
+    expect(right.tabs[2].networkDiagnosticMeta).toEqual({ tool: "ping", prefillHost: "build" });
+    // The editor was shown in the right panel, which had focus.
+    expect(right.activeTabId).toBe(right.tabs[1].id);
+    expect(right.tabs[1].isActive).toBe(true);
+    expect(group.activePanelId).toBe(right.id);
+  });
+
+  it("brings back tab colors under the new tab ids", () => {
+    const { built, outcome } = roundTrip();
+    const group = built[1];
+    if (group.rootPanel.type !== "split") throw new Error("split expected");
+    const [left, right] = group.rootPanel.children as LeafPanel[];
+    expect(outcome.tabColors).toEqual({
+      [left.tabs[0].id]: "#00aa00",
+      [right.tabs[2].id]: "#ff6b6b",
+    });
+    expect(outcome.skipped).toEqual([]);
+  });
+
+  it("keeps the shown tab when a tab before it cannot come back", () => {
+    const defs: WorkspaceTabGroupDef[] = [
+      {
+        name: "G",
+        layout: {
+          type: "leaf",
+          activeTabIndex: 2,
+          tabs: [
+            { title: "zsh" },
+            { kind: "editor", title: "Untitled", editor: { unsaved: true } },
+            { kind: "network-tool", networkTool: { tool: "dns-lookup" } },
+          ],
+        },
+      },
+    ];
+    const outcome = emptyRestoreOutcome();
+    const [group] = buildTabGroupsFromWorkspace(defs, saved, "zsh", undefined, outcome);
+    const leaf = group.rootPanel as LeafPanel;
+    expect(leaf.tabs).toHaveLength(2);
+    expect(leaf.activeTabId).toBe(leaf.tabs[1].id);
+    expect(outcome.skipped).toEqual([{ title: "Untitled", reason: "it was never saved" }]);
+  });
+
+  it("restores an old layout exactly as before", () => {
+    const defs: WorkspaceTabGroupDef[] = [
+      { name: "A", layout: { type: "leaf", tabs: [{ title: "one" }, { title: "two" }] } },
+    ];
+    const outcome = emptyRestoreOutcome();
+    const [group] = buildTabGroupsFromWorkspace(defs, saved, "zsh", undefined, outcome);
+    const leaf = group.rootPanel as LeafPanel;
+    expect(leaf.tabs.map((t) => t.contentType)).toEqual(["terminal", "terminal"]);
+    expect(leaf.activeTabId).toBe(leaf.tabs[0].id);
+    expect(group.activePanelId).toBe(leaf.id);
+    expect(outcome).toEqual(emptyRestoreOutcome());
+  });
+});
+
+function tabOf(id: string): TerminalTab {
+  const { root } = mixedDesk();
+  if (root.type !== "split") throw new Error("split expected");
+  const found = (root.children as LeafPanel[]).flatMap((l) => l.tabs).find((t) => t.id === id);
+  if (!found) throw new Error(`no tab ${id}`);
+  return found;
+}

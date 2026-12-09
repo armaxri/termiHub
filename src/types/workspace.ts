@@ -30,6 +30,18 @@ export type { WorkspaceTabGroupDef } from "./generated/WorkspaceTabGroupDef";
  */
 export type { WorkspaceWindowDef } from "./generated/WorkspaceWindowDef";
 
+/** A window's saved position and size in physical pixels (#7057). */
+export type { WorkspaceWindowGeometry } from "./generated/WorkspaceWindowGeometry";
+
+/** The file an `editor` workspace tab reopens (#7057). */
+export type { WorkspaceEditorTabDef } from "./generated/WorkspaceEditorTabDef";
+
+/** The tool a `network-tool` workspace tab reopens (#7057). */
+export type { WorkspaceNetworkToolDef } from "./generated/WorkspaceNetworkToolDef";
+
+/** The start directories of a `transfer-view` workspace tab (#7057). */
+export type { WorkspaceTransferViewDef } from "./generated/WorkspaceTransferViewDef";
+
 /** One extra environment variable for new local sessions of a workspace (PROD-052). */
 export type { WorkspaceEnvVar } from "./generated/WorkspaceEnvVar";
 

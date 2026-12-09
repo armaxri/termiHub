@@ -20,7 +20,11 @@
  */
 
 import { MAIN_WINDOW_LABEL } from "@/types/window";
-import type { WorkspaceTabGroupDef, WorkspaceWindowDef } from "@/types/workspace";
+import type {
+  WorkspaceTabGroupDef,
+  WorkspaceWindowDef,
+  WorkspaceWindowGeometry,
+} from "@/types/workspace";
 
 /** One native window's captured layout slice, for assembly on save (#1925). */
 export interface CapturedWindowLayout {
@@ -28,6 +32,8 @@ export interface CapturedWindowLayout {
   windowId: string;
   /** The tab groups captured from that window, in order. */
   tabGroups: WorkspaceTabGroupDef[];
+  /** Where that window is and how big it is (#7057), when it could be read. */
+  geometry?: WorkspaceWindowGeometry;
 }
 
 /** One native window's slice of a restored layout. */
@@ -38,6 +44,8 @@ export interface WindowRestorePlanEntry {
   isMain: boolean;
   /** The tab groups assigned to this window, in their saved order. */
   tabGroups: WorkspaceTabGroupDef[];
+  /** Where the window was and how big it was (#7057), when saved. */
+  geometry?: WorkspaceWindowGeometry;
 }
 
 /** The logical window a group is assigned to, defaulting an absent id to main. */
@@ -93,25 +101,35 @@ export function collectWindowIds(groups: WorkspaceTabGroupDef[]): string[] {
 
 /**
  * Build the `windows[]` metadata for a captured layout, or `undefined` when the
- * layout is a single main window (the legacy shape — no window dimension is
- * written).
+ * layout is a single main window with no saved geometry (the legacy shape — no
+ * window dimension is written).
  *
  * `extraWindowIds` records windows that own **no** tab groups (the #1902
  * empty-window state); without it an empty window would vanish because no group
  * carries its id. Empty windows are appended after the windows that do own
  * groups, in the given order.
+ *
+ * `geometries` holds each window's position and size by window id (#7057). A
+ * single main window with a geometry is written as `[{ id: "main", geometry }]`
+ * so its size and position survive a restart too.
  */
 export function buildWindowsMeta(
   groups: WorkspaceTabGroupDef[],
-  extraWindowIds: string[] = []
+  extraWindowIds: string[] = [],
+  geometries: ReadonlyMap<string, WorkspaceWindowGeometry> = new Map()
 ): WorkspaceWindowDef[] | undefined {
   const ids = collectWindowIds(groups);
   for (const id of extraWindowIds) {
     if (id !== MAIN_WINDOW_LABEL && !ids.includes(id)) ids.push(id);
   }
-  // Only main and nothing else → legacy single-window layout; omit the dimension.
-  if (ids.length === 1 && ids[0] === MAIN_WINDOW_LABEL) return undefined;
-  return ids.map((id) => ({ id }));
+  // Only main and nothing else → legacy single-window layout; omit the dimension
+  // unless there is a geometry to keep.
+  const onlyMain = ids.length === 1 && ids[0] === MAIN_WINDOW_LABEL;
+  if (onlyMain && !geometries.has(MAIN_WINDOW_LABEL)) return undefined;
+  return ids.map((id) => {
+    const geometry = geometries.get(id);
+    return geometry ? { id, geometry } : { id };
+  });
 }
 
 /**
@@ -144,7 +162,9 @@ export function assembleWindowedGroups(layouts: CapturedWindowLayout[]): {
 } {
   const stampedGroups: WorkspaceTabGroupDef[] = [];
   const emptyWindowIds: string[] = [];
+  const geometries = new Map<string, WorkspaceWindowGeometry>();
   for (const layout of layouts) {
+    if (layout.geometry) geometries.set(layout.windowId, layout.geometry);
     const stamped = stampWindowId(layout.tabGroups, layout.windowId);
     stampedGroups.push(...stamped);
     // A secondary window that owns no groups would otherwise vanish (no group
@@ -155,7 +175,7 @@ export function assembleWindowedGroups(layouts: CapturedWindowLayout[]): {
   }
   return {
     tabGroups: stampedGroups,
-    windows: buildWindowsMeta(stampedGroups, emptyWindowIds),
+    windows: buildWindowsMeta(stampedGroups, emptyWindowIds, geometries),
   };
 }
 
@@ -195,9 +215,13 @@ export function planWindowRestore(
   }
   for (const id of byWindow.keys()) pushUnique(id);
 
-  return order.map((windowId) => ({
-    windowId,
-    isMain: windowId === MAIN_WINDOW_LABEL,
-    tabGroups: byWindow.get(windowId) ?? [],
-  }));
+  return order.map((windowId) => {
+    const geometry = windows?.find((w) => w.id === windowId)?.geometry;
+    return {
+      windowId,
+      isMain: windowId === MAIN_WINDOW_LABEL,
+      tabGroups: byWindow.get(windowId) ?? [],
+      ...(geometry ? { geometry } : {}),
+    };
+  });
 }

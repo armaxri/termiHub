@@ -158,7 +158,7 @@ fn migrate_layout(
     what: &str,
 ) -> bool {
     match node {
-        WorkspaceLayoutNode::Leaf { tabs } => tabs.iter_mut().fold(false, |changed, tab| {
+        WorkspaceLayoutNode::Leaf { tabs, .. } => tabs.iter_mut().fold(false, |changed, tab| {
             let migrated = tab
                 .inline_config
                 .as_mut()
@@ -307,6 +307,7 @@ mod tests {
             initial_command: None,
             pending_initial_command: None,
             inline_config_unconfirmed: false,
+            ..Default::default()
         };
         let mut groups = vec![WorkspaceTabGroupDef {
             name: "Main".into(),
@@ -318,25 +319,29 @@ mod tests {
                 children: vec![
                     WorkspaceLayoutNode::Leaf {
                         tabs: vec![tab(Some(json!({ "type": "k8s", "config": {} }))), tab(None)],
+                        active_tab_index: None,
                     },
                     WorkspaceLayoutNode::Leaf {
                         tabs: vec![tab(Some(json!({ "type": "local", "config": {} })))],
+                        active_tab_index: None,
                     },
                 ],
             },
+            active: false,
+            active_panel_index: None,
         }];
         assert!(migrate_tab_groups(&mut groups, &r, "workspace"));
         let WorkspaceLayoutNode::Split { children, .. } = &groups[0].layout else {
             panic!("split expected");
         };
-        let WorkspaceLayoutNode::Leaf { tabs } = &children[0] else {
+        let WorkspaceLayoutNode::Leaf { tabs, .. } = &children[0] else {
             panic!("leaf expected");
         };
         assert_eq!(
             tabs[0].inline_config.as_ref().unwrap()["type"],
             "plugin:beta:k8s"
         );
-        let WorkspaceLayoutNode::Leaf { tabs } = &children[1] else {
+        let WorkspaceLayoutNode::Leaf { tabs, .. } = &children[1] else {
             panic!("leaf expected");
         };
         assert_eq!(tabs[0].inline_config.as_ref().unwrap()["type"], "local");
