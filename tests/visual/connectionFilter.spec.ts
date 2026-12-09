@@ -192,7 +192,7 @@ test("a match inside a cut name is highlighted and the cut keeps its end", async
     longId,
     "Frankfurt datacenter",
     MIN_HEAD_READ_CHARS,
-  ]);
+  ] as [string, string, number]);
   expect(shortfall).not.toBeNaN();
   await sidebarAtMinimum(page, Math.max(0, Math.ceil(shortfall)) + MATCH_TAIL_MARGIN);
 
