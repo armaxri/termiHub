@@ -131,6 +131,18 @@ describe("TransferPane reset effect (#4370)", () => {
 
     expect(q("transfer-pane-local-current-path")?.getAttribute("title")).toBe("/var/log");
   });
+
+  it("shows the local pane's Windows path with native backslashes (#7186)", () => {
+    const ua = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+    try {
+      render(listing("C:/Users/me"), vi.fn());
+      expect(q("transfer-pane-local-current-path")?.getAttribute("title")).toBe("C:\\Users\\me");
+    } finally {
+      ua.mockRestore();
+    }
+  });
 });
 
 function q(testId: string): HTMLElement | null {

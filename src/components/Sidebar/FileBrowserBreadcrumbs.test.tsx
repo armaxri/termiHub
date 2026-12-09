@@ -17,6 +17,7 @@ vi.mock("@/hooks/useElementWidth", () => ({
 import { TooltipProvider } from "@/components/ui";
 import { CollapsingBreadcrumbs } from "./FileBrowserBreadcrumbs";
 import { splitForMiddleTruncation } from "@/utils/middleTruncation";
+import { toDisplayPath } from "@/utils/paths";
 
 /** Measured width of a segment: 7px per character, plus 11px for a separator. */
 function segmentWidth(el: Element): number {
@@ -168,6 +169,41 @@ describe("CollapsingBreadcrumbs", () => {
     const tip = document.querySelector('[data-testid="file-browser-crumb-overflow-tooltip"]');
     expect(tip?.textContent).toContain("Show collapsed folders");
     expect(tip?.textContent).toContain(LONG_LOCAL);
+  });
+
+  it("shows a local Windows path natively in the fold's tooltip and menu (#7186)", async () => {
+    width.value = 160;
+    const deep = "C:/Users/Administrator/AppData/Local/Programs/termiHub/resources/plugins";
+    act(() => {
+      root.render(
+        <TooltipProvider>
+          <CollapsingBreadcrumbs
+            currentPath={deep}
+            onNavigate={vi.fn()}
+            formatPath={(p) => toDisplayPath(p, "windows")}
+          />
+        </TooltipProvider>
+      );
+    });
+    const native = deep.replace(/\//g, "\\");
+    const nav = container.querySelector('[data-testid="file-browser-current-path"]')!;
+    expect(nav.getAttribute("title")).toBe(native);
+    const trigger = container.querySelector<HTMLButtonElement>(
+      '[data-testid="file-browser-crumb-overflow"]'
+    )!;
+    act(() => {
+      trigger.focus();
+      trigger.dispatchEvent(new FocusEvent("focus", { bubbles: true }));
+    });
+    const tip = document.querySelector('[data-testid="file-browser-crumb-overflow-tooltip"]');
+    expect(tip?.textContent).toContain(native);
+    await act(async () => {
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const item = document.querySelector<HTMLElement>(
+      '[data-testid="file-browser-crumb-menu-Users"]'
+    );
+    expect(item?.getAttribute("title")).toBe("C:\\Users");
   });
 
   it("styles the fold as a control with its own hit area (#6396)", () => {
