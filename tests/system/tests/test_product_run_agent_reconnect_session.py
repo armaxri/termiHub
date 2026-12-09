@@ -62,8 +62,9 @@ VERSION = "99.0.0"
 RECONNECTED = re.compile(r"— reconnected \d{2}:\d{2}:\d{2} —(?P<rest>[^\r\n]*)")
 RESUMED = "session resumed"
 NEW_SHELL = "new remote shell; running programs were lost"
-#: "Waits for 2 sessions (a, b) to close." — the update strip's note.
-WAITS_FOR = re.compile(r"Waits for (?P<n>\d+) sessions? \((?P<names>.*)\) to close\.")
+#: "Waits for 2 open sessions to close." — the update strip's note; the names
+#: sit in the strip's collapsed session list (#7039).
+WAITS_FOR = re.compile(r"Waits for (?P<n>\d+) open sessions? to close\.")
 
 
 #: The line a user end leaves, and the one it must not (#5959).
@@ -99,13 +100,15 @@ def reconnect_session_problems(
     open_tabs: int,
     buffer: str,
     update_note: str | None,
+    update_sessions: list[str] | None = None,
 ) -> list[str]:
     """What is wrong after an agent tab's Reconnect (#5953, R-001..R-003).
 
     ``session_labels`` are the agent's "Active sessions" rows, ``open_tabs`` the
     agent's open terminal tabs, ``buffer`` the tab's text after the reconnect and
     an ``echo`` of :data:`AFTER`, ``update_note`` the update strip's note (None
-    when no update was raised).
+    when no update was raised) and ``update_sessions`` the names in the strip's
+    session list.
     """
     problems: list[str] = []
     if len(session_labels) != len(set(session_labels)):
@@ -141,14 +144,14 @@ def reconnect_session_problems(
                     f"the update strip waits for sessions none are listed: {update_note!r}"
                 )
         elif not waits:
-            problems.append(f"the update strip does not name the sessions: {update_note!r}")
+            problems.append(f"the update strip does not count the sessions: {update_note!r}")
         else:
             if int(waits.group("n")) != len(session_labels):
                 problems.append(
                     f"the update strip counts {waits.group('n')} session(s), the list shows "
                     f"{len(session_labels)}"
                 )
-            named = [n.strip() for n in waits.group("names").split(",")]
+            named = list(update_sessions or [])
             if named != session_labels:
                 problems.append(f"the update strip names {named}, the list shows {session_labels}")
     return problems
@@ -167,7 +170,8 @@ def _problems(**overrides: Any) -> list[str]:
         "session_labels": ["box · bash"],
         "open_tabs": 1,
         "buffer": GOOD_BUFFER,
-        "update_note": "Waits for 1 session (box · bash) to close.",
+        "update_note": "Waits for 1 open session to close.",
+        "update_sessions": ["box · bash"],
     }
     obs.update(overrides)
     return reconnect_session_problems(**obs)
@@ -185,7 +189,8 @@ def test_grade_new_shell_marker_passes():
 def test_grade_r001_two_identical_sessions_fail():
     problems = _problems(
         session_labels=["box · bash", "box · bash"],
-        update_note="Waits for 2 sessions (box · bash, box · bash) to close.",
+        update_note="Waits for 2 open sessions to close.",
+        update_sessions=["box · bash", "box · bash"],
     )
     assert any("share a name" in p for p in problems)
     assert any("2 sessions listed for 1 open tab" in p for p in problems)
@@ -207,22 +212,25 @@ def test_grade_r003_count_disagrees_with_the_list_fails():
     problems = _problems(
         session_labels=["box · bash", "box · bash 2"],
         open_tabs=2,
-        update_note="Waits for 1 session to close.",
+        update_note="Waits for 1 session (box · bash) to close.",
     )
-    assert any("does not name the sessions" in p for p in problems)
+    assert any("does not count the sessions" in p for p in problems)
     problems = _problems(
         session_labels=["box · bash", "box · bash 2"],
         open_tabs=2,
-        update_note="Waits for 1 session (box · bash) to close.",
+        update_note="Waits for 1 open session to close.",
+        update_sessions=["box · bash"],
     )
     assert any("counts 1 session(s), the list shows 2" in p for p in problems)
+    assert any("the update strip names ['box · bash']" in p for p in problems)
 
 
 def test_grade_numbered_sessions_pass():
     assert _problems(
         session_labels=["box · bash", "box · bash 2"],
         open_tabs=2,
-        update_note="Waits for 2 sessions (box · bash, box · bash 2) to close.",
+        update_note="Waits for 2 open sessions to close.",
+        update_sessions=["box · bash", "box · bash 2"],
     ) == []
 
 
@@ -310,7 +318,8 @@ class TestProductRunAgentReconnectSession(
             expect="the agent tab with its PR_RESUME_BEFORE output, a grey '— reconnected "
             "hh:mm:ss — session resumed —' line and PR_RESUME_AFTER below it; 'Active "
             "sessions' with one '<agent> · bash' row and an 'Open in a tab' icon on it; the "
-            "update strip 'Waits for 1 session (<agent> · bash) to close.'",
+            "update strip 'Waits for 1 open session to close.' with '<agent> · bash' in its "
+            "collapsed session list",
         ):
             agent = self.deploy_and_connect_agent(self.name, install_dir=INSTALL_DIR)
             agent_id = agent["id"]
@@ -341,13 +350,15 @@ class TestProductRunAgentReconnectSession(
             self.announce_agent_update(agent_id, available_version=VERSION)
             self.wait_agent_update_banner(agent_id)
             note = self.driver.get_text(f"{self.UPDATE_BANNER_NOTE}-{agent_id}").strip()
+            update_sessions = self.agent_update_banner_session_names(agent_id)
             labels = self._session_labels(agent_id)
             markers = self._open_markers(agent_id)
             self.shot(label="after-reconnect")
-            self.evidence(f"sessions {labels}; update note {note!r}")
+            self.evidence(f"sessions {labels}; update note {note!r}; listed {update_sessions}")
             self.evidence(f"tab tail: {buffer[-400:]!r}")
             problems = reconnect_session_problems(
-                session_labels=labels, open_tabs=1, buffer=buffer, update_note=note
+                session_labels=labels, open_tabs=1, buffer=buffer, update_note=note,
+                update_sessions=update_sessions,
             )
             problems += user_end_problems(ended)
             problems += open_marker_problems(markers, labels[:1] if len(labels) == 1 else [])
