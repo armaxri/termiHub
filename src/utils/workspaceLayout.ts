@@ -504,7 +504,7 @@ function buildLeafTabBody(
   const tabId = generateTabId();
   if (tabDef.kind) {
     // A remote desktop, file browser, editor, network tool or transfer view (#7057).
-    const built = buildKindTab(tabDef, savedConnections);
+    const built = buildKindTab(tabDef, savedConnections, agentContext?.agents);
     if ("skipped" in built) {
       outcome.skipped.push(built.skipped);
       return null;

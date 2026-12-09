@@ -716,6 +716,7 @@ export function SplitView() {
               ) : zoomedTab.contentType === "transfer-view" && zoomedTab.transferViewMeta ? (
                 <TransferView
                   key={`zoom-${zoomedTabId}`}
+                  tabId={zoomedTabId}
                   meta={zoomedTab.transferViewMeta}
                   isVisible={true}
                 />
@@ -1112,6 +1113,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
             ) : tab.contentType === "transfer-view" && tab.transferViewMeta ? (
               <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
                 <TransferView
+                  tabId={tab.id}
                   meta={tab.transferViewMeta}
                   isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
                 />

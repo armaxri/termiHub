@@ -34,17 +34,19 @@ export function isWaitingRemoteEditor(meta: EditorTabMeta | undefined): meta is 
  * counts once its lifecycle says `connected`; a file-browser tab, which has no
  * lifecycle record, once it holds a session.
  */
-export function connectedSessionTab(
+export function connectedSessionTab<
+  T extends Pick<TerminalTab, "id" | "connectionId" | "sessionId" | "contentType">,
+>(
   connectionId: string,
-  tabs: readonly TerminalTab[],
+  tabs: readonly T[],
   sessions: Readonly<Record<string, ProjectedSessionLifecycle>>
-): (TerminalTab & { sessionId: string }) | null {
+): (T & { sessionId: string }) | null {
   for (const tab of tabs) {
     if (tab.connectionId !== connectionId || !tab.sessionId) continue;
     if (tab.contentType !== "terminal" && tab.contentType !== "file-browser") continue;
     const life = sessions[tab.id];
     const connected = life ? life.status === "connected" : tab.contentType === "file-browser";
-    if (connected) return tab as TerminalTab & { sessionId: string };
+    if (connected) return tab as T & { sessionId: string };
   }
   return null;
 }
