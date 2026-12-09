@@ -59,12 +59,14 @@ from termihub_harness import (
     container_runtime,
     unique_name,
 )
+from termihub_harness.container_images import ALPINE_3, pull_image
 from termihub_harness.wsl import detect_wsl_distros
 
 pytestmark = pytest.mark.integration
 
 #: Small image for the container spawns — has ``/bin/sh``, ``ls`` and ``pwd``.
-CONTAINER_IMAGE = "alpine:3"
+#: ``alpine:3`` through the ECR Public mirror, not Docker Hub (#7210).
+CONTAINER_IMAGE = ALPINE_3
 
 #: Container sessions pull/create/start before the shell is readable.
 CONTAINER_WAIT = 180.0
@@ -408,11 +410,10 @@ def _requires_containers() -> str:
     runtime = container_runtime()
     if runtime is None:
         pytest.skip("no working Docker/Podman runtime")
-    pulled = subprocess.run(
-        [runtime, "pull", CONTAINER_IMAGE], capture_output=True, text=True, timeout=300
-    )
-    if pulled.returncode != 0:
-        pytest.skip(f"could not pull {CONTAINER_IMAGE}: {pulled.stderr.strip()[-300:]}")
+    # Retried with backoff; the reason names the registry and any rate limit.
+    failure = pull_image(runtime, CONTAINER_IMAGE)
+    if failure is not None:
+        pytest.skip(failure)
     return runtime
 
 
