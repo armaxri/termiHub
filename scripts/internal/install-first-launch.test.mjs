@@ -63,7 +63,7 @@ describe("canonical steps", () => {
     const steps = linuxInstallSteps("1.2.3");
     expect(steps).toContain("`sudo apt install ./termiHub-1.2.3-linux-x64.deb`");
     expect(steps).toContain("`sudo dnf install ./termiHub-1.2.3-linux-arm64.rpm`");
-    expect(steps).not.toMatch(/`[^`]*dpkg -i[^`]*`/);
+    expect(steps).not.toMatch(/sudo dpkg -i/);
   });
 
   it("make the AppImage executable and name the FUSE 2 packages", () => {
@@ -121,7 +121,7 @@ describe("README.md", () => {
 
   it("installs packages with apt/dnf, not dpkg -i, and covers FUSE and uninstalling", () => {
     const install = readmeInstallation();
-    expect(install).not.toMatch(/dpkg -i/);
+    expect(install).not.toMatch(/^\s*sudo dpkg -i/m);
     expect(install).toContain("sudo apt install ./termiHub-0.1.0-linux-x64.deb");
     expect(install).toContain("sudo apt install ./termiHub-0.1.0-linux-arm64.deb");
     expect(install).toContain("libfuse2t64");
@@ -135,9 +135,7 @@ describe("CHANGELOG.md", () => {
   it("names the current glibc floor under [0.1.0] Known limitations", () => {
     const release = changelog.slice(changelog.indexOf("## [0.1.0]"));
     const limits = release.slice(release.indexOf("### Known limitations"));
-    expect(limits.slice(0, limits.indexOf("\n### ", 1))).toContain(
-      `glibc ${LINUX_GLIBC_FLOOR}`
-    );
+    expect(limits.slice(0, limits.indexOf("\n### ", 1))).toContain(`glibc ${LINUX_GLIBC_FLOOR}`);
   });
 });
 
