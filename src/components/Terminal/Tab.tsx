@@ -39,6 +39,7 @@ import { isPinned } from "@/utils/pinnedTabs";
 import { networkToolIcon } from "@/components/NetworkTools/networkToolIcon";
 import { TabStatus } from "@/utils/tabStatus";
 import { TabConnectionIcon } from "./TabConnectionIcon";
+import { endSessionMenuLabel, isLocalProcessTab } from "./dropCopy";
 import {
   Tooltip,
   ContextMenuContent,
@@ -615,7 +616,13 @@ export function Tab({
           <>
             <MenuSeparator />
             <MenuItem onSelect={() => onDisconnect()} data-testid="tab-context-disconnect">
-              <Unplug size={ICON_SIZE.sm} /> Disconnect
+              {/* A local shell is ended, not disconnected (#7077). */}
+              {isLocalProcessTab(tab.config) ? (
+                <CircleStop size={ICON_SIZE.sm} />
+              ) : (
+                <Unplug size={ICON_SIZE.sm} />
+              )}{" "}
+              {endSessionMenuLabel(tab.config)}
             </MenuItem>
           </>
         )}

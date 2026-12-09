@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   CONNECTION_NETWORK_TOOLS,
+  NETWORK_TOOL_QUICK_ACTIONS,
+  connectionOffersNewTunnel,
   agentConnectionToolOpen,
   agentRunLocation,
   failureStepRunLocation,
@@ -44,12 +46,20 @@ describe("connectionNetworkTarget (#6833)", () => {
 });
 
 describe("connection network tools (#6833)", () => {
-  it("offers Ping, Traceroute and Port check, in that order", () => {
+  it("offers Ping, Traceroute, DNS lookup and Port check, in that order (#7089)", () => {
     expect(CONNECTION_NETWORK_TOOLS.map((t) => [t.tool, t.label])).toEqual([
       ["ping", "Ping"],
       ["traceroute", "Traceroute"],
+      ["dns-lookup", "DNS lookup"],
       ["port-scanner", "Port check"],
     ]);
+  });
+
+  it("offers New tunnel… on an SSH connection only (#7089)", () => {
+    expect(connectionOffersNewTunnel("ssh")).toBe(true);
+    for (const type of ["telnet", "local", "serial", "vnc", "rdp"]) {
+      expect(connectionOffersNewTunnel(type)).toBe(false);
+    }
   });
 
   it("prefills a port check with the connection's port, the rest with the host", () => {
@@ -57,6 +67,26 @@ describe("connection network tools (#6833)", () => {
     expect(connectionToolPrefill("port-scanner", target)).toEqual({ host: "db1", ports: "2222" });
     expect(connectionToolPrefill("ping", target)).toEqual({ host: "db1" });
     expect(connectionToolPrefill("port-scanner", { host: "box" })).toEqual({ host: "box" });
+  });
+});
+
+describe("network tool quick actions (#7089)", () => {
+  it("opens every tool the Network tools view opens, the port tool as Port check", () => {
+    expect(NETWORK_TOOL_QUICK_ACTIONS.map((a) => [a.tool, a.label])).toEqual([
+      ["ping", "Ping host…"],
+      ["traceroute", "Traceroute…"],
+      ["ping-sweep", "Ping sweep…"],
+      ["port-scanner", "Port check…"],
+      ["dns-lookup", "DNS lookup…"],
+      ["wol", "Wake-on-LAN…"],
+    ]);
+  });
+
+  it("keeps the tools' other names as search words", () => {
+    const words = (tool: string) => NETWORK_TOOL_QUICK_ACTIONS.find((a) => a.tool === tool)?.words;
+    expect(words("port-scanner")).toEqual(expect.arrayContaining(["Scan ports", "Check port"]));
+    expect(words("dns-lookup")).toEqual(expect.arrayContaining(["nslookup", "dig"]));
+    expect(words("traceroute")).toEqual(expect.arrayContaining(["tracert", "mtr"]));
   });
 });
 
@@ -75,7 +105,7 @@ describe("networkToolStepFor (#6833)", () => {
 });
 
 describe("result row actions (#6833)", () => {
-  it("leads a found host to ping, traceroute and a port scan", () => {
+  it("leads a found host to ping, traceroute and a port check", () => {
     expect(hostRowActions("192.168.1.7").map((a) => a.id)).toEqual([
       "ping",
       "traceroute",
@@ -84,9 +114,14 @@ describe("result row actions (#6833)", () => {
     expect(hostRowActions("")).toEqual([]);
   });
 
-  it("scans a port again with that port only", () => {
+  it("checks a port again with that port only", () => {
     const [again] = portScanRowActions("db1", 443, "closed");
-    expect(again).toMatchObject({ tool: "port-scanner", host: "db1", ports: "443" });
+    expect(again).toMatchObject({
+      label: "Check this port again",
+      tool: "port-scanner",
+      host: "db1",
+      ports: "443",
+    });
   });
 
   it("offers a new SSH or Telnet connection for an open port 22 or 23 only", () => {

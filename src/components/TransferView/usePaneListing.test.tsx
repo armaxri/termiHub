@@ -132,3 +132,69 @@ describe("usePaneListing", () => {
     expect(api.sessionListFiles).not.toHaveBeenCalled();
   });
 });
+
+describe("usePaneListing back / forward (#7101)", () => {
+  /** A listing of `dir` holding one file, so the resolved path is `dir`. */
+  const listOf = async (_s: string, dir: string): Promise<FileEntry[]> => [
+    { ...ENTRY, path: `${dir}/f.txt` },
+  ];
+
+  async function go(action: () => Promise<void>) {
+    await act(async () => {
+      await action();
+    });
+  }
+
+  beforeEach(() => {
+    api.sessionListFiles.mockImplementation(listOf);
+  });
+
+  it("starts without history: the first listing is not a move", async () => {
+    await mount("s1", "/srv/app");
+    expect(listing.path).toBe("/srv/app");
+    expect(listing.backTarget).toBeNull();
+    expect(listing.forwardTarget).toBeNull();
+  });
+
+  it("returns to the folder left by a path-bar jump, and Forward undoes it", async () => {
+    await mount("s1", "/srv/app/releases/2026.12.1/config");
+    await go(() => listing.navigate("/var/log"));
+    expect(listing.backTarget).toBe("/srv/app/releases/2026.12.1/config");
+
+    await go(() => listing.back());
+    expect(listing.path).toBe("/srv/app/releases/2026.12.1/config");
+    expect(listing.backTarget).toBeNull();
+    expect(listing.forwardTarget).toBe("/var/log");
+
+    await go(() => listing.forward());
+    expect(listing.path).toBe("/var/log");
+    expect(listing.forwardTarget).toBeNull();
+  });
+
+  it("records Up, and a new move clears Forward", async () => {
+    await mount("s1", "/srv/app");
+    await go(() => listing.up());
+    expect(listing.path).toBe("/srv");
+    expect(listing.backTarget).toBe("/srv/app");
+    await go(() => listing.back());
+    expect(listing.forwardTarget).toBe("/srv");
+    await go(() => listing.navigate("/etc"));
+    expect(listing.forwardTarget).toBeNull();
+    expect(listing.backTarget).toBe("/srv/app");
+  });
+
+  it("does not record a refresh", async () => {
+    await mount("s1", "/srv/app");
+    await go(() => listing.refresh());
+    expect(listing.backTarget).toBeNull();
+  });
+
+  it("forgets the history when the pane changes session", async () => {
+    await mount("s1", "/srv/app");
+    await go(() => listing.navigate("/etc"));
+    expect(listing.backTarget).toBe("/srv/app");
+    await mount("s2", "/srv/app");
+    expect(listing.backTarget).toBeNull();
+    expect(listing.forwardTarget).toBeNull();
+  });
+});

@@ -98,7 +98,9 @@ export function TabTitle({
       // padding, close.
       const chrome = tab.getBoundingClientRect().width - available - counterWidth;
       // A full strip should still hold a few whole tabs (#6403 review).
-      const strip = tab.closest<HTMLElement>(".tab-bar__scroller")?.clientWidth ?? 0;
+      // A pinned tab (#7073) sits outside the scroller: it measures the strip.
+      const strip =
+        tab.closest<HTMLElement>(".tab-bar__scroller, .tab-bar__tablist")?.clientWidth ?? 0;
       // Less 2px: the floor below is rounded up and padded by a pixel.
       const cap = strip > 0 ? Math.floor(strip / TAB_STRIP_MIN_TABS) - chrome - 2 : undefined;
       // One measurer per fit: its widths come from a cached canvas, no reflow (#6584).

@@ -30,6 +30,8 @@ export interface PaletteCommand {
   unavailableReason?: string;
   /** The command's own glyph in the palette row (#6158). */
   icon: LucideIcon;
+  /** What else the palette finds it by (#7089); never shown. */
+  aliases?: readonly string[];
   /** Execute the command. */
   run: () => void;
 }

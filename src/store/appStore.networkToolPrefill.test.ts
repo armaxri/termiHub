@@ -87,7 +87,7 @@ describe("network tools opened with a host (#6833)", () => {
   it("titles the tab after the host and keeps the host, port and connection", () => {
     useAppStore.getState().openNetworkDiagnosticTab("port-scanner", "db1", "conn-1", "2222");
     const [tab] = toolTabs("port-scanner");
-    expect(tab.title).toBe("Port scan: db1");
+    expect(tab.title).toBe("Port check: db1");
     expect(tab.isActive).toBe(true);
     expect(tab.networkDiagnosticMeta).toMatchObject({
       tool: "port-scanner",

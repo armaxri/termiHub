@@ -106,8 +106,9 @@ few protocol limits the editor calls out (an **FTP** badge in the editor toolbar
 - **Open the command palette** — **Cmd+P** or **Cmd+Shift+P** (macOS) / **Ctrl+Shift+P** (Win/Linux) to search
   and run any command.
 - **Try a tunnel or a network tool** — set up local/remote/dynamic SSH forwarding in the SSH
-  connection editor's **Port Forwarding** section, or run ping / traceroute / port scan /
-  DNS / HTTP monitor / Wake-on-LAN from the Network Tools sidebar.
+  connection editor's **Port Forwarding** section, or run ping / traceroute / port check /
+  DNS / HTTP monitor / Wake-on-LAN from the Network tools view, the command palette or a
+  connection's right-click **Network tools** menu.
 
 For the full usage guide, SSH options, serial setup, and troubleshooting, see the main
 [README](../../README.md).

@@ -220,7 +220,7 @@ describe("Network Tools — run button follows the inputs (#6479)", () => {
   const panels: [string, () => React.ReactElement, string][] = [
     ["Ping", () => <PingPanel />, "ping-start"],
     ["Ping sweep", () => <PingSweepPanel />, "ping-sweep-run"],
-    ["Port scanner", () => <PortScannerPanel />, "port-scanner-run"],
+    ["Port check", () => <PortScannerPanel />, "port-scanner-run"],
     ["DNS lookup", () => <DnsLookupPanel />, "dns-run"],
     ["Traceroute", () => <TraceroutePanel />, "traceroute-run"],
     ["Wake-on-LAN", () => <WolPanel />, "wol-send"],

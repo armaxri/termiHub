@@ -25,6 +25,7 @@ function render(
     editable: boolean;
     via: string | null;
     protocol: string;
+    securityMode: string;
     reentry: boolean;
   }> = {}
 ) {
@@ -49,6 +50,7 @@ function render(
         aborted={overrides.aborted}
         via={overrides.via ?? null}
         protocol={overrides.protocol}
+        securityMode={overrides.securityMode}
         isActive
         credentialReentry={
           overrides.reentry === false ? null : (
@@ -368,22 +370,77 @@ describe("RemoteDesktopOverlay", () => {
         expect(el?.textContent).toContain("VNC password authentication");
         expect(query("terminal-connection-error-details")?.textContent).toContain(raw);
       });
+
+      it("an RDP server refusing TLS-only security asks for NLA, with its code in Details", () => {
+        // The server answered a TLS-only offer with HYBRID_REQUIRED_BY_SERVER
+        // (#7108): the hint names the Security setting, the code stays in Details.
+        const raw =
+          "RDP connection sequence failed: negotiation failure: server requires Enhanced RDP Security with CredSSP (server failure code HYBRID_REQUIRED_BY_SERVER)";
+        const { onEditConnection } = render("connectFailed", {
+          message: raw,
+          protocol: "rdp",
+          securityMode: "tls",
+          errorKind: connectionErrorKindFromCode("security_unsupported"),
+        });
+        const el = query("remote-desktop-overlay-error");
+        expect(el?.textContent).toContain("The server's security type isn't supported");
+        expect(el?.textContent).toContain("Set Security to Auto or NLA");
+        expect(query("terminal-connection-error-details")?.textContent).toContain(
+          "HYBRID_REQUIRED_BY_SERVER"
+        );
+        act(() => query("remote-desktop-edit")?.click());
+        expect(onEditConnection).toHaveBeenCalledOnce();
+      });
     });
   });
 
   it("shows a server-ended session with its reason and a manual Reconnect", () => {
     // A remote logoff / admin disconnect is never auto-reconnected (#4321):
-    // no retry spinner, the server's reason, and a Reconnect action.
+    // no retry spinner, the server's reason, and a Reconnect action. The
+    // heading is the one "Session ended"; the reason is the cause line (#7113).
     const { onReconnect } = render("serverClosed", {
-      message: "The disconnection was initiated by the user logging off",
+      message: "The user logged off.",
     });
     expect(query("remote-desktop-overlay-reconnecting")).toBeNull();
     const el = query("remote-desktop-overlay-error");
-    expect(el?.textContent).toContain("Session ended by the server");
-    expect(el?.textContent).toContain("initiated by the user logging off");
-    expect(el?.textContent).not.toContain("Session ended.");
+    expect(el?.textContent).toContain("Session ended");
+    expect(el?.textContent).not.toContain("Session ended by the server");
+    expect(query("remote-desktop-ended-cause")?.textContent).toBe("The user logged off.");
     act(() => query("remote-desktop-reconnect")?.click());
     expect(onReconnect).toHaveBeenCalledOnce();
+  });
+
+  describe("ended screens (#7113)", () => {
+    it.each([
+      ["serverClosed", "The server closed the connection."],
+      ["closed", "You disconnected this session."],
+      ["disconnected", "The connection was lost."],
+    ] as const)("%s without a reason says what ended it", (state, cause) => {
+      render(state, { message: null });
+      const el = query("remote-desktop-overlay-error");
+      expect(el?.textContent).toContain("Session ended");
+      expect(el?.textContent).not.toContain("by the server");
+      expect(query("remote-desktop-ended-cause")?.textContent).toBe(cause);
+    });
+
+    it.each(["serverClosed", "closed", "disconnected"] as const)(
+      "%s makes Reconnect the focused primary",
+      (state) => {
+        render(state);
+        const reconnect = query("remote-desktop-reconnect");
+        expect(reconnect?.className).toContain("ui-btn--primary");
+        expect(reconnect?.textContent).toBe("Reconnect");
+        expect(document.activeElement).toBe(reconnect);
+        expect(query("remote-desktop-close-tab")?.className).toContain("ui-btn--ghost");
+      }
+    );
+
+    it("styles the cause line as body text, not an error dump", () => {
+      render("disconnected", { message: "The connection to desk.example was lost." });
+      const cause = query("remote-desktop-ended-cause");
+      expect(cause?.className).toBe("rd-overlay__sub");
+      expect(container.querySelector(".rd-overlay__error")).toBeNull();
+    });
   });
 
   it("shows a Session ended heading with Reconnect and Close tab for a closed session", () => {
@@ -417,16 +474,36 @@ describe("RemoteDesktopOverlay", () => {
     expect(query("remote-desktop-overlay-reconnecting")).toBeNull();
     const el = query("remote-desktop-overlay-error");
     expect(el?.textContent).toContain("Session ended");
-    expect(container.querySelector(".rd-overlay__error")?.textContent).toBe(reason);
+    expect(query("remote-desktop-ended-cause")?.textContent).toBe(reason);
     act(() => query("remote-desktop-reconnect")?.click());
     expect(onReconnect).toHaveBeenCalledOnce();
   });
 
-  it("omits the error message block when none is given", () => {
-    render("disconnected", { message: null });
-    expect(container.querySelector(".rd-overlay__error")).toBeNull();
+  it("omits the connect error block when none is given", () => {
     render("connectFailed", { message: null });
     expect(container.querySelector(".ui-connect-progress__error")).toBeNull();
+  });
+
+  describe("a host that is not there: Retry first and focused, then the network step (#7113)", () => {
+    it.each([
+      ["timeout", "Ping host"],
+      ["unreachable", "Ping host"],
+      ["dns", "Look up host"],
+      ["refused", null],
+    ] as const)("%s", (kind, step) => {
+      render("connectFailed", { message: "boom", errorKind: kind, reentry: false });
+      const retry = query("remote-desktop-retry");
+      expect(retry).not.toBeNull();
+      expect(document.activeElement).toBe(retry);
+      const network = query("remote-desktop-network-step");
+      expect(network?.textContent ?? null).toBe(step);
+      const buttons = [...container.querySelectorAll("button")];
+      if (network) {
+        expect(buttons.indexOf(network as HTMLButtonElement)).toBe(
+          buttons.indexOf(retry as HTMLButtonElement) + 1
+        );
+      }
+    });
   });
 
   describe("busy states announce through the live region (#4512)", () => {

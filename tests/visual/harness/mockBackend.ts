@@ -848,7 +848,6 @@ const CHOICE_HELP_TYPES = [
                   option("auto", "Auto (recommended)"),
                   option("nla", "NLA (CredSSP)"),
                   option("tls", "TLS"),
-                  option("rdp", "Legacy RDP (insecure)"),
                 ],
               },
               required: false,

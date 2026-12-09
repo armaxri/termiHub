@@ -112,7 +112,7 @@ describe("network tool tabs (#6832)", () => {
       s.openNetworkDiagnosticTab(tool);
       useAppStore.getState().markNetworkToolRun(toolTabs(tool)[0].id, target, detail);
     }
-    expect(toolTabs("port-scanner")[0].title).toBe("Port scan: 192.168.1.0/24");
+    expect(toolTabs("port-scanner")[0].title).toBe("Port check: 192.168.1.0/24");
     expect(toolTabs("ping-sweep")[0].title).toBe("Ping sweep: 10.0.0.0/24");
     expect(toolTabs("traceroute")[0].title).toBe("Traceroute: gateway");
     expect(toolTabs("dns-lookup")[0].title).toBe("DNS: example.com (MX)");

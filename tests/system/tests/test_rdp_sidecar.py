@@ -166,7 +166,7 @@ class TestRdpSidecarSession(_ProbeSuite):
         self.close_all_tabs()
         before = len(rdp_test_server.client_infos())
         name = unique_name("rdp-sidecar-session")
-        # The editor ticks "Ignore Certificate Errors" by default here; the
+        # The editor ticks "Ignore certificate errors" by default here; the
         # certificate review is graded by RDP-SC-01.
         self.create_rdp_connection(
             name, host=HOST, port=rdp_test_server.port, username=USERNAME

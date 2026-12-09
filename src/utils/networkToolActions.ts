@@ -8,6 +8,7 @@
 import type { ConnectionErrorKind } from "@/utils/connectionErrorHints";
 import type { ConnectionEditorPrefill, NetworkTool } from "@/types/terminal";
 import type { RunLocation } from "@/types/tunnel";
+import { PORT_CHECK_LABEL } from "@/utils/networkToolTabTitle";
 
 /** Where a saved connection connects to, read from its settings. */
 export interface ConnectionNetworkTarget {
@@ -46,12 +47,58 @@ export interface ConnectionNetworkTool {
 
 /**
  * The "Network tools" submenu of a saved connection, in order. Ping keeps the
- * `ping` test id the old "Ping host" item had.
+ * `ping` test id the old "Ping host" item had. DNS lookup answers "does the
+ * name resolve?", the first check when a host is unreachable (#7089).
  */
 export const CONNECTION_NETWORK_TOOLS: readonly ConnectionNetworkTool[] = [
   { tool: "ping", label: "Ping", testId: "ping" },
   { tool: "traceroute", label: "Traceroute", testId: "traceroute" },
-  { tool: "port-scanner", label: "Port check", testId: "port-check" },
+  { tool: "dns-lookup", label: "DNS lookup", testId: "dns-lookup" },
+  { tool: "port-scanner", label: PORT_CHECK_LABEL, testId: "port-check" },
+];
+
+/**
+ * Whether a saved connection of `type` can carry a tunnel (#7089): an SSH
+ * connection's menu offers "New tunnel…", which opens the tunnel editor with
+ * that connection chosen.
+ */
+export function connectionOffersNewTunnel(type: string): boolean {
+  return type === "ssh";
+}
+
+/** A network tool the Network tools view and the command palette open. */
+export interface NetworkToolQuickAction {
+  tool: NetworkTool;
+  /** The button's and the palette entry's label: the tool's name and "…". */
+  label: string;
+  /** What else the palette finds it by: other names and the commands it replaces. */
+  words: readonly string[];
+}
+
+/**
+ * The tools a quick action opens, in the Network tools view's order (#7089).
+ * The view's buttons and the palette's entries read this one list, so a tool
+ * has the same name in both and typing "ping", "dns" or "port" finds it.
+ */
+export const NETWORK_TOOL_QUICK_ACTIONS: readonly NetworkToolQuickAction[] = [
+  { tool: "ping", label: "Ping host…", words: ["Ping", "Reachable", "ICMP", "Is the host up"] },
+  { tool: "traceroute", label: "Traceroute…", words: ["Trace route", "tracert", "mtr", "Hops"] },
+  {
+    tool: "ping-sweep",
+    label: "Ping sweep…",
+    words: ["Sweep", "Find hosts", "Scan subnet", "Scan network", "Who is on the network"],
+  },
+  {
+    tool: "port-scanner",
+    label: `${PORT_CHECK_LABEL}…`,
+    words: ["Check port", "Scan ports", "Port scan", "Port scanner", "Open ports on a host"],
+  },
+  {
+    tool: "dns-lookup",
+    label: "DNS lookup…",
+    words: ["DNS", "nslookup", "dig", "host", "Resolve a name", "Name lookup"],
+  },
+  { tool: "wol", label: "Wake-on-LAN…", words: ["Wake on LAN", "WoL", "Magic packet", "Wake"] },
 ];
 
 /**
@@ -159,13 +206,13 @@ export type ResultRowAction =
   | { kind: "tool"; id: string; label: string; tool: NetworkTool; host: string; ports?: string }
   | { kind: "new-connection"; id: string; label: string; prefill: ConnectionEditorPrefill };
 
-/** Ping, traceroute and a port scan of `host`: what a found host leads to. */
+/** Ping, traceroute and a port check of `host`: what a found host leads to. */
 export function hostRowActions(host: string): ResultRowAction[] {
   if (!host) return [];
   return [
     { kind: "tool", id: "ping", label: "Ping this host", tool: "ping", host },
     { kind: "tool", id: "traceroute", label: "Traceroute to this host", tool: "traceroute", host },
-    { kind: "tool", id: "scan-ports", label: "Scan ports", tool: "port-scanner", host },
+    { kind: "tool", id: "scan-ports", label: "Check ports", tool: "port-scanner", host },
   ];
 }
 
@@ -176,7 +223,7 @@ const CONNECTION_FOR_PORT: Record<number, { typeId: string; label: string }> = {
 };
 
 /**
- * The actions on a port scan's row for `port` on `host` in `state`: check the
+ * The actions on a port check's row for `port` on `host` in `state`: check the
  * port again, ping the host, and for an open SSH or Telnet port a new
  * connection to it.
  */
@@ -186,7 +233,7 @@ export function portScanRowActions(host: string, port: number, state: string): R
     {
       kind: "tool",
       id: "scan-again",
-      label: "Scan this port again",
+      label: "Check this port again",
       tool: "port-scanner",
       host,
       ports: String(port),
@@ -210,7 +257,7 @@ export function hopRowActions(ip: string | null | undefined): ResultRowAction[] 
   if (!ip) return [];
   return [
     { kind: "tool", id: "ping", label: "Ping this hop", tool: "ping", host: ip },
-    { kind: "tool", id: "scan-ports", label: "Scan ports", tool: "port-scanner", host: ip },
+    { kind: "tool", id: "scan-ports", label: "Check ports", tool: "port-scanner", host: ip },
   ];
 }
 

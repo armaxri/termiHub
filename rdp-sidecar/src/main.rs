@@ -121,7 +121,9 @@ async fn run() -> Result<()> {
         // `Failure` (auth vs connect, #3390) goes first so a current desktop
         // records the reason before the terminal `Error`; an older desktop
         // cannot decode it and ends the session exactly as the `Error` would.
-        let message = format!("{e:#}");
+        // A refused security negotiation also names the server's failure
+        // code (#7108).
+        let message = failure::failure_message(&e);
         let failure = SidecarMessage::Failure {
             kind: failure::classify(&e),
             message: message.clone(),

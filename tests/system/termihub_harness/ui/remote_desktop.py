@@ -223,8 +223,8 @@ class RemoteDesktopUi(HarnessMixin):
         Like :meth:`create_vnc_connection` the password stays empty, so Save &
         Connect raises the password prompt. ``ignore_cert_errors`` (default on,
         since the fixtures serve self-signed certificates) ticks the editor's
-        *Ignore Certificate Errors* box; leave it off to get the untrusted-
-        certificate prompt. ``security_mode`` (``auto``/``nla``/``tls``/``rdp``),
+        *Ignore certificate errors* box; leave it off to get the untrusted-
+        certificate prompt. ``security_mode`` (``auto``/``nla``/``tls``),
         ``resolution_mode`` (``dynamic``/``fixed``, with ``fixed_size`` as
         ``(width, height)``) and ``color_depth`` (``"32"``/``"24"``/``"16"``) pick
         the matching editor fields.
@@ -261,7 +261,7 @@ class RemoteDesktopUi(HarnessMixin):
         if ignore_cert_errors:
             self.wait(
                 lambda: self.driver.exists("field-ignoreCertErrors"),
-                what="the Ignore Certificate Errors toggle",
+                what="the Ignore certificate errors toggle",
             )
             self.driver.click("field-ignoreCertErrors")
         if not auto_reconnect:

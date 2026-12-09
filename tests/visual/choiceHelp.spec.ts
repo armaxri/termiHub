@@ -205,7 +205,11 @@ for (const viewport of WINDOWS) {
               await editor.locator(id("field-securityMode")).click();
               const list = page.locator(".ui-select__content");
               await list.waitFor();
-              await expect(list).toContainText("Old, weak encryption; only for old servers");
+              // Three options, each doing what it says (#7108): NLA is strict,
+              // and the Legacy RDP option termiHub could not honour is gone.
+              await expect(list.getByRole("option")).toHaveCount(3);
+              await expect(list).toContainText("A server without NLA is refused");
+              await expect(list).not.toContainText("Legacy RDP");
               await inWindow(list, "security list");
               await shoot(page, state, EDITOR);
               break;

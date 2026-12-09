@@ -41,12 +41,19 @@
 //! ([`CertificateRejected`], [`CertDecisionTimedOut`], [`TlsUpgradeFailed`],
 //! #6590).
 //!
+//! A server that refuses every security protocol the connection's Security
+//! setting offered answers the X.224 Connection Request with a Negotiation
+//! Failure ([`ConnectorErrorKind::Negotiation`]); that is
+//! [`SidecarFailureKind::SecurityUnsupported`] (#7108), and
+//! [`failure_message`] names the server's failure code.
+//!
 //! Everything else is [`SidecarFailureKind::Connect`].
 
 use std::fmt;
 
 use ironrdp_connector::sspi;
 use ironrdp_connector::{ConnectorError, ConnectorErrorKind};
+use ironrdp_pdu::nego::FailureCode;
 use ironrdp_pdu::rdp::server_error_info::ProtocolIndependentCode;
 use ironrdp_pdu::rdp::server_redirection::ServerRedirectionPdu;
 use ironrdp_session::GracefulDisconnectReason;
@@ -463,6 +470,9 @@ pub fn classify(error: &anyhow::Error) -> SidecarFailureKind {
     if error.chain().any(|cause| cause.is::<RedirectRefused>()) {
         return SidecarFailureKind::Protocol;
     }
+    if negotiation_failure(error).is_some() {
+        return SidecarFailureKind::SecurityUnsupported;
+    }
     let auth = error.chain().any(|cause| {
         cause.is::<ServerLogonRejected>()
             || cause.is::<CredsspRejected>()
@@ -480,6 +490,55 @@ pub fn classify(error: &anyhow::Error) -> SidecarFailureKind {
     }
 }
 
+/// The server's X.224 Negotiation Failure code anywhere in `error`'s chain
+/// (#7108): the server refused every security protocol the client offered.
+pub fn negotiation_failure(error: &anyhow::Error) -> Option<FailureCode> {
+    error.chain().find_map(|cause| {
+        match cause
+            .downcast_ref::<ConnectorError>()
+            .map(ConnectorError::kind)
+        {
+            Some(ConnectorErrorKind::Negotiation(failure)) => Some(failure.code()),
+            _ => None,
+        }
+    })
+}
+
+/// The MS-RDPBCGR 2.2.1.2.2 name of a Negotiation Failure code, or `None` for
+/// a code the specification does not define.
+pub fn failure_code_name(code: FailureCode) -> Option<&'static str> {
+    Some(match code {
+        FailureCode::SSL_REQUIRED_BY_SERVER => "SSL_REQUIRED_BY_SERVER",
+        FailureCode::SSL_NOT_ALLOWED_BY_SERVER => "SSL_NOT_ALLOWED_BY_SERVER",
+        FailureCode::SSL_CERT_NOT_ON_SERVER => "SSL_CERT_NOT_ON_SERVER",
+        FailureCode::INCONSISTENT_FLAGS => "INCONSISTENT_FLAGS",
+        FailureCode::HYBRID_REQUIRED_BY_SERVER => "HYBRID_REQUIRED_BY_SERVER",
+        FailureCode::SSL_WITH_USER_AUTH_REQUIRED_BY_SERVER => {
+            "SSL_WITH_USER_AUTH_REQUIRED_BY_SERVER"
+        }
+        FailureCode::ENTRA_AUTH_REQUIRED_BY_SERVER => "ENTRA_AUTH_REQUIRED_BY_SERVER",
+        _ => return None,
+    })
+}
+
+/// The human-readable detail of a fatal sidecar error, for the desktop's
+/// error overlay: the whole chain, plus the server's failure code for a
+/// refused security negotiation (#7108), so "Details" says exactly what the
+/// server wants.
+pub fn failure_message(error: &anyhow::Error) -> String {
+    let message = format!("{error:#}");
+    match negotiation_failure(error) {
+        Some(code) => {
+            let raw = u32::from(code);
+            match failure_code_name(code) {
+                Some(name) => format!("{message} (server failure code {name})"),
+                None => format!("{message} (server failure code {raw})"),
+            }
+        }
+        None => message,
+    }
+}
+
 /// The lifecycle state the sidecar reports alongside a failure of `kind`.
 pub fn failure_state(kind: SidecarFailureKind) -> GraphicalState {
     match kind {
@@ -490,7 +549,8 @@ pub fn failure_state(kind: SidecarFailureKind) -> GraphicalState {
         | SidecarFailureKind::Unreachable
         | SidecarFailureKind::Dns
         | SidecarFailureKind::CertificateRejected
-        | SidecarFailureKind::Tls => GraphicalState::ConnectFailed,
+        | SidecarFailureKind::Tls
+        | SidecarFailureKind::SecurityUnsupported => GraphicalState::ConnectFailed,
         SidecarFailureKind::ServerClosed => GraphicalState::ServerClosed,
         SidecarFailureKind::Protocol => GraphicalState::Disconnected,
     }
@@ -678,6 +738,85 @@ mod tests {
             format!("{err:#}"),
             "RDP TLS upgrade failed: received fatal alert: HandshakeFailure"
         );
+    }
+
+    /// Every X.224 Negotiation Failure the server can answer (#7108) is the
+    /// typed `SecurityUnsupported`, rests in `ConnectFailed`, and its message
+    /// names the server's failure code.
+    #[test]
+    fn refused_security_negotiation_is_security_unsupported() {
+        for (code, name) in [
+            (
+                FailureCode::SSL_REQUIRED_BY_SERVER,
+                "SSL_REQUIRED_BY_SERVER",
+            ),
+            (
+                FailureCode::SSL_NOT_ALLOWED_BY_SERVER,
+                "SSL_NOT_ALLOWED_BY_SERVER",
+            ),
+            (
+                FailureCode::SSL_CERT_NOT_ON_SERVER,
+                "SSL_CERT_NOT_ON_SERVER",
+            ),
+            (FailureCode::INCONSISTENT_FLAGS, "INCONSISTENT_FLAGS"),
+            (
+                FailureCode::HYBRID_REQUIRED_BY_SERVER,
+                "HYBRID_REQUIRED_BY_SERVER",
+            ),
+            (
+                FailureCode::SSL_WITH_USER_AUTH_REQUIRED_BY_SERVER,
+                "SSL_WITH_USER_AUTH_REQUIRED_BY_SERVER",
+            ),
+            (
+                FailureCode::ENTRA_AUTH_REQUIRED_BY_SERVER,
+                "ENTRA_AUTH_REQUIRED_BY_SERVER",
+            ),
+        ] {
+            let err = anyhow::Error::new(ConnectorError::new(
+                "X.224 negotiation",
+                ConnectorErrorKind::Negotiation(code.into()),
+            ))
+            .context("RDP connection sequence failed");
+            assert_eq!(
+                classify(&err),
+                SidecarFailureKind::SecurityUnsupported,
+                "{name}"
+            );
+            assert_eq!(negotiation_failure(&err), Some(code));
+            let message = failure_message(&err);
+            assert!(message.contains("negotiation failure"), "{message}");
+            assert!(
+                message.ends_with(&format!("(server failure code {name})")),
+                "{message}"
+            );
+        }
+        assert_eq!(
+            failure_state(SidecarFailureKind::SecurityUnsupported),
+            GraphicalState::ConnectFailed
+        );
+    }
+
+    /// An undefined failure code is still a refused negotiation, reported by
+    /// its number.
+    #[test]
+    fn unknown_negotiation_failure_code_is_reported_by_number() {
+        let err = anyhow::Error::new(ConnectorError::new(
+            "X.224 negotiation",
+            ConnectorErrorKind::Negotiation(FailureCode::from(99).into()),
+        ));
+        assert_eq!(classify(&err), SidecarFailureKind::SecurityUnsupported);
+        assert!(failure_message(&err).ends_with("(server failure code 99)"));
+    }
+
+    /// Any other failure keeps its plain chain as the message.
+    #[test]
+    fn other_failures_keep_their_plain_message() {
+        let err = anyhow::Error::new(ConnectorError::new(
+            "CredSSP",
+            ConnectorErrorKind::AccessDenied,
+        ))
+        .context("RDP CredSSP / capability exchange failed");
+        assert_eq!(failure_message(&err), format!("{err:#}"));
     }
 
     #[test]

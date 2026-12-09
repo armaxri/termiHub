@@ -174,6 +174,8 @@ test("a helper that never gets there fails as timed out, with what to check", as
   const error = page.locator("[data-testid=remote-desktop-overlay-error]");
   await expect(error).toContainText("Timed out");
   await expect(error).toContainText("Network Level Authentication");
+  // #7113: Retry comes first and holds focus, so Enter retries; Ping host follows it.
+  await expect(page.locator("[data-testid=remote-desktop-retry]")).toBeFocused();
   await shoot(page, "timed-out", "remote-desktop-overlay-error");
 });
 

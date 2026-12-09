@@ -92,8 +92,8 @@ export function disconnectCauseLineForTab(
   exit: TerminalExitInfo | undefined,
   endCause: SessionEndCause | undefined
 ): string | undefined {
-  const { cause, device } = disconnectCauseForTab(tabId, exit, endCause);
-  return cause ? disconnectCauseLine(cause, { code: exit?.code, device }) : undefined;
+  const { transport, cause, device } = disconnectCauseForTab(tabId, exit, endCause);
+  return cause ? disconnectCauseLine(cause, { code: exit?.code, device, transport }) : undefined;
 }
 
 /**

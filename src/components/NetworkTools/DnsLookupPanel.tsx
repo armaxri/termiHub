@@ -5,6 +5,8 @@ import { Button, Field, Input, Select } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
 import { dnsRecordsTable, dnsRecordsToCsv, exportNetworkResults } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
+import { CopyResultsButton } from "./CopyResultsButton";
+import { resultsToText, rowCopies } from "./copyResults";
 import { paramString, recordToolRun, useRerunAfterUpdate } from "./runHistory";
 import { networkDnsLookup } from "@/services/networkApi";
 import type { DnsRecord, DnsRecordType, DnsResult, NetworkToolRun } from "@/types/network";
@@ -18,6 +20,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { NetworkPanelHeader } from "./NetworkPanelHeader";
 const RECORD_TYPES: DnsRecordType[] = [
   "A",
   "AAAA",
@@ -51,6 +54,8 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
   const [server, setServer] = useState("");
   const [records, setRecords] = useState<DnsRecord[]>([]);
   const [queryMs, setQueryMs] = useState<number | null>(null);
+  // What the shown records answer, for the copied summary (#7087).
+  const [answered, setAnswered] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The failure's machine slug (#6846), read with `error`.
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -102,6 +107,9 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
       });
       setRecords(result.records);
       setQueryMs(result.queryMs);
+      setAnswered(
+        `DNS lookup ${hostname} (${recordType}) · DNS server: ${params.server || "system default"}`
+      );
       void recordToolRun({
         tool: "dns-lookup",
         status: "completed",
@@ -158,6 +166,11 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
     { key: "ttl", label: "TTL" },
   ];
 
+  const footer =
+    queryMs != null ? `Query time: ${queryMs}ms · ${records.length} record(s) found` : null;
+  const recordsTable = dnsRecordsTable(records);
+  const copyText = () => resultsToText([answered, footer], recordsTable);
+
   const formattedRows = records.map((r) => ({
     recordType: r.recordType,
     name: r.name,
@@ -167,9 +180,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
 
   return (
     <form className="network-panel" data-testid="dns-lookup-panel">
-      <div className="network-panel__header">
-        <span className="network-panel__title">DNS lookup</span>
-      </div>
+      <NetworkPanelHeader title="DNS lookup" />
 
       <div className="network-panel__form">
         <Field
@@ -226,6 +237,11 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
           >
             Export
           </Button>
+          <CopyResultsButton
+            getText={copyText}
+            disabled={records.length === 0}
+            data-testid="dns-copy"
+          />
           {running && (
             <Button
               variant="danger"
@@ -260,9 +276,9 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
         columns={columns}
         rows={formattedRows}
         rowTestIdPrefix="dns-result"
-        footer={
-          queryMs != null ? `Query time: ${queryMs}ms · ${records.length} record(s) found` : null
-        }
+        rowCopies={(i) => rowCopies(recordsTable.rows[i], { id: "value", text: records[i]?.value })}
+        rowLabel={(i) => (records[i] ? `${records[i].recordType} ${records[i].value}` : "")}
+        footer={footer}
       />
 
       <NetworkToolHistory tool="dns-lookup" onRerun={handleRerun} rerunDisabled={running} />

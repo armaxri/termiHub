@@ -16,7 +16,7 @@ export const CHOICE_VALUES = {
   parity: ["none", "odd", "even"],
   flowControl: ["none", "hardware", "software"],
   preferredEncoding: ["zrle", "raw"],
-  securityMode: ["auto", "nla", "tls", "rdp"],
+  securityMode: ["auto", "nla", "tls"],
   jumpHostSource: ["saved", "inline"],
   agentBinarySource: ["github", "branch", "local"],
 } as const;

@@ -1,7 +1,8 @@
 /**
  * A saved connection's host opens a network tool (#6833): its context menu has
- * a "Network tools" submenu with Ping, Traceroute and Port check, each opening
- * the tool prefilled with the host (a port check with the connection's port).
+ * a "Network tools" submenu with Ping, Traceroute, DNS lookup and Port check,
+ * each opening the tool prefilled with the host (a port check with the
+ * connection's port). An SSH connection also offers New tunnel… (#7089).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -45,6 +46,7 @@ describe("ConnectionList — Network tools submenu (#6833)", () => {
   let container: HTMLDivElement;
   let root: Root;
   const openNetworkDiagnosticTab = vi.fn();
+  const openTunnelEditorTab = vi.fn();
 
   beforeEach(() => {
     container = document.createElement("div");
@@ -52,7 +54,8 @@ describe("ConnectionList — Network tools submenu (#6833)", () => {
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
     openNetworkDiagnosticTab.mockClear();
-    useAppStore.setState({ openNetworkDiagnosticTab });
+    openTunnelEditorTab.mockClear();
+    useAppStore.setState({ openNetworkDiagnosticTab, openTunnelEditorTab });
     seedSettings({ ...baseSettings });
   });
 
@@ -85,13 +88,13 @@ describe("ConnectionList — Network tools submenu (#6833)", () => {
     act(() => q("context-connection-network-tools").click());
   }
 
-  it("lists Ping, Traceroute and Port check for a connection with a host", async () => {
+  it("lists Ping, Traceroute, DNS lookup and Port check for a connection with a host", async () => {
     await renderWith([connection("db1", "ssh", { host: "db1.example.com", port: 2222 })]);
     openSubmenu("db1");
     const items = Array.from(
       q("context-connection-network-tools-submenu").querySelectorAll('[role="menuitem"]')
     ).map((el) => el.textContent);
-    expect(items).toEqual(["Ping", "Traceroute", "Port check"]);
+    expect(items).toEqual(["Ping", "Traceroute", "DNS lookup", "Port check"]);
   });
 
   it("opens the tool prefilled with the connection's host", async () => {
@@ -116,6 +119,33 @@ describe("ConnectionList — Network tools submenu (#6833)", () => {
       "db1",
       "2222"
     );
+  });
+
+  it("looks up the connection's host name (#7089)", async () => {
+    await renderWith([connection("db1", "ssh", { host: "db1.example.com", port: 2222 })]);
+    openSubmenu("db1");
+    act(() => q("context-connection-dns-lookup").click());
+    expect(openNetworkDiagnosticTab).toHaveBeenCalledWith(
+      "dns-lookup",
+      "db1.example.com",
+      "db1",
+      undefined
+    );
+  });
+
+  it("opens a new tunnel through an SSH connection, with it chosen (#7089)", async () => {
+    await renderWith([connection("db1", "ssh", { host: "db1.example.com", port: 2222 })]);
+    openMenu("db1");
+    expect(q("context-connection-new-tunnel").textContent?.trim()).toBe("New tunnel…");
+    act(() => q("context-connection-new-tunnel").click());
+    expect(openTunnelEditorTab).toHaveBeenCalledWith(null, { sshConnectionId: "db1" });
+  });
+
+  it("offers no New tunnel… on a connection that is not SSH", async () => {
+    await renderWith([connection("sw1", "telnet", { host: "sw1.example.com", port: 23 })]);
+    openMenu("sw1");
+    expect(q("context-connection-edit")).not.toBeNull();
+    expect(q("context-connection-new-tunnel")).toBeNull();
   });
 
   it("offers no network tools for a connection without a host", async () => {

@@ -132,6 +132,11 @@ function Header({ cell }: { cell: HeaderCell }) {
     fileManagerLabel: "Reveal in Finder",
     pasteTooltip: cell.clipboard ? 'Paste "report.pdf" (copy)' : null,
     bookmarksMenu: null,
+    // Back has somewhere to go, Forward does not (#7101).
+    backTarget: "/srv/app/releases/2026.12.1/config",
+    forwardTarget: null,
+    onBack: noop,
+    onForward: noop,
     onNavigateUp: noop,
     onNavigateToCwd: noop,
     onCdHere: noop,

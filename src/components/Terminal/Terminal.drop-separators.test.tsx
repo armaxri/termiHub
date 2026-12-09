@@ -310,4 +310,49 @@ describe("Terminal — reconnected marker (#5660)", () => {
     expect(written()).toMatch(new RegExp(`— restarted ${CLOCK} —`));
     expect(written()).not.toContain("reconnected");
   });
+
+  async function reconnect(): Promise<void> {
+    act(() => {
+      useAppStore.getState().reconnectTerminal("tab-1");
+    });
+    await act(async () => {
+      await wait(50);
+    });
+  }
+
+  it("writes a plain new-session marker after the user's own exit (#7077)", async () => {
+    await mount({ type: "ssh", config: { host: "bastion" } });
+    await fireExit(0);
+    await reconnect();
+    expect(written()).toMatch(new RegExp(`— new session ${CLOCK} —`));
+    expect(written()).not.toContain("running programs were lost");
+  });
+
+  it("writes a plain new-session marker after a user Disconnect (#7077)", async () => {
+    await mount({ type: "ssh", config: { host: "bastion" } });
+    useAppStore.getState().markSessionKilled("session-1");
+    await fireExit(null);
+    await reconnect();
+    expect(written()).toMatch(new RegExp(`— new session ${CLOCK} —`));
+    expect(written()).not.toContain("running programs were lost");
+  });
+
+  it("keeps the lost-programs marker after a dropped link (#7077)", async () => {
+    await mount({ type: "ssh", config: { host: "bastion" } });
+    await fireExit(null, "io_error");
+    await reconnect();
+    expect(written()).toMatch(
+      new RegExp(`— reconnected ${CLOCK} — new remote shell; running programs were lost`)
+    );
+  });
+});
+
+describe("Terminal — a local shell the user ended (#7077)", () => {
+  it("writes 'ended by you', not [Process exited]", async () => {
+    await mount({ type: "local", config: { shell: "/bin/bash" } });
+    useAppStore.getState().markSessionKilled("session-1");
+    await fireExit(null);
+    expect(written()).toMatch(new RegExp(`— ended by you ${CLOCK} —`));
+    expect(written()).not.toContain("[Process exited]");
+  });
 });

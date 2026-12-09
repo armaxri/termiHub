@@ -1,15 +1,21 @@
 /**
  * Network tool tab titles (#6832). A tool tab is named after the tool until it
  * runs; from its first run on it names the run's target (`Ping: db1.example.com`,
- * `Port scan: 192.168.1.0/24`, `DNS: example.com (MX)`), so a strip of ping tabs
+ * `Port check: 192.168.1.0/24`, `DNS: example.com (MX)`), so a strip of ping tabs
  * reads `Ping: db1 | Ping: db2` instead of `Ping | Ping`.
  */
 
 import type { NetworkDiagnosticMeta, NetworkTool } from "@/types/terminal";
 
+/**
+ * The port tool's one name (#7089): its tab, panel heading, menus, palette
+ * entry and docs all call it this, never "port scan" or "port scanner".
+ */
+export const PORT_CHECK_LABEL = "Port check";
+
 /** A tool tab's name before it has run. */
 export const NETWORK_TOOL_TAB_LABEL: Record<NetworkTool, string> = {
-  "port-scanner": "Port scanner",
+  "port-scanner": PORT_CHECK_LABEL,
   ping: "Ping",
   "ping-sweep": "Ping sweep",
   "dns-lookup": "DNS lookup",
@@ -28,7 +34,7 @@ export const NETWORK_TOOL_TAB_LABEL: Record<NetworkTool, string> = {
 export const NETWORK_TOOL_RUN_LABEL: Partial<Record<NetworkTool, string>> = {
   ping: "Ping",
   "ping-sweep": "Ping sweep",
-  "port-scanner": "Port scan",
+  "port-scanner": PORT_CHECK_LABEL,
   "dns-lookup": "DNS",
   traceroute: "Traceroute",
 };
@@ -64,9 +70,13 @@ export function isIdleNetworkToolTab(
   );
 }
 
-/** `Ping: `, `Port scan: `, … — every prefix a retitled tool tab starts with. */
+/**
+ * `Ping: `, `Port check: `, … — every prefix a retitled tool tab starts with,
+ * and `Port scan: `, the port check's title before #7089, which a tab saved in
+ * a workspace may still carry.
+ */
 const RUN_TITLE_PREFIX = new RegExp(
-  `^(?:${Object.values(NETWORK_TOOL_RUN_LABEL)
+  `^(?:${[...Object.values(NETWORK_TOOL_RUN_LABEL), "Port scan"]
     .map((l) => l!.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
     .join("|")}): `,
   "u"

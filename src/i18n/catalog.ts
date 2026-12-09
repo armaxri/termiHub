@@ -127,6 +127,14 @@ const en = {
   "connection.heading.securityUnsupported": "The server's security type isn't supported",
   "connection.hint.securityUnsupported":
     "The server only offers sign-in or encryption methods termiHub doesn't support. Ask its administrator to enable a supported one.",
+  // An RDP server that refused the protocols the Security setting offered
+  // (#7108): what to set instead, by the setting that was refused.
+  "connection.hint.securityUnsupported.rdpNla":
+    "The server doesn't accept Network Level Authentication (NLA). Set Security to Auto or TLS, or turn on NLA on the server.",
+  "connection.hint.securityUnsupported.rdpTls":
+    "The server requires Network Level Authentication (NLA). Set Security to Auto or NLA.",
+  "connection.hint.securityUnsupported.rdp":
+    "The server accepts neither TLS nor NLA, only older or other security termiHub doesn't support. Ask its administrator to allow TLS or NLA. Details shows what the server asked for.",
   "connection.hint.securityUnsupported.vnc":
     "The VNC server only offers sign-in or encryption methods termiHub doesn't support. Enable VNC password authentication or VeNCrypt with TLS or X.509 on the server.",
   // Docker attach to a stopped container, and Docker / Podman not running
@@ -780,6 +788,8 @@ const en = {
   "drop.separator.network": "— connection lost {time} —",
   // The user ended the link: a tab or agent Disconnect (#5959).
   "drop.separator.user": "— disconnected by you {time} —",
+  // The user ended a local process (local, WSL, Docker shell): "End session" (#7077).
+  "drop.separator.userLocal": "— ended by you {time} —",
   "drop.separator.remoteClosed": "— connection closed by server {time} —",
   "drop.separator.reconnected": "— reconnected {time} —",
   // After a reconnect the marker says what the new session lost (#5831, R-101).
@@ -791,6 +801,8 @@ const en = {
   "drop.separator.resumed": "— reconnected {time} — session resumed —",
   // A local process is started again, not reconnected (#5955).
   "drop.separator.restarted": "— restarted {time} —",
+  // A reconnect after the user ended the session (exit, Disconnect): nothing was lost (#7077).
+  "drop.separator.newSession": "— new session {time} —",
   "drop.separator.reconnectedTelnet":
     "— reconnected {time} — new telnet session; the remote state was not restored",
   // ── Serial line control (#6753): menu rows and scrollback markers ──────
@@ -834,6 +846,10 @@ const en = {
   "drop.overlay.scrollbackKept": "Scrollback is kept.",
   // ── Why a session ended: one cause line everywhere (#5831) ──────────────
   "drop.cause.user": "You disconnected this session.",
+  "drop.cause.userLocal": "You ended this session.",
+  // The tab menu item that ends a session (#7077): a local process is ended, a link disconnected.
+  "drop.menu.endSession": "End session",
+  "drop.menu.disconnect": "Disconnect",
   "drop.cause.ended": "The session ended normally.",
   "drop.cause.endedCode": "The session ended normally (exit code {code}).",
   // Its server sent no status that is the shell's (#5995): no "normally".
@@ -1697,11 +1713,11 @@ const en = {
   "choice.securityMode.auto.how": "That is usually NLA; an older server may settle on TLS.",
   "choice.securityMode.auto.example": "Will not connect? Try Auto, then TLS.",
   "choice.securityMode.nla.summary":
-    "Your password is checked before the remote desktop opens. Most Windows servers",
+    "Your password is checked before the remote desktop opens. A server without NLA is refused",
   "choice.securityMode.nla.lead":
     "Network Level Authentication: the server checks who you are before it starts a session.",
   "choice.securityMode.nla.how":
-    "The connection is encrypted with TLS, and a stranger never gets a sign-in screen.",
+    "The connection is encrypted, a stranger never gets a sign-in screen, and termiHub never falls back to a server without NLA.",
   "choice.securityMode.nla.example": "Current Windows and Windows Server use this by default.",
   "choice.securityMode.tls.summary":
     "Encrypted; you sign in on the remote login screen. Try this if NLA is refused",
@@ -1709,11 +1725,6 @@ const en = {
   "choice.securityMode.tls.how":
     "The server starts a session and shows its own login screen before it knows who you are.",
   "choice.securityMode.tls.example": "A server that has NLA turned off, or refuses it.",
-  "choice.securityMode.rdp.summary": "Old, weak encryption; only for old servers",
-  "choice.securityMode.rdp.lead": "RDP's own encryption from before TLS.",
-  "choice.securityMode.rdp.how":
-    "Someone on the network path can read or change it, your password included.",
-  "choice.securityMode.rdp.example": "Only a very old server that offers nothing else.",
   "choice.jumpHostSource.saved.summary": "An SSH connection you saved",
   "choice.jumpHostSource.saved.lead":
     "Saved connection: the hop reuses a saved SSH connection, with its host, user and sign-in.",
@@ -1770,6 +1781,20 @@ const en = {
     "Never starts with no tabs; Ask each time lets you choose which tabs to reopen; Always reopens them without asking. Shells start fresh; background sessions on a remote agent reattach. Tabs that can no longer connect show as disconnected.",
   "restore.setting.description":
     "Never, ask, or always reopen the tabs and layout from last time when termiHub starts. Shells start fresh; background sessions reattach",
+  // ── Copying network tool results (#7087) ───────────────────────────────
+  // Copy sits beside Export: plain text, the summary first, then the table
+  // tab-separated so it pastes as a table into a sheet.
+  "network.copy.button": "Copy",
+  "network.copy.tooltip": "Copy the results as text",
+  "network.copy.results.done": "Copied the results",
+  "network.copy.results.failed": "Couldn't copy the results",
+  "network.copy.address": "Copy address",
+  "network.copy.address.done": "Copied the address",
+  "network.copy.value": "Copy value",
+  "network.copy.value.done": "Copied the value",
+  "network.copy.row": "Copy row",
+  "network.copy.row.done": "Copied the row",
+  "network.copy.failed": "Couldn't copy",
   // The "Run on" control of a network tool tab (#7090). The select is named
   // after the tool's display name, never its id; the scope and the agent's
   // state are separate statements, the state worded as on the Services rows.
