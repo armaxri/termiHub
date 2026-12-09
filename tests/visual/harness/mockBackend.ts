@@ -84,6 +84,8 @@ export interface VisualScenario {
   agentSerialDefinition?: boolean;
   /** Each listed agent's last connect error, by agent id (#6591). */
   agentErrors?: Record<string, string>;
+  /** Agents whose link dropped and is being reconnected, expanded (#7125). */
+  agentReconnecting?: string[];
   /** Live sessions on each agent, by agent id (#7039: the update strip's session list). */
   agentSessions?: Record<string, unknown[]>;
   /** Expand each agent that has `agentSessions`, so its "Active sessions" show (#7124). */
@@ -1289,6 +1291,17 @@ function regionView(region: string, populated: boolean): unknown {
       };
     }
     if (agentSessions) return { ...AGENTS_VIEW, sessions: agentSessions };
+    const agentReconnecting = window.__VISUAL_SCENARIO__?.agentReconnecting;
+    if (agentReconnecting) {
+      return {
+        ...AGENTS_VIEW,
+        agents: AGENTS_VIEW.agents.map((a) =>
+          agentReconnecting.includes(a.id)
+            ? { ...a, connectionState: "reconnecting", isExpanded: true }
+            : a
+        ),
+      };
+    }
     const agentErrors = window.__VISUAL_SCENARIO__?.agentErrors;
     if (agentErrors) {
       return {

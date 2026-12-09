@@ -83,7 +83,7 @@ describe("coordinated agent-update notice (#4489)", () => {
   });
 
   describe("waiting", () => {
-    it("records the notice and shows a loading notice with Cancel", () => {
+    it("records the notice and shows a loading notice with Stop reconnecting (#7125)", () => {
       useAppStore.getState().handleAgentUpdatePending(AGENT_ID, "1.4.0", 5);
 
       const pending = useAppStore.getState().agentUpdatePending[AGENT_ID];
@@ -92,7 +92,7 @@ describe("coordinated agent-update notice (#4489)", () => {
       const [message, opts] = toastMocks.loading.mock.calls[0];
       expect(message).toBe("prod-box is being updated by another host…");
       expect(opts.id).toBe(TOAST_ID);
-      expect(opts.action.label).toBe("Cancel");
+      expect(opts.action.label).toBe("Stop reconnecting");
     });
 
     it("runs no reconnect of its own: the backend owns the suspend and reconnect", () => {

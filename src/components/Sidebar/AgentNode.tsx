@@ -156,7 +156,9 @@ import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { errorMessage } from "@/utils/errorMessage";
 import { toastConnectCanceled } from "@/utils/connectCanceledToast";
 import { t, tf } from "@/i18n/catalog";
-import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
+import { connectionStateWord, connectionVerb } from "@/utils/connectionStateCopy";
+import { useAgentReconnectCause } from "@/store/agentReconnectCause";
+import { agentReconnectingLine } from "./agentReconnectingLine";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
@@ -1345,6 +1347,8 @@ export function AgentNode({
   const isReconnecting = agent.connectionState === "reconnecting";
   const isConnecting = agent.connectionState === "connecting";
   const isDisconnected = agent.connectionState === "disconnected";
+  // Why the link dropped, while the agent reconnects (#7125).
+  const reconnectCause = useAgentReconnectCause(agent.id);
   // Never-connected vs failed (#5621): adjust the local failure state while
   // rendering when the connection state changes (React's "adjusting state on a
   // prop change" pattern), so a drop is caught on the render that shows it.
@@ -1817,10 +1821,23 @@ export function AgentNode({
     try {
       await cancelConnectAgent(agent.id);
     } catch (err) {
-      frontendLog("agent_node", `Failed to cancel agent connect: ${errorMessage(err)}`);
-      toast.failure({ title: `Couldn't cancel`, reason: err });
+      frontendLog("agent_node", `Failed to abort agent connect: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't abort the connect to ${agent.name}`, reason: err });
     }
-  }, [agent.id, markUserEnded]);
+  }, [agent.id, agent.name, markUserEnded]);
+
+  // Stop a running reconnect (#7125): a Disconnect, which the backend lets
+  // supersede the reconnect loop. The row then reads Not connected, as after
+  // any Disconnect, and the agent's open tabs end.
+  const handleStopReconnecting = useCallback(async () => {
+    markUserEnded();
+    try {
+      await disconnectRemoteAgent(agent.id);
+    } catch (err) {
+      clearUserEnded();
+      toast.failure({ title: `Couldn't stop reconnecting to ${agent.name}`, reason: err });
+    }
+  }, [agent.id, agent.name, disconnectRemoteAgent, markUserEnded, clearUserEnded]);
 
   const handleNewShellSession = useCallback(() => {
     const defaultShell = agent.capabilities?.availableShells?.[0];
@@ -2279,15 +2296,32 @@ export function AgentNode({
                 // Inline Abort so a stuck connect is abortable without opening the
                 // context menu (G1, #1235).
                 <div className="connection-list__group-actions connection-list__group-actions--inline">
-                  <Tooltip content="Abort connect" side="top">
+                  <Tooltip content={connectionVerb("abort")} side="top">
                     <Button
                       variant="ghost"
                       size="sm"
                       iconOnly
                       icon={<XCircle size={ICON_SIZE.md} />}
                       onClick={() => void handleCancelConnect()}
-                      aria-label="Abort connect"
+                      aria-label={connectionVerb("abort")}
                       data-testid={`agent-cancel-connect-${agent.id}`}
+                    />
+                  </Tooltip>
+                </div>
+              )}
+              {isReconnecting && (
+                // Inline Stop reconnecting (#7125): the verb the map gives a
+                // running reconnect, as terminal and remote-desktop tabs offer.
+                <div className="connection-list__group-actions connection-list__group-actions--inline">
+                  <Tooltip content={connectionVerb("stopReconnecting")} side="top">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      iconOnly
+                      icon={<XCircle size={ICON_SIZE.md} />}
+                      onClick={() => void handleStopReconnecting()}
+                      aria-label={connectionVerb("stopReconnecting")}
+                      data-testid={`agent-stop-reconnecting-${agent.id}`}
                     />
                   </Tooltip>
                 </div>
@@ -2408,16 +2442,27 @@ export function AgentNode({
 
         <ContextMenuContent onCloseAutoFocus={newFolderMenu.onCloseAutoFocus}>
           {isConnecting ? (
-            // A connecting agent is no longer a dead-end: offer Cancel, which
-            // aborts the in-flight handshake (G1, #1235).
+            // A connecting agent is no longer a dead-end: offer Abort, which
+            // aborts the in-flight handshake (G1, #1235; one verb, #7125).
             <MenuItem
               onSelect={() => void handleCancelConnect()}
               data-testid="context-agent-cancel-connect"
             >
               <XCircle size={ICON_SIZE.sm} />
-              Cancel connect
+              {connectionVerb("abort")}
             </MenuItem>
-          ) : !isConnected && !isReconnecting ? (
+          ) : isReconnecting ? (
+            // A reconnecting agent refuses Shut down and Running sessions…, and
+            // its sessions cannot do anything until the link is back: offer only
+            // Stop reconnecting, besides Edit and Delete below (#7125).
+            <MenuItem
+              onSelect={() => void handleStopReconnecting()}
+              data-testid="context-agent-stop-reconnecting"
+            >
+              <XCircle size={ICON_SIZE.sm} />
+              {connectionVerb("stopReconnecting")}
+            </MenuItem>
+          ) : !isConnected ? (
             <>
               <MenuItem
                 onSelect={handleConnect}
@@ -2461,7 +2506,7 @@ export function AgentNode({
                 <Terminal size={ICON_SIZE.sm} />
                 Running sessions…
               </MenuItem>
-              {isConnected && canUpdateAgent && (
+              {canUpdateAgent && (
                 <MenuItem
                   onSelect={() => void handleOpenUpdate()}
                   data-testid="context-agent-update"
@@ -2645,7 +2690,9 @@ export function AgentNode({
                   style={{ paddingLeft: 24 }}
                 >
                   <RefreshCw size={ICON_SIZE.xs} />
-                  {connectionStateHeading("reconnecting")}
+                  <span data-testid={`agent-reconnecting-line-${agent.id}`}>
+                    {agentReconnectingLine(reconnectCause)}
+                  </span>
                 </div>
               )}
 

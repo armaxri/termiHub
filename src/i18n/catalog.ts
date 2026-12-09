@@ -759,6 +759,8 @@ const en = {
   "connection.state.notConnected": "Not connected",
   "connection.heading.connecting": "Connecting…",
   "connection.heading.reconnecting": "Reconnecting…",
+  // A reconnect whose cause is known names it first (#7125).
+  "connection.heading.reconnectingCause": "{cause} — reconnecting…",
   "connection.heading.failed": "Connection failed",
   "connection.heading.ended": "Session ended",
   // The verbs, one per state: Abort a connect, Retry a failed one, Stop
