@@ -204,14 +204,13 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
   },
 
   updateSettingsWith: (update, options) => {
+    // Pass the options on only when given, so the save call stays one argument.
+    const save = (doc: AppSettings) =>
+      options ? get().updateSettings(doc, options) : get().updateSettings(doc);
     // Nothing in flight: save now, so an idle edit is as immediate as before.
-    if (inFlightSaves.size === 0) {
-      return get().updateSettings(update(currentSettingsView()), options);
-    }
+    if (inFlightSaves.size === 0) return save(update(currentSettingsView()));
     lastSave = null;
-    return Promise.allSettled([...inFlightSaves]).then(() =>
-      get().updateSettings(update(freshestSettings()), options)
-    );
+    return Promise.allSettled([...inFlightSaves]).then(() => save(update(freshestSettings())));
   },
 
   updateShellIntegration: async (nextSi) => {
