@@ -289,7 +289,8 @@ export function LogViewer({ isVisible }: LogViewerProps) {
       }
       revealContainingFolder(path, "log_viewer", "open log folder");
     } catch (err) {
-      reportFailure("Couldn't open the log folder", "open log folder", err);
+      logFailure("open log folder", err);
+      toast.failure({ title: "Couldn't open the log folder", reason: err });
     }
   }, []);
 
