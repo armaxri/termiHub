@@ -9,6 +9,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::commands::remote_desktop::release_on_takeover;
+use crate::commands::window_drop::{placement_for_drop, ClientPoint, WindowPlacement};
 use crate::session::graphical_manager::GraphicalSessionManager;
 use crate::session::manager::SessionManager;
 use crate::utils::errors::TerminalError;
@@ -43,6 +44,10 @@ pub struct WindowInfo {
 /// drains it on boot via [`take_pending_handoffs`]. Returns the new window's
 /// unique label so the caller can address it, once the window exists.
 ///
+/// With a `drop_point` (a tab torn off the calling window, #7059) the new
+/// window opens under that point, sized like the calling window and clamped
+/// onto the monitor under the point. Without one the OS places it.
+///
 /// # Why this command is `async` (#4024)
 ///
 /// Tauri runs a **synchronous** command on the main thread, inside the
@@ -60,10 +65,13 @@ pub struct WindowInfo {
 #[tauri::command]
 pub async fn open_window(
     app: AppHandle,
+    window: WebviewWindow,
     window_manager: State<'_, WindowManager>,
     handoff: Option<HandoffRecord>,
     restore: Option<serde_json::Value>,
+    drop_point: Option<ClientPoint>,
 ) -> Result<String, String> {
+    let placement = drop_point.and_then(|point| placement_for_drop(&window, point));
     let label = window_manager.next_label();
     if let Some(record) = handoff {
         window_manager.queue_handoff(&label, record);
@@ -74,7 +82,7 @@ pub async fn open_window(
         window_manager.queue_restore(&label, groups);
     }
 
-    if let Err(e) = build_app_window(&app, &label) {
+    if let Err(e) = build_app_window(&app, &label, placement) {
         tracing::error!("Failed to create window {label}: {e}");
         // Nothing will ever drain the queues of a window that does not exist.
         let _ = window_manager.take_handoffs(&label);
@@ -98,11 +106,22 @@ pub async fn open_window(
 /// handler — WebView2 deadlocks (#4024). Call it from an `async` command (or a
 /// spawned thread/task). The guard test in this module enforces this for every
 /// `#[tauri::command]` in the crate.
-pub(crate) fn build_app_window(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
-    WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
+///
+/// `placement` puts the window at a chosen spot and size (see
+/// [`WindowPlacement`]); `None` keeps the default 1280×800 at the OS's spot.
+pub(crate) fn build_app_window(
+    app: &AppHandle,
+    label: &str,
+    placement: Option<WindowPlacement>,
+) -> tauri::Result<WebviewWindow> {
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title("termiHub")
-        .inner_size(1280.0, 800.0)
-        .min_inner_size(800.0, 600.0)
+        .min_inner_size(800.0, 600.0);
+    let builder = match placement {
+        Some(p) => builder.inner_size(p.width, p.height).position(p.x, p.y),
+        None => builder.inner_size(1280.0, 800.0),
+    };
+    builder
         // Same in-memory web data store as the main window in portable mode on
         // macOS (#5764): WKWebView cannot move its data folder.
         .incognito(crate::utils::app_dirs::use_ephemeral_webview_store(

@@ -901,6 +901,8 @@ pub fn run() -> anyhow::Result<()> {
             commands::window::list_session_owners,
             commands::window::focus_window,
             commands::window::list_windows,
+            commands::window_drop::window_at_drop_point,
+            commands::window_drop::move_window_to_drop_point,
             commands::window::report_window_tab_count,
             commands::window::report_window_layout,
             commands::window::collect_window_layouts,
@@ -1195,7 +1197,8 @@ pub fn run() -> anyhow::Result<()> {
                         let label = wm.next_label();
                         // macOS-only, so the Windows WebView2 sync-creation
                         // deadlock (#4024) cannot apply to this event handler.
-                        if let Err(e) = commands::window::build_app_window(app_handle, &label) {
+                        if let Err(e) = commands::window::build_app_window(app_handle, &label, None)
+                        {
                             tracing::error!("Failed to recreate window on reopen: {e}");
                         }
                     }
