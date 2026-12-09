@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { currentSettingsView } from "@/store/settingsBridge";
 import { acknowledgeCrashReports, getCrashReportNotice } from "@/services/api";
 import type { CrashReportNotice as Notice } from "@/types/diagnostics";
 import { frontendLog } from "@/utils/frontendLog";
@@ -39,7 +38,7 @@ export const CRASH_NOTICE_OPT_OUT_LABEL = "Don't tell me about future crashes";
 
 export function CrashReportNotice() {
   const enabled = useProjectedSettings().showCrashReportNotice ?? true;
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const setViewedReport = useDiagnosticsDialogStore((s) => s.setViewedReport);
   const [notice, setNotice] = useState<Notice | null>(null);
   const markCrashChecked = useBottomBannerStore((s) => s.markCrashChecked);
@@ -82,11 +81,11 @@ export function CrashReportNotice() {
   const handleNeverShow = useCallback(async () => {
     dismiss();
     try {
-      await updateSettings({ ...currentSettingsView(), showCrashReportNotice: false });
+      await updateSettingsWith((s) => ({ ...s, showCrashReportNotice: false }));
     } catch (e) {
       frontendLog("crash_report", `persisting opt-out failed: ${errorMessage(e)}`);
     }
-  }, [dismiss, updateSettings]);
+  }, [dismiss, updateSettingsWith]);
 
   // #5548: the crash notice outranks every other bottom banner.
   const active = useBottomBannerSlot("crash-report", enabled && notice !== null);

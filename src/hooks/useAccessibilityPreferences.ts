@@ -61,7 +61,7 @@ function useInterfaceZoomSetting(interfaceZoom: number | undefined): void {
       }
       void useAppStore
         .getState()
-        .updateSettings({ ...current, interfaceZoom: zoomToSetting(level) })
+        .updateSettingsWith((s) => ({ ...s, interfaceZoom: zoomToSetting(level) }))
         .finally(() => {
           if (pendingRef.current === level) pendingRef.current = null;
         });

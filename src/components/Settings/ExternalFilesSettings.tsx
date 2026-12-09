@@ -4,7 +4,6 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { FilePlus2, Plus, Trash2, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { ExternalFileConfig } from "@/types/connection";
 import { Button, Input, Toggle, Tooltip, EmptyState } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -21,7 +20,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  */
 export function ExternalFilesSettings() {
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const reloadExternalConnections = useAppStore((s) => s.reloadExternalConnections);
   const [reloading, setReloading] = useState(false);
   // The reload spinner is static under reduced motion (#4039); the button text
@@ -49,12 +48,13 @@ export function ExternalFilesSettings() {
 
       // Auto-add the newly created file to the list
       if (!settings.externalConnectionFiles.some((f) => f.path === filePath)) {
-        const newFiles: ExternalFileConfig[] = [
-          ...settings.externalConnectionFiles,
-          { path: filePath, enabled: true },
-        ];
-        const newSettings = { ...settings, externalConnectionFiles: newFiles };
-        await updateSettings(newSettings);
+        await updateSettingsWith((s) => ({
+          ...s,
+          externalConnectionFiles: [
+            ...s.externalConnectionFiles,
+            { path: filePath, enabled: true },
+          ],
+        }));
         await reloadExternalConnections();
       }
     } catch (err) {
@@ -64,7 +64,7 @@ export function ExternalFilesSettings() {
       );
       throw err;
     }
-  }, [createName, settings, updateSettings, reloadExternalConnections]);
+  }, [createName, settings, updateSettingsWith, reloadExternalConnections]);
 
   const handleAddFile = useCallback(async () => {
     const path = await open({
@@ -76,35 +76,35 @@ export function ExternalFilesSettings() {
     // Don't add duplicates
     if (settings.externalConnectionFiles.some((f) => f.path === path)) return;
 
-    const newFiles: ExternalFileConfig[] = [
-      ...settings.externalConnectionFiles,
-      { path, enabled: true },
-    ];
-    const newSettings = { ...settings, externalConnectionFiles: newFiles };
-    await updateSettings(newSettings);
+    await updateSettingsWith((s) => ({
+      ...s,
+      externalConnectionFiles: [...s.externalConnectionFiles, { path, enabled: true }],
+    }));
     await reloadExternalConnections();
-  }, [settings, updateSettings, reloadExternalConnections]);
+  }, [settings, updateSettingsWith, reloadExternalConnections]);
 
   const handleRemoveFile = useCallback(
     async (path: string) => {
-      const newFiles = settings.externalConnectionFiles.filter((f) => f.path !== path);
-      const newSettings = { ...settings, externalConnectionFiles: newFiles };
-      await updateSettings(newSettings);
+      await updateSettingsWith((s) => ({
+        ...s,
+        externalConnectionFiles: s.externalConnectionFiles.filter((f) => f.path !== path),
+      }));
       await reloadExternalConnections();
     },
-    [settings, updateSettings, reloadExternalConnections]
+    [updateSettingsWith, reloadExternalConnections]
   );
 
   const handleToggleFile = useCallback(
     async (path: string) => {
-      const newFiles = settings.externalConnectionFiles.map((f) =>
-        f.path === path ? { ...f, enabled: !f.enabled } : f
-      );
-      const newSettings = { ...settings, externalConnectionFiles: newFiles };
-      await updateSettings(newSettings);
+      await updateSettingsWith((s) => ({
+        ...s,
+        externalConnectionFiles: s.externalConnectionFiles.map((f) =>
+          f.path === path ? { ...f, enabled: !f.enabled } : f
+        ),
+      }));
       await reloadExternalConnections();
     },
-    [settings, updateSettings, reloadExternalConnections]
+    [updateSettingsWith, reloadExternalConnections]
   );
 
   const handleReload = useCallback(async () => {

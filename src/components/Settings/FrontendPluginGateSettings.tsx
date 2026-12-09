@@ -24,13 +24,13 @@ import { FRONTEND_PLUGIN_GATE_ANCHOR } from "./settingsAnchors";
 export function FrontendPluginGateSettings() {
   const settings = useProjectedSettings();
   const enabled = settings.frontendPluginsEnabled ?? false;
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
   const handleToggle = useCallback(
     (checked: boolean) => {
-      void updateSettings({ ...settings, frontendPluginsEnabled: checked });
+      void updateSettingsWith((s) => ({ ...s, frontendPluginsEnabled: checked }));
     },
-    [settings, updateSettings]
+    [updateSettingsWith]
   );
 
   return (

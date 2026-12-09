@@ -135,7 +135,7 @@ function rowLabel(row: ConfirmationRow): string {
  */
 export function ImportedWorkspaceConfirmations() {
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const workspaces = useAppStore((s) => s.workspaces);
   const allowlist = useMemo(
     () => settings.workspaceImportAllowlist ?? [],
@@ -161,12 +161,12 @@ export function ImportedWorkspaceConfirmations() {
   const revoke = useCallback(async () => {
     if (!pending) return;
     const keys = pending.scope === "all" ? allowlist : [pending.key];
-    await updateSettings({
-      ...settings,
+    await updateSettingsWith((s) => ({
+      ...s,
       workspaceImportAllowlist: withImportsRevoked(allowlist, keys),
-    });
+    }));
     setPending(null);
-  }, [pending, allowlist, settings, updateSettings]);
+  }, [pending, allowlist, updateSettingsWith]);
 
   const count = allowlist.length;
 

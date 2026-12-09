@@ -33,7 +33,7 @@ export function SerialPortSettings({
   platform = getPlatform(),
 }: SerialPortSettingsProps) {
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const [newPrefix, setNewPrefix] = useState("");
   const [addError, setAddError] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -49,17 +49,17 @@ export function SerialPortSettings({
       const updated = prefixes.map((p) =>
         p.prefix === prefix ? { ...p, enabled: !p.enabled } : p
       );
-      updateSettings({ ...settings, serialPortScanPrefixes: updated });
+      updateSettingsWith((s) => ({ ...s, serialPortScanPrefixes: updated }));
     },
-    [prefixes, settings, updateSettings]
+    [prefixes, updateSettingsWith]
   );
 
   const handleDelete = useCallback(
     (prefix: string) => {
       const updated = prefixes.filter((p) => p.prefix !== prefix);
-      updateSettings({ ...settings, serialPortScanPrefixes: updated });
+      updateSettingsWith((s) => ({ ...s, serialPortScanPrefixes: updated }));
     },
-    [prefixes, settings, updateSettings]
+    [prefixes, updateSettingsWith]
   );
 
   const handleAdd = useCallback(() => {
@@ -71,9 +71,9 @@ export function SerialPortSettings({
     }
     setAddError("");
     const entry: SerialPortScanPrefix = { prefix: trimmed, enabled: true, builtIn: false };
-    updateSettings({ ...settings, serialPortScanPrefixes: [...prefixes, entry] });
+    updateSettingsWith((s) => ({ ...s, serialPortScanPrefixes: [...prefixes, entry] }));
     setNewPrefix("");
-  }, [newPrefix, prefixes, settings, updateSettings]);
+  }, [newPrefix, prefixes, updateSettingsWith]);
 
   const { builtIn, custom, enabledCount } = useMemo(() => {
     let enabled = 0;

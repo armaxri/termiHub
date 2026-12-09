@@ -50,7 +50,7 @@ export function resetPendingLanguagePackageUninstalls(): void {
  */
 export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSettingsProps) {
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
   const [pendingUninstall, setPendingUninstall] = useState<ReadonlySet<string>>(
     () => new Set(pendingUninstallIds)
@@ -70,26 +70,27 @@ export function LanguagePackagesSettings({ visibleFields }: LanguagePackagesSett
 
   const handleInstall = useCallback(
     (id: string) => {
-      const updated = [...(settings.installedLanguagePackages ?? []), id];
-      updateSettings({ ...settings, installedLanguagePackages: updated });
+      updateSettingsWith((s) => ({
+        ...s,
+        installedLanguagePackages: [...(s.installedLanguagePackages ?? []), id],
+      }));
       void registerAdditionalLanguagePackages([id]);
       // Reinstalling cancels a pending uninstall: the grammar never left.
       if (pendingUninstallIds.delete(id)) setPendingUninstall(new Set(pendingUninstallIds));
     },
-    [settings, updateSettings]
+    [updateSettingsWith]
   );
 
   const handleUninstall = useCallback(
     (id: string) => {
-      const updated = (settings.installedLanguagePackages ?? []).filter((p) => p !== id);
-      updateSettings({
-        ...settings,
-        installedLanguagePackages: updated.length > 0 ? updated : undefined,
+      updateSettingsWith((s) => {
+        const updated = (s.installedLanguagePackages ?? []).filter((p) => p !== id);
+        return { ...s, installedLanguagePackages: updated.length > 0 ? updated : undefined };
       });
       pendingUninstallIds.add(id);
       setPendingUninstall(new Set(pendingUninstallIds));
     },
-    [settings, updateSettings]
+    [updateSettingsWith]
   );
 
   // Installed packages plus uninstalled-but-still-loaded ones (pending restart).

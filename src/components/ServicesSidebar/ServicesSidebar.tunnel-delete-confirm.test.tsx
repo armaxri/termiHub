@@ -71,6 +71,8 @@ function seedStore(tunnel: TunnelConfig, state?: TunnelState) {
     saveTunnel: vi.fn(),
     deleteTunnel: mockDeleteTunnel,
     updateSettings: mockUpdateSettings,
+    // The opt-out persists through the read-modify-write writer (#7038).
+    updateSettingsWith: (fn: (s: object) => object) => mockUpdateSettings(fn({})),
     openTunnelEditorTab: vi.fn(),
   });
 }

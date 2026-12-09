@@ -31,7 +31,7 @@ const downloadUrlMock = vi.fn();
 const previewMock = vi.fn();
 const openDialogMock = vi.fn();
 const assessTrustMock = vi.fn();
-const updateSettings = vi.fn(() => Promise.resolve());
+const updateSettings = vi.fn((_settings: AppSettings) => Promise.resolve());
 let mockSettings: AppSettings;
 let mockPlugins: InstalledPlugin[];
 
@@ -50,11 +50,17 @@ vi.mock("@/store/useProjectedSettings", () => ({
 }));
 interface FakeStoreState {
   updateSettings: (settings: AppSettings) => Promise<void>;
+  updateSettingsWith: (update: (latest: AppSettings) => AppSettings) => Promise<void>;
   plugins: InstalledPlugin[];
 }
+// The writer resolves against the latest saved settings (#7038); here that is the
+// projected snapshot, so the merged document still reaches `updateSettings`.
+const updateSettingsWith = (update: (latest: AppSettings) => AppSettings) =>
+  updateSettings(update(mockSettings));
+
 vi.mock("@/store/appStore", () => ({
   useAppStore: <T,>(selector: (s: FakeStoreState) => T): T =>
-    selector({ updateSettings, plugins: mockPlugins }),
+    selector({ updateSettings, updateSettingsWith, plugins: mockPlugins }),
 }));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 vi.mock("@/components/ui", async (importOriginal) => ({

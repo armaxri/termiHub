@@ -47,7 +47,7 @@ interface ImportDraft {
  */
 export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettingsProps) {
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
   const [draft, setDraft] = useState<ImportDraft | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -144,9 +144,9 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
       return;
     }
     const updated = [...existing, entry];
-    updateSettings({ ...settings, customLanguageGrammars: updated });
+    updateSettingsWith((s) => ({ ...s, customLanguageGrammars: updated }));
     setDraft(null);
-  }, [draft, existing, existingIds, settings, updateSettings]);
+  }, [draft, existing, existingIds, updateSettingsWith]);
 
   const handleDraftCancel = useCallback(() => {
     setDraft(null);
@@ -156,12 +156,12 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
   const handleRemove = useCallback(
     (id: string) => {
       const updated = existing.filter((g) => g.id !== id);
-      updateSettings({
-        ...settings,
+      updateSettingsWith((s) => ({
+        ...s,
         customLanguageGrammars: updated.length > 0 ? updated : undefined,
-      });
+      }));
     },
-    [existing, settings, updateSettings]
+    [existing, updateSettingsWith]
   );
 
   return (

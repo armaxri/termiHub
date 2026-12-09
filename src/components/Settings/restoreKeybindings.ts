@@ -1,5 +1,4 @@
 import { useAppStore } from "@/store/appStore";
-import { currentSettingsView } from "@/store/settingsBridge";
 import { setOverrides } from "@/services/keybindings";
 import type { KeybindingOverrideEntry } from "@/types/keybindings";
 
@@ -11,10 +10,10 @@ import type { KeybindingOverrideEntry } from "@/types/keybindings";
  */
 export function restoreKeybindings(snapshot: KeybindingOverrideEntry[]): void {
   setOverrides(snapshot);
-  void useAppStore.getState().updateSettings({
-    ...currentSettingsView(),
+  void useAppStore.getState().updateSettingsWith((s) => ({
+    ...s,
     keybindingOverrides: snapshot.length > 0 ? snapshot : undefined,
-  });
+  }));
 }
 
 /** "1 custom binding" / "3 custom bindings". */

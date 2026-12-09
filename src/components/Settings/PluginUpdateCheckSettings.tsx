@@ -18,13 +18,13 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 export function PluginUpdateCheckSettings() {
   const settings = useProjectedSettings();
   const enabled = settings.pluginUpdateCheckEnabled ?? false;
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
   const handleToggle = useCallback(
     (checked: boolean) => {
-      void updateSettings({ ...settings, pluginUpdateCheckEnabled: checked });
+      void updateSettingsWith((s) => ({ ...s, pluginUpdateCheckEnabled: checked }));
     },
-    [settings, updateSettings]
+    [updateSettingsWith]
   );
 
   return (

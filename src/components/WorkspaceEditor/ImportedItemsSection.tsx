@@ -28,7 +28,7 @@ interface ImportedItemsSectionProps {
  */
 export function ImportedItemsSection({ tabGroupDefs }: ImportedItemsSectionProps) {
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const items = useMemo(() => collectImportedItems(tabGroupDefs), [tabGroupDefs]);
   // The resolved keys, tagged with the item list they were hashed for. Row ids
   // are positional, so keys hashed for a previous list (e.g. before the command
@@ -56,10 +56,10 @@ export function ImportedItemsSection({ tabGroupDefs }: ImportedItemsSectionProps
   const confirm = async (item: ImportedItem) => {
     // Hash the clicked item itself: it carries the exact text the row showed.
     const key = await item.key();
-    await updateSettings({
-      ...settings,
-      workspaceImportAllowlist: withImportConfirmed(settings.workspaceImportAllowlist, key),
-    });
+    await updateSettingsWith((s) => ({
+      ...s,
+      workspaceImportAllowlist: withImportConfirmed(s.workspaceImportAllowlist, key),
+    }));
   };
 
   return (

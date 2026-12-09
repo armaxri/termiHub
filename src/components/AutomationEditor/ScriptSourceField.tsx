@@ -43,7 +43,7 @@ export function ScriptSourceField({
   onDetach,
 }: ScriptSourceFieldProps) {
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const [busy, setBusy] = useState(false);
   const confirmed =
     sourcePath !== undefined &&
@@ -51,15 +51,15 @@ export function ScriptSourceField({
 
   const trustPath = useCallback(
     async (path: string) => {
-      await updateSettings({
-        ...settings,
+      await updateSettingsWith((s) => ({
+        ...s,
         workflowScriptSourceAllowlist: withConfirmedScriptSource(
-          settings.workflowScriptSourceAllowlist,
+          s.workflowScriptSourceAllowlist,
           path
         ),
-      });
+      }));
     },
-    [settings, updateSettings]
+    [updateSettingsWith]
   );
 
   const handlePick = useCallback(async () => {

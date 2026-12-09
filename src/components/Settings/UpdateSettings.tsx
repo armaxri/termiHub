@@ -48,7 +48,7 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
   const clearSkippedUpdateVersion = useAppStore((s) => s.clearSkippedUpdateVersion);
   const installFailure = useAppStore((s) => s.appUpdateFailure);
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
   const [savingAutoCheck, setSavingAutoCheck] = useState(false);
   const appInfo = useAppInfo();
@@ -79,11 +79,10 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
     setSavingAutoCheck(true);
     try {
       await setUpdateAutoCheck(enabled);
-      const newSettings = {
-        ...settings,
-        updates: { ...settings.updates, autoCheck: enabled },
-      };
-      await updateSettings(newSettings);
+      await updateSettingsWith((s) => ({
+        ...s,
+        updates: { ...s.updates, autoCheck: enabled },
+      }));
     } catch (err) {
       const reason = errorMessage(err);
       frontendLog("update", `Failed to save auto-check preference: ${reason}`);
