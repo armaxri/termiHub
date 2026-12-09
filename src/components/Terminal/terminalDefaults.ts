@@ -19,6 +19,18 @@ export const DEFAULT_LINE_HEIGHT = 1.0;
 export const MIN_LINE_HEIGHT = 1.0;
 export const MAX_LINE_HEIGHT = 2.0;
 
+/**
+ * The line height the terminal really renders with for a setting (#7137).
+ * xterm throws on a line height below 1, so a value from an older settings
+ * file or a connection's terminal options is clamped into the accepted range;
+ * a missing or non-numeric value is the default. The font preview uses the
+ * same value, so it never shows a spacing the terminal cannot draw.
+ */
+export function terminalLineHeight(value: number | null | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_LINE_HEIGHT;
+  return Math.min(MAX_LINE_HEIGHT, Math.max(MIN_LINE_HEIGHT, value));
+}
+
 /** Lines kept in the terminal scrollback. */
 export const DEFAULT_SCROLLBACK = 10000;
 /** Accepted scrollback range, in lines (Settings and the backend clamp). */

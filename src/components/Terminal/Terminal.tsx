@@ -155,10 +155,10 @@ import { callWaiter } from "@/utils/callWaiter";
 import { errorMessage } from "@/utils/errorMessage";
 import {
   DEFAULT_FONT_SIZE,
-  DEFAULT_LINE_HEIGHT,
   DEFAULT_SCROLLBACK,
   DEFAULT_TERMINAL_FACE,
   terminalFontFamily,
+  terminalLineHeight,
 } from "./terminalDefaults";
 import { clock } from "@/utils/clock";
 import { readConfigString } from "@/utils/connectionConfigFields";
@@ -1876,7 +1876,7 @@ export function Terminal({
       theme: getXtermTheme(),
       fontFamily: terminalFontFamily(tabOpts?.fontFamily || appSettings.fontFamily),
       fontSize: baseFontSize,
-      lineHeight: tabOpts?.lineHeight ?? appSettings.lineHeight ?? DEFAULT_LINE_HEIGHT,
+      lineHeight: terminalLineHeight(tabOpts?.lineHeight ?? appSettings.lineHeight),
       scrollback: tabOpts?.scrollbackBuffer ?? appSettings.scrollbackBuffer ?? DEFAULT_SCROLLBACK,
       cursorBlink: tabOpts?.cursorBlink ?? appSettings.cursorBlink ?? DEFAULT_CURSOR_BLINK,
       cursorStyle: tabOpts?.cursorStyle ?? appSettings.cursorStyle ?? DEFAULT_CURSOR_STYLE,
@@ -2774,6 +2774,7 @@ export function Terminal({
   const theme = projectedSettings.theme;
   const fontFamily = projectedSettings.fontFamily;
   const fontSize = projectedSettings.fontSize;
+  const lineHeight = projectedSettings.lineHeight;
   const cursorBlink = projectedSettings.cursorBlink;
   const cursorStyle = projectedSettings.cursorStyle;
   const scrollbackBuffer = projectedSettings.scrollbackBuffer;
@@ -2791,6 +2792,8 @@ export function Terminal({
     xterm.options.theme = getXtermTheme();
     xterm.options.fontFamily = terminalFontFamily(tabTermOpts?.fontFamily || fontFamily);
     xterm.options.fontSize = tabTextSize ?? tabTermOpts?.fontSize ?? fontSize ?? DEFAULT_FONT_SIZE;
+    // Clamped: xterm's setter throws below 1 (#7137).
+    xterm.options.lineHeight = terminalLineHeight(tabTermOpts?.lineHeight ?? lineHeight);
     xterm.options.cursorBlink = tabTermOpts?.cursorBlink ?? cursorBlink ?? DEFAULT_CURSOR_BLINK;
     xterm.options.cursorStyle = tabTermOpts?.cursorStyle ?? cursorStyle ?? DEFAULT_CURSOR_STYLE;
     xterm.options.scrollback =
@@ -2823,6 +2826,7 @@ export function Terminal({
     theme,
     fontFamily,
     fontSize,
+    lineHeight,
     cursorBlink,
     cursorStyle,
     scrollbackBuffer,
