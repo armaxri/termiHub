@@ -1,10 +1,9 @@
 import { useCallback } from "react";
 import { KeyRound, Lock, LockOpen } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { lockCredentialStore } from "@/services/api";
-import { StatusDot, toast } from "@/components/ui";
-import type { CredentialStoreStatusInfo } from "@/types/credential";
-import type { Attention } from "@/utils/attention";
+import { StatusDot } from "@/components/ui";
+import { lockPasswordsNow, openUnlockPasswords } from "@/utils/credentialLock";
+import { keychainAttention } from "@/utils/attention";
 import { openPasswordsSettings } from "@/utils/credentialSaveFailure";
 import "./CredentialStoreIndicator.css";
 import { t } from "@/i18n/catalog";
@@ -25,32 +24,14 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  * password instead" are.
  * It is hidden for "none" mode.
  */
-/**
- * The keychain indicator's attention (#7074, #6901): amber while the OS
- * keychain can't be reached, so saved passwords can't be read or saved;
- * `null` while it works.
- */
-function keychainAttention(status: CredentialStoreStatusInfo | null): Attention | null {
-  if (status?.mode !== "os_keychain" || status.status !== "unavailable") return null;
-  return { tone: "notice", label: t("statusBar.keychain.unavailable") };
-}
-
 export function CredentialStoreIndicator() {
   const status = useAppStore((s) => s.credentialStoreStatus);
-  const setUnlockDialogOpen = useAppStore((s) => s.setUnlockDialogOpen);
 
-  const handleClick = useCallback(async () => {
+  const handleClick = useCallback(() => {
     if (!status) return;
-    if (status.status === "locked") {
-      setUnlockDialogOpen(true);
-    } else {
-      try {
-        await lockCredentialStore();
-      } catch (err) {
-        toast.failure({ title: `Couldn't lock credential store`, reason: err });
-      }
-    }
-  }, [status, setUnlockDialogOpen]);
+    if (status.status === "locked") openUnlockPasswords();
+    else void lockPasswordsNow();
+  }, [status]);
 
   if (!status) return null;
 
