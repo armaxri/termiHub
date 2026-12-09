@@ -208,7 +208,10 @@ export function StatusBar() {
           <StatusBarSlot id="portable" priority={20} label="Portable mode">
             <PortableBadge />
           </StatusBarSlot>
-          <StatusBarSlot id="interface-size" priority={30} label="Interface size">
+          {/* The interface size (#6754) is the only feedback for its shortcut,
+              so "Interface 110 %" keeps its words past the warnings' words
+              and Disk (#6769), and shortens and leaves just before Mem. */}
+          <StatusBarSlot id="interface-size" priority={41} label="Interface size">
             <InterfaceSizeStatus />
           </StatusBarSlot>
           <StatusBarSlot id="ssh" priority={100} compactPriority={90} label="SSH connection">
