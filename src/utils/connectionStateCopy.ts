@@ -81,6 +81,26 @@ export function verbForState(state: ConnectionState): ConnectionVerb | null {
   return VERB_FOR_STATE[state];
 }
 
+/** Who or what ended a session that was up (#7113). */
+export type SessionEndedBy = "user" | "server" | "lost";
+
+const ENDED_CAUSE_IDS = {
+  user: "drop.cause.user",
+  server: "drop.cause.server",
+  lost: "drop.cause.lost",
+} as const satisfies Record<SessionEndedBy, string>;
+
+/**
+ * The cause line under a "Session ended" heading (#7113): the one heading for
+ * every ended state, with the reason in the line below it. A reason the
+ * server or backend gave (such as "The user logged off.") wins; without one,
+ * the cause says who ended it.
+ */
+export function sessionEndedCause(by: SessionEndedBy, reason?: string | null): string {
+  const given = reason?.trim();
+  return given ? given : t(ENDED_CAUSE_IDS[by]);
+}
+
 /**
  * Words the app no longer uses for a state (#6159): a drop is "Reconnecting…"
  * while it is retried and "Session ended" after; an agent that went down reads
@@ -91,6 +111,7 @@ export const RETIRED_CONNECTION_STATE_WORDS = [
   "Connection lost — reconnecting…",
   "Disconnected",
   "Session disconnected",
+  "Session ended by the server",
 ] as const;
 
 /**

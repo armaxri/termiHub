@@ -967,7 +967,7 @@ engine entered (`enter_reconnecting`), so the emitted "Attempt n of 10" cannot d
 from the budget actually enforced. A session the server ended on purpose — an RDP
 `ERRINFO` remote logoff, administrator disconnect, session time limit or takeover by
 another client — reaches the backend's `fatal_error` as `SessionError::ServerClosed`
-and rests in `ServerClosed` ("Session ended by the server", manual Reconnect) without a
+and rests in `ServerClosed` ("Session ended" over the server's reason, manual Reconnect) without a
 single re-dial, because a re-dial would log the user straight back in. A bare RDP
 disconnect (a restarting server sends one) and any VNC close stay ordinary drops: VNC has
 no protocol-level "session ended" signal. A user's Stop moves the machine to `Closed`,

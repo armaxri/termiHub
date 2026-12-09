@@ -203,15 +203,12 @@
 }
 
 .rd-overlay__sub {
+  /* The cause line under "Session ended" (#7113): a plain sentence in body
+     text, never error red or monospace — raw detail lives behind "Details". */
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
   max-width: 420px;
-}
-
-.rd-overlay__error {
-  color: var(--color-error);
-  font-family: var(--font-mono);
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: reduce) {

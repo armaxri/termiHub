@@ -402,13 +402,28 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("remote-desktop-overlay-error"))).toContainText(
           "Session ended"
         );
+        // #7113: the cause is a plain sentence and Reconnect is the focused primary.
+        await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
+          "The connection to desk.example was lost."
+        );
+        await expect(page.locator(id("remote-desktop-reconnect"))).toBeFocused();
         await shoot(page, "session-ended");
 
+        // One heading for every ended state; the cause line says who ended it.
         await state(page, { state: "serverClosed" });
-        await expect(page.locator(id("remote-desktop-overlay-error"))).toContainText(
+        await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
+          "The server closed the connection."
+        );
+        await expect(page.locator(id("remote-desktop-overlay-error"))).not.toContainText(
           "Session ended by the server"
         );
         await shoot(page, "session-ended-by-server");
+
+        await state(page, { state: "closed" });
+        await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
+          "You disconnected this session."
+        );
+        await shoot(page, "session-ended-by-user");
       });
 
       test("first-frame wait and its timeout", async ({ page }) => {
