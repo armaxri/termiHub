@@ -306,6 +306,24 @@ class Driver:
         """The backend window registry: ``[{"label", "tabCount"?}, …]`` (#1900)."""
         return self._call({"action": "listWindows"})
 
+    def window_geometry(self) -> dict[str, Any]:
+        """This window's frame and every monitor, in physical screen pixels (#7064).
+
+        ``{"label", "scaleFactor", "outer", "inner", "monitors"}``: ``outer`` is
+        the frame (title bar included), ``inner`` the webview, each
+        ``{"x", "y", "width", "height"}``; each monitor has ``name``,
+        ``scaleFactor``, ``bounds`` and ``workArea``. Read-only.
+        """
+        return self._call({"action": "windowGeometry"})
+
+    def move_window(self, x: int, y: int) -> None:
+        """Move this window's outer top-left corner to physical ``(x, y)`` (#7064).
+
+        Through the test-bridge-only ``test_move_window`` command; lays windows
+        out for the tear-off grades.
+        """
+        self._call({"action": "moveWindow", "x": int(x), "y": int(y)})
+
     def os_input_probe(
         self,
         test_id: Optional[str] = None,
