@@ -12,7 +12,7 @@ import { PuttyImportDialog } from "./PuttyImportDialog";
 import { discoverPuttySessions, importPuttyHostKeys, previewPuttyImport } from "@/services/api";
 import { open as openFileDialog } from "@/services/nativeDialog";
 import { toast } from "@/components/ui";
-import { recordToastCalls } from "@/test/inlineStatusProbe";
+import { inlineStatusLive, recordToastCalls } from "@/test/inlineStatusProbe";
 
 vi.mock("@/services/api", () => ({
   discoverPuttySessions: vi.fn(),
@@ -255,6 +255,55 @@ describe("PuttyImportDialog (#6583)", () => {
 
     expect(q("putty-import-submit")).toBeNull();
     expect(calls).toEqual([{ message: "Trusted 1 SSH host key from PuTTY.", inline: false }]);
+  });
+
+  /** Import with the host keys opted in through a parent that really closes the dialog. */
+  async function importHostKeysAndClose() {
+    mockedDiscover.mockResolvedValue(1);
+    mockedPreview.mockResolvedValue(preview([SSH], [NEW_KEY]));
+    const onImport = vi.fn().mockResolvedValue(undefined);
+    const render = (open: boolean) =>
+      root.render(
+        <PuttyImportDialog
+          open={open}
+          onOpenChange={render}
+          folders={FOLDERS}
+          existingConnections={EXISTING}
+          onImport={onImport}
+        />
+      );
+    act(() => render(true));
+    await flush();
+    await click("putty-import-hostkeys-optin");
+    await click("putty-import-submit");
+  }
+
+  /** Each `toast.failure` title, with whether the dialog was still open when it was raised. */
+  function recordFailures(): { title: string; dialogOpen: boolean }[] {
+    const seen: { title: string; dialogOpen: boolean }[] = [];
+    vi.spyOn(toast, "failure").mockImplementation((f) => {
+      seen.push({ title: f.title, dialogOpen: inlineStatusLive() });
+      return "id";
+    });
+    return seen;
+  }
+
+  it("reports skipped host keys as one failure with the right plural, after the close (#7197)", async () => {
+    mockedImportKeys.mockResolvedValue({
+      imported: 0,
+      alreadyTrusted: 0,
+      skipped: ["ssh-ed25519@22:203.0.113.5: fingerprint changed"],
+    });
+    const failures = recordFailures();
+    await importHostKeysAndClose();
+    expect(failures).toEqual([{ title: "Couldn't import 1 host key", dialogOpen: false }]);
+  });
+
+  it("reports a failed host-key import once the dialog closed (#7197)", async () => {
+    mockedImportKeys.mockRejectedValue(new Error("registry locked"));
+    const failures = recordFailures();
+    await importHostKeysAndClose();
+    expect(failures).toEqual([{ title: "Couldn't import the PuTTY host keys", dialogOpen: false }]);
   });
 
   it("re-reads the registry, not a file, for registry host keys", async () => {

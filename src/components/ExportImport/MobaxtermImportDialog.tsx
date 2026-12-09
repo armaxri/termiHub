@@ -4,7 +4,6 @@ import { Button, EmptyState, Modal, Select, Spinner, toast } from "@/components/
 import type {
   AppSettings,
   ConnectionFolder,
-  HostKeyImportResult,
   MobaxtermGlobalAppearance,
   MobaxtermHostKey,
   MobaxtermSession,
@@ -38,6 +37,7 @@ import { MobaxtermSessionList } from "./MobaxtermSessionList";
 import { useImportSessionSelection } from "./useImportSessionSelection";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
+import { reportHostKeyImportFailed, reportHostKeys } from "./hostKeyImportReport";
 import "../Sidebar/BulkSshImportDialog.css";
 import "./MobaxtermImportDialog.css";
 
@@ -82,18 +82,6 @@ function describeError(err: unknown): string {
 
 /** Nothing from MobaXterm's global appearance is applied until opted in. */
 const NO_APPEARANCE_OPT_IN: GlobalAppearanceOptIn = { theme: false, appearance: false };
-
-/** Surface the outcome of the host-key import (#4852). */
-function reportHostKeys(result: HostKeyImportResult) {
-  const n = result.imported;
-  // toast-policy: off-screen — the trusted host keys are not listed here
-  if (n > 0) toast.success(`Trusted ${n} SSH host ${n === 1 ? "key" : "keys"} from MobaXterm.`);
-  if (result.skipped.length > 0) {
-    toast.error(`${result.skipped.length} host keys were not imported.`, {
-      description: result.skipped.join("\n"),
-    });
-  }
-}
 
 /**
  * Import saved sessions from MobaXterm (#4850). On open it looks for a local
@@ -246,12 +234,9 @@ export function MobaxtermImportDialog({
       const selections = newHostKeys.map((k) => ({ id: k.id, fingerprint: k.fingerprint ?? "" }));
       try {
         const result = await importMobaxtermHostKeys(sourcePath, selections);
-        afterClose(() => reportHostKeys(result));
+        afterClose(() => reportHostKeys(result, "MobaXterm"));
       } catch (err) {
-        toast.failure({
-          title: "Couldn't import the MobaXterm host keys",
-          reason: describeError(err),
-        });
+        afterClose(() => reportHostKeyImportFailed(err, "MobaXterm"));
       }
     }
     if (appearanceUpdate) await applyAppearance(appearanceUpdate.settings);
