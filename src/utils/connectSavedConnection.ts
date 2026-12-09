@@ -78,7 +78,9 @@ import {
   credentialStoreNeedsUnlock,
   ensureCredentialStoreUnlockedForConnect,
 } from "@/utils/ensureCredentialStoreUnlocked";
-import { frontendError, frontendLog } from "@/utils/frontendLog";
+import { frontendLog } from "@/utils/frontendLog";
+import { credentialReadNotice, credentialReadRefusal } from "@/utils/credentialReadError";
+import { toastingSaveFailure } from "@/utils/credentialSaveFailure";
 import {
   holdTypedGraphicalSecret,
   resolveGraphicalSettings,
@@ -221,7 +223,8 @@ interface PendingSecret {
 
 /**
  * Persist `pending` for `connection` once `tabId`'s session is established
- * (#5156); a connect that does not succeed leaves the store untouched.
+ * (#5156); a connect that does not succeed leaves the store untouched. A
+ * write the store refuses shows an error toast with the reason (#6964).
  */
 function persistOnceConnected(
   connection: SavedConnection,
@@ -230,17 +233,17 @@ function persistOnceConnected(
 ): void {
   // No storage chosen yet: the prompt only ticked locally, so ask where to keep
   // it now that the connect succeeded (#5867); dismissing saves nothing.
-  void persistSecretOnceConnected(tabId, async () => {
-    await saveAfterStorageChoice(() =>
-      storeCredential(connection.id, pending.kind, pending.secret, connection.sourceFile)
-    );
-  }).then((outcome) => {
-    if (outcome === "failed") {
-      frontendError(
-        "connection_list",
-        `Failed to store the ${pending.kind} credential for ${connection.id} after connecting`
+  const persist = toastingSaveFailure(
+    { kind: pending.kind, name: connection.name },
+    async () => {
+      await saveAfterStorageChoice(() =>
+        storeCredential(connection.id, pending.kind, pending.secret, connection.sourceFile)
       );
-    } else if (outcome === "discarded") {
+    },
+    "connection_list"
+  );
+  void persistSecretOnceConnected(tabId, persist).then((outcome) => {
+    if (outcome === "discarded") {
       frontendLog("connection_list", `Connect of ${connection.id} did not succeed: not saved`);
     }
   });
@@ -603,7 +606,11 @@ export async function connectSavedConnection(
     // (as prompt context) rather than firing a separate mid-connect error
     // toast (which the flow deliberately avoids as noise), so the user
     // understands why they are being asked again. Empty until a rejection.
-    let rejectedCredentialNotice = "";
+    // A store that could not be read says so first (#6964): a denied or
+    // unreachable keychain must not look like "no saved password".
+    let rejectedCredentialNotice = resolution.readError
+      ? credentialReadNotice(resolution.readError, resolution.credentialType)
+      : "";
     // The saved per-connection secret was rejected and kept (#5156).
     let savedRejected = false;
 
@@ -691,6 +698,9 @@ export async function connectSavedConnection(
     }
 
     // No stored credential — unattended, nobody can type it (#3527).
+    if (unattended && resolution.readError) {
+      return { status: "refused", reason: credentialReadRefusal(resolution.readError) };
+    }
     if (unattended) {
       return {
         status: "refused",

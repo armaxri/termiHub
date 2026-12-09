@@ -18,7 +18,7 @@ interface LocalProgramsSettingsProps {
  */
 export function LocalProgramsSettings({ visibleFields }: LocalProgramsSettingsProps) {
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
   const show = (field: string): boolean => !visibleFields || visibleFields.has(field);
 
@@ -28,19 +28,26 @@ export function LocalProgramsSettings({ visibleFields }: LocalProgramsSettingsPr
     [settings.workflowLocalProcessAllowlist]
   );
 
+  // Each change is applied to the freshest document when it is saved, never to
+  // this render's copy: a save still in flight (experimental features turned on
+  // a moment ago) would otherwise be put back, or put back this change (#7034).
   const handleToggleLocalProcess = useCallback(
     (enabled: boolean) => {
-      void updateSettings({ ...settings, workflowLocalProcessEnabled: enabled });
+      void updateSettingsWith((latest) => ({ ...latest, workflowLocalProcessEnabled: enabled }));
     },
-    [settings, updateSettings]
+    [updateSettingsWith]
   );
 
   const handleRemoveAllowedProgram = useCallback(
     (program: string) => {
-      const next = localProcessAllowlist.filter((p) => p !== program);
-      void updateSettings({ ...settings, workflowLocalProcessAllowlist: next });
+      void updateSettingsWith((latest) => ({
+        ...latest,
+        workflowLocalProcessAllowlist: (latest.workflowLocalProcessAllowlist ?? []).filter(
+          (p) => p !== program
+        ),
+      }));
     },
-    [settings, updateSettings, localProcessAllowlist]
+    [updateSettingsWith]
   );
 
   if (!show("workflowLocalProcess")) return null;

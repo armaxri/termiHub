@@ -22,9 +22,12 @@ from termihub_harness.product_run.file_manager_settings import (
     later_note_problems,
     offer_button,
     offer_problems,
+    offer_ready_connections,
     place_for,
+    saved_connection_count,
 )
 from termihub_harness.product_run.grades import is_sentence_case
+from termihub_harness.store_versions import current_store_version
 
 PLACE = "Finder"
 
@@ -210,3 +213,35 @@ def test_the_later_note_must_point_at_settings():
     assert later_note_problems(f"You can add it any time in {SETTINGS_PATH}.") == []
     assert later_note_problems(None) == ["nothing says where to find the offer after Not now"]
     assert later_note_problems("Maybe later.") != []
+
+
+# ── the offer's profile (#7033) ─────────────────────────────────────────────
+# The offer waits for the first saved connection (#6578). The offer grade timed
+# out on a fresh profile with nothing saved, so it seeds one before the launch
+# it grades.
+
+
+def test_the_offer_profile_holds_a_saved_connection():
+    doc = offer_ready_connections(current_store_version("connections.json"))
+    assert saved_connection_count(doc) >= 1
+
+
+def test_the_offer_profile_uses_the_current_schema_version():
+    # An older version would be migrated on load; the current one is read as is.
+    version = current_store_version("connections.json")
+    assert offer_ready_connections(version)["version"] == str(version)
+
+
+def test_an_empty_profile_has_no_saved_connection():
+    assert saved_connection_count({"version": "1", "agents": [], "children": []}) == 0
+    assert saved_connection_count(None) == 0
+
+
+def test_connections_in_folders_count():
+    doc = {
+        "children": [
+            {"type": "folder", "name": "F", "children": [{"type": "connection", "name": "a"}]},
+            {"type": "connection", "name": "b"},
+        ]
+    }
+    assert saved_connection_count(doc) == 2

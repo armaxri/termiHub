@@ -138,6 +138,15 @@ def test_a_missing_close_choice_fails():
     assert any("no 'Ask before closing" in p for p in settings_dependency_problems(m))
 
 
+def test_the_running_default_close_choice_passes():
+    # #6751: the new default asks only when a program is running.
+    m = _good()
+    m["safety"]["choice"] = "Only when a program is running"
+    assert settings_dependency_problems(m) == []
+    m["safety"]["choice"] = "Sometimes"
+    assert any("the choice reads 'Sometimes'" in p for p in settings_dependency_problems(m))
+
+
 def test_wrong_close_options_fail():
     m = _good()
     m["safety"]["options"] = ["Always", "Never"]

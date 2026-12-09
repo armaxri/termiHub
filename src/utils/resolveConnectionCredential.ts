@@ -7,6 +7,7 @@
 
 import { resolveCredential } from "@/services/api";
 import { resolveNamedCredential } from "@/services/namedCredentials";
+import { toCredentialReadError, type CredentialReadError } from "@/utils/credentialReadError";
 
 /** Result of resolving a credential from the store. */
 export interface CredentialResolution {
@@ -23,6 +24,13 @@ export interface CredentialResolution {
    * per-connection one (it would never be read).
    */
   namedCredentialId?: string;
+  /**
+   * Set when the store could not be read (#6964): locked, an OS keychain that
+   * denied access, or one that cannot be reached. `password` is then `null`,
+   * but nothing says no secret is saved: the caller tells the user why it
+   * asks (see `credentialReadNotice`).
+   */
+  readError?: CredentialReadError;
 }
 
 /** Read `raw` as a usable secret: an empty string counts as not found. */
@@ -41,7 +49,10 @@ function toResolution(
   return resolution;
 }
 
-/** Look up one secret; store errors are treated as "not found". */
+/**
+ * Look up one secret. A store error resolves to no secret plus its typed
+ * `readError` (#6964), never to a silent "not found".
+ */
 async function lookup(
   connectionId: string,
   credentialType: CredentialResolution["credentialType"],
@@ -53,8 +64,11 @@ async function lookup(
       ? await resolveNamedCredential(credentialRef, credentialType)
       : await resolveCredential(connectionId, credentialType, sourceFile);
     return toResolution(raw, credentialType, credentialRef);
-  } catch {
-    return toResolution(null, credentialType, credentialRef);
+  } catch (err) {
+    return {
+      ...toResolution(null, credentialType, credentialRef),
+      readError: toCredentialReadError(err),
+    };
   }
 }
 
@@ -73,7 +87,8 @@ async function lookup(
  *   `"key_passphrase"` for key auth.
  * - Otherwise (box off, agent auth) → skip, return null: the caller prompts.
  *
- * Errors from the store are caught and treated as "not found".
+ * A store that cannot be read resolves to no secret with `readError` set
+ * (#6964), so the caller prompts and says why.
  *
  * `sourceFile` is the external connection file the connection lives in
  * (omitted for the main store and for agents): per-connection secrets are

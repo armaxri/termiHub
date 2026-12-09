@@ -160,6 +160,35 @@ describe("useConnectSavedConnection", () => {
     expect(addTabSpy).not.toHaveBeenCalled();
   });
 
+  it("says in the prompt why a saved password could not be read (#6964)", async () => {
+    mockedResolveCredential.mockRejectedValue({
+      kind: "accessDenied",
+      store: "os_keychain",
+      reason: "PlatformFailure, OSStatus -25293 errSecAuthFailed",
+      message: "Failed to read OS keychain entry for pw-denied:password: …",
+    });
+    const { connect } = await renderHook();
+    await act(async () => {
+      void connect(makeSshConn("pw-denied", "password"));
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+    });
+    const state = useAppStore.getState();
+    expect(state.passwordPromptOpen).toBe(true);
+    expect(state.passwordPromptNotice).toBe(
+      "termiHub couldn't read the saved password from the OS Keychain: access was denied (PlatformFailure, OSStatus -25293 errSecAuthFailed). Allow access when the system asks, or enter the password to connect — ticking Save replaces the saved item."
+    );
+    expect(addTabSpy).not.toHaveBeenCalled();
+  });
+
+  it("prompts without a notice when nothing is saved", async () => {
+    const { connect } = await renderHook();
+    await act(async () => {
+      void connect(makeSshConn("pw-none", "password"));
+      for (let i = 0; i < 4; i++) await Promise.resolve();
+    });
+    expect(useAppStore.getState().passwordPromptNotice).toBe("");
+  });
+
   it("queues two concurrent connects' prompts and opens both tabs (#4312)", async () => {
     const { connect } = await renderHook();
     let first: Promise<unknown> = Promise.resolve();
@@ -445,7 +474,9 @@ describe("useConnectSavedConnection", () => {
     expect(mockedStoreCredential).not.toHaveBeenCalled();
   });
 
-  it("logs (not swallows) a save that fails after connecting (WA-FE-005)", async () => {
+  it("shows a save that fails after connecting, with why (WA-FE-005, #6964)", async () => {
+    const { toast } = await import("@/components/ui");
+    const failure = vi.spyOn(toast, "failure").mockReturnValue("err");
     mockedStoreCredential.mockRejectedValueOnce(new Error("keychain locked"));
     const { connect } = await renderHook();
     await act(async () => {
@@ -462,8 +493,16 @@ describe("useConnectSavedConnection", () => {
     await flushSessionRegion();
     expect(vi.mocked(frontendError)).toHaveBeenCalledWith(
       "connection_list",
-      expect.stringContaining("Failed to store the password credential for pw-savefail")
+      expect.stringContaining("Failed to save the password for")
     );
+    expect(failure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: expect.stringMatching(/^Couldn't save the password for “/),
+        reason: new Error("keychain locked"),
+        action: expect.objectContaining({ label: "Open Passwords settings" }),
+      })
+    );
+    failure.mockRestore();
   });
 
   it("keeps a stored credential on a non-English auth failure (typed signal, I18N-001)", async () => {
