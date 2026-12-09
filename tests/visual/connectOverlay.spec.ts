@@ -711,3 +711,47 @@ test("a rejected sign-in leads to new credentials on SSH, Telnet and FTP", async
     });
   }
 });
+
+// #7075: a rejected key names its likely cause (the public key is not in the
+// server's authorized_keys) and offers Copy public key, on the overlay and in
+// the re-entry form.
+test("a rejected key sign-in points at authorized_keys and copies the public key", async ({
+  page,
+}, testInfo) => {
+  await boot(page, {
+    read_ssh_public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7r visual@laptop",
+  });
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  await openTab(page, "rejected.example", {
+    type: "ssh",
+    config: {
+      host: "rejected.example",
+      port: 22,
+      username: "admin",
+      authMethod: "key",
+      keyPath: "/home/visual/.ssh/id_ed25519_termihub",
+    },
+  });
+  await expect(page.locator(OVERLAY)).toContainText(
+    "The server did not accept the key. Check that its public key is in the server's ~/.ssh/authorized_keys for this user."
+  );
+  const copy = page.locator(`${OVERLAY} [data-testid=terminal-connection-copy-public-key]`);
+  await expect(copy).toHaveText("Copy public key");
+  await copy.click();
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-copy-public-key-status]`)
+  ).toContainText("Public key copied");
+  await shoot(page, "ssh-key-sign-in-rejected", testInfo);
+
+  await page.locator(`${OVERLAY} [data-testid=terminal-credential-reentry-open-btn]`).click();
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-credential-reentry-form]`)
+  ).toBeVisible();
+  // Said once, beside the hint, not again in the form.
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-credential-reentry-copy-public-key]`)
+  ).toHaveCount(0);
+  await shoot(page, "ssh-key-reentry", testInfo);
+});
