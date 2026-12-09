@@ -74,6 +74,10 @@ pub struct AgentEntry {
     /// The user's short description (#5770), shown muted under the name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Ids of this agent's connection definitions the user starred (#7230),
+    /// listed in the pinned Favorites group. Absent when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub favorite_connections: Vec<String>,
     /// The agent's `RemoteAgentConfig` (opaque here).
     pub config: Value,
     /// The agent's `AgentSettings` (opaque here).
@@ -99,6 +103,7 @@ impl AgentEntry {
             id: id.to_string(),
             name: name.to_string(),
             description: None,
+            favorite_connections: Vec::new(),
             config,
             agent_settings,
             is_expanded: false,
@@ -126,6 +131,8 @@ pub struct SavedAgentSeed {
     pub name: String,
     /// The user's short description (#5770); `None` when unset.
     pub description: Option<String>,
+    /// The starred connection definition ids (#7230); empty when none.
+    pub favorite_connections: Vec<String>,
     /// The agent's `RemoteAgentConfig`, serialised opaquely (matches the shape
     /// the frontend stores, so the render cut was a parity swap).
     pub config: Value,
@@ -441,6 +448,7 @@ impl AgentsStore {
                 Some(mut entry) => {
                     entry.name = seed.name;
                     entry.description = seed.description;
+                    entry.favorite_connections = seed.favorite_connections;
                     entry.config = seed.config;
                     entry.agent_settings = seed.agent_settings;
                     next.push(entry);
@@ -450,6 +458,7 @@ impl AgentsStore {
                     let mut entry =
                         AgentEntry::new(&seed.id, &seed.name, seed.config, seed.agent_settings);
                     entry.description = seed.description;
+                    entry.favorite_connections = seed.favorite_connections;
                     next.push(entry);
                 }
             }
@@ -486,6 +495,21 @@ impl AgentsStore {
         let mut inner = self.lock();
         if let Some(agent) = inner.touch_agent(id) {
             agent.description = description;
+        }
+    }
+
+    /// Set one agent's starred connection definition ids (#7230), carried by
+    /// `agent.add` and `agent.update`. Duplicates and blank ids are dropped,
+    /// keeping the first-starred order. A no-op for an unknown id.
+    pub fn set_favorite_connections(&self, id: &str, favorites: Vec<String>) {
+        let mut seen = std::collections::HashSet::new();
+        let favorites: Vec<String> = favorites
+            .into_iter()
+            .filter(|f| !f.is_empty() && seen.insert(f.clone()))
+            .collect();
+        let mut inner = self.lock();
+        if let Some(agent) = inner.touch_agent(id) {
+            agent.favorite_connections = favorites;
         }
     }
 

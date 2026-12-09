@@ -19,6 +19,7 @@ fn folder(id: &str, name: &str, parent_id: Option<&str>) -> ConnectionFolder {
 fn conn(name: &str, folder_id: Option<&str>) -> SavedConnection {
     let id = folder_id.map_or(name.to_string(), |f| format!("{f}/{name}"));
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         icon: None,
         icon_color: None,

@@ -36,6 +36,7 @@ fn hop(host: &str, port: Option<u64>, password: Option<&str>) -> Value {
 
 fn ssh(id: &str, hops: Vec<Value>) -> SavedConnection {
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         icon: None,
         icon_color: None,

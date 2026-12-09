@@ -2172,6 +2172,7 @@ mod tests {
             settings["savePassword"] = serde_json::Value::Bool(sp);
         }
         SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -2232,6 +2233,7 @@ mod tests {
 
     fn make_serial_conn(id: &str) -> SavedConnection {
         SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -2252,6 +2254,7 @@ mod tests {
 
     fn make_local_conn(id: &str) -> SavedConnection {
         SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -2277,6 +2280,7 @@ mod tests {
         save_password: Option<bool>,
     ) -> SavedRemoteAgent {
         SavedRemoteAgent {
+            favorite_connections: Vec::new(),
             description: None,
             extra: Default::default(),
             id: id.to_string(),
@@ -2702,6 +2706,7 @@ mod tests {
 
         // Helper: make a connection with a distinct name (ID is computed from name)
         let make_conn = |name: &str| SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -2762,6 +2767,7 @@ mod tests {
         let cred_store = Arc::new(MockStore::new());
 
         let make_conn = |name: &str| SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -2817,6 +2823,7 @@ mod tests {
         let cred_store = Arc::new(MockStore::new());
 
         let make_conn = |name: &str| SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -2867,6 +2874,7 @@ mod tests {
         let cred_store = Arc::new(MockStore::new());
 
         let make_conn = |name: &str| SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -2930,6 +2938,7 @@ mod tests {
         let cred_store = Arc::new(MockStore::new());
 
         let make_conn = |name: &str| SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -2981,6 +2990,7 @@ mod tests {
         let cred_store = Arc::new(MockStore::new());
 
         let make_conn = |name: &str| SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -3042,6 +3052,7 @@ mod tests {
         let cred_store = Arc::new(MockStore::new());
 
         let make_conn = |name: &str| SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -3353,6 +3364,7 @@ mod tests {
     /// A connection of `type_id` named `name` (id = name), optionally foldered.
     fn typed_conn(name: &str, type_id: &str, folder: Option<&str>) -> SavedConnection {
         SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -3657,3 +3669,7 @@ mod last_used_tests;
 #[cfg(test)]
 #[path = "manager_folder_move_tests.rs"]
 mod folder_move_tests;
+
+#[cfg(test)]
+#[path = "manager_favorite_tests.rs"]
+mod favorite_tests;

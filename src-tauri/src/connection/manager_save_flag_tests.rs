@@ -26,6 +26,7 @@ fn ssh(name: &str, auth: &str, save: Option<bool>) -> SavedConnection {
         settings["savePassword"] = json!(save);
     }
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         icon: None,
         icon_color: None,

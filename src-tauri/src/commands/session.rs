@@ -2299,6 +2299,7 @@ mod tests {
         let mgr = ConnectionManager::new_for_test(dir.path(), store).unwrap();
         let id = mgr
             .save_connection(SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,

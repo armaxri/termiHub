@@ -23,6 +23,7 @@ fn ssh(id: &str, name: &str, folder_id: Option<&str>, hops: &[&str]) -> SavedCon
         settings["proxyJump"] = json!(hops);
     }
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         icon: None,
         icon_color: None,

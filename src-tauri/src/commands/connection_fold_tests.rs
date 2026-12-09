@@ -56,6 +56,7 @@ struct Harness {
 
 fn connection(name: &str, folder_id: Option<&str>) -> SavedConnection {
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         icon: None,
         icon_color: None,
@@ -157,6 +158,7 @@ impl Harness {
         self.connections
             .replace(Vec::new(), vec![connection(SENTINEL, None)]);
         self.agents.reflect_saved_agents(vec![SavedAgentSeed {
+            favorite_connections: Vec::new(),
             description: None,
             id: SENTINEL.to_string(),
             name: SENTINEL.to_string(),

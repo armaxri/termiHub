@@ -1679,6 +1679,7 @@ mod tests {
 
         fn ssh(name: &str, folder: Option<&str>) -> SavedConnection {
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 id: match folder {
                     Some(f) => format!("{f}/{name}"),

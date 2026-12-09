@@ -177,6 +177,7 @@ fn saved_agent_seed(agent: SavedRemoteAgent) -> SavedAgentSeed {
         id: agent.id,
         name: agent.name,
         description: agent.description,
+        favorite_connections: agent.favorite_connections,
         config: serde_json::to_value(agent.config).unwrap_or(Value::Null),
         agent_settings: serde_json::to_value(agent.agent_settings).unwrap_or(Value::Null),
     }
@@ -240,6 +241,23 @@ fn optional_description(intent: &Intent) -> Option<String> {
         .map(str::to_string)
 }
 
+/// The `favoriteConnections` id list of an `agent.add` / `agent.update`
+/// payload (#7230). `None` when the key is absent, so a payload that does not
+/// carry it leaves the agent's favorites alone; non-string items are skipped.
+fn optional_favorites(intent: &Intent) -> Option<Vec<String>> {
+    intent
+        .payload
+        .get("favoriteConnections")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+}
+
 /// Register the `agent.*` intents on a handler registry.
 ///
 /// Each route resolves the managed [`AgentsStore`] lazily (so it rejects
@@ -258,6 +276,9 @@ pub fn register_agent_intents(registry: &mut HandlerRegistry, app_handle: AppHan
             optional_value(intent, "agentSettings"),
         );
         store.set_description(&id, optional_description(intent));
+        if let Some(favorites) = optional_favorites(intent) {
+            store.set_favorite_connections(&id, favorites);
+        }
         Ok(publish_agents(projector, &store))
     });
 
@@ -272,6 +293,9 @@ pub fn register_agent_intents(registry: &mut HandlerRegistry, app_handle: AppHan
             optional_value(intent, "agentSettings"),
         );
         store.set_description(&id, optional_description(intent));
+        if let Some(favorites) = optional_favorites(intent) {
+            store.set_favorite_connections(&id, favorites);
+        }
         Ok(publish_agents(projector, &store))
     });
 

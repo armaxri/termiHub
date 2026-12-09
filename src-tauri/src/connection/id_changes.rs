@@ -158,6 +158,7 @@ mod tests {
 
     fn conn(id: &str, name: &str, folder_id: Option<&str>) -> SavedConnection {
         SavedConnection {
+            favorite: false,
             extra: Default::default(),
             id: id.to_string(),
             name: name.to_string(),

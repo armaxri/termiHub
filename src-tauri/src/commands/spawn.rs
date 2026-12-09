@@ -862,6 +862,7 @@ mod tests {
         settings: serde_json::Value,
     ) -> SavedConnection {
         SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,

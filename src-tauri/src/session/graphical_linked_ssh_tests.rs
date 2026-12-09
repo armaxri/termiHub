@@ -14,6 +14,7 @@ const PW: CredentialType = CredentialType::Password;
 
 fn saved(id: &str, type_id: &str, settings: Value) -> SavedConnection {
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         icon: None,
         icon_color: None,

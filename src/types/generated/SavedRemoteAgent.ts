@@ -13,6 +13,13 @@ export type SavedRemoteAgent = { id: string, name: string,
  */
 description?: string, config: RemoteAgentConfig, 
 /**
+ * Ids of this agent's saved connection definitions the user starred
+ * (#7230), listed in the pinned Favorites group. Kept here, with the
+ * saved agent, so it works with every agent version and travels with an
+ * export. Absent when empty, so older files round-trip unchanged.
+ */
+favoriteConnections?: Array<string>, 
+/**
  * Runtime preferences sent to the agent on startup and on live updates.
  */
 agentSettings: AgentSettings, };

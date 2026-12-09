@@ -18,6 +18,7 @@ fn manager(dir: &Path, store: &Arc<RecordingStore>) -> ConnectionManager {
 
 fn agent(id: &str, auth: &str, save: Option<bool>) -> SavedRemoteAgent {
     SavedRemoteAgent {
+        favorite_connections: Vec::new(),
         description: None,
         extra: Default::default(),
         id: id.to_string(),

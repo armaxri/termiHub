@@ -16,6 +16,7 @@ use super::{ConnectionsStore, SAVED_AS_CAPACITY};
 /// A deterministic saved connection, optionally inside a folder.
 fn connection(id: &str, name: &str, folder_id: Option<&str>) -> SavedConnection {
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         icon: None,
         icon_color: None,

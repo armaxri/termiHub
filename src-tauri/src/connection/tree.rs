@@ -69,6 +69,7 @@ pub fn flatten_tree(
                 icon_emoji,
                 description,
                 last_used_at,
+                favorite,
                 extra,
             } => {
                 let conn_id = compute_connection_id(parent_path, name);
@@ -83,6 +84,7 @@ pub fn flatten_tree(
                     icon_emoji: icon_emoji.clone(),
                     description: description.clone(),
                     last_used_at: *last_used_at,
+                    favorite: *favorite,
                     source_file: None,
                     extra: extra.clone(),
                 });
@@ -141,6 +143,7 @@ fn build_tree_for_parent(
                 icon_emoji: conn.icon_emoji.clone(),
                 description: conn.description.clone(),
                 last_used_at: conn.last_used_at,
+                favorite: conn.favorite,
                 extra: conn.extra.clone(),
             });
         }
@@ -354,6 +357,7 @@ mod tests {
     fn flatten_root_connections_only() {
         let tree = vec![
             ConnectionTreeNode::Connection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -365,6 +369,7 @@ mod tests {
                 terminal_options: None,
             },
             ConnectionTreeNode::Connection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -397,6 +402,7 @@ mod tests {
             is_expanded: true,
             children: vec![
                 ConnectionTreeNode::Connection {
+                    favorite: false,
                     extra: Default::default(),
                     icon: None,
                     icon_color: None,
@@ -408,6 +414,7 @@ mod tests {
                     terminal_options: None,
                 },
                 ConnectionTreeNode::Connection {
+                    favorite: false,
                     extra: Default::default(),
                     icon: None,
                     icon_color: None,
@@ -449,6 +456,7 @@ mod tests {
                 name: "Sub Folder".to_string(),
                 is_expanded: false,
                 children: vec![ConnectionTreeNode::Connection {
+                    favorite: false,
                     extra: Default::default(),
                     icon: None,
                     icon_color: None,
@@ -480,6 +488,7 @@ mod tests {
     #[test]
     fn flatten_handles_slash_in_name() {
         let tree = vec![ConnectionTreeNode::Connection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -511,6 +520,7 @@ mod tests {
         // #5008: icon colour + emoji travel the full persistence path
         // (flat -> tree -> JSON on disk -> tree -> flat) without loss.
         let conns = vec![SavedConnection {
+            favorite: false,
             extra: Default::default(),
             id: "Prod".to_string(),
             name: "Prod".to_string(),
@@ -542,6 +552,7 @@ mod tests {
         // #5757: the short description travels flat -> tree -> JSON on disk ->
         // tree -> flat, as a known key (never in `extra`).
         let conns = vec![SavedConnection {
+            favorite: false,
             extra: Default::default(),
             id: "Prod".to_string(),
             name: "Prod".to_string(),
@@ -611,6 +622,7 @@ mod tests {
         // persistence path — flat store -> build_tree -> JSON (on disk) ->
         // parse -> flatten_tree -> flat store — with no data loss.
         let conns = vec![SavedConnection {
+            favorite: false,
             extra: Default::default(),
             id: "Work/My SSH".to_string(),
             name: "My SSH".to_string(),
@@ -658,6 +670,7 @@ mod tests {
     fn build_tree_root_connections() {
         let conns = vec![
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -672,6 +685,7 @@ mod tests {
                 source_file: None,
             },
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -710,6 +724,7 @@ mod tests {
         }];
         let conns = vec![
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -724,6 +739,7 @@ mod tests {
                 source_file: None,
             },
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -778,6 +794,7 @@ mod tests {
                         name: "Dev".to_string(),
                         is_expanded: false,
                         children: vec![ConnectionTreeNode::Connection {
+                            favorite: false,
                             extra: Default::default(),
                             icon: None,
                             icon_color: None,
@@ -790,6 +807,7 @@ mod tests {
                         }],
                     },
                     ConnectionTreeNode::Connection {
+                        favorite: false,
                         extra: Default::default(),
                         icon: None,
                         icon_color: None,
@@ -803,6 +821,7 @@ mod tests {
                 ],
             },
             ConnectionTreeNode::Connection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -849,6 +868,7 @@ mod tests {
     fn dedup_no_duplicates() {
         let mut conns = vec![
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -863,6 +883,7 @@ mod tests {
                 source_file: None,
             },
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -888,6 +909,7 @@ mod tests {
     fn dedup_same_name_connections_in_root() {
         let mut conns = vec![
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -902,6 +924,7 @@ mod tests {
                 source_file: None,
             },
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -927,6 +950,7 @@ mod tests {
     fn dedup_three_same_name() {
         let mut conns = vec![
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -941,6 +965,7 @@ mod tests {
                 source_file: None,
             },
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -955,6 +980,7 @@ mod tests {
                 source_file: None,
             },
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -981,6 +1007,7 @@ mod tests {
     fn dedup_skips_existing_suffix() {
         let mut conns = vec![
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -995,6 +1022,7 @@ mod tests {
                 source_file: None,
             },
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -1009,6 +1037,7 @@ mod tests {
                 source_file: None,
             },
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -1056,6 +1085,7 @@ mod tests {
         ];
         let mut conns = vec![
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -1070,6 +1100,7 @@ mod tests {
                 source_file: None,
             },
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -1103,6 +1134,7 @@ mod tests {
             is_expanded: true,
         }];
         let mut conns = vec![SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -1175,6 +1207,7 @@ mod tests {
         let mut conns = vec![
             // Existing connection in folder
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -1190,6 +1223,7 @@ mod tests {
             },
             // Moved connection: ID recomputed to match new folder
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -1229,6 +1263,7 @@ mod tests {
         let mut conns = vec![
             // Existing root connection
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -1244,6 +1279,7 @@ mod tests {
             },
             // Connection reparented from deleted folder to root
             SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -1323,6 +1359,7 @@ mod tests {
                 is_expanded: true,
                 children: vec![
                     ConnectionTreeNode::Connection {
+                        favorite: false,
                         extra: Default::default(),
                         icon: None,
                         icon_color: None,
@@ -1334,6 +1371,7 @@ mod tests {
                         terminal_options: None,
                     },
                     ConnectionTreeNode::Connection {
+                        favorite: false,
                         extra: Default::default(),
                         icon: None,
                         icon_color: None,
@@ -1347,6 +1385,7 @@ mod tests {
                 ],
             },
             ConnectionTreeNode::Connection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,

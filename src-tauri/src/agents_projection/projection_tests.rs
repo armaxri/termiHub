@@ -663,6 +663,7 @@ fn server_side_fold_is_a_noop_without_managed_state() {
 /// A persisted-list seed carrying only the backend-owned fields.
 fn seed(id: &str, name: &str, host: &str) -> SavedAgentSeed {
     SavedAgentSeed {
+        favorite_connections: Vec::new(),
         description: None,
         id: id.to_string(),
         name: name.to_string(),
@@ -777,4 +778,28 @@ fn server_side_list_fold_preserves_live_status_on_reload() {
         "the reload preserves the in-flight connection state"
     );
     assert_eq!(store.agent_ids(), vec!["a1", "a2"]);
+}
+
+/// #7230: `agent.add` / `agent.update` carry the starred definition ids as
+/// `favoriteConnections`; a payload without the key leaves them alone, and
+/// non-string items are skipped.
+#[test]
+fn favorite_connections_are_read_from_the_intent_payload() {
+    use super::optional_favorites;
+
+    let starred = intent(
+        "agent.update",
+        json!({ "id": "a1", "favoriteConnections": ["d1", 7, "d2"] }),
+    );
+    assert_eq!(
+        optional_favorites(&starred),
+        Some(vec!["d1".to_string(), "d2".to_string()])
+    );
+    let cleared = intent(
+        "agent.update",
+        json!({ "id": "a1", "favoriteConnections": [] }),
+    );
+    assert_eq!(optional_favorites(&cleared), Some(Vec::new()));
+    let absent = intent("agent.update", json!({ "id": "a1" }));
+    assert_eq!(optional_favorites(&absent), None);
 }
