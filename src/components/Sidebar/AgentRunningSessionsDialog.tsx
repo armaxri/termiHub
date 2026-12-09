@@ -143,10 +143,18 @@ export function AgentRunningSessionsDialog({
         : prev
     );
 
+  // End one listed session. One another desktop holds is taken over first, so
+  // the agent lets this desktop end it (#3395: reached only from the confirmed
+  // "Stop session" / "Stop all" dialogs, which say it ends there too).
+  const endSession = async (session: AgentHostSessionInfo): Promise<void> => {
+    if (session.holder === "other") await takeOverAgentSession(agentId, session.sessionId);
+    await stopAgentSession(agentId, session);
+  };
+
   const stopOne = async (session: AgentHostSessionInfo): Promise<void> => {
     frontendLog("running_sessions", `stop ${agentId}/${session.sessionId}`);
     try {
-      await stopAgentSession(agentId, session);
+      await endSession(session);
       forget(new Set([session.sessionId]));
     } catch (err) {
       frontendLog("running_sessions", `stop failed ${session.sessionId}: ${errorMessage(err)}`);
@@ -169,7 +177,7 @@ export function AgentRunningSessionsDialog({
     if (state.kind !== "loaded") return;
     const sessions = state.result.sessions;
     frontendLog("running_sessions", `stop all ${sessions.length} on ${agentId}`);
-    const failed = await stopAgentSessions(agentId, sessions);
+    const failed = await stopAgentSessions(agentId, sessions, endSession);
     const failedIds = new Set(failed.map((s) => s.sessionId));
     forget(new Set(sessions.map((s) => s.sessionId).filter((id) => !failedIds.has(id))));
     if (failed.length > 0) {

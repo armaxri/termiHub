@@ -8,7 +8,9 @@ import { fileURLToPath } from "url";
  * 2026-09-26): taking over another desktop's session must always be explicit.
  * The frontend may reach the backend's takeover attach only through the two
  * explicit, user-initiated actions — the evicted tab's **Reclaim** button and
- * the **confirmed** "Take over" in Running Sessions. Every implicit path
+ * the **confirmed** "Take over" in Running Sessions — plus the **confirmed**
+ * Stop of a session another desktop holds there (#7124), which takes it over
+ * only to end it. Every implicit path
  * (re-open, restore, reconnect) uses a plain attach.
  */
 
@@ -56,11 +58,38 @@ describe("takeover attach is only reachable from explicit user actions (#3395)",
       join(SRC_DIR, "components/Sidebar/AgentRunningSessionsDialog.tsx"),
       "utf8"
     );
-    const confirmHandler = dialog.slice(dialog.indexOf("const handleConfirmTakeOver"));
-    expect(confirmHandler.indexOf("takeOverAgentSession(")).toBeGreaterThan(0);
-    expect(confirmHandler.indexOf("takeOverAgentSession(")).toBeLessThan(
-      confirmHandler.indexOf("let body")
+    // The handler body from `const <name>` up to the next `const ` declaration.
+    const handler = (name: string): string => {
+      const start = dialog.indexOf(`const ${name} `);
+      expect(start).toBeGreaterThan(0);
+      const end = dialog.indexOf("\n  const ", start + 1);
+      return dialog.slice(start, end);
+    };
+    const count = (text: string, pattern: RegExp): number => (text.match(pattern) ?? []).length;
+    const calls = /takeOverAgentSession\(/g;
+
+    // Exactly two calls: the confirmed "Take over", and the stop of a session
+    // another desktop holds (#7124) — its takeover lets this desktop end it.
+    expect(count(dialog, calls)).toBe(2);
+    expect(count(handler("handleConfirmTakeOver"), calls)).toBe(1);
+    expect(count(handler("endSession"), calls)).toBe(1);
+    expect(handler("endSession")).toMatch(
+      /if \(session\.holder === "other"\) await takeOverAgentSession\(/
     );
+
+    // That stop runs only from the confirmed stop dialogs ("Stopping it ends
+    // it there too" / "… ends there too"): `endSession` is used only by
+    // `stopOne` and `handleConfirmStopAll`; `stopOne` only by the confirm
+    // handler (and its own retry); both handlers only as an `onConfirm`.
+    expect(count(dialog, /\bendSession\b/g)).toBe(3);
+    expect(count(handler("stopOne"), /\bendSession\(/g)).toBe(1);
+    expect(count(handler("handleConfirmStopAll"), /\bendSession\b/g)).toBe(1);
+    expect(count(dialog, /\bstopOne\(/g)).toBe(2);
+    expect(count(handler("handleConfirmStop"), /\bstopOne\(/g)).toBe(1);
+    expect(count(dialog, /\bhandleConfirmStop\b(?!All)/g)).toBe(3);
+    expect(count(dialog, /onConfirm=\{handleConfirmStop\}/g)).toBe(2);
+    expect(count(dialog, /\bhandleConfirmStopAll\b/g)).toBe(2);
+    expect(dialog).toContain("onConfirm={handleConfirmStopAll}");
   });
 
   it("calls Reclaim only from the store action behind the evicted overlay's button", () => {
