@@ -1,4 +1,5 @@
-import { showServicesView, stopAllServices } from "@/components/ServicesSidebar/servicesView";
+import { stopAllServices } from "@/components/ServicesSidebar/servicesView";
+import { showSidebarView } from "@/services/sidebarFocus";
 import { hasClosedTab } from "@/utils/closedTabStack";
 import { reopenLastClosedTab } from "@/utils/reopenTab";
 import { useAppStore, getActiveTab } from "@/store/appStore";
@@ -638,7 +639,7 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
   },
   "play-macro": { isAvailable: () => true, run: runOrStopAutomation },
   // The Services (#6028, slice 6).
-  "show-services": { isAvailable: () => true, run: showServicesView },
+  "show-services": { isAvailable: () => true, run: () => showSidebarView("services") },
   "stop-all-services": { isAvailable: () => true, run: stopAllServices },
   // Master password mode only (#7141): the other stores have no lock.
   "lock-passwords": {
