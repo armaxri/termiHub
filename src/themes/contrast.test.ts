@@ -1328,3 +1328,18 @@ describe("text on the filled danger button (WCAG 2.2 AA, #6247)", () => {
     });
   }
 });
+
+/**
+ * Activity-bar count badges (#6829, #6901): `--bg-primary` digits on a red
+ * (`--color-error`, what failed) or amber (`--color-notice`, what is offered)
+ * fill. The 2xs semibold digits are small text, so they need 4.5:1.
+ */
+describe("activity-bar attention badge contrast (#6901)", () => {
+  for (const theme of BUILT_IN_THEMES) {
+    const { bgPrimary, colorError, colorNotice } = theme.colors;
+    it(`${theme.id} badge digits read on the error and notice fills`, () => {
+      expect(contrastRatio(bgPrimary, colorError)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(bgPrimary, colorNotice)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});

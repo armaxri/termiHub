@@ -18,6 +18,7 @@ import {
   Info,
   LayoutDashboard,
   Plus,
+  Puzzle,
   RefreshCw,
   ScrollText,
   type LucideIcon,
@@ -34,6 +35,7 @@ import { openReportProblem } from "@/components/Help/reportProblemStore";
 import { openDocumentation, openReleaseNotes, runHelpAction } from "@/services/helpActions";
 import { useAppStore } from "@/store/appStore";
 import { currentSettingsView } from "@/store/settingsBridge";
+import { currentPluginUpdateCount } from "@/plugins/usePluginUpdateCount";
 
 /** A palette command that has no key binding. */
 export interface AppCommand {
@@ -121,6 +123,23 @@ function viewCommands(): AppCommand[] {
     }));
 }
 
+/**
+ * "Review plugin updates" while a plugin update waits (#6901): opens the
+ * Plugins view, where each plugin with an update carries the amber dot.
+ */
+function pluginUpdateCommands(): AppCommand[] {
+  const count = currentPluginUpdateCount();
+  if (count === 0) return [];
+  return [
+    {
+      id: "review-plugin-updates",
+      label: `Review ${count} plugin ${count === 1 ? "update" : "updates"}`,
+      icon: Puzzle,
+      run: () => useAppStore.getState().setSidebarView("plugins"),
+    },
+  ];
+}
+
 /** Every palette command without a key binding. */
 export function buildAppCommands(): AppCommand[] {
   return [
@@ -131,6 +150,7 @@ export function buildAppCommands(): AppCommand[] {
       run: () => useAppStore.getState().openConnectionEditorTab("new"),
     },
     ...viewCommands(),
+    ...pluginUpdateCommands(),
     ...gearCommands(),
     // The status bar bell's panel (#6904), for keyboard users.
     {

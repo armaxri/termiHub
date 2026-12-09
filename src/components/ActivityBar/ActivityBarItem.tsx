@@ -1,5 +1,6 @@
 import { LucideIcon } from "lucide-react";
 import { Tooltip } from "@/components/ui";
+import type { AttentionTone } from "@/utils/attention";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface ActivityBarItemProps {
@@ -15,6 +16,11 @@ interface ActivityBarItemProps {
   badge?: number;
   /** What the badge counts, said with the label ("1 monitor down"). */
   badgeLabel?: string;
+  /**
+   * The badge's attention tone (#6901): `error` (red) for what failed, such as
+   * monitors down; `notice` (amber) for what is offered, such as updates.
+   */
+  badgeTone?: AttentionTone;
 }
 
 export function ActivityBarItem({
@@ -26,6 +32,7 @@ export function ActivityBarItem({
   onClick,
   badge,
   badgeLabel,
+  badgeTone = "error",
 }: ActivityBarItemProps) {
   const counted = badge !== undefined && badge > 0;
   const name = counted && badgeLabel ? `${label}, ${badgeLabel}` : label;
@@ -43,8 +50,9 @@ export function ActivityBarItem({
         <Icon size={ICON_SIZE.xl} strokeWidth={1.5} />
         {counted && (
           <span
-            className="activity-bar__badge"
+            className={`activity-bar__badge activity-bar__badge--${badgeTone}`}
             aria-hidden="true"
+            data-tone={badgeTone}
             data-testid={`activity-bar-badge-${view ?? label}`}
           >
             {badge > 99 ? "99+" : badge}

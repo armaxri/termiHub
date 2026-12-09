@@ -80,6 +80,8 @@ export interface VisualScenario {
   agentDefinitions?: Record<string, unknown[]>;
   /** The lab agent is connected and too old to read the access log of (#3453). */
   oldAgent?: boolean;
+  /** The lab agent is connected and one minor version behind the desktop (#6901). */
+  outdatedAgent?: boolean;
   /** The lab agent holds a saved serial connection, "Bench board" (#6956). */
   agentSerialDefinition?: boolean;
   /** Each listed agent's last connect error, by agent id (#6591). */
@@ -1296,6 +1298,15 @@ function regionView(region: string, populated: boolean): unknown {
         ...AGENTS_VIEW,
         agents: AGENTS_VIEW.agents.map((a) =>
           a.id === "agent-lab" ? { ...a, capabilities: old } : a
+        ),
+      };
+    }
+    if (window.__VISUAL_SCENARIO__?.outdatedAgent) {
+      const outdated = { connectionTypes: [], maxSessions: 4, agentVersion: "0.0.9" };
+      return {
+        ...AGENTS_VIEW,
+        agents: AGENTS_VIEW.agents.map((a) =>
+          a.id === "agent-lab" ? { ...a, capabilities: outdated } : a
         ),
       };
     }

@@ -1,0 +1,200 @@
+/**
+ * #6901: one way to say "needs attention". With an app update, a plugin
+ * update, an outdated agent and a failed service, every mark uses the same
+ * StatusDot tones (amber: offered or waiting; red: failed or security):
+ *
+ * - the status bar: update chip, plugins chip "N plugins · 1 update", agents
+ *   chip "N agents · 1 update", Services chip with its red dot;
+ * - the activity bar: the Plugins count badge (amber) and the gear's dot;
+ * - the gear menu: the "Updates" item repeats the dot;
+ * - the Plugins view: the row's amber dot.
+ *
+ * Dark and Light, to `screens/attention-states/`.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+
+import type { VisualScenario } from "./harness/mockBackend";
+import type { VisualHandle } from "./harness/visualHandle";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+    __VISUAL_SCENARIO__?: VisualScenario;
+  }
+}
+
+const THEMES = ["dark", "light"] as const;
+
+const RELEASE_APP_INFO = { version: "0.1.0", gitHash: "visual", isDev: false, buildBranch: "main" };
+
+const UPDATE = {
+  available: true,
+  latestVersion: "0.2.0",
+  releaseUrl: "https://github.com/armaxri/termiHub/releases/tag/v0.2.0",
+  releaseNotes: "- Faster reconnects",
+  isSecurity: false,
+  channel: "stable",
+  outcome: "updateAvailable",
+  installMethod: "inApp",
+};
+
+test.use({ viewport: { width: 1280, height: 800 } });
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+/** Boot with an app update, three plugins (one with an update) and a failed tunnel. */
+async function boot(page: Page): Promise<void> {
+  await page.addInitScript(
+    (s) => {
+      window.__VISUAL_SCENARIO__ = s;
+    },
+    {
+      populated: true,
+      statusBarBusy: true,
+      outdatedAgent: true,
+      answers: { get_app_info: RELEASE_APP_INFO, check_for_updates: UPDATE },
+    } as VisualScenario
+  );
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await page.evaluate(async () => {
+    const visual = window.__visual;
+    const store = visual.store as unknown as {
+      getState(): Record<string, unknown> & { checkForUpdates(manual: boolean): Promise<void> };
+      setState(partial: Record<string, unknown>): void;
+    };
+    await store.getState().checkForUpdates(true);
+    const plugin = (id: string, name: string) => ({
+      manifest: {
+        id,
+        name,
+        version: "1.0.0",
+        author: "",
+        description: "",
+        license: "MIT",
+        apiVersion: "1.0",
+        platforms: ["linux", "macos", "windows"],
+        permissions: [],
+        extensions: {},
+      },
+      state: "active",
+      installedAt: 0,
+    });
+    const stats = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
+    store.setState({
+      plugins: [
+        plugin("kube-exec", "Kubernetes Exec"),
+        plugin("syslog", "Syslog highlighter"),
+        plugin("hex", "Hex inspector"),
+      ],
+      tunnels: [
+        {
+          id: "shop-db",
+          name: "Shop database",
+          sshConnectionId: "conn",
+          tunnelType: { type: "dynamic", config: { localHost: "127.0.0.1", localPort: 1080 } },
+          autoStart: false,
+          reconnectOnDisconnect: false,
+        },
+      ],
+      tunnelStates: { "shop-db": { status: "error", stats } },
+      // The popup would cover the bar; its dot stays on the chip and the gear.
+      updateNotificationDismissed: true,
+    });
+    visual.pluginUpdates.setState({
+      indexOffers: {
+        "kube-exec": {
+          entry: { id: "kube-exec", version: "1.1.0" },
+          installedVersion: "1.0.0",
+          installStatus: "updateAvailable",
+          installable: true,
+        },
+      },
+    });
+  });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await settle(page);
+}
+
+async function shoot(page: Page, target: Locator, name: string, testInfo: TestInfo) {
+  for (const theme of THEMES) {
+    await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+    await settle(page);
+    await expect(target).toBeVisible();
+    const file = join(SCREENS, "attention-states", `${name}-${theme}.png`);
+    await target.screenshot({ path: file, animations: "disabled" });
+    await testInfo.attach(`attention ${name} (${theme})`, { path: file, contentType: "image/png" });
+  }
+}
+
+test("every attention mark uses the same dot, badge and words", async ({ page }, testInfo) => {
+  await boot(page);
+
+  // Status bar: each chip's dot, its count in words.
+  const bar = page.locator("[data-testid=status-bar]");
+  await expect(page.locator("[data-testid=update-indicator-dot]")).toHaveClass(
+    /status-dot--notice/
+  );
+  const plugins = page.locator("[data-testid=plugins-indicator]").first();
+  await expect(plugins).toContainText("3 plugins · 1 update");
+  await expect(plugins).toHaveAttribute("aria-label", /^3 plugins · 1 update available/);
+  await expect(page.locator("[data-testid=plugins-indicator-dot]").first()).toHaveClass(
+    /status-dot--notice/
+  );
+  await expect(page.locator("[data-testid=services-indicator-dot]").first()).toHaveClass(
+    /status-dot--error/
+  );
+  await shoot(page, bar, "status-bar", testInfo);
+
+  // Activity bar: the Plugins count badge (amber) and the gear's dot.
+  const activity = page.locator("[data-testid=activity-bar]");
+  const badge = page.locator("[data-testid=activity-bar-badge-plugins]");
+  await expect(badge).toHaveText("1");
+  await expect(badge).toHaveAttribute("data-tone", "notice");
+  await expect(page.locator("[data-testid=activity-bar-plugins]")).toHaveAttribute(
+    "aria-label",
+    "Plugins, 1 update available"
+  );
+  await expect(page.locator("[data-testid=activity-bar-settings]")).toHaveAttribute(
+    "aria-label",
+    "Settings, update available"
+  );
+  await expect(page.locator("[data-testid=activity-bar-settings-dot]")).toBeVisible();
+  await shoot(page, activity, "activity-bar", testInfo);
+
+  // The Plugins view: the row's amber dot.
+  await page.locator("[data-testid=activity-bar-plugins]").click();
+  const row = page.locator("[data-testid=plugin-update-badge-kube-exec]");
+  await expect(row).toHaveClass(/status-dot--notice/);
+  await shoot(page, page.locator("[data-testid=sidebar]"), "plugins-view", testInfo);
+
+  // The gear menu: "Updates" repeats the dot.
+  await page.locator("[data-testid=activity-bar-settings]").click();
+  const updates = page.locator("[data-testid=settings-menu-updates]");
+  await expect(updates.locator("[data-testid=updates-menu-dot]")).toBeVisible();
+  await shoot(page, page.locator("[role=menu]"), "gear-menu", testInfo);
+});
+
+test("an outdated agent's chip uses the amber dot, not an arrow", async ({ page }, testInfo) => {
+  await boot(page);
+  const agents = page.locator("[data-testid=agent-updates-indicator]").first();
+  await agents.waitFor({ state: "attached" });
+  await expect(agents).toHaveText("1 agent · 1 update");
+  await expect(agents.locator("svg.lucide-circle-arrow-up")).toHaveCount(0);
+  await expect(page.locator("[data-testid=agent-updates-dot]").first()).toHaveClass(
+    /status-dot--notice/
+  );
+  await shoot(page, page.locator("[data-testid=status-bar]"), "agents-chip", testInfo);
+});
