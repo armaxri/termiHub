@@ -58,6 +58,8 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
   const isDevelop = isDevelopUpdate(updateInfo);
   // The backend says so explicitly (#5651) — never inferred from other fields.
   const notChecked = updateInfo?.outcome === "notChecking";
+  // The feed has no stable release yet (#7233): neutral, not a failure.
+  const noStableRelease = updateInfo?.outcome === "noStableRelease";
   const showUpdateActions = updateCheckState === "available" && updateInfo?.available === true;
   // In place through the signed updater where it applies (#5758); otherwise
   // the downloads page.
@@ -170,6 +172,8 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
                   </span>
                 ) : updateCheckState === "up-to-date" && notChecked ? (
                   <span data-testid="update-latest-version">Not checked for this build</span>
+                ) : updateCheckState === "up-to-date" && noStableRelease ? (
+                  <span data-testid="update-latest-version">No stable release yet</span>
                 ) : updateCheckState === "up-to-date" && lastCheckTime ? (
                   <span className="update-settings__up-to-date" data-testid="update-latest-version">
                     Up to date

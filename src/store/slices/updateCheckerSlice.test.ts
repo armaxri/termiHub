@@ -190,6 +190,26 @@ describe("updateCheckerSlice", () => {
     expect(store.getState().updateInfo?.outcome).toBe("notChecking");
   });
 
+  it("treats 'no stable release yet' as a completed check, not a failure (#7233)", async () => {
+    const refreshed = { updates: { lastCheckTime: "2026-12-10T08:00:00Z" } };
+    mockedGetSettings.mockResolvedValueOnce(refreshed as Awaited<ReturnType<typeof getSettings>>);
+    mockedCheck.mockResolvedValueOnce(feedless("noStableRelease"));
+    await store.getState().checkForUpdates(false);
+    expect(store.getState().updateCheckState).toBe("up-to-date");
+    expect(store.getState().updateInfo?.outcome).toBe("noStableRelease");
+    expect(store.getState().updateCheckFailureReason).toBeNull();
+    expect(mockedMirror).toHaveBeenCalledWith("settings.replace", { settings: refreshed });
+  });
+
+  it("clears an earlier failure once the feed says there is no stable release (#7233)", async () => {
+    mockedCheck.mockResolvedValueOnce(feedless("failed", { failureReason: "offline" }));
+    await store.getState().checkForUpdates(true);
+    mockedCheck.mockResolvedValueOnce(feedless("noStableRelease"));
+    await store.getState().checkForUpdates(true);
+    expect(store.getState().updateCheckState).toBe("up-to-date");
+    expect(store.getState().updateCheckFailureReason).toBeNull();
+  });
+
   it("sets error state when the check throws", async () => {
     mockedCheck.mockRejectedValueOnce(new Error("network"));
     await store.getState().checkForUpdates(true);

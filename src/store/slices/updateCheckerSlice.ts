@@ -145,8 +145,11 @@ export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateChec
           await refreshLastCheckTime();
           return;
         }
+        // "noStableRelease" (#7233): the feed has no stable release yet — a
+        // completed check with nothing to update to, never a failure.
         case "upToDate":
         case "updateAvailable":
+        case "noStableRelease":
           break;
       }
       if (info.outcome === "updateAvailable") {
