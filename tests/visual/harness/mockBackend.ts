@@ -84,6 +84,8 @@ export interface VisualScenario {
   agentSerialDefinition?: boolean;
   /** Each listed agent's last connect error, by agent id (#6591). */
   agentErrors?: Record<string, string>;
+  /** Live sessions on each agent, by agent id (#7039: the update strip's session list). */
+  agentSessions?: Record<string, unknown[]>;
   /**
    * Seed saved connections whose schema secrets are stored (#4431): a plugin
    * connection with stored token fields and an SSH connection whose inline
@@ -229,6 +231,8 @@ declare global {
      * intent), so a check can compare what two triggers of one action did.
      */
     __VISUAL_INVOKED__?: string[];
+    /** Made-up backend log entries `get_logs` answers with (Log Viewer, #7019). */
+    __VISUAL_LOGS__?: unknown[];
     /** `false` releases the connect-overlay scenario's held session folds (#5068). */
     __VISUAL_HOLD_CONNECT__?: boolean;
     /** Connect ids the app cancelled with `cancel_connecting` (#5081). */
@@ -1266,6 +1270,8 @@ function regionView(region: string, populated: boolean): unknown {
         ),
       };
     }
+    const agentSessions = window.__VISUAL_SCENARIO__?.agentSessions;
+    if (agentSessions) return { ...AGENTS_VIEW, sessions: agentSessions };
     const agentErrors = window.__VISUAL_SCENARIO__?.agentErrors;
     if (agentErrors) {
       return {
@@ -1690,6 +1696,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
 
     case "get_home_dir":
       return "/home/visual";
+    case "get_logs":
+      return window.__VISUAL_LOGS__ ?? [];
     case "get_log_file_path":
       return "/home/visual/.local/share/termihub/termihub.log";
     case "redact_diagnostic_text":

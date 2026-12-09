@@ -4,10 +4,13 @@ The product-run UI review saw the agent's "update available" notice rendered
 as three columns inside the 260 px sidebar row: the text wrapped one word per
 line and ran off the bottom (R-001), and "Apply now" did not say what it does
 (R-012). The row now carries only a compact marker; the notice is a full-width
-strip under the row ("Update to v<x> available", a short note, Later and
-"Restart agent and update"). :func:`measure_agent_update_notice` reads the
-boxes over the bridge; :func:`agent_update_notice_problems` grades them
-without an app.
+strip under the row ("Update to v<x> available", a short note, Later and the
+apply button). The button says when the update happens (#7039): "Update when
+sessions close" while sessions are open, "Restart agent and update" when none
+are. The note only counts the sessions; their names sit in a collapsed list
+under the buttons, so the button stays in view at 800x600.
+:func:`measure_agent_update_notice` reads the boxes over the bridge;
+:func:`agent_update_notice_problems` grades them without an app.
 """
 
 from __future__ import annotations
@@ -15,14 +18,37 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
-#: The apply button's label (#5821).
-APPLY_LABEL = "Restart agent and update"
+#: The apply button's label with no session open: the agent restarts now (#5821).
+APPLY_NOW_LABEL = "Restart agent and update"
+#: The apply button's label while sessions are open: the update waits (#7039).
+APPLY_DEFERRED_LABEL = "Update when sessions close"
+#: The note while sessions are open: "Waits for 3 open sessions to close." (#7039).
+WAITING_NOTE = re.compile(r"Waits for (?P<n>\d+) open sessions? to close\.")
+#: The note with no session open.
+IDLE_NOTE = "The agent restarts and reconnects."
 #: The strip spans at least this share of the sidebar's width.
 MIN_WIDTH_SHARE = 0.9
 #: The title may wrap onto at most this many lines.
 MAX_TITLE_LINES = 2
 #: Rounding slack for box comparisons, in CSS pixels.
 EPS = 1.0
+
+
+def apply_label(open_sessions: int) -> str:
+    """The apply button's label for ``open_sessions`` (twin of ``applyLabel``)."""
+    return APPLY_DEFERRED_LABEL if open_sessions > 0 else APPLY_NOW_LABEL
+
+
+def waiting_note(open_sessions: int) -> str:
+    """The note while sessions are open (twin of ``waitingNote``)."""
+    plural = "" if open_sessions == 1 else "s"
+    return f"Waits for {open_sessions} open session{plural} to close."
+
+
+def note_session_count(note: Optional[str]) -> int:
+    """How many open sessions the strip's note counts; 0 for the idle note."""
+    match = WAITING_NOTE.search(" ".join((note or "").split()))
+    return int(match.group("n")) if match else 0
 
 
 def _px(value: Optional[str], fallback: float) -> float:
@@ -94,6 +120,9 @@ def _text_problems(m: dict[str, Any], strip: dict[str, Any]) -> list[str]:
         problems.append(
             f"the title wraps onto {lines} lines ({words} words): {title.get('text')!r}"
         )
+    note = " ".join(((m.get("note") or {}).get("text") or "").split())
+    if note and note != IDLE_NOTE and not WAITING_NOTE.fullmatch(note):
+        problems.append(f"the note should only count the open sessions, it reads {note!r}")
     for role in ("title", "note"):
         box = m.get(role)
         if box is None:
@@ -111,10 +140,13 @@ def _apply_problems(m: dict[str, Any], strip: dict[str, Any]) -> list[str]:
         return ["the strip has no apply button"]
     problems: list[str] = []
     label = " ".join((apply.get("text") or "").split())
-    if label != APPLY_LABEL:
-        problems.append(f"the apply button reads {label!r}, not {APPLY_LABEL!r}")
+    want = apply_label(note_session_count((m.get("note") or {}).get("text")))
+    if label != want:
+        problems.append(f"the apply button reads {label!r}, not {want!r}")
     if not _inside(apply["rect"], strip):
         problems.append("the apply button runs outside the strip")
+    if _bottom(apply["rect"]) > _bottom(m["sidebar"]) + EPS:
+        problems.append("the apply button is below the sidebar's bottom edge, out of view")
     if apply["scrollWidth"] > apply["clientWidth"] + EPS:
         problems.append("the apply button's label is clipped")
     return problems
@@ -129,7 +161,9 @@ def agent_update_notice_problems(
     agent's name and a marker inside it, no update prose; the strip sits under
     the row at (nearly) the sidebar's full width; its title wraps onto at most
     two lines and never one word per line; nothing is clipped or runs outside
-    the strip; the apply button reads "Restart agent and update".
+    the strip; the apply button says when the update happens ("Update when
+    sessions close" while the note counts open sessions, else "Restart agent
+    and update", #7039) and ends above the sidebar's bottom edge.
     """
     problems = _row_problems(m, agent_name, version)
     strip_box = m.get("strip")
