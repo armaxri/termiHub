@@ -18,8 +18,12 @@ const { applyTheme } = await import("../../../src/themes/engine");
 // `rememberSerialDevices` seeds the devices seen earlier in the session, so a
 // "port not found" screen can show the same device first (#6932).
 const { rememberSerialDevices } = await import("../../../src/utils/serialPorts");
+// `pluginUpdates` seeds the plugin update check's results (#6901), so a spec can
+// show the Plugins badge and chip without a network check.
+const { usePluginUpdateStore } = await import("../../../src/plugins/pluginUpdateStore");
 (window as unknown as { __visual: unknown }).__visual = {
   store: useAppStore,
+  pluginUpdates: usePluginUpdateStore,
   emit,
   applyTheme,
   rememberSerialDevices,
