@@ -245,6 +245,8 @@ this order:
 | Sidebar       | `aside`  | The sidebar's first control                       |
 | Terminal area | `main`   | The active terminal, or the active tab otherwise  |
 | Notices       | `region` | The first action of the bottom banner             |
+| Update        | `region` | The update popup's main action                    |
+| Restore       | `region` | The first action of the restore-safety notice     |
 | Transfers     | `region` | A failed transfer's Retry, else its first control |
 | Status bar    | `footer` | The first status-bar control                      |
 
@@ -266,7 +268,12 @@ this order:
   "move focus to the floating window" key.
 - Regions that are not on screen — a collapsed sidebar, a hidden activity bar
   or status bar — are skipped. Notices (a crash-report banner) and Transfers
-  (the Transfers panel) are visited only while they show.
+  (the Transfers panel) are visited only while they show, and so are the
+  update popup and the notice shown after a backup restore.
+- The update popup never takes focus when it appears. A screen reader says
+  that an update is available and which key reaches it. <kbd>Escape</kbd>
+  inside the popup closes it and returns focus to where it was; the version
+  chip in the status bar opens it again.
 - Focus inside a dialog stays there; the keys do nothing until the dialog
   closes.
 - All four actions can be rebound in **Settings → Keyboard shortcuts**. A

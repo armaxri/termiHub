@@ -28,6 +28,8 @@ import {
 } from "@/services/api";
 import type { RestoreSafetyNotice } from "@/types/backup";
 import { useAppStore } from "@/store/appStore";
+import { checkA11y } from "@/test/axe";
+import { cycleLandmarkFocus } from "@/services/landmarkFocus";
 import { RestoreSafetyNoticeHost } from "./RestoreSafetyNoticeHost";
 import {
   DELETE_CONFIRM_TEXT,
@@ -221,5 +223,43 @@ describe("RestoreSafetyNoticeHost", () => {
     expect(query("restore-safety-undo")).toBeNull();
     await click("restore-safety-close");
     expect(dismissRestoreSafetyNotice).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("restore safety notice accessibility (#7172)", () => {
+  it("is a named region whose sentence is a polite status", async () => {
+    vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
+    await render();
+    const notice = query("restore-safety-notice")!;
+    expect(notice.getAttribute("role")).toBe("region");
+    expect(document.getElementById(notice.getAttribute("aria-labelledby")!)?.textContent).toBe(
+      "Backup restored"
+    );
+    // The buttons are not part of the live region.
+    const status = notice.querySelector("[role='status']")!;
+    expect(status).toBe(query("restore-safety-message"));
+    expect(status.querySelector("button")).toBeNull();
+  });
+
+  it("has no axe violations", async () => {
+    vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
+    await render();
+    expect(await checkA11y(query("restore-safety-notice")!)).toHaveNoViolations();
+  });
+
+  it("is reached with F6 from the terminal area", async () => {
+    vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
+    const main = document.createElement("main");
+    main.className = "terminal-view";
+    main.innerHTML = `<button id="terminal-toolbar">Broadcast</button>`;
+    document.body.prepend(main);
+    try {
+      await render();
+      document.getElementById("terminal-toolbar")!.focus();
+      expect(cycleLandmarkFocus(1)).toBe("restore-notice");
+      expect(document.activeElement).toBe(query("restore-safety-show-file"));
+    } finally {
+      main.remove();
+    }
   });
 });
