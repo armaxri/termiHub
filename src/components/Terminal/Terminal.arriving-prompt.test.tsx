@@ -639,11 +639,18 @@ describe("Continue sees a prompt that has arrived (#6070)", () => {
     release();
     await settle(60);
     arrive("three");
-    await settle();
-    release();
-    await settle();
+    // Wait for "three" on the screen rather than for a fixed time: after the parser
+    // answers, the output is still staged for a frame and parsed by xterm, which takes
+    // longer than a fixed pause on a busy runner. Answer whatever the parser was asked
+    // until then; output the guard lost never shows, so this still fails.
+    await vi.waitFor(
+      () => {
+        release();
+        expect(line()).toBe("one two three");
+      },
+      { timeout: 2000 }
+    );
     expect(thrown).toHaveBeenCalled();
-    expect(line()).toBe("one two three");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(escaped).toEqual([]);
   });
