@@ -9,6 +9,7 @@ import { useAppStore } from "@/store/appStore";
 import { TerminalTab } from "@/types/terminal";
 import type { TunnelState } from "@/types/tunnel";
 import type { ServerState } from "@/types/embeddedServer";
+import { useNetworkToolRunStates } from "@/components/NetworkTools/networkToolRunState";
 
 // The overflow affordances of the tab strip (#6393). jsdom has no layout, so
 // the strip's geometry is faked: tabs are TAB_W wide, end to end, in a
@@ -372,6 +373,41 @@ describe("TabBar overflow (#6393)", () => {
     // One more measure for the whole burst, at its last offset.
     expect(rects.mock.calls.length).toBeLessThanOrEqual(2 * once);
     expect(scroller().style.clipPath).toBe("inset(0 20px 0 20px)");
+  });
+});
+
+describe("TabBar tab list, network tool tabs (#7088)", () => {
+  afterEach(() => {
+    act(() => useNetworkToolRunStates.setState({ states: {} }));
+  });
+
+  it("marks a hidden tool tab's row with its run state", async () => {
+    const tabs = makeTabs(10, 0);
+    for (const i of [7, 8, 9]) {
+      tabs[i] = {
+        ...tabs[i],
+        title: `Ping: db${i}`,
+        contentType: "network-diagnostic",
+        networkDiagnosticMeta: { tool: "ping" },
+      };
+    }
+    useNetworkToolRunStates.setState({ states: { t7: "running", t8: "failed", t9: "done" } });
+    render(tabs);
+    const more = q("tab-bar-more")!;
+    await act(async () => {
+      more.focus();
+      more.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
+      );
+    });
+    const row = (id: string) =>
+      document.querySelector<HTMLElement>(`[data-testid="tab-bar-more-item-${id}"]`)!;
+    expect(row("t7").querySelector(".tab__state-dot--connecting")).not.toBeNull();
+    expect(row("t7").textContent).toContain("Running");
+    expect(row("t8").querySelector(".tab__state-dot--failed")).not.toBeNull();
+    expect(row("t8").textContent).toContain("Failed");
+    expect(row("t9").querySelector(".tab__state-dot--finished")).not.toBeNull();
+    expect(row("t9").textContent).toContain("Done");
   });
 });
 
