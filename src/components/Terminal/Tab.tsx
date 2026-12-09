@@ -567,7 +567,7 @@ export function Tab({
   return (
     <ContextMenuRoot onOpenChange={(open) => onContextMenuOpenChange?.(open)}>
       <ContextMenuTrigger asChild>{tabElement}</ContextMenuTrigger>
-      <ContextMenuContent data-testid={`tab-context-menu-${tab.id}`}>
+      <ContextMenuContent>
         <TabManagementTop onRename={onRename} />
         {isRecording && onStopRecording && (
           <MenuItem onSelect={() => onStopRecording()} data-testid="tab-context-stop-recording">
