@@ -58,9 +58,7 @@ pub fn mirrored(image: &str) -> String {
 /// short or namespaced name), for error messages.
 pub fn registry_of(image: &str) -> &str {
     match image.split_once('/') {
-        Some((first, _))
-            if first.contains('.') || first.contains(':') || first == "localhost" =>
-        {
+        Some((first, _)) if first.contains('.') || first.contains(':') || first == "localhost" => {
             first
         }
         _ => "docker.io",
@@ -105,7 +103,9 @@ pub fn classify_pull_error(message: &str) -> PullErrorKind {
         "connection refused",
         "unexpected eof",
     ];
-    if ["500", "502", "503", "504"].iter().any(|code| has_code(code))
+    if ["500", "502", "503", "504"]
+        .iter()
+        .any(|code| has_code(code))
         || TRANSIENT_TEXT.iter().any(|text| lower.contains(text))
     {
         return PullErrorKind::Transient;

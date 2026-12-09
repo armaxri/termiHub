@@ -60,7 +60,11 @@ fn rate_limit_errors_classify_as_rate_limited() {
         "429 Too Many Requests",
         "You have reached your pull rate limit",
     ] {
-        assert_eq!(classify_pull_error(msg), PullErrorKind::RateLimited, "{msg}");
+        assert_eq!(
+            classify_pull_error(msg),
+            PullErrorKind::RateLimited,
+            "{msg}"
+        );
     }
 }
 
@@ -116,7 +120,10 @@ fn next_step_retries_throttles_until_the_budget_runs_out() {
         next_step(&p, ALPINE_3, 2, HUB_429),
         PullStep::Retry(Duration::from_secs(10))
     );
-    assert!(matches!(next_step(&p, ALPINE_3, 3, HUB_429), PullStep::GiveUp(_)));
+    assert!(matches!(
+        next_step(&p, ALPINE_3, 3, HUB_429),
+        PullStep::GiveUp(_)
+    ));
 }
 
 #[test]
@@ -177,7 +184,10 @@ fn blocking_retry_reports_a_clear_error_after_the_last_attempt() {
     let msg = result.expect_err("every attempt was throttled");
     assert_eq!(calls, 3);
     assert_eq!(slept.len(), 2);
-    assert!(msg.contains("registry public.ecr.aws rate-limited"), "{msg}");
+    assert!(
+        msg.contains("registry public.ecr.aws rate-limited"),
+        "{msg}"
+    );
     assert!(msg.contains("3 attempts"), "{msg}");
 }
 
