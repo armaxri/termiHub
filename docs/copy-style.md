@@ -463,6 +463,28 @@ that configures the item ("Run on") goes in its editor, not on the row.
 
 The product run grades this in `tests/system/tests/test_product_run_rows_names.py`.
 
+## Needs attention
+
+"Something waits for you" is said one way everywhere
+([#6901](https://github.com/armaxri/termiHub/issues/6901)). The words and tones live in
+`src/utils/attention.ts`.
+
+- **Two tones.** Amber (`notice`) for something offered or waiting for a step: an update, a
+  download, a restart. Red (`error`) for something that failed, and for a security update.
+  Each mark is a `StatusDot`, or a count badge of the same colour.
+- **Activity-bar count badge:** items inside that view need action. Plugins shows the number of
+  plugin updates (amber). Network tools shows the monitors that went down (red). The button's
+  accessible name says the count ("Plugins, 1 update available").
+- **Gear dot:** an app-level step is pending. That means an app update is available, downloading
+  or ready to restart. The gear menu's **Updates** item repeats the dot. The gear's name then says
+  it ("Settings, update available"), so hiding the status bar never hides an update.
+- **Status-bar chips:** the same dot sits after the chip's text, and the chip's accessible name
+  says the count. App update: amber, or red for a security update. Plugins: "3 plugins · 1 update".
+  Agents: "2 agents · 1 update". Services: red for an error, amber for not reachable or waiting.
+- **Sidebar rows:** a plugin with an update carries the same amber dot, named "Update available".
+- **Command palette:** while a plugin update waits, "Review 1 plugin update" opens the Plugins view.
+- A skipped app update has no dot. It is the user's choice, not something that waits.
+
 ## Empty sidebar areas
 
 Every sidebar area that has nothing yet shows the same empty state (#6579), through
