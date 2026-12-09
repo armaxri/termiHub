@@ -3,6 +3,7 @@ import {
   Check,
   CircleDot,
   Merge,
+  Columns3,
   MoreHorizontal,
   Play,
   Radio,
@@ -61,6 +62,11 @@ export interface TerminalToolbarMoreProps {
    * Omitted with one panel, which hides the row.
    */
   onMergePanel?: () => void;
+  /**
+   * Give every panel of each split the same size (#7062). Absent with one
+   * panel, which hides the row.
+   */
+  onEvenOutPanels?: () => void;
   /** The active tab when it is a connected, direct serial terminal (#6753). */
   serialTab?: { id: string; sessionId: string } | null;
 }
@@ -211,6 +217,7 @@ function MoreMenuItems({
   onRunAutomation,
   onStopPlayback,
   onMergePanel,
+  onEvenOutPanels,
   serialTab,
 }: TerminalToolbarMoreProps) {
   return (
@@ -225,6 +232,16 @@ function MoreMenuItems({
           >
             {t("terminalToolbar.mergePanel")}
           </MenuItem>
+          {onEvenOutPanels && (
+            <MenuItem
+              icon={<RowIcon icon={<Columns3 size={ICON_SIZE.sm} />} />}
+              shortcut={getActionAccelerator("even-out-panels")}
+              onSelect={onEvenOutPanels}
+              data-testid="terminal-view-even-out-panels"
+            >
+              {t("terminalToolbar.evenOutPanels")}
+            </MenuItem>
+          )}
           <MenuSeparator />
         </>
       )}
