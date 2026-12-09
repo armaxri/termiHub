@@ -1,16 +1,27 @@
+import { RotateCcw } from "lucide-react";
 import { Component } from "react";
 import type { ErrorInfo, ReactNode } from "react";
 import { frontendError } from "@/utils/frontendLog";
+import { CrashFallback } from "./CrashFallback";
+import { ICON_SIZE } from "./iconSize";
+
+/** What a boundary knows about a crash beyond the error itself (#7018). */
+export interface ErrorBoundaryCrashInfo {
+  /** React's component stack for the throw, once `componentDidCatch` ran. */
+  componentStack: string | null;
+  /** Retries in a row (`reset` calls) whose re-render crashed again. */
+  failedRetries: number;
+}
 
 export interface ErrorBoundaryProps {
   children: ReactNode;
   /**
-   * Custom fallback UI. Receives the caught error and a `reset` callback that
+   * Custom fallback UI. Receives the caught error, a `reset` callback that
    * clears the boundary so its subtree re-mounts and re-renders (a localized
-   * retry). When omitted, a full-height "Something went wrong" panel with a
-   * window reload is shown.
+   * retry), and the crash's component stack and failed-retry count. When
+   * omitted, a full-height crash screen with a window reload is shown.
    */
-  fallback?: (error: Error, reset: () => void) => ReactNode;
+  fallback?: (error: Error, reset: () => void, info: ErrorBoundaryCrashInfo) => ReactNode;
   /**
    * Human-readable context (e.g. a panel id) prepended to the logged error so a
    * crash can be traced to the boundary that caught it.
@@ -18,8 +29,10 @@ export interface ErrorBoundaryProps {
   label?: string;
 }
 
-interface ErrorBoundaryState {
+interface ErrorBoundaryState extends ErrorBoundaryCrashInfo {
   error: Error | null;
+  /** `reset` ran and its re-render has not committed yet. */
+  retrying: boolean;
 }
 
 /**
@@ -34,9 +47,14 @@ interface ErrorBoundaryState {
  * window and is meant for the app-wide root boundary only.
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { error: null };
+  state: ErrorBoundaryState = {
+    error: null,
+    componentStack: null,
+    failedRetries: 0,
+    retrying: false,
+  };
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+  static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return { error };
   }
 
@@ -48,67 +66,61 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     const stack = error.stack ? `\n${error.stack}` : "";
     const componentStack = info.componentStack ? `\n${info.componentStack}` : "";
     frontendError("react", `render error${scope}: ${error.message}${stack}${componentStack}`);
+    this.setState((s) => ({
+      componentStack: info.componentStack ?? null,
+      failedRetries: s.retrying ? s.failedRetries + 1 : 0,
+      retrying: false,
+    }));
+  }
+
+  componentDidUpdate(): void {
+    // A retry whose re-render committed without a throw recovered the subtree.
+    if (this.state.retrying && !this.state.error) {
+      this.setState({ retrying: false, failedRetries: 0 });
+    }
   }
 
   /** Clear the caught error so the subtree is attempted again. */
   reset = (): void => {
-    this.setState({ error: null });
+    this.setState({ error: null, componentStack: null, retrying: true });
   };
 
   render(): ReactNode {
-    const { error } = this.state;
+    const { error, componentStack, failedRetries } = this.state;
     if (error) {
-      if (this.props.fallback) return this.props.fallback(error, this.reset);
-      return <DefaultErrorFallback error={error} />;
+      if (this.props.fallback) {
+        return this.props.fallback(error, this.reset, { componentStack, failedRetries });
+      }
+      return <DefaultErrorFallback error={error} componentStack={componentStack} />;
     }
     return this.props.children;
   }
 }
 
 /**
- * Full-height fallback for the app-wide root boundary: shows the error and
- * offers a window reload. Panel-level boundaries pass their own compact
- * fallback with a localized retry instead.
+ * Full-height crash screen for a boundary without its own fallback: a window
+ * reload and Copy error details. The app's root boundary passes a richer
+ * fallback (Report a problem, Export diagnostics) from `CrashScreens`.
  */
-function DefaultErrorFallback({ error }: { error: Error }): ReactNode {
+function DefaultErrorFallback({
+  error,
+  componentStack,
+}: {
+  error: Error;
+  componentStack: string | null;
+}): ReactNode {
   return (
-    <div
-      role="alert"
-      style={{
-        padding: 24,
-        color: "var(--color-error)",
-        background: "var(--bg-primary)",
-        fontFamily: "monospace",
-        height: "100%",
-        overflow: "auto",
+    <CrashFallback
+      size="page"
+      title="termiHub crashed"
+      hint="The window has to reload to recover."
+      error={error}
+      componentStack={componentStack}
+      action={{
+        label: "Reload window",
+        icon: <RotateCcw size={ICON_SIZE.xs} />,
+        onClick: () => window.location.reload(),
       }}
-    >
-      <h2 style={{ color: "var(--text-primary)" }}>Something went wrong</h2>
-      <pre style={{ whiteSpace: "pre-wrap", marginTop: 12 }}>{error.message}</pre>
-      <pre
-        style={{
-          whiteSpace: "pre-wrap",
-          marginTop: 8,
-          fontSize: 12,
-          color: "var(--text-secondary)",
-        }}
-      >
-        {error.stack}
-      </pre>
-      <button
-        style={{
-          marginTop: 16,
-          padding: "6px 16px",
-          background: "var(--accent-color)",
-          color: "var(--text-on-accent)",
-          border: "none",
-          borderRadius: 4,
-          cursor: "pointer",
-        }}
-        onClick={() => window.location.reload()}
-      >
-        Reload
-      </button>
-    </div>
+    />
   );
 }

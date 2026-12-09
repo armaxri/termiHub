@@ -60,7 +60,7 @@ describe("ErrorBoundary", () => {
     });
     const alert = container.querySelector('[role="alert"]');
     expect(alert).not.toBeNull();
-    expect(alert?.textContent).toContain("Something went wrong");
+    expect(alert?.textContent).toContain("termiHub crashed");
     expect(alert?.textContent).toContain("disk on fire");
     expect(query("boom-ok")).toBeNull();
   });
@@ -126,7 +126,7 @@ describe("ErrorBoundary", () => {
     expect(query("custom-fallback")).toBeNull();
   });
 
-  it("default fallback offers a Reload button", () => {
+  it("default fallback is the shared crash screen with Reload window first", () => {
     act(() => {
       root.render(
         <ErrorBoundary>
@@ -134,7 +134,60 @@ describe("ErrorBoundary", () => {
         </ErrorBoundary>
       );
     });
-    const button = container.querySelector("button");
-    expect(button?.textContent).toBe("Reload");
+    expect(query("crash-fallback")).not.toBeNull();
+    expect(query("crash-fallback-action")?.textContent).toBe("Reload window");
+    expect(query("crash-fallback-copy")).not.toBeNull();
+  });
+
+  it("hands the fallback the component stack", () => {
+    let stack: string | null = null;
+    act(() => {
+      root.render(
+        <ErrorBoundary
+          fallback={(_error, _reset, info) => {
+            stack = info.componentStack;
+            return <div data-testid="custom-fallback" />;
+          }}
+        >
+          <Boom shouldThrow />
+        </ErrorBoundary>
+      );
+    });
+    expect(stack).toContain("Boom");
+  });
+
+  it("counts retries that crash again, and clears the count once one recovers (#7018)", () => {
+    let shouldThrow = true;
+    let failed = -1;
+    let doReset: (() => void) | null = null;
+    function Tree() {
+      return (
+        <ErrorBoundary
+          fallback={(_error, reset, info) => {
+            failed = info.failedRetries;
+            doReset = reset;
+            return <div data-testid="custom-fallback" />;
+          }}
+        >
+          <Boom shouldThrow={shouldThrow} />
+        </ErrorBoundary>
+      );
+    }
+    act(() => root.render(<Tree />));
+    expect(failed).toBe(0);
+
+    act(() => doReset?.());
+    expect(failed).toBe(1);
+    act(() => doReset?.());
+    expect(failed).toBe(2);
+
+    // A retry that renders cleanly recovers; the next crash starts from zero.
+    shouldThrow = false;
+    act(() => root.render(<Tree />));
+    act(() => doReset?.());
+    expect(query("boom-ok")).not.toBeNull();
+    shouldThrow = true;
+    act(() => root.render(<Tree />));
+    expect(failed).toBe(0);
   });
 });

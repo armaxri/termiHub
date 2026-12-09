@@ -295,7 +295,7 @@ if [ "$MODE" = "full" ]; then
   run_gate "Rust workspace: cargo test" gate_rust_tests
   run_gate "Frontend: vitest + coverage floors" gate_frontend_coverage
 
-  # System-Test Harness (machinery) + Test-ID Drift Guard.
+  # System-Test Harness (machinery) + the Test-ID drift guard (Frontend Code Quality).
   if have uv; then
     run_gate "System-test harness (machinery)" gate_machinery
   else

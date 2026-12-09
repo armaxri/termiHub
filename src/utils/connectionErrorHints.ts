@@ -46,6 +46,7 @@ export type BackendFamily =
   | "rdp"
   | "vnc"
   | "ftp"
+  | "wsl"
   | "unknown";
 
 /**
@@ -142,6 +143,21 @@ export function isEditableErrorKind(kind: ConnectionErrorKind): boolean {
   return kind !== "helper-unavailable";
 }
 
+/**
+ * The hint for a WSL distribution that is not installed (#6991): it names
+ * the distribution and the two ways out — pick an installed one, or install
+ * this one.
+ */
+function wslDistributionHint(context: ConnectionErrorHintContext): ConnectionErrorHint {
+  const name = context.distribution?.trim();
+  return name
+    ? {
+        text: tf("connection.hint.notFound.wslNamed", { name }),
+        command: `wsl --install -d ${name}`,
+      }
+    : { text: t("connection.hint.notFound.wsl") };
+}
+
 /** Whether a rejected trust decision on `family` was about a certificate, not an SSH host key. */
 function rejectsCertificate(family: BackendFamily): boolean {
   return family === "rdp" || family === "vnc";
@@ -226,14 +242,15 @@ export function connectionErrorHeading(
   startsShell: boolean = family === "local"
 ): string | null {
   // A shell is started, not connected to (#6749). A missing container still
-  // names itself (#6631).
-  const containerMissing = family === "docker" && kind === "not-found";
-  if (startsShell && LOCAL_START_KINDS.has(kind) && !containerMissing) {
+  // names itself (#6631), as does a missing WSL distribution (#6991).
+  const targetMissing = (family === "docker" || family === "wsl") && kind === "not-found";
+  if (startsShell && LOCAL_START_KINDS.has(kind) && !targetMissing) {
     return t("connection.heading.shellStart");
   }
   switch (kind) {
     case "not-found":
       if (family === "docker") return t("connection.heading.notFound.docker");
+      if (family === "wsl") return t("connection.heading.notFound.wsl");
       return family === "serial" ? t("connection.heading.notFound.serial") : null;
     case "refused":
       return t("connection.heading.refused");
@@ -306,6 +323,8 @@ export function backendFamilyFromSessionType(sessionType: string): BackendFamily
       return "vnc";
     case "ftp":
       return "ftp";
+    case "wsl":
+      return "wsl";
     default:
       return "unknown";
   }
@@ -327,6 +346,8 @@ const TIMEOUT_HINTS: Record<BackendFamily, MessageId> = {
   vnc: "connection.hint.timeout.vnc",
   // An FTP timeout has the generic reachability causes.
   ftp: "connection.hint.timeout.unknown",
+  // A WSL shell that never started: the same causes as a local shell's.
+  wsl: "connection.hint.timeout.local",
   unknown: "connection.hint.timeout.unknown",
 };
 
@@ -344,6 +365,8 @@ export interface ConnectionErrorHintContext {
   containerName?: string;
   /** The shell a local connection starts, when it names one (#6749). */
   shellProgram?: string;
+  /** The distribution a WSL connection starts (#6991). */
+  distribution?: string;
   /** The tab was opened from a saved connection, so it has settings to edit (#6749). */
   savedConnection?: boolean;
 }
@@ -457,6 +480,7 @@ export function connectionErrorHint(
     case "not-found":
       if (family === "serial") return { text: t("connection.hint.notFound.serial") };
       if (family === "local") return localShellHint(kind, context);
+      if (family === "wsl") return wslDistributionHint(context);
       if (family !== "docker") return null;
       // A missing container or Compose service (#3784). It never says "is
       // running": a stopped container is `not-running` (#6631).
@@ -586,6 +610,8 @@ function defaultEditFields(family: BackendFamily): readonly string[] {
       return DOCKER_TARGET_FIELDS;
     case "local":
       return LOCAL_SHELL_FIELDS;
+    case "wsl":
+      return ["distribution"];
     default:
       return ["host"];
   }
