@@ -2332,6 +2332,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           savedConnections={connections}
           connectionFolders={folders}
           onGeneratedKeyPassphrase={isAnyAgentMode ? undefined : generatedKey.onGenerated}
+          sshKeyInstall={
+            // "Install on server…" for a direct SSH connection (#7076).
+            !isAnyAgentMode && selectedType === "ssh" ? { connectionName: name } : undefined
+          }
         />
       )}
 
