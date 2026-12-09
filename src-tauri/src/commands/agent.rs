@@ -24,6 +24,7 @@ use crate::terminal::agent_setup::{AgentSetupConfig, AgentSetupResult, RemoteArc
 use crate::terminal::backend::{AgentEndReason, RemoteAgentConfig, UpdateStrategy};
 use crate::utils::errors::TerminalError;
 use termihub_core::protocol::methods::{
+    AgentCancelDeferredUpdateParams, AgentCancelDeferredUpdateResult,
     AgentRequestDeferredUpdateParams, AgentRequestDeferredUpdateResult, AgentRequestUpdateParams,
     AgentRequestUpdateResult, ConnectionCreateParams, ConnectionUpdateParams, FolderUpdateParams,
     UpdateAuthToken, CONNECTIONS_CREATE, CONNECTIONS_FOLDERS_UPDATE, CONNECTIONS_UPDATE,
@@ -427,6 +428,49 @@ pub async fn request_agent_deferred_update(
     })
     .await
     .unwrap_or_else(|e| Err(blocking_join_error(e)))
+}
+
+/// Cancel the wait for a deferred agent update (#7126).
+///
+/// Sends `agent.cancel_deferred_update` (protocol 0.54.0): the agent keeps the
+/// staged update but no longer applies it when its last session closes. Resolves
+/// to `false` when nothing was staged (it already ran). An agent older than
+/// 0.54.0 answers "method not found", which reaches the frontend as an
+/// unsupported-agent error.
+#[tauri::command]
+pub async fn cancel_agent_deferred_update(
+    agent_id: String,
+    agent_manager: State<'_, Arc<dyn AgentRpcClient>>,
+) -> Result<bool, TerminalError> {
+    info!(agent_id, "Cancelling the wait for a deferred agent update");
+    let manager = agent_manager.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let params = serde_json::to_value(AgentCancelDeferredUpdateParams {
+            // AGT-003: gated like the other update RPCs.
+            auth_token: manager.update_auth_token(&agent_id),
+        })
+        .map_err(|e| {
+            TerminalError::RemoteError(format!(
+                "Failed to build agent.cancel_deferred_update params: {e}"
+            ))
+        })?;
+        let result = manager.send_request(
+            &agent_id,
+            termihub_core::protocol::methods::AGENT_CANCEL_DEFERRED_UPDATE,
+            params,
+        )?;
+        Ok(cancel_deferred_update_response(result))
+    })
+    .await
+    .unwrap_or_else(|e| Err(blocking_join_error(e)))
+}
+
+/// Read `agent.cancel_deferred_update`'s result; a malformed reply reads as
+/// "nothing was cancelled", which the frontend reports as already applied.
+fn cancel_deferred_update_response(result: serde_json::Value) -> bool {
+    serde_json::from_value::<AgentCancelDeferredUpdateResult>(result)
+        .map(|r| r.cancelled)
+        .unwrap_or(false)
 }
 
 /// Response to a coordinated-update request (`request_agent_update`, #1602).
@@ -1299,6 +1343,19 @@ mod tests {
         assert_eq!(disconnect_reason(None), AgentEndReason::User);
         assert_eq!(disconnect_reason(Some(true)), AgentEndReason::User);
         assert_eq!(disconnect_reason(Some(false)), AgentEndReason::Suspend);
+    }
+
+    // ── cancel a waiting update (#7126) ─────────────────────────────────
+
+    #[test]
+    fn a_cancel_reply_reads_its_flag_and_a_malformed_one_as_nothing_cancelled() {
+        assert!(cancel_deferred_update_response(
+            json!({ "cancelled": true })
+        ));
+        assert!(!cancel_deferred_update_response(
+            json!({ "cancelled": false })
+        ));
+        assert!(!cancel_deferred_update_response(json!({})));
     }
 
     // ── coordinated push params (AGT-003 / SEC-006, #3213) ───────────────

@@ -92,6 +92,7 @@ const PER_TAB_MAPS = [
   "editorDirtyTabs",
   "tabColors",
   "tabTerminalOptions",
+  "tabLocalEcho",
   "terminalSearchVisible",
   "terminalSpawnErrors",
   "terminalSpawnErrorKinds",

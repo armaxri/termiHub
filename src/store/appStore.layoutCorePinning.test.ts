@@ -228,6 +228,7 @@ describe("closeTab cleanup (FES-003, #3791 / #3793)", () => {
     "editorDirtyTabs",
     "tabColors",
     "tabTerminalOptions",
+    "tabLocalEcho",
     "terminalSearchVisible",
     "terminalSpawnErrors",
     "terminalSpawnErrorKinds",

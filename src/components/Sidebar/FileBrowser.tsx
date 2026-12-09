@@ -72,6 +72,8 @@ import {
   resolveSymlinkTarget,
   sortNeedsMenu,
   fileListEditKey,
+  isHiddenEntry,
+  resolveShowHiddenFiles,
   type FileSortKey,
   type SortDirection,
 } from "@/utils/fileBrowserNav";
@@ -638,11 +640,14 @@ function FileRow({
             <span className="file-browser__body">
               <span className="file-browser__name-line">
                 <span
-                  className={
-                    entry.isSymlink && entry.symlinkTarget
-                      ? "file-browser__name file-browser__name--link"
-                      : "file-browser__name"
-                  }
+                  className={[
+                    "file-browser__name",
+                    entry.isSymlink && entry.symlinkTarget && "file-browser__name--link",
+                    // Hidden (dot) entries are shown by default but dimmed (#7145).
+                    isHiddenEntry(entry) && "file-browser__name--hidden",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                 >
                   <CutName
                     text={entry.name}
@@ -1203,8 +1208,10 @@ export function FileBrowser() {
 
   // Persisted show/hide toggle for hidden (dot-prefixed) entries (PROD-008).
   // Lives on the layout config so it survives restarts alongside the other
-  // file-browser view prefs; default (absent) hides them.
-  const showHiddenFiles = useAppStore((s) => s.layoutConfig.showHiddenFiles ?? false);
+  // file-browser view prefs; default (absent) shows them (#7145).
+  const showHiddenFiles = useAppStore((s) =>
+    resolveShowHiddenFiles(s.layoutConfig.showHiddenFiles)
+  );
   const updateLayoutConfig = useAppStore((s) => s.updateLayoutConfig);
 
   // Hidden filter first, then sort, then the text filter — shared with the

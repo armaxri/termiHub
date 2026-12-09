@@ -837,6 +837,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::agent::shutdown_agent,
             commands::agent::apply_agent_settings,
             commands::agent::request_agent_deferred_update,
+            commands::agent::cancel_agent_deferred_update,
             commands::agent::request_agent_update,
             commands::agent::list_agent_sessions,
             commands::agent::list_agent_host_sessions,
@@ -1057,6 +1058,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::backup::restart_after_backup_restore,
             // Portable mode
             commands::portable::get_app_mode,
+            commands::portable::get_config_dir,
             commands::portable::list_config_files,
             commands::portable::export_config_to_portable,
             commands::portable::import_config_from_portable,

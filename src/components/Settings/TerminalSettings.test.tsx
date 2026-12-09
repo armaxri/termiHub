@@ -45,6 +45,13 @@ function setValue(el: HTMLInputElement, value: string) {
   });
 }
 
+/** Type `value` and leave the field, which commits a number setting (#7136). */
+function commitValue(el: HTMLInputElement, value: string) {
+  act(() => el.focus());
+  setValue(el, value);
+  act(() => el.blur());
+}
+
 function scrollbackInput(): HTMLInputElement {
   const label = Array.from(container.querySelectorAll(".settings-form__label")).find(
     (el) => el.textContent === "Scrollback buffer"
@@ -177,14 +184,21 @@ describe("TerminalSettings", () => {
 
   it("editing the scrollback buffer emits the parsed number (#1453)", () => {
     const onChange = renderWith(defaultSettings);
-    setValue(scrollbackInput(), "50000");
+    commitValue(scrollbackInput(), "50000");
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ scrollbackBuffer: 50000 }));
   });
 
   it("clearing the scrollback buffer emits undefined instead of coercing (#1453)", () => {
     const onChange = renderWith({ ...defaultSettings, scrollbackBuffer: 25000 });
-    setValue(scrollbackInput(), "");
+    commitValue(scrollbackInput(), "");
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ scrollbackBuffer: undefined }));
+  });
+
+  it("does not save a negative or oversized scrollback (#7136)", () => {
+    const onChange = renderWith(defaultSettings);
+    commitValue(scrollbackInput(), "-5");
+    commitValue(scrollbackInput(), "5000000");
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("reflects a custom scrollbackBuffer value", () => {

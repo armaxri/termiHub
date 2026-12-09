@@ -16,6 +16,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { readConfigBoolean } from "@/utils/connectionConfigFields";
 import { errorMessage } from "@/utils/errorMessage";
 import { toast } from "@/components/ui";
+import { t, tf } from "@/i18n/catalog";
 
 /**
  * Settings domain slice (ARCH-001/FES-011, appStore god-module split via #2881):
@@ -49,11 +50,6 @@ export interface SettingsSaveOptions {
   retry?: () => void;
   /** Called once the save has failed and been toasted. */
   onFailed?: (err: unknown) => void;
-}
-
-/** The failure toast title for a settings save. */
-export function settingsSaveFailureTitle(setting?: string): string {
-  return setting ? `Couldn't save “${setting}”` : "Couldn't save settings";
 }
 
 export interface SettingsSlice {
@@ -185,7 +181,9 @@ async function saveSettingsDocument(
   } catch (err) {
     frontendLog("app_store", `Failed to save settings: ${errorMessage(err)}`);
     toast.failure({
-      title: settingsSaveFailureTitle(options.setting),
+      title: options.setting
+        ? tf("settings.save.failed.named", { setting: options.setting })
+        : t("settings.save.failed"),
       reason: err,
       retry: options.retry,
       retryTestId: options.retry ? "save-settings-retry" : undefined,

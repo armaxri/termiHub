@@ -23,6 +23,7 @@ import {
   isUnboundCombo,
   isValidModifierOnlyCombo,
   releaseBindingFrom,
+  onOverridesReplaced,
 } from "@/services/keybindings";
 import {
   MODIFIER_ONLY_RECORDING_INSTRUCTIONS,
@@ -153,6 +154,8 @@ export function KeyboardSettings({
 
   // Force re-render when overrides change
   const [, forceRender] = useState(0);
+  // A settings reset clears every override from outside this view (#7138).
+  useEffect(() => onOverridesReplaced(() => forceRender((n) => n + 1)), []);
 
   const bindings = getDefaultBindings();
   // Remote Desktop shortcuts are listed only while VNC/RDP are ungated (#5365).

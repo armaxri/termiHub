@@ -9,6 +9,8 @@ import { errorMessage } from "@/utils/errorMessage";
 import { frontendWarn } from "@/utils/frontendLog";
 import "./PortableModeSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { ConfigFileList } from "./ConfigFileList";
+import { useConfigLocation } from "./useConfigLocation";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 const PORTABLE_FILES = [
@@ -115,6 +117,8 @@ function MigrationDialog({
 export function PortableModeSettings() {
   const isPortableMode = useAppStore((s) => s.isPortableMode);
   const portableDataDir = useAppStore((s) => s.portableDataDir);
+  // Installed mode shows the same folder Stored data does, so both pages agree (#7140).
+  const installedLocation = useConfigLocation({ listFiles: false });
 
   const [configFiles, setConfigFiles] = useState<ConfigFileStatus[]>([]);
   const [exportDialog, setExportDialog] = useState(false);
@@ -252,26 +256,22 @@ export function PortableModeSettings() {
 
           <div className="settings-panel__section">
             <SettingsSectionHeading level={4}>Config files</SettingsSectionHeading>
-            <ul className="portable-mode__file-list">
-              {configFiles.map((f) => (
-                <li key={f.name} className="portable-mode__file-item">
-                  {f.present ? (
-                    <CheckCircle2
-                      size={ICON_SIZE.xs}
-                      className="portable-mode__file-icon--present"
-                    />
-                  ) : (
-                    <XCircle size={ICON_SIZE.xs} className="portable-mode__file-icon--absent" />
-                  )}
-                  <span className="portable-mode__file-name">{f.name}</span>
-                  <span className="portable-mode__file-status">
-                    {f.present ? "present" : "not created yet"}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <ConfigFileList files={configFiles} />
           </div>
         </>
+      )}
+
+      {!isPortableMode && installedLocation.dir && (
+        <div className="portable-mode__kv-row">
+          <span className="portable-mode__kv-label">Data path</span>
+          <code
+            className="portable-mode__kv-value portable-mode__kv-value--path"
+            title={installedLocation.dir}
+            data-testid="installed-data-dir"
+          >
+            {installedLocation.dir}
+          </code>
+        </div>
       )}
 
       {!isPortableMode && (

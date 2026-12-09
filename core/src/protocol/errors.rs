@@ -236,9 +236,82 @@ impl ToolErrorData {
     }
 }
 
+/// Why an agent refused an update RPC (#7126), read from the JSON-RPC error
+/// code it answered with. Each has a stable slug the desktop carries to the
+/// frontend as the IPC error code, so the update strip and the Update agent
+/// dialog name the refusal instead of showing the agent's own text. A refused
+/// signature stays apart from the others: it is the security failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateRefusal {
+    /// [`UPDATE_SIGNATURE_REJECTED`]: the binary is not a genuine signed
+    /// termiHub build. Nothing was staged or applied.
+    SignatureRejected,
+    /// [`UPDATE_DOWNGRADE_REFUSED`]: the binary is older than the running
+    /// agent without a matching pin.
+    DowngradeRefused,
+    /// [`UPDATE_UNAUTHORIZED`]: the request lacked this agent instance's
+    /// update auth token.
+    Unauthorized,
+}
+
+impl UpdateRefusal {
+    /// Every refusal, for exhaustive mapping tests.
+    pub const ALL: [Self; 3] = [
+        Self::SignatureRejected,
+        Self::DowngradeRefused,
+        Self::Unauthorized,
+    ];
+
+    /// The refusal an agent's JSON-RPC error `code` names, if it is one.
+    pub fn from_rpc_code(code: i64) -> Option<Self> {
+        match code {
+            UPDATE_SIGNATURE_REJECTED => Some(Self::SignatureRejected),
+            UPDATE_DOWNGRADE_REFUSED => Some(Self::DowngradeRefused),
+            UPDATE_UNAUTHORIZED => Some(Self::Unauthorized),
+            _ => None,
+        }
+    }
+
+    /// The JSON-RPC error code the agent answers with.
+    pub fn rpc_code(self) -> i64 {
+        match self {
+            Self::SignatureRejected => UPDATE_SIGNATURE_REJECTED,
+            Self::DowngradeRefused => UPDATE_DOWNGRADE_REFUSED,
+            Self::Unauthorized => UPDATE_UNAUTHORIZED,
+        }
+    }
+
+    /// The stable machine slug (`update_signature_rejected`, …).
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::SignatureRejected => "update_signature_rejected",
+            Self::DowngradeRefused => "update_downgrade_refused",
+            Self::Unauthorized => "update_unauthorized",
+        }
+    }
+
+    /// The refusal a slug from [`code`](Self::code) names, if any.
+    pub fn from_code(slug: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|r| r.code() == slug)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_refusals_round_trip_their_rpc_code_and_slug() {
+        for refusal in UpdateRefusal::ALL {
+            assert_eq!(
+                UpdateRefusal::from_rpc_code(refusal.rpc_code()),
+                Some(refusal)
+            );
+            assert_eq!(UpdateRefusal::from_code(refusal.code()), Some(refusal));
+        }
+        assert_eq!(UpdateRefusal::from_rpc_code(DEFERRED_UPDATE_FAILED), None);
+        assert_eq!(UpdateRefusal::from_code("remote_error"), None);
+    }
 
     #[test]
     fn tool_error_data_round_trips_its_slug() {

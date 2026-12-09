@@ -113,8 +113,8 @@ pub struct LayoutConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub sidebar_collapsed: Option<bool>,
-    /// Whether the file browser shows hidden (dot-prefixed) entries. Absent /
-    /// `false` hides them, matching the standard file-explorer default. Before
+    /// Whether the file browser shows hidden (dot-prefixed) entries. Absent
+    /// shows them (termiHub is an expert tool, #7145); `false` hides them. Before
     /// this field existed the frontend sent it but the settings round-trip
     /// dropped it, so the toggle never survived a restart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -435,20 +435,32 @@ pub struct AppSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub font_family: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[serde(
+        default,
+        with = "super::settings_number::font_size",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(test, ts(as = "Option<u32>", optional))]
     pub font_size: Option<u32>,
     /// Terminal line-height multiplier (e.g. `1.0`–`2.0`). `None` → the
     /// frontend default (`1.0`). Owned by the frontend `AppSettings.lineHeight`;
     /// the backend only persists it so it survives a restart (#1735).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[serde(
+        default,
+        with = "super::settings_number::line_height",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(test, ts(as = "Option<f64>", optional))]
     pub line_height: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub default_horizontal_scrolling: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[serde(
+        default,
+        with = "super::settings_number::scrollback",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(test, ts(as = "Option<u32>", optional))]
     pub scrollback_buffer: Option<u32>,
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<CursorStyle>", optional))]
@@ -473,8 +485,12 @@ pub struct AppSettings {
     /// shortcuts and Settings ▸ Accessibility both change it. `None` → 100 %.
     /// Owned by the frontend `AppSettings.interfaceZoom`; the backend only
     /// persists it so the zoom level survives a restart.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, ts(optional))]
+    #[serde(
+        default,
+        with = "super::settings_number::interface_zoom",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(test, ts(as = "Option<f64>", optional))]
     pub interface_zoom: Option<f64>,
     /// Raise the terminal's minimum glyph contrast from the default 3:1 to
     /// 7:1 (#6550). `None`/`Some(false)` keeps the default. Owned by the
@@ -1607,6 +1623,75 @@ mod tests {
         let loaded = storage.load_with_recovery().unwrap();
         assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
         (storage, loaded.data, dir)
+    }
+
+    /// #7136: out-of-range, fractional and negative numbers in a hand-edited
+    /// file are clamped on load instead of failing it or reaching xterm.
+    #[test]
+    fn numeric_terminal_settings_are_clamped_on_load() {
+        let (_, settings, _dir) = load_raw(
+            r#"{"version":"5","externalConnectionFiles":[],"fontSize":14.5,
+            "lineHeight":0.5,"scrollbackBuffer":-5,"interfaceZoom":9}"#,
+        );
+        assert_eq!(settings.font_size, Some(15));
+        assert_eq!(settings.line_height, Some(1.0));
+        assert_eq!(settings.scrollback_buffer, Some(100));
+        assert_eq!(settings.interface_zoom, Some(3.0));
+    }
+
+    /// #7136: values above the range clamp to its maximum.
+    #[test]
+    fn numeric_terminal_settings_clamp_to_maximum() {
+        let (_, settings, _dir) = load_raw(
+            r#"{"version":"5","externalConnectionFiles":[],"fontSize":200,
+            "lineHeight":7,"scrollbackBuffer":5000000,"interfaceZoom":0.1}"#,
+        );
+        assert_eq!(settings.font_size, Some(32));
+        assert_eq!(settings.line_height, Some(2.0));
+        assert_eq!(settings.scrollback_buffer, Some(1_000_000));
+        assert_eq!(settings.interface_zoom, Some(0.5));
+    }
+
+    /// #7136: a non-number, or a zero zoom, falls back to the default and
+    /// keeps every other setting.
+    #[test]
+    fn junk_numeric_settings_fall_back_to_default() {
+        let (_, settings, _dir) = load_raw(
+            r#"{"version":"5","externalConnectionFiles":[],"theme":"light","fontSize":"big",
+            "scrollbackBuffer":null,"interfaceZoom":0}"#,
+        );
+        assert_eq!(settings.theme.as_deref(), Some("light"));
+        assert!(settings.font_size.is_none());
+        assert!(settings.scrollback_buffer.is_none());
+        assert!(settings.interface_zoom.is_none());
+    }
+
+    /// #7136: the frontend's save payload goes through the same clamp, so a
+    /// fractional font size saves instead of failing with a raw serde error.
+    #[test]
+    fn save_payload_with_fractional_font_size_deserializes() {
+        let settings: AppSettings =
+            serde_json::from_str(r#"{"version":"5","externalConnectionFiles":[],"fontSize":14.5}"#)
+                .expect("a fractional font size must not fail the save");
+        assert_eq!(settings.font_size, Some(15));
+    }
+
+    /// #7136: valid values round-trip unchanged and absent ones stay absent.
+    #[test]
+    fn valid_numeric_settings_round_trip() {
+        let settings = AppSettings {
+            font_size: Some(16),
+            line_height: Some(1.4),
+            scrollback_buffer: Some(10000),
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&settings).unwrap();
+        assert!(!json.contains("interfaceZoom"));
+        let back: AppSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.font_size, Some(16));
+        assert_eq!(back.line_height, Some(1.4));
+        assert_eq!(back.scrollback_buffer, Some(10000));
+        assert!(back.interface_zoom.is_none());
     }
 
     /// #5042: a v1 file carries `defaultShellIntegration: true` only because the

@@ -181,7 +181,25 @@ describe("TransferPane list (#6643)", () => {
     expect(document.body.textContent).toContain("No files match the filter");
   });
 
-  it("hides dotfiles until the pane's toggle shows them", async () => {
+  it("shows dotfiles, dimmed, when the preference was never set (#7145)", async () => {
+    useAppStore.setState((s) => {
+      const { showHiddenFiles: _unset, ...layoutConfig } = s.layoutConfig;
+      return { layoutConfig };
+    });
+    await render(SMALL);
+    expect(rowNames()).toContain(".env");
+    const toggle = q("transfer-pane-local-toggle-hidden");
+    expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+    const hiddenName = q("transfer-pane-local-row-.env")?.querySelector(".transfer-pane__name");
+    expect(hiddenName?.classList.contains("transfer-pane__name--hidden")).toBe(true);
+    const plainName = q("transfer-pane-local-row-a.txt")?.querySelector(".transfer-pane__name");
+    expect(plainName?.classList.contains("transfer-pane__name--hidden")).toBe(false);
+    // The toggle still hides them.
+    await click(toggle);
+    expect(rowNames()).not.toContain(".env");
+  });
+
+  it("hides dotfiles when the saved preference is false, until the toggle shows them", async () => {
     await render(SMALL);
     expect(rowNames()).not.toContain(".env");
     const toggle = q("transfer-pane-local-toggle-hidden");

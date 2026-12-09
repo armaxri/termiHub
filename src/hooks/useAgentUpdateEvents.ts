@@ -1,6 +1,7 @@
 import { useAppStore } from "@/store/appStore";
 import { onAgentUpdateAvailable } from "@/services/events";
 import { useTauriSubscription } from "./useTauriListener";
+import { useAgentUpdateOutcome } from "./useAgentUpdateOutcome";
 
 /**
  * Hook that folds backend `agent-update-available` events (#1352) into the
@@ -9,6 +10,8 @@ import { useTauriSubscription } from "./useTauriListener";
  * per-agent deferred-update banner offer "Apply Now".
  */
 export function useAgentUpdateEvents(): void {
+  // Resolve this desktop's own updates once they run (#7126).
+  useAgentUpdateOutcome();
   const setAgentUpdateAvailable = useAppStore((s) => s.setAgentUpdateAvailable);
 
   useTauriSubscription(

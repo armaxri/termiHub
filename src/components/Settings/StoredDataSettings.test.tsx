@@ -19,6 +19,9 @@ const api = vi.hoisted(() => ({
   countSavedCredentials: vi.fn(),
   countAllSavedCredentials: vi.fn(),
   deleteAllSavedCredentials: vi.fn(() => Promise.resolve(5)),
+  getConfigDir: vi.fn(() => Promise.resolve("/home/me/.config/termihub")),
+  listConfigFiles: vi.fn(() => Promise.resolve([])),
+  localOpenFolder: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("@/services/api", () => api);
 
@@ -45,6 +48,10 @@ vi.mock("./BackupExportDialog", () => ({
 import { useAppStore } from "@/store/appStore";
 import { useNetworkToolHistoryStore } from "@/store/networkToolHistoryStore";
 import { StoredDataSettings } from "./StoredDataSettings";
+import { emit } from "@tauri-apps/api/event";
+import { DEFAULT_LAYOUT, LAYOUT_PRESETS } from "@/types/connection";
+import { getOverrides, setOverrides } from "@/services/keybindings";
+import { SETTINGS_RESET_EVENT } from "@/store/settingsResetLive";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -375,6 +382,20 @@ describe("StoredDataSettings (#6814)", () => {
       expect(q("stored-data-reset-settings-status")?.textContent).toBe(
         "All settings reset to defaults"
       );
+    });
+
+    it("resets shortcuts and layout live and tells the other windows (#7138)", async () => {
+      setOverrides([{ action: "open-settings", key: "Ctrl+Alt+J" }]);
+      useAppStore.setState({ layoutConfig: LAYOUT_PRESETS["zen"] });
+      await render(settings);
+      await click("stored-data-reset-settings");
+      expect(getOverrides()).not.toEqual([]);
+
+      await click("stored-data-reset-settings-confirm-confirm");
+
+      expect(getOverrides()).toEqual([]);
+      expect(useAppStore.getState().layoutConfig).toEqual(DEFAULT_LAYOUT);
+      expect(emit).toHaveBeenCalledWith(SETTINGS_RESET_EVENT);
     });
 
     it("offers Back up first, which opens the backup dialog without resetting", async () => {

@@ -67,9 +67,24 @@ EOF
     ;;
 esac
 
-if [ ! -d node_modules ]; then
-  echo "node_modules missing, running pnpm install..."
-  pnpm install
+# Install, or reinstall when pnpm-lock.yaml changed since the last install
+# (#7142): a stale node_modules after develop added a dependency used to fail
+# tsc with a confusing TS2688 instead. ci-local.mjs compares the lockfile with
+# the hash it stored in node_modules after the previous install.
+if ! node scripts/internal/ci-local.mjs deps-check; then
+  install_status=0
+  pnpm install --frozen-lockfile || install_status=$?
+  if [ "$install_status" -ne 0 ]; then
+    echo "" >&2
+    echo "ci-local: 'pnpm install --frozen-lockfile' failed (exit ${install_status}); no gate ran." >&2
+    echo "  node_modules does not match pnpm-lock.yaml, so the gates would fail on a stale" >&2
+    echo "  install. The pnpm error above names the cause. Usually package.json changed" >&2
+    echo "  without pnpm-lock.yaml (run pnpm install and commit the lockfile), or the" >&2
+    echo "  package registry is unreachable." >&2
+    exit 1
+  fi
+  node scripts/internal/ci-local.mjs deps-record ||
+    echo "ci-local: could not record the install marker; the next run reinstalls." >&2
   echo ""
 fi
 
