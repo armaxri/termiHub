@@ -118,6 +118,27 @@ describe("connectionErrorHint — auth (#6481)", () => {
     expect(hintText("ssh", "auth")).toMatch(/key/);
   });
 
+  // #7075: a rejected key names its likely cause; password auth keeps the
+  // general line.
+  it("tells SSH key auth to check authorized_keys", () => {
+    const keyHint = connectionErrorHint("ssh", "auth", "linux", { authMethod: "key" })?.text;
+    expect(keyHint).toBe(
+      "The server did not accept the key. Check that its public key is in the server's ~/.ssh/authorized_keys for this user."
+    );
+  });
+
+  it("keeps the general SSH line for password auth", () => {
+    expect(connectionErrorHint("ssh", "auth", "linux", { authMethod: "password" })?.text).toBe(
+      "The server rejected the sign-in. Check the user name, password or key."
+    );
+  });
+
+  it("gives the key hint only to SSH", () => {
+    expect(connectionErrorHint("telnet", "auth", "linux", { authMethod: "key" })?.text).not.toMatch(
+      /authorized_keys/
+    );
+  });
+
   // #6485: Telnet and FTP sign in with a user name and password only.
   it.each(["telnet", "ftp"] as const)("asks %s for the user name and password, no key", (f) => {
     expect(hintText(f, "auth")).toBe(

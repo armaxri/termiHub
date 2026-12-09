@@ -73,6 +73,8 @@ export interface TransferPaneProps {
   headerControls?: React.ReactNode;
   /** Shown instead of the listing when the pane has nothing to list. */
   placeholder?: React.ReactNode;
+  /** An action under the placeholder, e.g. connecting a restored view's connection (#7071). */
+  placeholderAction?: React.ReactNode;
   /**
    * The pane's bookmark scope, keyed like the sidebar file browser's
    * (`fileBookmarkScope`): `local` for the local pane, the remote tab's scope
@@ -105,6 +107,7 @@ export function TransferPane({
   canCopy,
   headerControls,
   placeholder,
+  placeholderAction,
   bookmarkScope,
 }: TransferPaneProps) {
   const { path, loading, error } = listing;
@@ -395,7 +398,11 @@ export function TransferPane({
         </div>
       )}
       {placeholder ? (
-        <EmptyState title={placeholder} data-testid={`transfer-pane-${side}-placeholder`} />
+        <EmptyState
+          title={placeholder}
+          action={placeholderAction}
+          data-testid={`transfer-pane-${side}-placeholder`}
+        />
       ) : (
         <ContextMenuRoot>
           <ContextMenuTrigger asChild>

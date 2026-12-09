@@ -3,17 +3,24 @@
 /**
  * The file an `editor` workspace tab reopens (#7057).
  *
- * Only a saved local file comes back. A remote file (it needs its session)
- * and an unsaved buffer are recorded without a path so the restore notice can
- * name them; their content is never written to the workspace.
+ * A saved local file comes back from its path. A file on a remote session
+ * (#7070) keeps its remote path with `remote` set, and the tab's
+ * `connectionRef` names the saved connection it belongs to: the tab comes
+ * back waiting and loads the file once a session of that connection is
+ * connected. An unsaved buffer, or a remote file of a connection that is not
+ * saved, is recorded without a path so the restore notice can name it. File
+ * content is never written to the workspace.
  */
 export type WorkspaceEditorTabDef = { 
 /**
- * Path of the saved local file. Absent for a tab that cannot be reopened.
+ * Path of the saved file: a local path, or the remote path when `remote`
+ * is set. Absent for a tab that cannot be reopened.
  */
 filePath?: string, 
 /**
- * The file was on a remote session, so the tab is not reopened.
+ * The file is on a remote session. With a path and the tab's
+ * `connectionRef` it reopens once that connection is up (#7070); without
+ * them it is named in the restore notice instead.
  */
 remote?: boolean, 
 /**

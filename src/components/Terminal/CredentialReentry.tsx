@@ -17,6 +17,7 @@ import {
   credentialStorageNeedsChoice,
 } from "@/utils/credentialStorageChoice";
 import { credentialStorageChosenText } from "@/utils/credentialStorageCopy";
+import { CopyPublicKeyAction } from "./CopyPublicKeyAction";
 import "./CredentialReentry.css";
 
 /**
@@ -47,6 +48,11 @@ interface CredentialReentryProps {
    * the rejected credentials.
    */
   primary?: boolean;
+  /**
+   * Offer "Copy public key" under a local key file (#7075). Default `true`;
+   * a screen that already shows one beside its hint passes `false`.
+   */
+  copyPublicKey?: boolean;
 }
 
 interface CredentialReentryFormProps {
@@ -61,6 +67,7 @@ interface CredentialReentryFormProps {
   needsStorageChoice: boolean;
   onCancel: () => void;
   onSubmit?: CredentialReentrySubmit;
+  copyPublicKey: boolean;
 }
 
 /**
@@ -76,6 +83,7 @@ function CredentialReentryForm({
   needsStorageChoice,
   onCancel,
   onSubmit,
+  copyPublicKey,
 }: CredentialReentryFormProps) {
   const [secret, setSecret] = useState("");
   const [keyPath, setKeyPath] = useState(target.keyPath);
@@ -211,6 +219,10 @@ function CredentialReentryForm({
           )}
         </Field>
       )}
+      {copyPublicKey && isKey && !target.agentHosted && (
+        // The key may be right but not on the server yet (#7075).
+        <CopyPublicKeyAction keyPath={keyPath} testIdPrefix="terminal-credential-reentry" />
+      )}
       <Field
         label={secretLabel}
         htmlFor={`${baseId}-secret`}
@@ -293,6 +305,7 @@ export function CredentialReentry({
   target: targetOverride,
   onSubmit,
   primary = false,
+  copyPublicKey = true,
 }: CredentialReentryProps) {
   const storeStatus = useAppStore((s) => s.credentialStoreStatus);
   const [open, setOpen] = useState(false);
@@ -321,6 +334,7 @@ export function CredentialReentry({
       needsStorageChoice={credentialStorageNeedsChoice(storeStatus)}
       onCancel={() => setOpen(false)}
       onSubmit={onSubmit}
+      copyPublicKey={copyPublicKey}
     />
   );
 }

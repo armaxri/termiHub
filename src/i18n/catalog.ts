@@ -37,6 +37,10 @@ const en = {
   // #6485): SSH may use a key, Telnet and FTP never do.
   "connection.hint.auth.remote":
     "The server rejected the sign-in. Check the user name, password or key.",
+  // A rejected key-auth sign-in names the likely cause (#7075): a new key is
+  // not in the server's authorized_keys yet.
+  "connection.hint.auth.sshKey":
+    "The server did not accept the key. Check that its public key is in the server's ~/.ssh/authorized_keys for this user.",
   "connection.hint.auth.telnet":
     "The server rejected the sign-in. Check the user name and password.",
   "connection.hint.auth.ftp": "The server rejected the sign-in. Check the user name and password.",
@@ -86,6 +90,10 @@ const en = {
   "connection.hint.dns":
     "The host name could not be resolved. Check its spelling, and your DNS or VPN settings.",
   "connection.action.edit": "Edit connection",
+  // A rejected key sign-in copies the key's authorized_keys line (#7075).
+  "connection.action.copyPublicKey": "Copy public key",
+  "connection.publicKey.copied":
+    "Public key copied. Add it to the server's ~/.ssh/authorized_keys.",
   "connection.action.openSettings": "Open Settings",
   // The user rejected the server's host key in the trust prompt (#5185).
   "connection.heading.hostKeyRejected": "You rejected the host key",
@@ -1730,6 +1738,27 @@ const en = {
   "choice.agentBinarySource.local.how":
     "It must be built for the system and processor chosen above, or it will not start.",
   "choice.agentBinarySource.local.example": "No internet here, or an agent you built yourself.",
+  // ── Reopening tabs at startup (#7078) ──────────────────────────────────
+  // "Session" is one live shell or connection (the quit dialog's word); what
+  // comes back at startup is the tabs. Reopened tabs connect again: shells and
+  // programs start fresh, only background sessions on a remote agent reattach.
+  "restore.prompt.title": "Reopen your last tabs?",
+  "restore.prompt.description": "Choose which tabs to reopen.",
+  "restore.prompt.message.one": "termiHub closed with 1 tab open:",
+  "restore.prompt.message.other": "termiHub closed with {count} tabs open:",
+  "restore.prompt.note":
+    "Shells, remote desktops and other connections start fresh: programs that were running are not restarted. Background sessions on a remote agent reattach.",
+  "restore.prompt.confirm": "Reopen",
+  "restore.prompt.confirmSelected": "Reopen {count} selected",
+  "restore.prompt.cancel": "Start fresh",
+  "restore.prompt.tabCheckbox": "Reopen {title}",
+  "restore.setting.label": "Reopen last tabs on startup",
+  "restore.setting.hint":
+    "What happens to the tabs and layout from last time when termiHub starts.",
+  "restore.setting.help":
+    "Never starts with no tabs; Ask each time lets you choose which tabs to reopen; Always reopens them without asking. Shells start fresh; background sessions on a remote agent reattach. Tabs that can no longer connect show as disconnected.",
+  "restore.setting.description":
+    "Never, ask, or always reopen the tabs and layout from last time when termiHub starts. Shells start fresh; background sessions reattach",
 } as const;
 
 /** A stable id naming one catalog message. */

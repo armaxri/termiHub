@@ -507,7 +507,7 @@ function buildLeafTabBody(
   const tabId = generateTabId();
   if (tabDef.kind) {
     // A remote desktop, file browser, editor, network tool or transfer view (#7057).
-    const built = buildKindTab(tabDef, savedConnections);
+    const built = buildKindTab(tabDef, savedConnections, agentContext?.agents);
     if ("skipped" in built) {
       outcome.skipped.push(built.skipped);
       return null;
@@ -733,6 +733,12 @@ function inlineShellTitleBase(
 export interface CaptureOptions {
   /** Tab colors by tab id (`appStore.tabColors`). */
   tabColors?: Readonly<Record<string, string>>;
+  /**
+   * Every live tab, across groups, so a remote editor can name the saved
+   * connection of the tab that owns its session (#7070). Defaults to the tabs
+   * of the captured tree.
+   */
+  liveTabs?: readonly TerminalTab[];
 }
 
 /**
@@ -747,11 +753,13 @@ export function captureCurrentLayout(
   savedConnections: SavedConnection[],
   options: CaptureOptions = {}
 ): WorkspaceLayoutNode {
+  const liveTabs =
+    options.liveTabs ?? getAllWorkspaceLeafPanels(rootPanel).flatMap((leaf) => leaf.tabs);
   if (rootPanel.type === "leaf") {
     const tabs: WorkspaceTabDef[] = [];
     let activeTabIndex: number | undefined;
     for (const tab of rootPanel.tabs) {
-      const def = captureLeafTab(tab, savedConnections);
+      const def = captureLeafTab(tab, savedConnections, liveTabs);
       if (!def) continue;
       const color = options.tabColors?.[tab.id];
       if (tab.id === rootPanel.activeTabId) activeTabIndex = tabs.length;
@@ -773,7 +781,7 @@ export function captureCurrentLayout(
     type: "split",
     direction: rootPanel.direction,
     children: rootPanel.children.map((child) =>
-      captureCurrentLayout(child, savedConnections, options)
+      captureCurrentLayout(child, savedConnections, { ...options, liveTabs })
     ),
     ...(rootPanel.sizes ? { sizes: [...rootPanel.sizes] } : {}),
   };
@@ -782,12 +790,13 @@ export function captureCurrentLayout(
 /** Capture one live tab, or `null` for a tab that is not saved (settings, …). */
 function captureLeafTab(
   tab: TerminalTab,
-  savedConnections: SavedConnection[]
+  savedConnections: SavedConnection[],
+  liveTabs: readonly TerminalTab[]
 ): WorkspaceTabDef | null {
   if (tab.contentType === "terminal" || tab.contentType === "agent-error") {
     return captureTab(tab, savedConnections);
   }
-  return isCapturedKind(tab) ? captureKindTab(tab, savedConnections) : null;
+  return isCapturedKind(tab) ? captureKindTab(tab, savedConnections, liveTabs) : null;
 }
 
 function captureTab(tab: TerminalTab, savedConnections: SavedConnection[]): WorkspaceTabDef {
@@ -886,6 +895,15 @@ export function captureAllTabGroups(
     activePanelId?: string | null;
   } = {}
 ): WorkspaceTabGroupDef[] {
+  // Every live tab, so a remote editor finds the tab owning its session even
+  // in another group (#7070).
+  const liveTabs =
+    options.liveTabs ??
+    tabGroups.flatMap((group) =>
+      getAllWorkspaceLeafPanels(
+        group.id === activeTabGroupId ? liveRootPanel : group.rootPanel
+      ).flatMap((leaf) => leaf.tabs)
+    );
   return tabGroups.map((group) => {
     const isActive = group.id === activeTabGroupId;
     const panelTree = isActive ? liveRootPanel : group.rootPanel;
@@ -899,7 +917,7 @@ export function captureAllTabGroups(
     return {
       name: group.name,
       color: group.color,
-      layout: captureCurrentLayout(panelTree, savedConnections, options),
+      layout: captureCurrentLayout(panelTree, savedConnections, { ...options, liveTabs }),
       ...(isActive ? { active: true } : {}),
       ...(activePanelIndex > 0 ? { activePanelIndex } : {}),
     };

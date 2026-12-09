@@ -120,6 +120,7 @@ import {
 import { JumpHostSection } from "./JumpHostSection";
 import { useStoredFieldSecrets } from "./useStoredFieldSecrets";
 import { useStoredConnectionSecrets } from "./useStoredConnectionSecrets";
+import { useGeneratedKeyPassphrase } from "./useGeneratedKeyPassphrase";
 import { ConnectionPortForwardingSection } from "./ConnectionPortForwardingSection";
 import { SshConnectionImportDialog } from "./SshConnectionImportDialog";
 import { validateProxyJump } from "@/utils/validateProxyJump";
@@ -812,6 +813,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     storeStatus: credentialStoreStatus?.status,
   });
 
+  // The passphrase a key made with "Generate new key…" was given (#7075).
+  const generatedKey = useGeneratedKeyPassphrase();
+
   useEffect(() => {
     const normalizedConnSettings = {
       ...(connSettingsSchemaDefaultsRef.current ?? {}),
@@ -1337,6 +1341,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       }
     }
 
+    // A generated key's passphrase is saved with "Save credentials" on (#7075).
+    if (!(await generatedKey.prepareSave(connSettings))) return null;
+
     // A typed schema secret other than `password` is written to the credential
     // store on save (#4289), so a locked store is unlocked first (#4429).
     if (
@@ -1393,6 +1400,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         const moved = await saveConnectionToFile(saved, originalSource);
         if (moved) void confirmOnceSaved(Promise.resolve(moved.id), moved.config);
         if (moved) announceSessionsOnOldSettings(existingConnection, moved);
+        if (moved) await generatedKey.storeAfterSave(connSettings, moved, moved.id);
         return moved ? { entry: moved, persistedId: Promise.resolve(moved.id) } : null;
       }
 
@@ -1404,6 +1412,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       void Promise.resolve(persistedId).then((id) => {
         if (id !== null) announceSessionsOnOldSettings(before, saved);
       });
+      await generatedKey.storeAfterSave(connSettings, saved, await persistedId);
       return { entry: saved, persistedId };
     } else {
       const saved: SavedConnection = {
@@ -1420,9 +1429,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       };
       const persistedId = addConnection(saved);
       void confirmOnceSaved(persistedId, saved.config);
+      await generatedKey.storeAfterSave(connSettings, saved, await persistedId);
       return { entry: saved, persistedId };
     }
   }, [
+    generatedKey,
     applyOwnSecretClears,
     currentTypeInfo?.schema,
     storedSecrets,
@@ -1606,6 +1617,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       label: saved.name,
       // Titled after the real transport (#5617); agent mode is SSH.
       transport: isAgentTransportMode ? "SSH" : currentTypeInfo?.displayName,
+      // A key generated here connects with its passphrase, unasked (#7075).
+      knownKeyPassphrase: generatedKey.knownPassphrase(fieldSecrets.settings),
     });
     if (secret.status === "canceled") {
       // The connection was saved; only the connect step was aborted. Surface a
@@ -1680,6 +1693,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     terminalOptions,
     canSave,
     focusFirstInvalidField,
+    generatedKey,
   ]);
 
   // The Button shows no error of its own (`errorToast={false}`): a failure the
@@ -1795,6 +1809,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         label: testLabel,
         // Titled after the real transport (#5617); agent mode is SSH.
         transport: isAgentTransportMode ? "SSH" : currentTypeInfo?.displayName,
+        knownKeyPassphrase: generatedKey.knownPassphrase(fieldSecrets.settings),
       });
       if (secret.status === "canceled") {
         // Cancel cleanly: no probe ran, so no auth-failure toast. Rethrow so the
@@ -1863,6 +1878,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     connSettings,
     name,
     formConfigKey,
+    generatedKey,
   ]);
 
   // A failed test's line and its "Go to <field>" step (#6645).
@@ -2315,6 +2331,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           containerListingAgentId={isAgentDefinitionMode ? existingAgent?.id : undefined}
           savedConnections={connections}
           connectionFolders={folders}
+          onGeneratedKeyPassphrase={isAnyAgentMode ? undefined : generatedKey.onGenerated}
         />
       )}
 

@@ -101,6 +101,7 @@ import { DirectoryFallbackStrip } from "@/components/Terminal/DirectoryFallbackS
 import { AgentForwardingStrip } from "@/components/Terminal/AgentForwardingStrip";
 import { ImportedConnectionPrompt } from "@/components/Terminal/ImportedConnectionPrompt";
 import { ConnectOnShowGate } from "./ConnectOnShowGate";
+import { RemoteEditorGate } from "./RemoteEditorGate";
 import {
   Spinner,
   MenuCheckboxItem,
@@ -671,13 +672,14 @@ export function SplitView() {
               ) : zoomedTab.contentType === "log-viewer" ? (
                 <LogViewer isVisible={true} />
               ) : zoomedTab.contentType === "editor" && zoomedTab.editorMeta ? (
-                <FileEditor
-                  key={`zoom-${zoomedTabId}`}
-                  tabId={zoomedTabId}
-                  meta={zoomedTab.editorMeta}
-                  isVisible={true}
-                  keepModel={true}
-                />
+                <RemoteEditorGate key={`zoom-${zoomedTabId}`} tabId={zoomedTabId}>
+                  <FileEditor
+                    tabId={zoomedTabId}
+                    meta={zoomedTab.editorMeta}
+                    isVisible={true}
+                    keepModel={true}
+                  />
+                </RemoteEditorGate>
               ) : zoomedTab.contentType === "connection-editor" &&
                 zoomedTab.connectionEditorMeta ? (
                 <ConnectionEditor
@@ -714,6 +716,7 @@ export function SplitView() {
               ) : zoomedTab.contentType === "transfer-view" && zoomedTab.transferViewMeta ? (
                 <TransferView
                   key={`zoom-${zoomedTabId}`}
+                  tabId={zoomedTabId}
                   meta={zoomedTab.transferViewMeta}
                   isVisible={true}
                 />
@@ -1055,17 +1058,19 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
               </Suspense>
             ) : tab.contentType === "editor" && tab.editorMeta ? (
               <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
-                <FileEditor
-                  tabId={tab.id}
-                  meta={tab.editorMeta}
-                  isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
-                  // While this tab is zoomed, the zoom overlay mounts the authoritative
-                  // FileEditor for it (`keepModel`). This in-panel copy stays mounted to
-                  // own the shared Monaco model's lifecycle, but goes dormant so it does
-                  // not run a second OS file watch or fight the overlay for the global
-                  // editor status bar (FEC-018).
-                  supersededByZoom={zoomedTabId === tab.id}
-                />
+                <RemoteEditorGate tabId={tab.id}>
+                  <FileEditor
+                    tabId={tab.id}
+                    meta={tab.editorMeta}
+                    isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
+                    // While this tab is zoomed, the zoom overlay mounts the authoritative
+                    // FileEditor for it (`keepModel`). This in-panel copy stays mounted to
+                    // own the shared Monaco model's lifecycle, but goes dormant so it does
+                    // not run a second OS file watch or fight the overlay for the global
+                    // editor status bar (FEC-018).
+                    supersededByZoom={zoomedTabId === tab.id}
+                  />
+                </RemoteEditorGate>
               </Suspense>
             ) : tab.contentType === "connection-editor" && tab.connectionEditorMeta ? (
               <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
@@ -1108,6 +1113,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
             ) : tab.contentType === "transfer-view" && tab.transferViewMeta ? (
               <Suspense key={tab.id} fallback={<LazyPanelFallback />}>
                 <TransferView
+                  tabId={tab.id}
                   meta={tab.transferViewMeta}
                   isVisible={tab.id === panel.activeTabId && zoomedTabId !== tab.id}
                 />

@@ -69,7 +69,7 @@ describe("SessionRestoreDialog", () => {
     await render();
 
     const dialog = byTestId("session-restore-dialog");
-    expect(dialog?.textContent).toContain("You had 2 tabs open");
+    expect(dialog?.textContent).toContain("termiHub closed with 2 tabs open:");
     const list = byTestId("session-restore-tabs");
     expect(list?.textContent).toContain("admin@prod-db");
     expect(list?.textContent).toContain("SSH");
@@ -79,10 +79,12 @@ describe("SessionRestoreDialog", () => {
   it("uses the singular 'tab' for a single stored tab", async () => {
     storeState.restorePrompt = { tabCount: 1, tabs: [{ title: "Shell", typeLabel: "Local" }] };
     await render();
-    expect(byTestId("session-restore-dialog")?.textContent).toContain("You had 1 tab open");
+    expect(byTestId("session-restore-dialog")?.textContent).toContain(
+      "termiHub closed with 1 tab open:"
+    );
   });
 
-  it("restores all tabs (without remember) when Restore is clicked", async () => {
+  it("restores all tabs (without remember) when Reopen is clicked", async () => {
     storeState.restorePrompt = { tabCount: 1, tabs: [{ title: "Shell", typeLabel: "Local" }] };
     await render();
 
@@ -118,6 +120,59 @@ describe("SessionRestoreDialog", () => {
     });
 
     expect(confirmRestorePrompt).toHaveBeenCalledWith(true, [0]);
+  });
+
+  describe("names the tabs, not the session (#7078)", () => {
+    const mixed: RestorePrompt = {
+      tabCount: 4,
+      tabs: [
+        { title: "build shell", typeLabel: "Local" },
+        { title: "admin@prod-db", typeLabel: "SSH" },
+        { title: "Build desktop", typeLabel: "RDP" },
+        { title: "logs", typeLabel: "Agent" },
+      ],
+    };
+
+    it("asks to reopen the last tabs, never to restore a session", async () => {
+      storeState.restorePrompt = mixed;
+      await render();
+
+      const dialog = byTestId("session-restore-dialog")!;
+      expect(dialog.textContent).toContain("Reopen your last tabs?");
+      expect(dialog.textContent).toContain("Choose which tabs to reopen.");
+      expect(dialog.textContent).not.toMatch(/session\?/i);
+      expect(dialog.textContent).not.toMatch(/previous session/i);
+      expect(byTestId("session-restore-confirm")?.textContent).toBe("Reopen");
+      expect(byTestId("session-restore-cancel")?.textContent).toBe("Start fresh");
+    });
+
+    it("says once that shells start fresh and background sessions reattach", async () => {
+      storeState.restorePrompt = mixed;
+      await render();
+
+      const note = byTestId("session-restore-note")!;
+      expect(note.textContent).toContain("start fresh");
+      expect(note.textContent).toContain("programs that were running are not restarted");
+      expect(note.textContent).toContain("Background sessions on a remote agent reattach");
+      expect(document.querySelectorAll('[data-testid="session-restore-note"]')).toHaveLength(1);
+    });
+
+    it("counts the selected tabs on the confirm button", async () => {
+      storeState.restorePrompt = mixed;
+      await render();
+
+      act(() => (byTestId("session-restore-tab-checkbox-2") as HTMLElement).click());
+      expect(byTestId("session-restore-confirm")?.textContent).toBe("Reopen 3 selected");
+    });
+
+    it("labels each checkbox with the tab it reopens", async () => {
+      storeState.restorePrompt = mixed;
+      await render();
+
+      expect(byTestId("session-restore-tab-checkbox-2")?.getAttribute("aria-label")).toBe(
+        "Reopen Build desktop"
+      );
+    });
   });
 
   it("renders a checkbox per tab", async () => {
