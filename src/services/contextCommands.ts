@@ -35,6 +35,7 @@ import {
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
 import { resetTerminalTextSize, stepTerminalTextSize } from "@/services/terminalTextSize";
+import { canLockPasswords, isMasterPasswordStore, lockPasswordsNow } from "@/utils/credentialLock";
 
 /**
  * A context-bound application command — one that acts on the currently-focused
@@ -65,6 +66,11 @@ export interface ContextCommand {
    * is unavailable (#6478): "No tab open". A generic reason is used without it.
    */
   unavailableReason?: string;
+  /**
+   * Whether the palette lists the command at all (#7141); it is left out
+   * while this returns `false`. Listed always without it.
+   */
+  isShown?: () => boolean;
 }
 
 /** Resolve the active leaf panel from live store state, or null when none. */
@@ -598,6 +604,16 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
   // The Services (#6028, slice 6).
   "show-services": { isAvailable: () => true, run: showServicesView },
   "stop-all-services": { isAvailable: () => true, run: stopAllServices },
+  // Master password mode only (#7141): the other stores have no lock.
+  "lock-passwords": {
+    isShown: () => isMasterPasswordStore(useAppStore.getState().credentialStoreStatus),
+    isAvailable: () => canLockPasswords(useAppStore.getState().credentialStoreStatus),
+    run: () => {
+      if (!canLockPasswords(useAppStore.getState().credentialStoreStatus)) return;
+      void lockPasswordsNow();
+    },
+    unavailableReason: "Passwords are locked",
+  },
   ...SERIAL_LINE_COMMANDS,
   "close-tab-group": {
     isAvailable: hasMultipleTabGroups,
