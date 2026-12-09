@@ -312,6 +312,65 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
     expect(container.querySelector(".settings-panel__no-results")).not.toBeNull();
   });
 
+  describe("multi-word queries, shortcut results and next steps (#7139)", () => {
+    const byTestId = (id: string) => container.querySelector<HTMLElement>(`[data-testid='${id}']`);
+    const keyboardSearch = () =>
+      container.querySelector<HTMLInputElement>("[data-testid='keyboard-settings-search']");
+
+    it("finds a setting by words in any order ('rebind shortcuts', 'shortcuts rebind')", async () => {
+      await render();
+      for (const query of ["rebind shortcuts", "shortcuts rebind"]) {
+        await searchSettled(query);
+        expect(byTestId("settings-result-path-keyboard"), query).not.toBeNull();
+        expect(byTestId("settings-no-results"), query).toBeNull();
+      }
+    });
+
+    it("lists a shortcut action and opens Keyboard filtered to it", async () => {
+      await render();
+      await searchSettled("toggle sidebar");
+      const result = byTestId("settings-shortcut-result-toggle-sidebar");
+      expect(result).not.toBeNull();
+      expect(result?.textContent).toContain("Toggle sidebar");
+      // The nav marks Keyboard although no setting there matched.
+      expect(navItem("keyboard")?.className).not.toContain("settings-nav__item--dimmed");
+
+      act(() => result?.click());
+      expect(navItem("keyboard")?.getAttribute("aria-selected")).toBe("true");
+      expect(container.querySelector<HTMLInputElement>(".settings-search input")?.value).toBe("");
+      expect(keyboardSearch()?.value).toBe("Toggle sidebar");
+      expect(byTestId("keybinding-row-toggle-sidebar")).not.toBeNull();
+      expect(byTestId("keybinding-row-new-terminal")).toBeNull();
+    });
+
+    it("keeps the Keyboard search empty when the page is opened again from the nav", async () => {
+      await render();
+      await searchSettled("toggle sidebar");
+      act(() => byTestId("settings-shortcut-result-toggle-sidebar")?.click());
+      act(() => navItem("updates")?.click());
+      act(() => navItem("keyboard")?.click());
+      expect(keyboardSearch()?.value).toBe("");
+    });
+
+    it("offers clear, the shortcuts and the palette when nothing matches", async () => {
+      await render();
+      search("zzz-no-such-setting");
+      expect(byTestId("settings-no-results")?.textContent).toContain("zzz-no-such-setting");
+
+      act(() => byTestId("settings-no-results-palette")?.click());
+      expect(useAppStore.getState().commandPaletteOpen).toBe(true);
+
+      act(() => byTestId("settings-no-results-shortcuts")?.click());
+      expect(navItem("keyboard")?.getAttribute("aria-selected")).toBe("true");
+      expect(keyboardSearch()?.value).toBe("");
+
+      search("zzz-no-such-setting");
+      act(() => byTestId("settings-no-results-clear")?.click());
+      expect(container.querySelector<HTMLInputElement>(".settings-search input")?.value).toBe("");
+      expect(byTestId("settings-no-results")).toBeNull();
+    });
+  });
+
   describe("RDP certificates follow the experimental gate (#5365)", () => {
     const rdpSection = () => container.querySelector("[data-testid='settings-rdp-trust']");
     const sshSection = () => container.querySelector("[data-testid='settings-ssh-trust']");

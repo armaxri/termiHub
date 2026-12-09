@@ -8,6 +8,7 @@ import { matchSorter, rankings } from "match-sorter";
 import {
   CATEGORIES,
   filterSettings,
+  searchWords,
   type SettingsCategory,
 } from "@/components/Settings/settingsRegistry";
 
@@ -50,14 +51,28 @@ export function paletteSettings(experimental: boolean): PaletteSetting[] {
  * The settings that match `query`, best first. A setting must contain the
  * query (no in-order letter matching): there are hundreds of them with long
  * descriptions, and loose matches would bury the list under noise.
+ *
+ * A query of several words (#7139) finds a setting that contains every word,
+ * in any order and across its label and aliases ("dark theme" finds Theme). A
+ * setting that contains the whole query as typed still ranks first.
  */
 export function rankPaletteSettings<T extends { label: string; aliases: string[] }>(
   settings: T[],
   query: string
 ): T[] {
-  return matchSorter(settings, query, {
+  const options = {
     // A setting named what was typed beats one that only lists it as a keyword.
-    keys: ["label", { key: (setting) => setting.aliases, maxRanking: rankings.STARTS_WITH }],
+    keys: ["label", { key: (setting: T) => setting.aliases, maxRanking: rankings.STARTS_WITH }],
     threshold: rankings.CONTAINS,
-  });
+  };
+  const phrase = matchSorter(settings, query, options);
+  const words = searchWords(query);
+  if (words.length < 2) return phrase;
+  // Narrow by each word in turn; the first word's ranking orders the rest.
+  const everyWord = words.reduceRight<T[]>(
+    (remaining, word) => matchSorter(remaining, word, options),
+    settings
+  );
+  const inPhrase = new Set(phrase);
+  return [...phrase, ...everyWord.filter((setting) => !inPhrase.has(setting))];
 }

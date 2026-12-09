@@ -68,6 +68,9 @@ import { applyEffectiveTheme } from "@/services/workspaceSettings";
 import { AppSettings } from "@/types/connection";
 import { SettingsCategory, CATEGORIES, CATEGORY_GROUPS } from "./settingsRegistry";
 import { filterSettings, getMatchingCategories } from "./settingsRegistry";
+import { searchShortcutActions } from "./shortcutSearch";
+import { ShortcutSearchResults } from "./ShortcutSearchResults";
+import { SettingsNoResults } from "./SettingsNoResults";
 import { SettingsNav, settingsTabId } from "./SettingsNav";
 import { SettingsSearch } from "./SettingsSearch";
 import {
@@ -208,6 +211,11 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   // A `data-settings-anchor` to scroll to once its category has rendered (#6476).
   const [focusSection, setFocusSection] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  // A shortcut search to fill in on the Keyboard page, set by a shortcut
+  // result of the Settings search (#7139) and cleared once the page applied it.
+  const [shortcutQueryRequest, setShortcutQueryRequest] = useState<{ text: string } | null>(null);
+  const clearShortcutQueryRequest = useCallback(() => setShortcutQueryRequest(null), []);
+  const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const [isCompact, setIsCompact] = useState(false);
   // How the last acknowledged save ended, while its acknowledgment shows:
   // "Saved", or "Not saved" when it failed and the edit was put back (#7135).
@@ -636,10 +644,29 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
 
   // Search filtering
   const isSearchActive = searchQuery.trim().length > 0;
-  const highlightedCategories = useMemo(
+  const settingCategories = useMemo(
     () => (isSearchActive ? getMatchingCategories(searchQuery, { experimental }) : undefined),
     [isSearchActive, searchQuery, experimental]
   );
+  // Shortcut actions the search names, listed as results of their own (#7139).
+  const shortcutResults = useMemo(
+    () => (isSearchActive ? searchShortcutActions(searchQuery, { experimental }) : []),
+    [isSearchActive, searchQuery, experimental]
+  );
+  // The nav marks Keyboard when only its shortcuts match.
+  const highlightedCategories = useMemo(() => {
+    if (!settingCategories || shortcutResults.length === 0) return settingCategories;
+    return new Set<SettingsCategory>([...settingCategories, "keyboard"]);
+  }, [settingCategories, shortcutResults]);
+
+  // Open Settings ▸ Keyboard with its shortcut search set to `text` (#7139).
+  const openShortcuts = useCallback((text: string) => {
+    setActiveCategory("keyboard");
+    setSearchQuery("");
+    setShortcutQueryRequest({ text });
+  }, []);
+  const clearSearch = useCallback(() => setSearchQuery(""), []);
+  const openPalette = useCallback(() => setCommandPaletteOpen(true), [setCommandPaletteOpen]);
   const visibleFields = useMemo(() => {
     if (!isSearchActive) return undefined;
     const matched = filterSettings(searchQuery, { experimental });
@@ -687,7 +714,13 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       />
     ),
     "shell-integration": () => <ShellIntegrationSettings />,
-    keyboard: (fields) => <KeyboardSettings visibleFields={fields} />,
+    keyboard: (fields) => (
+      <KeyboardSettings
+        visibleFields={fields}
+        requestedQuery={shortcutQueryRequest?.text ?? null}
+        onRequestedQueryApplied={clearShortcutQueryRequest}
+      />
+    ),
     sessions: (fields) => (
       <SessionSettings settings={settings} onChange={handleSettingsChange} visibleFields={fields} />
     ),
@@ -758,9 +791,16 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     if (!isSearchActive) return sections[activeCategory]();
 
     // Show every category that has a matching setting, in navigation order.
-    const matched = CATEGORIES.filter((c) => highlightedCategories?.has(c.id));
-    if (matched.length === 0) {
-      return <div className="settings-panel__no-results">No settings match your search.</div>;
+    const matched = CATEGORIES.filter((c) => settingCategories?.has(c.id));
+    if (matched.length === 0 && shortcutResults.length === 0) {
+      return (
+        <SettingsNoResults
+          query={searchQuery}
+          onClear={clearSearch}
+          onBrowseShortcuts={() => openShortcuts("")}
+          onOpenPalette={openPalette}
+        />
+      );
     }
     return (
       <>
@@ -786,6 +826,13 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
             {sections[c.id](visibleFields)}
           </Fragment>
         ))}
+        {shortcutResults.length > 0 && (
+          <ShortcutSearchResults
+            results={shortcutResults}
+            query={searchQuery}
+            onOpenShortcuts={openShortcuts}
+          />
+        )}
       </>
     );
   };
