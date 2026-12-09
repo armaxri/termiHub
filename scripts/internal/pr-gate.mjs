@@ -47,6 +47,8 @@ export const GATE_EXCLUDED = {
   "agent-live-windows": "post-merge only (#5465); never runs on a PR",
   "terminal-glyph-checks": "post-merge only (CI strategy 2026-12-08); never runs on a PR",
   "frontend-coverage": "post-merge only (CI strategy 2026-12-08); never runs on a PR",
+  "visual-checks": "post-merge only (lean PR lane, 2026-12-09); never runs on a PR",
+  "cmd-scripts-windows": "post-merge only (lean PR lane, 2026-12-09); never runs on a PR",
 };
 
 /** Job results that count as a pass. */

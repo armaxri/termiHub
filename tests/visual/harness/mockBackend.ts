@@ -1692,6 +1692,10 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return "/home/visual";
     case "get_log_file_path":
       return "/home/visual/.local/share/termihub/termihub.log";
+    case "redact_diagnostic_text":
+      return String(args?.text ?? "")
+        .split("/home/visual")
+        .join("~");
     case "local_list_dir":
       if (scenario.editorPickers && String(args?.path ?? "").endsWith("/.ssh")) {
         return SSH_DIR_ENTRIES;
