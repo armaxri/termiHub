@@ -1367,6 +1367,22 @@ secret, keep that from happening:
   workstation. The Docker fixture image builds keep their own bounded retry
   (#2768).
 
+**Test images the tests start themselves (#7210).** The Rust and Python
+tests that start a public image (the `core/tests/docker_*` suites, which also
+run in the per-PR _Run Tests_ gate without the mirror action, the agent Docker
+suites and `test_external_spawn.py`) never name a Docker Hub image. They use
+the ECR Public mirror of the Docker library (`public.ecr.aws/docker/library`),
+which has no anonymous Docker Hub pull limit, through one shared definition:
+`core/src/test_images.rs` (`ALPINE_3`, `ALPINE_LATEST`, `mirrored()`) for Rust
+and `tests/system/termihub_harness/container_images.py` for Python. Their pull
+helpers (`test_images::ensure_image`, the agent's `common::pull_test_image`,
+`container_images.pull_image`) retry a `429` or transient registry error with
+exponential backoff (5 attempts; 5 s, 10 s, 20 s, 40 s) and give up at once on
+a permanent error. A pull that still fails reports the image, the registry and
+the rate limit, then skips, or fails under `TERMIHUB_REQUIRE_DOCKER`. A new
+test that starts a public image must take its reference from these modules.
+The CI pre-pull lists above name the same mirror references.
+
 `scripts/internal/check-script-headless.sh` runs the helper for real in the
 _Shell Script Quality_ job: `configure` against temp files and `pull` against a
 stub CLI that fails, retries, gives up and falls back to a local copy.

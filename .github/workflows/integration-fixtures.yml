@@ -208,11 +208,13 @@ jobs:
         # retry + backoff, every fixture base image, the alpine:3 the core/tests
         # docker_* suites start (also into Podman for the podman variant below)
         # and the GCR distroless image docker_monitoring_fallback.rs uses.
+        # alpine:3 is the ECR Public mirror reference from core/src/test_images.rs
+        # (#7210), so the pre-pull and the tests name the same image.
         uses: ./.github/actions/docker-hub-mirror
         with:
           fixture-images: "true"
-          images: alpine:3 gcr.io/distroless/python3-debian12:latest
-          podman-images: alpine:3
+          images: public.ecr.aws/docker/library/alpine:3 gcr.io/distroless/python3-debian12:latest
+          podman-images: public.ecr.aws/docker/library/alpine:3
 
       - name: Setup Rust
         uses: ./.github/actions/setup-rust
