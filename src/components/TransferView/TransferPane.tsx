@@ -130,7 +130,7 @@ export function TransferPane({
   });
   const listRef = useRef<HTMLDivElement>(null);
   const pathBarRef = useRef<FileBrowserPathBarHandle>(null);
-  const actions = usePaneFileActions(side, listing);
+  const actions = usePaneFileActions(side, listing, side === "remote" ? title : null);
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `transfer-pane-${side}`,
     data: { side } satisfies PaneDropData,
@@ -337,7 +337,7 @@ export function TransferPane({
             variant="ghost"
             size="sm"
             icon={<ArrowUp size={ICON_SIZE.sm} />}
-            aria-label={`${title}: go up one directory`}
+            aria-label={`${title}: go up one folder`}
             disabled={!path || isRootPath(path)}
             onClick={() => void listing.up()}
             data-testid={`transfer-pane-${side}-up`}

@@ -178,9 +178,16 @@ describe("TransferEntryRow", () => {
     );
     const status = query("transfer-row-status");
     expect(status?.textContent?.toLowerCase()).toContain("failed");
-    expect(status?.textContent).toContain("2/3");
+    // The count reads as tries, not as a part count next to the bar (#7100).
+    expect(status?.textContent).toBe("failed after 2 tries");
+    expect(status?.textContent).not.toContain("2/3");
     expect(query("transfer-retry")).not.toBeNull();
     expect(query("transfer-remove")).not.toBeNull();
+  });
+
+  it("says try, not tries, after a single attempt", () => {
+    render(entry({ state: "failed", attempt: 1, maxAttempts: 3, speedBytesPerSec: null }));
+    expect(query("transfer-row-status")?.textContent).toBe("failed after 1 try");
   });
 
   describe("failure reason (#6522)", () => {

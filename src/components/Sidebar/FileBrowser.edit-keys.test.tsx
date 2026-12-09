@@ -246,8 +246,9 @@ describe("FileBrowser — Delete and Ctrl/Cmd+C, X, V (#6642)", () => {
     await select("b.txt");
     expect(await press(row("b.txt"), "Delete")).toBe(true);
     expect(q("confirm-delete-dialog")?.textContent ?? document.body.textContent).toContain(
-      'Delete file "b.txt"?'
+      "Delete “b.txt”?"
     );
+    expect(q("confirm-delete-dialog")?.textContent).toContain("This cannot be undone.");
     expect(backend.callsTo("local_delete")).toEqual([]);
     await act(async () => {
       q("confirm-delete-confirm").click();
