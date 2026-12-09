@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Copy } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { Modal, Button, Field, InlineStatus } from "@/components/ui";
@@ -56,18 +56,21 @@ export function InstallSshKeyDialog({
   const hops = jumpHostCount(target.settings);
   const blocker = installBlocker(target.settings);
 
-  // Fresh each time it opens; a typed password is never kept.
-  useEffect(() => {
-    if (!open) return;
-    setPassword(formPassword(target.settings));
-    setPasswordError(null);
-    setError(null);
-    setResult(null);
-    setCopyStatus(null);
-    setSwitched(false);
-    // Only on open: the settings are read once, like the key path.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  // Fresh on every closed -> open edge; a typed password is never kept. Reset
+  // during render (not in an effect) so the settings are read once per open,
+  // like the key path, without a stale frame of the previous open's state.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setPassword(formPassword(target.settings));
+      setPasswordError(null);
+      setError(null);
+      setResult(null);
+      setCopyStatus(null);
+      setSwitched(false);
+    }
+  }
 
   const handleInstall = async () => {
     if (blocker || password === "") return;
