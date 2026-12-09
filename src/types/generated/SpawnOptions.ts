@@ -5,8 +5,10 @@
  * (SI-3, #1366).
  *
  * Every list is "what exists right now" — the picker renders a section per
- * non-empty group, so an absent runtime simply drops its section rather than
- * showing a disabled one. `wsl_distros` is always empty off Windows (the picker
+ * non-empty group. A runtime whose CLI is installed but whose engine is not
+ * running reports `*_installed` without `*_available`, and the picker shows it
+ * as a disabled "not running" row (#6996); an absent runtime drops its section.
+ * `wsl_distros` is always empty off Windows (the picker
  * hides the WSL section there), and the image lists are only populated when the
  * matching runtime reports itself available, so a stopped daemon costs one
  * probe instead of a hanging `images` call.
@@ -25,6 +27,11 @@ wslDistros: Array<string>,
  */
 dockerAvailable: boolean, 
 /**
+ * Whether the Docker CLI is installed, running or not. Always true when
+ * `docker_available` is.
+ */
+dockerInstalled: boolean, 
+/**
  * Local Docker images (`repository:tag`). Empty unless `docker_available`.
  */
 dockerImages: Array<string>, 
@@ -32,6 +39,11 @@ dockerImages: Array<string>,
  * Whether a usable Podman runtime responded.
  */
 podmanAvailable: boolean, 
+/**
+ * Whether the Podman CLI is installed, running or not. Always true when
+ * `podman_available` is.
+ */
+podmanInstalled: boolean, 
 /**
  * Local Podman images (`repository:tag`). Empty unless `podman_available`.
  */

@@ -20,6 +20,7 @@ const LABELS: Record<StepId, string> = {
   shell: "Shell",
   openPort: "Open port",
   session: "Session",
+  pullImage: "Pull image",
   agent: "Agent",
   start: "Start session",
 };
@@ -29,8 +30,11 @@ export function stepLabel(id: StepId): string {
   return LABELS[id];
 }
 
-/** The ordered steps a connect of `sessionType` goes through. */
-export function stepsFor(sessionType: string, viaAgent = false): StepId[] {
+/**
+ * The ordered steps a connect of `sessionType` goes through. `reported` is the
+ * stage the backend last reported, for types whose steps depend on it.
+ */
+export function stepsFor(sessionType: string, viaAgent = false, reported?: StepId): StepId[] {
   if (viaAgent) return ["agent", "start"];
   switch (sessionType) {
     case "ssh":
@@ -39,8 +43,15 @@ export function stepsFor(sessionType: string, viaAgent = false): StepId[] {
       return ["resolve", "connect", "session"];
     case "serial":
       return ["openPort", "session"];
+    case "docker":
+      // A new container whose image is not cached pulls it first (#6994). The
+      // pull shows only when the backend reports that it runs; a cached image
+      // or an existing container keeps the single step.
+      return reported === "pullImage" || reported === "session"
+        ? ["pullImage", "session"]
+        : ["start"];
     default:
-      // Local shells, WSL, Docker and plugin types report no stages: one short
+      // Local shells, WSL and plugin types report no stages: one short
       // step that is active until the session is up.
       return ["start"];
   }
@@ -157,6 +168,11 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    */
   containerName?: string;
   /**
+   * A Docker connection's container runtime setting (`docker`, `podman` or
+   * `auto`), named in the heading and hint of an unreachable runtime (#6993).
+   */
+  containerRuntime?: string;
+  /**
    * The shell program a local connection starts, when it names one — the
    * custom path for a custom shell — so a shell that cannot start is named
    * in its hint (#6749). Absent: the default shell.
@@ -215,6 +231,12 @@ export function connectOverlayIdentity(config: {
     inner.existingContainer.trim() !== ""
       ? inner.existingContainer.trim()
       : undefined;
+  const containerRuntime =
+    sessionType === "docker"
+      ? typeof inner.runtime === "string" && inner.runtime.trim() !== ""
+        ? inner.runtime.trim()
+        : "auto"
+      : undefined;
   const shellProgram = sessionType === "local" ? localShellProgram(inner) : undefined;
   const distribution =
     sessionType === "wsl" &&
@@ -237,6 +259,7 @@ export function connectOverlayIdentity(config: {
     ...connectTargetOf(sessionType, config.config),
     ...(keyPath ? { keyPath } : {}),
     ...(containerName ? { containerName } : {}),
+    ...(containerRuntime ? { containerRuntime } : {}),
     ...(shellProgram ? { shellProgram } : {}),
     ...(distribution ? { distribution } : {}),
     ...(serialPort ? { serialPort } : {}),

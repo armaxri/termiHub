@@ -51,3 +51,8 @@
 .about-settings__updates {
   margin-top: var(--spacing-sm);
 }
+
+/* License sits under the build-info block (#7020). */
+.about-settings__license {
+  margin-top: var(--spacing-sm);
+}

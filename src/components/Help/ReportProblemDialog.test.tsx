@@ -4,6 +4,7 @@ import { createRoot, Root } from "react-dom/client";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
+import { localOpenFolder, redactDiagnosticText } from "@/services/api";
 import { withTooltip } from "@/test/tooltip";
 import { ReportProblemDialog } from "./ReportProblemDialog";
 import { openReportProblem, useReportProblemStore } from "./reportProblemStore";
@@ -27,9 +28,23 @@ vi.mock("@/utils/platform", async (importOriginal) => ({
   getPlatform: () => "macos",
 }));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
+vi.mock("@/services/api", () => ({
+  redactDiagnosticText: vi.fn(),
+  localOpenFolder: vi.fn(),
+}));
+
+/**
+ * Stand-in for the backend redactor on a made-up machine: it marks its output,
+ * so a test sees the text went through it.
+ */
+async function fakeRedact(text: string): Promise<string> {
+  return `${text}\n[redacted]`;
+}
 
 const mockedOpenUrl = vi.mocked(openUrl);
 const mockedWriteText = vi.mocked(writeText);
+const mockedRedact = vi.mocked(redactDiagnosticText);
+const mockedOpenFolder = vi.mocked(localOpenFolder);
 
 let container: HTMLDivElement;
 let root: Root;
@@ -40,8 +55,12 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  useReportProblemStore.setState({ open: false });
-  useDiagnosticsDialogStore.setState({ exportOpen: false });
+  useReportProblemStore.setState({ open: false, savedExport: null });
+  useDiagnosticsDialogStore.setState({ exportOpen: false, onExportDone: null });
+  mockedRedact.mockReset();
+  mockedRedact.mockImplementation(fakeRedact);
+  mockedOpenFolder.mockReset();
+  mockedOpenFolder.mockResolvedValue(undefined);
   mockedOpenUrl.mockReset();
   mockedOpenUrl.mockResolvedValue(undefined);
   mockedWriteText.mockReset();
@@ -72,33 +91,74 @@ describe("ReportProblemDialog (#6900)", () => {
 
   it("shows exactly what the report includes before anything is opened", async () => {
     await renderOpen();
-    expect(byId("report-problem-preview")?.textContent).toBe(
-      "termiHub v0.1.0 (abc1234)\nBuild branch: main\nOS: macOS"
-    );
+    const preview = byId("report-problem-preview")!;
+    expect(byId("report-problem-preview-version")?.textContent).toBe("v0.1.0");
+    expect(byId("report-problem-preview-build")?.textContent).toBe("abc1234");
+    expect(byId("report-problem-preview-branch")?.textContent).toBe("main");
+    expect(byId("report-problem-preview-os")?.textContent).toBe("macOS");
+    expect(preview.textContent).toContain("Build date");
     expect(byId("report-problem-dialog")?.textContent).toContain("termiHub sends nothing");
     expect(mockedOpenUrl).not.toHaveBeenCalled();
     expect(mockedWriteText).not.toHaveBeenCalled();
   });
 
-  it("opens the prefilled issue form only when asked", async () => {
+  it("lays the report out in three steps", async () => {
+    await renderOpen();
+    const titles = [...document.querySelectorAll(".report-problem__step-title")].map(
+      (el) => el.textContent
+    );
+    expect(titles).toEqual([
+      "1. What the report includes",
+      "2. Attach diagnostics (optional)",
+      "3. Open the issue form",
+    ]);
+  });
+
+  it("opens the prefilled issue form only when asked, with a redacted body", async () => {
     await renderOpen();
     await act(async () => {
       byId("report-problem-open-issue")!.click();
     });
+    expect(mockedRedact).toHaveBeenCalledTimes(1);
     expect(mockedOpenUrl).toHaveBeenCalledTimes(1);
     const url = new URL(mockedOpenUrl.mock.calls[0][0] as string);
     expect(url.pathname).toBe("/armaxri/termiHub/issues/new");
     const body = url.searchParams.get("body") ?? "";
-    expect(body).toContain("- termiHub v0.1.0 (abc1234)");
+    expect(body).toContain("- Version: v0.1.0");
+    expect(body).toContain("- Build: abc1234");
     expect(body).toContain("- OS: macOS");
+    expect(body).toContain("[redacted]");
   });
 
-  it("copies the build info", async () => {
+  it("opens nothing when redaction fails", async () => {
+    mockedRedact.mockRejectedValue(new Error("redactor unavailable"));
+    await renderOpen();
+    await act(async () => {
+      byId("report-problem-open-issue")!.click();
+    });
+    expect(mockedOpenUrl).not.toHaveBeenCalled();
+  });
+
+  it("copies the build-info block, redacted", async () => {
     await renderOpen();
     await act(async () => {
       byId("report-problem-copy-build-info")!.click();
     });
-    expect(mockedWriteText).toHaveBeenCalledWith("termiHub v0.1.0 (abc1234)");
+    expect(mockedRedact).toHaveBeenCalledWith(
+      "Version: v0.1.0\nBuild: abc1234\nBuild date: unknown\nBranch: main\nOS: macOS"
+    );
+    expect(mockedWriteText).toHaveBeenCalledWith(
+      "Version: v0.1.0\nBuild: abc1234\nBuild date: unknown\nBranch: main\nOS: macOS\n[redacted]"
+    );
+  });
+
+  it("copies nothing when redaction fails", async () => {
+    mockedRedact.mockRejectedValue(new Error("redactor unavailable"));
+    await renderOpen();
+    await act(async () => {
+      byId("report-problem-copy-build-info")!.click();
+    });
+    expect(mockedWriteText).not.toHaveBeenCalled();
   });
 
   it("hands over to Export diagnostics", async () => {
@@ -108,5 +168,79 @@ describe("ReportProblemDialog (#6900)", () => {
     });
     expect(useReportProblemStore.getState().open).toBe(false);
     expect(useDiagnosticsDialogStore.getState().exportOpen).toBe(true);
+  });
+});
+
+describe("Report a problem ⇄ Export diagnostics round trip (#7020)", () => {
+  const SAVED = {
+    path: "/home/visual/Downloads/termihub-diagnostics-2026-12-08.zip",
+    fileCount: 5,
+  };
+
+  async function exportFromReport(): Promise<void> {
+    await renderOpen();
+    await act(async () => {
+      byId("report-problem-export-diagnostics")!.click();
+    });
+  }
+
+  it("comes back to the report with the saved zip named and Show in folder", async () => {
+    await exportFromReport();
+    await act(async () => {
+      useDiagnosticsDialogStore.getState().finishExport(SAVED);
+    });
+
+    expect(useDiagnosticsDialogStore.getState().exportOpen).toBe(false);
+    expect(useReportProblemStore.getState().open).toBe(true);
+    const saved = byId("report-problem-saved-export")!;
+    expect(saved.textContent).toContain("termihub-diagnostics-2026-12-08.zip");
+    expect(saved.textContent).toContain("5 files");
+    expect(saved.textContent).not.toContain("/home/visual");
+    expect(byId("report-problem-export-diagnostics")!.textContent).toBe("Export again…");
+
+    await act(async () => {
+      byId("report-problem-reveal-export")!.click();
+    });
+    expect(mockedOpenFolder).toHaveBeenCalledWith("/home/visual/Downloads");
+  });
+
+  it("comes back to the report without a saved zip when the export is closed", async () => {
+    await exportFromReport();
+    await act(async () => {
+      useDiagnosticsDialogStore.getState().setExportOpen(false);
+    });
+
+    expect(useReportProblemStore.getState().open).toBe(true);
+    expect(byId("report-problem-saved-export")).toBeNull();
+    expect(byId("report-problem-export-diagnostics")!.textContent).toBe("Export diagnostics…");
+  });
+
+  it("starts a new report without the last one's zip", async () => {
+    await exportFromReport();
+    await act(async () => {
+      useDiagnosticsDialogStore.getState().finishExport(SAVED);
+    });
+    await act(async () => {
+      useReportProblemStore.getState().setOpen(false);
+    });
+    await act(async () => {
+      openReportProblem();
+    });
+
+    expect(byId("report-problem-saved-export")).toBeNull();
+  });
+
+  it("does not return to the report after an export opened from elsewhere", async () => {
+    await act(async () => {
+      root.render(withTooltip(<ReportProblemDialog />));
+    });
+    await act(async () => {
+      useDiagnosticsDialogStore.setState({ exportOpen: true, onExportDone: null });
+    });
+    await act(async () => {
+      useDiagnosticsDialogStore.getState().finishExport(SAVED);
+    });
+
+    expect(useReportProblemStore.getState().open).toBe(false);
   });
 });

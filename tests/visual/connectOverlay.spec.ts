@@ -241,14 +241,38 @@ test("the wired connect overlay renders telnet, SSH, failed and timed-out in Dar
 // #6588, #6631: a Docker attach to a missing or stopped container, and Docker
 // not running, each name themselves and lead with their hint; the raw text
 // stays reachable behind Details, never with a stacked prefix.
+// #6994: a new container whose image is not cached pulls it as its own step,
+// with the byte / layer line under the stepper; a cached image keeps one step.
+test("a docker image pull shows as its own step with progress", async ({ page }, testInfo) => {
+  await boot(page);
+  const tab = await openTab(page, "ubuntu:22.04", {
+    type: "docker",
+    config: { runtime: "docker", containerMode: "new", image: "ubuntu:22.04" },
+  });
+  await expect.poll(() => stepStates(page)).toEqual(["Start session:active"]);
+
+  await progress(page, tab, "pullImage", "Downloading 48.2 MB of 120.5 MB · 1 of 3 layers");
+  await expect.poll(() => stepStates(page)).toEqual(["Pull image:active", "Session:pending"]);
+  await expect(page.locator(OVERLAY)).toContainText(
+    "Downloading 48.2 MB of 120.5 MB · 1 of 3 layers"
+  );
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-abort-btn]`)
+  ).toBeVisible();
+  await shoot(page, "docker-pulling-image", testInfo);
+
+  await progress(page, tab, "session", "Starting the container");
+  await expect.poll(() => stepStates(page)).toEqual(["Pull image:done", "Session:active"]);
+});
+
 test("docker attach failures name the container or the runtime", async ({ page }, testInfo) => {
   await boot(page);
   await page.evaluate(() => {
     window.__VISUAL_HOLD_CONNECT__ = false;
   });
-  const docker = (existingContainer: string) => ({
+  const docker = (existingContainer: string, runtime = "docker") => ({
     type: "docker",
-    config: { runtime: "docker", containerMode: "existing", existingContainer },
+    config: { runtime, containerMode: "existing", existingContainer },
   });
   const heading = page.locator(`${OVERLAY} .ui-content-overlay__heading`);
   const details = page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`);
@@ -268,15 +292,35 @@ test("docker attach failures name the container or the runtime", async ({ page }
   await openTab(page, "stopped-web", docker("stopped-web"), "saved-stopped-web");
   await expect(heading).toHaveText("Container not running");
   await expect(details).toContainText("Container 'stopped-web' is not running");
+  // #6993: starting the container is the primary action.
+  const start = page.locator(`${OVERLAY} [data-testid=terminal-connection-start-container-btn]`);
+  await expect(start).toHaveText("Start container and connect");
+  await expect(page.locator(OVERLAY)).toContainText(
+    "The container stopped-web exists but is stopped. termiHub can start it and connect."
+  );
   await shoot(page, "docker-container-not-running", testInfo);
+
+  // #6993: the engine refuses the start; its reply is the reason, in view.
+  await start.click();
+  await expect(heading).toHaveText("Couldn't start the container");
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toContainText(
+    "port is already allocated"
+  );
+  await shoot(page, "docker-container-start-failed", testInfo);
 
   await openTab(page, "docker-down", docker("docker-down"), "saved-docker-down");
   await expect(heading).toHaveText("Docker is not running");
   await expect(page.locator(OVERLAY)).toContainText(
-    "Docker (or Podman) is not running. Start it and retry."
+    "termiHub can't reach Docker. Start Docker, then retry."
   );
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   await shoot(page, "docker-not-running", testInfo);
+
+  // #6993: a Podman connection names Podman.
+  await openTab(page, "podman-down", docker("podman-down", "podman"), "saved-podman-down");
+  await expect(heading).toHaveText("Podman is not running");
+  await expect(page.locator(OVERLAY)).toContainText("termiHub can't reach Podman.");
+  await shoot(page, "podman-not-running", testInfo);
 });
 
 // #6631: a missing serial port names itself like a missing container, with the

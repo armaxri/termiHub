@@ -9,7 +9,7 @@ import { createRoot, Root } from "react-dom/client";
 import { AppSettings } from "@/types/connection";
 
 let mockSettings: AppSettings;
-const updateSettings = vi.fn(() => Promise.resolve());
+const updateSettings = vi.fn((_settings: AppSettings) => Promise.resolve());
 
 vi.mock("@/store/useProjectedSettings", () => ({
   useProjectedSettings: (): AppSettings => mockSettings,
@@ -17,10 +17,17 @@ vi.mock("@/store/useProjectedSettings", () => ({
 
 interface FakeStoreState {
   updateSettings: (settings: AppSettings) => Promise<void>;
+  updateSettingsWith: (update: (latest: AppSettings) => AppSettings) => Promise<void>;
 }
 
+// The writer resolves against the latest saved settings (#7038); here that is the
+// projected snapshot, so the merged document still reaches `updateSettings`.
+const updateSettingsWith = (update: (latest: AppSettings) => AppSettings) =>
+  updateSettings(update(mockSettings));
+
 vi.mock("@/store/appStore", () => ({
-  useAppStore: <T,>(selector: (s: FakeStoreState) => T): T => selector({ updateSettings }),
+  useAppStore: <T,>(selector: (s: FakeStoreState) => T): T =>
+    selector({ updateSettings, updateSettingsWith }),
 }));
 
 import { PluginUpdateCheckSettings } from "./PluginUpdateCheckSettings";

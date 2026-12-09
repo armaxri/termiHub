@@ -79,3 +79,8 @@
 .update-settings__actions + .update-settings__failure {
   margin: var(--spacing-sm) 0 0;
 }
+
+/* Latest version sits under the build-info block (#7020). */
+.update-settings__latest {
+  margin-top: var(--spacing-md);
+}

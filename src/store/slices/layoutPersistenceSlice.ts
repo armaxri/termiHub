@@ -736,10 +736,7 @@ export const createLayoutPersistenceSlice: StateCreator<
     confirmRestorePrompt: async (remember, selectedIndices) => {
       const state = get();
       if (remember) {
-        await state.updateSettings({
-          ...currentSettingsView(),
-          restoreLastSessionMode: "always",
-        });
+        await state.updateSettingsWith((s) => ({ ...s, restoreLastSessionMode: "always" }));
       }
       set({ restorePrompt: null });
       await get().restoreLastSession(selectedIndices);
@@ -748,10 +745,7 @@ export const createLayoutPersistenceSlice: StateCreator<
     dismissRestorePrompt: async (remember) => {
       const state = get();
       if (remember) {
-        await state.updateSettings({
-          ...currentSettingsView(),
-          restoreLastSessionMode: "never",
-        });
+        await state.updateSettingsWith((s) => ({ ...s, restoreLastSessionMode: "never" }));
       }
       // #5155: no clear here. The snapshot is replaced by the next layout save
       // (an empty layout saves an empty session, which the backend treats as a

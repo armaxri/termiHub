@@ -34,7 +34,9 @@ describe("AboutSettings", () => {
     document.body.appendChild(container);
     root = createRoot(container);
 
-    mockedInvoke.mockImplementation((cmd) => {
+    mockedInvoke.mockImplementation((cmd, args) => {
+      // The made-up machine's redactor has nothing to mask in build info.
+      if (cmd === "redact_diagnostic_text") return Promise.resolve((args as { text: string }).text);
       if (cmd === "get_app_info")
         return Promise.resolve({
           version: "1.2.3",
@@ -190,16 +192,20 @@ describe("AboutSettings", () => {
       expect(tagline).not.toContain("telnet");
     });
 
-    it("copies version and build like Settings > Updates", async () => {
+    it("copies the same build-info block as Settings > Updates (#7020)", async () => {
       const { writeText } = await import("@tauri-apps/plugin-clipboard-manager");
       await render();
       await settle();
       const copy = byId("about-copy-build-info");
-      expect(copy?.getAttribute("aria-label")).toBe("Copy version and build");
+      expect(copy?.textContent).toBe("Copy build info");
       await act(async () => {
         copy!.click();
       });
-      expect(vi.mocked(writeText)).toHaveBeenCalledWith("termiHub v1.2.3 (abc1234)");
+      expect(mockedInvoke).toHaveBeenCalledWith("redact_diagnostic_text", expect.anything());
+      const copied = vi.mocked(writeText).mock.calls[0][0];
+      expect(copied).toMatch(/^Version: v1\.2\.3\nBuild: abc1234\nBuild date: unknown\n/);
+      expect(copied).toContain("Branch: main");
+      expect(copied).toContain("OS: ");
     });
 
     it("links to Check for updates", async () => {

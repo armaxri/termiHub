@@ -124,7 +124,12 @@ export function WhenItRuns({
       onScheduleAfterSaveChange(true);
       return;
     }
-    afterClose.current = () => openScheduleEditor({ action: { kind: "automation", automationId } });
+    // In place of this editor, back to Add trigger when it closes (#7044).
+    afterClose.current = () =>
+      openScheduleEditor({
+        action: { kind: "automation", automationId },
+        fromAutomationEditor: { openerTestId: "automation-editor-add-trigger" },
+      });
   };
 
   return (
@@ -210,7 +215,14 @@ export function WhenItRuns({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => openScheduleEditor({ scheduleId: schedule.id })}
+            onClick={() =>
+              openScheduleEditor({
+                scheduleId: schedule.id,
+                fromAutomationEditor: {
+                  openerTestId: `automation-editor-schedule-edit-${schedule.id}`,
+                },
+              })
+            }
             aria-label={`Edit schedule ${schedule.name}`}
             data-testid={`automation-editor-schedule-edit-${schedule.id}`}
           >

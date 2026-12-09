@@ -31,6 +31,7 @@ vi.mock("@/services/api", () => ({
     .fn()
     .mockResolvedValue("/home/u/.local/share/com.termihub.app/logs/termihub.log"),
   setFileLogLevel: vi.fn().mockResolvedValue(undefined),
+  listCrashReports: vi.fn().mockResolvedValue([]),
 }));
 
 // Replace the Radix Select with a native <select> for deterministic control;

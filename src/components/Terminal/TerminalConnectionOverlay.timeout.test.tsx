@@ -4,6 +4,11 @@ import { createRoot } from "react-dom/client";
 import { TerminalConnectionOverlay } from "./TerminalConnectionOverlay";
 import { useAppStore } from "@/store/appStore";
 import {
+  beginConnectAttempt,
+  clearConnectProgress,
+  recordConnectProgress,
+} from "@/store/connectProgressBridge";
+import {
   WAITING_FOR_AGENT_TIMEOUT_MS,
   CONNECTING_TIMEOUT_MS,
   CONNECT_PROMPT_GRACE_MS,
@@ -269,6 +274,62 @@ describe("TerminalConnectionOverlay — deadline paused for the connect's own pr
     advance(CONNECTING_TIMEOUT_MS + CONNECT_PROMPT_LIMIT_MS + CONNECT_PROMPT_GRACE_MS - SECOND);
     expect(failed()).toBeUndefined();
     advance(2 * SECOND);
+    expect(failed()).toBe(connectTimeoutMessage("connecting"));
+  });
+});
+
+describe("TerminalConnectionOverlay — a Docker image pull keeps the connect alive (#6994)", () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+  const SECOND = 1000;
+  const failed = () => useAppStore.getState().terminalSpawnErrors[TAB_ID];
+  const advance = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  const report = (stage: "pullImage" | "session", status: string) =>
+    act(() => recordConnectProgress({ connectId: `${TAB_ID}:0`, stage, status }));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    resetStore();
+    beginConnectAttempt(TAB_ID, `${TAB_ID}:0`);
+    useAppStore.getState().setTerminalConnecting(TAB_ID, true);
+    render(root);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    clearConnectProgress(TAB_ID);
+    container.remove();
+    vi.useRealTimers();
+  });
+
+  it("re-arms the deadline on every pull report, so a long pull is not cut off", () => {
+    for (let i = 1; i <= 4; i++) {
+      advance(60 * SECOND);
+      report("pullImage", `Downloading · ${i} of 9 layers`);
+    }
+    // Four minutes in, still connecting.
+    expect(failed()).toBeUndefined();
+    advance(CONNECTING_TIMEOUT_MS - SECOND);
+    expect(failed()).toBeUndefined();
+  });
+
+  it("still times out a pull that stops reporting", () => {
+    advance(60 * SECOND);
+    report("pullImage", "Downloading · 1 of 9 layers");
+    advance(CONNECTING_TIMEOUT_MS + SECOND);
+    expect(failed()).toBe(connectTimeoutMessage("connecting"));
+  });
+
+  it("does not extend the deadline for other stages", () => {
+    advance(60 * SECOND);
+    report("session", "Starting the container");
+    advance(31 * SECOND);
     expect(failed()).toBe(connectTimeoutMessage("connecting"));
   });
 });

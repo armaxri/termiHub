@@ -3,7 +3,11 @@ import { buildDefaults } from "@/utils/schemaDefaults";
 
 /**
  * Build default settings for a new connection of a type, applying the app-level
- * defaults from Settings (default user, SSH key, shell hook, X11 forwarding).
+ * defaults from Settings (default user, SSH key, shell hook, X11 forwarding, and
+ * the default shell for a local shell connection).
+ *
+ * Pass `defaultShell` only for this host's own types: an agent definition lists
+ * a remote machine's shells, which this host's Settings do not describe.
  */
 export function buildTypeDefaults(
   typeInfo: ConnectionTypeInfo | undefined,
@@ -12,6 +16,7 @@ export function buildTypeDefaults(
     defaultSshKeyPath?: string;
     defaultShellIntegration?: boolean;
     defaultX11Forwarding?: boolean;
+    defaultShell?: string;
   }
 ): Record<string, unknown> {
   if (!typeInfo) return {};
@@ -50,6 +55,18 @@ export function buildTypeDefaults(
     if (group.fields.some((f) => f.key === "enableX11Forwarding")) {
       // Opt-in, like OpenSSH's `ForwardX11 no` (#5555).
       defaults.enableX11Forwarding = appSettings.defaultX11Forwarding ?? false;
+      break;
+    }
+  }
+  if (typeInfo.typeId === "local" && appSettings.defaultShell) {
+    // Preselect Settings ▸ Default shell when this host offers it, like the
+    // Session Picker does (#6996); otherwise keep the schema's platform default.
+    for (const group of typeInfo.schema.groups) {
+      const field = group.fields.find((f) => f.key === "shell");
+      if (field?.fieldType.type !== "select") continue;
+      if (field.fieldType.options.some((o) => o.value === appSettings.defaultShell)) {
+        defaults.shell = appSettings.defaultShell;
+      }
       break;
     }
   }

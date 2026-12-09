@@ -239,7 +239,8 @@ const LOCAL_START_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
 export function connectionErrorHeading(
   kind: ConnectionErrorKind,
   family: BackendFamily = "unknown",
-  startsShell: boolean = family === "local"
+  startsShell: boolean = family === "local",
+  containerRuntime?: string
 ): string | null {
   // A shell is started, not connected to (#6749). A missing container still
   // names itself (#6631), as does a missing WSL distribution (#6991).
@@ -268,7 +269,10 @@ export function connectionErrorHeading(
     case "not-running":
       return t("connection.heading.notRunning");
     case "runtime-unavailable":
-      return t("connection.heading.runtimeUnavailable");
+      // Named after the runtime the connection uses (#6993).
+      return family === "docker"
+        ? runtimeUnavailableHeading(containerRuntime)
+        : t("connection.heading.runtimeUnavailable");
     // SSH key, algorithm, proxy and shell failures (#6589).
     case "key-unusable":
       return t("connection.heading.keyUnusable");
@@ -287,6 +291,66 @@ export function connectionErrorHeading(
       return t("connection.heading.securityUnsupported");
     default:
       return null;
+  }
+}
+
+/**
+ * The container runtime a Docker connection's `runtime` setting selects
+ * (#6993): `docker`, `podman`, or `auto` (detect) for anything else.
+ */
+export type ContainerRuntimeChoice = "docker" | "podman" | "auto";
+
+/** The {@link ContainerRuntimeChoice} of a Docker connection's `runtime` setting. */
+export function containerRuntimeChoice(runtime: string | undefined): ContainerRuntimeChoice {
+  return runtime === "docker" || runtime === "podman" ? runtime : "auto";
+}
+
+/**
+ * The heading for an unreachable container runtime, naming the runtime the
+ * connection uses (#6993): "Docker is not running", "Podman is not running",
+ * or, when the connection detects it, "Docker or Podman is not running".
+ */
+export function runtimeUnavailableHeading(runtime: string | undefined): string {
+  switch (containerRuntimeChoice(runtime)) {
+    case "docker":
+      return t("connection.heading.runtimeUnavailable");
+    case "podman":
+      return t("connection.heading.runtimeUnavailable.podman");
+    case "auto":
+      return t("connection.heading.runtimeUnavailable.auto");
+  }
+}
+
+/** Starts Podman's virtual machine, where Podman runs in one (#6993). */
+export const PODMAN_MACHINE_START_COMMAND = "podman machine start";
+
+/**
+ * The hint for an unreachable container runtime (#6993). On macOS and
+ * Windows Podman runs in a virtual machine, so a Podman (or detected)
+ * runtime gets the `podman machine start` command there.
+ */
+function runtimeUnavailableHint(
+  runtime: string | undefined,
+  platform: Platform
+): ConnectionErrorHint {
+  const machine = platform === "macos" || platform === "windows";
+  switch (containerRuntimeChoice(runtime)) {
+    case "docker":
+      return { text: t("connection.hint.runtimeUnavailable.docker") };
+    case "podman":
+      return machine
+        ? {
+            text: t("connection.hint.runtimeUnavailable.podmanMachine"),
+            command: PODMAN_MACHINE_START_COMMAND,
+          }
+        : { text: t("connection.hint.runtimeUnavailable.podman") };
+    case "auto":
+      return machine
+        ? {
+            text: t("connection.hint.runtimeUnavailable.autoMachine"),
+            command: PODMAN_MACHINE_START_COMMAND,
+          }
+        : { text: t("connection.hint.runtimeUnavailable.auto") };
   }
 }
 
@@ -363,6 +427,8 @@ export interface ConnectionErrorHintContext {
   keyPath?: string;
   /** The existing container a Docker connection attaches to, as configured (#6631). */
   containerName?: string;
+  /** A Docker connection's `runtime` setting: docker, podman or auto (#6993). */
+  containerRuntime?: string;
   /** The shell a local connection starts, when it names one (#6749). */
   shellProgram?: string;
   /** The distribution a WSL connection starts (#6991). */
@@ -526,11 +592,22 @@ export function connectionErrorHint(
         ? { text: t("connection.hint.hostKeyRejected") }
         : null;
     case "not-running":
-      // A stopped container attached to by name (#6588).
-      return family === "docker" ? { text: t("connection.hint.notRunning.docker") } : null;
+      // A stopped container attached to by name (#6588); the failure screen
+      // offers to start it (#6993).
+      if (family !== "docker") return null;
+      return context.containerName?.trim()
+        ? {
+            text: tf("connection.hint.notRunning.dockerNamed", {
+              name: context.containerName.trim(),
+            }),
+          }
+        : { text: t("connection.hint.notRunning.docker") };
     case "runtime-unavailable":
-      // Only a container runtime is "unavailable"; the copy names it (#6588).
-      return { text: t("connection.hint.runtimeUnavailable") };
+      // Only a container runtime is "unavailable"; the copy names the one the
+      // connection uses (#6588, #6993).
+      return family === "docker"
+        ? runtimeUnavailableHint(context.containerRuntime, platform)
+        : { text: t("connection.hint.runtimeUnavailable") };
     // Only SSH (and an SSH tunnel) raises these four, so the copy is
     // family-neutral (#6589).
     case "key-unusable":

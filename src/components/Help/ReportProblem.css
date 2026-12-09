@@ -1,4 +1,4 @@
-/* Report a problem (#6900). Tokens only. */
+/* Report a problem (#6900, #7020). Tokens only. */
 
 .report-problem__note {
   margin: 0 0 var(--spacing-sm);
@@ -6,15 +6,42 @@
   color: var(--text-secondary);
 }
 
-.report-problem__preview {
+.report-problem__step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
   margin: 0 0 var(--spacing-md);
-  padding: var(--spacing-sm) var(--spacing-md);
-  font-family: var(--font-mono);
+}
+
+.report-problem__step:last-child {
+  margin-bottom: 0;
+}
+
+.report-problem__step-title {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.report-problem__step .report-problem__note {
+  margin: 0;
+}
+
+.report-problem__saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs) var(--spacing-sm);
   font-size: var(--font-size-sm);
   color: var(--text-primary);
-  background: var(--bg-input);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-sm);
-  white-space: pre-wrap;
+}
+
+.report-problem__saved-text {
   overflow-wrap: anywhere;
+}
+
+.report-problem__file {
+  font-family: var(--font-mono);
 }

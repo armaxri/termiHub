@@ -97,6 +97,7 @@ const PER_TAB_MAPS = [
   "terminalSpawnErrorKinds",
   "terminalRetryCounters",
   "terminalConnectDeadline",
+  "terminalStartContainerOnConnect",
   "terminalViewMode",
   "terminalAgentDisconnected",
   "terminalReattaching",

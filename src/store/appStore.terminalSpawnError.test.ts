@@ -109,3 +109,28 @@ describe("terminal spawn error state", () => {
     expect(useAppStore.getState().terminalRetryCounters[tab!.id]).toBeUndefined();
   });
 });
+
+describe("start container and connect (#6993)", () => {
+  beforeEach(() => {
+    useAppStore.setState(useAppStore.getInitialState());
+  });
+
+  it("retries the connect with the one-shot start flag armed", () => {
+    useAppStore
+      .getState()
+      .setTerminalSpawnError("t1", "Container 'web' is not running", "not-running");
+    useAppStore.getState().startContainerAndConnect("t1");
+    const state = useAppStore.getState();
+    expect(state.terminalStartContainerOnConnect.t1).toBe(true);
+    expect(state.terminalSpawnErrors.t1).toBeUndefined();
+    expect(state.terminalRetryCounters.t1).toBe(1);
+  });
+
+  it("a plain Retry connects without starting the container", () => {
+    useAppStore.getState().startContainerAndConnect("t1");
+    useAppStore.getState().retryTerminalSpawn("t1");
+    const state = useAppStore.getState();
+    expect(state.terminalStartContainerOnConnect.t1).toBeUndefined();
+    expect(state.terminalRetryCounters.t1).toBe(2);
+  });
+});

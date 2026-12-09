@@ -204,7 +204,8 @@ class TestProductRunAgentRows(
         native = self.need_native()
         return self.create_remote_agent(
             name, host=SSH_HOST, port=native.target.port,
-            username=native.target.username, auth_method="key", **kw,
+            username=native.target.username, auth_method="key",
+            key_path=str(native.client_key), **kw,
         )
 
     def _expand(self, agent_id: str) -> None:

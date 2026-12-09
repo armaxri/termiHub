@@ -68,6 +68,13 @@ export interface ScheduleEditorState {
   startAtConnections?: boolean;
   /** The id a new schedule is saved under (minted when the editor opens). */
   draftId?: string;
+  /**
+   * Opened from the automation editor (#7044): the schedule editor takes its
+   * place rather than opening over it. The automation editor hides with its
+   * unsaved draft, and comes back when this one closes, with the focus on the
+   * control named here (its `data-testid`).
+   */
+  fromAutomationEditor?: { openerTestId: string };
 }
 
 export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice> = (set) => {

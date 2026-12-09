@@ -62,6 +62,7 @@ import type {
   CrashReportNotice,
   DiagnosticsBundleEntry,
   DiagnosticsExportResult,
+  LocalCrashReport,
 } from "@/types/diagnostics";
 import type { SpawnRequestPayload } from "@/services/events";
 import { base64ToBytes, bytesToBase64 } from "@/services/events";
@@ -1816,6 +1817,20 @@ export async function redactDiagnosticText(text: string): Promise<string> {
 /** List the files a diagnostics export would contain, before anything is written. */
 export async function previewDiagnosticsBundle(): Promise<DiagnosticsBundleEntry[]> {
   return await invoke<DiagnosticsBundleEntry[]>("preview_diagnostics_bundle");
+}
+
+/**
+ * The redacted text one diagnostics bundle entry will hold, by its name in the
+ * zip (#7020): the same redaction the export writes, so the preview is exactly
+ * what the zip contains.
+ */
+export async function previewDiagnosticsEntry(name: string): Promise<string> {
+  return await invoke<string>("preview_diagnostics_entry", { name });
+}
+
+/** Every local crash report, newest first, including ones already seen (#7020). */
+export async function listCrashReports(): Promise<LocalCrashReport[]> {
+  return await invoke<LocalCrashReport[]>("list_crash_reports");
 }
 
 /**

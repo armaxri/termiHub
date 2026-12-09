@@ -17,6 +17,23 @@ describe("connectStages", () => {
     expect(stepsFor("ssh", true)).toEqual(["agent", "start"]);
   });
 
+  it("shows a Docker image pull as its own step only when it runs (#6994)", () => {
+    // A cached image or an existing container reports nothing: one step.
+    expect(stepsFor("docker")).toEqual(["start"]);
+    expect(stepsFor("docker", false, undefined)).toEqual(["start"]);
+    // A pull adds the step; the session stage after it keeps it on screen.
+    expect(stepsFor("docker", false, "pullImage")).toEqual(["pullImage", "session"]);
+    const pulling = buildStages(stepsFor("docker", false, "pullImage"), "pullImage");
+    expect(pulling.map((s) => [s.label, s.state])).toEqual([
+      ["Pull image", "active"],
+      ["Session", "pending"],
+    ]);
+    const started = buildStages(stepsFor("docker", false, "session"), "session");
+    expect(started.map((s) => s.state)).toEqual(["done", "active"]);
+    // Other types ignore the reported stage.
+    expect(stepsFor("local", false, "pullImage")).toEqual(["start"]);
+  });
+
   it("marks steps before the current one done and later ones pending", () => {
     const stages = buildStages(stepsFor("ssh"), "authenticate");
     expect(stages.map((s) => s.state)).toEqual(["done", "done", "done", "active", "pending"]);
@@ -113,6 +130,20 @@ describe("connectOverlayIdentity", () => {
     expect(docker({ containerMode: "existing", existingContainer: "" })).toBeUndefined();
     expect(docker({ containerMode: "compose", existingContainer: "web" })).toBeUndefined();
     expect(docker({ containerMode: "new", image: "ubuntu" })).toBeUndefined();
+  });
+
+  it("carries a Docker connection's runtime, detect by default (#6993)", () => {
+    const runtimeOf = (type: string, config: Record<string, unknown>) =>
+      connectOverlayIdentity({ type, config }).containerRuntime;
+    expect(runtimeOf("docker", { runtime: "podman" })).toBe("podman");
+    expect(runtimeOf("docker", {})).toBe("auto");
+    expect(
+      connectOverlayIdentity({
+        type: "remote-session",
+        config: { agentId: "a", sessionType: "docker", runtime: "docker" },
+      }).containerRuntime
+    ).toBe("docker");
+    expect(runtimeOf("ssh", { runtime: "podman" })).toBeUndefined();
   });
 
   it("names a local connection's shell program, custom path first (#6749)", () => {

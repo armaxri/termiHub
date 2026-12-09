@@ -129,7 +129,9 @@ describe("CrashFallback (#7018)", () => {
     expect(mockedWriteText).toHaveBeenCalledTimes(1);
     const copied = mockedWriteText.mock.calls[0][0];
     expect(copied).toContain("The Connections sidebar crashed");
-    expect(copied).toContain("Build: termiHub v0.1.0 (abc1234)");
+    // The same build-info block every screen shows and copies (#7020).
+    expect(copied).toContain("Version: v0.1.0\nBuild: abc1234");
+    expect(copied).toContain("OS: ");
     expect(copied).toContain("Component stack:");
     for (const leak of ["alice", "prod-db.example.com", "10.0.0.7", "hunter2"]) {
       expect(copied).not.toContain(leak);

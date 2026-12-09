@@ -503,13 +503,11 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
       }
     }
     if (decision === "always" && remember === "program") {
-      const current = currentSettingsView();
-      const nextAllowlist = [...(current.workflowLocalProcessAllowlist ?? [])];
-      // The file, not the name it was found by: another one is asked about again.
-      if (!nextAllowlist.includes(path)) nextAllowlist.push(path);
-      await get().updateSettings({
-        ...current,
-        workflowLocalProcessAllowlist: nextAllowlist,
+      await get().updateSettingsWith((current) => {
+        const nextAllowlist = [...(current.workflowLocalProcessAllowlist ?? [])];
+        // The file, not the name it was found by: another one is asked about again.
+        if (!nextAllowlist.includes(path)) nextAllowlist.push(path);
+        return { ...current, workflowLocalProcessAllowlist: nextAllowlist };
       });
     }
     return { ok: true, approvedPath: path };

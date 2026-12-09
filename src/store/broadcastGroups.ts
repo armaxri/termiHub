@@ -34,9 +34,7 @@ export function useBroadcastGroups(): BroadcastGroup[] {
 }
 
 async function persistGroups(groups: BroadcastGroup[]): Promise<void> {
-  await useAppStore
-    .getState()
-    .updateSettings({ ...currentSettingsView(), broadcastGroups: groups });
+  await useAppStore.getState().updateSettingsWith((s) => ({ ...s, broadcastGroups: groups }));
 }
 
 /**

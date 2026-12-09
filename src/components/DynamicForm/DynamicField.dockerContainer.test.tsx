@@ -127,6 +127,16 @@ describe("DynamicField dockerContainer picker (PROD-017)", () => {
     expect((q("field-existingContainer") as HTMLInputElement).disabled).toBe(false);
   });
 
+  it("names the unreachable runtime and keeps its raw reply behind Details (#6993)", async () => {
+    mockedList.mockRejectedValue("dial unix /run/podman/podman.sock: no such file");
+    await render("my-app", vi.fn(), { runtime: "podman", listingEnabled: true });
+    const message = q("field-existingContainer-list-error")?.querySelector("p")?.textContent;
+    expect(message).toBe("Podman is not running. You can still type the container name or ID.");
+    const detail = q("field-existingContainer-list-error-detail");
+    expect(detail?.closest("details")).not.toBeNull();
+    expect(detail?.textContent).toContain("podman.sock");
+  });
+
   it("refresh re-queries the runtime", async () => {
     mockedList.mockResolvedValueOnce([]).mockResolvedValueOnce([info("fresh", true)]);
     await render("");

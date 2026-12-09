@@ -7,21 +7,14 @@
  * Pure so the wording is unit-tested; `LocalShellStatus` only renders it.
  */
 
-import type { ConnectionConfig, ShellType, TabContentType } from "@/types/terminal";
+import type { ConnectionConfig, TabContentType } from "@/types/terminal";
 import { isLocalConnectionConfig, isWslConnectionConfig } from "@/utils/typedConnectionConfig";
-import { SHELL_LABELS } from "@/utils/shellLabels";
-import { getWslDistroName } from "@/utils/shell-detection";
+import { shellDisplayName } from "@/utils/shellLabels";
 import type { SessionChip } from "@/utils/sessionStatusChips";
-import { t, tf } from "@/i18n/catalog";
+import { tf } from "@/i18n/catalog";
 
-/** The display name of a shell kind: `Zsh`, `PowerShell 7`, `WSL: Ubuntu`. */
-export function shellDisplayName(shell: ShellType | undefined): string {
-  const name = shell?.trim();
-  if (!name) return t("statusBar.local.unknownShell");
-  const distro = getWslDistroName(name as ShellType);
-  if (distro !== null) return `WSL: ${distro}`;
-  return SHELL_LABELS[name] ?? name;
-}
+// The chip names shells the way every picker does (#6996).
+export { shellDisplayName };
 
 /**
  * The local-shell chip for a terminal tab's config (`local` or `wsl`), or

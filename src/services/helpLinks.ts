@@ -1,12 +1,12 @@
 /**
  * Where help lives (#6900): the documentation, the installed version's release
  * notes, and a "Report a problem" issue form. One place builds every help URL
- * and the build-info text, so the gear menu, the command palette, About and
+ * and the build-info block, so the gear menu, the command palette, About and
  * Settings ▸ Updates all say the same thing.
  *
  * Nothing here sends anything. The issue URL only opens the tracker's form in
- * the user's browser, prefilled with what {@link reportEnvironmentLines} lists
- * and what the Report a problem dialog shows first.
+ * the user's browser, prefilled with the build-info block ({@link buildInfoLines})
+ * the Report a problem dialog shows first.
  */
 
 import type { AppInfo } from "@/types/generated/AppInfo";
@@ -44,33 +44,49 @@ export function releaseNotesLabel(info: Pick<AppInfo, "version" | "isDev"> | nul
     : "Release notes";
 }
 
-/**
- * The one-line build info a bug report needs, e.g.
- * `termiHub v0.1.0 (abc1234, commit time 2026-11-13T09:42:00Z)`. It keeps the
- * raw UTC commit time: unambiguous whatever the reader's locale (#5652).
- */
-export function buildInfoText(info: AppInfo): string {
-  const commitTime = formatBuildDate(info.buildCommitTime) ? info.buildCommitTime : null;
-  const build = commitTime ? `${info.gitHash}, commit time ${commitTime}` : info.gitHash;
-  return `termiHub v${info.version}${info.isDev ? " [DEV]" : ""} (${build})`;
-}
-
 const OS_NAMES: Record<Platform, string> = {
   macos: "macOS",
   windows: "Windows",
   linux: "Linux",
 };
 
+/** Placeholder for a build fact that is not known. */
+const UNKNOWN = "unknown";
+
+/** Which build fact a {@link BuildInfoRow} holds. */
+export type BuildInfoKey = "version" | "build" | "buildDate" | "branch" | "os";
+
+/** One row of the build-info block. */
+export interface BuildInfoRow {
+  /** Which fact this is. */
+  key: BuildInfoKey;
+  /** The row's label, e.g. `Build date`. */
+  label: string;
+  /** The value as copied and prefilled; a build date is the raw UTC commit time. */
+  value: string;
+}
+
 /**
- * Exactly what a problem report prefills: the build and the operating system.
- * No host names, user names, paths, logs or settings.
+ * The one build-info block (#7020): version, build, build date, branch and OS.
+ * About, Settings ▸ Updates and Report a problem all show these rows, their one
+ * Copy copies them, and a problem report prefills them. No host names, user
+ * names, paths, logs or settings. The build date stays the raw UTC commit time,
+ * unambiguous whatever the reader's locale (#5652).
  */
-export function reportEnvironmentLines(info: AppInfo | null, platform: Platform): string[] {
+export function buildInfoRows(info: AppInfo | null, platform: Platform): BuildInfoRow[] {
+  const commitTime = info && formatBuildDate(info.buildCommitTime) ? info.buildCommitTime : null;
   return [
-    info ? buildInfoText(info) : "termiHub (unknown version)",
-    `Build branch: ${info?.buildBranch ?? "unknown"}`,
-    `OS: ${OS_NAMES[platform]}`,
+    { key: "version", label: "Version", value: info ? `v${info.version}` : UNKNOWN },
+    { key: "build", label: "Build", value: info?.gitHash || UNKNOWN },
+    { key: "buildDate", label: "Build date", value: commitTime ?? UNKNOWN },
+    { key: "branch", label: "Branch", value: info?.buildBranch || UNKNOWN },
+    { key: "os", label: "OS", value: OS_NAMES[platform] },
   ];
+}
+
+/** The build-info block as text lines, `Label: value`: what Copy copies. */
+export function buildInfoLines(info: AppInfo | null, platform: Platform): string[] {
+  return buildInfoRows(info, platform).map((row) => `${row.label}: ${row.value}`);
 }
 
 /** The prefilled body of a new issue: prompts to fill in, then the environment. */
@@ -88,14 +104,19 @@ export function reportIssueBody(info: AppInfo | null, platform: Platform): strin
     "",
     "### Environment",
     "",
-    ...reportEnvironmentLines(info, platform).map((line) => `- ${line}`),
+    ...buildInfoLines(info, platform).map((line) => `- ${line}`),
     "",
     "<!-- Attach an exported diagnostics file only if you want to: nothing is attached for you. -->",
   ].join("\n");
 }
 
+/** The tracker's new-issue form with `body` prefilled. */
+export function newIssueUrl(body: string): string {
+  const params = new URLSearchParams({ body });
+  return `${NEW_ISSUE_URL}?${params.toString()}`;
+}
+
 /** The tracker's new-issue form with the environment prefilled. */
 export function reportIssueUrl(info: AppInfo | null, platform: Platform): string {
-  const params = new URLSearchParams({ body: reportIssueBody(info, platform) });
-  return `${NEW_ISSUE_URL}?${params.toString()}`;
+  return newIssueUrl(reportIssueBody(info, platform));
 }

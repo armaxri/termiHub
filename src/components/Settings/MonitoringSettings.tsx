@@ -24,7 +24,7 @@ export const POWER_MONITORING_HELP =
  */
 export function MonitoringSettings() {
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
   return (
     <div className="settings-panel__category" data-testid="settings-monitoring">
@@ -48,10 +48,10 @@ export function MonitoringSettings() {
           <Toggle
             checked={settings.powerMonitoringEnabled}
             onCheckedChange={() =>
-              updateSettings({
-                ...settings,
-                powerMonitoringEnabled: !settings.powerMonitoringEnabled,
-              })
+              updateSettingsWith((s) => ({
+                ...s,
+                powerMonitoringEnabled: !s.powerMonitoringEnabled,
+              }))
             }
             data-testid="toggle-power-monitoring"
           />

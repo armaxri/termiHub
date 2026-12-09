@@ -215,3 +215,61 @@ fn a_failed_write_leaves_nothing_at_the_destination() {
     assert!(write_bundle(&dest, &entries, &redactor()).is_err());
     assert!(!dest.exists());
 }
+
+#[test]
+fn every_entry_preview_is_exactly_what_the_zip_holds() {
+    let tmp = populated_log_dir();
+    let out = tempfile::tempdir().unwrap();
+    let dest = out.path().join("diag.zip");
+    let entries = plan_bundle(Some(tmp.path()), &build(), SystemTime::now());
+
+    write_bundle(&dest, &entries, &redactor()).unwrap();
+
+    for (name, zipped) in read_zip(&dest) {
+        let preview = preview_entry(&entries, &name, &redactor()).unwrap();
+        assert_eq!(
+            preview, zipped,
+            "the preview of {name} differs from the zip"
+        );
+    }
+}
+
+#[test]
+fn an_entry_preview_is_redacted() {
+    let tmp = populated_log_dir();
+    let entries = plan_bundle(Some(tmp.path()), &build(), SystemTime::now());
+
+    let log = preview_entry(&entries, "logs/termihub.log", &redactor()).unwrap();
+
+    for leak in ["alice", "hunter2", "10.0.0.5"] {
+        assert!(!log.contains(leak), "{leak} leaked into the preview: {log}");
+    }
+}
+
+#[test]
+fn only_a_planned_entry_can_be_previewed() {
+    let tmp = populated_log_dir();
+    let entries = plan_bundle(Some(tmp.path()), &build(), SystemTime::now());
+
+    for name in [
+        "sessions/ssh-session.log",
+        "unrelated.txt",
+        "../unrelated.txt",
+    ] {
+        assert!(
+            preview_entry(&entries, name, &redactor()).is_err(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_vanished_entry_preview_says_so() {
+    let tmp = populated_log_dir();
+    let entries = plan_bundle(Some(tmp.path()), &build(), SystemTime::now());
+    fs::remove_file(tmp.path().join("termihub.1.log")).unwrap();
+
+    let err = preview_entry(&entries, "logs/termihub.1.log", &redactor()).unwrap_err();
+
+    assert!(err.contains("no longer exists"), "{err}");
+}

@@ -1,6 +1,8 @@
 /**
  * The one redaction every way out of the app goes through (#7017): Log Viewer
- * copy and save, and "Copy debug info". The diagnostics zip runs the same
+ * copy and save, the build-info block's Copy, the crash report viewer's Copy,
+ * the crash screens' Copy error details and the prefilled issue form (#7020).
+ * The diagnostics zip, and its per-file preview, run the same
  * backend pass, so all of them mask the same identifiers and say so with the
  * same sentence ({@link MASKED_IDENTIFIERS_NOTE}).
  */
@@ -10,7 +12,7 @@ import { redactLogText } from "@/utils/redactLogText";
 
 /**
  * What every way out of the app masks, in one sentence. Shown by the Log Viewer,
- * Copy debug info, Report a problem and Export diagnostics.
+ * Report a problem, Settings ▸ Diagnostics and Export diagnostics.
  */
 export const MASKED_IDENTIFIERS_NOTE =
   "Secrets, host names, IP addresses, usernames and home paths are masked.";

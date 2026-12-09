@@ -33,7 +33,7 @@ export function PluginIndexUrlOverride({
   onSaved,
 }: PluginIndexUrlOverrideProps) {
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const savedUrl = settings.pluginIndexUrl ?? "";
   const [urlDraft, setUrlDraft] = useState(savedUrl);
   const [open, setOpen] = useState(savedUrl !== "");
@@ -53,10 +53,13 @@ export function PluginIndexUrlOverride({
     (next: string) => {
       const trimmed = next.trim();
       if (urlFieldError(trimmed) || trimmed === savedUrl) return;
-      void updateSettings({ ...settings, pluginIndexUrl: trimmed === "" ? undefined : trimmed });
+      void updateSettingsWith((s) => ({
+        ...s,
+        pluginIndexUrl: trimmed === "" ? undefined : trimmed,
+      }));
       onSaved();
     },
-    [savedUrl, settings, updateSettings, onSaved]
+    [savedUrl, updateSettingsWith, onSaved]
   );
 
   return (

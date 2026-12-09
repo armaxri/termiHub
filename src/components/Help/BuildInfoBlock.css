@@ -1,0 +1,33 @@
+/* The one build-info block (#7020). Tokens only. */
+
+.build-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+}
+
+.build-info__rows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--spacing-md);
+  row-gap: var(--spacing-xs);
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
+
+.build-info__row {
+  display: contents;
+}
+
+.build-info__label {
+  color: var(--text-secondary);
+}
+
+.build-info__value {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}

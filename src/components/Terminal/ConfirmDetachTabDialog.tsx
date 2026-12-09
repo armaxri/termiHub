@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
-import { useProjectedSettings } from "@/store/useProjectedSettings";
 
 /**
  * One-time notice shown before closing a tab that is attached to a persistent
@@ -22,8 +21,7 @@ export function ConfirmDetachTabDialog() {
   const request = useAppStore((s) => s.pendingAttachedTabCloseConfirm);
   const setRequest = useAppStore((s) => s.setPendingAttachedTabCloseConfirm);
   const closeTab = useAppStore((s) => s.closeTab);
-  const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   // Local, deferred checkbox state — committed only on confirm, discarded on cancel.
   const [dontShow, setDontShow] = useState(false);
 
@@ -36,7 +34,7 @@ export function ConfirmDetachTabDialog() {
 
   const handleConfirm = () => {
     if (dontShow) {
-      void updateSettings({ ...settings, confirmCloseAttachedTab: false });
+      void updateSettingsWith((s) => ({ ...s, confirmCloseAttachedTab: false }));
     }
     closeTab(request.tabId, request.panelId);
     setDontShow(false);

@@ -1,7 +1,8 @@
 /**
  * The gear menu groups help under a "Help" label (#6900): Keyboard shortcuts,
- * Documentation, the installed version's release notes, Report a problem and
- * About, in that order.
+ * Documentation, the installed version's release notes, the reporting tools
+ * (Log viewer, Export diagnostics, Report a problem: #7020) and About, in that
+ * order.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -9,6 +10,7 @@ import { createRoot, Root } from "react-dom/client";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useAppStore } from "@/store/appStore";
 import { useReportProblemStore } from "@/components/Help/reportProblemStore";
+import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { withTooltip } from "@/test/tooltip";
 import { ActivityBar } from "./ActivityBar";
 
@@ -77,6 +79,8 @@ describe("gear menu Help group (#6900)", () => {
       "settings-menu-shortcuts",
       "settings-menu-docs",
       "settings-menu-release-notes",
+      "settings-menu-log-viewer",
+      "settings-menu-export-diagnostics",
       "settings-menu-report-problem",
       "settings-menu-about",
     ]);
@@ -107,5 +111,24 @@ describe("gear menu Help group (#6900)", () => {
     });
     expect(useReportProblemStore.getState().open).toBe(true);
     expect(openUrl).not.toHaveBeenCalled();
+  });
+
+  it("opens the Log viewer from the Help group (#7020)", async () => {
+    const openLogViewerTab = vi.fn();
+    useAppStore.setState({ openLogViewerTab });
+    await openSettingsMenu();
+    await act(async () => {
+      item("settings-menu-log-viewer")!.click();
+    });
+    expect(openLogViewerTab).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens Export diagnostics from the Help group (#7020)", async () => {
+    useDiagnosticsDialogStore.setState({ exportOpen: false, onExportDone: null });
+    await openSettingsMenu();
+    await act(async () => {
+      item("settings-menu-export-diagnostics")!.click();
+    });
+    expect(useDiagnosticsDialogStore.getState().exportOpen).toBe(true);
   });
 });

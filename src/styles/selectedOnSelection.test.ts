@@ -32,6 +32,7 @@ const SELECTED_REDIRECTS: [string, string][] = [
     "components/AutomationSidebar/AutomationSidebar.css",
     ".sidebar-list-item.automation-item--selected",
   ],
+  ["components/Diagnostics/Diagnostics.css", '.diagnostics__row--button[aria-pressed="true"]'],
 ];
 
 /**

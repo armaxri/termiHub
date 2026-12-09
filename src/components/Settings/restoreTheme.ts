@@ -1,5 +1,4 @@
 import { useAppStore } from "@/store/appStore";
-import { currentSettingsView } from "@/store/settingsBridge";
 import type { ThemeDefinition } from "@/themes";
 import type { AppSettings } from "@/types/connection";
 
@@ -18,12 +17,11 @@ export function restoreTheme(
   previousSelection: ThemeSelection,
   fallbackSelection: ThemeSelection
 ): void {
-  const current = currentSettingsView();
-  const themes = (current.customThemes ?? []).filter((t) => t.id !== theme.id);
-  const at = index < 0 ? themes.length : Math.min(index, themes.length);
-  themes.splice(at, 0, theme);
-  const selection = current.theme === fallbackSelection ? previousSelection : current.theme;
-  void useAppStore
-    .getState()
-    .updateSettings({ ...current, customThemes: themes, theme: selection });
+  void useAppStore.getState().updateSettingsWith((current) => {
+    const themes = (current.customThemes ?? []).filter((t) => t.id !== theme.id);
+    const at = index < 0 ? themes.length : Math.min(index, themes.length);
+    themes.splice(at, 0, theme);
+    const selection = current.theme === fallbackSelection ? previousSelection : current.theme;
+    return { ...current, customThemes: themes, theme: selection };
+  });
 }
