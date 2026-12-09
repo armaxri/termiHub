@@ -386,7 +386,7 @@ for (const win of CAPTURE_WINDOWS) {
         await shoot(page, "clipboard-files");
       });
 
-      test("Reconnecting and the two Session ended states", async ({ page }) => {
+      test("Reconnecting and the three Session ended states", async ({ page }) => {
         await openDesktop(page, theme, scenario({}, DESKTOP));
         await live(page);
         await restPointer(page);
