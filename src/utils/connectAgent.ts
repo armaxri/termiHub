@@ -12,7 +12,6 @@ import { saveAfterStorageChoice } from "@/utils/credentialStorageChoice";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
-import { agentReadsStoredSecret } from "@/utils/agentStoredSecret";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
 import { credentialReadNotice } from "@/utils/credentialReadError";
 import { toastCredentialSaveFailed } from "@/utils/credentialSaveFailure";
@@ -25,8 +24,9 @@ export interface ConnectAgentDeps {
 }
 
 /**
- * Keep the password the user typed, when the user chose to. A write the store
- * refuses shows an error toast with the reason (#6964).
+ * Keep the password the user typed, when the user chose to. The backend then
+ * turns the agent's "Save credentials" on (#6977), so the next connect reads
+ * it. A write the store refuses shows an error toast with the reason (#6964).
  */
 async function keepPassword(agent: RemoteAgentDefinition, typed: string): Promise<void> {
   // No storage chosen yet: ask where now that it connected (#5867).
@@ -50,7 +50,7 @@ export async function connectAgentWithCredentials(
   // Unlock first: on success the stored credential resolves below.
   const proceed = await ensureCredentialStoreUnlocked({
     authMethod: config.authMethod,
-    savePassword: agentReadsStoredSecret(config),
+    savePassword: config.savePassword === true,
     credentialRef: config.credentialRef,
   });
   if (!proceed) return false;
@@ -59,7 +59,7 @@ export async function connectAgentWithCredentials(
   const resolution = await resolveConnectionCredential(
     agent.id,
     config.authMethod,
-    agentReadsStoredSecret(config),
+    config.savePassword === true,
     config.credentialRef
   );
   // A shared credential (#3557) is never deleted on rejection nor replaced by a
@@ -78,13 +78,11 @@ export async function connectAgentWithCredentials(
   } else if (config.authMethod === "password" && !config.password) {
     // A store that could not be read says why it asks (#6964).
     const notice = resolution.readError ? credentialReadNotice(resolution.readError) : "";
-    const answer = await requestPassword(
-      config.host,
-      config.username,
-      notice,
-      "password",
-      promptLabel
-    );
+    // The Save box starts as the agent's own flag (#6977); saving turns it on.
+    const answer = await requestPassword(config.host, config.username, notice, "password", {
+      ...promptLabel,
+      saveDefault: config.savePassword === true,
+    });
     if (!answer || !answer.password) return false;
     password = answer.password;
     keep = answer.shouldSave && !sharedCredential;

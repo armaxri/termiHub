@@ -82,7 +82,7 @@ export const AGENT_SCHEMA: SettingsSchema = {
           required: false,
           default: false,
           description:
-            "When enabled, the password or passphrase is stored in the credential store.",
+            "When enabled, the password is stored in the credential store and used to connect. Turning this off removes the saved password when you save.",
           visibleWhen: { field: "authMethod", equals: "password" },
         },
       ],
