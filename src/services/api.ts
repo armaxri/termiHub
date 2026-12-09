@@ -1769,6 +1769,14 @@ export async function readCrashReport(name: string): Promise<string> {
   return await invoke<string>("read_crash_report", { name });
 }
 
+/**
+ * Run free text through the diagnostics redactor (#7017): secrets, host names,
+ * IP addresses, usernames and home paths are masked, exactly as in the export.
+ */
+export async function redactDiagnosticText(text: string): Promise<string> {
+  return await invoke<string>("redact_diagnostic_text", { text });
+}
+
 /** List the files a diagnostics export would contain, before anything is written. */
 export async function previewDiagnosticsBundle(): Promise<DiagnosticsBundleEntry[]> {
   return await invoke<DiagnosticsBundleEntry[]>("preview_diagnostics_bundle");
