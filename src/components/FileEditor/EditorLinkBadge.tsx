@@ -10,8 +10,8 @@ export interface EditorLinkBadgeProps {
 
 /**
  * The toolbar badge for a remote editor tab whose session needs attention
- * (#7097): an amber "Reconnecting…" or a red "Disconnected", with the dot of the
- * attention vocabulary. Renders nothing while the link is up.
+ * (#7097): an amber "Reconnecting…" or a red "Connection failed" / "Session ended",
+ * with the dot of the attention vocabulary. Renders nothing while the link is up.
  */
 export function EditorLinkBadge({ link }: EditorLinkBadgeProps) {
   const attention = remoteLinkAttention(link);

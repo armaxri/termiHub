@@ -123,4 +123,6 @@ export const CONNECTION_STATE_SURFACES = [
   "utils/reconnectStatus.ts",
   "themes/colorTokens.ts",
   "components/Automations/RunTargetsDialog.tsx",
+  // The remote file editor's link badge (#7097)
+  "components/FileEditor/remoteEditorSafety.ts",
 ] as const;
