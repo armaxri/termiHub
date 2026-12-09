@@ -1,0 +1,103 @@
+/**
+ * Settings number fields validate before they apply (#7136), checked in the
+ * rendered app:
+ *
+ * - an out-of-range font size shows a plain inline error and is not applied;
+ * - leaving the field puts the last valid value back;
+ * - the line height hint and minimum match what xterm accepts (1.0–2.0);
+ * - an out-of-range interface size shows the error instead of being ignored.
+ *
+ * Screenshots land in the usual screens/ folder for human review.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualHandle } from "./harness/visualHandle";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const SETTINGS_PANEL = ".settings-panel:not(.settings-panel--hidden)";
+const ERROR = '[data-testid="settings-field-error"]';
+
+test.use({ viewport: { width: 1280, height: 800 } });
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+async function openSettings(page: Page, category: string): Promise<void> {
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await page.evaluate((cat) => {
+    void window.__visual.store.getState().openSettingsTab({ category: cat });
+  }, category);
+  await page.locator(SETTINGS_PANEL).waitFor();
+  await expect(page.locator(".settings-panel__lazy-fallback")).toHaveCount(0);
+  await settle(page);
+}
+
+/** Whether the field still shows its "Default" tag, i.e. nothing was saved. */
+async function atDefault(page: Page, testId: string): Promise<void> {
+  await expect(page.locator(`[data-testid=${testId}-default]`)).toBeVisible();
+}
+
+test("an out-of-range font size shows an inline error and is not applied (#7136)", async ({
+  page,
+}) => {
+  await openSettings(page, "appearance");
+  const input = page.locator("[data-testid=settings-font-size-input]");
+  await input.fill("200");
+  await input.press("Enter");
+  const field = input.locator("xpath=ancestor::*[contains(@class,'settings-form__field')][1]");
+  await expect(field.locator(ERROR)).toHaveText("Enter a whole number from 8 to 32");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await atDefault(page, "settings-font-size");
+  await settle(page);
+  await page.screenshot({ path: join(SCREENS, "settings-number", "font-size-error.png") });
+
+  await input.blur();
+  await expect(input).toHaveValue("14");
+  await atDefault(page, "settings-font-size");
+
+  await expect(page.locator("[data-testid=settings-line-height-hint]")).toHaveText(
+    "Terminal line height (1.0–2.0)."
+  );
+  await expect(page.locator("[data-testid=settings-line-height-input]")).toHaveAttribute(
+    "min",
+    "1"
+  );
+});
+
+test("a valid font size shows no error (#7136)", async ({ page }) => {
+  await openSettings(page, "appearance");
+  const input = page.locator("[data-testid=settings-font-size-input]");
+  await input.fill("16");
+  await input.press("Enter");
+  await expect(page.locator(`${SETTINGS_PANEL} ${ERROR}`)).toHaveCount(0);
+  await expect(input).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("an out-of-range interface size shows the error (#7136)", async ({ page }) => {
+  await openSettings(page, "accessibility");
+  const input = page.locator("[data-testid=settings-interface-zoom-input]");
+  await input.fill("500");
+  await input.press("Enter");
+  const field = input.locator("xpath=ancestor::*[contains(@class,'settings-form__field')][1]");
+  await expect(field.locator(ERROR)).toHaveText("Enter a whole number from 50 to 300");
+  await atDefault(page, "settings-interface-zoom");
+  await settle(page);
+  await page.screenshot({ path: join(SCREENS, "settings-number", "interface-size-error.png") });
+});
