@@ -130,6 +130,11 @@ import {
   findJumpHostDependents,
   findFileRouteDependents,
 } from "@/utils/jumpHost";
+import {
+  automationDependentsSentence,
+  findAutomationDependents,
+  hasAutomationDependents,
+} from "@/utils/automationDependents";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import {
   captureNeighborFocus,
@@ -1780,7 +1785,17 @@ export function ConnectionList() {
         message = `${message} ${lead} used as the file-transfer route by ${routeDependents.length} other connection(s): ${names}.`;
       }
 
-      const referenced = dependents.length > 0 || routeDependents.length > 0;
+      // Automations whose triggers name it and schedules that run on it stop
+      // once it is gone (#7159); read at delete time, so the rows don't re-render.
+      const { automations, schedules } = useAppStore.getState();
+      const automationDependents = findAutomationDependents(automations, schedules, targetIds);
+      const automationsReferenced = hasAutomationDependents(automationDependents);
+      if (automationsReferenced) {
+        message = `${message} ${automationDependentsSentence(automationDependents, bulk)}`;
+      }
+
+      const referenced =
+        dependents.length > 0 || routeDependents.length > 0 || automationsReferenced;
       // Only the plain single delete may skip the dialog or offer the opt-out.
       const optOutAllowed = !bulk && !referenced;
       if (optOutAllowed && !confirmUndoableDelete) {
