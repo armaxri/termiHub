@@ -20,6 +20,7 @@ import type { TabStatus } from "@/utils/tabStatus";
 import { STATUS_ICON, STATUS_LABELS, nonTerminalTabIcon } from "./Tab";
 import { TabConnectionIcon } from "./TabConnectionIcon";
 import { CutName } from "@/components/ui/TruncatedText";
+import { isPinned } from "@/utils/pinnedTabs";
 
 /** Props for {@link TabListMenu}. */
 export interface TabListMenuProps {
@@ -121,11 +122,15 @@ export function TabListMenu({
     const q = filterable ? query.trim() : "";
     const shown = q ? tabs.filter((t) => itemMatchesQuery(titleOf(t), tabFilterFields, q)) : tabs;
     // Without ids (older callers) every tab is one group, as before.
-    if (!hiddenIds) return { hidden: [], inView: shown };
+    if (!hiddenIds) return { pinned: [], hidden: [], inView: shown };
     const hidden = new Set(hiddenIds);
+    // Pinned tabs (#7060) lead the list, as they lead the strip; they never
+    // scroll away (#7073), so the rest is grouped by what is out of view.
+    const rest = shown.filter((t) => !isPinned(t));
     return {
-      hidden: shown.filter((t) => hidden.has(t.id)),
-      inView: shown.filter((t) => !hidden.has(t.id)),
+      pinned: shown.filter(isPinned),
+      hidden: rest.filter((t) => hidden.has(t.id)),
+      inView: rest.filter((t) => !hidden.has(t.id)),
     };
   }, [tabs, hiddenIds, query, filterable, titleOf]);
 
@@ -219,6 +224,13 @@ export function TabListMenu({
           </div>
         )}
         <MenuRadioGroup value={activeTabId ?? ""} onValueChange={handleValueChange}>
+          {groups.pinned.length > 0 && (
+            <MenuLabel data-testid="tab-bar-more-pinned-label">Pinned</MenuLabel>
+          )}
+          {groups.pinned.map(row)}
+          {groups.pinned.length > 0 && groups.hidden.length + groups.inView.length > 0 && (
+            <MenuSeparator />
+          )}
           {grouped && groups.hidden.length > 0 && (
             <MenuLabel data-testid="tab-bar-more-hidden-label">
               {filtering ? `Matches not in view (${groups.hidden.length})` : `${hiddenCount} more`}
@@ -231,7 +243,7 @@ export function TabListMenu({
           )}
           {groups.inView.map(row)}
         </MenuRadioGroup>
-        {groups.hidden.length + groups.inView.length === 0 && (
+        {groups.pinned.length + groups.hidden.length + groups.inView.length === 0 && (
           <EmptyState title="No matching tabs" />
         )}
       </DropdownMenuContent>

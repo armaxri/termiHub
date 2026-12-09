@@ -79,7 +79,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
   const actions: FileBrowserAction[] = [
     {
       id: "up",
-      label: "Go up one directory",
+      label: "Go up one folder",
       tooltip: "Go up",
       // A parent-folder glyph, so Up never reads as Upload's tray-arrow (#5624).
       icon: <CornerLeftUp size={ICON_SIZE.sm} />,

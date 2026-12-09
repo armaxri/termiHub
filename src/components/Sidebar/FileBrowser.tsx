@@ -86,6 +86,7 @@ import { useRovingListNav } from "@/hooks/useRovingListNav";
 import { useOsFileDrop } from "@/hooks/useOsFileDrop";
 import { useLocalDirWatch } from "@/hooks/useLocalDirWatch";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
+import { deleteConfirmCopy } from "@/utils/deleteConfirmCopy";
 import {
   fileBrowserPlaceholderTitle,
   resolveFileBrowserPlaceholder,
@@ -111,7 +112,7 @@ import { useFileRowDnd } from "./fileBrowserDnd";
 import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
 import { useFileDragOut } from "@/hooks/useFileDragOut";
 import { useFileBookmarkScope, useFileBrowserOwnerTab } from "@/hooks/useFileBookmarkScope";
-import { fileBrowserHost } from "@/utils/fileBrowserHost";
+import { fileBrowserHost, remoteHostLabel } from "@/utils/fileBrowserHost";
 import { FileBrowserHostLabel } from "./FileBrowserHostLabel";
 import { useRemoteDesktopBrowseStore } from "@/store/remoteDesktopBrowseStore";
 import { RemoteDesktopBrowseRoute } from "@/components/RemoteDesktop/RemoteDesktopBrowseRoute";
@@ -1183,6 +1184,7 @@ export function FileBrowser() {
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [lastClickedPath, setLastClickedPath] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{
+    title: string;
     message: string;
     onConfirm: () => void;
   } | null>(null);
@@ -1531,7 +1533,7 @@ export function FileBrowser() {
         }
         case "delete": {
           setDeleteConfirm({
-            message: `Delete ${entry.isDirectory ? "directory" : "file"} "${entry.name}"?`,
+            ...deleteConfirmCopy([entry], remoteHostLabel(host)),
             onConfirm: () => {
               // The row goes away; that is the confirmation (#5859).
               deleteEntry(entry.path, entry.isDirectory).catch((err: unknown) =>
@@ -1553,6 +1555,7 @@ export function FileBrowser() {
       cutEntry,
       deleteEntry,
       showFileOpFailure,
+      host,
     ]
   );
 
@@ -1799,7 +1802,7 @@ export function FileBrowser() {
         }
         case "delete": {
           setDeleteConfirm({
-            message: `Delete ${entries.length} items?`,
+            ...deleteConfirmCopy(entries, remoteHostLabel(host)),
             onConfirm: () => {
               // Settle every delete independently so a partial failure never
               // hides which items were actually removed (#1394).
@@ -1826,7 +1829,7 @@ export function FileBrowser() {
         }
       }
     },
-    [displayEntries, selectedPaths, copyEntry, cutEntry, deleteEntry, downloadFile]
+    [displayEntries, selectedPaths, copyEntry, cutEntry, deleteEntry, downloadFile, host]
   );
 
   // Delete and Ctrl/Cmd+C, X, V on the list run the same actions as the row
@@ -2270,6 +2273,7 @@ export function FileBrowser() {
       )}
       <ConfirmDeleteDialog
         open={deleteConfirm !== null}
+        title={deleteConfirm?.title}
         message={deleteConfirm?.message ?? ""}
         onConfirm={() => {
           deleteConfirm?.onConfirm();

@@ -17,6 +17,8 @@ import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { hostRowActions } from "@/utils/networkToolActions";
 import { pingSweepResultsTable } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
+import { CopyResultsButton } from "./CopyResultsButton";
+import { resultsToText, rowCopies } from "./copyResults";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { countHosts } from "@/utils/scanEstimate";
@@ -171,6 +173,18 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
     latencyMs: formatLatencyMs(r.latencyMs),
     hostname: r.hostname ?? "—",
   }));
+  const footer = summary
+    ? `Swept ${summary.total} host${summary.total === 1 ? "" : "s"} in ${(
+        summary.elapsedMs / 1000
+      ).toFixed(1)}s — ${summary.up} up, ${summary.down} down${
+        status === "canceled" ? " (sweep canceled)" : ""
+      }`
+    : status === "running"
+      ? `Sweeping… ${results.length} up so far`
+      : null;
+  // The responders as text, in the order shown (#7087).
+  const displayedTable = pingSweepResultsTable(displayed);
+  const copyText = () => resultsToText([`Ping sweep ${host}`, footer], displayedTable);
 
   // Record every finished sweep to the local history (PROD-032).
   useRecordRunOnFinish("ping-sweep", status, () => ({
@@ -255,6 +269,11 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
           data-testid="ping-sweep-order"
         />
         <div className="network-panel__actions network-panel__actions--run">
+          <CopyResultsButton
+            getText={copyText}
+            disabled={displayed.length === 0}
+            data-testid="ping-sweep-copy"
+          />
           {status === "running" ? (
             <Button
               variant="danger"
@@ -294,18 +313,11 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
         rowTestIdPrefix="ping-sweep-result"
         footerTestId="ping-sweep-footer"
         rowActions={(i) => hostRowActions(displayed[i]?.host ?? "")}
-        rowLabel={(i) => displayed[i]?.host ?? ""}
-        footer={
-          summary
-            ? `Swept ${summary.total} host${summary.total === 1 ? "" : "s"} in ${(
-                summary.elapsedMs / 1000
-              ).toFixed(1)}s — ${summary.up} up, ${summary.down} down${
-                status === "canceled" ? " (sweep canceled)" : ""
-              }`
-            : status === "running"
-              ? `Sweeping… ${results.length} up so far`
-              : null
+        rowCopies={(i) =>
+          rowCopies(displayedTable.rows[i], { id: "address", text: displayed[i]?.host })
         }
+        rowLabel={(i) => displayed[i]?.host ?? ""}
+        footer={footer}
       />
 
       <NetworkToolHistory

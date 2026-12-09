@@ -64,6 +64,8 @@ function makeListing(entries: FileEntry[]): PaneListing {
 let container: HTMLDivElement;
 let root: Root;
 let listing: PaneListing;
+/** Which pane the harness renders; a test may switch it to the remote side. */
+let pane: { side: "local" | "remote"; title: string } = { side: "local", title: "Local" };
 
 /** The pane with its own selection state, as the view holds it. */
 function Harness() {
@@ -72,8 +74,8 @@ function Harness() {
     <TooltipProvider>
       <DndContext>
         <TransferPane
-          side="local"
-          title="Local"
+          side={pane.side}
+          title={pane.title}
           listing={listing}
           selected={selected}
           onSelectedChange={setSelected}
@@ -105,7 +107,7 @@ async function click(el: HTMLElement | null, init: MouseEventInit = {}) {
 }
 
 async function key(k: string, init: KeyboardEventInit = {}) {
-  const list = q("transfer-pane-local-list")!;
+  const list = q(`transfer-pane-${pane.side}-list`)!;
   await act(async () => {
     list.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...init }));
   });
@@ -206,6 +208,22 @@ describe("TransferPane list (#6643)", () => {
     await click(q("transfer-pane-local-name-dialog-confirm"));
     expect(listing.ops.rename).toHaveBeenCalledWith("/home/a.txt", "/home/b.txt");
     expect(listing.refresh).toHaveBeenCalled();
+  });
+
+  it("names the remote host and a folder's contents in the delete confirm (#7100)", async () => {
+    pane = { side: "remote", title: "alice@db (SFTP)" };
+    try {
+      await render(SMALL);
+      q("transfer-pane-remote-list")!.focus();
+      await key("Delete");
+      const dialog = q("confirm-delete-dialog");
+      expect(dialog?.textContent).toContain("Delete “docs” on alice@db (SFTP)?");
+      expect(dialog?.textContent).toContain(
+        "The folder is deleted with everything in it. This cannot be undone."
+      );
+    } finally {
+      pane = { side: "local", title: "Local" };
+    }
   });
 
   it("deletes the selection after confirming", async () => {

@@ -5,6 +5,8 @@ import { Button, Field, Input, NumberInput, Tooltip } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, tracerouteHopsTable, tracerouteHopsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
+import { CopyResultsButton } from "./CopyResultsButton";
+import { resultsToText, rowCopies } from "./copyResults";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
 import {
   networkTraceroute,
@@ -110,12 +112,23 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
 
   const outcome = traceOutcome(hops, ran.host, ran.maxHops);
   const hopCount = `${hops.length} hop${hops.length === 1 ? "" : "s"}`;
+  const footer =
+    status === "completed"
+      ? outcome
+      : status === "canceled"
+        ? `Trace canceled after ${hopCount}`
+        : status === "running"
+          ? `Tracing… hop ${hops.length}`
+          : null;
+  // The hops as text (#7087): the same table the export and history use.
+  const hopsTable = tracerouteHopsTable(hops);
+  const copyText = () => resultsToText([`Traceroute ${ran.host || host}`, footer], hopsTable);
 
   // Record every finished run to the local history (PROD-032).
   useRecordRunOnFinish("traceroute", status, () => ({
     params: { host, maxHops: maxHops === "" ? null : maxHops },
     summary: status === "completed" ? outcome : hopCount,
-    table: tracerouteHopsTable(hops),
+    table: hopsTable,
     error,
   }));
 
@@ -177,6 +190,11 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
           >
             Export
           </Button>
+          <CopyResultsButton
+            getText={copyText}
+            disabled={hops.length === 0}
+            data-testid="traceroute-copy"
+          />
           {status === "running" ? (
             <Button
               variant="danger"
@@ -215,17 +233,10 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
         rowTestIdPrefix="traceroute-hop"
         cellTestIds
         rowActions={(i) => hopRowActions(hops[i]?.ip)}
+        rowCopies={(i) => rowCopies(hopsTable.rows[i], { id: "address", text: hops[i]?.ip })}
         rowLabel={(i) => `hop ${hops[i]?.hop ?? i + 1}`}
         footerTestId="traceroute-footer"
-        footer={
-          status === "completed"
-            ? outcome
-            : status === "canceled"
-              ? `Trace canceled after ${hopCount}`
-              : status === "running"
-                ? `Tracing… hop ${hops.length}`
-                : null
-        }
+        footer={footer}
       />
 
       <NetworkToolHistory
