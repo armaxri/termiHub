@@ -15,6 +15,7 @@ import type {
   NetworkDiagnosticMeta,
   PluginDetailMeta,
   TabContentType,
+  TerminalOptions,
   TransferViewMeta,
   ServerEditorMeta,
   TunnelEditorMeta,
@@ -60,6 +61,11 @@ export interface HandoffTab {
   spawned?: boolean;
   /** The tab was pinned (#7060); it stays pinned, first in its new strip. */
   pinned?: boolean;
+  /**
+   * The tab's terminal options (`appStore.tabTerminalOptions`, #7132): font,
+   * line ending, log to file, syntax highlighting. They stay with the tab.
+   */
+  terminalOptions?: TerminalOptions;
   /** A moved file editor's metadata (#4412). */
   editorMeta?: EditorTabMeta;
   /**

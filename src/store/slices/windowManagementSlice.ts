@@ -696,7 +696,12 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
     const batchId = newId("move");
     const movingTabIds = new Set(tabs.map((tab) => tab.id));
     const records: TabHandoffRecord[] = tabs.map((tab) =>
-      pairBatchHandoffRecord(buildTransferAwareHandoff(tab).record, tab.id, batchId, movingTabIds)
+      pairBatchHandoffRecord(
+        buildTransferAwareHandoff(tab, get().tabTerminalOptions[tab.id]).record,
+        tab.id,
+        batchId,
+        movingTabIds
+      )
     );
 
     // Mark every session as moving up front so a source Terminal unmounting
