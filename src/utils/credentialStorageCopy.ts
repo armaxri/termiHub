@@ -21,15 +21,25 @@ export const CREDENTIAL_STORAGE_OFF_TEXT =
 /**
  * Help paragraph for the editor's save toggle before any storage choice exists
  * (#5187): turning it on asks where to keep passwords. It recommends this
- * platform's store by name (#7183).
+ * platform's store by name (#7183), or Master password on a portable copy
+ * (#7200), the same option the chooser pre-selects.
  */
-export function credentialStorageChooseText(platform?: Platform): string {
+export function credentialStorageChooseText(platform?: Platform, portable = false): string {
+  const recommended = portable
+    ? "Master password is recommended for a portable copy"
+    : `${credentialStoreName(platform).place} is recommended`;
   return (
     "Turning this on asks once where termiHub should keep passwords — " +
-    `${credentialStoreName(platform).place} is recommended. ` +
-    "You can change it later under Settings ▸ Passwords."
+    `${recommended}. You can change it later under Settings ▸ Passwords.`
   );
 }
+
+/**
+ * The one line under the system-store option on a portable copy (#7200): its
+ * passwords stay in this computer's store, so they don't move with the stick.
+ */
+export const PORTABLE_SYSTEM_STORE_NOTE =
+  "Stays on this computer; it doesn't travel with the portable copy.";
 
 /**
  * Under a connect-time prompt's save box before any storage choice exists
@@ -90,13 +100,15 @@ function modeParagraph(mode: CredentialStorageMode, platform?: Platform): string
 /**
  * The paragraph describing where saved credentials go for `mode`, or `null`
  * while the mode is still unknown (store status not loaded yet). Before any
- * storage choice exists (`needsChoice`, #5187) it says the first save asks.
+ * storage choice exists (`needsChoice`, #5187) it says the first save asks,
+ * recommending Master password on a portable copy (#7200).
  */
 export function credentialStorageParagraph(
   mode: CredentialStorageMode | undefined,
-  needsChoice = false
+  needsChoice = false,
+  portable = false
 ): string | null {
-  if (needsChoice) return credentialStorageChooseText();
+  if (needsChoice) return credentialStorageChooseText(undefined, portable);
   return mode ? modeParagraph(mode) : null;
 }
 
@@ -109,10 +121,11 @@ export function credentialStorageParagraph(
 export function modeAwareSaveHelpText(
   helpText: string | null | undefined,
   mode: CredentialStorageMode | undefined,
-  needsChoice = false
+  needsChoice = false,
+  portable = false
 ): string | undefined {
   const base = helpText ?? undefined;
-  const paragraph = credentialStorageParagraph(mode, needsChoice);
+  const paragraph = credentialStorageParagraph(mode, needsChoice, portable);
   if (!paragraph) return base;
   if (!base) return paragraph;
   if (mode === "none") return `${paragraph}\n\n${base}`;
@@ -125,10 +138,11 @@ export function modeAwareSaveHelpText(
 export function withModeAwareSaveHelp(
   field: SettingsField,
   mode: CredentialStorageMode | undefined,
-  needsChoice = false
+  needsChoice = false,
+  portable = false
 ): SettingsField {
   if (field.key !== SAVE_PASSWORD_KEY) return field;
-  const helpText = modeAwareSaveHelpText(field.helpText, mode, needsChoice);
+  const helpText = modeAwareSaveHelpText(field.helpText, mode, needsChoice, portable);
   return helpText === (field.helpText ?? undefined) ? field : { ...field, helpText };
 }
 
@@ -138,6 +152,8 @@ export interface CredentialStorageChoiceCopy {
   label: string;
   badge?: string;
   description: string;
+  /** One extra line under the description, e.g. the portable-copy caveat (#7200). */
+  note?: string;
 }
 
 /**
@@ -208,24 +224,41 @@ const OTHER_CHOICES: CredentialStorageChoiceCopy[] = [
 ];
 
 /**
- * The credential-storage options, the system store first (recommended,
- * pre-selected in the chooser). The single list both the first-use chooser and
- * Settings ▸ Passwords ▸ Credential storage render (#5553), so the user meets
- * the same order, names, descriptions and badge on both surfaces. The system
- * store is named and described for `platform` (#7183): "macOS Keychain",
- * "Windows Credential Manager" or "Secret Service keyring".
+ * The storage mode the first-use chooser pre-selects and badges "Recommended":
+ * the system store on an installed copy (strongest, nothing extra to unlock),
+ * Master password on a portable copy (#7200), whose vault travels with it
+ * while the system store stays on the host computer.
  */
-export function credentialStorageChoices(platform?: Platform): CredentialStorageChoiceCopy[] {
+export function recommendedCredentialStorageMode(portable = false): CredentialStorageMode {
+  return portable ? "master_password" : "os_keychain";
+}
+
+/**
+ * The credential-storage options, the system store first. The single list both
+ * the first-use chooser and Settings ▸ Passwords ▸ Credential storage render
+ * (#5553), so the user meets the same order, names, descriptions and badge on
+ * both surfaces. The system store is named and described for `platform`
+ * (#7183): "macOS Keychain", "Windows Credential Manager" or "Secret Service
+ * keyring". The "Recommended" badge sits on
+ * {@link recommendedCredentialStorageMode}; on a `portable` copy the system
+ * store also says that it stays on this computer (#7200).
+ */
+export function credentialStorageChoices(
+  platform?: Platform,
+  portable = false
+): CredentialStorageChoiceCopy[] {
   const store = credentialStoreName(platform);
-  return [
+  const recommended = recommendedCredentialStorageMode(portable);
+  const choices: CredentialStorageChoiceCopy[] = [
     {
       mode: "os_keychain",
       label: store.label,
-      badge: "Recommended",
       description: store.description,
+      ...(portable ? { note: PORTABLE_SYSTEM_STORE_NOTE } : {}),
     },
     ...OTHER_CHOICES,
   ];
+  return choices.map((c) => (c.mode === recommended ? { ...c, badge: "Recommended" } : c));
 }
 
 /**

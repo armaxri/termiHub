@@ -9,13 +9,11 @@ import {
   CREDENTIAL_STORAGE_CHANGE_LATER_TEXT,
   CREDENTIAL_STORAGE_CHOOSER_TITLE,
   CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL,
+  recommendedCredentialStorageMode,
 } from "@/utils/credentialStorageCopy";
 import { MasterPasswordSetupFields } from "./MasterPasswordSetupFields";
 import { credentialStorageRadioOptions } from "./credentialStorageOptions";
 import "./CredentialStorageChooser.css";
-
-/** The chooser opens on the OS keychain: strongest, nothing extra to unlock. */
-const DEFAULT_CHOICE: CredentialStorageMode = "os_keychain";
 
 type Step = "choose" | "master_password";
 
@@ -23,7 +21,10 @@ type Step = "choose" | "master_password";
  * The one-time "Where should termiHub keep passwords?" chooser (#5187), shown
  * the first time a secret is about to be saved while no storage choice exists.
  *
- * - OS Keychain (pre-selected) switches the store and settles.
+ * - The system store (pre-selected on an installed copy) switches the store
+ *   and settles. On a portable copy Master password is pre-selected and
+ *   badged instead, and the system store's card says it stays on this
+ *   computer (#7200): a portable user's passwords must travel with the stick.
  * - Master Password first routes through the master-password setup (the same
  *   fields Settings ▸ Passwords uses); the vault is created on confirm.
  * - "Don't save passwords" records the choice and keeps storage off.
@@ -49,8 +50,10 @@ export function CredentialStorageChooser() {
   const loadCredentialStoreStatus = useAppStore((s) => s.loadCredentialStoreStatus);
   const setCredentialStoreStatus = useAppStore((s) => s.setCredentialStoreStatus);
   const purpose = useAppStore((s) => s.storageChooserPurpose);
+  const portable = useAppStore((s) => s.isPortableMode);
+  const defaultChoice = recommendedCredentialStorageMode(portable);
 
-  const [choice, setChoice] = useState<CredentialStorageMode>(DEFAULT_CHOICE);
+  const [choice, setChoice] = useState<CredentialStorageMode>(defaultChoice);
   const [step, setStep] = useState<Step>("choose");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -65,7 +68,7 @@ export function CredentialStorageChooser() {
   if (open !== shownOpen) {
     setShownOpen(open);
     if (open) {
-      setChoice(DEFAULT_CHOICE);
+      setChoice(defaultChoice);
       setStep("choose");
       setPassword("");
       setConfirm("");
@@ -224,7 +227,8 @@ export function CredentialStorageChooser() {
               aria-label="Where to keep passwords"
               data-testid="credential-storage-chooser-options"
               options={credentialStorageRadioOptions(
-                (mode) => `credential-storage-chooser-option-${mode}`
+                (mode) => `credential-storage-chooser-option-${mode}`,
+                portable
               )}
             />
             {error && (

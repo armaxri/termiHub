@@ -257,6 +257,10 @@ const en = {
   "credentialStore.osKeychain.unavailable":
     "termiHub can't reach {store}, so saved passwords can't be read or saved. {hint}",
   "credentialStore.osKeychain.useMasterPassword": "Use Master password instead",
+  // Settings ▸ Passwords on a portable copy whose store is the system store
+  // (#7200): those passwords stay on the host computer. {store} as above.
+  "credentialStore.osKeychain.portable":
+    "termiHub is running as a portable copy, but its passwords are in {store}, so they stay on this computer and don't travel with it.",
   // Title of the error toast when a secret could not be saved after its connect.
   "credentialSave.failed.title": "Couldn't save the {secret} for “{name}”",
   "credentialSave.failed.action": "Open Passwords settings",
