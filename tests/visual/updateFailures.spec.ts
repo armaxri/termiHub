@@ -124,7 +124,7 @@ test("a refused signature says the file was discarded and offers only the downlo
     /ui-btn--primary/
   );
   const toast = page.locator("[data-testid=update-notification-install-error-toast]");
-  await expect(toast).toContainText("Update rejected");
+  await expect(toast).toContainText("Couldn't verify the update");
   await expect(toast).not.toContainText("The update download failed");
   await expect(page.locator("[data-testid=update-notification-install-retry]")).toHaveCount(0);
   // The toast never covers the popup's actions.
@@ -161,7 +161,7 @@ test("a dropped download stays inline and its toast offers Retry", async ({ page
   );
   await expect(popup.locator("[data-testid=update-notification-install-download]")).toBeVisible();
   const toast = page.locator("[data-testid=update-notification-install-error-toast]");
-  await expect(toast).toContainText("Update download stopped");
+  await expect(toast).toContainText("Couldn't download the update");
   await expect(page.locator("[data-testid=update-notification-install-retry]")).toBeVisible();
   await shoot(page, popup, "popup-network", testInfo);
   await shoot(page, toast, "toast-network", testInfo);

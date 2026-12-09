@@ -635,7 +635,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         );
         return { conn: c, pending, persisted };
       });
-      const failures: string[] = [];
+      const failures: { name: string; err: unknown }[] = [];
       void Promise.allSettled(
         deferred.map(({ conn, persisted }) =>
           persisted.catch((err: unknown) => {
@@ -644,15 +644,20 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
               "app_store",
               `Failed to persist connection deletion of ${conn.id}: ${errorMessage(err)}`
             );
-            failures.push(`${conn.name}: ${errorMessage(err)}`);
+            failures.push({ name: conn.name, err });
           })
         )
       ).then(() => {
         if (failures.length === 0) return;
-        toast.error(
+        // One toast for the batch (#6972): the title names what was not
+        // deleted, the reasons go in the description.
+        toast.failure(
           failures.length === 1
-            ? `Failed to delete ${failures[0]}`
-            : `Failed to delete ${failures.length} connections: ${failures.join("; ")}`
+            ? { title: `Couldn't delete \u201c${failures[0].name}\u201d`, reason: failures[0].err }
+            : {
+                title: `Couldn't delete ${failures.length} connections`,
+                reason: failures.map((f) => `${f.name}: ${errorMessage(f.err)}`).join("; "),
+              }
         );
       });
 

@@ -5,6 +5,8 @@ import { describeAppUpdateError, toAppUpdateError } from "./appUpdateError";
 /**
  * Toast an in-app update failure (#6898): one plain sentence and the next step
  * for its kind, with "Retry" (calling `onRetry`) only where the kind allows it.
+ * It is a {@link toast.failure} (#6972): the title is the "Couldn't …" line
+ * from {@link describeAppUpdateError}, the description says why and what next.
  */
 export function reportAppUpdateFailure(
   err: unknown,
@@ -14,13 +16,12 @@ export function reportAppUpdateFailure(
 ): void {
   const { kind } = toAppUpdateError(err, fallback);
   const copy = describeAppUpdateError(kind);
-  toast.error(copy.title, {
-    description: `${copy.summary} ${copy.nextStep}`,
+  toast.failure({
+    title: copy.title,
+    reason: `${copy.summary} ${copy.nextStep}`,
     testId: `${testIdPrefix}-error-toast`,
-    action:
-      copy.retryable && onRetry
-        ? { label: "Retry", onClick: onRetry, testId: `${testIdPrefix}-retry` }
-        : undefined,
+    retry: copy.retryable ? onRetry : undefined,
+    retryTestId: `${testIdPrefix}-retry`,
   });
 }
 
