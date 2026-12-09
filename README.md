@@ -37,7 +37,7 @@ Download the latest release for your platform from the [GitHub Releases page](ht
 
 - **Windows:** Windows 10 version 1809 or later, or Windows 11, on x64. termiHub needs the Microsoft Edge WebView2 Runtime, which Windows 11 and current Windows 10 already have; if it is missing, the installer downloads it (this needs an internet connection).
 - **macOS:** macOS 11 (Big Sur) or later on Apple Silicon. The Intel build declares macOS 10.13 as its minimum, but only current macOS releases are tested.
-- **Linux:** 64-bit (x64 or ARM64) with glibc 2.35 or newer, that is Ubuntu 22.04, Debian 12, Fedora 36, Raspberry Pi OS (64-bit) Bookworm or newer, and WebKitGTK 4.1 (the `.deb` and `.rpm` pull it in). On older systems such as Ubuntu 20.04, Debian 11 and Raspberry Pi OS Bullseye termiHub does not start: the loader reports that `GLIBC_2.35` is not found. 32-bit Raspberry Pi OS is not supported. The AppImage also needs FUSE 2 (see the Linux install steps).
+- **Linux:** 64-bit (x64 or ARM64) with glibc 2.34 or newer and WebKitGTK 4.1 (the `.deb` and `.rpm` pull it in), for example Ubuntu 22.04, Debian 12, Fedora 36, Raspberry Pi OS (64-bit) Bookworm or newer. RHEL, Rocky Linux and AlmaLinux 9 have glibc 2.34 but no WebKitGTK 4.1, so the `.rpm` does not install there. On older systems such as Ubuntu 20.04, Debian 11 and Raspberry Pi OS Bullseye termiHub does not start: the loader reports that `GLIBC_2.34` is not found. 32-bit Raspberry Pi OS is not supported. The AppImage also needs FUSE 2 (see the Linux install steps).
 <!-- system-requirements:end -->
 
 ### macOS (Apple Silicon & Intel)
