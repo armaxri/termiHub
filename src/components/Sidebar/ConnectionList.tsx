@@ -132,6 +132,7 @@ import {
 } from "@/utils/jumpHost";
 import {
   automationDependentsSentence,
+  connectAutomationsLine,
   findAutomationDependents,
   hasAutomationDependents,
 } from "@/utils/automationDependents";
@@ -772,6 +773,8 @@ const ConnectionItem = memo(function ConnectionItem({
     [connection.config]
   );
   const filterHit = useFilterHit(connection, filterQuery);
+  // What runs when it connects (#7159): a string, so other rows don't re-render.
+  const connectLine = useAppStore((s) => connectAutomationsLine(s.automations, connection.id));
   const [showConnectionPath, setShowConnectionPath] = useState(false);
   // "Browse files" and "Open transfer view" (#7099): file-capable types only.
   const connectionTypes = useAppStore((s) => s.connectionTypes);
@@ -823,9 +826,10 @@ const ConnectionItem = memo(function ConnectionItem({
               unavailable={pluginIssue !== null}
               described={!!filterHit.subline}
               title={
-                pluginIssue
+                (pluginIssue
                   ? `${connection.name}: ${pluginIssue.message}`
-                  : `Double-click to connect: ${connection.name}`
+                  : `Double-click to connect: ${connection.name}`) +
+                (connectLine ? `\n${connectLine}` : "")
               }
               testId={`connection-item-${connection.id}`}
               dragAttributes={attributes}
