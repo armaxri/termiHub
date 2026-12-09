@@ -530,6 +530,65 @@ describe("appStore", () => {
     });
   });
 
+  describe("openEditorTab — remote reference (#7070)", () => {
+    function editorTabs() {
+      return getAllLeaves(layoutState().rootPanel)
+        .flatMap((l) => l.tabs)
+        .filter((t) => t.contentType === "editor");
+    }
+
+    it("records the saved connection of the session the file was opened from", () => {
+      useAppStore.getState().addTab(
+        "prod",
+        "ssh",
+        { type: "ssh", config: { host: "prod" } },
+        {
+          sessionId: "ssh-sess",
+          connectionId: "conn-prod",
+        }
+      );
+      useAppStore.getState().openEditorTab("/etc/app.conf", true, undefined, {
+        sessionId: "ssh-sess",
+        connectionType: "ssh",
+      });
+      expect(editorTabs()[0].editorMeta?.connectionId).toBe("conn-prod");
+    });
+
+    it("binds a restored tab waiting for that connection instead of opening a second one", () => {
+      useAppStore.getState().addTab(
+        "prod",
+        "ssh",
+        { type: "ssh", config: { host: "prod" } },
+        {
+          sessionId: "ssh-sess",
+          connectionId: "conn-prod",
+        }
+      );
+      useAppStore.getState().openEditorTab("/etc/app.conf", true, undefined, {
+        sessionId: "ssh-sess",
+        connectionType: "ssh",
+      });
+      // Turn it into what a restart restores: no session yet.
+      const waiting = editorTabs()[0];
+      useAppStore.setState((s) => ({
+        tabContent: {
+          ...s.tabContent,
+          [waiting.id]: {
+            ...s.tabContent[waiting.id],
+            editorMeta: { filePath: "/etc/app.conf", isRemote: true, connectionId: "conn-prod" },
+          },
+        },
+      }));
+      useAppStore.getState().openEditorTab("/etc/app.conf", true, undefined, {
+        sessionId: "ssh-sess",
+        connectionType: "ssh",
+      });
+      const tabs = editorTabs();
+      expect(tabs).toHaveLength(1);
+      expect(tabs[0].editorMeta?.sessionBrowser?.sessionId).toBe("ssh-sess");
+    });
+  });
+
   describe("openLogViewerTab", () => {
     it("creates a log-viewer tab", () => {
       useAppStore.getState().openLogViewerTab();
