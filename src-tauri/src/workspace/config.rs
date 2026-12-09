@@ -636,6 +636,7 @@ mod tests {
 
     #[test]
     fn a_remote_editor_tab_keeps_its_reference_and_follows_an_id_change() {
+        use crate::connection::id_changes::ConnectionIdChange;
         // #7070: the connection and the remote path, never the file content.
         let json = serde_json::json!({
             "type": "leaf",
@@ -648,9 +649,7 @@ mod tests {
         });
         let mut layout: WorkspaceLayoutNode = serde_json::from_value(json.clone()).unwrap();
         assert_eq!(serde_json::to_value(&layout).unwrap(), json);
-        let remap = ConnectionIdRemap::new(&[
-            crate::connection::id_changes::ConnectionIdChange::new("ssh-1", "Work/ssh-1"),
-        ]);
+        let remap = ConnectionIdRemap::new(&[ConnectionIdChange::new("ssh-1", "Work/ssh-1")]);
         assert!(layout.follow_connection_id_changes(&remap));
         let WorkspaceLayoutNode::Leaf { tabs, .. } = &layout else {
             panic!("leaf expected");
