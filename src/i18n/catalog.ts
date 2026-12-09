@@ -1803,6 +1803,28 @@ const en = {
   "networkTool.runOn.tabOnly": "This tab only",
   "networkTool.runOn.agentOffline": "{agent} is offline.",
   "networkTool.runOn.agentConnecting": "Connecting to {agent}…",
+  // Disconnect and Shut down agent (#7123). Shutting the agent down ends its
+  // tabs and stops its tunnels and services, but background sessions are
+  // detached, not stopped: they keep running and reattach on the next connect.
+  "agent.disconnect.label": "Disconnect",
+  "agent.disconnect.description": "Background sessions keep running.",
+  "agent.shutdown.label": "Shut down agent…",
+  "agent.shutdown.confirm.title": "Shut down the agent on “{agent}”?",
+  "agent.shutdown.confirm.label": "Shut down",
+  "agent.shutdown.ariaLabel": "Shut down the agent on “{agent}”",
+  "agent.shutdown.tabs.one": "{tabs} on it ends.",
+  "agent.shutdown.tabs.other": "{tabs} on it end.",
+  "agent.shutdown.stops.one": "Its {what} stops.",
+  "agent.shutdown.stops.other": "Its {what} stop.",
+  "agent.shutdown.background.one":
+    "1 background session keeps running and reattaches when you connect again.",
+  "agent.shutdown.background.other":
+    "{count} background sessions keep running and reattach when you connect again.",
+  "agent.shutdown.nothing": "No tabs, tunnels, services or background sessions run on it.",
+  "agent.shutdown.toast.title": "Shut down the agent on “{agent}”",
+  "agent.shutdown.toast.background.one": "1 background session keeps running.",
+  "agent.shutdown.toast.background.other": "{count} background sessions keep running.",
+  "agent.shutdown.failed": "Couldn't shut down the agent on “{agent}”",
 } as const;
 
 /** A stable id naming one catalog message. */

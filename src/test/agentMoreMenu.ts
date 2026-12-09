@@ -1,6 +1,6 @@
 /**
  * Test helper for a connected agent row's "…" menu (#5851): New folder,
- * Disconnect (detach), Shutdown (stop remote), … are its entries, which only
+ * Disconnect, Shut down agent…, … are its entries, which only
  * render while the menu is open.
  */
 import { act } from "react";
