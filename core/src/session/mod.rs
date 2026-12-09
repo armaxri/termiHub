@@ -6,6 +6,8 @@ pub mod pump;
 pub mod registry;
 #[cfg(feature = "serial")]
 pub mod serial;
+#[cfg(feature = "serial")]
+pub mod serial_lock;
 pub mod serial_port_info;
 #[cfg(feature = "serial")]
 pub mod serial_reconnect;

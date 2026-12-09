@@ -78,7 +78,16 @@ const en = {
     "You do not have permission to access this port. Check the port's access rights or ask an administrator.",
   "connection.hint.permission.serial.macos":
     "You may not have permission to access this port, or another application may be using it. Close any program using the port and try again.",
-  "connection.hint.busy.serial": "The serial port is already in use by another application.",
+  // A serial port another program or tab holds (#7109). The error detail
+  // below the hint names the program where the platform can tell.
+  "connection.heading.busy.serial": "Serial port in use",
+  "connection.heading.busy.serialNamed": "{port} is in use",
+  "connection.hint.busy.serial":
+    "Another program is using this port. Close it, then select “Retry”.",
+  "connection.heading.busy.serialTab": "Port already open in “{title}”",
+  "connection.hint.busy.serialTab":
+    "A serial port serves one session at a time. Switch to that tab, or close it and select “Retry”.",
+  "connection.action.switchToTab": "Switch to tab",
   // TCP connect categories (#5183): the host / port is usually what is wrong.
   "connection.heading.refused": "Connection refused",
   "connection.heading.unreachable": "Host unreachable",

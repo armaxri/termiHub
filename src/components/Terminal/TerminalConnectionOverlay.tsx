@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useRef } from "react";
-import { RefreshCw, Zap, Ban, X, Pencil, KeyRound, Settings, Play } from "lucide-react";
+import {
+  ArrowRightLeft,
+  RefreshCw,
+  Zap,
+  Ban,
+  X,
+  Pencil,
+  KeyRound,
+  Settings,
+  Play,
+} from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   ConnectProgress,
@@ -26,6 +36,7 @@ import {
   connectionErrorHint,
   isHintLedErrorKind,
   isSelfExplainingErrorKind,
+  serialPortInTabCopy,
   shellFixInSettings,
   startsAShell,
 } from "@/utils/connectionErrorHints";
@@ -35,6 +46,7 @@ import { CredentialReentry, useCredentialReentryTarget } from "./CredentialReent
 import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
 import { CopyPublicKeyAction } from "./CopyPublicKeyAction";
 import { SerialPortQuickPicks } from "./SerialPortQuickPicks";
+import { useSerialPortHolder, useSwitchToHolderTab } from "./useSerialPortHolder";
 import { NetworkStepButton } from "./NetworkStepButton";
 import { failureStepRunLocation } from "@/utils/networkToolActions";
 import { markTerminalRefocusPending } from "./terminalRefocus";
@@ -276,9 +288,17 @@ export function TerminalConnectionOverlay({
   const canStartContainer =
     backendFamily === "docker" && errorKind === "not-running" && containerName !== undefined;
   const startFailed = canStartContainer && startRequested;
+  // Another tab already has this serial port open: name it and offer to
+  // switch to it instead of retrying (#7109).
+  const serialHolder = useSerialPortHolder(
+    tabId,
+    errorKind === "busy" && backendFamily === "serial"
+  );
+  const switchToHolder = useSwitchToHolderTab();
+  const inTabCopy = serialHolder ? serialPortInTabCopy(serialHolder.title) : null;
   const hint = startFailed
     ? { text: t("connection.hint.startFailed.docker") }
-    : connectionErrorHint(backendFamily, errorKind, platform, hintContext);
+    : (inTabCopy?.hint ?? connectionErrorHint(backendFamily, errorKind, platform, hintContext));
   // The default shell cannot start: its fix is in Settings (#6757).
   const showOpenSettings = !viaAgent && shellFixInSettings(backendFamily, errorKind, hintContext);
   // Whether "Update credentials" shows after a rejected sign-in (#6485).
@@ -480,12 +500,15 @@ export function TerminalConnectionOverlay({
     // does a missing container or serial port (#6631).
     failed: startFailed
       ? t("connection.heading.startFailed")
-      : (connectionErrorHeading(
+      : (inTabCopy?.heading ??
+        connectionErrorHeading(
           errorKind,
           backendFamily,
           startsAShell(sessionType, containerName !== undefined),
-          containerRuntime
-        ) ?? connectionStateHeading("failed")),
+          containerRuntime,
+          serialPort
+        ) ??
+        connectionStateHeading("failed")),
     timeout: "Timed out",
     aborted: "Connection aborted",
     connecting: "",
@@ -502,7 +525,7 @@ export function TerminalConnectionOverlay({
         // A network failure or a rejected sign-in leads with its hint and keeps
         // the raw detail behind a disclosure below it (#5183, #6485).
         // A rejected host key is said once, by the heading and its hint (#5662).
-        error={detailsOnly || selfExplaining ? undefined : error}
+        error={detailsOnly || selfExplaining || inTabCopy ? undefined : error}
         announcement={[
           `${headings[phase]}.`,
           `${tabTitle}:`,
@@ -533,23 +556,37 @@ export function TerminalConnectionOverlay({
               </Button>
             ) : (
               <>
-                {offerStart && (
-                  // The fix for a stopped container is starting it, so that is
-                  // the primary, focused action; Retry stays for a container
-                  // started elsewhere (#6993).
+                {serialHolder && phase !== "aborted" ? (
+                  // The port is open in another tab: going there is the fix,
+                  // so it is the primary, focused action (#7109).
                   <Button
                     size="sm"
                     variant="primary"
-                    icon={<Play size={ICON_SIZE.sm} />}
-                    onClick={handleStartContainer}
-                    data-testid="terminal-connection-start-container-btn"
+                    icon={<ArrowRightLeft size={ICON_SIZE.sm} />}
+                    onClick={() => switchToHolder(serialHolder)}
+                    data-testid="terminal-connection-switch-tab-btn"
                   >
-                    {t("connection.action.startContainer")}
+                    {t("connection.action.switchToTab")}
                   </Button>
+                ) : (
+                  offerStart && (
+                    // The fix for a stopped container is starting it, so that is
+                    // the primary, focused action; Retry stays for a container
+                    // started elsewhere (#6993).
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      icon={<Play size={ICON_SIZE.sm} />}
+                      onClick={handleStartContainer}
+                      data-testid="terminal-connection-start-container-btn"
+                    >
+                      {t("connection.action.startContainer")}
+                    </Button>
+                  )
                 )}
                 <Button
                   size="sm"
-                  variant={reentryPrimary || offerStart ? "secondary" : "primary"}
+                  variant={reentryPrimary || offerStart || serialHolder ? "secondary" : "primary"}
                   icon={<RefreshCw size={ICON_SIZE.sm} />}
                   onClick={handleRetry}
                   data-testid="terminal-connection-retry-btn"

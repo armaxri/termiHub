@@ -130,6 +130,14 @@ export function isNotFoundFailure(error: unknown): boolean {
 }
 
 /**
+ * True when the typed backend code says the target is in use (`busy`): a
+ * serial port another program or tab holds (#7109).
+ */
+export function isBusyFailure(error: unknown): boolean {
+  return parseBackendError(error).code === "busy";
+}
+
+/**
  * True when the server rejected a user-typed one-time code after the saved
  * credential was accepted (#3376). Never a reason to discard that credential.
  */
