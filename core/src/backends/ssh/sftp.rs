@@ -103,6 +103,7 @@ fn attrs_to_file_entry(
         writable,
         is_symlink: meta.is_symlink(),
         symlink_target,
+        hidden: false,
     }
 }
 

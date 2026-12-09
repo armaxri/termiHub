@@ -473,6 +473,7 @@ fn parse_find_output(output: &str, parent_path: &str) -> Result<Vec<FileEntry>, 
             writable: None,
             is_symlink,
             symlink_target,
+            hidden: false,
         });
     }
 
@@ -512,6 +513,7 @@ fn parse_stat_output(output: &str, path: &str) -> Result<FileEntry, FileError> {
         // link" for a link itself; the target is not carried by this capture.
         is_symlink: file_type.contains("symbolic link"),
         symlink_target: None,
+        hidden: false,
     })
 }
 

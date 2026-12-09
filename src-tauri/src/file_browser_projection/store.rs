@@ -93,6 +93,10 @@ pub struct FileEntry {
     pub is_symlink: bool,
     #[serde(default)]
     pub symlink_target: Option<String>,
+    /// The Windows hidden attribute (#7185), carried through so the pane can
+    /// filter and dim it; omitted when `false`, like the core `FileEntry`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 /// The copy/cut clipboard, mirroring the frontend `FileClipboard`.
