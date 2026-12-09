@@ -1,9 +1,10 @@
 /**
  * Tests for the file browser show/hide hidden-files toggle (PROD-008).
  *
- * Dot-prefixed entries are hidden by default (the standard file-explorer
- * default). The toolbar toggle reveals them, and its state is persisted on the
- * layout config so it survives restarts alongside the other view prefs.
+ * Dot-prefixed entries are shown, dimmed, by default (#7145: termiHub is an
+ * expert tool). The "Show hidden files" toggle hides them, and its state is
+ * persisted on the layout config so it survives restarts alongside the other
+ * view prefs; an explicitly saved `false` keeps them hidden.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -111,30 +112,35 @@ describe("FileBrowser — hidden-files toggle (PROD-008)", () => {
     vi.clearAllMocks();
   });
 
-  it("hides dot-prefixed entries by default and reveals them on toggle", async () => {
+  it("shows dot-prefixed entries, dimmed, by default and hides them on toggle (#7145)", async () => {
+    expect(useAppStore.getState().layoutConfig.showHiddenFiles).toBeUndefined();
     await renderLocal();
 
-    // Default: dotfiles hidden, non-dot entry visible.
+    // Default (unset): dotfiles listed alongside the rest.
     expect(row("visible.txt")).not.toBeNull();
-    expect(row(".bashrc")).toBeNull();
-    expect(row(".config")).toBeNull();
+    expect(row(".bashrc")).not.toBeNull();
+    expect(row(".config")).not.toBeNull();
 
-    // Toggle on.
+    // Hidden entries read apart by a dimmed name; plain ones do not.
+    const nameOf = (n: string) => row(n)!.querySelector(".file-browser__name")!;
+    expect(nameOf(".bashrc").classList.contains("file-browser__name--hidden")).toBe(true);
+    expect(nameOf(".config").classList.contains("file-browser__name--hidden")).toBe(true);
+    expect(nameOf("visible.txt").classList.contains("file-browser__name--hidden")).toBe(false);
+
+    // Toggle off.
     const toggle = await findFileBrowserAction("file-browser-toggle-hidden");
     await act(async () => {
       toggle!.click();
     });
     await flushAsync();
 
-    expect(row(".bashrc")).not.toBeNull();
-    expect(row(".config")).not.toBeNull();
+    expect(row(".bashrc")).toBeNull();
+    expect(row(".config")).toBeNull();
     expect(row("visible.txt")).not.toBeNull();
   });
 
   it("persists the toggle state on the layout config", async () => {
     await renderLocal();
-
-    expect(useAppStore.getState().layoutConfig.showHiddenFiles ?? false).toBe(false);
 
     const toggle = await findFileBrowserAction("file-browser-toggle-hidden");
     await act(async () => {
@@ -143,7 +149,29 @@ describe("FileBrowser — hidden-files toggle (PROD-008)", () => {
     await flushAsync();
 
     // The persisted view-pref field flips on the shared layout config, which is
-    // what carries it across restarts.
+    // what carries it across restarts. From the unset (shown) default the
+    // first click saves an explicit `false`.
+    expect(useAppStore.getState().layoutConfig.showHiddenFiles).toBe(false);
+  });
+
+  it("keeps dot-prefixed entries hidden when false was saved", async () => {
+    useAppStore.setState((s) => ({
+      layoutConfig: { ...s.layoutConfig, showHiddenFiles: false },
+    }));
+
+    await renderLocal();
+
+    expect(row("visible.txt")).not.toBeNull();
+    expect(row(".bashrc")).toBeNull();
+    expect(row(".config")).toBeNull();
+
+    const toggle = await findFileBrowserAction("file-browser-toggle-hidden");
+    await act(async () => {
+      toggle!.click();
+    });
+    await flushAsync();
+
+    expect(row(".bashrc")).not.toBeNull();
     expect(useAppStore.getState().layoutConfig.showHiddenFiles).toBe(true);
   });
 
