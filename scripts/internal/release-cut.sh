@@ -19,6 +19,9 @@
 #                    release-candidate.yml on main if no run exists on the commit,
 #                    wait for it, run release-integration-gate.mjs and print the
 #                    two tag commands.
+#                    prepare and gate both print the release channel
+#                    (release-channel.sh, TERMIHUB_STABLE_RELEASE): a WARNING when
+#                    the tag would be a prerelease that update checks never see.
 #   watch <X.Y.Z>    Follow the Release run of tag vX.Y.Z and summarise Verify
 #                    Integration Lanes, Verify Release Assets, Publish Release, the
 #                    five install smokes and Mark Latest Release.
@@ -44,7 +47,7 @@ POLL="${RELEASE_CUT_POLL:-60}"
 TIMEOUT="${RELEASE_CUT_TIMEOUT:-21600}"
 
 usage() {
-  sed -n '3,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,38p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 die() {
@@ -67,6 +70,39 @@ change() {
 
 repo_name() {
   gh repo view --json nameWithOwner -q .nameWithOwner
+}
+
+# ---------------------------------------------------------------------------
+# release channel (#7211)
+
+# Print the channel the Release workflow will give the tag, from the
+# TERMIHUB_STABLE_RELEASE repository variable and the shared rule in
+# release-channel.sh. A prerelease is a loud WARNING, never a refusal: it is
+# never marked latest, so installed copies are not told about it and cannot
+# update to it in place (and with no stable release at all, every update check
+# fails on the releases/latest 404).
+report_channel() {
+  local stable_var channel
+  # `gh variable get` fails when the variable is not set; unset means the default.
+  stable_var="$(gh variable get TERMIHUB_STABLE_RELEASE 2>/dev/null || true)"
+  if ! channel="$(TERMIHUB_STABLE_RELEASE="$stable_var" \
+    scripts/internal/release-channel.sh "$VERSION" 2>&1)"; then
+    echo "release-cut: WARNING: ${channel}" >&2
+    echo "release-cut: WARNING: the Release workflow will fail at Create GitHub Release;" \
+      "fix it: gh variable delete TERMIHUB_STABLE_RELEASE" >&2
+    return 0
+  fi
+  if [ "$channel" = stable ]; then
+    info "release channel: v${VERSION} will be a stable release (title 'Public Beta');" \
+      "mark-latest makes it GitHub's Latest, so update checks and the updaters offer it"
+  else
+    echo "release-cut: WARNING: v${VERSION} will be a PRERELEASE" \
+      "(TERMIHUB_STABLE_RELEASE='${stable_var}')." >&2
+    echo "release-cut: WARNING: installed copies will neither be notified of this release" \
+      "nor able to update to it in place." >&2
+    echo "release-cut: WARNING: to ship it as a stable release:" \
+      "gh variable delete TERMIHUB_STABLE_RELEASE" >&2
+  fi
 }
 
 # ---------------------------------------------------------------------------
@@ -154,6 +190,7 @@ cmd_prepare() {
 
   [ "$PREFLIGHT_FAILED" -eq 0 ] || die "preflight failed; nothing was changed"
   info "preflight passed"
+  report_channel
 
   # An existing PR makes the phase a no-op.
   local prs open_pr="" merged_pr=""
@@ -355,6 +392,8 @@ cmd_gate() {
     info "release integration gate passed on ${SHA}"
   fi
 
+  echo ""
+  report_channel
   echo ""
   echo "Tag the release (the only irreversible step; this script never runs it):"
   echo ""
