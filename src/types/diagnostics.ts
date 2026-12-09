@@ -11,6 +11,9 @@
 /** The newest crash report the user has not yet been told about. */
 export type { CrashReportNotice } from "./generated/CrashReportNotice";
 
+/** One local crash report, for the list in Settings ▸ Diagnostics (#7020). */
+export type { LocalCrashReport } from "./generated/LocalCrashReport";
+
 /** One file a diagnostics export would include (Rust `BundleEntryInfo`). */
 export type { DiagnosticsBundleEntry } from "./generated/DiagnosticsBundleEntry";
 

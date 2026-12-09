@@ -4,18 +4,16 @@ import { ShellType } from "@/types/terminal";
 import { detectAvailableShells } from "@/utils/shell-detection";
 import { getShellLabel } from "@/utils/shellLabels";
 import { useAppStore } from "@/store/appStore";
-import { isWindows, getPlatform } from "@/utils/platform";
+import { isWindows } from "@/utils/platform";
 import { shouldOfferGitBashSetup } from "@/utils/gitBashSetup";
 import { EXPERIMENTAL_SETTING_HINT, EXPERIMENTAL_SETTING_LABEL } from "@/utils/experimentalSetting";
 import { Button, Select, SelectItem, Toggle, toast } from "@/components/ui";
-import { ClipboardCopy } from "lucide-react";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { Bug, FileText } from "lucide-react";
 import { GitBashSetupDialog } from "@/components/OpenConnections/GitBashSetupDialog";
-import { setFileLogLevel, getLogFilePath, getCredentialStoreStatus } from "@/services/api";
-import { useAppInfo } from "@/hooks/useAppInfo";
-import { buildRedactedDebugInfo } from "@/utils/debugInfo";
+import { setFileLogLevel, getLogFilePath } from "@/services/api";
+import { openReportProblem } from "@/components/Help/reportProblemStore";
 import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
-import { frontendError, frontendLog } from "@/utils/frontendLog";
+import { frontendError } from "@/utils/frontendLog";
 import { CrashDiagnosticsFields } from "./CrashDiagnosticsFields";
 import { SettingsField } from "./SettingsField";
 import { errorMessage } from "@/utils/errorMessage";
@@ -53,7 +51,7 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
   const [gitBashSetupOpen, setGitBashSetupOpen] = useState(false);
   const [logFilePath, setLogFilePath] = useState<string | null>(null);
   const platformDefaultShell = useAppStore((s) => s.defaultShell);
-  const appInfo = useAppInfo();
+  const openLogViewerTab = useAppStore((s) => s.openLogViewerTab);
 
   // Resolve the log file location once so the control can point a user/supporter
   // straight at the file to read or attach to a bug report (OBS-011).
@@ -77,48 +75,6 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
     },
     [onChange]
   );
-
-  // Gather a consolidated diagnostics bundle for bug reports and copy it to the
-  // clipboard. Everything is sourced from existing APIs and run through
-  // redaction (inside buildDebugInfo) before it leaves the app (OBS-008).
-  const handleCopyDebugInfo = useCallback(async () => {
-    let credentialStoreMode: string | null = null;
-    let credentialStoreStatus: string | null = null;
-    try {
-      const cred = await getCredentialStoreStatus();
-      credentialStoreMode = cred.mode;
-      credentialStoreStatus = cred.status;
-    } catch (err) {
-      // Credential-store status is best-effort; leave it unknown on failure.
-      frontendLog(
-        "general_settings",
-        `credential-store status for debug info: ${errorMessage(err)}`
-      );
-    }
-    try {
-      const info = await buildRedactedDebugInfo({
-        version: appInfo?.version ?? null,
-        gitHash: appInfo?.gitHash ?? null,
-        buildBranch: appInfo?.buildBranch ?? null,
-        isDev: appInfo?.isDev ?? null,
-        platform: getPlatform(),
-        userAgent: navigator.userAgent,
-        logFilePath,
-        credentialStoreMode,
-        credentialStoreStatus,
-      });
-      // Tauri clipboard plugin: navigator.clipboard rejects on macOS/WKWebView
-      // when the window is not focused (#4327).
-      await writeText(info);
-      // toast-policy: no-in-place-surface — the debug info is on the clipboard
-      toast.success("Debug info copied to clipboard");
-    } catch (err) {
-      const message = errorMessage(err);
-      frontendError("general_settings", `failed to copy debug info: ${message}`);
-      toast.failure({ title: `Couldn't copy debug info`, reason: message });
-      throw err;
-    }
-  }, [appInfo, logFilePath]);
 
   const refreshShells = useCallback(() => {
     detectAvailableShells().then((shells) => {
@@ -257,21 +213,32 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
               </SettingsField>
 
               <SettingsField
-                label="Debug info"
-                hint={MASKED_IDENTIFIERS_NOTE}
-                help={`Copies a summary for a bug report: the app version, build, platform, log file path and credential store mode. ${MASKED_IDENTIFIERS_NOTE}`}
-                hintTestId="settings-copy-debug-info-hint"
-                helpTestId="settings-copy-debug-info-help"
+                label="Report a problem"
+                hint="Check what a report includes, attach diagnostics, then open the issue form."
+                help={`The report shows the build info it prefills, lets you export and check a diagnostics zip, and opens the issue form in your browser. termiHub sends nothing itself. The Log viewer shows this session's log. ${MASKED_IDENTIFIERS_NOTE}`}
+                hintTestId="settings-report-problem-hint"
+                helpTestId="settings-report-problem-help"
               >
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<ClipboardCopy size={ICON_SIZE.sm} />}
-                  onClick={handleCopyDebugInfo}
-                  data-testid="settings-copy-debug-info"
-                >
-                  Copy debug info
-                </Button>
+                <div className="settings-panel__section-actions">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<Bug size={ICON_SIZE.sm} />}
+                    onClick={openReportProblem}
+                    data-testid="settings-report-problem"
+                  >
+                    Report a problem…
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<FileText size={ICON_SIZE.sm} />}
+                    onClick={openLogViewerTab}
+                    data-testid="settings-open-log-viewer"
+                  >
+                    Log viewer
+                  </Button>
+                </div>
               </SettingsField>
             </>
           )}

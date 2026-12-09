@@ -67,3 +67,42 @@
   gap: var(--spacing-sm);
   min-width: 0;
 }
+
+/* A bundle entry is a button: clicking it previews its redacted text (#7020). */
+.diagnostics__row--button {
+  width: 100%;
+  margin: 0;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.diagnostics__row--button:hover {
+  background: var(--bg-hover);
+}
+
+.diagnostics__row--button[aria-pressed="true"] {
+  background: var(--bg-selected);
+  border-color: var(--border-primary);
+  --text-secondary: var(--text-secondary-on-selection);
+  --text-muted: var(--text-muted-on-selection);
+}
+
+.diagnostics__row--button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-border);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.diagnostics__preview {
+  margin-top: var(--spacing-md);
+}
+
+.diagnostics__preview .diagnostics__report {
+  max-height: 40vh;
+}

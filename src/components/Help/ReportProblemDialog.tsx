@@ -1,26 +1,36 @@
-import { Copy, ExternalLink, FileArchive } from "lucide-react";
+import { ExternalLink, FileArchive, FolderOpen } from "lucide-react";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
+import { revealDownload, revealDownloadLabel } from "@/components/TransferQueue/revealDownload";
 import { Button, Modal } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppInfo } from "@/hooks/useAppInfo";
-import { copyBuildInfo, openHelpUrl } from "@/services/helpActions";
-import { reportEnvironmentLines, reportIssueUrl } from "@/services/helpLinks";
-import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
+import { openHelpUrl } from "@/services/helpActions";
+import { newIssueUrl, reportIssueBody } from "@/services/helpLinks";
+import { MASKED_IDENTIFIERS_NOTE, redactForExport } from "@/utils/exportRedaction";
+import { getBasename } from "@/utils/paths";
 import { getPlatform } from "@/utils/platform";
-import { useReportProblemStore } from "./reportProblemStore";
+import { BuildInfoBlock } from "./BuildInfoBlock";
+import { useReportProblemStore, type SavedDiagnosticsExport } from "./reportProblemStore";
 import "./ReportProblem.css";
 
 /**
  * Help → "Report a problem…" (#6900), wired to its store. The app mounts this
- * one; see {@link ReportProblemModal} for what it shows.
+ * one; see {@link ReportProblemModal} for what it shows. Export diagnostics
+ * runs from inside the report and comes back to it (#7020): the dialog then
+ * names the saved zip and offers Show in folder.
  */
 export function ReportProblemDialog() {
   const open = useReportProblemStore((s) => s.open);
   const setOpen = useReportProblemStore((s) => s.setOpen);
+  const savedExport = useReportProblemStore((s) => s.savedExport);
+  const setSavedExport = useReportProblemStore((s) => s.setSavedExport);
 
   const handleExportDiagnostics = () => {
     setOpen(false);
-    openDiagnosticsExport();
+    openDiagnosticsExport((result) => {
+      if (result) setSavedExport({ path: result.path, fileCount: result.fileCount });
+      setOpen(true);
+    });
   };
 
   return (
@@ -28,6 +38,8 @@ export function ReportProblemDialog() {
       open={open}
       onOpenChange={setOpen}
       onExportDiagnostics={handleExportDiagnostics}
+      savedExport={savedExport}
+      onRevealExport={revealDownload}
     />
   );
 }
@@ -38,29 +50,41 @@ export interface ReportProblemModalProps {
   open: boolean;
   /** Open or close the dialog. */
   onOpenChange: (open: boolean) => void;
-  /** Export diagnostics, from the dialog's footer. */
+  /** Export diagnostics, from the dialog's Attach step. */
   onExportDiagnostics: () => void | Promise<void>;
+  /** The zip saved during this report, named in the Attach step (#7020). */
+  savedExport?: SavedDiagnosticsExport | null;
+  /** Show the saved zip in the OS file manager. */
+  onRevealExport?: (path: string) => void;
 }
 
 /**
  * The Report a problem dialog without any store (#7018), so the root crash
- * screen can show it after the app's tree is gone. Shows exactly what a report
- * prefills (the build and the OS) before anything leaves the dialog, then
- * offers three ways on: copy the build info, export diagnostics, or open the
- * tracker's issue form in the browser with those lines filled in. termiHub
- * sends nothing itself, and never attaches logs.
+ * screen can show it after the app's tree is gone. It is the hub of a report
+ * (#7020), in three steps:
+ *
+ * 1. Describe: the build-info block the issue form is prefilled with, shown
+ *    before anything leaves the dialog, with its one Copy.
+ * 2. Attach (optional): export diagnostics and come back; the saved zip is
+ *    named here with Show in folder.
+ * 3. Open the tracker's issue form in the browser.
+ *
+ * termiHub sends nothing itself and never attaches logs. The prefilled body
+ * goes through the shared export redaction (#7017) like every other way out.
  */
 export function ReportProblemModal({
   open,
   onOpenChange,
   onExportDiagnostics,
+  savedExport = null,
+  onRevealExport,
 }: ReportProblemModalProps) {
   const appInfo = useAppInfo();
   const platform = getPlatform();
-  const lines = reportEnvironmentLines(appInfo, platform);
 
   const handleOpenIssue = async () => {
-    await openHelpUrl(reportIssueUrl(appInfo, platform));
+    const body = await redactForExport(reportIssueBody(appInfo, platform));
+    await openHelpUrl(newIssueUrl(body));
   };
 
   return (
@@ -69,27 +93,16 @@ export function ReportProblemModal({
       onOpenChange={onOpenChange}
       size="lg"
       title="Report a problem"
-      description="See what a problem report includes, then open the issue form"
+      description="Check what the report includes, attach diagnostics if you like, then open the issue form"
       data-testid="report-problem-dialog"
       footer={
         <>
           <Button
             variant="secondary"
-            icon={<FileArchive size={ICON_SIZE.xs} />}
-            onClick={onExportDiagnostics}
-            data-testid="report-problem-export-diagnostics"
+            onClick={() => onOpenChange(false)}
+            data-testid="report-problem-close"
           >
-            Export diagnostics…
-          </Button>
-          <Button
-            variant="secondary"
-            icon={<Copy size={ICON_SIZE.xs} />}
-            onClick={appInfo ? () => copyBuildInfo(appInfo) : undefined}
-            errorToast={false}
-            disabled={!appInfo}
-            data-testid="report-problem-copy-build-info"
-          >
-            Copy build info
+            Close
           </Button>
           <Button
             variant="primary"
@@ -104,15 +117,66 @@ export function ReportProblemModal({
     >
       <p className="report-problem__note">
         termiHub sends nothing. “Open issue form” opens GitHub in your browser with these lines
-        filled in, and you can change or remove them before you submit:
+        filled in, and you can change or remove them before you submit.
       </p>
-      <pre className="report-problem__preview" data-testid="report-problem-preview">
-        {lines.join("\n")}
-      </pre>
-      <p className="report-problem__note">
-        No logs, host names or settings are included. To share logs, export diagnostics, check the
-        file and attach it to the issue yourself. In exported diagnostics: {MASKED_IDENTIFIERS_NOTE}
-      </p>
+
+      <section className="report-problem__step" aria-labelledby="report-problem-step-describe">
+        <h3 className="report-problem__step-title" id="report-problem-step-describe">
+          1. What the report includes
+        </h3>
+        <BuildInfoBlock
+          data-testid="report-problem-preview"
+          copyTestId="report-problem-copy-build-info"
+        />
+      </section>
+
+      <section className="report-problem__step" aria-labelledby="report-problem-step-attach">
+        <h3 className="report-problem__step-title" id="report-problem-step-attach">
+          2. Attach diagnostics (optional)
+        </h3>
+        <p className="report-problem__note">
+          No logs, host names or settings are in the report. To share logs, export diagnostics: you
+          can check every file before you save it, then attach the zip to the issue yourself.{" "}
+          {MASKED_IDENTIFIERS_NOTE}
+        </p>
+        {savedExport ? (
+          <div className="report-problem__saved" data-testid="report-problem-saved-export">
+            <span className="report-problem__saved-text">
+              Saved <code className="report-problem__file">{getBasename(savedExport.path)}</code> (
+              {savedExport.fileCount} files)
+            </span>
+            {onRevealExport && (
+              <Button
+                variant="link"
+                size="sm"
+                icon={<FolderOpen size={ICON_SIZE.xs} />}
+                onClick={() => onRevealExport(savedExport.path)}
+                data-testid="report-problem-reveal-export"
+              >
+                {revealDownloadLabel()}
+              </Button>
+            )}
+          </div>
+        ) : null}
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<FileArchive size={ICON_SIZE.xs} />}
+          onClick={onExportDiagnostics}
+          data-testid="report-problem-export-diagnostics"
+        >
+          {savedExport ? "Export again…" : "Export diagnostics…"}
+        </Button>
+      </section>
+
+      <section className="report-problem__step" aria-labelledby="report-problem-step-open">
+        <h3 className="report-problem__step-title" id="report-problem-step-open">
+          3. Open the issue form
+        </h3>
+        <p className="report-problem__note">
+          Describe what happened in the form, then attach the diagnostics zip if you saved one.
+        </p>
+      </section>
     </Modal>
   );
 }

@@ -4,7 +4,7 @@ import { createRoot, Root } from "react-dom/client";
 import { save } from "@tauri-apps/plugin-dialog";
 import * as api from "@/services/api";
 import { DiagnosticsExportDialog, defaultDiagnosticsFileName } from "./DiagnosticsExportDialog";
-import { useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
+import { openDiagnosticsExport, useDiagnosticsDialogStore } from "./diagnosticsDialogStore";
 import { toast } from "@/components/ui";
 import { recordToastCalls } from "@/test/inlineStatusProbe";
 
@@ -13,7 +13,9 @@ vi.mock("@/services/api", async (importOriginal) => {
   return {
     ...actual,
     previewDiagnosticsBundle: vi.fn(),
+    previewDiagnosticsEntry: vi.fn(),
     exportDiagnosticsBundle: vi.fn(),
+    localOpenFolder: vi.fn(),
     listAgentCrashReports: vi.fn(),
     listAgentLogs: vi.fn(),
   };
@@ -70,7 +72,11 @@ describe("DiagnosticsExportDialog", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    useDiagnosticsDialogStore.setState({ exportOpen: false, viewedReport: null });
+    useDiagnosticsDialogStore.setState({
+      exportOpen: false,
+      viewedReport: null,
+      onExportDone: null,
+    });
     mockedApi.previewDiagnosticsBundle.mockResolvedValue(ENTRIES);
     mockedApi.exportDiagnosticsBundle.mockResolvedValue({ path: "/tmp/d.zip", fileCount: 4 });
     mockedApi.listAgentCrashReports.mockResolvedValue([]);
@@ -262,5 +268,132 @@ describe("DiagnosticsExportDialog", () => {
     expect(defaultDiagnosticsFileName(new Date("2026-09-26T12:00:00Z"))).toBe(
       "termihub-diagnostics-2026-09-26.zip"
     );
+  });
+});
+
+describe("DiagnosticsExportDialog — redacted preview and Show in folder (#7020)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    useDiagnosticsDialogStore.setState({
+      exportOpen: false,
+      viewedReport: null,
+      onExportDone: null,
+    });
+    mockedApi.previewDiagnosticsBundle.mockResolvedValue(ENTRIES);
+    mockedApi.exportDiagnosticsBundle.mockResolvedValue({
+      path: "/home/visual/Downloads/termihub-diagnostics-2026-12-08.zip",
+      fileCount: 4,
+    });
+    mockedApi.listAgentCrashReports.mockResolvedValue([]);
+    mockedApi.listAgentLogs.mockResolvedValue([]);
+    mockedApi.localOpenFolder.mockResolvedValue(undefined);
+    mockedApi.previewDiagnosticsEntry.mockImplementation(async (name: string) =>
+      name === "logs/termihub.log"
+        ? "12:00:00.000 INFO  termihub::ssh connecting [user]@[host] ([ip])"
+        : `contents of ${name}`
+    );
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+  });
+
+  async function clickEntry(name: string) {
+    await act(async () => {
+      byTestId(`diagnostics-export-entry-${name}`)!.click();
+    });
+  }
+
+  it("shows the clicked entry's text exactly as the backend redacted it", async () => {
+    await renderOpen();
+    expect(byTestId("diagnostics-export-preview")).toBeNull();
+
+    await clickEntry("logs/termihub.log");
+
+    expect(mockedApi.previewDiagnosticsEntry).toHaveBeenCalledWith("logs/termihub.log");
+    expect(byTestId("diagnostics-export-preview-text")!.textContent).toBe(
+      "12:00:00.000 INFO  termihub::ssh connecting [user]@[host] ([ip])"
+    );
+    expect(
+      byTestId("diagnostics-export-entry-logs/termihub.log")!.getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(mockedApi.exportDiagnosticsBundle).not.toHaveBeenCalled();
+  });
+
+  it("switches to another entry, and closes the preview on a second click", async () => {
+    await renderOpen();
+    await clickEntry("logs/termihub.log");
+    await clickEntry("system-info.txt");
+    expect(byTestId("diagnostics-export-preview-text")!.textContent).toBe(
+      "contents of system-info.txt"
+    );
+
+    await clickEntry("system-info.txt");
+    expect(byTestId("diagnostics-export-preview")).toBeNull();
+  });
+
+  it("says so when an entry cannot be previewed", async () => {
+    mockedApi.previewDiagnosticsEntry.mockRejectedValue("logs/termihub.log no longer exists");
+    await renderOpen();
+    await clickEntry("logs/termihub.log");
+
+    expect(byTestId("diagnostics-export-preview")!.textContent).toContain("no longer exists");
+    expect(byTestId("diagnostics-export-preview-text")).toBeNull();
+  });
+
+  it("offers Show in folder on the saved toast", async () => {
+    mockedSave.mockResolvedValue("/home/visual/Downloads/termihub-diagnostics-2026-12-08.zip");
+    const success = vi.spyOn(toast, "success").mockReturnValue("toast-id");
+    await renderOpen();
+    await clickSave();
+
+    expect(success).toHaveBeenCalledTimes(1);
+    const options = success.mock.calls[0][1] as {
+      action: { label: string; onClick: () => void; testId: string };
+    };
+    expect(options.action.testId).toBe("diagnostics-export-reveal");
+    options.action.onClick();
+    expect(mockedApi.localOpenFolder).toHaveBeenCalledWith("/home/visual/Downloads");
+  });
+
+  it("hands the result back instead of a toast when Report a problem opened it", async () => {
+    mockedSave.mockResolvedValue("/home/visual/Downloads/termihub-diagnostics-2026-12-08.zip");
+    const success = vi.spyOn(toast, "success").mockReturnValue("toast-id");
+    const done = vi.fn();
+    await act(async () => {
+      root.render(<DiagnosticsExportDialog />);
+    });
+    await act(async () => {
+      openDiagnosticsExport(done);
+    });
+    await clickSave();
+
+    expect(done).toHaveBeenCalledWith({
+      path: "/home/visual/Downloads/termihub-diagnostics-2026-12-08.zip",
+      fileCount: 4,
+    });
+    expect(success).not.toHaveBeenCalled();
+    expect(useDiagnosticsDialogStore.getState().exportOpen).toBe(false);
+  });
+
+  it("tells the caller nothing was saved when the dialog is closed", async () => {
+    const done = vi.fn();
+    await act(async () => {
+      root.render(<DiagnosticsExportDialog />);
+    });
+    await act(async () => {
+      openDiagnosticsExport(done);
+    });
+    await act(async () => {
+      useDiagnosticsDialogStore.getState().setExportOpen(false);
+    });
+
+    expect(done).toHaveBeenCalledWith(null);
+    expect(done).toHaveBeenCalledTimes(1);
   });
 });

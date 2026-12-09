@@ -4,10 +4,10 @@ import {
   DOCS_URL,
   NEW_ISSUE_URL,
   RELEASES_URL,
-  buildInfoText,
+  buildInfoLines,
+  buildInfoRows,
   releaseNotesLabel,
   releaseNotesUrl,
-  reportEnvironmentLines,
   reportIssueBody,
   reportIssueUrl,
 } from "./helpLinks";
@@ -44,39 +44,44 @@ describe("help links (#6900)", () => {
     expect(releaseNotesLabel(dev)).toBe("Release notes");
   });
 
-  it("formats build info with the raw UTC commit time", () => {
-    expect(buildInfoText(release)).toBe(
-      "termiHub v0.1.0 (abc1234, commit time 2026-11-13T09:42:07Z)"
+  it("formats the build-info block with the raw UTC commit time (#7020)", () => {
+    expect(buildInfoLines(release, "macos")).toEqual([
+      "Version: v0.1.0",
+      "Build: abc1234",
+      "Build date: 2026-11-13T09:42:07Z",
+      "Branch: main",
+      "OS: macOS",
+    ]);
+    expect(buildInfoRows(release, "macos").map((r) => r.key)).toEqual([
+      "version",
+      "build",
+      "buildDate",
+      "branch",
+      "os",
+    ]);
+  });
+
+  it("says unknown for a build fact it does not have", () => {
+    expect(buildInfoLines({ ...dev, buildCommitTime: "garbage" }, "linux")).toContain(
+      "Build date: unknown"
     );
-    expect(buildInfoText({ ...dev, buildCommitTime: null })).toBe(
-      "termiHub v0.1.0-dev [DEV] (abc1234)"
-    );
-    expect(buildInfoText({ ...release, buildCommitTime: "garbage" })).toBe(
-      "termiHub v0.1.0 (abc1234)"
-    );
+    expect(buildInfoLines(null, "windows")).toEqual([
+      "Version: unknown",
+      "Build: unknown",
+      "Build date: unknown",
+      "Branch: unknown",
+      "OS: Windows",
+    ]);
   });
 });
 
 describe("problem report prefill (#6900)", () => {
-  it("lists only the build, the branch and the OS", () => {
-    expect(reportEnvironmentLines(release, "macos")).toEqual([
-      "termiHub v0.1.0 (abc1234, commit time 2026-11-13T09:42:07Z)",
-      "Build branch: main",
-      "OS: macOS",
-    ]);
-    expect(reportEnvironmentLines(null, "windows")).toEqual([
-      "termiHub (unknown version)",
-      "Build branch: unknown",
-      "OS: Windows",
-    ]);
-  });
-
   it("prefills the issue body with prompts and the environment, and attaches nothing", () => {
     const body = reportIssueBody(release, "linux");
     expect(body).toContain("### What happened");
     expect(body).toContain("### Steps to reproduce");
-    expect(body).toContain("- termiHub v0.1.0 (abc1234, commit time 2026-11-13T09:42:07Z)");
-    expect(body).toContain("- OS: Linux");
+    // The same block every screen shows and copies (#7020).
+    for (const line of buildInfoLines(release, "linux")) expect(body).toContain(`- ${line}`);
     expect(body).toContain("nothing is attached for you");
   });
 

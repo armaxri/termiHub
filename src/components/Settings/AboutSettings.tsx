@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   BookOpen,
   Bug,
-  Copy,
   Github,
   ExternalLink,
   FileText,
@@ -13,9 +12,10 @@ import {
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useAppInfo } from "@/hooks/useAppInfo";
 import { frontendLog } from "@/utils/frontendLog";
-import { Button, Tooltip } from "@/components/ui";
+import { Button } from "@/components/ui";
+import { BuildInfoBlock } from "@/components/Help/BuildInfoBlock";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
-import { copyBuildInfo, openDocumentation, openReleaseNotes } from "@/services/helpActions";
+import { openDocumentation, openReleaseNotes } from "@/services/helpActions";
 import { REPO_URL, releaseNotesLabel } from "@/services/helpLinks";
 import { useAppStore } from "@/store/appStore";
 import { PRODUCT_SENTENCE } from "@/utils/productCopy";
@@ -82,35 +82,13 @@ export function AboutSettings() {
       </div>
 
       <div className="settings-panel__section">
-        <div className="about-settings__info-table">
-          <div className="about-settings__row">
-            <span className="about-settings__label">Version</span>
-            <span data-testid="about-version">{appInfo ? `v${appInfo.version}` : "—"}</span>
-          </div>
-          <div className="about-settings__row">
-            <span className="about-settings__label">Build</span>
-            <span
-              className="about-settings__hash"
-              data-testid="about-git-hash"
-              title="Git commit hash"
-            >
-              {appInfo ? appInfo.gitHash : "—"}
-            </span>
-            {appInfo && (
-              <Tooltip content="Copy version and build">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  icon={<Copy size={ICON_SIZE.xs} />}
-                  onClick={() => copyBuildInfo(appInfo)}
-                  errorToast={false}
-                  aria-label="Copy version and build"
-                  data-testid="about-copy-build-info"
-                />
-              </Tooltip>
-            )}
-          </div>
+        <BuildInfoBlock
+          data-testid="about-build-info"
+          versionTestId="about-version"
+          buildTestId="about-git-hash"
+          copyTestId="about-copy-build-info"
+        />
+        <div className="about-settings__info-table about-settings__license">
           <div className="about-settings__row">
             <span className="about-settings__label">License</span>
             <span>MIT</span>

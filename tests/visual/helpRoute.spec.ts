@@ -3,10 +3,15 @@
  * usual one, in dark and light:
  *
  * - the gear menu ends with a Help group (Keyboard shortcuts, Documentation,
- *   Release notes for the installed version, Report a problem, About);
- * - About shows the first-run product sentence, the copy button beside Build,
- *   Check for updates and the help buttons;
- * - Report a problem shows what it would prefill before anything is opened.
+ *   Release notes for the installed version, Log viewer, Export diagnostics,
+ *   Report a problem, About: #7020);
+ * - About shows the first-run product sentence, the build-info block with its
+ *   one Copy, Check for updates and the help buttons;
+ * - Report a problem shows what it would prefill before anything is opened,
+ *   runs Export diagnostics from inside the report, whose dialog previews a
+ *   file's redacted text, and comes back with the saved zip named (#7020).
+ *
+ * Every value here is made up.
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -38,7 +43,43 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function boot(page: Page, theme: string): Promise<void> {
+/** A made-up saved diagnostics zip. */
+const SAVED_ZIP = "/home/visual/Downloads/termihub-diagnostics-2026-12-08.zip";
+
+/** A made-up, already redacted application log, as the preview command returns it. */
+const REDACTED_LOG = [
+  "2026-12-08 09:41:02.118 INFO  termihub::ssh connecting [user]@[host] ([ip]):22",
+  "2026-12-08 09:41:02.540 WARN  termihub::ssh host key for [host] changed; asking",
+  "2026-12-08 09:41:05.003 INFO  termihub::session opened in ~/projects/demo",
+  "2026-12-08 09:43:17.920 ERROR termihub::sftp listing ~/projects/demo/build failed: timed out",
+].join("\n");
+
+/** What the report-hub scenario answers (#7020). */
+const REPORT_HUB_ANSWERS = {
+  get_app_info: {
+    version: "0.1.0",
+    gitHash: "visual",
+    isDev: true,
+    buildBranch: "develop",
+    buildCommitTime: "2026-12-08T09:30:00Z",
+  },
+  preview_diagnostics_bundle: [
+    { name: "README.txt", size: 812, description: "What this bundle contains" },
+    { name: "system-info.txt", size: 268, description: "App version, build and platform" },
+    { name: "logs/termihub.log", size: 48_213, description: "Application log" },
+    { name: "logs/termihub.1.log", size: 5_242_880, description: "Application log" },
+  ],
+  preview_diagnostics_entry: REDACTED_LOG,
+  "plugin:dialog|save": SAVED_ZIP,
+  export_diagnostics_bundle: { path: SAVED_ZIP, fileCount: 4 },
+};
+
+async function boot(page: Page, theme: string, answers?: Record<string, unknown>): Promise<void> {
+  if (answers) {
+    await page.addInitScript((a) => {
+      window.__VISUAL_SCENARIO__ = { populated: true, answers: a };
+    }, answers);
+  }
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator(id("sidebar")).waitFor();
@@ -75,7 +116,22 @@ for (const viewport of [
         // The harness runs a development build: its notes are the release list.
         await expect(page.locator(id("settings-menu-release-notes"))).toHaveText(/Release notes/);
         await expect(page.locator(id("settings-menu-report-problem"))).toBeVisible();
+        // The reporting tools sit together under Help (#7020).
+        const ids = await menu
+          .locator("[data-testid^='settings-menu-']")
+          .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+        expect(ids.slice(ids.indexOf("settings-menu-help-label"))).toEqual([
+          "settings-menu-help-label",
+          "settings-menu-shortcuts",
+          "settings-menu-docs",
+          "settings-menu-release-notes",
+          "settings-menu-log-viewer",
+          "settings-menu-export-diagnostics",
+          "settings-menu-report-problem",
+          "settings-menu-about",
+        ]);
         await page.screenshot({ path: shot("gear-menu") });
+        await menu.screenshot({ path: shot("gear-menu-help-group") });
       });
 
       test("About offers copy, updates and the help buttons", async ({ page }) => {
@@ -101,13 +157,42 @@ for (const viewport of [
         await page.locator(id("settings-menu-report-problem")).click();
         const dialog = page.locator(id("report-problem-dialog"));
         await dialog.waitFor();
-        await expect(page.locator(id("report-problem-preview"))).toContainText(
-          "termiHub v0.1.0 [DEV] (visual)"
-        );
-        await expect(page.locator(id("report-problem-preview"))).toContainText("OS: ");
+        await expect(page.locator(id("report-problem-preview-version"))).toHaveText("v0.1.0");
+        await expect(page.locator(id("report-problem-preview-build"))).toHaveText("visual");
+        await expect(page.locator(id("report-problem-preview"))).toContainText("OS");
+        await expect(page.locator(id("report-problem-copy-build-info"))).toBeVisible();
         await settle(page);
         await audit(page, id("report-problem-dialog"), "report-problem");
         await dialog.screenshot({ path: shot("report-problem") });
+      });
+
+      test("Report a problem runs the export and comes back to it (#7020)", async ({ page }) => {
+        await boot(page, theme, REPORT_HUB_ANSWERS);
+        await openGearMenu(page);
+        await page.locator(id("settings-menu-report-problem")).click();
+        await page.locator(id("report-problem-dialog")).waitFor();
+        await page.locator(id("report-problem-export-diagnostics")).click();
+
+        const exportDialog = page.locator(id("diagnostics-export-dialog"));
+        await exportDialog.waitFor();
+        await page.locator(id("diagnostics-export-entry-logs/termihub.log")).click();
+        await expect(page.locator(id("diagnostics-export-preview-text"))).toContainText(
+          "[user]@[host] ([ip])"
+        );
+        await settle(page);
+        await audit(page, id("diagnostics-export-dialog"), "export-preview");
+        await exportDialog.screenshot({ path: shot("export-preview") });
+
+        await page.locator(id("diagnostics-export-save")).click();
+        const dialog = page.locator(id("report-problem-dialog"));
+        await dialog.waitFor();
+        await expect(page.locator(id("report-problem-saved-export"))).toContainText(
+          "termihub-diagnostics-2026-12-08.zip"
+        );
+        await expect(page.locator(id("report-problem-reveal-export"))).toBeVisible();
+        await settle(page);
+        await audit(page, id("report-problem-dialog"), "report-problem-hub");
+        await dialog.screenshot({ path: shot("report-problem-hub") });
       });
     });
   }

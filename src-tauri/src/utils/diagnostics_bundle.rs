@@ -220,22 +220,49 @@ pub fn write_bundle(
     }
 }
 
+/// The redacted text `entry` holds in the zip: exactly what [`write_bundle`]
+/// writes for it. `None` when its source file vanished since planning (it is
+/// then skipped).
+pub fn redacted_entry_text(entry: &BundleEntry, redactor: &Redactor) -> io::Result<Option<String>> {
+    let text = match &entry.source {
+        BundleSource::Text(t) => t.clone(),
+        BundleSource::File(p) => match fs::read(p) {
+            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        },
+    };
+    Ok(Some(redactor.redact(&text)))
+}
+
+/// The redacted text of the planned entry called `name` (its path inside the
+/// zip), for the export dialog's preview (#7020). Only a name the plan lists
+/// can be read, so the preview never opens any other file.
+pub fn preview_entry(
+    entries: &[BundleEntry],
+    name: &str,
+    redactor: &Redactor,
+) -> Result<String, String> {
+    let entry = entries
+        .iter()
+        .find(|e| e.info.name == name)
+        .ok_or_else(|| format!("{name} is not part of the diagnostics bundle"))?;
+    redacted_entry_text(entry, redactor)
+        .map_err(|e| format!("could not read {name}: {e}"))?
+        .ok_or_else(|| format!("{name} no longer exists"))
+}
+
 fn write_zip(path: &Path, entries: &[BundleEntry], redactor: &Redactor) -> io::Result<usize> {
     let mut zip = ZipWriter::new(File::create(path)?);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let mut written = 0;
     for entry in entries {
-        let text = match &entry.source {
-            BundleSource::Text(t) => t.clone(),
-            BundleSource::File(p) => match fs::read(p) {
-                Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-                Err(e) => return Err(e),
-            },
+        let Some(text) = redacted_entry_text(entry, redactor)? else {
+            continue;
         };
         zip.start_file(entry.info.name.as_str(), options)
             .map_err(io::Error::other)?;
-        zip.write_all(redactor.redact(&text).as_bytes())?;
+        zip.write_all(text.as_bytes())?;
         written += 1;
     }
     zip.finish().map_err(io::Error::other)?;
