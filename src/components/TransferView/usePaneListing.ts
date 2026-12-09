@@ -4,6 +4,13 @@ import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
 import { errorMessage } from "@/utils/errorMessage";
 import { isRootDir, parentDir } from "@/utils/paths";
+import {
+  EMPTY_NAV_HISTORY,
+  navHistoryTarget,
+  pushNavHistory,
+  stepNavHistory,
+  type NavHistory,
+} from "@/utils/fileBrowserNav";
 import { paneFileOps, type PaneFileOps } from "./paneFileOps";
 
 /** One pane's directory listing and navigation. */
@@ -15,12 +22,23 @@ export interface PaneListing {
   loading: boolean;
   /** The last listing error, cleared by the next successful listing. */
   error: string | null;
-  /** List `path` and show it. Resolves once the listing settled. */
+  /**
+   * List `path` and show it, remembering the folder left behind for Back
+   * (#7101). Resolves once the listing settled.
+   */
   navigate: (path: string) => Promise<void>;
   /** Re-list the current directory. */
   refresh: () => Promise<void>;
-  /** Go to the parent directory (no-op at a root). */
+  /** Go to the parent directory (no-op at a root); Back returns. */
   up: () => Promise<void>;
+  /** The folder Back opens, or `null` (#7101). */
+  backTarget: string | null;
+  /** The folder Forward opens, or `null` (#7101). */
+  forwardTarget: string | null;
+  /** Open the previous folder (no-op without one). */
+  back: () => Promise<void>;
+  /** Open the folder Back left (no-op without one). */
+  forward: () => Promise<void>;
   /** File operations on this pane's side (row menu, folder drops, #6643). */
   ops: PaneFileOps;
 }
@@ -41,7 +59,8 @@ function resolveListedPath(requested: string, entries: FileEntry[]): string {
  * The listing of one transfer-view pane (PROD-007, #3558). The local pane
  * lists the local disk; the remote pane lists `sessionId` through the session
  * file browser and resets when the session changes. A slower, older listing
- * never overwrites a newer one.
+ * never overwrites a newer one. The pane keeps a Back/Forward history of the
+ * folders it showed, in memory, reset with the session (#7101).
  */
 export function usePaneListing(
   side: PaneSide,
@@ -63,7 +82,16 @@ export function usePaneListing(
 
   const ops = useMemo(() => paneFileOps(side, sessionId), [side, sessionId]);
 
-  const navigate = useCallback(
+  const [history, setHistory] = useState<NavHistory>(EMPTY_NAV_HISTORY);
+  const historyRef = useRef<NavHistory>(EMPTY_NAV_HISTORY);
+  const updateHistory = useCallback((next: NavHistory) => {
+    historyRef.current = next;
+    setHistory(next);
+  }, []);
+
+  // Lists a folder without touching the history: the first listing, Refresh,
+  // and Back/Forward themselves.
+  const list = useCallback(
     (target: string): Promise<void> => {
       if ((side === "remote" && !sessionId) || !target) return Promise.resolve();
       requestedRef.current = target;
@@ -94,10 +122,19 @@ export function usePaneListing(
     [side, sessionId, ops]
   );
 
+  const navigate = useCallback(
+    (target: string): Promise<void> => {
+      if ((side === "remote" && !sessionId) || !target) return Promise.resolve();
+      updateHistory(pushNavHistory(historyRef.current, pathRef.current, target));
+      return list(target);
+    },
+    [side, sessionId, list, updateHistory]
+  );
+
   const refresh = useCallback((): Promise<void> => {
     if (!pathRef.current && inFlight.current) return inFlight.current;
-    return navigate(pathRef.current || requestedRef.current);
-  }, [navigate]);
+    return list(pathRef.current || requestedRef.current);
+  }, [list]);
 
   const up = useCallback(async () => {
     const current = pathRef.current;
@@ -105,28 +142,54 @@ export function usePaneListing(
     await navigate(parentDir(current));
   }, [navigate]);
 
+  const step = useCallback(
+    async (direction: "back" | "forward") => {
+      const next = stepNavHistory(historyRef.current, pathRef.current, direction);
+      if (!next) return;
+      updateHistory(next.history);
+      await list(next.target);
+    },
+    [list, updateHistory]
+  );
+  const back = useCallback(() => step("back"), [step]);
+  const forward = useCallback(() => step("forward"), [step]);
+
   // Initial listing, and a fresh start whenever the remote session changes.
   useEffect(() => {
     pathRef.current = "";
     requestedRef.current = "";
     inFlight.current = null;
+    updateHistory(EMPTY_NAV_HISTORY);
     setPath("");
     setEntries([]);
     setError(null);
     if (side === "remote") {
-      if (sessionId) void navigate(initialPath ?? "~");
+      if (sessionId) void list(initialPath ?? "~");
       return;
     }
     if (initialPath) {
-      void navigate(initialPath);
+      void list(initialPath);
       return;
     }
     getHomeDir()
-      .then((home) => navigate(home))
-      .catch(() => navigate("/"));
+      .then((home) => list(home))
+      .catch(() => list("/"));
     // `initialPath` only seeds the first listing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [side, sessionId, navigate]);
+  }, [side, sessionId, list]);
 
-  return { path, entries, loading, error, navigate, refresh, up, ops };
+  return {
+    path,
+    entries,
+    loading,
+    error,
+    navigate,
+    refresh,
+    up,
+    backTarget: navHistoryTarget(history, path, "back"),
+    forwardTarget: navHistoryTarget(history, path, "forward"),
+    back,
+    forward,
+    ops,
+  };
 }
