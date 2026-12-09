@@ -181,7 +181,7 @@ async function runScheduledWorkflow(
   results.forEach((result, index) => {
     if (result) outcomes.push({ title: targets[index].title, result });
   });
-  toastFanoutSummary(workflow.name, outcomes, targets.length, 0, toastId);
+  toastFanoutSummary(workflow.name, outcomes, targets.length, 0, toastId, workflow.id);
   const runIds = outcomes.flatMap((o) => (o.result.historyRunId ? [o.result.historyRunId] : []));
   const ids = runIds.length > 0 ? { runIds } : {};
 

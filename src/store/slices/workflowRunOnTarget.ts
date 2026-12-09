@@ -392,9 +392,14 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     recordAutomationRun(set, notRun, "workflow");
     frontendLog("workflow", `run of "${workflow.name}" refused: it waits for the user`);
     if (!fanout) {
-      toast.error(`Automation “${workflow.name}” was not run`, {
+      // Worded and offered as a single run's failure is (#7164).
+      const words = describeFailedRun(notRun);
+      toast.failure({
+        title: `Couldn't run “${workflow.name}”`,
+        reason: words?.reason,
+        next: words?.next ?? undefined,
         id: `automation-wait-refused-${workflowId}`,
-        description: t("automation.wait.unattended"),
+        ...failedRunActions(workflowId, words?.retryable === true),
       });
     }
     return {
@@ -448,9 +453,10 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     goesOn: boolean
   ): Promise<LocalProcessDecision> => {
     if (!currentSettingsView().workflowLocalProcessEnabled) {
-      toast.error("Local process execution is disabled", {
-        description:
-          "Enable it in Settings ▸ Local programs before this automation can run a local program.",
+      toast.failure({
+        title: `Couldn't start “${program}”`,
+        reason: "Local process execution is disabled.",
+        next: "Enable it in Settings ▸ Local programs before this automation can run a local program.",
       });
       return { ok: false };
     }
@@ -505,7 +511,11 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
         await confirmLocalProcess(program, args, callChain, path);
       } catch (err) {
         // It was allowed for this run; it is asked about again the next time.
-        toast.error("The command was not remembered", { description: errorMessage(err) });
+        toast.failure({
+          title: "Couldn't remember the command",
+          reason: err,
+          next: "It runs this time; you are asked about it again the next time.",
+        });
       }
     }
     if (decision === "always" && remember === "program") {
@@ -532,9 +542,10 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     // checks it once more.
     if (!experimentalFeaturesOn()) {
       frontendLog("workflow", `refused local program (experimental features are off): ${program}`);
-      toast.error("Local process was not run", {
+      toast.failure({
+        title: `Couldn't start “${program}”`,
+        reason: LOCAL_PROCESS_REASON,
         id: localProcessRefusalToastId(workflowId),
-        description: LOCAL_PROCESS_REASON,
       });
       return false;
     }
