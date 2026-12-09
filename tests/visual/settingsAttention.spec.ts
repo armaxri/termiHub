@@ -139,7 +139,8 @@ test("the Settings nav marks Passwords, Updates and Plugins", async ({ page }, t
   await expect(page.locator(id("settings-nav-security-dot"))).toHaveClass(/status-dot--notice/);
   await expect(page.locator(id("settings-nav-security"))).toHaveAttribute(
     "aria-label",
-    "Passwords, Keychain unavailable"
+    // The harness's Desktop Chrome user agent is Windows (#7183).
+    "Passwords, Credential Manager unavailable"
   );
   await expect(page.locator(id("settings-nav-updates-dot"))).toHaveClass(/status-dot--notice/);
   await expect(page.locator(id("settings-nav-updates"))).toHaveAttribute(

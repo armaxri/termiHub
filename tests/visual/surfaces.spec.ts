@@ -1026,11 +1026,16 @@ for (const win of WINDOWS) {
           );
           await expect(page.locator("[data-testid=password-prompt-storage-off]")).toHaveCount(0);
         }
-        // A keychain that refused the read says so, with the OS reason (#6964).
+        // A keychain that refused the read says so (#6964), naming this
+        // platform's store; the OS reason waits behind "Details" (#7183).
         if (name === "password-prompt-keychain-denied") {
-          await expect(page.locator("[data-testid=password-prompt-notice]")).toContainText(
-            "access was denied (PlatformFailure, OSStatus -25293 errSecAuthFailed)"
-          );
+          const notice = page.locator("[data-testid=password-prompt-notice]");
+          await expect(notice).toContainText("from Windows Credential Manager: access was denied.");
+          await expect(notice).not.toContainText("os error");
+          const details = page.locator("[data-testid=password-prompt-notice-details]");
+          await expect(details).toContainText("Details");
+          await expect(details).not.toHaveAttribute("open", /.*/);
+          await expect(details).toContainText("Access is denied. (os error 5)");
         }
         if (name === "password-prompt-storage-off") {
           await expect(page.locator("[data-testid=password-prompt-storage-off]")).toBeVisible();

@@ -147,15 +147,16 @@ export const STORE_DIALOGS: ReadonlyArray<{
   },
   {
     // The OS keychain denied access to a saved password (#6964): the prompt
-    // says why it asks, with the OS reason and the next step, in the notice.
+    // says why it asks and the next step in the notice, named for the
+    // platform; the OS reason waits behind a collapsed "Details" (#7183).
     name: "password-prompt-keychain-denied",
     action: "requestPassword",
     args: [
       "build.example.com",
       "ci",
-      "termiHub couldn't read the saved password from the OS Keychain: access was denied (PlatformFailure, OSStatus -25293 errSecAuthFailed). Allow access when the system asks, or enter the password to connect — ticking Save replaces the saved item.",
+      "termiHub couldn't read the saved password from Windows Credential Manager: access was denied. Allow access when the system asks, or enter the password to connect — ticking Save replaces the saved item.",
       "password",
-      { label: "Build server" },
+      { label: "Build server", noticeDetails: "PlatformFailure: Access is denied. (os error 5)" },
     ],
     scenario: { credentialStore: { mode: "os_keychain", status: "unlocked" } },
   },
