@@ -31,12 +31,22 @@
   gap: var(--spacing-sm);
 }
 
-/* "Run on" run-location control (label + Select). */
+/* "Run on" run-location control: the choice and its scope on one line, the
+   chosen agent's state on a line of its own below it (#7090), so the two never
+   read as one sentence. */
 .network-panel__runon {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.network-panel__runon-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--spacing-xs);
+  gap: var(--spacing-xs) var(--spacing-sm);
   min-width: 0;
 }
 
@@ -55,13 +65,36 @@
   font-style: italic;
 }
 
-/* The agent the tool runs on is not connected (#6878): why, and Connect agent. */
+/* "This tab only": the scope of the choice, a quiet tag beside the picker. */
+.network-panel__runon-scope {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  padding: 1px var(--spacing-xs);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+/* The agent the tool runs on is not connected (#6878): its state, and Connect
+   agent, set apart as something that needs attention (#7090). */
 .network-panel__runon-offline {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--spacing-sm);
   min-width: 0;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  background: var(--bg-warning);
+  border: 1px solid var(--border-warning);
+  border-radius: var(--radius-sm);
+}
+
+.network-panel__runon-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
 }
 
 /* Panel container */

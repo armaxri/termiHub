@@ -12,6 +12,7 @@ pub mod exec;
 mod file_browser;
 pub mod handler;
 pub mod host_key;
+pub mod install_key;
 pub mod jump_host;
 pub mod keyboard_interactive;
 // In-process keyboard-interactive SSH server for tests (#3371). Exposed to

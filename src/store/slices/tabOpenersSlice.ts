@@ -179,6 +179,13 @@ export interface TabOpenersSlice {
   openTransferViewTab: (meta: import("@/types/terminal").TransferViewMeta) => void;
 
   /**
+   * Record the tab a transfer view's remote pane is paired with (#7071), and
+   * that tab's saved connection, so the pairing is saved by reference and a
+   * restart pairs the view again. `null` unpairs it.
+   */
+  setTransferViewRemote: (tabId: string, remoteTabId: string | null) => void;
+
+  /**
    * Open (or focus) an editor tab for a file.
    *
    * A remote tab is backed by the protocol-agnostic session layer via
@@ -509,6 +516,28 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         return {
           tabContent: patchTabContentEntry(raw.tabContent, tabId, {
             networkDiagnosticMeta: { ...meta, edited },
+          }),
+        };
+      }),
+
+    setTransferViewRemote: (tabId, remoteTabId) =>
+      set((raw) => {
+        const meta = raw.tabContent[tabId]?.transferViewMeta;
+        if (!meta) return raw;
+        const remoteConnectionId = remoteTabId
+          ? raw.tabContent[remoteTabId]?.connectionId
+          : undefined;
+        if (meta.remoteTabId === remoteTabId && meta.remoteConnectionId === remoteConnectionId) {
+          return raw;
+        }
+        const { remoteConnectionId: _previous, ...rest } = meta;
+        return {
+          tabContent: patchTabContentEntry(raw.tabContent, tabId, {
+            transferViewMeta: {
+              ...rest,
+              remoteTabId,
+              ...(remoteConnectionId ? { remoteConnectionId } : {}),
+            },
           }),
         };
       }),

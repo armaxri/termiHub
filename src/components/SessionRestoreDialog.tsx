@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Plug } from "lucide-react";
 import { Checkbox, ConfirmDialog } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import type { RestoreTabInfo } from "@/utils/restoreMode";
+import { KEEPS_IN_BACKGROUND } from "@/utils/windowClose";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
 import "./SessionRestoreDialog.css";
@@ -27,7 +28,9 @@ function isTabChecked(tab: RestoreTabInfo, override: boolean | undefined): boole
  * The copy names what comes back — tabs — not "the session" (#7078): the quit
  * dialog uses "session" for one live shell or connection, and those do not
  * come back. A note says so once: reopened tabs connect again, shells start
- * fresh, and only background sessions on a remote agent reattach.
+ * fresh, and only background sessions on a remote agent reattach. Each tab
+ * that reattaches to one carries the quit dialog's "Keeps in background" pill
+ * and icon (#7081), so the note is concrete per row.
  *
  * Self-contained: it reads the pending {@link RestorePrompt} from the store and
  * resolves it through `confirmRestorePrompt` / `dismissRestorePrompt`. The
@@ -119,6 +122,16 @@ export function SessionRestoreDialog(): React.ReactElement | null {
                   <span className="session-restore__tab-warning-text">
                     {tab.unreachableReason ?? "unavailable"}
                   </span>
+                </span>
+              )}
+              {tab.reattaches && (
+                <span
+                  className="session-restore__tab-background"
+                  title={t("restore.prompt.reattachesHint")}
+                  data-testid={`session-restore-tab-background-${index}`}
+                >
+                  <Plug size={ICON_SIZE.sm} aria-hidden="true" />
+                  {KEEPS_IN_BACKGROUND}
                 </span>
               )}
               <span className="session-restore__tab-type">{tab.typeLabel}</span>

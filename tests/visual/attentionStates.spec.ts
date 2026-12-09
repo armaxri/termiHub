@@ -5,9 +5,11 @@
  *
  * - the status bar: update chip, plugins chip "N plugins · 1 update", agents
  *   chip "N agents · 1 update", Services chip with its red dot;
- * - the activity bar: the Plugins count badge (amber) and the gear's dot;
+ * - the activity bar: the Plugins count badge (amber), the Services count
+ *   badge for the failed tunnel (red, #7091) and the gear's dot;
  * - the gear menu: the "Updates" item repeats the dot;
- * - the Plugins view: the row's amber dot.
+ * - the Plugins view: the row's amber dot;
+ * - a reconnecting tunnel: the Services chip's amber dot (#7091).
  *
  * Dark and Light, to `screens/attention-states/`.
  */
@@ -172,6 +174,14 @@ test("every attention mark uses the same dot, badge and words", async ({ page },
     "Settings, update available"
   );
   await expect(page.locator("[data-testid=activity-bar-settings-dot]")).toBeVisible();
+  // The failed tunnel marks the Services button, too (#7091).
+  const services = page.locator("[data-testid=activity-bar-badge-services]");
+  await expect(services).toHaveText("1");
+  await expect(services).toHaveAttribute("data-tone", "error");
+  await expect(page.locator("[data-testid=activity-bar-services]")).toHaveAttribute(
+    "aria-label",
+    "Services, 1 error"
+  );
   await shoot(page, activity, "activity-bar", testInfo);
 
   // The Plugins view: the row's amber dot.
@@ -197,4 +207,26 @@ test("an outdated agent's chip uses the amber dot, not an arrow", async ({ page 
     /status-dot--notice/
   );
   await shoot(page, page.locator("[data-testid=status-bar]"), "agents-chip", testInfo);
+});
+
+test("a reconnecting tunnel puts the amber dot on the Services chip", async ({
+  page,
+}, testInfo) => {
+  await boot(page);
+  await page.evaluate(() => {
+    const store = window.__visual.store as unknown as {
+      setState(partial: Record<string, unknown>): void;
+    };
+    const stats = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
+    store.setState({ tunnelStates: { "shop-db": { status: "reconnecting", stats } } });
+  });
+  await settle(page);
+  const chip = page.locator("[data-testid=services-indicator]").first();
+  await expect(chip).toContainText("1 reconnecting");
+  await expect(page.locator("[data-testid=services-indicator-dot]").first()).toHaveClass(
+    /status-dot--notice/
+  );
+  // Reconnecting needs no action: no badge on the activity bar.
+  await expect(page.locator("[data-testid=activity-bar-badge-services]")).toHaveCount(0);
+  await shoot(page, page.locator("[data-testid=status-bar]"), "services-reconnecting", testInfo);
 });

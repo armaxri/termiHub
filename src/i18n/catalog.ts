@@ -1748,6 +1748,8 @@ const en = {
   "restore.prompt.message.other": "termiHub closed with {count} tabs open:",
   "restore.prompt.note":
     "Shells, remote desktops and other connections start fresh: programs that were running are not restarted. Background sessions on a remote agent reattach.",
+  "restore.prompt.reattachesHint":
+    "A background session on a remote agent. It kept running, and the tab reattaches to it.",
   "restore.prompt.confirm": "Reopen",
   "restore.prompt.confirmSelected": "Reopen {count} selected",
   "restore.prompt.cancel": "Start fresh",
@@ -1773,6 +1775,14 @@ const en = {
   "network.copy.row": "Copy row",
   "network.copy.row.done": "Copied the row",
   "network.copy.failed": "Couldn't copy",
+  // The "Run on" control of a network tool tab (#7090). The select is named
+  // after the tool's display name, never its id; the scope and the agent's
+  // state are separate statements, the state worded as on the Services rows.
+  "networkTool.runOn.label": "Run on",
+  "networkTool.runOn.selectName": "Run {tool} on",
+  "networkTool.runOn.tabOnly": "This tab only",
+  "networkTool.runOn.agentOffline": "{agent} is offline.",
+  "networkTool.runOn.agentConnecting": "Connecting to {agent}…",
 } as const;
 
 /** A stable id naming one catalog message. */

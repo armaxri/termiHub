@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy } from "lucide-react";
+import { Copy, ServerCog } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { Modal, Button, Field, Input, InlineStatus, Textarea } from "@/components/ui";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
@@ -18,6 +18,11 @@ export interface GenerateSshKeyDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Called with the new private key's path as soon as it is written. */
   onGenerated: (privateKeyPath: string) => void;
+  /**
+   * Opens "Install on server…" for the new key (#7076). Absent where no
+   * server is known (outside an SSH connection form).
+   */
+  onInstall?: () => void;
 }
 
 /** The file name at the end of a path, for the "saved next to it" hint. */
@@ -36,6 +41,7 @@ export function GenerateSshKeyDialog({
   open,
   onOpenChange,
   onGenerated,
+  onInstall,
 }: GenerateSshKeyDialogProps) {
   const [path, setPath] = useState("");
   const [comment, setComment] = useState("");
@@ -211,9 +217,10 @@ export function GenerateSshKeyDialog({
           data-testid="generate-ssh-key-public"
         />
       </Field>
-      <p className="credential-vault__note">
-        Add the public key to the server&apos;s ~/.ssh/authorized_keys, or paste it into GitHub or
-        your cloud console.
+      <p className="credential-vault__note" data-testid="generate-ssh-key-next">
+        {onInstall
+          ? "Install on server adds the public key to the server's ~/.ssh/authorized_keys. For GitHub or a cloud console, copy it and paste it there."
+          : "Add the public key to the server's ~/.ssh/authorized_keys, or paste it into GitHub or your cloud console."}
       </p>
       {hasPassphrase && handoff && (
         <div className="ssh-key-actions" data-testid="generate-ssh-key-passphrase-outcome">
@@ -263,6 +270,17 @@ export function GenerateSshKeyDialog({
             >
               Copy public key
             </Button>
+            {onInstall && (
+              <Button
+                key="install"
+                variant="secondary"
+                icon={<ServerCog size={ICON_SIZE.sm} aria-hidden="true" />}
+                onClick={onInstall}
+                data-testid="generate-ssh-key-install"
+              >
+                Install on server…
+              </Button>
+            )}
             <Button
               key="close"
               variant="primary"

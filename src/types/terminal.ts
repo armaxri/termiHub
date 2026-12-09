@@ -251,6 +251,13 @@ export interface TransferViewMeta {
   localPath?: string;
   /** The directory the remote pane starts in (defaults to the home directory). */
   remotePath?: string;
+  /**
+   * The saved connection of the remote pane's session (#7071), so a restart can
+   * pair the view again by reference. A restored view has no
+   * {@link remoteTabId} yet: it pairs with a connected session of this
+   * connection once one is up.
+   */
+  remoteConnectionId?: string;
 }
 
 export interface NetworkDiagnosticMeta {
@@ -492,6 +499,12 @@ export interface TerminalTab {
    * Cleared, and stored credentials resolved, the first time the tab shows.
    */
   connectOnShow?: boolean;
+  /**
+   * Pinned with "Pin tab" (#7060): the tab sits at the start of its panel's
+   * strip, shows a pin instead of the close X, and Close others / Close tabs to
+   * the right / Close all leave it open. Saved with the session and workspaces.
+   */
+  pinned?: boolean;
 }
 
 /**
