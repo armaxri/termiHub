@@ -1,21 +1,24 @@
 import { useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, ScrollText } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { setUpdateAutoCheck } from "@/services/api";
 import { BuildInfoBlock } from "@/components/Help/BuildInfoBlock";
 import { frontendLog } from "@/utils/frontendLog";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
-import { resolveUiLocale } from "@/utils/locale";
+import { formatDateTime } from "@/utils/formatters";
 import { Button, Spinner, StatusDot, Toggle, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import {
-  capitalize,
   describeDevelopBuild,
   isDevelopUpdate,
 } from "@/components/UpdateNotification/developUpdate";
 import { AppUpdateInstallActions } from "@/components/UpdateNotification/AppUpdateInstallActions";
-import { isInAppUpdate, releasePageHint } from "@/components/UpdateNotification/installRoute";
+import {
+  inAppInstallRuledOut,
+  isInAppUpdate,
+  manualInstallHint,
+} from "@/components/UpdateNotification/installRoute";
 import { AppUpdateFailureLine } from "@/components/UpdateNotification/AppUpdateFailureLine";
 import { UpdateFailureNotice } from "@/components/UpdateNotification/UpdateFailureNotice";
 import { CHECK_FAILED_COPY } from "@/components/UpdateNotification/appUpdateError";
@@ -28,13 +31,10 @@ interface UpdateSettingsProps {
   visibleFields?: Set<string>;
 }
 
+/** "Last checked" in the same format as the build date above it (#7040). */
 function formatCheckTime(iso?: string): string {
   if (!iso) return "Never";
-  try {
-    return new Date(iso).toLocaleString(resolveUiLocale());
-  } catch {
-    return iso;
-  }
+  return formatDateTime(iso) || iso;
 }
 
 /** Settings page section for update configuration and status. */
@@ -60,12 +60,17 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
   const notChecked = updateInfo?.outcome === "notChecking";
   const showUpdateActions = updateCheckState === "available" && updateInfo?.available === true;
   // In place through the signed updater where it applies (#5758); otherwise
-  // the downloads page, with a hint when the reason is worth knowing.
+  // the downloads page.
   const inApp = showUpdateActions && isInAppUpdate(updateInfo);
-  const installHint = showUpdateActions ? releasePageHint(updateInfo?.releasePageReason) : null;
-  // A refused signature leaves the downloads page as the only way on (#6898).
-  const rejected =
-    installFailure?.kind === "signature" && installFailure.version === updateInfo?.latestVersion;
+  // A refused signature, or an install the backend says can't update itself,
+  // leaves the downloads page as the only way on (#6898).
+  const rejected = inAppInstallRuledOut(installFailure, updateInfo?.latestVersion);
+  // Whenever the user has to install by hand, say why, what to do and that
+  // their data is kept (#7040). A refused signature has its own line instead.
+  const refusedInPlace = rejected && installFailure?.kind === "unavailable";
+  const manual = showUpdateActions && updateInfo && (!inApp || refusedInPlace);
+  const installHint = manual ? manualInstallHint(updateInfo) : null;
+  const hasNotes = showUpdateActions && !!updateInfo?.releaseNotes?.trim();
 
   const show = (field: string) => !visibleFields || visibleFields.has(field);
 
@@ -104,6 +109,12 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
     }
   };
 
+  const handleOpenReleaseNotes = async () => {
+    if (!updateInfo?.releaseUrl) return;
+    const opened = await safeOpenExternal(updateInfo.releaseUrl);
+    if (!opened) throw new Error("Could not open the release notes in your browser.");
+  };
+
   const handleClearSkipped = async () => {
     await clearSkippedUpdateVersion();
   };
@@ -129,19 +140,30 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
                 {isDevelop ? "Latest develop build" : "Latest version"}
               </span>
               <span>
+                {/* The dot never stands alone: a word says what it marks (#7040). The
+                    test id keeps only the value, which the system tests compare. */}
                 {updateCheckState === "available" && updateInfo?.available && isDevelop ? (
-                  <span className="update-settings__available" data-testid="update-latest-version">
+                  <span className="update-settings__available">
                     <StatusDot tone="notice" size="sm" className="update-indicator__dot" />
-                    {capitalize(describeDevelopBuild(updateInfo))}
+                    <span className="update-settings__available-label">New build available:</span>
+                    <span data-testid="update-latest-version">
+                      {describeDevelopBuild(updateInfo) || updateInfo.latestVersion}
+                    </span>
                   </span>
                 ) : updateCheckState === "available" && updateInfo?.available ? (
-                  <span className="update-settings__available" data-testid="update-latest-version">
+                  <span className="update-settings__available">
                     <StatusDot
                       tone={updateInfo.isSecurity ? "error" : "notice"}
                       size="sm"
                       className="update-indicator__dot"
                     />
-                    v{updateInfo.latestVersion}
+                    <span data-testid="update-latest-version">v{updateInfo.latestVersion}</span>
+                    <span
+                      className="update-settings__available-label"
+                      data-testid="update-latest-version-label"
+                    >
+                      available
+                    </span>
                     {updateInfo.isSecurity && (
                       <span className="update-settings__security-badge">Security</span>
                     )}
@@ -208,6 +230,17 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
                 data-testid="update-open-downloads"
               >
                 {isDevelop ? "Open download page" : "Open downloads page"}
+              </Button>
+            )}
+            {hasNotes && (
+              <Button
+                variant="link"
+                size="sm"
+                icon={<ScrollText size={ICON_SIZE.xs} />}
+                onClick={handleOpenReleaseNotes}
+                data-testid="update-whats-new"
+              >
+                What&apos;s new in {isDevelop ? "this build" : `v${updateInfo?.latestVersion}`}
               </Button>
             )}
           </div>
