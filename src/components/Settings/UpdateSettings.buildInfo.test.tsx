@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui";
 import type { ToastFailure } from "@/components/ui";
 import { failureTo } from "@/test/toastFailure";
 import { UpdateSettings } from "./UpdateSettings";
+import { formatDateTime } from "@/utils/formatters";
 
 const toastSuccess = vi.hoisted(() => vi.fn());
 const toastError = vi.hoisted(() => vi.fn());
@@ -136,7 +137,7 @@ describe("UpdateSettings build info (#5561)", () => {
   });
 
   describe("build date (#5652)", () => {
-    it("shows the commit time as a localized date with time zone", async () => {
+    it("shows the commit time in the one date-time format (#7040)", async () => {
       await render();
       const date = byId("update-build-date");
       expect(date).not.toBeNull();
@@ -144,8 +145,8 @@ describe("UpdateSettings build info (#5561)", () => {
       const text = date!.textContent ?? "";
       expect(text).toContain("2026");
       expect(text).toMatch(/Nov/);
-      // A time zone name is part of the format (e.g. "UTC", "GMT+1", "CET").
-      expect(text).toMatch(/(UTC|GMT|[A-Z]{2,5})/);
+      // The same format as "Last checked" under it; the raw UTC time is the tooltip.
+      expect(text).toBe(formatDateTime("2026-11-13T09:42:07Z"));
       expect(text).not.toContain("Invalid");
     });
 

@@ -129,7 +129,7 @@ describe("UpdateSettings", () => {
     });
     await render();
     expect(container.textContent).toContain("Latest develop build");
-    expect(query("update-latest-version")?.textContent).toMatch(/^Built .+ from 0e3504c$/);
+    expect(query("update-latest-version")?.textContent).toMatch(/^built .+ from 0e3504c$/);
     const btn = query("update-open-downloads") as HTMLButtonElement;
     expect(btn.textContent).toBe("Open download page");
     await act(async () => {
@@ -379,15 +379,17 @@ describe("UpdateSettings", () => {
       expect(query("update-install-hint")?.textContent).toMatch(/\.deb or \.rpm/);
     });
 
-    it("shows no hint while the release has no updater key yet (today's behaviour)", async () => {
+    it("says why a build without an updater key installs by hand (#7040)", async () => {
       useAppStore.setState({
         updateCheckState: "available",
         updateInfo: { ...update, installMethod: "releasePage", releasePageReason: "noUpdaterKey" },
       });
       await render();
       expect(query("update-install-download")).toBeNull();
-      expect(query("update-install-hint")).toBeNull();
-      expect(query("update-open-downloads")).not.toBeNull();
+      expect(query("update-install-hint")?.textContent).toBe(
+        "This build isn't signed for in-app updates, so it can't install them itself. Download v0.2.0 and install it over this one. Your connections and settings are kept."
+      );
+      expect(query("update-open-downloads")?.className).toContain("ui-btn--primary");
     });
 
     it("keeps a refused signature in place and leaves only the downloads page (#6898)", async () => {

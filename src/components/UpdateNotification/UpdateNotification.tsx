@@ -16,7 +16,7 @@ import {
 } from "./developUpdate";
 import { AppUpdateInstallActions } from "./AppUpdateInstallActions";
 import { AppUpdateFailureLine } from "./AppUpdateFailureLine";
-import { isInAppUpdate } from "./installRoute";
+import { inAppInstallRuledOut, isInAppUpdate } from "./installRoute";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./UpdateNotification.css";
 
@@ -58,8 +58,9 @@ export function UpdateNotification() {
   const isSecurity = updateInfo.isSecurity;
   const isDevelop = isDevelopUpdate(updateInfo);
   const inApp = isInAppUpdate(updateInfo);
-  // A refused signature leaves the downloads page as the only way on (#6898).
-  const rejected = failure?.kind === "signature" && failure.version === updateInfo.latestVersion;
+  // A refused signature, or an install that can't update itself, leaves the
+  // downloads page as the only way on (#6898).
+  const rejected = inAppInstallRuledOut(failure, updateInfo.latestVersion);
   const skippedVersion = settings.updates?.skippedVersion;
   // For non-security updates: don't show the popup if the user already
   // skipped this exact version (the dot still appears).
