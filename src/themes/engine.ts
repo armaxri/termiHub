@@ -125,6 +125,8 @@ const ELEVATION_SHADOWS: Record<"dark" | "light", Record<string, string>> = {
 type ThemeChangeCallback = () => void;
 
 let currentTheme: ThemeDefinition = darkTheme;
+/** Whether the applied theme follows the OS ("System"); a preview never does. */
+let followsSystem = false;
 let mediaQuery: MediaQueryList | null = null;
 let mediaListener: EventListener | null = null;
 const changeCallbacks = new Set<ThemeChangeCallback>();
@@ -264,6 +266,7 @@ export function applyTheme(
 ): void {
   removeMediaListener();
   currentTheme = resolveTheme(setting, customThemes);
+  followsSystem = setting === "system";
   setCssVariables(currentTheme);
   // Settings-driven applies (theme switch, custom-theme save, workspace
   // override) notify too, so canvas consumers recolour live (UI2-004).
@@ -291,6 +294,7 @@ export function applyTheme(
 export function previewTheme(theme: ThemeDefinition): void {
   removeMediaListener();
   currentTheme = resolveCustomTheme(theme);
+  followsSystem = false;
   setCssVariables(currentTheme);
   notifyThemeChange();
 }
@@ -349,6 +353,14 @@ export function onThemeChange(callback: ThemeChangeCallback): () => void {
   return () => {
     changeCallbacks.delete(callback);
   };
+}
+
+/**
+ * Whether the active theme is the "System" theme, which follows the OS color
+ * scheme (#7187): the native title bar then follows the OS as well.
+ */
+export function themeFollowsSystem(): boolean {
+  return followsSystem;
 }
 
 /** The current theme revision; changes whenever the active theme is re-applied. */

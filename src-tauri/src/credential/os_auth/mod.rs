@@ -243,9 +243,8 @@ pub fn platform_verifier() -> Box<dyn OsUserVerifier> {
     ))]
     {
         Box::new(UnsupportedVerifier::new(
-            "This operating system has no supported way for termiHub to re-authenticate you \
-             (Touch ID / Windows Hello / polkit). Use Master Password storage to export \
-             credentials.",
+            "This operating system has no supported way for termiHub to re-authenticate you. \
+             Use Master Password storage to export credentials.",
         ))
     }
 }

@@ -78,6 +78,17 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
   },
   {
+    action: "quit-app",
+    label: "Quit termiHub",
+    category: "general",
+    // Ships unbound (#7187): Ctrl+Shift+Q is Close tab group (#5316), and Ctrl+Q
+    // belongs to the terminal (XON flow control). Windows/Linux reach it from
+    // the gear menu and the palette; macOS has Cmd+Q in its app menu.
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
     action: "show-services",
     label: "Show services",
     category: "general",

@@ -395,6 +395,7 @@ impl FileBrowser for FtpFileBrowser {
                 writable: None,
                 is_symlink: false,
                 symlink_target: None,
+                hidden: false,
             });
         }
 

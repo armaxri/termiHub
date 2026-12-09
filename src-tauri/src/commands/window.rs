@@ -139,6 +139,20 @@ pub(crate) fn build_app_window(
         Some(p) => builder.inner_size(p.width, p.height).position(p.x, p.y),
         None => builder.inner_size(1280.0, 800.0),
     };
+    // Windows/Linux: the saved theme's title bar and background from the first
+    // frame (#7187); the window then follows live theme changes itself.
+    #[cfg(not(target_os = "macos"))]
+    let builder = {
+        let os_dark = app
+            .webview_windows()
+            .values()
+            .find_map(|w| w.theme().ok())
+            .is_none_or(|t| t == tauri::Theme::Dark);
+        let appearance = crate::window::chrome::appearance_for_new_window(os_dark);
+        builder
+            .theme(appearance.theme)
+            .background_color(appearance.background)
+    };
     builder
         // Same in-memory web data store as the main window in portable mode on
         // macOS (#5764): WKWebView cannot move its data folder.
@@ -451,6 +465,53 @@ pub async fn replay_session_scrollback(
     manager: State<'_, SessionManager>,
 ) -> Result<crate::session::output_capture::ScrollbackReplay, TerminalError> {
     Ok(manager.replay_scrollback(&session_id).await)
+}
+
+/// Quit termiHub from the gear menu or the command palette (#7187).
+///
+/// Windows and Linux have no app menu with a Quit, so this is their way to
+/// quit every window at once. It takes exactly the path of macOS Cmd+Q
+/// (#4296): an explicit `AppHandle::exit`, whose `ExitRequested` the quit
+/// coordinator prevents and turns into one decision for all windows.
+#[tauri::command]
+pub fn request_app_quit(app: AppHandle) {
+    tracing::info!("Quit chosen in the app (#7187)");
+    request_app_quit_with(|code| app.exit(code));
+}
+
+/// The quit behind [`request_app_quit`], with the exit injected for tests.
+pub(crate) fn request_app_quit_with(exit: impl FnOnce(i32)) {
+    exit(crate::window::quit::EXPLICIT_QUIT_EXIT_CODE);
+}
+
+/// Make the **calling** window's native title bar and background follow the
+/// app theme (#7187). `color_scheme` is `"dark"` or `"light"`, or absent for
+/// the "System" theme (the title bar follows the OS); `background` is the
+/// theme's `#rrggbb` background, painted while the window resizes or reloads.
+#[tauri::command]
+pub fn set_window_appearance(
+    window: WebviewWindow,
+    color_scheme: Option<String>,
+    background: Option<String>,
+) -> Result<(), String> {
+    let theme = crate::window::chrome::parse_color_scheme(color_scheme.as_deref())?;
+    window.set_theme(theme).map_err(|e| e.to_string())?;
+    if let Some(color) = background
+        .as_deref()
+        .and_then(crate::window::chrome::parse_hex_color)
+    {
+        window
+            .set_background_color(Some(color))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Set the **calling** window's title (#7187), e.g. "build-box — termiHub", so
+/// Alt+Tab, the taskbar and the window list tell windows apart.
+#[tauri::command]
+pub fn set_window_title(window: WebviewWindow, title: String) -> Result<(), String> {
+    window.set_title(&title).map_err(|e| e.to_string())
 }
 
 /// The **calling** window agrees to a pending explicit quit (#4296): it had

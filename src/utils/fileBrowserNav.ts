@@ -259,15 +259,14 @@ export function filterEntries(entries: FileEntry[], query: string): FileEntry[] 
 }
 
 /**
- * Whether `entry` is a hidden entry: its name starts with a `.`.
- *
- * Hidden detection is name-based, which covers POSIX dotfiles on every backend.
- * The Windows hidden ATTRIBUTE is not carried on {@link FileEntry} today, so
- * attribute-hidden files on Windows are neither filtered nor dimmed; that is
- * left as a follow-up until the backends surface the attribute.
+ * Whether `entry` is a hidden entry: its name starts with a `.` (POSIX
+ * dotfiles, on every backend), or the backend flagged it `hidden` from the
+ * Windows hidden attribute (`NTUSER.DAT`, `AppData`, `desktop.ini`, #7185).
+ * Backends that do not set the flag (agents, remote hosts) fall back to the
+ * name rule alone.
  */
 export function isHiddenEntry(entry: FileEntry): boolean {
-  return entry.name.startsWith(".");
+  return entry.hidden === true || entry.name.startsWith(".");
 }
 
 /**

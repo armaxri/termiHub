@@ -39,6 +39,8 @@ pub fn list_dir_sync(path: &str) -> Result<Vec<FileEntry>, std::io::Error> {
         };
         let file_type = entry.file_type().ok();
         let is_symlink_entry = file_type.is_some_and(|ft| ft.is_symlink());
+        // The entry's own attribute, not a link target's (#7185).
+        let hidden = attribute_hidden(&own_metadata);
         let (metadata, is_directory) =
             resolve_entry_metadata(&entry.path(), is_symlink_entry, own_metadata);
         let size = metadata.len();
@@ -73,6 +75,7 @@ pub fn list_dir_sync(path: &str) -> Result<Vec<FileEntry>, std::io::Error> {
             writable: None,
             is_symlink,
             symlink_target,
+            hidden,
         });
     }
 
@@ -99,6 +102,21 @@ fn get_permissions(_metadata: &std::fs::Metadata) -> Option<String> {
     None
 }
 
+/// Whether the entry's Windows attributes mark it hidden (#7185); see
+/// [`hidden_from_attributes`](super::utils::hidden_from_attributes).
+#[cfg(windows)]
+fn attribute_hidden(metadata: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    super::utils::hidden_from_attributes(metadata.file_attributes())
+}
+
+/// No hidden attribute outside Windows: a hidden entry is a dot-name there,
+/// which the frontend checks from the name.
+#[cfg(not(windows))]
+fn attribute_hidden(_metadata: &std::fs::Metadata) -> bool {
+    false
+}
+
 /// Map `std::io::Error` to `FileError` based on error kind.
 ///
 /// Every other kind keeps its [`std::io::ErrorKind`] (a full disk, a name
@@ -117,6 +135,7 @@ pub fn stat_sync(path: &str) -> Result<FileEntry, FileError> {
     // `FileType` is `Copy`, so capture it before `own_metadata` is moved below.
     let own_file_type = own_metadata.file_type();
     let is_symlink_entry = own_file_type.is_symlink();
+    let hidden = attribute_hidden(&own_metadata);
     // Follow the link (when it is one) so `is_directory`/size/modified describe
     // the target and a symlink-to-dir stats as navigable; a dangling/looping
     // link degrades to the link's own metadata rather than erroring the stat.
@@ -154,6 +173,7 @@ pub fn stat_sync(path: &str) -> Result<FileEntry, FileError> {
         writable: None,
         is_symlink,
         symlink_target,
+        hidden,
     })
 }
 
@@ -831,6 +851,60 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let entries = list_dir_sync(dir.path().to_str().unwrap()).unwrap();
         assert!(entries.is_empty());
+    }
+
+    /// A plain file is never attribute-hidden; outside Windows not even a
+    /// dot-name is (the frontend reads the name itself, #7185).
+    #[test]
+    fn list_dir_sync_leaves_plain_and_dot_entries_unhidden() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("plain.txt"), b"x").unwrap();
+        std::fs::write(dir.path().join(".dotfile"), b"x").unwrap();
+        let entries = list_dir_sync(dir.path().to_str().unwrap()).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert!(entries.iter().all(|e| !e.hidden), "{entries:?}");
+        let stat = stat_sync(dir.path().join("plain.txt").to_str().unwrap()).unwrap();
+        assert!(!stat.hidden);
+    }
+
+    /// The Windows `HIDDEN` attribute reaches `FileEntry::hidden` in both a
+    /// listing and a stat (#7185).
+    #[cfg(windows)]
+    #[test]
+    fn list_dir_sync_reads_the_windows_hidden_attribute() {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let set_attributes = |name: &str, attributes: u32| {
+            let path = dir.path().join(name);
+            let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+            // SAFETY: `wide` is a NUL-terminated UTF-16 path that outlives the call.
+            let ok = unsafe { SetFileAttributesW(wide.as_ptr(), attributes) };
+            assert_ne!(ok, 0, "SetFileAttributesW({name})");
+        };
+        std::fs::write(dir.path().join("NTUSER.DAT"), b"x").unwrap();
+        std::fs::write(dir.path().join("desktop.ini"), b"x").unwrap();
+        std::fs::write(dir.path().join("visible.txt"), b"x").unwrap();
+        std::fs::create_dir(dir.path().join("AppData")).unwrap();
+        set_attributes("NTUSER.DAT", FILE_ATTRIBUTE_HIDDEN);
+        set_attributes("desktop.ini", FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
+        set_attributes("AppData", FILE_ATTRIBUTE_HIDDEN);
+
+        let entries = list_dir_sync(dir.path().to_str().unwrap()).unwrap();
+        let hidden = |name: &str| entries.iter().find(|e| e.name == name).unwrap().hidden;
+        assert!(hidden("NTUSER.DAT"));
+        assert!(hidden("desktop.ini"));
+        assert!(hidden("AppData"));
+        assert!(!hidden("visible.txt"));
+        let stat = stat_sync(dir.path().join("NTUSER.DAT").to_str().unwrap()).unwrap();
+        assert!(stat.hidden);
+
+        // Clear the attributes so the temp dir removes cleanly.
+        for name in ["NTUSER.DAT", "desktop.ini", "AppData"] {
+            set_attributes(name, 0x80 /* FILE_ATTRIBUTE_NORMAL */);
+        }
     }
 
     // ── Shared sync mutation ops (DUP-023) ───────────────────────────

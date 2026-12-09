@@ -84,6 +84,7 @@ import {
   localSetOwner,
   localCreateSymlink,
   localStat,
+  localListDrives,
   watchLocalFile,
   unwatchLocalFile,
   watchLocalDir,
@@ -1002,6 +1003,16 @@ describe("api pass-through wrappers (#2975)", () => {
 
       expect(mockedInvoke).toHaveBeenCalledWith("local_stat", { path: "/a/f" });
       expect(result).toEqual(entry);
+    });
+
+    it("localListDrives returns the drive list (#7185)", async () => {
+      const drives = [{ path: "C:/", letter: "C:", label: "Windows", kind: "fixed" }];
+      mockedInvoke.mockResolvedValue(drives);
+
+      const result = await localListDrives();
+
+      expect(mockedInvoke).toHaveBeenCalledWith("local_list_drives");
+      expect(result).toEqual(drives);
     });
 
     it("watchLocalFile forwards the watch id and path", async () => {

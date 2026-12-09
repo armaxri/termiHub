@@ -153,6 +153,20 @@ pub fn windows_sftp_path(path: &str, home: &str) -> Option<String> {
     msys_drive(path).map(|(drive, rest)| format!("/{drive}:/{rest}"))
 }
 
+/// The Windows `FILE_ATTRIBUTE_HIDDEN` bit (`0x2`) of a file's attributes.
+pub const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+
+/// Whether Windows file attributes (`MetadataExt::file_attributes`) mark an
+/// entry hidden, the way Explorer decides it (#7185).
+///
+/// Only the `HIDDEN` bit counts. `SYSTEM` alone does not: Windows sets it on
+/// customised folders (a folder with a `desktop.ini`), which Explorer still
+/// shows. The files Explorer hides as protected system files (`desktop.ini`,
+/// `pagefile.sys`, `$Recycle.Bin`) carry `HIDDEN` too.
+pub fn hidden_from_attributes(attributes: u32) -> bool {
+    attributes & FILE_ATTRIBUTE_HIDDEN != 0
+}
+
 /// Normalize a filesystem path for the current platform.
 ///
 /// On Windows this converts MSYS-style Unix paths (`/c/Users/...`) to Windows
@@ -173,6 +187,25 @@ pub fn normalize_platform_path(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_from_attributes_reads_only_the_hidden_bit() {
+        const READONLY: u32 = 0x1;
+        const SYSTEM: u32 = 0x4;
+        const DIRECTORY: u32 = 0x10;
+        const ARCHIVE: u32 = 0x20;
+        // NTUSER.DAT / AppData / desktop.ini.
+        assert!(hidden_from_attributes(FILE_ATTRIBUTE_HIDDEN | ARCHIVE));
+        assert!(hidden_from_attributes(FILE_ATTRIBUTE_HIDDEN | DIRECTORY));
+        assert!(hidden_from_attributes(
+            FILE_ATTRIBUTE_HIDDEN | SYSTEM | ARCHIVE
+        ));
+        // A customised folder (SYSTEM or READONLY without HIDDEN) stays shown.
+        assert!(!hidden_from_attributes(SYSTEM | DIRECTORY));
+        assert!(!hidden_from_attributes(READONLY | DIRECTORY));
+        assert!(!hidden_from_attributes(ARCHIVE));
+        assert!(!hidden_from_attributes(0));
+    }
 
     #[test]
     fn home_relative_paths_are_recognised() {

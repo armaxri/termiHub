@@ -37,6 +37,7 @@ fn entry(path: &str) -> FileEntry {
         writable: None,
         is_symlink: false,
         symlink_target: None,
+        hidden: false,
     }
 }
 

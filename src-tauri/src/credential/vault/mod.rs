@@ -38,6 +38,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 use super::crypto::EncryptedEnvelope;
 use super::os_auth::{OsAuthError, OsAuthPurpose};
+use super::store_name::{system_store_name, CredentialStoreName};
 use super::types::{CredentialKey, CredentialStoreStatus, StorageMode};
 use super::{CredentialManager, CredentialStore};
 
@@ -63,11 +64,24 @@ pub const MIN_SUPPORTED_VAULT_FORMAT_VERSION: u32 = 1;
 /// Higher than the master-password minimum because an export file is meant to
 /// be copied off the machine, where it is open to unlimited offline guessing.
 pub const MIN_EXPORT_PASSPHRASE_LEN: usize = 12;
-/// Prefix of the refusal when an OS-keychain export cannot be re-authenticated
-/// because OS user verification is unavailable here (#3433). The OS-specific
-/// reason follows it.
-pub const KEYCHAIN_EXPORT_UNAVAILABLE_MESSAGE: &str = "Exporting from the OS Keychain requires \
-     system authentication (Touch ID / Windows Hello / polkit), which is not available on this computer.";
+/// The refusal when an OS-keychain export cannot be re-authenticated because
+/// OS user verification is unavailable here (#3433). It names this platform's
+/// store and only this computer's verification method (`method_label`, e.g.
+/// "Touch ID", "Windows Hello"), word-for-word with the frontend's
+/// `keychainExportUnavailableReason` (#7192). The OS-specific reason follows it.
+pub fn keychain_export_unavailable_message(
+    method_label: &str,
+    store: CredentialStoreName,
+) -> String {
+    let method = match method_label.trim() {
+        "" => "system authentication",
+        label => label,
+    };
+    format!(
+        "Exporting from {} requires {method}, which is not available on this computer.",
+        store.place
+    )
+}
 /// The prompt reason for export re-authentication; completes the OS sentence
 /// "termiHub is trying to …".
 pub const EXPORT_REAUTH_REASON: &str = "export your saved credentials";
@@ -316,18 +330,17 @@ pub fn authorize_export(
 /// verification.
 fn authorize_keychain_export(manager: &CredentialManager) -> Result<(), VaultError> {
     let capability = manager.os_auth_capability(OsAuthPurpose::ReauthExport);
+    let prefix = keychain_export_unavailable_message(&capability.method_label, system_store_name());
     if !capability.available {
         let reason = capability.reason.unwrap_or_default();
         return Err(VaultError::ReauthUnavailable {
-            message: format!("{KEYCHAIN_EXPORT_UNAVAILABLE_MESSAGE} {reason}")
-                .trim_end()
-                .to_string(),
+            message: format!("{prefix} {reason}").trim_end().to_string(),
         });
     }
     match manager.verify_user(OsAuthPurpose::ReauthExport, EXPORT_REAUTH_REASON) {
         Ok(_) => Ok(()),
         Err(OsAuthError::Unavailable(reason)) => Err(VaultError::ReauthUnavailable {
-            message: format!("{KEYCHAIN_EXPORT_UNAVAILABLE_MESSAGE} {reason}"),
+            message: format!("{prefix} {reason}").trim_end().to_string(),
         }),
         Err(OsAuthError::Cancelled) => Err(VaultError::ReauthFailed {
             message: "System authentication was cancelled — nothing was exported.".to_string(),
@@ -342,9 +355,11 @@ fn authorize_keychain_export(manager: &CredentialManager) -> Result<(), VaultErr
 pub fn authorize_import(manager: &CredentialManager) -> Result<(), VaultError> {
     match manager.get_mode() {
         StorageMode::None => Err(VaultError::StoreUnavailable {
-            message: "Credential storage is turned off. Choose OS Keychain or Master password \
-                      first, then import the vault."
-                .to_string(),
+            message: format!(
+                "Credential storage is turned off. Choose {} or Master password first, then \
+                 import the vault.",
+                system_store_name().label
+            ),
         }),
         StorageMode::OsKeychain => Ok(()),
         StorageMode::MasterPassword => match manager.status() {

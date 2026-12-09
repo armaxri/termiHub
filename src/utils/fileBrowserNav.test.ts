@@ -126,6 +126,17 @@ describe("sortEntries", () => {
     expect(sorted.map((e) => e.name)).toEqual(["banana.txt", "cherry.txt", "apple.txt"]);
   });
 
+  it("hides attribute-hidden Windows entries the same way (#7185)", () => {
+    const profile: FileEntry[] = [
+      entry("AppData", { isDirectory: true, hidden: true }),
+      entry("Documents", { isDirectory: true }),
+      entry("NTUSER.DAT", { hidden: true }),
+      entry("desktop.ini", { hidden: true }),
+    ];
+    expect(filterHiddenEntries(profile, false).map((e) => e.name)).toEqual(["Documents"]);
+    expect(filterHiddenEntries(profile, true)).toHaveLength(4);
+  });
+
   it("does not mutate the input array", () => {
     const copy = [...entries];
     sortEntries(entries, "size", "desc");
@@ -174,6 +185,14 @@ describe("isHiddenEntry", () => {
     expect(isHiddenEntry(entry(".ssh"))).toBe(true);
     expect(isHiddenEntry(entry("README.md"))).toBe(false);
     expect(isHiddenEntry(entry("a.b"))).toBe(false);
+  });
+
+  it("marks entries the backend flagged with the Windows hidden attribute (#7185)", () => {
+    expect(isHiddenEntry(entry("NTUSER.DAT", { hidden: true }))).toBe(true);
+    expect(isHiddenEntry(entry("AppData", { isDirectory: true, hidden: true }))).toBe(true);
+    expect(isHiddenEntry(entry("Documents", { isDirectory: true, hidden: false }))).toBe(false);
+    // A dot-name stays hidden even when the backend says the attribute is off.
+    expect(isHiddenEntry(entry(".ssh", { hidden: false }))).toBe(true);
   });
 });
 

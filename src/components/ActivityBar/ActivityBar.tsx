@@ -14,6 +14,8 @@ import {
   ScrollText,
   Bug,
   Search,
+  AppWindow,
+  Power,
 } from "lucide-react";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
 import { useAppInfo } from "@/hooks/useAppInfo";
@@ -41,6 +43,8 @@ import { useUpdateChip } from "@/components/StatusBar/useUpdateChip";
 import { usePluginUpdateCount } from "@/plugins/usePluginUpdateCount";
 import { appUpdateAttention, updatesAvailableLabel } from "@/utils/attention";
 import { getActionAccelerator } from "@/services/keybindings";
+import { quitApp } from "@/services/quitApp";
+import { isMac } from "@/utils/platform";
 import { ActivityBarItem } from "./ActivityBarItem";
 import { downMonitorLabel, useDownMonitorCount } from "@/components/NetworkTools/monitorDownAlerts";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -63,6 +67,9 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const openLogViewerTab = useAppStore((s) => s.openLogViewerTab);
   const openOverlayView = useAppStore((s) => s.openOverlayView);
+  const openNewWindow = useAppStore((s) => s.openNewWindow);
+  // macOS quits from its app menu (Cmd+Q), #7187.
+  const showQuit = !isMac();
   const setShortcutsOverlayOpen = useAppStore((s) => s.setShortcutsOverlayOpen);
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const activityBarPosition = useAppStore((s) => s.layoutConfig.activityBarPosition);
@@ -272,6 +279,27 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   <Info size={ICON_SIZE.sm} />
                   About termiHub
                 </MenuItem>
+                <MenuSeparator />
+                {/* Windows/Linux have no app menu (#7187): the gear menu is where
+                    a second window opens and where every window quits at once. */}
+                <MenuItem
+                  onSelect={() => void openNewWindow()}
+                  data-testid="settings-menu-new-window"
+                  shortcut={getActionAccelerator("new-window")}
+                >
+                  <AppWindow size={ICON_SIZE.sm} />
+                  New window
+                </MenuItem>
+                {showQuit && (
+                  <MenuItem
+                    onSelect={quitApp}
+                    data-testid="settings-menu-quit"
+                    shortcut={getActionAccelerator("quit-app")}
+                  >
+                    <Power size={ICON_SIZE.sm} />
+                    Quit termiHub
+                  </MenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenuRoot>
           </div>

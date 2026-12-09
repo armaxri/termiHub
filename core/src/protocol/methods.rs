@@ -4190,6 +4190,7 @@ mod tests {
             writable: None,
             is_symlink: true,
             symlink_target: Some("/home/user/target.md".to_string()),
+            hidden: false,
         };
         let v = serde_json::to_value(&entry).unwrap();
         assert_eq!(v["name"], "readme.md");
@@ -4216,6 +4217,7 @@ mod tests {
             writable: None,
             is_symlink: false,
             symlink_target: None,
+            hidden: false,
         };
         let v = serde_json::to_value(&entry).unwrap();
         assert!(v["permissions"].is_null());
@@ -4247,6 +4249,7 @@ mod tests {
                 writable: None,
                 is_symlink: false,
                 symlink_target: None,
+                hidden: false,
             }],
         };
         let v = serde_json::to_value(&result).unwrap();
@@ -4431,6 +4434,7 @@ mod tests {
             writable: None,
             is_symlink: false,
             symlink_target: None,
+            hidden: false,
         };
         let v = serde_json::to_value(&result).unwrap();
         assert_eq!(v["isDirectory"], true);

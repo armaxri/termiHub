@@ -16,6 +16,7 @@ use super::*;
 use crate::credential::crypto::{encrypt_with_password, Argon2Cost};
 use crate::credential::os_auth::mock::{MockOutcome, MockVerifier};
 use crate::credential::os_auth::{OsAuthError, OsAuthPurpose};
+use crate::credential::store_name::{credential_store_name, StorePlatform};
 use crate::credential::types::CredentialType;
 use crate::credential::{CredentialStore, MasterPasswordStore};
 
@@ -623,7 +624,16 @@ fn keychain_export_refused_when_os_verification_unavailable() {
     let VaultError::ReauthUnavailable { message } = err else {
         panic!("expected reauthUnavailable, got {err:?}");
     };
-    assert!(message.starts_with(KEYCHAIN_EXPORT_UNAVAILABLE_MESSAGE));
+    // Names this platform's store and only the mock's method (#7192).
+    assert!(
+        message.starts_with(&keychain_export_unavailable_message(
+            "Mock ID",
+            system_store_name()
+        )),
+        "{message}"
+    );
+    assert!(!message.contains(" OS Keychain"), "{message}");
+    assert!(!message.contains("polkit"), "{message}");
     assert!(message.contains("mock verifier is unavailable"));
     assert!(
         verifier.calls().is_empty(),
@@ -723,6 +733,71 @@ fn master_password_export_never_uses_os_verification() {
     ));
     assert!(authorize_export(&mgr, Some("master-pw")).is_ok());
     assert!(verifier.calls().is_empty());
+}
+
+#[test]
+fn keychain_export_message_names_each_platform_store_and_method() {
+    // Word-for-word with the frontend's keychainExportUnavailableReason (#7192).
+    assert_eq!(
+        keychain_export_unavailable_message(
+            "Touch ID",
+            credential_store_name(StorePlatform::MacOs)
+        ),
+        "Exporting from the macOS Keychain requires Touch ID, which is not available on this \
+         computer."
+    );
+    assert_eq!(
+        keychain_export_unavailable_message(
+            "Windows Hello",
+            credential_store_name(StorePlatform::Windows)
+        ),
+        "Exporting from Windows Credential Manager requires Windows Hello, which is not \
+         available on this computer."
+    );
+    assert_eq!(
+        keychain_export_unavailable_message("polkit", credential_store_name(StorePlatform::Other)),
+        "Exporting from the Secret Service keyring requires polkit, which is not available on \
+         this computer."
+    );
+}
+
+#[test]
+fn keychain_export_message_falls_back_when_the_method_is_unnamed() {
+    assert_eq!(
+        keychain_export_unavailable_message("  ", credential_store_name(StorePlatform::Other)),
+        "Exporting from the Secret Service keyring requires system authentication, which is \
+         not available on this computer."
+    );
+}
+
+#[test]
+fn keychain_export_unavailable_mid_prompt_names_the_store_and_method() {
+    // The capability changes between the check and the prompt (#7192).
+    let dir = tempfile::tempdir().unwrap();
+    let verifier = Arc::new(MockVerifier::new([MockOutcome::Error(
+        OsAuthError::Unavailable("lid closed".into()),
+    )]));
+    let mgr = keychain_manager(dir.path(), verifier);
+    let VaultError::ReauthUnavailable { message } = authorize_export(&mgr, None).unwrap_err()
+    else {
+        panic!("expected reauthUnavailable");
+    };
+    let expected = format!(
+        "{} lid closed",
+        keychain_export_unavailable_message("Mock ID", system_store_name())
+    );
+    assert_eq!(message, expected);
+}
+
+#[test]
+fn import_refusal_names_this_platforms_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let mgr = CredentialManager::new(StorageMode::None, dir.path().to_path_buf());
+    let Err(VaultError::StoreUnavailable { message }) = authorize_import(&mgr) else {
+        panic!("expected storeUnavailable");
+    };
+    assert!(message.contains(system_store_name().label), "{message}");
+    assert!(!message.contains(" OS Keychain"), "{message}");
 }
 
 #[test]

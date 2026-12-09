@@ -97,6 +97,7 @@ import type { LastSession } from "@/types/generated/LastSession";
 import type { LineEnding } from "@/types/generated/LineEnding";
 import type { LocalCopyStarted } from "@/types/generated/LocalCopyStarted";
 import type { LocalCrashReport } from "@/types/generated/LocalCrashReport";
+import type { LocalDrive } from "@/types/generated/LocalDrive";
 import type { LocalProcessCheck } from "@/types/generated/LocalProcessCheck";
 import type { LocalProcessOutcome } from "@/types/generated/LocalProcessOutcome";
 import type { LocalSessionInfo } from "@/types/generated/LocalSessionInfo";
@@ -576,6 +577,7 @@ export interface Commands {
   local_create_symlink: { args: { target: string; linkPath: string }; result: unknown };
   local_delete: { args: { path: string; isDirectory: boolean }; result: unknown };
   local_list_dir: { args: { path: string }; result: Array<FileEntry> };
+  local_list_drives: { args: undefined; result: Array<LocalDrive> };
   local_mkdir: { args: { path: string }; result: unknown };
   local_open_folder: { args: { path: string }; result: unknown };
   local_read_file: { args: { path: string }; result: string };
@@ -873,6 +875,7 @@ export interface Commands {
     args: { agentId: string; binaryPath: undefined | string; version: undefined | string };
     result: AgentCoordinatedUpdateResult;
   };
+  request_app_quit: { args: undefined; result: unknown };
   rescan_connection_type: { args: { typeId: string }; result: Array<ConnectionTypeInfo> };
   reset_credential_store: { args: undefined; result: unknown };
   resize_terminal: { args: { sessionId: string; cols: number; rows: number }; result: unknown };
@@ -1079,6 +1082,11 @@ export interface Commands {
   set_session_line_ending: { args: { sessionId: string; lineEnding: LineEnding }; result: unknown };
   set_terminal_output_paused: { args: { sessionId: string; paused: boolean }; result: unknown };
   set_update_auto_check: { args: { enabled: boolean }; result: unknown };
+  set_window_appearance: {
+    args: { colorScheme: null | "dark" | "light"; background: string };
+    result: unknown;
+  };
+  set_window_title: { args: { title: string }; result: unknown };
   setup_remote_agent: {
     args: { agentId: string; config: RemoteAgentConfig; setupConfig: AgentSetupConfig };
     result: AgentSetupResult;
