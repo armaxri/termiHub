@@ -97,11 +97,15 @@ function freshestSettings(): AppSettings {
 
 /**
  * The document the backend saved last, which may be newer than this window's
- * view (#7143). If it cannot be read, the freshest document this window knows.
+ * view (#7143). If it cannot be read, or the answer holds no document, the
+ * freshest document this window knows.
  */
 async function savedSettingsDocument(): Promise<AppSettings> {
   try {
-    return await readSavedSettings();
+    const saved = await readSavedSettings();
+    if (saved !== null && typeof saved === "object") return saved;
+    frontendLog("app_store", "Saved settings came back empty; using this window's settings");
+    return freshestSettings();
   } catch (err) {
     frontendLog("app_store", `Failed to read saved settings: ${errorMessage(err)}`);
     return freshestSettings();
@@ -189,7 +193,7 @@ async function saveSettingsDocument(
   }
 }
 
-export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> = (set, get) => ({
+const buildSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> = (set, get) => ({
   updateSettings: (newSettings) => {
     const save = saveSettingsDocument(newSettings, set, get);
     inFlightSaves.add(save);
@@ -212,7 +216,10 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
     if (fromSaved) {
       // A later edit of this window waits for this write too.
       inFlightSaves.add(write);
-      void write.finally(() => inFlightSaves.delete(write));
+      // On either outcome: the caller handles a failed write, so this cleanup
+      // must not report it again as an unhandled rejection.
+      const done = () => inFlightSaves.delete(write);
+      void write.then(done, done);
     }
     return write;
   },
@@ -236,3 +243,30 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
     }
   },
 });
+
+/** The composed store's `get`, once the settings slice was created. */
+let composedGet: (() => AppState) | null = null;
+
+export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> = (
+  set,
+  get,
+  api
+) => {
+  composedGet = get;
+  return buildSettingsSlice(set, get, api);
+};
+
+/**
+ * The composed store's {@link SettingsSlice.updateSettingsWith}, for a module the
+ * store imports and so cannot import back without a cycle (#2881): the saved
+ * connection confirmations (#7146). Rejects before the store exists.
+ */
+export function updateComposedSettingsWith(
+  update: (latest: AppSettings) => AppSettings,
+  options?: UpdateSettingsWithOptions
+): Promise<void> {
+  if (composedGet === null) {
+    return Promise.reject(new Error("the settings store is not created yet"));
+  }
+  return composedGet().updateSettingsWith(update, options);
+}

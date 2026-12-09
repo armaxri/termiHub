@@ -32,9 +32,6 @@ const ALLOWED_DIRECT_CALLS: Record<string, number> = {
 const ALLOWED_RAW_SAVE_IMPORTS = [
   // The service re-export of the command.
   "services/storage.ts",
-  // A list of confirmed workspace imports, saved without the slice's side
-  // effects; moving it onto the ordered path is #7146.
-  "services/savedConnectionTrust.ts",
   // The implementation behind updateSettings / updateSettingsWith.
   "store/slices/settingsSlice.ts",
 ];

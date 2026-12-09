@@ -7,6 +7,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { currentSettingsView } from "@/store/settingsBridge";
+// Composes the store whose settings write keeps a confirmation (#7146).
+import "@/store/appStore";
 import type { SavedConnection } from "@/types/connection";
 import type { WorkspaceTabGroupDef } from "@/types/workspace";
 import { resolveImportTrust, type TrustedTabDef } from "./workspaceImportTrust";
@@ -40,7 +42,10 @@ const ssh = (over: Record<string, unknown> = {}): SavedConnection => ({
 
 beforeEach(() => {
   resetSavedConnectionTrustForTest();
-  vi.mocked(invoke).mockImplementation(() => Promise.resolve(null));
+  // The saved settings are what this window shows: no other window writes here.
+  vi.mocked(invoke).mockImplementation((cmd) =>
+    Promise.resolve(cmd === "get_settings" ? structuredClone(currentSettingsView()) : null)
+  );
   seedSettings({ workspaceImportAllowlist: [] });
 });
 
