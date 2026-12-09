@@ -1,9 +1,21 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Input } from "@/components/ui";
-import { formatSettingNumber, joinIds, settingsNumberChars } from "./settingsNumber";
+import { clock, type TimerHandle } from "@/utils/clock";
+import {
+  formatSettingNumber,
+  joinIds,
+  settingNumberError,
+  settingsNumberChars,
+} from "./settingsNumber";
 import { SettingsNumberFrame } from "./SettingsNumberFrame";
 
-export { formatSettingNumber, isAtDefault } from "./settingsNumber";
+export { formatSettingNumber, isAtDefault, settingNumberRule } from "./settingsNumber";
+
+/**
+ * How long typing must pause before a valid draft is applied (#7136). Long
+ * enough that the "1" on the way to "16" never reaches the terminals.
+ */
+export const NUMBER_COMMIT_DELAY_MS = 700;
 
 export interface DefaultNumberInputProps {
   /** The stored value; `undefined` means "unset — follow the default". */
@@ -11,13 +23,27 @@ export interface DefaultNumberInputProps {
   /** The effective value used while the setting is unset. */
   defaultValue: number;
   /**
-   * Called with the new value, or `undefined` when the field is cleared or the
-   * default value is typed back in (so "unset" keeps meaning "follow the default").
+   * Called with a new valid value, or `undefined` when the field is cleared or
+   * the default value is typed back in (so "unset" keeps meaning "follow the
+   * default"). Never called with an out-of-range, fractional or partial value
+   * (#7136): it fires on Enter, on blur, or once typing pauses on a valid value.
    */
   onChange: (value: number | undefined) => void;
+  /**
+   * Receives the inline validation message, or `undefined` once the draft is
+   * valid again (#7136). Pass it to {@link SettingsField}'s `error`.
+   */
+  onErrorChange?: (error: string | undefined) => void;
   min?: number;
   max?: number;
+  /** Spinner step and display precision; also the granularity a value must match. */
   step?: number;
+  /**
+   * Granularity a typed value must match when it differs from `step`, e.g. a
+   * spinner that moves by 10 % but accepts any whole percentage. Defaults to
+   * `step` (or whole numbers when `step` is unset).
+   */
+  validStep?: number;
   /** Unit shown after the input, e.g. "px" or "lines" (#5843). */
   unit?: string;
   /** Accessible name of the input; {@link SettingsField} injects it from its label. */
@@ -37,14 +63,22 @@ export interface DefaultNumberInputProps {
  * default. The "Default" marker / "Reset to default" button lives on the label
  * row ({@link SettingDefaultMarker}). The input is sized to its value range
  * and followed by its unit ({@link SettingsNumberFrame}, #5843).
+ *
+ * The draft stays local while the user types (#7136): a value is applied only
+ * when it is inside `min`–`max` and matches the step, and only on Enter, on
+ * blur, or after typing pauses for {@link NUMBER_COMMIT_DELAY_MS}. An invalid
+ * draft reports a plain message through `onErrorChange`; leaving the field puts
+ * the last valid value back.
  */
 export function DefaultNumberInput({
   value,
   defaultValue,
   onChange,
+  onErrorChange,
   min,
   max,
   step,
+  validStep,
   unit,
   "aria-label": ariaLabel,
   "aria-describedby": ariaDescribedBy,
@@ -52,17 +86,67 @@ export function DefaultNumberInput({
   "data-testid": testId,
 }: DefaultNumberInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | undefined>(undefined);
   const unitId = useId();
+  const timer = useRef<TimerHandle | undefined>(undefined);
   const shown = draft ?? formatSettingNumber(value ?? defaultValue, step);
+  const rules = { min, max, step: validStep ?? step };
+
+  // Report the message to the field (SettingsField renders it below the hint).
+  useEffect(() => {
+    onErrorChange?.(error);
+  }, [error, onErrorChange]);
+
+  useEffect(() => () => clock.clearTimeout(timer.current), []);
+
+  // A value set from outside (Reset to default, a zoom shortcut) replaces a
+  // stale message left from an abandoned invalid draft.
+  const [seenValue, setSeenValue] = useState(value);
+  if (seenValue !== value) {
+    setSeenValue(value);
+    if (draft === null) setError(undefined);
+  }
+
+  /** Apply `text` when valid; returns whether it was accepted. */
+  const commit = (text: string): boolean => {
+    clock.clearTimeout(timer.current);
+    let next: number | undefined;
+    if (text.trim() !== "") {
+      const problem = settingNumberError(text, rules);
+      if (problem) {
+        setError(problem);
+        return false;
+      }
+      const parsed = Number(text);
+      next = parsed === defaultValue ? undefined : parsed;
+    }
+    setError(undefined);
+    if (next !== value) onChange(next);
+    return true;
+  };
+
+  // The pause timer commits through the latest render, so it never applies a
+  // stale `onChange` (which closes over the whole settings object).
+  const commitRef = useRef(commit);
+  useEffect(() => {
+    commitRef.current = commit;
+  });
 
   const handleChange = (text: string) => {
     setDraft(text);
-    if (text === "") {
-      onChange(undefined);
-      return;
+    clock.clearTimeout(timer.current);
+    // Clear a message as soon as the draft is fixed; a new problem waits for
+    // the pause, so "1" on the way to "16" never flashes an error.
+    if (text.trim() === "" || settingNumberError(text, rules) === null) {
+      setError(undefined);
     }
-    const parsed = Number(text);
-    onChange(parsed === defaultValue ? undefined : parsed);
+    if (text.trim() === "") return;
+    timer.current = clock.setTimeout(() => commitRef.current(text), NUMBER_COMMIT_DELAY_MS);
+  };
+
+  const handleBlur = () => {
+    if (draft !== null) commit(draft);
+    setDraft(null);
   };
 
   return (
@@ -79,12 +163,16 @@ export function DefaultNumberInput({
         max={max}
         step={step}
         value={shown}
+        error={error !== undefined}
         onFocus={() => setDraft(shown)}
-        onBlur={() => setDraft(null)}
+        onBlur={handleBlur}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && draft !== null) commit(draft);
+        }}
         onChange={(e) => handleChange(e.target.value)}
         aria-label={ariaLabel}
         aria-describedby={joinIds(ariaDescribedBy, unit ? unitId : undefined)}
-        aria-invalid={ariaInvalid}
+        aria-invalid={ariaInvalid ?? (error !== undefined || undefined)}
         data-testid={testId ? `${testId}-input` : undefined}
       />
     </SettingsNumberFrame>
