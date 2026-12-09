@@ -1,16 +1,20 @@
 import { useId, useState } from "react";
-import { AppWindow, Plus, Network } from "lucide-react";
+import { AppWindow, Plus, Network, X } from "lucide-react";
 import { ImportIcon } from "@/components/ui/transferIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useWindowInfo } from "@/hooks/useWindowInfo";
-import { Button, EmptyState } from "@/components/ui";
+import { Button, EmptyState, Tooltip, TruncatedText } from "@/components/ui";
 import { BackupRestoreDialog } from "@/components/Settings/BackupRestoreDialog";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { connectSavedConnection } from "@/utils/connectSavedConnection";
 import { pickRecentConnections } from "@/utils/recentConnections";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { PRODUCT_SENTENCE } from "@/utils/productCopy";
+import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
+import { closePanelGuarded } from "@/utils/tabGroupCloseGuard";
+import { withActionAccelerator } from "@/services/keybindings";
+import { t } from "@/i18n/catalog";
 import { FirstRunImportActions } from "./FirstRunImportActions";
 import "./EmptyWindowState.css";
 
@@ -22,6 +26,9 @@ export const WELCOME_TITLE = "Start with a connection";
 
 /** What termiHub is for, on the welcome (#6578). */
 export const WELCOME_PURPOSE = `${PRODUCT_SENTENCE} Save one as a connection to open it again in one click.`;
+
+/** The compact state's hint that a tab can be dragged into the panel (#7058). */
+export const DRAG_TAB_HINT = "Or drag a tab here.";
 
 /** Props of {@link EmptyWindowState}. */
 export interface EmptyWindowStateProps {
@@ -64,7 +71,8 @@ export interface EmptyWindowStateProps {
  * With `panelId` it is the compact state of one empty panel in a split (#6162):
  * the same next steps, a new terminal or a recent connection, opened in that
  * panel; the window-level hints (restore, new connection, move a tab in) stay
- * with the empty window.
+ * with the empty window. It also says a tab can be dragged in and offers
+ * "Close panel" (the toolbar's action and shortcut) to undo the split (#7058).
  */
 export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const addLocalShellTab = useAppStore((s) => s.addLocalShellTab);
@@ -83,6 +91,8 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const welcome = !compact && !hasConnections;
   const recent = pickRecentConnections(connections, sessionHistory);
   const shown = compact ? recent.connections.slice(0, COMPACT_RECENT) : recent.connections;
+  const shownNames = shown.map((c) => c.name);
+  const closePanelTitle = withActionAccelerator(t("terminalToolbar.closePanel"), "close-panel");
   // Whatever starts here opens in this panel.
   const here = () => {
     if (panelId !== undefined) setActivePanel(panelId);
@@ -173,7 +183,25 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                 >
                   New terminal
                 </Button>
+                {panelId !== undefined && (
+                  <Tooltip content={closePanelTitle} side="bottom">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<X size={ICON_SIZE.sm} />}
+                      onClick={() => closePanelGuarded(panelId)}
+                      data-testid="empty-panel-close"
+                    >
+                      {t("terminalToolbar.closePanel")}
+                    </Button>
+                  </Tooltip>
+                )}
               </div>
+            )}
+            {compact && (
+              <p className="empty-window__hint" data-testid="empty-panel-drag-hint">
+                {DRAG_TAB_HINT}
+              </p>
             )}
             {hasConnections && (
               <div
@@ -207,7 +235,13 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                     }}
                     data-testid={`empty-window-recent-${connection.id}`}
                   >
-                    {connection.name}
+                    <TruncatedText
+                      className="empty-window__recent-name"
+                      keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
+                      siblings={shownNames}
+                    >
+                      {connection.name}
+                    </TruncatedText>
                   </Button>
                 ))}
               </div>

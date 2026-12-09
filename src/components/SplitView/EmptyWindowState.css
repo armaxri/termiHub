@@ -3,20 +3,38 @@
    call-to-action. */
 .empty-window {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  /* `safe` (#7058): content wider or taller than a narrow panel starts at the
+     edge and scrolls, instead of being centred past both edges. */
+  align-items: safe center;
+  justify-content: safe center;
   height: 100%;
   width: 100%;
   overflow: auto;
+}
+
+/* #7058: the card never grows past the panel; its text wraps and the recent
+   connection names truncate instead. */
+.empty-window > .ui-empty--card {
+  max-width: min(380px, 100%);
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 /* The card itself (icon badge, title, description, actions) is the shared
    EmptyState `card` variant (src/components/ui/EmptyState.tsx); this wrapper
    only centres it in the SplitView content area. */
 
+/* #7058: the card's action slot takes the card's width, never its content's,
+   so a long connection name truncates instead of widening the card. */
+.empty-window .ui-empty__actions {
+  align-self: stretch;
+  min-width: 0;
+}
+
 /* #5856: the button row, then (with saved connections) the recent list. */
 .empty-window__actions {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   align-items: center;
   gap: var(--spacing-lg);
@@ -47,6 +65,21 @@
 
 .empty-window__recent-item {
   justify-content: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* A long connection name is cut in its middle like the tree (#7058). */
+.empty-window__recent-name {
+  flex: 0 1 auto;
+}
+
+/* #7058: the compact state's "Or drag a tab here." line. */
+.empty-window__hint {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
 }
 
 /* #6162: the same state in one empty panel of a split — tighter, no icon badge. */
