@@ -110,8 +110,8 @@ sudo dnf install ./termiHub-0.1.0-linux-arm64.rpm
 
 - **Windows:** open **Settings → Apps → Installed apps**, find **termiHub**, then **⋯ → Uninstall**.
 - **macOS:** quit termiHub and move **termiHub** from **Applications** to the Trash.
-- **Linux `.deb`:** `sudo apt remove termi-hub` (the package name; `dpkg -l | grep -i termi` shows it).
-- **Linux `.rpm`:** `sudo dnf remove termi-hub`.
+- **Linux `.deb`:** `sudo apt remove termihub`.
+- **Linux `.rpm`:** `sudo dnf remove termihub`.
 - **Linux AppImage:** delete the `.AppImage` file.
 
 Uninstalling removes the program but keeps your connections, settings and logs, so a reinstall picks up where you left off. To remove those too, delete the folders listed in the privacy notice under [Deleting it all](docs/privacy.md#deleting-it-all) (in portable mode, the `data/` folder next to the program).

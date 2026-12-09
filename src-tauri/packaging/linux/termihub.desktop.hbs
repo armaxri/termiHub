@@ -1,0 +1,23 @@
+{{!--
+  The launcher entry of the .deb, .rpm and AppImage (#7184). Tauri fills it in:
+  comment = bundle.shortDescription, exec/icon = the binary name. Name and
+  Categories are fixed here: on Linux productName is "termihub" (the package
+  name, tauri.linux.conf.json), but the menu shows "termiHub", and Tauri's
+  category mapping cannot express a terminal emulator.
+--}}
+[Desktop Entry]
+Type=Application
+Name=termiHub
+GenericName=Terminal Hub
+{{#if comment}}
+Comment={{comment}}
+{{/if}}
+Exec={{exec}}
+StartupWMClass={{exec}}
+Icon={{icon}}
+Terminal=false
+Categories=System;TerminalEmulator;Network;
+Keywords=terminal;shell;ssh;serial;telnet;docker;wsl;rdp;vnc;
+{{#if mime_type}}
+MimeType={{mime_type}}
+{{/if}}

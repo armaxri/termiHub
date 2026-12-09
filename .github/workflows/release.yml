@@ -1012,6 +1012,13 @@ jobs:
                   exit 1
                 fi
                 check "$D/usr/bin/termihub"
+                # Package fields and the launcher entry, not Tauri's template
+                # values ("A Tauri App" by "you", empty Categories=, #7184).
+                case "$kind" in
+                deb) scripts/internal/verify-package-metadata.sh --deb "$pkg" --root "$D" ;;
+                rpm) scripts/internal/verify-package-metadata.sh --rpm "$pkg" --root "$D" ;;
+                appimage) scripts/internal/verify-package-metadata.sh --root "$D" ;;
+                esac
               done
               if [ "$found" -eq 0 ]; then
                 echo "::error::no $kind package built under $B/$kind"

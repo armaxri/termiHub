@@ -1248,6 +1248,23 @@ graph TB
 No AppImage is built for Linux ARM64: `linuxdeploy`, the AppImage tool, is
 x86_64-only, so the native ARM64 release runner produces `.deb` and `.rpm` only.
 
+**Package metadata (#7184).** The installers carry the project's metadata, not
+Tauri's template values. `bundle` in `src-tauri/tauri.conf.json` sets the
+publisher (`termiHub`: the MSI Manufacturer and the Apps & features Publisher),
+copyright, homepage, license, category and the short and long descriptions (the
+`.deb` Description, the rpm Summary and Description, the launcher Comment). The
+`.deb` Maintainer comes from `authors` in `src-tauri/Cargo.toml`: the project
+and its URL, never a person or an e-mail address. Tauri names the Linux package
+after the kebab-cased productName, so `src-tauri/tauri.linux.conf.json` sets
+productName to `termihub` on Linux only (`apt remove termihub`); the `.deb`
+conflicts with and replaces, and the rpm obsoletes, the old `termi-hub`. The
+launcher entry comes from `src-tauri/packaging/linux/termihub.desktop.hbs`,
+which keeps the menu name `termiHub` and sets
+`Categories=System;TerminalEmulator;Network;`. `dev-build.yml` and `release.yml`
+run `scripts/internal/verify-package-metadata.sh` on every built `.deb`, `.rpm`
+and AppImage, and `release-windows-smoke.yml` checks the installed MSI's
+Publisher.
+
 **Windows ConPTY host (#4121).** The Windows installers ship Microsoft's
 `conpty.dll` + `OpenConsole.exe` (from the `Microsoft.Windows.Console.ConPTY`
 NuGet package, MIT) next to `termihub.exe`. `portable-pty` loads a `conpty.dll`

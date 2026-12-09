@@ -125,6 +125,7 @@ SCRIPTS=(
   "scripts/internal/update-rehearsal.sh"
   "scripts/internal/shell-integration-cli-smoke.sh"
   "scripts/internal/verify-plugin-runner-bundle.sh"
+  "scripts/internal/verify-package-metadata.sh"
   "scripts/internal/verify-rdp-helper-bundle.sh"
   "scripts/build-rdp-sidecar.sh"
   "scripts/build-plugin-runner.sh"

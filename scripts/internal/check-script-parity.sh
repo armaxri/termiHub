@@ -132,6 +132,7 @@ ALLOWLIST=(
   # re-signed macOS .app and the Linux packages (release.yml / dev-build.yml,
   # release install smokes, #4243).
   "scripts/internal/verify-rdp-helper-bundle.sh" # CI-only macOS/Linux bundle check (bash)
+  "scripts/internal/verify-package-metadata.sh" # CI-only Linux package metadata check (bash, #7184)
   # Release test-bridge guard (#4122): CI-only gate run by release.yml on every
   # desktop build (Windows leg via `shell: bash`); never run by hand.
   "scripts/internal/assert-no-test-bridge.sh" # CI-only binary grep (bash on every runner)
