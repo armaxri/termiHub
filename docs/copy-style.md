@@ -485,14 +485,18 @@ The product run grades this in `tests/system/tests/test_product_run_rows_names.p
   download, a restart. Red (`error`) for something that failed, and for a security update.
   Each mark is a `StatusDot`, or a count badge of the same colour.
 - **Activity-bar count badge:** items inside that view need action. Plugins shows the number of
-  plugin updates (amber). Network tools shows the monitors that went down (red). The button's
-  accessible name says the count ("Plugins, 1 update available").
+  plugin updates (amber). Network tools shows the monitors that went down (red). Services shows
+  the services that need a look: red when one has an error, amber when they are only not
+  reachable or waiting. The button's accessible name says the count ("Plugins, 1 update
+  available", "Services, 3 errors"). A badge for what failed goes when the item recovers or the
+  user opens it: Network tools when the monitor is opened, Services when the view shows it.
 - **Gear dot:** an app-level step is pending. That means an app update is available, downloading
   or ready to restart. The gear menu's **Updates** item repeats the dot. The gear's name then says
   it ("Settings, update available"), so hiding the status bar never hides an update.
 - **Status-bar chips:** the same dot sits after the chip's text, and the chip's accessible name
   says the count. App update: amber, or red for a security update. Plugins: "3 plugins · 1 update".
-  Agents: "2 agents · 1 update". Services: red for an error, amber for not reachable or waiting.
+  Agents: "2 agents · 1 update". Services: red for an error, amber for not reachable, waiting or
+  reconnecting.
 - **Sidebar rows:** a plugin with an update carries the same amber dot, named "Update available".
 - **Command palette:** while a plugin update waits, "Review 1 plugin update" opens the Plugins view.
 - A skipped app update has no dot. It is the user's choice, not something that waits.
