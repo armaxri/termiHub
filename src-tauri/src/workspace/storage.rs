@@ -365,7 +365,7 @@ mod tests {
         fs::write(&storage.file_path, raw.to_string()).unwrap();
 
         let store = storage.load_with_recovery().unwrap().data;
-        let crate::workspace::config::WorkspaceLayoutNode::Leaf { tabs } =
+        let crate::workspace::config::WorkspaceLayoutNode::Leaf { tabs, .. } =
             &store.workspaces[0].tab_groups[0].layout
         else {
             panic!("leaf expected");

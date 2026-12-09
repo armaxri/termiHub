@@ -15,7 +15,10 @@ fn settings(mode: Option<&str>, legacy: Option<bool>) -> AppSettings {
 
 /// A leaf node from a list of tabs.
 fn leaf(tabs: Vec<WorkspaceTabDef>) -> WorkspaceLayoutNode {
-    WorkspaceLayoutNode::Leaf(WorkspaceLeafNode { tabs })
+    WorkspaceLayoutNode::Leaf(WorkspaceLeafNode {
+        tabs,
+        active_tab_index: None,
+    })
 }
 
 /// A single-group session wrapping `layout`.
@@ -27,9 +30,12 @@ fn one_group_session(layout: WorkspaceLayoutNode) -> LastSession {
             color: None,
             layout,
             window_id: None,
+            active_panel_index: None,
+            extra: Default::default(),
         }],
         active_group_index: 0,
         windows: None,
+        extra: Default::default(),
     }
 }
 
@@ -325,11 +331,14 @@ fn filter_drops_a_group_whose_every_tab_was_deselected() {
         version: "1".to_string(),
         active_group_index: 1,
         windows: None,
+        extra: Default::default(),
         tab_groups: vec![
             WorkspaceTabGroupDef {
                 name: "A".to_string(),
                 color: None,
                 window_id: None,
+                active_panel_index: None,
+                extra: Default::default(),
                 layout: leaf(vec![WorkspaceTabDef {
                     title: Some("a".to_string()),
                     ..Default::default()
@@ -339,6 +348,8 @@ fn filter_drops_a_group_whose_every_tab_was_deselected() {
                 name: "B".to_string(),
                 color: None,
                 window_id: None,
+                active_panel_index: None,
+                extra: Default::default(),
                 layout: leaf(vec![WorkspaceTabDef {
                     title: Some("b".to_string()),
                     ..Default::default()
@@ -451,8 +462,12 @@ fn arb_tab() -> impl Strategy<Value = WorkspaceTabDef> {
 }
 
 fn arb_layout() -> impl Strategy<Value = WorkspaceLayoutNode> {
-    let leaf = prop::collection::vec(arb_tab(), 0..4)
-        .prop_map(|tabs| WorkspaceLayoutNode::Leaf(WorkspaceLeafNode { tabs }));
+    let leaf = prop::collection::vec(arb_tab(), 0..4).prop_map(|tabs| {
+        WorkspaceLayoutNode::Leaf(WorkspaceLeafNode {
+            tabs,
+            active_tab_index: None,
+        })
+    });
     leaf.prop_recursive(3, 24, 4, |inner| {
         (
             prop::sample::select(vec![SplitDirection::Horizontal, SplitDirection::Vertical]),
@@ -516,4 +531,120 @@ proptest! {
         prop_assert_eq!(prompt.tab_count, count_tabs(&layout));
         prop_assert_eq!(prompt.tabs.len(), count_tabs(&layout));
     }
+}
+
+// ── #7057: every tab kind, the shown tab / panel, window geometry ────────────
+
+/// A stored session in the shape the frontend writes since #7057: a colored
+/// RDP tab, a saved-file editor tab, the shown tab and panel, and windows
+/// with geometry.
+fn session_7057() -> LastSession {
+    serde_json::from_value(json!({
+        "version": "1",
+        "activeGroupIndex": 0,
+        "activeWorkspaceId": "ws-1",
+        "windows": [{ "id": "main", "geometry": { "x": 10, "y": 20, "width": 900, "height": 700 } }],
+        "tabGroups": [{
+            "name": "G",
+            "active": true,
+            "activePanelIndex": 1,
+            "layout": {
+                "type": "split",
+                "direction": "horizontal",
+                "children": [
+                    { "type": "leaf", "tabs": [{ "title": "shell" }] },
+                    {
+                        "type": "leaf",
+                        "activeTabIndex": 2,
+                        "tabs": [
+                            { "kind": "editor", "title": "a.txt", "editor": { "filePath": "/tmp/a.txt" } },
+                            { "kind": "network-tool", "title": "Ping", "networkTool": { "tool": "ping" } },
+                            {
+                                "kind": "remote-desktop",
+                                "color": "#ff0000",
+                                "inlineConfig": { "type": "rdp", "config": { "host": "h" } }
+                            }
+                        ]
+                    }
+                ]
+            }
+        }]
+    }))
+    .expect("a #7057 session parses")
+}
+
+#[test]
+fn a_full_selection_keeps_every_new_field() {
+    let session = session_7057();
+    let all = set(&[0, 1, 2, 3]);
+    let filtered = filter_session_by_selection(&session, &all);
+    assert_eq!(
+        serde_json::to_value(&filtered).unwrap(),
+        serde_json::to_value(&session).unwrap()
+    );
+    let json = serde_json::to_value(&filtered).unwrap();
+    assert_eq!(json["activeWorkspaceId"], "ws-1");
+    assert_eq!(json["windows"][0]["geometry"]["width"], 900);
+    assert_eq!(json["tabGroups"][0]["active"], true);
+    let tabs = &json["tabGroups"][0]["layout"]["children"][1]["tabs"];
+    assert_eq!(tabs[0]["editor"]["filePath"], "/tmp/a.txt");
+    assert_eq!(tabs[2]["color"], "#ff0000");
+}
+
+#[test]
+fn a_partial_selection_remaps_the_shown_tab_and_panel() {
+    // Drop the shell (panel 0) and the editor: the right panel becomes panel 0
+    // and the RDP tab, shown before, is still shown at its new index.
+    let filtered = filter_session_by_selection(&session_7057(), &set(&[2, 3]));
+    let group = &filtered.tab_groups[0];
+    assert_eq!(group.active_panel_index, Some(0));
+    let WorkspaceLayoutNode::Leaf(leaf) = &group.layout else {
+        panic!("the split collapses to the surviving leaf");
+    };
+    assert_eq!(leaf.tabs.len(), 2);
+    assert_eq!(leaf.active_tab_index, Some(1));
+}
+
+#[test]
+fn a_pruned_shown_tab_or_panel_is_forgotten() {
+    // Keep only the shell: the focused panel and its shown tab are gone.
+    let filtered = filter_session_by_selection(&session_7057(), &set(&[0]));
+    assert_eq!(filtered.tab_groups[0].active_panel_index, None);
+    let WorkspaceLayoutNode::Leaf(leaf) = &filtered.tab_groups[0].layout else {
+        panic!("leaf expected");
+    };
+    assert_eq!(leaf.active_tab_index, None);
+}
+
+#[test]
+fn new_tab_kinds_are_labelled_and_not_probed() {
+    let prompt = summarize_last_session(&session_7057(), &[]);
+    let labels: Vec<&str> = prompt.tabs.iter().map(|t| t.type_label.as_str()).collect();
+    assert_eq!(labels, vec!["Terminal", "Editor", "Network tool", "RDP"]);
+    assert_eq!(prompt.tabs[1].title, "a.txt");
+    for tab in &prompt.tabs[1..3] {
+        assert_eq!(tab.target.as_ref().map(|t| t.kind), Some(TargetKind::Local));
+    }
+}
+
+#[test]
+fn an_old_session_has_no_new_fields() {
+    let old: LastSession = serde_json::from_value(json!({
+        "version": "1",
+        "activeGroupIndex": 0,
+        "tabGroups": [{ "name": "G", "layout": { "type": "leaf", "tabs": [{ "title": "t" }] } }]
+    }))
+    .unwrap();
+    let group = &old.tab_groups[0];
+    assert_eq!(group.active_panel_index, None);
+    assert!(group.extra.is_empty());
+    let WorkspaceLayoutNode::Leaf(leaf) = &group.layout else {
+        panic!("leaf expected");
+    };
+    assert_eq!(leaf.active_tab_index, None);
+    assert_eq!(leaf.tabs[0].kind, None);
+    assert_eq!(
+        serde_json::to_value(&old).unwrap()["tabGroups"][0],
+        json!({ "name": "G", "layout": { "type": "leaf", "tabs": [{ "title": "t" }] } })
+    );
 }

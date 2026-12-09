@@ -347,7 +347,12 @@ mod tests {
                 name: "Group 1".to_string(),
                 color: None,
                 window_id: None,
-                layout: WorkspaceLayoutNode::Leaf { tabs: vec![] },
+                layout: WorkspaceLayoutNode::Leaf {
+                    tabs: vec![],
+                    active_tab_index: None,
+                },
+                active: false,
+                active_panel_index: None,
             }],
             active_group_index: 0,
             windows: None,
@@ -528,9 +533,11 @@ mod tests {
         session.windows = Some(vec![
             WorkspaceWindowDef {
                 id: "main".to_string(),
+                geometry: None,
             },
             WorkspaceWindowDef {
                 id: "win-1".to_string(),
+                geometry: None,
             },
         ]);
 
@@ -600,7 +607,7 @@ mod tests {
         fs::write(&storage.file_path, raw).unwrap();
 
         let session = storage.load().unwrap().unwrap();
-        let WorkspaceLayoutNode::Leaf { tabs } = &session.tab_groups[0].layout else {
+        let WorkspaceLayoutNode::Leaf { tabs, .. } = &session.tab_groups[0].layout else {
             panic!("leaf expected");
         };
         assert_eq!(
@@ -740,6 +747,7 @@ mod tests {
             initial_command: None,
             pending_initial_command: None,
             inline_config_unconfirmed: false,
+            ..Default::default()
         }
     }
 
@@ -752,6 +760,7 @@ mod tests {
         let mut session = sample_session();
         session.tab_groups[0].layout = WorkspaceLayoutNode::Leaf {
             tabs: vec![tab("Work/a"), tab("other")],
+            active_tab_index: None,
         };
         mgr.save(session).unwrap();
 
@@ -760,7 +769,7 @@ mod tests {
             .unwrap());
 
         let loaded = test_manager(&dir).load().unwrap().unwrap();
-        let WorkspaceLayoutNode::Leaf { tabs } = &loaded.tab_groups[0].layout else {
+        let WorkspaceLayoutNode::Leaf { tabs, .. } = &loaded.tab_groups[0].layout else {
             panic!("leaf expected");
         };
         assert_eq!(tabs[0].connection_ref.as_deref(), Some("Job/a"));

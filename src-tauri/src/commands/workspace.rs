@@ -276,7 +276,7 @@ mod tests {
         assert_eq!(name, "From file");
 
         let ws = manager.load_workspace("ws-file").unwrap();
-        let WorkspaceLayoutNode::Leaf { tabs } = &ws.tab_groups[0].layout else {
+        let WorkspaceLayoutNode::Leaf { tabs, .. } = &ws.tab_groups[0].layout else {
             panic!("expected leaf");
         };
         assert_eq!(tabs[0].initial_command, None);
