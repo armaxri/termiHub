@@ -40,4 +40,24 @@ describe("rankPaletteSettings", () => {
   it("does not match scattered letters", () => {
     expect(rankPaletteSettings(settings, "fntsz")).toEqual([]);
   });
+
+  // #7139: several words match in any order, across the label and aliases.
+  it.each([
+    ["dark theme", "setting:theme"],
+    ["theme dark", "setting:theme"],
+    ["terminal colors", "setting:theme"],
+    ["reset settings", "setting:resetAllSettings"],
+    ["density", "setting:interfaceZoom"],
+  ])("finds %s as %s", (query, key) => {
+    expect(rankPaletteSettings(settings, query).map((s) => s.key)).toContain(key);
+  });
+
+  it("ranks a whole-phrase match before a match of scattered words", () => {
+    const keys = rankPaletteSettings(settings, "font size").map((s) => s.key);
+    expect(keys[0]).toBe("setting:fontSize");
+  });
+
+  it("finds nothing when one of the words matches nothing", () => {
+    expect(rankPaletteSettings(settings, "dark zzzunknown")).toEqual([]);
+  });
 });
