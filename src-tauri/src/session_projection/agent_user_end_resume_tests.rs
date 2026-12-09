@@ -154,8 +154,10 @@ fn the_resumed_repaint_ends_where_the_session_was_resumed() {
     let rig = Rig::new(&["tab-a"]);
     rig.end_agent(AgentEndReason::User);
     // What the agent holds when the session is resumed, then once it went on.
-    rig.agent.push("session.getBuffer", agent_buffer(before, REPLAY));
-    rig.agent.push("session.getBuffer", agent_buffer(&all, REPLAY));
+    rig.agent
+        .push("session.getBuffer", agent_buffer(before, REPLAY));
+    rig.agent
+        .push("session.getBuffer", agent_buffer(&all, REPLAY));
 
     let session = rig
         .reconnect_tab("tab-a", 1)
