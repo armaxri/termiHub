@@ -1,14 +1,18 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AppInfo } from "@/types/generated/AppInfo";
 import {
+  BUG_REPORT_TEMPLATE,
   DOCS_URL,
+  ENVIRONMENT_FIELD_ID,
   NEW_ISSUE_URL,
   RELEASES_URL,
   buildInfoLines,
   buildInfoRows,
   releaseNotesLabel,
   releaseNotesUrl,
-  reportIssueBody,
+  reportIssueEnvironment,
   reportIssueUrl,
 } from "./helpLinks";
 
@@ -75,20 +79,32 @@ describe("help links (#6900)", () => {
   });
 });
 
-describe("problem report prefill (#6900)", () => {
-  it("prefills the issue body with prompts and the environment, and attaches nothing", () => {
-    const body = reportIssueBody(release, "linux");
-    expect(body).toContain("### What happened");
-    expect(body).toContain("### Steps to reproduce");
+describe("problem report prefill (#6900, #7214)", () => {
+  it("prefills the environment with the build-info block, one list item per row", () => {
+    const environment = reportIssueEnvironment(release, "linux");
     // The same block every screen shows and copies (#7020).
-    for (const line of buildInfoLines(release, "linux")) expect(body).toContain(`- ${line}`);
-    expect(body).toContain("nothing is attached for you");
+    expect(environment.split("\n")).toEqual(
+      buildInfoLines(release, "linux").map((line) => `- ${line}`)
+    );
   });
 
-  it("builds a new-issue URL whose body round-trips exactly", () => {
+  it("opens the bug report form with only the environment field prefilled", () => {
     const url = new URL(reportIssueUrl(release, "linux"));
     expect(`${url.origin}${url.pathname}`).toBe(NEW_ISSUE_URL);
-    expect(url.searchParams.get("body")).toBe(reportIssueBody(release, "linux"));
-    expect([...url.searchParams.keys()]).toEqual(["body"]);
+    expect(NEW_ISSUE_URL).toBe("https://github.com/armaxri/termiHub/issues/new");
+    expect(url.searchParams.get("template")).toBe("bug_report.yml");
+    expect(url.searchParams.get("environment")).toBe(reportIssueEnvironment(release, "linux"));
+    expect([...url.searchParams.keys()]).toEqual(["template", "environment"]);
+  });
+
+  it("names a form and field id that exist in the repository's issue template", () => {
+    // Blank issues are disabled (.github/ISSUE_TEMPLATE/config.yml), so a renamed
+    // form or field id would silently drop the prefill.
+    const dir = resolve(__dirname, "../../.github/ISSUE_TEMPLATE");
+    const form = readFileSync(resolve(dir, BUG_REPORT_TEMPLATE), "utf8");
+    expect(form).toMatch(new RegExp(`^\\s+id: ${ENVIRONMENT_FIELD_ID}$`, "m"));
+    const config = readFileSync(resolve(dir, "config.yml"), "utf8");
+    expect(config).toMatch(/^blank_issues_enabled: false$/m);
+    expect(config).toContain("https://github.com/armaxri/termiHub/security/advisories/new");
   });
 });

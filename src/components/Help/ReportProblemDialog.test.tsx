@@ -114,7 +114,7 @@ describe("ReportProblemDialog (#6900)", () => {
     ]);
   });
 
-  it("opens the prefilled issue form only when asked, with a redacted body", async () => {
+  it("opens the prefilled bug report form only when asked, with a redacted environment", async () => {
     await renderOpen();
     await act(async () => {
       byId("report-problem-open-issue")!.click();
@@ -123,11 +123,12 @@ describe("ReportProblemDialog (#6900)", () => {
     expect(mockedOpenUrl).toHaveBeenCalledTimes(1);
     const url = new URL(mockedOpenUrl.mock.calls[0][0] as string);
     expect(url.pathname).toBe("/armaxri/termiHub/issues/new");
-    const body = url.searchParams.get("body") ?? "";
-    expect(body).toContain("- Version: v0.1.0");
-    expect(body).toContain("- Build: abc1234");
-    expect(body).toContain("- OS: macOS");
-    expect(body).toContain("[redacted]");
+    expect(url.searchParams.get("template")).toBe("bug_report.yml");
+    const environment = url.searchParams.get("environment") ?? "";
+    expect(environment).toContain("- Version: v0.1.0");
+    expect(environment).toContain("- Build: abc1234");
+    expect(environment).toContain("- OS: macOS");
+    expect(environment).toContain("[redacted]");
   });
 
   it("opens nothing when redaction fails", async () => {

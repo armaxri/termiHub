@@ -5,7 +5,7 @@ import { Button, Modal } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppInfo } from "@/hooks/useAppInfo";
 import { openHelpUrl } from "@/services/helpActions";
-import { newIssueUrl, reportIssueBody } from "@/services/helpLinks";
+import { bugReportUrl, reportIssueEnvironment } from "@/services/helpLinks";
 import { MASKED_IDENTIFIERS_NOTE, redactForExport } from "@/utils/exportRedaction";
 import { getBasename } from "@/utils/paths";
 import { getPlatform } from "@/utils/platform";
@@ -69,8 +69,8 @@ export interface ReportProblemModalProps {
  *    named here with Show in folder.
  * 3. Open the tracker's issue form in the browser.
  *
- * termiHub sends nothing itself and never attaches logs. The prefilled body
- * goes through the shared export redaction (#7017) like every other way out.
+ * termiHub sends nothing itself and never attaches logs. The prefilled
+ * Environment field of the bug report form (#7214) goes through the shared export redaction (#7017) like every other way out.
  */
 export function ReportProblemModal({
   open,
@@ -83,8 +83,8 @@ export function ReportProblemModal({
   const platform = getPlatform();
 
   const handleOpenIssue = async () => {
-    const body = await redactForExport(reportIssueBody(appInfo, platform));
-    await openHelpUrl(newIssueUrl(body));
+    const environment = await redactForExport(reportIssueEnvironment(appInfo, platform));
+    await openHelpUrl(bugReportUrl(environment));
   };
 
   return (

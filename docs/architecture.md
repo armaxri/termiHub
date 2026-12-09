@@ -4042,6 +4042,15 @@ terminal sessions for people who expect nothing to leave their machine.
   issue form. The export dialog previews any bundle entry's redacted text
   (`preview_diagnostics_entry`, the same `redacted_entry_text` the zip writer uses), and
   Settings → General → Diagnostics lists past local crash reports (`list_crash_reports`).
+- **The issue form is a GitHub issue form** (#7214). `.github/ISSUE_TEMPLATE/` holds
+  `bug_report.yml` (what happened, expected, steps, environment) and `feature_request.yml`.
+  `config.yml` disables blank issues and routes security reports to the private advisory flow
+  (`/security/advisories/new`, as `SECURITY.md` asks). Because blank issues are off, a `?body=`
+  prefill would be dropped, so Report a problem opens
+  `issues/new?template=bug_report.yml&environment=…` (`bugReportUrl` in
+  `src/services/helpLinks.ts`): only the redacted build-info block is prefilled, by field id.
+  Renaming the form or its `environment` id breaks the prefill; `helpLinks.test.ts` reads the
+  template to pin both.
 - **The user decides what leaves the machine.** On the next start after a crash, a non-blocking
   bottom banner (the shared `BottomBanner`, which outranks every other bottom banner) says a crash
   report was saved locally and nothing was sent. Its actions are **Don't show again** (persists

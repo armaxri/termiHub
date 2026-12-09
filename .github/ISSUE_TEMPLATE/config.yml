@@ -1,0 +1,11 @@
+# Issue chooser (#7214). Blank issues are off: every report goes through a form, and the
+# in-app "Report a problem…" opens the bug report form with its Environment field prefilled
+# (src/services/helpLinks.ts). Security reports go to the private advisory flow (SECURITY.md).
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/armaxri/termiHub/security/advisories/new
+    about: Please report security issues privately here, never in a public issue (see SECURITY.md).
+  - name: Usage guide
+    url: https://github.com/armaxri/termiHub#usage-guide
+    about: How to install and use termiHub.
