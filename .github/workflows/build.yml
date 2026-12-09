@@ -1,16 +1,32 @@
 name: Build
 
+# POST-MERGE on develop (lean PR lane, 2026-12-09). A PR into develop no longer
+# runs this workflow: the release compile caught nothing the PR lane does not
+# already catch (its one failure in ~90 PR runs on 2026-12-08 was a tsc error that
+# Frontend Code Quality reports too; 0 failures in 318 runs before that), and it
+# cost two jobs and ~11 runner-minutes on every Rust or frontend PR. The cheap
+# compile signals stay on the PR: tsc/eslint (Frontend Code Quality), clippy
+# --all-targets (Rust Code Quality) and the Linux test build (Run Tests). Every
+# push to develop/main runs it, so its release-binary guards (plugin runner
+# digest, no test-bridge code, shell-integration CLI smoke) still grade every
+# merge; a red develop run is the alarm. PRs into main (release PRs) keep it:
+# main's enforced protection requires "Build on ubuntu-latest".
 on:
   pull_request:
+    branches: [ main ]
+  push:
     branches: [ main, develop ]
   # Manual full run on any ref.
   workflow_dispatch:
 
-# Cancel an in-flight PR build when a newer commit is pushed to the same PR —
-# no point finishing a build for a superseded commit.
+# Concurrency (#4119, CI strategy 2026-12-08): a newer commit on the same PR
+# cancels the PR's in-flight build. A push to develop/main is never cancelled:
+# GitHub keeps one running and one pending run per group and a newer push
+# replaces the pending one, so develop is debounced onto its newest tip. The
+# event name is part of the group, so a push never cancels a dispatched run.
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  group: build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least-privilege token (CI-010). The job only checks out and compiles the app
 # (no bundle upload, no PR comment, no push) — read-only is sufficient.
@@ -18,8 +34,9 @@ permissions:
   contents: read
 
 jobs:
-  # Changed-area detection (#3325) — same classifier as code-quality.yml.
-  # Fail-open: if this job fails, `build` still runs (gates on `!= 'false'`).
+  # Changed-area detection (#3325) — same classifier as code-quality.yml. On a
+  # push every area is on. Fail-open: if this job fails, `build` still runs
+  # (gates on `!= 'false'`).
   changes:
     name: Detect Changed Areas
     runs-on: ubuntu-latest
@@ -39,18 +56,16 @@ jobs:
         id: detect
         uses: ./.github/actions/detect-changes
 
-  # ONE fast release-compile smoke per PR (#3325), on Linux only, and only when
-  # Rust or frontend code changed. It is kept because it is the only pre-merge
-  # exercise of the `tauri build` wiring the tests never touch: the production
-  # `pnpm build` (Vite bundling, beforeBuildCommand), `frontendDist`, the
-  # release profile and `custom-protocol` feature. It does NOT bundle
-  # installers (`--no-bundle`).
+  # ONE fast release-compile smoke (#3325), on Linux only (on a release PR only
+  # when Rust or frontend code changed). It exercises the `tauri build` wiring
+  # the tests never touch: the production `pnpm build` (Vite bundling,
+  # beforeBuildCommand), `frontendDist`, the release profile and
+  # `custom-protocol` feature, and then checks the release binary. It does NOT
+  # bundle installers (`--no-bundle`).
   #
-  # The macOS and Windows release compiles moved POST-MERGE: dev-build.yml builds
+  # The macOS and Windows release compiles run in dev-build.yml, which builds
   # full installers for every platform/arch (macOS arm64+x64, Windows x64, Linux
-  # x64+arm64) on every push to develop/main, which strictly covers the old PR
-  # legs. Per-platform *Rust* breakage is still caught on the PR by the Windows
-  # "Run Tests" leg (code-quality.yml) whenever Rust changes.
+  # x64+arm64) post-merge.
   build:
     name: Build on ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}

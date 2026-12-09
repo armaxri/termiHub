@@ -9,30 +9,16 @@ name: Plugin Packaging
 # against the library each OS built, and loads the fat package on Linux. Each
 # Unix OS also runs the OS-sandbox escape probe (#4186).
 #
-# Lane policy (#3325/#3326): on a PR this runs only when the plugin surface
-# changes, and only on ubuntu + windows (macOS runners are the scarcest in the
-# pool). Every push to develop/main runs it on all three platforms.
+# Lane policy: POST-MERGE only (lean PR lane, 2026-12-09). Package-then-load
+# and the sandbox escape probe are integration grades, not build/lint/unit
+# checks, and a plugin-surface PR spent ~6 jobs (one on Windows) here. Every
+# push to develop/main runs it on all three platforms; a red develop run is
+# the alarm. The PR lane still clippies and unit-tests the plugin crates (Rust
+# Code Quality, Run Tests). To grade a PR branch before merging, dispatch it.
 on:
-  pull_request:
-    branches: [ main, develop ]
-    paths:
-      - 'plugin-api/**'
-      - 'plugin-runner/**'
-      - 'win-security/**'
-      - 'core/tests/plugin_runner*'
-      - 'core/src/plugin/**'
-      - 'core/src/bin/plugin_*.rs'
-      - 'core/tests/plugin_package_load.rs'
-      - 'core/tests/fixtures/test-plugin/**'
-      - 'core/build.rs'
-      - 'examples/plugins/**'
-      - 'scripts/package-plugin.*'
-      - 'plugins/keys/first-party-publisher.pub.pem'
-      - '.github/workflows/plugin-packaging.yml'
-      - '.github/actions/docker-hub-mirror/**'
-      - 'scripts/internal/registry-mirror.sh'
   push:
     branches: [ main, develop ]
+  workflow_dispatch:
 
 # Concurrency (#4119, CI strategy 2026-12-08). A newer commit on the same PR
 # cancels the PR's in-flight run. A push to develop is NEVER cancelled: GitHub
@@ -92,10 +78,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: >-
-          ${{ fromJSON(github.event_name == 'pull_request'
-          && '["ubuntu-latest","windows-latest"]'
-          || '["ubuntu-latest","windows-latest","macos-latest"]') }}
+        os: [ubuntu-latest, windows-latest, macos-latest]
 
     steps:
       - name: Checkout code
