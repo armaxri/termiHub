@@ -5,6 +5,7 @@
  * file-browser (FTP) tabs render them inside {@link ConnectProgress} so every
  * connection type fails, aborts and retries with the same words and buttons.
  */
+import type { ReactNode } from "react";
 import { Copy, Pencil, RefreshCw, X } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { Button } from "@/components/ui/Button";
@@ -161,6 +162,12 @@ export interface ConnectFailureActionsProps {
    * the fix (credential re-entry after a rejected sign-in, #6481).
    */
   retrySecondary?: boolean;
+  /**
+   * Actions that follow Retry and come before Edit connection, as on a
+   * terminal's failure screen: the network step (Ping host, Look up host,
+   * #6833). Retry stays first, so it is the one that takes focus (#7113).
+   */
+  afterRetry?: ReactNode;
 }
 
 /**
@@ -174,6 +181,7 @@ export function ConnectFailureActions({
   onClose,
   testIds,
   retrySecondary = false,
+  afterRetry,
 }: ConnectFailureActionsProps) {
   return (
     <>
@@ -188,6 +196,7 @@ export function ConnectFailureActions({
           Retry
         </Button>
       )}
+      {afterRetry}
       {onEdit && (
         <Button
           size="sm"
