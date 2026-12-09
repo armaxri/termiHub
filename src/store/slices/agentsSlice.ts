@@ -62,7 +62,33 @@ import { clock } from "@/utils/clock";
  * trees through the root-local `setAndReseed` layout-region reseed and the
  * `tabContent` by-id map (#2539), so it belongs to the tabs/layout domain.
  */
+/**
+ * An update this desktop asked an agent for that has not run yet (#7126):
+ * `waiting` for the agent's sessions to close, or `applying` (the agent is
+ * restarting into it). Kept until the agent comes back on `version`, the user
+ * cancels it, or the update turns out not to have happened.
+ */
+export interface AgentUpdateWaiting {
+  /** The version the agent updates to. */
+  version: string;
+  /** The version the agent ran when the update was asked for. */
+  fromVersion?: string;
+  /** Sessions it waits for (0 while applying). */
+  activeSessions: number;
+  /** Waiting for sessions to close, or restarting into the new version. */
+  phase: "waiting" | "applying";
+}
+
 export interface AgentsSlice {
+  /**
+   * Updates this desktop asked for that have not run yet, by agent id (#7126).
+   * The strip and the row marker show them until they run, with Cancel.
+   */
+  agentUpdatesWaiting: Record<string, AgentUpdateWaiting>;
+  /** Record (or replace) a waiting update for an agent. */
+  setAgentUpdateWaiting: (agentId: string, waiting: AgentUpdateWaiting) => void;
+  /** Forget an agent's waiting update (it ran, failed or was cancelled). */
+  clearAgentUpdateWaiting: (agentId: string) => void;
   /** Staged/available agent updates by agent id, from `agent.update_available` (#1352). */
   agentUpdates: Record<string, AgentPendingUpdate>;
   /** Per-agent dismissal of the deferred-update banner (#1352). */
@@ -208,6 +234,21 @@ function manualReconnectAction(
 }
 
 export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (set, get) => ({
+  agentUpdatesWaiting: {},
+
+  setAgentUpdateWaiting: (agentId, waiting) => {
+    set((s) => ({ agentUpdatesWaiting: { ...s.agentUpdatesWaiting, [agentId]: waiting } }));
+  },
+
+  clearAgentUpdateWaiting: (agentId) => {
+    set((s) => {
+      if (!(agentId in s.agentUpdatesWaiting)) return {};
+      const next = { ...s.agentUpdatesWaiting };
+      delete next[agentId];
+      return { agentUpdatesWaiting: next };
+    });
+  },
+
   agentUpdates: {},
   agentUpdatesDismissed: {},
 

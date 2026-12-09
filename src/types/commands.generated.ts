@@ -225,6 +225,7 @@ export interface Commands {
   };
   assess_plugin_trust: { args: { path: string }; result: PluginTrustInfo };
   attach_persistent_tab: { args: { connectionId: string; tabId: string }; result: number };
+  cancel_agent_deferred_update: { args: { agentId: string }; result: boolean };
   cancel_agent_setup: { args: { agentId: string }; result: boolean };
   cancel_agent_update_reconnect: {
     args: { agentId: string; superseded: boolean } | { agentId: string };
