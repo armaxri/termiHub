@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc && node --max-old-space-size=4096 node_modules/vite/bin/vite.js build",
+    "build": "node --max-old-space-size=2048 node_modules/typescript/bin/tsc -p tsconfig.build.json && node scripts/internal/vite-build.mjs",
     "preview": "vite preview",
     "tauri": "node scripts/internal/tauri.mjs",
     "test": "vitest run",
