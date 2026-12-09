@@ -147,6 +147,14 @@ toast.failure({ title: `Couldn't stop ${name}`, reason: err, retry: () => stop(i
 | Couldn't load bookmarks — _permission denied_        | Could not load bookmarks: permission denied |
 | Couldn't stop 3 sessions — _session not found_       | Failed to kill 3 sessions                   |
 
+**A list of what failed** ([#7197](https://github.com/armaxri/termiHub/issues/7197)): when several
+things fail, the description names them with their reason, "web1, web2, db (permission denied)".
+A longer list names the first three ("web1, web2, db and 4 more") and puts every item with its
+reason behind a "Details" disclosure (`toast.failure({ …, details })`, built by
+`failureListText` in `src/utils/failureList.ts`). A **partial result** whose buttons act on what
+did go through says that first: "Imported 9 of 12 connections into Work", then "3 couldn't be
+saved: …", with Show and Undo for the 9. It is one toast, never a failure beside a success.
+
 Why "Couldn't": it reads as plain speech, it is the shortest of the three phrasings in use ("Failed
 to", "Could not", "Couldn't"), and it keeps the user's goal in front ("Couldn't save" rather than
 a report about the program). Why the split: a title that only names the action stays scannable in
