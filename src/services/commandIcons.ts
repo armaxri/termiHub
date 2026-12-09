@@ -28,6 +28,7 @@ import {
   Layers,
   Maximize2,
   PanelLeft,
+  Pin,
   Play,
   Radio,
   Rows2,
@@ -67,6 +68,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "close-tab": X,
   "next-tab": ChevronRight,
   "reopen-closed-tab": Undo2,
+  "toggle-pin-tab": Pin,
   ...Object.fromEntries(
     Array.from({ length: 9 }, (_, i) => [`switch-to-tab-${i + 1}`, ArrowRightToLine])
   ),

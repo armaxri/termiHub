@@ -17,6 +17,7 @@ import {
 } from "@/utils/tabGroupCloseGuard";
 import { mergePanel, moveTabToPanel, panelMergeTarget } from "@/utils/panelMove";
 import { requestTabClose } from "@/utils/tabCloseFlow";
+import { isPinned } from "@/utils/pinnedTabs";
 import { settingsAskBeforeClose } from "@/utils/closeConfirm";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import { getCommandMarkTracker } from "@/services/commandMarks";
@@ -111,6 +112,13 @@ function closeActiveTab(): void {
       unsaved: true,
     });
   }
+}
+
+/** Pin the active tab, or unpin it when it is pinned (#7060). */
+function toggleActiveTabPinned(): void {
+  const panel = activeLeaf();
+  const tab = panel?.tabs.find((t) => t.id === panel.activeTabId);
+  if (tab) useAppStore.getState().setTabPinned(tab.id, !isPinned(tab));
 }
 
 /** Whether the active panel has more than one tab to cycle between. */
@@ -438,6 +446,12 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     unavailableReason: "No closed tab to reopen",
   },
   "prev-tab": { isAvailable: hasMultipleTabs, run: () => cycleTab(-1), unavailableReason: ONE_TAB },
+  // Pin or unpin the active tab (#7060), as the tab menu does.
+  "toggle-pin-tab": {
+    isAvailable: () => !!activeLeaf()?.activeTabId,
+    run: toggleActiveTabPinned,
+    unavailableReason: NO_TAB,
+  },
   "focus-up": {
     isAvailable: () => canFocusPanel("up"),
     run: () => focusPanel("up"),
