@@ -117,6 +117,7 @@ private = { ignore = true }
 # nor the RUSTSEC/yank advisories gate sees them:
 #   - vendor/vnc-rs     — a workspace member, a path dependency of termihub-core;
 #   - vendor/serial2    — a [patch.crates-io] replacement (root Cargo.toml);
+#   - vendor/serial2-tokio — a [patch.crates-io] replacement (root Cargo.toml);
 #   - vendor/libunftp   — a [patch.crates-io] replacement (root Cargo.toml).
 # (The sidecar's own vendored ironrdp-* forks: see rdp-sidecar/deny.toml.)
 # Their upstream drift and advisories are monitored through
