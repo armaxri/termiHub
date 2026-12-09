@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { errorMessage } from "@/utils/errorMessage";
 import {
   dndId,
   readDndPanelId,
@@ -75,6 +76,6 @@ describe("copyTerminalSelection (FEC-018)", () => {
     // reported rather than swallowed as an unhandled rejection.
     expect(clearSelection).not.toHaveBeenCalled();
     expect(reportError).toHaveBeenCalledTimes(1);
-    expect(reportError.mock.calls[0][0]).toContain("clipboard busy");
+    expect(errorMessage(reportError.mock.calls[0][0])).toContain("clipboard busy");
   });
 });

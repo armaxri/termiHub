@@ -83,6 +83,10 @@ export interface MacroFanoutOutcome {
 export interface MacroFanoutSummary {
   /** `success` only when every requested terminal got the whole macro. */
   kind: "success" | "info" | "error";
+  /**
+   * The toast title. An `error` one is the error toast title, so it names the
+   * outcome or says "Couldn't …" (#7012); macroFanout.test.ts checks each.
+   */
   message: string;
   description?: string;
 }
@@ -118,7 +122,7 @@ export function describeMacroFanoutOutcome(
   if (o.status === "error") {
     return {
       kind: "error",
-      message: `Could not finish “${macroName}” — no target terminal is still connected`,
+      message: `Couldn't finish “${macroName}”: no target terminal is still connected`,
       description: detail,
     };
   }

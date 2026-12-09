@@ -21,6 +21,8 @@ import { ConnectionEditor } from "./ConnectionEditor";
 import { TooltipProvider } from "@/components/ui";
 import { DEFAULT_AGENT_SETTINGS } from "@/types/connection";
 import type { RemoteAgentDefinition } from "@/types/connection";
+import type { ToastFailure } from "@/components/ui/Toast/toast";
+import { failureTo } from "@/test/toastFailure";
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
@@ -37,6 +39,7 @@ vi.mock("@/components/ui/Toast", async () => {
     toast: {
       success: (...args: unknown[]) => toastSuccess(...args),
       error: (...args: unknown[]) => toastError(...args),
+      failure: (f: ToastFailure) => failureTo(toastError, f),
       info: vi.fn(),
       loading: vi.fn(),
       dismiss: vi.fn(),
@@ -196,5 +199,6 @@ describe("ConnectionEditor — agent-definition save feedback (#1342)", () => {
     expect(toastSuccess).not.toHaveBeenCalled();
     // The async Button's error path surfaces the rejection instead of swallowing it.
     expect(toastError).toHaveBeenCalledTimes(1);
+    expect(toastError).toHaveBeenCalledWith("Couldn't complete that action — agent unreachable");
   });
 });

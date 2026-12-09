@@ -249,14 +249,14 @@ describe("FileBrowser — drag-to-move (PROD-006)", () => {
   it("refuses dropping a folder into itself", async () => {
     await renderLocal();
     await drop("/home/docs", "dir:/home/docs");
-    expect(toastError).toHaveBeenCalledWith('Cannot move "docs" into itself');
+    expect(toastError).toHaveBeenCalledWith(`Couldn't move "docs" into itself`);
     expect(calls("local_rename")).toEqual([]);
   });
 
   it("refuses dropping into a read-only folder", async () => {
     await renderLocal();
     await drop("/home/a.txt", "dir:/home/locked");
-    expect(toastError).toHaveBeenCalledWith('"locked" is read-only');
+    expect(toastError).toHaveBeenCalledWith(`Couldn't move into "locked": it is read-only`);
     expect(calls("local_rename")).toEqual([]);
   });
 

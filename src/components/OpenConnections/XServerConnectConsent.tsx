@@ -29,6 +29,12 @@ import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 export const X_SERVER_CONNECT_FAILED_TOAST_ID = "x-server-connect-failed";
 
 /**
+ * Title of that toast. It names the outcome, so it is not a "Couldn't …" title;
+ * a constant keeps it readable to the error toast guard (#7012).
+ */
+const X_SERVER_CONNECT_FAILED_TITLE = "X11 forwarding unavailable";
+
+/**
  * Toast copy for a connect whose X server provisioning failed (#5079): the
  * typed message plus, for a missing dependency, its install hint — so the
  * guidance is readable without opening anything — and an action that opens the
@@ -42,7 +48,7 @@ export function connectFailureToast(error: XServerError): {
   const isDependencyMissing = error.kind === "dependencyMissing";
   const hint = isDependencyMissing ? error.installHint : undefined;
   return {
-    title: "X11 forwarding unavailable",
+    title: X_SERVER_CONNECT_FAILED_TITLE,
     description: hint ? `${error.message} ${hint}` : error.message,
     actionLabel: isDependencyMissing
       ? `Install ${error.dependency ?? "dependency"}…`
@@ -135,7 +141,7 @@ export function XServerConnectConsent() {
         return;
       }
       const copy = connectFailureToast(failure);
-      toast.error(copy.title, {
+      toast.error(X_SERVER_CONNECT_FAILED_TITLE, {
         id: X_SERVER_CONNECT_FAILED_TOAST_ID,
         description: copy.description,
         testId: "x-server-connect-failed-toast",
@@ -233,7 +239,7 @@ export function XServerConnectConsent() {
     } catch (e) {
       const msg = errorMessage(e);
       frontendLog("x_server_connect_consent", `dependency install failed: ${msg}`);
-      toast.error(msg);
+      toast.failure({ title: `Couldn't install ${dep}`, reason: e });
       throw e; // return the Button to idle without a success flash
     }
   };

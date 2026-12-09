@@ -24,9 +24,17 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 vi.mock("@/components/ui/Toast", async () => {
   const actual =
     await vi.importActual<typeof import("@/components/ui/Toast")>("@/components/ui/Toast");
+  const { failureTo } = await import("@/test/toastFailure");
+  const error = vi.fn();
   return {
     ...actual,
-    toast: { ...actual.toast, error: vi.fn(), success: vi.fn() },
+    toast: {
+      ...actual.toast,
+      error,
+      success: vi.fn(),
+      // A failure toast reads as "title — reason" through the error spy (#7012).
+      failure: (f: Parameters<typeof failureTo>[1]) => failureTo(error, f),
+    },
   };
 });
 
@@ -293,7 +301,7 @@ describe("UpdateNotification failures (#6898)", () => {
     });
     await flush();
     expect(toast.error).toHaveBeenCalledWith(
-      expect.stringContaining("Could not skip this version: disk full")
+      expect.stringMatching(/^Couldn't .* — Could not skip this version: disk full/)
     );
     expect(byTestId("update-notification")).not.toBeNull();
     expect(dismiss).not.toHaveBeenCalled();

@@ -31,7 +31,6 @@ import {
   MenuSeparator,
 } from "@/components/ui";
 import { isWindows } from "@/utils/platform";
-import { errorMessage } from "@/utils/errorMessage";
 import { useTerminalRightClickRouting } from "./terminalRightClick";
 import { SerialLineMenuItems } from "@/components/Terminal/SerialLineMenuItems";
 
@@ -40,22 +39,28 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  * Copy a terminal selection to the OS clipboard, clearing the selection only
  * once the write succeeds. A failed clipboard IPC must not silently drop the
  * selection and let the user believe they copied (FEC-018) — it is surfaced via
- * `reportError`, matching the other copy paths.
+ * `reportError` with the caught error, matching the other copy paths
+ * ({@link reportCopySelectionFailure} raises the toast).
  */
 export async function copyTerminalSelection(
   selection: string,
   deps: {
     writeClipboard: (text: string) => Promise<void>;
     clearSelection: () => void;
-    reportError: (message: string) => void;
+    reportError: (err: unknown) => void;
   }
 ): Promise<void> {
   try {
     await deps.writeClipboard(selection);
     deps.clearSelection();
   } catch (err) {
-    deps.reportError(`Failed to copy selection: ${errorMessage(err)}`);
+    deps.reportError(err);
   }
+}
+
+/** The toast for a failed terminal selection copy (#7012). */
+export function reportCopySelectionFailure(err: unknown): void {
+  toast.failure({ title: "Couldn't copy selection", reason: err });
 }
 
 /**
@@ -188,7 +193,7 @@ export function TerminalContextMenu({
         void copyTerminalSelection(selection, {
           writeClipboard,
           clearSelection: () => clearTerminalSelection(tabId),
-          reportError: (message) => toast.error(message),
+          reportError: reportCopySelectionFailure,
         });
       } else {
         if (quickActionPastingRef.current) return;

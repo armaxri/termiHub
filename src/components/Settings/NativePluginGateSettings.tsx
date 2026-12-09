@@ -124,7 +124,7 @@ export function NativePluginGateSettings() {
     async (
       plugin: InstalledPlugin,
       options: { acceptUnverifiedToolchain: boolean; acceptReducedIsolation?: boolean },
-      failure: string
+      verb: "trust" | "load"
     ) => {
       try {
         await acknowledgeNativePlugin(plugin.manifest.id, plugin.trustSnapshot, options);
@@ -140,7 +140,7 @@ export function NativePluginGateSettings() {
           await Promise.all([loadPlugins(), load()]);
           return;
         }
-        toast.failure({ title: failure, reason: err });
+        toast.failure({ title: `Couldn't ${verb} ${plugin.manifest.name}`, reason: err });
         throw err;
       }
     },
@@ -149,19 +149,17 @@ export function NativePluginGateSettings() {
 
   const handleTrust = useCallback(
     (plugin: InstalledPlugin, acceptUnverifiedToolchain: boolean) => {
-      const name = plugin.manifest.name;
-      return acknowledge(plugin, { acceptUnverifiedToolchain }, `Couldn't trust ${name}`);
+      return acknowledge(plugin, { acceptUnverifiedToolchain }, "trust");
     },
     [acknowledge]
   );
 
   const handleAcceptReducedIsolation = useCallback(
     (plugin: InstalledPlugin, acceptUnverifiedToolchain: boolean) => {
-      const name = plugin.manifest.name;
       return acknowledge(
         plugin,
         { acceptUnverifiedToolchain, acceptReducedIsolation: true },
-        `Couldn't load ${name}`
+        "load"
       );
     },
     [acknowledge]

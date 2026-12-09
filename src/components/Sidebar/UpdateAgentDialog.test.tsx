@@ -23,11 +23,15 @@ vi.mock("@/components/ui/Toast/toast", async (importOriginal) =>
 
 vi.mock("@/components/ui/Toast", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui/Toast")>();
+  const { failureTo } = await import("@/test/toastFailure");
+  const error = vi.fn();
   return {
     ...actual,
     toast: {
       success: vi.fn(),
-      error: vi.fn(),
+      error,
+      // A failure toast reads as "title — reason" through the error spy (#7012).
+      failure: (f: Parameters<typeof failureTo>[1]) => failureTo(error, f),
       info: vi.fn(),
       loading: vi.fn(),
       dismiss: vi.fn(),
@@ -256,7 +260,7 @@ describe("UpdateAgentDialog", () => {
     expect(props.onOpenChange).not.toHaveBeenCalledWith(false);
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(
-      expect.stringContaining("previous agent v0.2.1 was restored")
+      expect.stringMatching(/^Couldn't .* — .*previous agent v0\.2\.1 was restored/)
     );
   });
 
@@ -273,7 +277,9 @@ describe("UpdateAgentDialog", () => {
     });
     expect(props.onOpenChange).not.toHaveBeenCalledWith(false);
     expect(toast.success).not.toHaveBeenCalled();
-    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("does not start"));
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringMatching(/^Couldn't .* — .*does not start/)
+    );
   });
 
   it("keeps the dialog open when a deferred coordinated update reports active sessions", async () => {

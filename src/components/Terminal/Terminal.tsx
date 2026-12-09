@@ -97,9 +97,11 @@ import { createShellRedrawWait } from "./shellRedrawWait";
 import { getRenderedCellWidth, remeasureCharSize } from "./xtermDimensions";
 import { trackUserInput } from "./xtermUserInput";
 import { attachTerminalMouseClipboard } from "./terminalMouseClipboard";
-import { copyTerminalSelection } from "@/components/SplitView/TerminalContextMenu";
+import {
+  copyTerminalSelection,
+  reportCopySelectionFailure,
+} from "@/components/SplitView/TerminalContextMenu";
 import { writeText as writeClipboardText } from "@tauri-apps/plugin-clipboard-manager";
-import { toast } from "@/components/ui";
 import { getPlatform } from "@/utils/platform";
 import {
   readTerminalPrompt,
@@ -1919,7 +1921,7 @@ export function Terminal({
               writeClipboard: writeClipboardText,
               // Keep the selection so the user still sees what was copied.
               clearSelection: () => {},
-              reportError: (message) => toast.error(message),
+              reportError: reportCopySelectionFailure,
             }),
           paste: (text) => void pasteToTerminal(tabId, text),
         })

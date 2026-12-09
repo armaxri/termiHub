@@ -3,10 +3,10 @@ import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 
 // Mock the toast hub so we can assert error toasts without real DOM toasts.
-const toastError = vi.fn((_message: unknown, _opts?: unknown) => undefined);
+const toastError = vi.fn((_failure: unknown) => undefined);
 vi.mock("./Toast", () => ({
   toast: {
-    error: (message: unknown, opts?: unknown) => toastError(message, opts),
+    failure: (failure: unknown) => toastError(failure),
   },
 }));
 
@@ -114,7 +114,7 @@ describe("Button async lifecycle", () => {
     expect(btn.disabled).toBe(false);
   });
 
-  it("returns to idle and fires toast.error on reject", async () => {
+  it("returns to idle and fires a failure toast on reject", async () => {
     const onClick = vi.fn(() => Promise.reject(new Error("nope")));
     render(
       <Button data-testid="btn" onClick={onClick}>
@@ -130,9 +130,13 @@ describe("Button async lifecycle", () => {
     expect(btn.classList.contains("ui-btn--pending")).toBe(false);
     expect(btn.classList.contains("ui-btn--success")).toBe(false);
     expect(toastError).toHaveBeenCalledTimes(1);
+    expect(toastError).toHaveBeenCalledWith({
+      title: "Couldn't complete that action",
+      reason: expect.objectContaining({ message: "nope" }),
+    });
   });
 
-  it("does not fire toast.error when errorToast is false", async () => {
+  it("does not fire a failure toast when errorToast is false", async () => {
     const onClick = vi.fn(() => Promise.reject(new Error("nope")));
     render(
       <Button data-testid="btn" onClick={onClick} errorToast={false}>

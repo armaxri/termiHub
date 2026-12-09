@@ -230,8 +230,9 @@ export function WorkspaceSidebar() {
       },
       successMessage: "Exported workspaces",
       onWritten: () => {
+        // The outcome is the title, the backend's warning the detail (#7012).
         for (const warning of warnings) {
-          toast.error(warning);
+          toast.error("Exported workspace needs attention", { description: warning });
         }
       },
     });
@@ -263,7 +264,7 @@ export function WorkspaceSidebar() {
         toast.info(summary, { description: untrusted, duration: Infinity });
       }
       for (const warning of warnings) {
-        toast.error(warning);
+        toast.error("Imported workspace needs attention", { description: warning });
       }
     });
   }, [loadWorkspaces, importWorkspacesFromFile]);

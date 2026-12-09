@@ -2,7 +2,6 @@ import React, { forwardRef, useCallback, useEffect, useRef, useState } from "rea
 import { frontendLog } from "@/utils/frontendLog";
 import { toast } from "./Toast";
 import "./ui.css";
-import { errorMessage } from "@/utils/errorMessage";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { clock } from "@/utils/clock";
 
@@ -89,7 +88,8 @@ export interface ButtonProps extends Omit<
    */
   pendingLabel?: React.ReactNode;
   /**
-   * Surface a `toast.error` when an async `onClick` rejects. Defaults to `true`.
+   * Surface a failure toast ("Couldn't complete that action", the error as its
+   * reason) when an async `onClick` rejects. Defaults to `true`.
    * Set `false` when the caller reports the error itself.
    */
   errorToast?: boolean;
@@ -245,10 +245,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         },
         (error: unknown) => {
           if (mounted.current) setAsyncState("idle");
-          if (errorToast) {
-            const msg = errorMessage(error);
-            toast.error(msg);
-          }
+          // The button does not know its action's name, so the title stays
+          // generic and the error is the reason line (#7012).
+          if (errorToast) toast.failure({ title: "Couldn't complete that action", reason: error });
         }
       );
     },
