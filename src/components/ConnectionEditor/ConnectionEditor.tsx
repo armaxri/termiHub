@@ -1,3 +1,4 @@
+import { toastingSaveFailure } from "@/utils/credentialSaveFailure";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
 import { announceSessionsOnOldSettings } from "@/store/savedConnectionSessions";
@@ -1624,7 +1625,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (secret.status === "resolved") {
       if (secret.source === "prompt" && secret.shouldSave && connectionId) {
         const { credentialType, secret: value } = secret;
-        typedSecret = () => storeCredential(connectionId, credentialType, value, savedSourceFile);
+        // A write the store refuses shows an error toast with the reason (#6964).
+        typedSecret = toastingSaveFailure(
+          { kind: credentialType, name: saved.name },
+          () => storeCredential(connectionId, credentialType, value, savedSourceFile),
+          "connection_editor"
+        );
       }
       config = {
         ...config,
@@ -1652,9 +1658,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           ? holdGraphicalSecretUntilConnected(tabId, typedSecret)
           : persistSecretOnceConnected(tabId, typedSecret);
       void held.then((outcome) => {
-        if (outcome === "failed") {
-          frontendLog("connection_editor", `Failed to store the typed credential for ${tabId}`);
-        } else if (outcome === "discarded") {
+        if (outcome === "discarded") {
           frontendLog("connection_editor", `Connect of ${tabId} did not succeed: not saved`);
         }
       });

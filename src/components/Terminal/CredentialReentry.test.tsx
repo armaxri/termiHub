@@ -238,9 +238,9 @@ describe("authFailed overlay — credential re-entry", () => {
     expect(storeCredentialMock).toHaveBeenCalledWith("conn-1", "password", "n3w-pw", null);
   });
 
-  it("reports a save that fails after the reconnect succeeds (#5156)", async () => {
+  it("reports a save that fails after the reconnect succeeds, with why (#5156, #6964)", async () => {
     const { toast } = await import("@/components/ui");
-    const errorToast = vi.spyOn(toast, "error").mockReturnValue("err");
+    const errorToast = vi.spyOn(toast, "failure").mockReturnValue("err");
     storeCredentialMock.mockRejectedValueOnce(new Error("keychain locked"));
     const tabId = sshTab(PASSWORD, { connectionId: "conn-1" });
     await renderAuthFailedOverlay(tabId);
@@ -254,7 +254,11 @@ describe("authFailed overlay — credential re-entry", () => {
     await flushSessionRegion();
     await flush();
     expect(errorToast).toHaveBeenCalledWith(
-      "The credential could not be saved. It is used for this connection attempt only."
+      expect.objectContaining({
+        title: "Couldn't save the credential — it is used for this connection attempt only",
+        reason: new Error("keychain locked"),
+        action: expect.objectContaining({ label: "Open Passwords settings" }),
+      })
     );
     errorToast.mockRestore();
   });

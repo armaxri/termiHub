@@ -974,7 +974,9 @@ for (const win of WINDOWS) {
         const extra = name.startsWith("password-prompt")
           ? await page.evaluate(stackedGapIssues, {
               testIds: [
-                ...(name === "password-prompt" ? ["password-prompt-notice"] : []),
+                ...(name === "password-prompt" || name === "password-prompt-keychain-denied"
+                  ? ["password-prompt-notice"]
+                  : []),
                 "password-prompt-description",
                 "password-prompt-input",
               ],
@@ -988,6 +990,12 @@ for (const win of WINDOWS) {
             "Replace saved password"
           );
           await expect(page.locator("[data-testid=password-prompt-storage-off]")).toHaveCount(0);
+        }
+        // A keychain that refused the read says so, with the OS reason (#6964).
+        if (name === "password-prompt-keychain-denied") {
+          await expect(page.locator("[data-testid=password-prompt-notice]")).toContainText(
+            "access was denied (PlatformFailure, OSStatus -25293 errSecAuthFailed)"
+          );
         }
         if (name === "password-prompt-storage-off") {
           await expect(page.locator("[data-testid=password-prompt-storage-off]")).toBeVisible();
