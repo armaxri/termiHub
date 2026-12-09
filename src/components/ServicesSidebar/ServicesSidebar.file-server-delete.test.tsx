@@ -194,13 +194,17 @@ describe("Services, file servers — delete confirmation (#1393)", () => {
   });
 
   describe("like a tunnel, it can be deleted without asking (#6076)", () => {
-    const updateSettings = vi.fn(() => Promise.resolve());
+    const updateSettings = vi.fn((_s: unknown) => Promise.resolve());
     const optOut = () =>
       document.querySelector<HTMLElement>('[data-testid="confirm-dialog-dont-ask-again"]');
     const setup = async (states: Record<string, ServerState> = {}) => {
       const remove = vi.fn(() => Promise.resolve());
       seedStore(remove, [makeServer("srv-1", "Share")], states);
-      (useAppStore as unknown as { setState: (p: object) => void }).setState({ updateSettings });
+      (useAppStore as unknown as { setState: (p: object) => void }).setState({
+        updateSettings,
+        // The opt-out persists through the read-modify-write writer (#7038).
+        updateSettingsWith: (fn: (s: object) => object) => updateSettings(fn({})),
+      });
       await renderSidebar();
       await clickDelete("srv-1");
       return remove;
