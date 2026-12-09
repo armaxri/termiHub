@@ -10,6 +10,9 @@ import {
   resolveShowHiddenFiles,
   DEFAULT_SHOW_HIDDEN_FILES,
   findTypeAheadIndex,
+  typeAheadActive,
+  typeAheadAppend,
+  TYPE_AHEAD_RESET_MS,
   resolveSymlinkTarget,
   sortNeedsMenu,
   SORT_COLUMN_MIN_WIDTH,
@@ -428,5 +431,20 @@ describe("sortNeedsMenu (#5832)", () => {
       );
       expect(css, col).toMatch(query);
     }
+  });
+});
+
+describe("typeAheadAppend / typeAheadActive (#7175)", () => {
+  it("grows the buffer within the window and starts over after it", () => {
+    const state = { buffer: "", ts: 0 };
+    expect(typeAheadAppend(state, "a", 10_000)).toBe("a");
+    expect(typeAheadAppend(state, "b", 10_100)).toBe("ab");
+    expect(typeAheadActive(state, 10_100 + TYPE_AHEAD_RESET_MS)).toBe(true);
+    expect(typeAheadActive(state, 10_101 + TYPE_AHEAD_RESET_MS)).toBe(false);
+    expect(typeAheadAppend(state, "c", 10_101 + TYPE_AHEAD_RESET_MS)).toBe("c");
+  });
+
+  it("is not active before anything was typed", () => {
+    expect(typeAheadActive({ buffer: "", ts: 0 }, 0)).toBe(false);
   });
 });
