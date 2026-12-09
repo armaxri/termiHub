@@ -3,7 +3,8 @@
 The UI review of run ``20261123T215628Z`` (R-133) found a plugin row with an
 unlabelled sliders icon and a green dot that did not say what it meant, and a
 status bar plugin item reading a cryptic ``1 · 1``. Now the dot names its state
-("Enabled", "Disabled", "Error") and the type icon names the plugin's type
+("Enabled", "Disabled", "Error", or "Not running" for a plugin waiting for a
+switch or trust, #6922) and the type icon names the plugin's type
 ("Protocol parser", …), each in a tooltip and as its accessible name, and the
 status bar item reads "1 plugin" / "3 plugins" with the enabled count and what
 a click does in its tooltip.
@@ -18,8 +19,9 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-#: The words a plugin row's dot may read (its three colours).
-DOT_LABELS = ("Enabled", "Disabled", "Error")
+#: The words a plugin row's dot may read (twin of ``pluginDotLabel``). "Not
+#: running" is a plugin waiting for a switch or trust (#6922).
+DOT_LABELS = ("Enabled", "Disabled", "Error", "Not running")
 
 #: The names a plugin row's type icon may carry.
 TYPE_NAMES = ("Terminal backend", "Theme", "Protocol parser", "Status bar widget", "Plugin")

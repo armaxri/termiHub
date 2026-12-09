@@ -380,7 +380,8 @@ class TestProductRunAgent(
             "An announced agent update shows a marker on the agent row and a strip under "
             "it; Later hides it",
             expect="the agent row with an arrow-up marker and, under it, the strip 'Update to "
-            "v99.0.0 available' (Later / Restart agent and update)",
+            "v99.0.0 available' (Later / Restart agent and update, or 'Update when sessions "
+            "close' while sessions are open)",
             screenshot=False,
         ):
             self.require("agent.reconnect")

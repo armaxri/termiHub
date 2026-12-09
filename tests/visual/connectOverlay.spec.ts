@@ -476,6 +476,33 @@ test("a local shell that cannot start says so in shell wording", async ({ page }
   await shoot(page, "local-shell-not-found", testInfo);
 });
 
+// #6991: a saved WSL connection whose distribution is gone names it, says how
+// to fix it and offers Edit connection, instead of wsl.exe's raw text and
+// "Process exited".
+test("a missing WSL distribution names itself", async ({ page }, testInfo) => {
+  await boot(page);
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  await openTab(
+    page,
+    "Ubuntu on WSL",
+    { type: "wsl", config: { distribution: "Ubuntu-22.04" } },
+    "saved-missing-distro"
+  );
+  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
+    "WSL distribution not found"
+  );
+  await expect(page.locator(OVERLAY)).toContainText("'Ubuntu-22.04' is not installed");
+  await expect(page.locator(OVERLAY)).toContainText("wsl --install -d Ubuntu-22.04");
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
+  ).toContainText('The WSL distribution "Ubuntu-22.04" is not installed.');
+  await expect(page.locator(`${OVERLAY} [data-testid=terminal-connection-edit-btn]`)).toBeVisible();
+  await shoot(page, "wsl-distribution-not-found", testInfo);
+});
+
 // #6757: a local shell whose starting directory is missing started in home;
 // the strip above the live terminal says so and offers Edit connection.
 test("a local shell that started outside its directory shows the fallback strip", async ({

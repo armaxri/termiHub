@@ -7,9 +7,12 @@ three columns inside the sidebar row: its text wrapped one word per line and
 was cut off (R-001), and "Apply now" did not say what it does (R-012).
 
 Now the row carries only a compact marker and the notice is a full-width
-strip under it: "Update to v<x> available", a short note, Later and "Restart
-agent and update". With session tabs open on the agent the button asks first
-and names them (#5953: the sessions the agent lists); the agent does not
+strip under it: "Update to v<x> available", a short note, Later and the apply
+button. The button says when the update happens (#7039): "Restart agent and
+update" on an idle agent, "Update when sessions close" while sessions are
+open; then the note only counts them ("Waits for 1 open session to close.")
+and their names sit in a collapsed list under the buttons. Clicking it asks
+first and names them (#5953: the sessions the agent lists); the agent does not
 interrupt them, it waits for the last one to close before it restarts.
 
 The grade deploys and connects the dev agent on the run's native sshd, shrinks
@@ -44,7 +47,8 @@ from termihub_harness import (
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.agent_deploy import AgentDeployUi, reap_agents_under
 from termihub_harness.product_run.agent_update_notice import (
-    APPLY_LABEL,
+    APPLY_DEFERRED_LABEL,
+    APPLY_NOW_LABEL,
     agent_update_notice_problems,
     measure_agent_update_notice,
 )
@@ -89,7 +93,7 @@ def _good() -> dict[str, Any]:
         "strip": _el(_box(48, 40, 200, 110)),
         "title": title,
         "note": _el(_box(56, 86, 180, 16), "The agent restarts and reconnects."),
-        "apply": _el(_box(76, 110, 164, 26), APPLY_LABEL),
+        "apply": _el(_box(76, 110, 164, 26), APPLY_NOW_LABEL),
     }
 
 
@@ -143,6 +147,34 @@ def test_grade_old_button_label_fails():
     m = _good()
     m["apply"]["text"] = "Apply now"
     assert any("'Apply now'" in p for p in _problems(m))
+
+
+def test_grade_waiting_strip_passes_with_the_deferred_label():
+    m = _good()
+    m["note"]["text"] = "Waits for 3 open sessions to close."
+    m["apply"]["text"] = APPLY_DEFERRED_LABEL
+    assert _problems(m) == []
+
+
+def test_grade_restart_label_while_sessions_are_open_fails():
+    # Run 20261208T232906Z (#7039): "Restart agent and update" only waited.
+    m = _good()
+    m["note"]["text"] = "Waits for 3 open sessions to close."
+    assert any(f"not {APPLY_DEFERRED_LABEL!r}" in p for p in _problems(m))
+
+
+def test_grade_names_in_the_note_fail():
+    m = _good()
+    m["note"]["text"] = "Waits for 3 sessions (a · bash, b · bash, c · bash) to close."
+    m["apply"]["text"] = APPLY_DEFERRED_LABEL
+    assert any("only count the open sessions" in p for p in _problems(m))
+
+
+def test_grade_button_below_the_sidebar_fails():
+    # Run 20261208T232906Z at 800x600: the button cut off at the bottom edge.
+    m = _good()
+    m["sidebar"] = _box(48, 0, 200, 120)
+    assert any("out of view" in p for p in _problems(m))
 
 
 def test_grade_clipped_button_fails():
@@ -216,8 +248,9 @@ class TestProductRunAgentUpdateNotice(
             "row and a full-width strip under it (#5821)",
             expect="the 200px sidebar: the agent row with its name and a small arrow-up "
             "marker, under it a strip reading 'Update to v99.0.0 available', a short muted "
-            "note, Later and 'Restart agent and update'; no word-per-line wrapping, nothing "
-            "cut off",
+            "note, Later and 'Restart agent and update' (or, with sessions open, 'Waits for "
+            "N open sessions to close.' and 'Update when sessions close' above a collapsed "
+            "'Show N sessions'); no word-per-line wrapping, the button in view, nothing cut off",
         ):
             agent = self.deploy_and_connect_agent(self.name, install_dir=INSTALL_DIR)
             agent_id = agent["id"]
@@ -243,8 +276,8 @@ class TestProductRunAgentUpdateNotice(
     def test_20_apply_with_open_session_asks_first(self):
         with self.step(
             "agent.update-notice.confirm",
-            "With a shell open on the agent, 'Restart agent and update' asks first and "
-            "names the open session (#5821)",
+            "With a shell open on the agent, 'Update when sessions close' asks first and "
+            "names the open session (#5821, #7039)",
             expect="a dialog 'Update \"pr-agent-update-…\"?' saying 1 session is open and is "
             "not interrupted, with Cancel and 'Update when they close'",
         ):
@@ -257,8 +290,11 @@ class TestProductRunAgentUpdateNotice(
             self.wait_agent_update_banner(agent_id)
             note = self.driver.get_text(f"{self.UPDATE_BANNER_NOTE}-{agent_id}")
             self.evidence(f"note: {note!r}")
-            # The strip names the session the agent lists (#5953).
-            assert re.fullmatch(r"Waits for 1 session \(.+\) to close\.", note.strip()), note
+            # The strip counts the session; its collapsed list names it (#5953, #7039).
+            assert note.strip() == "Waits for 1 open session to close.", note
+            apply = self.driver.get_text(f"{self.UPDATE_BANNER_APPLY}-{agent_id}").strip()
+            assert apply == APPLY_DEFERRED_LABEL, apply
+            assert len(self.agent_update_banner_session_names(agent_id)) == 1
             self.driver.click(f"{self.UPDATE_BANNER_APPLY}-{agent_id}")
             dialog = f"{self.UPDATE_CONFIRM}-{agent_id}"
             self.wait(lambda: self.driver.exists(dialog), what="the apply confirm")

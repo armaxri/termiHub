@@ -13,6 +13,8 @@ so every output line stays readable and selectable. A process exit reads
 "Process exited (code N)" with a process icon and Restart — a local exit with
 code 0 too (#5955); a remote session's normal end reads "Session ended" with
 Reconnect; only a dropped link says "Session ended".
+Since #6751 a clean local ``exit`` closes the tab instead (default "Close the
+tab"), so the exit-0 grade wants the tab gone and the "Closed …" · Reopen toast.
 The live grade uses no servers: a local shell exits with code 3, another with 0.
 
 The plugin crash notice (#5916) is the same strip; its grade
@@ -39,7 +41,9 @@ from termihub_harness import (
     unique_name,
 )
 from termihub_harness.product_run import ProductRunUi
+from termihub_harness.product_run.reopen_toast import closed_titles
 from termihub_harness.product_run.session_end_strip import (
+    clean_exit_close_problems,
     end_copy_problems,
     plugin_exit_problems,
     strip_layout_problems,
@@ -47,6 +51,7 @@ from termihub_harness.product_run.session_end_strip import (
 
 STRIP = "terminal-disconnect-overlay"
 RESTART = "terminal-disconnect-reconnect-btn"
+TOAST_REGION = "toast-region"
 
 
 # ── app-free grade tests ──────────────────────────────────────────────────
@@ -116,6 +121,23 @@ def test_grade_a_clean_exit_restarts_locally_and_reconnects_remotely():
     assert any("'Process exited (code 0)'" in p for p in problems)
 
 
+def test_grade_a_clean_exit_closes_the_tab_with_a_reopen_toast():
+    # #6751: a clean local `exit` closes the tab and offers it back.
+    title = {"text": "Closed “pr-end-clean”", "rect": _rect(1500, 1100, 300, 20)}
+    reopen = {"text": "Reopen", "rect": _rect(1800, 1100, 60, 20)}
+    ok = clean_exit_close_problems(
+        name="pr-end-clean", tab_open=False, toast_items=[title, reopen]
+    )
+    assert ok == []
+    # The pre-#6751 shape: the tab stays on its strip and nothing is offered.
+    problems = clean_exit_close_problems(name="pr-end-clean", tab_open=True, toast_items=[])
+    assert any("kept the 'pr-end-clean' tab open" in p for p in problems)
+    assert any("no 'Closed …' toast" in p for p in problems)
+    # A toast without its Reopen action cannot undo the close.
+    problems = clean_exit_close_problems(name="pr-end-clean", tab_open=False, toast_items=[title])
+    assert any("no 'Reopen' button" in p for p in problems)
+
+
 def test_grade_a_dropped_link_keeps_the_network_wording():
     text = "Session ended The network connection was lost. Scrollback is kept."
     assert end_copy_problems(text=text, cause="network", buttons=["Reconnect"], local=False) == []
@@ -183,6 +205,48 @@ class TestProductRunSessionEndStrip(
         self.wait(lambda: self.driver.exists(STRIP), timeout=30.0, what="the session-end strip")
         return tab
 
+    def _toast_items(self) -> list[dict[str, Any]]:
+        """The visible text and button items inside the toast stack."""
+        if not self.driver.exists(TOAST_REGION):
+            return []
+        items: list[dict[str, Any]] = []
+        for kind in ("text", "buttons"):
+            items += [
+                i
+                for i in self.driver.measure_element(TOAST_REGION, kind)["items"]
+                if i["visible"] and i["rect"]["width"] > 2 and i["rect"]["height"] > 2
+            ]
+        return items
+
+    def _grade_clean_exit_closes(self, name: str) -> None:
+        """Open local connection ``name``, type ``exit``, grade the close (#6751)."""
+        # An earlier step's "Closed …" toast would absorb this close (#6691).
+        self.start_without_tabs()
+        self.switch_to_connections_sidebar()
+        self.create_local_connection(name, connect=True)
+        tab = self.wait(lambda: self.find_tab(name), what="the local tab")["id"]
+        self.switch_to_tab(tab)
+        self.wait(lambda: self.driver.read_terminal(tab).strip(), what="the prompt")
+        self.run_command("exit")
+        self.wait(
+            lambda: self.find_tab(name) is None,
+            timeout=30.0,
+            what="the clean exit to close the tab",
+        )
+        items = self.wait(
+            lambda: self._toast_items() if closed_titles(self._toast_items()) else None,
+            timeout=5.0,
+            what="the 'Closed …' toast",
+        )
+        self.shot(label="exit-0-closed")
+        self.evidence(
+            f"tab closed; toast {[(i.get('text') or i.get('label')) for i in items]}"
+        )
+        problems = clean_exit_close_problems(
+            name=name, tab_open=self.find_tab(name) is not None, toast_items=items
+        )
+        assert not problems, problems
+
     def _grade(self, tab: str, *, code: int) -> None:
         strip = self.driver.measure_element(STRIP, "buttons")
         pane = self.driver.measure_element(f"terminal-context-trigger-{tab}")["rect"]
@@ -233,16 +297,13 @@ class TestProductRunSessionEndStrip(
             self.evidence("Restart started a new shell")
         self.close_all_tabs()
 
-    def test_20_clean_exit_reads_process_exited(self):
+    def test_20_clean_exit_closes_the_tab(self):
         with self.step(
             "terminal.end-strip-clean-exit",
-            "A local shell that ends normally reads 'Process exited (code 0)' with Restart, "
-            "above the output, like any other exit (#5908, #5910, #5955)",
-            expect="a strip across the top of the terminal: a process icon, 'Process exited "
-            "(code 0)', 'Scrollback is kept. Press Enter to restart.', Restart and an x; no "
-            "wifi icon, no 'Session ended' and no 'Reconnect'; all output readable below the "
-            "strip",
+            "A local shell that ends normally with `exit` closes its tab and offers it back "
+            "on a 'Closed …' · Reopen toast; no end strip (#6751, #7036)",
+            expect="the local tab gone from the tab strip, no 'Process exited' strip, and a "
+            "toast 'Closed “pr-end-clean-…”' with a Reopen button at the bottom right",
         ):
-            tab = self._ended_local_tab(unique_name("pr-end-clean"), "exit")
-            self._grade(tab, code=0)
+            self._grade_clean_exit_closes(unique_name("pr-end-clean"))
         self.close_all_tabs()

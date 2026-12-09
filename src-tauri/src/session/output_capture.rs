@@ -40,6 +40,23 @@ pub struct ScrollbackReplay {
     pub coming: bool,
 }
 
+impl ScrollbackReplay {
+    /// Leave out what came after `offset` in the stream (#7043). A replay that
+    /// ends before `offset` stays as it is; one that starts after it keeps
+    /// nothing.
+    pub fn end_at(&mut self, offset: u64) {
+        let Some(after) = self.end_offset.checked_sub(offset) else {
+            return;
+        };
+        let keep = usize::try_from(after)
+            .ok()
+            .and_then(|after| self.data.len().checked_sub(after))
+            .unwrap_or(0);
+        self.data.truncate(keep);
+        self.end_offset = offset;
+    }
+}
+
 /// Where a chunk starts.
 ///
 /// A session that is created again under the same id starts a new stream at
@@ -165,6 +182,27 @@ impl OutputCapture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_replay_ends_at_a_position_in_it() {
+        let replay = |data: &[u8], end_offset| ScrollbackReplay {
+            data: data.to_vec(),
+            end_offset,
+            epoch: 1,
+            coming: false,
+        };
+        let mut cut = replay(b"abcdef", 10);
+        cut.end_at(7);
+        assert_eq!(cut, replay(b"abc", 7));
+        // Ending after it leaves it alone.
+        let mut whole = replay(b"abc", 7);
+        whole.end_at(9);
+        assert_eq!(whole, replay(b"abc", 7));
+        // Ending before it keeps nothing of it.
+        let mut none = replay(b"abc", 7);
+        none.end_at(2);
+        assert_eq!(none, replay(b"", 2));
+    }
 
     #[test]
     fn a_chunk_starts_where_the_one_before_ended() {

@@ -36,6 +36,7 @@ from termihub_harness.product_run.tab_labels import (
     expected_tail,
     head_clipped,
     measure_tab_label,
+    shown_tail,
     tab_label_problems,
 )
 
@@ -53,7 +54,8 @@ def _box(x: float, width: float) -> dict[str, float]:
 
 
 def _tab(title: str, tail: str | None, *, x: float = 0.0, clipped: bool = True,
-         tail_x: float | None = None, tail_clipped: bool = False) -> dict:
+         tail_x: float | None = None, tail_clipped: bool = False,
+         counter: str | None = None) -> dict:
     head = {
         "text": title[: len(title) - len(tail or "")],
         "scrollWidth": 200.0 if clipped else 60.0,
@@ -67,8 +69,17 @@ def _tab(title: str, tail: str | None, *, x: float = 0.0, clipped: bool = True,
             "scrollWidth": 60.0 if tail_clipped else 40.0,
             "clientWidth": 40.0,
         }
+    measured_counter = None
+    if counter is not None:
+        # #6736: the counter's own slot, after the tail.
+        measured_counter = {
+            "text": counter.strip(),
+            "rect": _box(x + 100.0, 18.0),
+            "scrollWidth": 18.0,
+            "clientWidth": 18.0,
+        }
     return {"id": title, "title": title, "tab": _box(x, 120.0), "head": head,
-            "tail": measured_tail}
+            "tail": measured_tail, "counter": measured_counter}
 
 
 def test_grade_expected_tail_matches_the_app_split():
@@ -88,6 +99,21 @@ def test_grade_distinct_tails_pass():
         _tab("sys-pr-tab-label-1a2b3c4d (2)", "1a2b3c4d (2)", x=240.0),
     ]
     assert tab_label_problems(tabs) == []
+
+
+def test_grade_counter_in_its_own_slot_passes():
+    # #6736: the "(2)" counter is its own element after the tail.
+    tabs = [
+        _tab("sys-pr-tab-label-e556a472", "e556a472"),
+        _tab("sys-pr-tab-label-e556a472 (2)", "e556a472", x=120.0, counter=" (2)"),
+        _tab("sys-pr-tab-label-d1b5644c", "d1b5644c", x=240.0),
+    ]
+    assert tab_label_problems(tabs) == []
+    # Without the counter slot the twins read the same.
+    tabs[1]["counter"] = None
+    problems = tab_label_problems(tabs)
+    assert any("want 'e556a472 (2)'" in p for p in problems)
+    assert any("both read '…e556a472'" in p for p in problems)
 
 
 def test_grade_end_truncated_titles_fail():
@@ -196,7 +222,7 @@ class TestProductRunTabLabelTruncation(
                     self.evidence(
                         f"{label['title']!r}: tab {label['tab']['width']:.0f}px, head "
                         f"{(label['head'] or {}).get('text')!r}, tail "
-                        f"{(label['tail'] or {}).get('text')!r}"
+                        f"{shown_tail(label)!r}"
                     )
                 assert labels[1]["title"].endswith("(2)"), labels[1]["title"]
                 problems = tab_label_problems(labels)

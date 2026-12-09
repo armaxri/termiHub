@@ -47,8 +47,18 @@ export function revealDownloadLabel(): string {
  * file was moved, the folder deleted) is reported, never swallowed.
  */
 export function revealDownload(localPath: string): void {
+  revealContainingFolder(localPath, "transfers", "Reveal download");
+}
+
+/**
+ * Open the folder holding `localPath` in the OS file manager through the
+ * validated `local_open_folder` command. Shared by the transfer reveal and the
+ * Log Viewer's "Open log folder" (#7019). A failure is logged under `logTarget`
+ * as "`<action>` failed: …" and shown as a toast, never swallowed.
+ */
+export function revealContainingFolder(localPath: string, logTarget: string, action: string): void {
   localOpenFolder(parentDir(localPath)).catch((err: unknown) => {
-    frontendLog("transfers", `Reveal download failed: ${errorMessage(err)}`);
+    frontendLog(logTarget, `${action} failed: ${errorMessage(err)}`);
     toast.failure({ title: `Couldn't open the folder`, reason: err });
   });
 }
