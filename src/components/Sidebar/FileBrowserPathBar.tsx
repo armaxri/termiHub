@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { Copy } from "lucide-react";
 import { Button, Input, Tooltip } from "@/components/ui";
 import { CollapsingBreadcrumbs } from "./FileBrowserBreadcrumbs";
+import { FileBrowserDrivePicker } from "./FileBrowserDrivePicker";
 import { isImeComposing } from "@/utils/imeComposition";
 import { eventMatchesSingleBinding } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -102,6 +103,7 @@ interface FileBrowserPathBarProps {
    * whose native form the bar shows (#7186). On Windows the tooltip and the
    * editor read `C:\Users\me` / `\\wsl$\Ubuntu`, and the editor accepts either
    * separator. Unset (a remote pane), paths are shown and read verbatim.
+   * On Windows the bar also starts with the "This PC" drive menu (#7185).
    */
   localPlatform?: Platform;
 }
@@ -215,6 +217,13 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
       <div
         className={`file-browser__path-bar${disabled ? " file-browser__path-bar--disabled" : ""}`}
       >
+        {localPlatform === "windows" && !disabled && (
+          <FileBrowserDrivePicker
+            currentPath={currentPath}
+            onNavigate={onNavigate}
+            testIdPrefix={testIdPrefix}
+          />
+        )}
         <CollapsingBreadcrumbs
           currentPath={currentPath}
           onNavigate={onNavigate}

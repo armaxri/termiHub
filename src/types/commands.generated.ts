@@ -97,6 +97,7 @@ import type { LastSession } from "@/types/generated/LastSession";
 import type { LineEnding } from "@/types/generated/LineEnding";
 import type { LocalCopyStarted } from "@/types/generated/LocalCopyStarted";
 import type { LocalCrashReport } from "@/types/generated/LocalCrashReport";
+import type { LocalDrive } from "@/types/generated/LocalDrive";
 import type { LocalProcessCheck } from "@/types/generated/LocalProcessCheck";
 import type { LocalProcessOutcome } from "@/types/generated/LocalProcessOutcome";
 import type { LocalSessionInfo } from "@/types/generated/LocalSessionInfo";
@@ -576,6 +577,7 @@ export interface Commands {
   local_create_symlink: { args: { target: string; linkPath: string }; result: unknown };
   local_delete: { args: { path: string; isDirectory: boolean }; result: unknown };
   local_list_dir: { args: { path: string }; result: Array<FileEntry> };
+  local_list_drives: { args: undefined; result: Array<LocalDrive> };
   local_mkdir: { args: { path: string }; result: unknown };
   local_open_folder: { args: { path: string }; result: unknown };
   local_read_file: { args: { path: string }; result: string };

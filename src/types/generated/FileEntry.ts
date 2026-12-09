@@ -37,4 +37,13 @@ isSymlink?: boolean,
  * entry. `None` for non-links and for formats that do not carry a target
  * (MLSD `type=link`, SFTP `readdir`). `#[serde(default)]` for compatibility.
  */
-symlinkTarget?: string | null, };
+symlinkTarget?: string | null, 
+/**
+ * True when the filesystem itself marks the entry hidden: the Windows
+ * `FILE_ATTRIBUTE_HIDDEN` attribute of a local entry (`NTUSER.DAT`,
+ * `AppData`, `desktop.ini`). `false` on every other platform and backend,
+ * where a hidden entry is a dot-name, which the frontend checks itself
+ * (#7185). Omitted from the wire when `false`; `#[serde(default)]` keeps
+ * older agents and persisted JSON without the field deserializing.
+ */
+hidden?: boolean, };

@@ -139,6 +139,34 @@ describe("FileBrowser — hidden-files toggle (PROD-008)", () => {
     expect(row("visible.txt")).not.toBeNull();
   });
 
+  it("dims and hides entries flagged with the Windows hidden attribute (#7185)", async () => {
+    const profile = [
+      { name: "AppData", path: "/home/AppData", isDirectory: true, size: 0, modified: "" },
+      { name: "Documents", path: "/home/Documents", isDirectory: true, size: 0, modified: "" },
+      { name: "NTUSER.DAT", path: "/home/NTUSER.DAT", isDirectory: false, size: 1, modified: "" },
+    ].map((e) => (e.name === "Documents" ? e : { ...e, hidden: true }));
+    mockedInvoke.mockImplementation((cmd: string) => {
+      if (cmd === "local_list_dir") return Promise.resolve(profile);
+      return Promise.resolve(undefined);
+    });
+    await renderLocal();
+
+    const nameOf = (n: string) => row(n)!.querySelector(".file-browser__name")!;
+    expect(nameOf("AppData").classList.contains("file-browser__name--hidden")).toBe(true);
+    expect(nameOf("NTUSER.DAT").classList.contains("file-browser__name--hidden")).toBe(true);
+    expect(nameOf("Documents").classList.contains("file-browser__name--hidden")).toBe(false);
+
+    const toggle = await findFileBrowserAction("file-browser-toggle-hidden");
+    await act(async () => {
+      toggle!.click();
+    });
+    await flushAsync();
+
+    expect(row("AppData")).toBeNull();
+    expect(row("NTUSER.DAT")).toBeNull();
+    expect(row("Documents")).not.toBeNull();
+  });
+
   it("persists the toggle state on the layout config", async () => {
     await renderLocal();
 

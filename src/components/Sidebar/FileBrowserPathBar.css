@@ -51,6 +51,13 @@
   overflow: hidden;
 }
 
+/* The "This PC" drive menu before a local Windows path (#7185): Windows has
+   no root above "C:", so this is the way to another drive. */
+.file-browser__path-drives {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
 /* Copy the full path in place (#5833), beside the segments. */
 .file-browser__path-copy {
   flex-shrink: 0;

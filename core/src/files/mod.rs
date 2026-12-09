@@ -1,6 +1,7 @@
 pub mod browser;
 pub mod copy;
 pub mod copy_guard;
+pub mod drives;
 pub mod local;
 pub mod paste_guard;
 pub mod ranged;
@@ -136,6 +137,15 @@ pub struct FileEntry {
     #[serde(default)]
     #[cfg_attr(test, ts(optional = nullable))]
     pub symlink_target: Option<String>,
+    /// True when the filesystem itself marks the entry hidden: the Windows
+    /// `FILE_ATTRIBUTE_HIDDEN` attribute of a local entry (`NTUSER.DAT`,
+    /// `AppData`, `desktop.ini`). `false` on every other platform and backend,
+    /// where a hidden entry is a dot-name, which the frontend checks itself
+    /// (#7185). Omitted from the wire when `false`; `#[serde(default)]` keeps
+    /// older agents and persisted JSON without the field deserializing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub hidden: bool,
 }
 
 #[cfg(test)]
@@ -172,6 +182,21 @@ mod tests {
     }
 
     #[test]
+    fn hidden_flag_is_omitted_when_false_and_camel_case_when_true() {
+        let plain = serde_json::to_value(FileEntry::default()).unwrap();
+        assert!(plain.get("hidden").is_none(), "false stays off the wire");
+        let hidden = FileEntry {
+            name: "NTUSER.DAT".to_string(),
+            hidden: true,
+            ..Default::default()
+        };
+        let v = serde_json::to_value(&hidden).unwrap();
+        assert_eq!(v["hidden"], true);
+        let back: FileEntry = serde_json::from_value(v).unwrap();
+        assert!(back.hidden);
+    }
+
+    #[test]
     fn old_json_without_symlink_fields_deserializes() {
         // A payload persisted before the symlink fields existed must still
         // deserialize, defaulting `is_symlink`/`symlink_target`.
@@ -188,6 +213,7 @@ mod tests {
         assert_eq!(entry.name, "file.txt");
         assert!(!entry.is_symlink);
         assert_eq!(entry.symlink_target, None);
+        assert!(!entry.hidden);
     }
 
     // --- read-size cap (CORE-013) ---

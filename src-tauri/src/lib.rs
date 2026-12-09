@@ -803,6 +803,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::file_bookmarks::remove_file_browser_bookmark,
             commands::files::get_home_dir,
             commands::files::local_list_dir,
+            commands::files::local_list_drives,
             commands::files::drag_out_create_staging,
             commands::files::drag_out_discard_staging,
             commands::files::drag_out_stage_session,

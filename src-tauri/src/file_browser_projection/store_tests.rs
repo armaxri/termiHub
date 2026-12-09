@@ -21,6 +21,7 @@ fn entry(name: &str, is_directory: bool) -> FileEntry {
         writable: None,
         is_symlink: false,
         symlink_target: None,
+        hidden: false,
     }
 }
 
@@ -253,6 +254,26 @@ fn replace_round_trips_the_snapshot_shape() {
     let view: ClientView = serde_json::from_value(snapshot.clone()).unwrap();
     fresh.replace(C, view);
     assert_eq!(fresh.snapshot(C), snapshot);
+}
+
+#[test]
+fn a_listing_keeps_the_windows_hidden_flag() {
+    // The attribute-hidden flag survives the projection so the pane can dim
+    // and filter `NTUSER.DAT` (#7185); a plain entry carries no `hidden` key.
+    let store = FileBrowserStore::new();
+    let hidden = FileEntry {
+        hidden: true,
+        ..entry("NTUSER.DAT", false)
+    };
+    store.load_succeeded(
+        C,
+        FileBrowserKind::Local,
+        "C:/Users/me",
+        vec![hidden, entry("Documents", true)],
+    );
+    let out = store.snapshot(C);
+    assert_eq!(out["local"]["entries"][0]["hidden"], json!(true));
+    assert!(out["local"]["entries"][1].get("hidden").is_none());
 }
 
 #[test]

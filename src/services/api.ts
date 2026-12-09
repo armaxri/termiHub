@@ -15,6 +15,7 @@ import type { RemoteDesktopFileChannel } from "@/types/generated/RemoteDesktopFi
 import type { RemoteDesktopUploadStarted } from "@/types/generated/RemoteDesktopUploadStarted";
 import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFileBrowser";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
+import type { LocalDrive } from "@/types/generated/LocalDrive";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { DirectoryFallback } from "@/types/generated/DirectoryFallback";
 import type { SshAgentForwarding } from "@/types/generated/SshAgentForwarding";
@@ -2381,6 +2382,14 @@ export async function localReadFile(path: string): Promise<string> {
  */
 export async function localStat(path: string): Promise<FileEntry> {
   return await invoke<FileEntry>("local_stat", { path });
+}
+
+/**
+ * The machine's logical drives (`C:`, `D:`, mapped network drives) for the
+ * local file browser's drive menu (#7185). Empty outside Windows.
+ */
+export async function localListDrives(): Promise<LocalDrive[]> {
+  return await invoke<LocalDrive[]>("local_list_drives");
 }
 
 /**

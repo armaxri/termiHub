@@ -52,6 +52,18 @@ pub fn get_home_dir() -> Result<String, TerminalError> {
     crate::files::local::home_dir()
 }
 
+/// List the machine's logical drives (`C:`, `D:`, mapped network drives) for
+/// the local file browser's drive menu (#7185). Empty outside Windows, where
+/// every volume is reachable from `/`. Runs off the main thread: reading a
+/// volume label touches the device.
+#[tauri::command]
+pub async fn local_list_drives(
+) -> Result<Vec<termihub_core::files::drives::LocalDrive>, TerminalError> {
+    tauri::async_runtime::spawn_blocking(termihub_core::files::drives::list_local_drives)
+        .await
+        .map_err(|e| TerminalError::InternalError(e.to_string()))
+}
+
 /// List directory contents on the local filesystem.
 #[tauri::command]
 pub fn local_list_dir(path: String) -> Result<Vec<FileEntry>, TerminalError> {

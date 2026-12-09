@@ -303,6 +303,7 @@ fn entry_from_metadata(
         writable: None,
         is_symlink,
         symlink_target,
+        hidden: false,
     }
 }
 
