@@ -17,6 +17,7 @@ import type { RemoteDesktopFileBrowser } from "@/types/generated/RemoteDesktopFi
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { DirectoryFallback } from "@/types/generated/DirectoryFallback";
+import type { SshAgentForwarding } from "@/types/generated/SshAgentForwarding";
 import type { ForegroundProgram } from "@/types/generated/ForegroundProgram";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
@@ -3101,6 +3102,16 @@ export async function getSshAlgorithms(sessionId: string): Promise<SshNegotiated
  */
 export async function getDirectoryFallback(sessionId: string): Promise<DirectoryFallback | null> {
   return await invoke<DirectoryFallback | null>("get_directory_fallback", { sessionId });
+}
+
+/**
+ * What became of SSH agent forwarding for a direct SSH session (#6966):
+ * `requested`, `noLocalAgent` (skipped: no SSH agent runs on this computer) or
+ * `requestFailed`. `null` when forwarding is off, for an unknown session and
+ * for other session types.
+ */
+export async function getSshAgentForwarding(sessionId: string): Promise<SshAgentForwarding | null> {
+  return await invoke<SshAgentForwarding | null>("get_ssh_agent_forwarding", { sessionId });
 }
 
 /**

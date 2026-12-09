@@ -202,6 +202,11 @@ export interface VisualScenario {
   /** Seed root connections (#5008) and folders (#5020) with icon colours and emoji. */
   iconStyles?: boolean;
   /**
+   * Connections saved on agents, by agent id (#6878): each listed agent shows
+   * expanded with these definitions.
+   */
+  agentDefinitions?: Record<string, unknown[]>;
+  /**
    * Seed the file-browser region's local pane and `local_list_dir` with
    * {@link LOCAL_ENTRIES}, and offer a browsable local type, so the file
    * browser has rows (#5591).
@@ -1299,7 +1304,15 @@ function regionView(region: string, populated: boolean): unknown {
       return { ...AGENTS_VIEW, definitions: { "agent-lab": [AGENT_SERIAL_DEFINITION] } };
     }
     const agentDefinitions = window.__VISUAL_SCENARIO__?.agentDefinitions;
-    if (agentDefinitions) return { ...AGENTS_VIEW, definitions: agentDefinitions };
+    if (agentDefinitions) {
+      return {
+        ...AGENTS_VIEW,
+        agents: AGENTS_VIEW.agents.map((a) =>
+          agentDefinitions[a.id] ? { ...a, isExpanded: true } : a
+        ),
+        definitions: agentDefinitions,
+      };
+    }
     return window.__VISUAL_SCENARIO__?.iconStyles ? ICON_STYLE_AGENTS_VIEW : AGENTS_VIEW;
   }
   const { serviceData } = window.__VISUAL_SCENARIO__ ?? {};

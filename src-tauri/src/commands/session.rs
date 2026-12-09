@@ -1679,6 +1679,18 @@ pub async fn get_directory_fallback(
     Ok(manager.directory_fallback(&session_id).await)
 }
 
+/// What became of SSH agent forwarding for a direct SSH session (#6966): the
+/// tab shows a notice when it was skipped for want of a local agent, and the
+/// SSH chip's tooltip says "Agent forwarded" while it is requested. `null`
+/// when forwarding is off, for an unknown session and for other session types.
+#[tauri::command]
+pub async fn get_ssh_agent_forwarding(
+    session_id: String,
+    manager: State<'_, SessionManager>,
+) -> Result<Option<termihub_core::connection::SshAgentForwarding>, TerminalError> {
+    Ok(manager.ssh_agent_forwarding(&session_id).await)
+}
+
 /// The DTR / RTS levels of a serial session (#6753), direct or on an agent
 /// (#6761), for the serial rows of the terminal menus. `null` for an unknown
 /// session, any other connection type, and an agent that cannot tell (older

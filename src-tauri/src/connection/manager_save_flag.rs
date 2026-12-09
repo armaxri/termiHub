@@ -12,6 +12,9 @@
 //!   for connections that already hold a stored secret without the flag (a
 //!   prompt saved it before #6963), so nobody is suddenly asked again.
 //!
+//! Remote agents follow the same rule (#6977); their pieces live in
+//! `manager_agent_save_flag.rs`.
+//!
 //! Shared named credentials (#3557) are never touched: they belong to every
 //! connection that references them. Secrets are never logged.
 
@@ -21,6 +24,7 @@ use std::sync::atomic::Ordering;
 use anyhow::{Context, Result};
 use serde_json::Value;
 
+use super::agent_save_flag::flag_agent_if_secret_stored;
 use super::{read_external_store, ConnectionManager};
 use crate::connection::config::SavedConnection;
 use crate::connection::credential_scope::owner_id;
@@ -131,16 +135,21 @@ impl ConnectionManager {
     /// `source_file`, `None` = main store) after a connect prompt saved its
     /// password or passphrase (#6963), so the next connect reads it.
     ///
-    /// Returns whether the connection changed. An id that is no saved
-    /// connection here (a remote agent, a synthesized jump-host tab) and a
-    /// connection that already has the flag or uses a shared credential are
-    /// left as they are.
+    /// A main-store id that names a remote agent turns that agent's flag on
+    /// instead (#6977): agents store their secrets under their own id.
+    ///
+    /// Returns whether the connection or agent changed. An id that is neither
+    /// (a synthesized jump-host tab) and one that already has the flag or
+    /// uses a shared credential are left as they are.
     pub fn mark_secret_saved(
         &self,
         connection_id: &str,
         source_file: Option<&str>,
     ) -> Result<bool> {
         let Ok(mut connection) = self.read_connection(connection_id, source_file) else {
+            if source_file.is_none() {
+                return self.mark_agent_secret_saved(connection_id);
+            }
             return Ok(false);
         };
         let settings = &connection.config.settings;
@@ -160,7 +169,8 @@ impl ConnectionManager {
     /// One-time migration (#6963): every connection whose password or key
     /// passphrase is stored while its "Save credentials" flag is off gets the
     /// flag — before #6963 a prompt saved the secret without it, and password
-    /// auth used it anyway. Main store and every configured external file.
+    /// auth used it anyway. Main store, its remote agents (#6977) and every
+    /// configured external file.
     ///
     /// Needs a readable store: a locked one changes nothing and the migration
     /// runs on a later call (the unlock). Returns whether a connection changed.
@@ -182,22 +192,30 @@ impl ConnectionManager {
             let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
             self.sync_from_disk(&mut store);
             let mut migrated = store.connections.clone();
+            let mut migrated_agents = store.agents.clone();
             let mut touched = 0usize;
             for connection in migrated.iter_mut() {
                 if flag_if_secret_stored(connection, None, &stored) {
                     touched += 1;
                 }
             }
+            for agent in migrated_agents.iter_mut() {
+                if flag_agent_if_secret_stored(agent, &stored) {
+                    touched += 1;
+                }
+            }
             if touched > 0 {
                 let previous = std::mem::replace(&mut store.connections, migrated);
+                let previous_agents = std::mem::replace(&mut store.agents, migrated_agents);
                 if let Err(e) = self.storage.save_flat(&store) {
                     store.connections = previous;
+                    store.agents = previous_agents;
                     tracing::warn!(error = %e, "Could not set the Save flag of connections with a saved password; will retry");
                     return false;
                 }
                 tracing::info!(
                     count = touched,
-                    "Turned on Save credentials for connections with a saved password"
+                    "Turned on Save credentials for connections and agents with a saved password"
                 );
                 changed = true;
             }

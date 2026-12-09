@@ -12,6 +12,7 @@ import type { ConnectionConfig } from "@/types/terminal";
 import type { SshHostKeyTrustedEvent } from "@/types/generated/SshHostKeyTrustedEvent";
 import type { SshHostKeyTrust } from "@/types/generated/SshHostKeyTrust";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
+import type { SshAgentForwarding } from "@/types/generated/SshAgentForwarding";
 import { isSshConnectionConfig } from "@/utils/typedConnectionConfig";
 import { authDescription, sshStatusChip, TRUST_WORDING } from "@/utils/sessionStatusChips";
 import { t, tf } from "@/i18n/catalog";
@@ -130,7 +131,8 @@ export function sshTrustLevel(event: SshHostKeyTrustedEvent | undefined): SshTru
 /**
  * The SSH chip with its security facts for an SSH config, the host keys the
  * tab's connect accepted and, once known, the algorithms the session
- * negotiated (#5896). Returns `null` for non-SSH configs or one without a
+ * negotiated (#5896), and "Agent forwarded" in the tooltip while agent
+ * forwarding is requested (#6966). Returns `null` for non-SSH configs or one without a
  * host (as {@link sshStatusChip}). The algorithms only add popover rows; the
  * chip itself never names them.
  */
@@ -140,7 +142,9 @@ export function sshSecurityChip(
   /** The tab's session is down (ended, failed or reconnecting, #5955). */
   down = false,
   /** The session's negotiated algorithms, once asked (#5896). */
-  algorithms?: SshNegotiatedAlgorithms | null
+  algorithms?: SshNegotiatedAlgorithms | null,
+  /** What became of the session's agent forwarding, once asked (#6966). */
+  agentForwarding?: SshAgentForwarding | null
 ): SshSecurityChip | null {
   const chip = sshStatusChip(config, hostKeys);
   if (!chip || !isSshConnectionConfig(config)) return null;
@@ -172,7 +176,12 @@ export function sshSecurityChip(
   const downNote = t("statusBar.ssh.down");
   // The shield after the port says this; the tooltip spells it out (#6415).
   const shield = `${t("statusBar.ssh.encrypted")}, ${trustLabel}`;
-  const tooltip = `${chip.tooltip}\n${shield}`;
+  // Forwarding hands the host the use of the local keys (#6966): while it is
+  // requested on a live session, the tooltip says so.
+  const forwarded = !down && agentForwarding === "requested";
+  const tooltip = `${chip.tooltip}\n${shield}${
+    forwarded ? `\n${t("statusBar.ssh.agentForwarded")}` : ""
+  }`;
   return {
     label: chip.label,
     tooltip: down ? `${downNote}\n${tooltip}` : tooltip,

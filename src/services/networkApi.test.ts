@@ -55,6 +55,7 @@ describe("networkApi", () => {
         ports: "1-1024",
         timeoutMs: null,
         concurrency: null,
+        runLocation: null,
       });
       expect(result).toBe("task-123");
     });
@@ -69,6 +70,7 @@ describe("networkApi", () => {
         ports: "80,443",
         timeoutMs: 5000,
         concurrency: 100,
+        runLocation: null,
       });
     });
 
@@ -91,6 +93,7 @@ describe("networkApi", () => {
         host: "8.8.8.8",
         intervalMs: null,
         count: null,
+        runLocation: null,
       });
       expect(result).toBe("ping-task-1");
     });
@@ -104,6 +107,20 @@ describe("networkApi", () => {
         host: "1.1.1.1",
         intervalMs: 500,
         count: 10,
+        runLocation: null,
+      });
+    });
+
+    it("networkPingStart runs on a tab's own location (#6878)", async () => {
+      mockedInvoke.mockResolvedValue("ping-task-3");
+
+      await networkPingStart("db1", 1000, undefined, { kind: "agent", agentId: "agent-lab" });
+
+      expect(mockedInvoke).toHaveBeenCalledWith("network_ping_start", {
+        host: "db1",
+        intervalMs: 1000,
+        count: null,
+        runLocation: { kind: "agent", agentId: "agent-lab" },
       });
     });
 
@@ -127,6 +144,7 @@ describe("networkApi", () => {
         hostname: "example.com",
         recordType: "A",
         server: null,
+        runLocation: null,
       });
       expect(dns).toEqual(result);
     });
@@ -140,6 +158,7 @@ describe("networkApi", () => {
         hostname: "example.com",
         recordType: "MX",
         server: "8.8.8.8",
+        runLocation: null,
       });
     });
   });
@@ -165,6 +184,7 @@ describe("networkApi", () => {
       expect(mockedInvoke).toHaveBeenCalledWith("network_traceroute", {
         host: "8.8.8.8",
         maxHops: null,
+        runLocation: null,
       });
       expect(result).toBe("trace-1");
     });
@@ -177,6 +197,7 @@ describe("networkApi", () => {
       expect(mockedInvoke).toHaveBeenCalledWith("network_traceroute", {
         host: "1.1.1.1",
         maxHops: 15,
+        runLocation: null,
       });
     });
 

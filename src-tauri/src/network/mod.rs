@@ -205,16 +205,26 @@ impl NetworkManager {
             .unwrap_or_default()
     }
 
-    /// Resolve where a network tool should run from its recorded preference
-    /// (#2190). Defaults to [`ResolvedLocation::Local`] (no preference), and
-    /// refuses an agent for a [`Locality::DesktopOnly`] tool.
-    pub fn resolve_tool_location(&self, tool: &str) -> Result<ResolvedLocation, TerminalError> {
+    /// Resolve where one run of a network tool goes (#6878): `requested`, the
+    /// run location of the tool tab that started it, when it has one, else the
+    /// tool's recorded preference. A tab's own location never changes the
+    /// recorded preference, so the tool's other tabs keep theirs. A
+    /// [`Locality::DesktopOnly`] tool still refuses an agent.
+    pub fn resolve_tool_location_for(
+        &self,
+        tool: &str,
+        requested: Option<&RunLocation>,
+    ) -> Result<ResolvedLocation, TerminalError> {
+        let recorded;
+        let location = match requested {
+            Some(location) => location,
+            None => {
+                recorded = self.requested_run_location(tool);
+                &recorded
+            }
+        };
         self.run_location
-            .resolve(
-                tool,
-                agent_tools::locality_for(tool),
-                &self.requested_run_location(tool),
-            )
+            .resolve(tool, agent_tools::locality_for(tool), location)
             .map_err(|e| TerminalError::NetworkError(e.to_string()))
     }
 
@@ -1184,7 +1194,7 @@ mod tests {
             agent_tools::tool::HTTP_MONITOR,
         ] {
             assert_eq!(
-                mgr.resolve_tool_location(t).expect("resolve"),
+                mgr.resolve_tool_location_for(t, None).expect("resolve"),
                 ResolvedLocation::Local,
                 "{t} must default to local"
             );
@@ -1200,12 +1210,14 @@ mod tests {
         )
         .expect("set agent");
         assert_eq!(
-            mgr.resolve_tool_location(agent_tools::tool::PING).unwrap(),
+            mgr.resolve_tool_location_for(agent_tools::tool::PING, None)
+                .unwrap(),
             ResolvedLocation::Agent("build-box".into())
         );
         // Other tools are unaffected — the preference is per-tool.
         assert_eq!(
-            mgr.resolve_tool_location(agent_tools::tool::DNS).unwrap(),
+            mgr.resolve_tool_location_for(agent_tools::tool::DNS, None)
+                .unwrap(),
             ResolvedLocation::Local
         );
     }
@@ -1221,10 +1233,52 @@ mod tests {
         mgr.set_run_location(agent_tools::tool::TRACEROUTE, RunLocation::ThisComputer)
             .expect("clear");
         assert_eq!(
-            mgr.resolve_tool_location(agent_tools::tool::TRACEROUTE)
+            mgr.resolve_tool_location_for(agent_tools::tool::TRACEROUTE, None)
                 .unwrap(),
             ResolvedLocation::Local
         );
+    }
+
+    #[test]
+    fn a_run_location_of_its_own_overrides_the_preference_for_one_run() {
+        let mgr = NetworkManager::new();
+        mgr.set_run_location(agent_tools::tool::PING, RunLocation::Agent("a1".into()))
+            .expect("set agent");
+        // A tab that runs on another agent (#6878) goes there…
+        assert_eq!(
+            mgr.resolve_tool_location_for(
+                agent_tools::tool::PING,
+                Some(&RunLocation::Agent("a2".into()))
+            )
+            .unwrap(),
+            ResolvedLocation::Agent("a2".into())
+        );
+        // …and one that runs here stays here, though the preference is an agent.
+        assert_eq!(
+            mgr.resolve_tool_location_for(
+                agent_tools::tool::PING,
+                Some(&RunLocation::ThisComputer)
+            )
+            .unwrap(),
+            ResolvedLocation::Local
+        );
+        // The recorded preference is unchanged for every other run.
+        assert_eq!(
+            mgr.resolve_tool_location_for(agent_tools::tool::PING, None)
+                .unwrap(),
+            ResolvedLocation::Agent("a1".into())
+        );
+    }
+
+    #[test]
+    fn a_run_location_of_its_own_cannot_put_a_desktop_only_tool_on_an_agent() {
+        let mgr = NetworkManager::new();
+        assert!(mgr
+            .resolve_tool_location_for(
+                agent_tools::tool::HTTP_MONITOR,
+                Some(&RunLocation::Agent("a1".into()))
+            )
+            .is_err());
     }
 
     #[test]
@@ -1239,7 +1293,7 @@ mod tests {
         assert!(err.is_err(), "http monitor must refuse an agent location");
         // And it still resolves local.
         assert_eq!(
-            mgr.resolve_tool_location(agent_tools::tool::HTTP_MONITOR)
+            mgr.resolve_tool_location_for(agent_tools::tool::HTTP_MONITOR, None)
                 .unwrap(),
             ResolvedLocation::Local
         );

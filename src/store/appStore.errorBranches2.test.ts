@@ -479,7 +479,10 @@ describe("appStore — launchWorkspace credential-resolution branches (#2983)", 
     mockLoadWorkspace.mockResolvedValueOnce(agentRefWorkspace(AGENT_ID));
     seedAgentsRegion({
       remoteAgents: [
-        knownAgent({ connectionState: "disconnected", config: { authMethod: "password" } }),
+        knownAgent({
+          connectionState: "disconnected",
+          config: { authMethod: "password", savePassword: true },
+        }),
       ],
     });
     mockResolveCredential.mockResolvedValueOnce({
@@ -502,7 +505,10 @@ describe("appStore — launchWorkspace credential-resolution branches (#2983)", 
     mockLoadWorkspace.mockResolvedValueOnce(agentRefWorkspace(AGENT_ID));
     seedAgentsRegion({
       remoteAgents: [
-        knownAgent({ connectionState: "disconnected", config: { authMethod: "password" } }),
+        knownAgent({
+          connectionState: "disconnected",
+          config: { authMethod: "password", savePassword: true },
+        }),
       ],
     });
     mockResolveCredential.mockResolvedValueOnce({

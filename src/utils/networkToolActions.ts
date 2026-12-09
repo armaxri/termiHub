@@ -7,6 +7,7 @@
 
 import type { ConnectionErrorKind } from "@/utils/connectionErrorHints";
 import type { ConnectionEditorPrefill, NetworkTool } from "@/types/terminal";
+import type { RunLocation } from "@/types/tunnel";
 
 /** Where a saved connection connects to, read from its settings. */
 export interface ConnectionNetworkTarget {
@@ -64,6 +65,66 @@ export function connectionToolPrefill(
   return tool === "port-scanner" && target.port
     ? { host: target.host, ports: String(target.port) }
     : { host: target.host };
+}
+
+/** Where a tool runs when it is opened on agent `agentId` (#6878). */
+export function agentRunLocation(agentId: string): RunLocation {
+  return { kind: "agent", agentId };
+}
+
+/** What opens a network tool tab: its tool, prefill and run location. */
+export interface NetworkToolOpen {
+  tool: NetworkTool;
+  host: string;
+  ports?: string;
+  connectionId?: string;
+  /** Where the tab runs; absent = the tool's "Run on" choice. */
+  runLocation?: RunLocation;
+}
+
+/** A connection saved on an agent, as far as its network tools need it. */
+export interface AgentSavedConnection {
+  id: string;
+  sessionType: string;
+  config: Record<string, unknown> | undefined;
+}
+
+/**
+ * The tab `tool` opens for a connection saved on agent `agentId` (#6878): the
+ * connection's host (and port, for a port check), run on that agent, since
+ * the agent is where the connection connects from. `null` when the connection
+ * reaches no network host.
+ */
+export function agentConnectionToolOpen(
+  agentId: string,
+  connection: AgentSavedConnection,
+  tool: NetworkTool
+): NetworkToolOpen | null {
+  const target = connectionNetworkTarget(connection.sessionType, connection.config);
+  if (!target) return null;
+  const { host, ports } = connectionToolPrefill(tool, target);
+  return {
+    tool,
+    host,
+    ...(ports ? { ports } : {}),
+    connectionId: connection.id,
+    runLocation: agentRunLocation(agentId),
+  };
+}
+
+/**
+ * Where a failed session's next-step tool runs (#6878): a session through an
+ * agent connects from the agent, so its host is checked from there; any other
+ * session from this computer (`undefined`: the tool's "Run on" choice). `null`
+ * when the session ran through an agent this tab does not name, so no check
+ * could test the right network path.
+ */
+export function failureStepRunLocation(
+  viaAgent: boolean,
+  agentId: string | undefined
+): RunLocation | undefined | null {
+  if (!viaAgent) return undefined;
+  return agentId ? agentRunLocation(agentId) : null;
 }
 
 /** The network tool a failed connect offers as its next step. */

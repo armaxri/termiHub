@@ -7,6 +7,7 @@
 import { createContext, useCallback, useContext } from "react";
 
 import { useAppStore } from "@/store/appStore";
+import type { RunLocation } from "@/types/tunnel";
 
 /** The id of the tab a network tool panel renders in, or `null` outside one. */
 export const NetworkToolTabContext = createContext<string | null>(null);
@@ -24,4 +25,16 @@ export function useReportNetworkRun(): (target: string, detail?: string) => void
     },
     [tabId]
   );
+}
+
+/**
+ * Where the tool tab a panel renders in runs, when the tab has a place of its
+ * own (#6878): the agent a connection is saved on, or the agent a failed
+ * session ran through. `undefined`: the tool's "Run on" choice.
+ */
+export const NetworkToolRunLocationContext = createContext<RunLocation | undefined>(undefined);
+
+/** The tab's own run location for a panel's runs, or `undefined` (#6878). */
+export function useTabRunLocation(): RunLocation | undefined {
+  return useContext(NetworkToolRunLocationContext);
 }

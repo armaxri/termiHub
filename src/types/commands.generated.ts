@@ -452,6 +452,10 @@ export interface Commands {
   get_session_history: { args: undefined; result: Array<SessionHistoryEntry> };
   get_settings: { args: undefined; result: AppSettings };
   get_shell_integration_status: { args: undefined; result: ShellIntegrationStatus };
+  get_ssh_agent_forwarding: {
+    args: { sessionId: string };
+    result: null | "requested" | "noLocalAgent" | "requestFailed";
+  };
   get_ssh_algorithms: { args: { sessionId: string }; result: null | SshNegotiatedAlgorithms };
   get_third_party_notices: { args: undefined; result: null | string };
   get_workspaces: { args: undefined; result: Array<WorkspaceSummary> };
@@ -597,7 +601,12 @@ export interface Commands {
     result: string;
   };
   network_dns_lookup: {
-    args: { hostname: string; recordType: DnsRecordType; server: null | string };
+    args: {
+      hostname: string;
+      recordType: DnsRecordType;
+      server: null | string;
+      runLocation: null | { kind: "thisComputer" } | { kind: "agent"; agentId: string };
+    };
     result: DnsResult;
   };
   network_http_monitor_list: { args: undefined; result: Array<HttpMonitorState> };
@@ -637,7 +646,12 @@ export interface Commands {
   };
   network_open_ports: { args: undefined; result: Array<OpenPort> };
   network_ping_start: {
-    args: { host: string; intervalMs: null | number; count: null | number };
+    args: {
+      host: string;
+      intervalMs: null | number;
+      count: null | number;
+      runLocation: null | { kind: "thisComputer" } | { kind: "agent"; agentId: string };
+    };
     result: string;
   };
   network_ping_stop: { args: { taskId: string }; result: unknown };
@@ -652,11 +666,24 @@ export interface Commands {
   };
   network_ping_sweep_cancel: { args: { taskId: string }; result: unknown };
   network_port_scan: {
-    args: { host: string; ports: string; timeoutMs: null | number; concurrency: null | number };
+    args: {
+      host: string;
+      ports: string;
+      timeoutMs: null | number;
+      concurrency: null | number;
+      runLocation: null | { kind: "thisComputer" } | { kind: "agent"; agentId: string };
+    };
     result: string;
   };
   network_port_scan_cancel: { args: { taskId: string }; result: unknown };
-  network_traceroute: { args: { host: string; maxHops: null | number }; result: string };
+  network_traceroute: {
+    args: {
+      host: string;
+      maxHops: null | number;
+      runLocation: null | { kind: "thisComputer" } | { kind: "agent"; agentId: string };
+    };
+    result: string;
+  };
   network_traceroute_cancel: { args: { taskId: string }; result: unknown };
   network_wol_device_delete: { args: { deviceId: string }; result: unknown };
   network_wol_device_save: { args: { device: WolDevice }; result: unknown };

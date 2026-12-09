@@ -1,4 +1,6 @@
 import { getPlatform } from "@/utils/platform";
+import { listAvailableShells } from "@/services/api";
+import type { ConnectionConfig, ShellType } from "@/types/terminal";
 
 type Platform = ReturnType<typeof getPlatform>;
 
@@ -22,4 +24,57 @@ export function sshAgentStartCommand(platform: Platform = getPlatform()): string
     return "Start-Process powershell -Verb RunAs -ArgumentList 'Set-Service ssh-agent -StartupType Manual; Start-Service ssh-agent'";
   }
   return 'eval "$(ssh-agent -s)" && ssh-add';
+}
+
+/** The shell tab that sets up the local SSH agent: its title and config. */
+export interface SshAgentSetupTab {
+  title: string;
+  config: ConnectionConfig;
+}
+
+/**
+ * The "Set up SSH agent" shell tab for the host OS (#6966: shared by the
+ * connection editor and the agent-forwarding notice), or `null` when no
+ * local shell is available. Windows' `ssh-agent` is a service that is
+ * disabled by default: enable and start it (elevated), then add the user's
+ * keys. macOS / Linux start an agent for the shell (if none is running) and
+ * add the default keys; `ssh-add` alone errors when no agent is reachable.
+ */
+export function sshAgentSetupTab(
+  shells: readonly string[],
+  platform: Platform = getPlatform()
+): SshAgentSetupTab | null {
+  if (shells.length === 0) return null;
+  const title = "Set up SSH agent";
+  if (platform === "windows") {
+    return {
+      title,
+      config: {
+        type: "local",
+        config: {
+          shell: "powershell" as ShellType,
+          initialCommand:
+            "Start-Process powershell -Verb RunAs -ArgumentList 'Set-Service ssh-agent -StartupType Manual; Start-Service ssh-agent; ssh-add; pause'",
+        },
+      },
+    };
+  }
+  return {
+    title,
+    config: {
+      type: "local",
+      config: {
+        shell: (shells[0] as ShellType) ?? "bash",
+        initialCommand: 'eval "$(ssh-agent -s)" && ssh-add',
+      },
+    },
+  };
+}
+
+/** Open the "Set up SSH agent" shell tab; a no-op when no local shell is available. */
+export async function openSshAgentSetupTab(
+  addTab: (title: string, connectionType: string, config?: ConnectionConfig) => string
+): Promise<void> {
+  const tab = sshAgentSetupTab(await listAvailableShells());
+  if (tab) addTab(tab.title, "local", tab.config);
 }

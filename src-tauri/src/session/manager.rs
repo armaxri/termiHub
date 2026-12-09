@@ -2311,6 +2311,18 @@ impl SessionManager {
         sessions.get(session_id)?.connection.directory_fallback()
     }
 
+    /// What became of SSH agent forwarding for an open session (#6966):
+    /// requested, skipped for want of a local agent, or failed to send.
+    /// `None` for an unknown session, one with forwarding off, and other
+    /// connection types.
+    pub async fn ssh_agent_forwarding(
+        &self,
+        session_id: &str,
+    ) -> Option<termihub_core::connection::SshAgentForwarding> {
+        let sessions = self.sessions.lock().await;
+        sessions.get(session_id)?.connection.ssh_agent_forwarding()
+    }
+
     /// Line control of an open serial session's port (#6753): a direct
     /// session's own, an agent-hosted one's reached through its agent (#6761).
     /// `None` for an unknown session and any other backend. Cloned out so a

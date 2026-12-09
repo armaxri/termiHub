@@ -6,7 +6,8 @@
  */
 import { describe, it, expect } from "vitest";
 import type { NetworkTool } from "@/types/terminal";
-import { NETWORK_TOOL_LOCATION } from "./networkToolLocation";
+import type { RemoteAgentDefinition } from "@/types/connection";
+import { NETWORK_TOOL_LOCATION, runLocationAgentState } from "./networkToolLocation";
 
 describe("NETWORK_TOOL_LOCATION", () => {
   it("routes every diagnostic tool the agent supports under its backend key", () => {
@@ -42,5 +43,36 @@ describe("NETWORK_TOOL_LOCATION", () => {
     }
     // The HTTP monitor shows no tab-level selector at all (F-009).
     expect(NETWORK_TOOL_LOCATION["http-monitor"].perItem).toBe(true);
+  });
+});
+
+describe("runLocationAgentState (#6878)", () => {
+  const agent = (
+    id: string,
+    connectionState: RemoteAgentDefinition["connectionState"]
+  ): RemoteAgentDefinition =>
+    ({ id, name: `Agent ${id}`, connectionState }) as RemoteAgentDefinition;
+  const agents = [
+    agent("up", "connected"),
+    agent("down", "disconnected"),
+    agent("coming", "connecting"),
+    agent("back", "reconnecting"),
+  ];
+  const on = (agentId: string) => ({ kind: "agent" as const, agentId });
+
+  it("names the agent and its state", () => {
+    expect(runLocationAgentState(on("up"), agents)).toEqual({
+      agentId: "up",
+      name: "Agent up",
+      state: "connected",
+    });
+    expect(runLocationAgentState(on("down"), agents)?.state).toBe("disconnected");
+    expect(runLocationAgentState(on("coming"), agents)?.state).toBe("connecting");
+    expect(runLocationAgentState(on("back"), agents)?.state).toBe("connecting");
+  });
+
+  it("is null on this computer or for an agent no longer listed", () => {
+    expect(runLocationAgentState({ kind: "thisComputer" }, agents)).toBeNull();
+    expect(runLocationAgentState(on("gone"), agents)).toBeNull();
   });
 });

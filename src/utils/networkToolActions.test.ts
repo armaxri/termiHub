@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   CONNECTION_NETWORK_TOOLS,
+  agentConnectionToolOpen,
+  agentRunLocation,
+  failureStepRunLocation,
   connectionNetworkTarget,
   connectionToolPrefill,
   hopRowActions,
@@ -112,5 +115,56 @@ describe("result row actions (#6833)", () => {
   it("titles a prefilled new connection by its type", () => {
     expect(newConnectionTitle({ type: "ssh", config: {} })).toBe("New SSH connection");
     expect(newConnectionTitle({ type: "vnc", config: {} })).toBe("New connection");
+  });
+});
+
+// A connection saved on an agent connects from the agent, so its tools run
+// there (#6878).
+describe("agentConnectionToolOpen (#6878)", () => {
+  const ssh = { id: "def-1", sessionType: "ssh", config: { host: "db1", port: 2222 } };
+
+  it("runs the tool on the agent the connection is saved on", () => {
+    expect(agentConnectionToolOpen("agent-lab", ssh, "ping")).toEqual({
+      tool: "ping",
+      host: "db1",
+      connectionId: "def-1",
+      runLocation: { kind: "agent", agentId: "agent-lab" },
+    });
+  });
+
+  it("prefills a port check with the connection's port", () => {
+    expect(agentConnectionToolOpen("agent-lab", ssh, "port-scanner")).toEqual({
+      tool: "port-scanner",
+      host: "db1",
+      ports: "2222",
+      connectionId: "def-1",
+      runLocation: { kind: "agent", agentId: "agent-lab" },
+    });
+  });
+
+  it("falls back to the type's default port", () => {
+    const telnet = { id: "def-2", sessionType: "telnet", config: { host: "sw1" } };
+    expect(agentConnectionToolOpen("a", telnet, "port-scanner")?.ports).toBe("23");
+  });
+
+  it("opens nothing for a connection without a network host", () => {
+    const shell = { id: "def-3", sessionType: "shell", config: { shell: "bash" } };
+    expect(agentConnectionToolOpen("a", shell, "ping")).toBeNull();
+    expect(agentConnectionToolOpen("a", { ...shell, config: undefined }, "ping")).toBeNull();
+  });
+});
+
+describe("failureStepRunLocation (#6878)", () => {
+  it("runs a local session's step under the tool's own choice", () => {
+    expect(failureStepRunLocation(false, undefined)).toBeUndefined();
+    expect(failureStepRunLocation(false, "agent-lab")).toBeUndefined();
+  });
+
+  it("runs an agent session's step on its agent", () => {
+    expect(failureStepRunLocation(true, "agent-lab")).toEqual(agentRunLocation("agent-lab"));
+  });
+
+  it("offers no step for an agent session that names no agent", () => {
+    expect(failureStepRunLocation(true, undefined)).toBeNull();
   });
 });

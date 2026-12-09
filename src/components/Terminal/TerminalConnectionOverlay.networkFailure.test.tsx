@@ -48,7 +48,7 @@ const openNetworkDiagnosticTab = vi.fn();
 function renderFailure(
   kind: ConnectionErrorKind,
   error: string,
-  props: { connectionId?: string; viaAgent?: boolean } = {}
+  props: { connectionId?: string; viaAgent?: boolean; agentId?: string } = {}
 ) {
   useAppStore.setState({
     terminalSpawnErrors: { [TAB_ID]: error },
@@ -191,9 +191,28 @@ describe("TerminalConnectionOverlay — network failures (#5183)", () => {
     expect(openNetworkDiagnosticTab).toHaveBeenCalledWith("dns-lookup", "db.internal", undefined);
   });
 
-  it("offers no network step for a refused connect or an agent session", () => {
+  it("offers no network step for a refused connect", () => {
     renderFailure("refused", REFUSED, { connectionId: "conn-1" });
     expect(query("terminal-connection-network-step-btn")).toBeNull();
+  });
+
+  // An agent session reached its host from the agent, so it is checked from
+  // there (#6878).
+  it("pings an agent session's host on its agent", () => {
+    renderFailure("unreachable", "No route to host", { viaAgent: true, agentId: "agent-lab" });
+    const step = query("terminal-connection-network-step-btn");
+    expect(step?.textContent).toBe("Ping host");
+    act(() => step!.click());
+    expect(openNetworkDiagnosticTab).toHaveBeenCalledWith(
+      "ping",
+      "db.internal",
+      undefined,
+      undefined,
+      { kind: "agent", agentId: "agent-lab" }
+    );
+  });
+
+  it("offers no network step for an agent session that names no agent", () => {
     renderFailure("unreachable", "No route to host", { viaAgent: true });
     expect(query("terminal-connection-network-step-btn")).toBeNull();
   });

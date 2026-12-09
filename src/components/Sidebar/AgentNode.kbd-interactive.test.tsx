@@ -169,6 +169,8 @@ describe("AgentNode — keyboard-interactive agent host (#3377)", () => {
     // The agent's name titles the prompt (#4475).
     expect(mockRequestPassword).toHaveBeenCalledWith("bastion.example.com", "ops", "", "password", {
       label: "Bastion Agent",
+      // "Save credentials" is off, so the prompt's save box starts unticked (#6977).
+      saveDefault: false,
     });
     expect(mockConnect).toHaveBeenCalledWith(AGENT_ID, "typed-pw");
   });

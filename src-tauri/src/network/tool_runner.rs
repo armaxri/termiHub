@@ -35,7 +35,7 @@ use termihub_core::tool::{CollectingHost, ToolEvent, ToolHost, ToolRegistry};
 
 use crate::network::agent_stream::{self, StreamOutcome, StreamTool};
 use crate::network::NetworkManager;
-use crate::run_location::ResolvedLocation;
+use crate::run_location::{ResolvedLocation, RunLocation};
 use crate::terminal::agent_manager::AgentRpcClient;
 use crate::utils::errors::TerminalError;
 
@@ -117,7 +117,18 @@ impl ToolTarget {
 /// [`agent_tools::tool`](super::agent_tools::tool)) runs, from its run-location
 /// preference, enforcing the agent version floor.
 pub fn resolve_target(manager: &NetworkManager, tool: &str) -> Result<ToolTarget, TerminalError> {
-    let location = manager.resolve_tool_location(tool)?;
+    resolve_target_for(manager, tool, None)
+}
+
+/// Like [`resolve_target`], but a run with a `requested` location of its own
+/// (a tool tab opened on an agent, #6878) goes there instead of the tool's
+/// recorded preference.
+pub fn resolve_target_for(
+    manager: &NetworkManager,
+    tool: &str,
+    requested: Option<&RunLocation>,
+) -> Result<ToolTarget, TerminalError> {
+    let location = manager.resolve_tool_location_for(tool, requested)?;
     let client = match location {
         ResolvedLocation::Local => None,
         ResolvedLocation::Agent(_) => manager.agent_rpc_client(),
