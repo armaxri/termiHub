@@ -3915,6 +3915,9 @@ mod files_only;
 /// The X11 forwarding mode on the listed session info (#5586).
 mod x11_forwarding;
 
+/// The SSH agent-forwarding outcome of a session (#6966).
+mod ssh_agent_forwarding;
+
 /// Same-session pastes onto or into themselves are refused (#5330).
 mod paste_guard;
 

@@ -509,3 +509,13 @@
   outline: 2px solid var(--focus-border);
   outline-offset: 2px;
 }
+
+/* The agent-forwarding risk line (#6966): its own warning line under the hint. */
+.connection-editor__forward-agent-risk {
+  margin-top: var(--spacing-xs);
+}
+
+.connection-editor__forward-agent-risk > svg {
+  flex-shrink: 0;
+  margin-top: var(--spacing-xxs);
+}

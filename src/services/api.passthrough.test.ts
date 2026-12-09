@@ -64,6 +64,7 @@ import {
   // session monitoring
   sessionGetCapabilities,
   getSshAlgorithms,
+  getSshAgentForwarding,
   sessionMonitoringClose,
   sessionMonitoringSetPaused,
   sessionMonitoringSetInterval,
@@ -773,6 +774,15 @@ describe("api pass-through wrappers (#2975)", () => {
 
       expect(mockedInvoke).toHaveBeenCalledWith("get_ssh_algorithms", { sessionId: "s-1" });
       expect(result).toEqual(algorithms);
+    });
+
+    it("getSshAgentForwarding asks for the session's agent-forwarding outcome (#6966)", async () => {
+      mockedInvoke.mockResolvedValue("noLocalAgent");
+
+      const result = await getSshAgentForwarding("s-1");
+
+      expect(mockedInvoke).toHaveBeenCalledWith("get_ssh_agent_forwarding", { sessionId: "s-1" });
+      expect(result).toBe("noLocalAgent");
     });
 
     it("sessionMonitoringClose forwards the session id", async () => {

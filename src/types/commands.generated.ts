@@ -452,6 +452,10 @@ export interface Commands {
   get_session_history: { args: undefined; result: Array<SessionHistoryEntry> };
   get_settings: { args: undefined; result: AppSettings };
   get_shell_integration_status: { args: undefined; result: ShellIntegrationStatus };
+  get_ssh_agent_forwarding: {
+    args: { sessionId: string };
+    result: null | "requested" | "noLocalAgent" | "requestFailed";
+  };
   get_ssh_algorithms: { args: { sessionId: string }; result: null | SshNegotiatedAlgorithms };
   get_third_party_notices: { args: undefined; result: null | string };
   get_workspaces: { args: undefined; result: Array<WorkspaceSummary> };
