@@ -364,6 +364,51 @@ def test_open_new_connection_editor_does_not_reopen_the_menu_over_the_editor():
     assert driver.clicks == [ConnectionsUi.NEW_CONNECTION_MENU, ConnectionsUi.NEW_CONNECTION]
 
 
+class SaveClosesLaterDriver(NewMenuDriver):
+    """A filled editor whose Save closes it a few polls after the click.
+
+    The editor awaits the persisted id before closing its tab (#7101 era), so
+    right after the click the saved editor, name field and all, is still there.
+    """
+
+    def __init__(self, close_after: int):
+        super().__init__(editor_after=2)
+        self.editor_open = True
+        self._close_in: int | None = None
+        self._close_after = close_after
+
+    def exists(self, test_id: str) -> bool:
+        if self._close_in is not None:
+            self._close_in -= 1
+            if self._close_in <= 0:
+                self.editor_open, self._close_in = False, None
+        if test_id == "connection-editor-save":
+            return self.editor_open
+        return super().exists(test_id)
+
+    def get_attribute(self, test_id: str, name: str):
+        return None
+
+    def click(self, test_id: str) -> None:
+        if test_id == "connection-editor-save":
+            self.clicks.append(test_id)
+            self._close_in = self._close_after
+            return
+        super().click(test_id)
+
+
+def test_new_editor_after_save_is_a_fresh_one_not_the_closing_one():
+    # Product run 2026-12-09: Save closes the editor only once the connection is
+    # persisted, so the next create_* found the saved editor still open, took it
+    # for the new one, and typing the name failed when it closed under it.
+    driver = SaveClosesLaterDriver(close_after=4)
+    harness = FakeConnectionsHarness(driver)
+    harness._click_editor_save(False)
+    harness.open_new_connection_editor()
+    assert driver.editor_open
+    assert driver.clicks[-1] == ConnectionsUi.NEW_CONNECTION, driver.clicks
+
+
 class TabDriver:
     """Driver stub for tab switching: serves ``get_state`` for the panel tree and
     ``activePanelId``, and flips a leaf's ``activeTabId`` when its tab is clicked.
