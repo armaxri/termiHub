@@ -56,6 +56,8 @@ import { currentConnectionsView } from "@/store/connectionsBridge";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { errorMessage } from "@/utils/errorMessage";
 import { createLayoutCommit } from "./layoutCommit";
+import { emptyRestoreOutcome } from "@/utils/workspaceTabKinds";
+import { announceSkippedRestoreTabs, shownGroupIndex } from "../restoredLayout";
 
 /** Debounce timer for auto-saving the last session on layout changes. */
 
@@ -394,11 +396,13 @@ export const createLayoutPersistenceSlice: StateCreator<
         );
         const plan = planWindowRestore(trustedGroups, definition.windows);
         const mainGroups = await restoreWindowedLayout(plan);
+        const outcome = emptyRestoreOutcome();
         const builtGroups = buildTabGroupsFromWorkspace(
           mainGroups,
           resolvedConnections,
           state.defaultShell,
-          agentContext
+          agentContext,
+          outcome
         );
         // GAP G3 (#1146): a workspace that builds no launchable tabs (e.g. its
         // referenced connections were all deleted, or it was saved empty) used
@@ -416,9 +420,11 @@ export const createLayoutPersistenceSlice: StateCreator<
           );
           // toast-policy: explains-outcome — nothing opens, and this says why
           toast.info(`Workspace "${definition.name}" had no launchable tabs`);
+          announceSkippedRestoreTabs(outcome.skipped);
           return;
         }
-        const firstGroup = builtGroups[0];
+        // Show the group that was shown when the workspace was saved (#7057).
+        const firstGroup = builtGroups[shownGroupIndex(mainGroups)];
         // PROD-052: make this the active workspace BEFORE its tabs connect, so the
         // backend merges its default directory / env into the new local shells
         // and every window applies its theme / font overrides live.
@@ -441,7 +447,9 @@ export const createLayoutPersistenceSlice: StateCreator<
           // Track every restored tab — including `agent-error` — in the by-id
           // content map so it resolves from `tabContent` (#2539).
           tabContent: tabContentFromGroups(builtGroups),
+          tabColors: { ...get().tabColors, ...outcome.tabColors },
         });
+        announceSkippedRestoreTabs(outcome.skipped);
         // GAP G4 (#1146): register the placed tabs as a cohort so a single
         // summary toast fires once every tab has connected or failed.
         const { pendingTabIds, preFailedCount } = collectRestoreCohort(builtGroups);
@@ -475,7 +483,8 @@ export const createLayoutPersistenceSlice: StateCreator<
             [activeGroup],
             state.activeTabGroupId,
             state.rootPanel,
-            currentConnectionsView().connections
+            currentConnectionsView().connections,
+            { tabColors: get().tabColors, activePanelId: state.activePanelId }
           );
           stampedGroups = stampWindowId(tabGroups, currentWindowLabel());
           windows = buildWindowsMeta(stampedGroups);
@@ -484,7 +493,8 @@ export const createLayoutPersistenceSlice: StateCreator<
             state.tabGroups,
             state.activeTabGroupId,
             state.rootPanel,
-            currentConnectionsView().connections
+            currentConnectionsView().connections,
+            { tabColors: get().tabColors, activePanelId: state.activePanelId }
           );
           const activeGroupIndex = Math.max(
             0,
@@ -532,7 +542,8 @@ export const createLayoutPersistenceSlice: StateCreator<
         state.tabGroups,
         state.activeTabGroupId,
         state.rootPanel,
-        currentConnectionsView().connections
+        currentConnectionsView().connections,
+        { tabColors: get().tabColors, activePanelId: state.activePanelId }
       );
       const activeGroupIndex = Math.max(
         0,
@@ -628,11 +639,13 @@ export const createLayoutPersistenceSlice: StateCreator<
           frontendLog("multi_window", `restoreLastSession: restoring ${plan.length} saved windows`);
         }
         const orderedGroups = await restoreWindowedLayout(plan);
+        const outcome = emptyRestoreOutcome();
         const builtGroups = buildTabGroupsFromWorkspace(
           orderedGroups,
           currentConnectionsView().connections,
           state.defaultShell,
-          agentContext
+          agentContext,
+          outcome
         );
         // GAP G3 (#1146): a stored session whose tabs all fail to build (e.g.
         // every referenced connection was deleted) used to return silently,
@@ -650,10 +663,11 @@ export const createLayoutPersistenceSlice: StateCreator<
           );
           // toast-policy: explains-outcome — nothing opens, and this says why
           toast.info("Previous session had no launchable tabs");
+          announceSkippedRestoreTabs(outcome.skipped);
           return false;
         }
-        const idx = Math.min(Math.max(session.activeGroupIndex, 0), builtGroups.length - 1);
-        const activeGroup = builtGroups[idx];
+        // The group saved as shown (#7057), else the stored active index.
+        const activeGroup = builtGroups[shownGroupIndex(orderedGroups, session.activeGroupIndex)];
         // #3517: re-activate the session's workspace BEFORE its tabs connect so
         // its overrides (theme / font, and the default directory / env of new
         // local shells) are in effect again. A workspace deleted since is
@@ -680,7 +694,9 @@ export const createLayoutPersistenceSlice: StateCreator<
           // Track every restored tab — including `agent-error` — in the by-id
           // content map so it resolves from `tabContent` (#2539).
           tabContent: tabContentFromGroups(builtGroups),
+          tabColors: { ...get().tabColors, ...outcome.tabColors },
         });
+        announceSkippedRestoreTabs(outcome.skipped);
         // GAP G4 (#1146): register the placed tabs as a cohort so a single
         // summary toast fires once every tab has connected or failed.
         const { pendingTabIds, preFailedCount } = collectRestoreCohort(builtGroups);

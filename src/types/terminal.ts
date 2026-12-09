@@ -479,6 +479,12 @@ export interface TerminalTab {
    * (#6065), not an imported inline config.
    */
   pendingConnectionChanged?: boolean;
+  /**
+   * A restored remote-desktop or file-browser tab waits to connect until it is
+   * shown (#7057), so a restart does not open every saved session at once.
+   * Cleared, and stored credentials resolved, the first time the tab shows.
+   */
+  connectOnShow?: boolean;
 }
 
 /**

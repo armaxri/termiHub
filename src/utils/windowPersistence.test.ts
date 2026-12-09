@@ -207,3 +207,49 @@ describe("assembleWindowedGroups (#1925)", () => {
     expect(plan.find((e) => e.windowId === "win-1")?.tabGroups).toEqual([]);
   });
 });
+
+describe("window geometry (#7057)", () => {
+  const g1 = { x: 10, y: 20, width: 900, height: 700 };
+  const g2 = { x: 1500, y: 40, width: 800, height: 600, maximized: true };
+
+  it("keeps the legacy shape when no geometry is known", () => {
+    expect(buildWindowsMeta([group("a")])).toBeUndefined();
+    expect(
+      assembleWindowedGroups([{ windowId: MAIN_WINDOW_LABEL, tabGroups: [group("a")] }]).windows
+    ).toBeUndefined();
+  });
+
+  it("records a single main window's geometry", () => {
+    const { windows } = assembleWindowedGroups([
+      { windowId: MAIN_WINDOW_LABEL, tabGroups: [group("a")], geometry: g1 },
+    ]);
+    expect(windows).toEqual([{ id: MAIN_WINDOW_LABEL, geometry: g1 }]);
+  });
+
+  it("records each window's geometry, empty windows included", () => {
+    const { windows } = assembleWindowedGroups([
+      { windowId: MAIN_WINDOW_LABEL, tabGroups: [group("a")], geometry: g1 },
+      { windowId: "win-2", tabGroups: [], geometry: g2 },
+    ]);
+    expect(windows).toEqual([
+      { id: MAIN_WINDOW_LABEL, geometry: g1 },
+      { id: "win-2", geometry: g2 },
+    ]);
+  });
+
+  it("hands each window's saved geometry to its restore entry", () => {
+    const plan = planWindowRestore(
+      [group("a"), group("b", "win-2")],
+      [
+        { id: MAIN_WINDOW_LABEL, geometry: g1 },
+        { id: "win-2", geometry: g2 },
+      ]
+    );
+    expect(plan.map((e) => e.geometry)).toEqual([g1, g2]);
+    expect(planWindowRestore([group("a")])[0]).not.toHaveProperty("geometry");
+  });
+
+  it("does not treat a main-only geometry as a window dimension", () => {
+    expect(hasWindowDimension([group("a")], [{ id: MAIN_WINDOW_LABEL, geometry: g1 }])).toBe(false);
+  });
+});

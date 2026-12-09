@@ -24,6 +24,7 @@ import { buildTransferAwareHandoff, restoreWindowedLayout } from "./windowHelper
 
 const api = vi.hoisted(() => ({
   openWindow: vi.fn(),
+  restoreWindowGeometry: vi.fn(),
   listSerialPorts: vi.fn(),
   probeTargetReachable: vi.fn(),
 }));
@@ -31,6 +32,7 @@ const api = vi.hoisted(() => ({
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
   openWindow: api.openWindow,
+  restoreWindowGeometry: api.restoreWindowGeometry,
   listSerialPorts: api.listSerialPorts,
 }));
 
@@ -44,6 +46,7 @@ let offLog: (() => void) | null = null;
 
 beforeEach(() => {
   api.openWindow.mockReset().mockResolvedValue(undefined);
+  api.restoreWindowGeometry.mockReset().mockResolvedValue(undefined);
   api.listSerialPorts.mockReset().mockResolvedValue(["/dev/ttyUSB0"]);
   api.probeTargetReachable.mockReset().mockResolvedValue(true);
   logs = [];
@@ -224,5 +227,41 @@ describe("buildTransferAwareHandoff", () => {
       pendingImportedConnection: true,
       pendingConnectionChanged: true,
     });
+  });
+});
+
+describe("restoreWindowedLayout window geometry (#7057)", () => {
+  const leafGroup = (name: string): WorkspaceTabGroupDef => ({
+    name,
+    layout: { type: "leaf", tabs: [] },
+  });
+
+  it("opens a secondary window at its saved rect and moves the main window back", async () => {
+    const mainGeometry = { x: 0, y: 25, width: 1400, height: 860 };
+    const secondGeometry = { x: 1500, y: 40, width: 900, height: 700, maximized: true };
+    const groups = await restoreWindowedLayout([
+      { windowId: "main", isMain: true, tabGroups: [leafGroup("a")], geometry: mainGeometry },
+      { windowId: "win-1", isMain: false, tabGroups: [leafGroup("b")], geometry: secondGeometry },
+    ]);
+    expect(groups.map((g) => g.name)).toEqual(["a"]);
+    expect(api.openWindow).toHaveBeenCalledWith(
+      undefined,
+      { tabGroups: [leafGroup("b")] },
+      undefined,
+      secondGeometry
+    );
+    expect(api.restoreWindowGeometry).toHaveBeenCalledWith(mainGeometry);
+  });
+
+  it("leaves the main window alone without a saved geometry and survives a failed move", async () => {
+    await restoreWindowedLayout([{ windowId: "main", isMain: true, tabGroups: [] }]);
+    expect(api.restoreWindowGeometry).not.toHaveBeenCalled();
+
+    api.restoreWindowGeometry.mockRejectedValueOnce(new Error("no monitor"));
+    const geometry = { x: 0, y: 0, width: 800, height: 600 };
+    await expect(
+      restoreWindowedLayout([{ windowId: "main", isMain: true, tabGroups: [], geometry }])
+    ).resolves.toEqual([]);
+    expect(logs.some((l) => l.message.includes("no monitor"))).toBe(true);
   });
 });

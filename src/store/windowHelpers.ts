@@ -12,7 +12,12 @@ import type { TabHandoffRecord, HandoffTab } from "@/types/window";
 import { MAIN_WINDOW_LABEL } from "@/types/window";
 import type { WorkspaceTabGroupDef, WorkspaceWindowDef } from "@/types/workspace";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { openWindow, reportWindowLayout, collectWindowLayouts } from "@/services/api";
+import {
+  openWindow,
+  reportWindowLayout,
+  collectWindowLayouts,
+  restoreWindowGeometry,
+} from "@/services/api";
 import { assembleWindowedGroups } from "@/utils/windowPersistence";
 import type { CapturedWindowLayout, WindowRestorePlanEntry } from "@/utils/windowPersistence";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
@@ -55,7 +60,11 @@ export async function captureAllWindows(
     await reportWindowLayout(ownGroups, activeGroupIndex);
     const reports = await collectWindowLayouts();
     if (reports.length > 0) {
-      layouts = reports.map((r) => ({ windowId: r.label, tabGroups: r.tabGroups }));
+      layouts = reports.map((r) => ({
+        windowId: r.label,
+        tabGroups: r.tabGroups,
+        ...(r.geometry ? { geometry: r.geometry } : {}),
+      }));
     }
   } catch (err) {
     frontendLog(
@@ -79,8 +88,12 @@ async function spawnPlanSecondaryWindows(plan: WindowRestorePlanEntry[]): Promis
   for (const entry of plan) {
     if (entry.isMain) continue;
     try {
-      if (entry.tabGroups.length > 0) {
-        await openWindow(undefined, { tabGroups: entry.tabGroups });
+      // The window opens where it was saved (#7057), clamped onto a monitor.
+      const restore = entry.tabGroups.length > 0 ? { tabGroups: entry.tabGroups } : undefined;
+      if (entry.geometry) {
+        await openWindow(undefined, restore, undefined, entry.geometry);
+      } else if (restore) {
+        await openWindow(undefined, restore);
       } else {
         await openWindow();
       }
@@ -104,6 +117,14 @@ export async function restoreWindowedLayout(
 ): Promise<WorkspaceTabGroupDef[]> {
   await spawnPlanSecondaryWindows(plan);
   const mainEntry = plan.find((entry) => entry.isMain);
+  // The main window goes back to its saved position and size (#7057).
+  if (mainEntry?.geometry) {
+    try {
+      await restoreWindowGeometry(mainEntry.geometry);
+    } catch (err) {
+      frontendLog("multi_window", `restore main window geometry failed: ${errorMessage(err)}`);
+    }
+  }
   return mainEntry ? mainEntry.tabGroups : plan.flatMap((entry) => entry.tabGroups);
 }
 

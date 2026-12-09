@@ -36,6 +36,8 @@ import type {
   WindowRestorePayload,
 } from "@/types/window";
 import { buildTabGroupsFromWorkspace } from "@/utils/workspaceLayout";
+import { emptyRestoreOutcome } from "@/utils/workspaceTabKinds";
+import { announceSkippedRestoreTabs, shownGroupIndex } from "../restoredLayout";
 import { newId } from "@/services/transport/ids";
 import { frontendLog } from "@/utils/frontendLog";
 import {
@@ -759,11 +761,13 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
         })),
         definitions: agentsView.agentDefinitions,
       };
+      const outcome = emptyRestoreOutcome();
       const builtGroups = buildTabGroupsFromWorkspace(
         payload.tabGroups,
         currentConnectionsView().connections,
         state.defaultShell,
-        agentContext
+        agentContext,
+        outcome
       );
       const builtTabCount = builtGroups.reduce(
         (n, g) => n + getAllLeaves(g.rootPanel).reduce((m, leaf) => m + leaf.tabs.length, 0),
@@ -774,9 +778,11 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
           "multi_window",
           "receivePendingWindowRestore: seeded groups produced no launchable tabs"
         );
+        announceSkippedRestoreTabs(outcome.skipped);
         return;
       }
-      const firstGroup = builtGroups[0];
+      // Show the group that was shown in this window (#7057).
+      const firstGroup = builtGroups[shownGroupIndex(payload.tabGroups)];
       // GAP G5 (#1146): raise the guard before placing the layout so this
       // window's auto-report subscription does not report a mid-hydrate tree.
       beginRestoreGuard(set);
@@ -788,7 +794,9 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
         // Track every restored tab — including `agent-error` — in the by-id
         // content map so it resolves from `tabContent` (#2539).
         tabContent: tabContentFromGroups(builtGroups),
+        tabColors: { ...get().tabColors, ...outcome.tabColors },
       });
+      announceSkippedRestoreTabs(outcome.skipped);
       const { pendingTabIds, preFailedCount } = collectRestoreCohort(builtGroups);
       get().beginRestoreCohort(pendingTabIds, preFailedCount);
     },

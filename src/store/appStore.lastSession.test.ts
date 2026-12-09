@@ -379,6 +379,92 @@ describe("last session persistence", () => {
     });
   });
 
+  // #7057: every tab kind, colors, the shown tab/panel/group come back.
+  describe("restoring a mixed workspace (#7057)", () => {
+    const mixed: LastSession = {
+      version: "1",
+      activeGroupIndex: 0,
+      tabGroups: [
+        { name: "First", layout: { type: "leaf", tabs: [{ title: "one" }] } },
+        {
+          name: "Second",
+          active: true,
+          activePanelIndex: 1,
+          layout: {
+            type: "split",
+            direction: "horizontal",
+            children: [
+              { type: "leaf", tabs: [{ title: "left" }] },
+              {
+                type: "leaf",
+                activeTabIndex: 1,
+                tabs: [
+                  {
+                    kind: "remote-desktop",
+                    title: "Desk",
+                    inlineConfig: { type: "rdp", config: { host: "desk" } },
+                  },
+                  { title: "colored", color: "#ff6b6b" },
+                  { kind: "editor", title: "Untitled", editor: { unsaved: true } },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    it("shows the saved group, panel and tab, with its color, and names what is missing", async () => {
+      mockLoad.mockResolvedValue(mixed);
+
+      expect(await useAppStore.getState().restoreLastSession()).toBe(true);
+
+      const state = layoutState();
+      const shown = state.tabGroups.find((g) => g.id === state.activeTabGroupId);
+      expect(shown?.name).toBe("Second");
+      const right = getAllLeaves(state.rootPanel)[1];
+      expect(state.activePanelId).toBe(right.id);
+      expect(right.tabs.map((t) => t.contentType)).toEqual(["remote-desktop", "terminal"]);
+      expect(right.activeTabId).toBe(right.tabs[1].id);
+      expect(useAppStore.getState().tabColors[right.tabs[1].id]).toBe("#ff6b6b");
+      // The remote desktop waits to be shown before it connects.
+      expect(right.tabs[0].connectOnShow).toBe(true);
+      expect(mockToast.info).toHaveBeenCalledWith(
+        "Couldn't reopen 1 tab: Untitled (it was never saved)",
+        { id: "restore-skipped-tabs" }
+      );
+    });
+
+    it("connects a waiting tab once it is released", async () => {
+      mockLoad.mockResolvedValue(mixed);
+      await useAppStore.getState().restoreLastSession();
+      const rd = getAllLeaves(layoutState().rootPanel)[1].tabs[0];
+
+      await useAppStore.getState().releaseConnectOnShow(rd.id);
+
+      expect(useAppStore.getState().tabContent[rd.id].connectOnShow).toBeUndefined();
+    });
+
+    it("saves the colors, shown tab, focused panel and shown group back", async () => {
+      mockLoad.mockResolvedValue(mixed);
+      await useAppStore.getState().restoreLastSession();
+      mockSave.mockClear();
+
+      await useAppStore.getState().saveLastSession();
+
+      const payload = mockSave.mock.calls[0][0] as LastSession;
+      expect(payload.tabGroups.map((g) => g.active ?? false)).toEqual([false, true]);
+      expect(payload.tabGroups[1].activePanelIndex).toBe(1);
+      const layout = payload.tabGroups[1].layout;
+      if (layout.type !== "split") throw new Error("split expected");
+      const right = layout.children[1];
+      if (right.type !== "leaf") throw new Error("leaf expected");
+      expect(right.activeTabIndex).toBe(1);
+      expect(right.tabs.map((t) => t.kind ?? "terminal")).toEqual(["remote-desktop", "terminal"]);
+      expect(right.tabs[1].color).toBe("#ff6b6b");
+    });
+  });
+
   describe("clearLastSession", () => {
     it("invokes the clear command", async () => {
       await useAppStore.getState().clearLastSession();

@@ -129,7 +129,7 @@ import type {
   WindowLayoutReport,
   WindowRestorePayload,
 } from "@/types/window";
-import type { WorkspaceTabGroupDef } from "@/types/workspace";
+import type { WorkspaceTabGroupDef, WorkspaceWindowGeometry } from "@/types/workspace";
 import type {
   InstalledPlugin,
   InstallPluginResult,
@@ -683,13 +683,23 @@ export async function takePendingSpawn(): Promise<SpawnRequestPayload | null> {
 export async function openWindow(
   handoff?: TabHandoffRecord,
   restore?: WindowRestorePayload,
-  dropPoint?: ClientPoint
+  dropPoint?: ClientPoint,
+  geometry?: WorkspaceWindowGeometry
 ): Promise<string> {
   return await invoke<string>("open_window", {
     handoff: handoff ?? null,
     restore: restore ?? null,
     dropPoint: dropPoint ?? null,
+    geometry: geometry ?? null,
   });
+}
+
+/**
+ * Put this window back at its saved position and size (#7057), clamped onto a
+ * connected monitor; a window saved maximized is maximized again.
+ */
+export async function restoreWindowGeometry(geometry: WorkspaceWindowGeometry): Promise<void> {
+  await invoke("restore_window_geometry", { geometry });
 }
 
 /**

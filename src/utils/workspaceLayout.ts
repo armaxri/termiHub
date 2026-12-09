@@ -20,6 +20,15 @@ import {
 import { SavedConnection } from "@/types/connection";
 import { newId } from "@/services/transport/ids";
 import { agentShellTabTitle, numberedTabTitle, shellTabName } from "@/utils/defaultTabTitle";
+import {
+  buildKindTab,
+  captureKindTab,
+  emptyRestoreOutcome,
+  findSavedConnection,
+  isCapturedKind,
+  withoutSecrets,
+  type RestoreBuildOutcome,
+} from "@/utils/workspaceTabKinds";
 
 /** Minimal agent state passed in during workspace launch to resolve agentRef tabs. */
 export interface AgentContext {
@@ -369,10 +378,18 @@ export function buildPanelTreeFromWorkspace(
   layout: WorkspaceLayoutNode,
   savedConnections: SavedConnection[],
   defaultShell: string,
-  agentContext?: AgentContext
+  agentContext?: AgentContext,
+  outcome: RestoreBuildOutcome = emptyRestoreOutcome()
 ): PanelNode {
   const defaults = new Map<TerminalTab, string>();
-  const tree = buildPanelTree(layout, savedConnections, defaultShell, agentContext, defaults);
+  const tree = buildPanelTree(
+    layout,
+    savedConnections,
+    defaultShell,
+    agentContext,
+    defaults,
+    outcome
+  );
   applyDefaultTitles([tree], defaults);
   return tree;
 }
@@ -401,59 +418,40 @@ function buildPanelTree(
   savedConnections: SavedConnection[],
   defaultShell: string,
   agentContext: AgentContext | undefined,
-  defaults: Map<TerminalTab, string>
+  defaults: Map<TerminalTab, string>,
+  outcome: RestoreBuildOutcome
 ): PanelNode {
   if (layout.type === "leaf") {
     const panelId = generatePanelId();
-    const tabs: TerminalTab[] = layout.tabs.map((tabDef) => {
-      const tabId = generateTabId();
-      const resolved = resolveTabConfig(tabDef, savedConnections, defaultShell, agentContext);
-      if (resolved.kind === "agent-error") {
-        return {
-          id: tabId,
-          sessionId: null,
-          title: resolved.title,
-          connectionType: "remote-session",
-          contentType: "agent-error" as const,
-          config: { type: "remote-session", config: {} },
-          panelId,
-          isActive: false,
-          agentErrorMeta: resolved.agentErrorMeta,
-          workspaceAgentRef: resolved.workspaceAgentRef,
-          initialCommand: resolved.agentErrorMeta.initialCommand,
-          ...importedTrustFields(tabDef, "other"),
-        };
-      }
-      const tab: TerminalTab = {
-        id: tabId,
-        sessionId: null,
-        title: resolved.title,
-        connectionType: resolved.connectionType,
-        contentType: "terminal" as const,
-        config: resolved.config,
+    // Position of each def's built tab; `null` for a def that was skipped.
+    const builtIndex: (number | null)[] = [];
+    const tabs: TerminalTab[] = [];
+    for (const tabDef of layout.tabs) {
+      const tab = buildLeafTab(
+        tabDef,
         panelId,
-        isActive: false,
-        workspaceAgentRef: resolved.workspaceAgentRef,
-        initialCommand: tabDef.initialCommand,
-        ...importedTrustFields(
-          tabDef,
-          resolved.fromInlineConfig ? "inline" : resolved.fromSavedConnection ? "saved" : "other"
-        ),
-      };
-      if (resolved.defaultTitleBase !== undefined) defaults.set(tab, resolved.defaultTitleBase);
-      return tab;
-    });
+        savedConnections,
+        defaultShell,
+        agentContext,
+        defaults,
+        outcome
+      );
+      builtIndex.push(tab ? tabs.length : null);
+      if (tab) tabs.push(tab);
+    }
 
-    // Mark first tab as active
+    // Show the tab that was showing (#7057), else the first one.
+    const shown =
+      (layout.activeTabIndex !== undefined ? builtIndex[layout.activeTabIndex] : null) ?? 0;
     if (tabs.length > 0) {
-      tabs[0].isActive = true;
+      tabs[shown].isActive = true;
     }
 
     return {
       type: "leaf",
       id: panelId,
       tabs,
-      activeTabId: tabs[0]?.id ?? null,
+      activeTabId: tabs[shown]?.id ?? null,
     };
   }
 
@@ -462,10 +460,98 @@ function buildPanelTree(
     id: generatePanelId(),
     direction: layout.direction,
     children: layout.children.map((child) =>
-      buildPanelTree(child, savedConnections, defaultShell, agentContext, defaults)
+      buildPanelTree(child, savedConnections, defaultShell, agentContext, defaults, outcome)
     ),
     ...(layout.sizes ? { sizes: [...layout.sizes] } : {}),
   };
+}
+
+/**
+ * Build one saved tab of a leaf, or `null` when it cannot come back (recorded
+ * in `outcome.skipped`). Its saved color is recorded in `outcome.tabColors`.
+ */
+function buildLeafTab(
+  tabDef: WorkspaceTabDef,
+  panelId: string,
+  savedConnections: SavedConnection[],
+  defaultShell: string,
+  agentContext: AgentContext | undefined,
+  defaults: Map<TerminalTab, string>,
+  outcome: RestoreBuildOutcome
+): TerminalTab | null {
+  const tab = buildLeafTabBody(
+    tabDef,
+    panelId,
+    savedConnections,
+    defaultShell,
+    agentContext,
+    defaults,
+    outcome
+  );
+  if (tab && tabDef.color) outcome.tabColors[tab.id] = tabDef.color;
+  return tab;
+}
+
+function buildLeafTabBody(
+  tabDef: WorkspaceTabDef,
+  panelId: string,
+  savedConnections: SavedConnection[],
+  defaultShell: string,
+  agentContext: AgentContext | undefined,
+  defaults: Map<TerminalTab, string>,
+  outcome: RestoreBuildOutcome
+): TerminalTab | null {
+  const tabId = generateTabId();
+  if (tabDef.kind) {
+    // A remote desktop, file browser, editor, network tool or transfer view (#7057).
+    const built = buildKindTab(tabDef, savedConnections);
+    if ("skipped" in built) {
+      outcome.skipped.push(built.skipped);
+      return null;
+    }
+    return {
+      ...built.tab,
+      id: tabId,
+      panelId,
+      isActive: false,
+      ...importedTrustFields(tabDef, built.opens),
+    };
+  }
+  const resolved = resolveTabConfig(tabDef, savedConnections, defaultShell, agentContext);
+  if (resolved.kind === "agent-error") {
+    return {
+      id: tabId,
+      sessionId: null,
+      title: resolved.title,
+      connectionType: "remote-session",
+      contentType: "agent-error" as const,
+      config: { type: "remote-session", config: {} },
+      panelId,
+      isActive: false,
+      agentErrorMeta: resolved.agentErrorMeta,
+      workspaceAgentRef: resolved.workspaceAgentRef,
+      initialCommand: resolved.agentErrorMeta.initialCommand,
+      ...importedTrustFields(tabDef, "other"),
+    };
+  }
+  const tab: TerminalTab = {
+    id: tabId,
+    sessionId: null,
+    title: resolved.title,
+    connectionType: resolved.connectionType,
+    contentType: "terminal" as const,
+    config: resolved.config,
+    panelId,
+    isActive: false,
+    workspaceAgentRef: resolved.workspaceAgentRef,
+    initialCommand: tabDef.initialCommand,
+    ...importedTrustFields(
+      tabDef,
+      resolved.fromInlineConfig ? "inline" : resolved.fromSavedConnection ? "saved" : "other"
+    ),
+  };
+  if (resolved.defaultTitleBase !== undefined) defaults.set(tab, resolved.defaultTitleBase);
+  return tab;
 }
 
 /**
@@ -640,30 +726,60 @@ function inlineShellTitleBase(
   return undefined;
 }
 
+/** What a capture records beyond the panel tree itself (#7057). */
+export interface CaptureOptions {
+  /** Tab colors by tab id (`appStore.tabColors`). */
+  tabColors?: Readonly<Record<string, string>>;
+}
+
 /**
  * Capture the current live panel tree as a workspace layout definition.
  * Matches tabs to saved connection IDs where possible.
  * Agent-error tabs are preserved as agentRef entries so they survive workspace save/reload.
+ * Remote desktop, file browser, editor, network tool and transfer view tabs are
+ * kept by reference (#7057), with each tab's color and each panel's shown tab.
  */
 export function captureCurrentLayout(
   rootPanel: PanelNode,
-  savedConnections: SavedConnection[]
+  savedConnections: SavedConnection[],
+  options: CaptureOptions = {}
 ): WorkspaceLayoutNode {
   if (rootPanel.type === "leaf") {
+    const tabs: WorkspaceTabDef[] = [];
+    let activeTabIndex: number | undefined;
+    for (const tab of rootPanel.tabs) {
+      const def = captureLeafTab(tab, savedConnections);
+      if (!def) continue;
+      const color = options.tabColors?.[tab.id];
+      if (tab.id === rootPanel.activeTabId) activeTabIndex = tabs.length;
+      tabs.push(color ? { ...def, color } : def);
+    }
     return {
       type: "leaf",
-      tabs: rootPanel.tabs
-        .filter((tab) => tab.contentType === "terminal" || tab.contentType === "agent-error")
-        .map((tab) => captureTab(tab, savedConnections)),
+      tabs,
+      ...(activeTabIndex !== undefined && activeTabIndex > 0 ? { activeTabIndex } : {}),
     };
   }
 
   return {
     type: "split",
     direction: rootPanel.direction,
-    children: rootPanel.children.map((child) => captureCurrentLayout(child, savedConnections)),
+    children: rootPanel.children.map((child) =>
+      captureCurrentLayout(child, savedConnections, options)
+    ),
     ...(rootPanel.sizes ? { sizes: [...rootPanel.sizes] } : {}),
   };
+}
+
+/** Capture one live tab, or `null` for a tab that is not saved (settings, …). */
+function captureLeafTab(
+  tab: TerminalTab,
+  savedConnections: SavedConnection[]
+): WorkspaceTabDef | null {
+  if (tab.contentType === "terminal" || tab.contentType === "agent-error") {
+    return captureTab(tab, savedConnections);
+  }
+  return isCapturedKind(tab) ? captureKindTab(tab, savedConnections) : null;
 }
 
 function captureTab(tab: TerminalTab, savedConnections: SavedConnection[]): WorkspaceTabDef {
@@ -677,12 +793,10 @@ function captureTab(tab: TerminalTab, savedConnections: SavedConnection[]): Work
     };
   }
 
-  // Try to match to a saved connection by config type and matching fields
-  const matchedConnection = savedConnections.find(
-    (c) =>
-      c.config.type === tab.config.type &&
-      JSON.stringify(c.config.config) === JSON.stringify(tab.config.config)
-  );
+  // Match the saved connection the tab came from: by its id, else by type and
+  // fields. A stored password resolved into the live config does not count
+  // (#7057), so such a tab is saved by reference, never with the secret.
+  const matchedConnection = findSavedConnection(tab, savedConnections);
 
   if (matchedConnection) {
     return {
@@ -694,7 +808,8 @@ function captureTab(tab: TerminalTab, savedConnections: SavedConnection[]): Work
   }
 
   return {
-    inlineConfig: tab.config as { type: string; config: Record<string, unknown> },
+    // Never a secret on disk (#7057): a typed password is asked for again.
+    inlineConfig: withoutSecrets(tab.config) as { type: string; config: Record<string, unknown> },
     title: tab.title,
     initialCommand: tab.initialCommand,
     ...capturedTrustFields(tab, true),
@@ -710,7 +825,8 @@ export function buildTabGroupsFromWorkspace(
   tabGroupDefs: WorkspaceTabGroupDef[],
   savedConnections: SavedConnection[],
   defaultShell: string,
-  agentContext?: AgentContext
+  agentContext?: AgentContext,
+  outcome: RestoreBuildOutcome = emptyRestoreOutcome()
 ): TabGroup[] {
   const defaults = new Map<TerminalTab, string>();
   const groups = tabGroupDefs.map((def) => {
@@ -719,16 +835,19 @@ export function buildTabGroupsFromWorkspace(
       savedConnections,
       defaultShell,
       agentContext,
-      defaults
+      defaults,
+      outcome
     );
-    const firstLeaf =
-      rootPanel.type === "leaf" ? rootPanel : getAllWorkspaceLeafPanels(rootPanel)[0];
+    // Focus the panel that had focus (#7057), else the first one. The built
+    // tree has the same leaves, in the same order, as the saved one.
+    const leaves = getAllWorkspaceLeafPanels(rootPanel);
+    const focused = leaves[def.activePanelIndex ?? 0] ?? leaves[0];
     return {
       id: newId("ws-group"),
       name: def.name,
       color: def.color,
       rootPanel,
-      activePanelId: firstLeaf?.id ?? null,
+      activePanelId: focused?.id ?? null,
     };
   });
   applyDefaultTitles(
@@ -753,14 +872,28 @@ export function captureAllTabGroups(
   tabGroups: TabGroup[],
   activeTabGroupId: string,
   liveRootPanel: PanelNode,
-  savedConnections: SavedConnection[]
+  savedConnections: SavedConnection[],
+  options: CaptureOptions & {
+    /** The focused panel of the active group (`appStore.activePanelId`). */
+    activePanelId?: string | null;
+  } = {}
 ): WorkspaceTabGroupDef[] {
   return tabGroups.map((group) => {
-    const panelTree = group.id === activeTabGroupId ? liveRootPanel : group.rootPanel;
+    const isActive = group.id === activeTabGroupId;
+    const panelTree = isActive ? liveRootPanel : group.rootPanel;
+    // The focused panel, by its depth-first leaf index (#7057).
+    const focusedId = isActive
+      ? (options.activePanelId ?? group.activePanelId)
+      : group.activePanelId;
+    const activePanelIndex = getAllWorkspaceLeafPanels(panelTree).findIndex(
+      (leaf) => leaf.id === focusedId
+    );
     return {
       name: group.name,
       color: group.color,
-      layout: captureCurrentLayout(panelTree, savedConnections),
+      layout: captureCurrentLayout(panelTree, savedConnections, options),
+      ...(isActive ? { active: true } : {}),
+      ...(activePanelIndex > 0 ? { activePanelIndex } : {}),
     };
   });
 }
