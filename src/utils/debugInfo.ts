@@ -1,3 +1,4 @@
+import { redactForExport } from "@/utils/exportRedaction";
 import { redactLogText } from "@/utils/redactLogText";
 
 /**
@@ -68,4 +69,18 @@ export function buildDebugInfo(fields: DebugInfoFields): string {
   ];
 
   return redactLogText(lines.join("\n"));
+}
+
+/**
+ * {@link buildDebugInfo} run through the shared export redaction (#7017), the
+ * text "Copy debug info" puts on the clipboard: host names, IP addresses,
+ * usernames and home paths are masked too, so the log file path reads `~/…`.
+ *
+ * Rejects when redaction fails; nothing may be copied then.
+ *
+ * @param fields - The gathered diagnostics values.
+ * @returns The redacted diagnostics string.
+ */
+export async function buildRedactedDebugInfo(fields: DebugInfoFields): Promise<string> {
+  return await redactForExport(buildDebugInfo(fields));
 }
