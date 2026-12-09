@@ -199,7 +199,7 @@ describe("ConnectionErrorDialog", () => {
       expect(document.querySelector('[data-testid="connection-error-setup-agent"]')).not.toBeNull();
     });
 
-    it("shows Setup Agent button for agent-outdated when onSetupAgent provided", () => {
+    it("shows Update agent for agent-outdated when onSetupAgent provided (#7127)", () => {
       render(
         <ConnectionErrorDialog
           open={true}
@@ -209,7 +209,22 @@ describe("ConnectionErrorDialog", () => {
         />
       );
 
-      expect(document.querySelector('[data-testid="connection-error-setup-agent"]')).not.toBeNull();
+      const button = document.querySelector('[data-testid="connection-error-setup-agent"]');
+      expect(button?.textContent).toBe("Update agent");
+    });
+
+    it("keeps Set up agent for agent-missing", () => {
+      render(
+        <ConnectionErrorDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          error={makeError("agent-missing")}
+          onSetupAgent={vi.fn()}
+        />
+      );
+
+      const button = document.querySelector('[data-testid="connection-error-setup-agent"]');
+      expect(button?.textContent).toBe("Set up agent");
     });
 
     it("does not show Force Reconnect alongside Setup Agent for agent-missing", () => {

@@ -195,14 +195,14 @@ describe("AgentSetupDialog — cancel an in-progress setup (MT-AGENT-29)", () =>
     expect(cancelAgentSetup).toHaveBeenCalledWith("agent-1");
     // The confirmation is the setup's one toast (#6721): none ran while open.
     expect(toastMock.loading).not.toHaveBeenCalled();
-    expect(toastMock.success).toHaveBeenCalledWith("Canceling agent deploy to Test Host…", {
+    expect(toastMock.success).toHaveBeenCalledWith("Canceling the agent setup on Test Host…", {
       id: "agent-setup-agent-1",
     });
     // The progress subscription is dropped and the dialog closes.
     expect(unlistenProgress).toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenCalledWith(false);
     // Raised once the dialog closed, so not into its status line (#6718).
-    expect(calls).toEqual([{ message: "Canceling agent deploy to Test Host…", inline: false }]);
+    expect(calls).toEqual([{ message: "Canceling the agent setup on Test Host…", inline: false }]);
   });
 
   it("surfaces an error toast and keeps the dialog open when the cancel fails", async () => {
@@ -215,7 +215,7 @@ describe("AgentSetupDialog — cancel an in-progress setup (MT-AGENT-29)", () =>
     await flush();
 
     expect(toastMock.error).toHaveBeenCalledWith(
-      "Couldn't cancel the agent deploy — no setup in flight"
+      "Couldn't cancel the agent setup — no setup in flight"
     );
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });

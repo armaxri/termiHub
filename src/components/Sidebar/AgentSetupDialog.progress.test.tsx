@@ -238,9 +238,9 @@ describe("AgentSetupDialog — step count, upload progress and failure kinds (#6
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(byTestId("agent-setup-progress")).toBeNull();
-    expect(calls).toEqual([{ message: "Agent deployed to Test Host", inline: false }]);
+    expect(calls).toEqual([{ message: "Agent installed on Test Host", inline: false }]);
     // It is the setup's one toast, keyed per agent (#6721).
-    expect(toastMock.success).toHaveBeenCalledWith("Agent deployed to Test Host", {
+    expect(toastMock.success).toHaveBeenCalledWith("Agent installed on Test Host", {
       id: "agent-setup-agent-1",
     });
   });
