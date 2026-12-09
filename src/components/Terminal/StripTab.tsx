@@ -8,6 +8,7 @@ import type { PanelMoveTarget } from "@/utils/panelTargets";
 import { sessionTabPanelId } from "@/components/SplitView/paneA11y";
 import { Tab } from "./Tab";
 import { tabMenuCapabilities } from "./tabMenuCapabilities";
+import { bulkCloseCounts, isPinned } from "@/utils/pinnedTabs";
 
 /**
  * What a tab in the strip can do, addressed by tab id (#6586). `TabBar` makes
@@ -27,6 +28,8 @@ export interface StripTabActions {
   rename: (tabId: string) => void;
   closeOthers: (tabId: string) => void;
   closeToRight: (tabId: string) => void;
+  closeAll: (tabId: string) => void;
+  togglePinned: (tabId: string) => void;
   setColor: (tabId: string) => void;
   disconnect: (tabId: string) => void;
   contextMenuOpenChange: (open: boolean) => void;
@@ -43,12 +46,15 @@ export interface StripTabActions {
 interface StripTabProps {
   tab: TerminalTab;
   actions: StripTabActions;
-  /** The first tab of its strip: it cannot move left. */
-  first: boolean;
-  /** The last tab of its strip: it cannot move right and has none to its right. */
-  last: boolean;
-  /** The only tab of its strip: no "Close others", no "Move to new panel". */
-  alone: boolean;
+  /** The tab's place in its strip. */
+  index: number;
+  /** How many tabs the strip holds. */
+  count: number;
+  /**
+   * How many of the strip's tabs are pinned (#7060); they come first. A tab
+   * does not move across that boundary, and the bulk closes skip them.
+   */
+  pinnedCount: number;
   /** It holds a live session, so "Disconnect" is offered (UX-015). */
   liveSession: boolean;
   horizontalScrolling: boolean;
@@ -75,13 +81,20 @@ interface StripTabProps {
 export const StripTab = memo(function StripTab({
   tab,
   actions,
-  first,
-  last,
-  alone,
+  index,
+  count,
+  pinnedCount,
   liveSession,
   ...shown
 }: StripTabProps) {
   const id = tab.id;
+  const pinned = isPinned(tab);
+  const alone = count === 1;
+  // Moves stop at the pinned boundary (#7060), like a drag.
+  const first = index === 0 || (!pinned && index === pinnedCount);
+  const last = index === count - 1 || (pinned && index === pinnedCount - 1);
+  // The bulk closes skip pinned tabs (#7060); an item that would close nothing is left out.
+  const closes = bulkCloseCounts(index, count, pinnedCount, pinned);
   // Every kind gets the same tab-management items (#7061); an action its kind
   // cannot do is left out, which hides the item and its gesture together.
   const can = tabMenuCapabilities(tab);
@@ -100,8 +113,16 @@ export const StripTab = memo(function StripTab({
       onCopyToClipboard={() => actions.copyToClipboard(id)}
       onToggleHorizontalScrolling={() => actions.toggleHorizontalScrolling(id)}
       onRename={can.rename ? () => actions.rename(id) : undefined}
-      onCloseOthers={alone ? undefined : () => actions.closeOthers(id)}
-      onCloseToRight={last ? undefined : () => actions.closeToRight(id)}
+      onPin={() => actions.togglePinned(id)}
+      onCloseOthers={closes.others.close > 0 ? () => actions.closeOthers(id) : undefined}
+      onCloseToRight={closes.right.close > 0 ? () => actions.closeToRight(id) : undefined}
+      // "Close all" on a lone tab would only be "Close tab" again.
+      onCloseAll={!alone && closes.all.close > 0 ? () => actions.closeAll(id) : undefined}
+      keepsPinned={{
+        others: closes.others.keepsPinned,
+        right: closes.right.keepsPinned,
+        all: closes.all.keepsPinned,
+      }}
       onSetColor={() => actions.setColor(id)}
       // Explicit Disconnect (UX-015) is only offered when the tab holds a live
       // session to drop — closing such a tab is the destructive path this

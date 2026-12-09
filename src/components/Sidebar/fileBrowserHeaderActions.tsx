@@ -1,4 +1,6 @@
 import {
+  ArrowLeft,
+  ArrowRight,
   ClipboardPaste,
   CodeXml,
   Columns2,
@@ -18,7 +20,9 @@ import type { FileBrowserAction } from "./FileBrowserActions";
 import { FileSortSubmenu, type FileSort } from "./FileSortSubmenu";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { navHistoryLabel } from "@/utils/fileBrowserNav";
 import { isRootDir } from "@/utils/paths";
+import { historyTooltip } from "./FileBrowserHistoryButtons";
 /** What {@link buildFileBrowserActions} needs to know about the browser. */
 export interface FileBrowserActionsInput {
   mode: "local" | "session";
@@ -36,6 +40,12 @@ export interface FileBrowserActionsInput {
   pasteTooltip: string | null;
   /** The bookmarks sub-menu node for the overflow menu. */
   bookmarksMenu: React.ReactNode;
+  /** The folder Back opens, or `null` (#7101). */
+  backTarget: string | null;
+  /** The folder Forward opens, or `null` (#7101). */
+  forwardTarget: string | null;
+  onBack: () => void;
+  onForward: () => void;
   onNavigateUp: () => void;
   onNavigateToCwd: () => void;
   onCdHere: () => void;
@@ -69,7 +79,8 @@ export const isRootPath = isRootDir;
 
 /**
  * The file browser's header actions (#5520), in display order. Inline (icon)
- * by usefulness: Up and Refresh are pinned (core navigation, never collapsed);
+ * by usefulness: Back, Forward (#7101), Up and Refresh are pinned (core
+ * navigation, never collapsed);
  * "New ▾" (File / Folder, #5832), Upload (remote only) and Paste (only while
  * the file clipboard holds entries) follow, collapsing into the "…" menu as the
  * sidebar narrows. Everything else is a labelled entry of the overflow menu.
@@ -78,8 +89,34 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
   const refreshing = input.isLoading;
   const actions: FileBrowserAction[] = [
     {
+      id: "back",
+      label: navHistoryLabel("back", input.backTarget),
+      tooltip: historyTooltip("back", input.backTarget),
+      icon: <ArrowLeft size={ICON_SIZE.sm} />,
+      iconName: "arrow-left",
+      onClick: input.onBack,
+      disabled: input.backTarget === null,
+      testId: "file-browser-back",
+      group: "navigate",
+      inline: 0,
+      pinned: true,
+    },
+    {
+      id: "forward",
+      label: navHistoryLabel("forward", input.forwardTarget),
+      tooltip: historyTooltip("forward", input.forwardTarget),
+      icon: <ArrowRight size={ICON_SIZE.sm} />,
+      iconName: "arrow-right",
+      onClick: input.onForward,
+      disabled: input.forwardTarget === null,
+      testId: "file-browser-forward",
+      group: "navigate",
+      inline: 0,
+      pinned: true,
+    },
+    {
       id: "up",
-      label: "Go up one directory",
+      label: "Go up one folder",
       tooltip: "Go up",
       // A parent-folder glyph, so Up never reads as Upload's tray-arrow (#5624).
       icon: <CornerLeftUp size={ICON_SIZE.sm} />,

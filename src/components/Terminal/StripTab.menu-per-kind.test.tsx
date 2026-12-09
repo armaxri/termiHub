@@ -47,6 +47,7 @@ const KINDS = RAW_KINDS.map((k) => ({ kind: k.kind, extra: k.extra as Partial<Te
 
 const SHARED_ITEMS = [
   "tab-context-rename",
+  "tab-context-pin",
   "tab-context-move-left",
   "tab-context-move-right",
   "tab-context-move-new-panel",
@@ -56,6 +57,7 @@ const SHARED_ITEMS = [
   "tab-context-close",
   "tab-context-close-others",
   "tab-context-close-right",
+  "tab-context-close-all",
 ];
 
 const TERMINAL_ONLY_ITEMS = [
@@ -94,6 +96,8 @@ function makeActions(): StripTabActions {
     rename: fn(),
     closeOthers: fn(),
     closeToRight: fn(),
+    closeAll: fn(),
+    togglePinned: fn(),
     setColor: fn(),
     disconnect: fn(),
     contextMenuOpenChange: fn(),
@@ -119,9 +123,9 @@ function renderStripTab(tab: TerminalTab, actions: StripTabActions) {
         <StripTab
           tab={tab}
           actions={actions}
-          first={false}
-          last={false}
-          alone={false}
+          index={1}
+          count={3}
+          pinnedCount={0}
           liveSession={false}
           horizontalScrolling={false}
           isDirty={false}

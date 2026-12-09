@@ -21,9 +21,11 @@ vi.mock("@/components/RunLocationSelect", () => ({
     agentAllowed?: boolean;
     onChange: (loc: { kind: string; agentId?: string }) => void;
     "data-testid"?: string;
+    "aria-label"?: string;
   }) => (
     <div
       data-testid={rest["data-testid"]}
+      aria-label={rest["aria-label"]}
       data-agent-allowed={String(agentAllowed !== false)}
       data-value={value.kind === "agent" ? `agent:${value.agentId}` : "this"}
     >
@@ -238,7 +240,7 @@ describe("NetworkToolRunLocation", () => {
         />
       );
       expect(byTestId("network-runloc-offline-traceroute")?.textContent).toContain(
-        "lab-pi is not connected"
+        "lab-pi is offline."
       );
       const connect = byTestId("network-runloc-connect-traceroute") as HTMLButtonElement;
       expect(connect.textContent).toBe("Connect agent");
@@ -277,6 +279,50 @@ describe("NetworkToolRunLocation", () => {
       expect(byTestId("network-runloc-offline-ping")).toBeNull();
       render(<NetworkToolRunLocation tool="ping" />);
       expect(byTestId("network-runloc-offline-ping")).toBeNull();
+    });
+  });
+
+  describe("the run-location line reads clearly (#7090)", () => {
+    it("names the select after the tool's display name, never its id", () => {
+      render(<NetworkToolRunLocation tool="port-scanner" />);
+      expect(byTestId("network-runloc-port-scanner")?.getAttribute("aria-label")).toBe(
+        "Run Port check on"
+      );
+      act(() => root.render(<NetworkToolRunLocation tool="dns-lookup" />));
+      expect(byTestId("network-runloc-dns-lookup")?.getAttribute("aria-label")).toBe(
+        "Run DNS lookup on"
+      );
+    });
+
+    it("keeps 'This tab only' with the picker and the agent's state on a line of its own", () => {
+      render(
+        <NetworkToolRunLocation
+          tool="ping"
+          tabId="tab-1"
+          tabLocation={{ kind: "agent", agentId: "a2" }}
+        />
+      );
+      const scope = byTestId("network-runloc-tab-only-ping") as HTMLElement;
+      const offline = byTestId("network-runloc-offline-ping") as HTMLElement;
+      // The scope sits in the picker's row; the state is a separate block.
+      expect(scope.closest(".network-panel__runon-row")).not.toBeNull();
+      expect(offline.closest(".network-panel__runon-row")).toBeNull();
+      expect(offline.contains(scope)).toBe(false);
+      // The status itself is one whole sentence, announced as a status.
+      const status = offline.querySelector('[role="status"]') as HTMLElement;
+      expect(status.textContent).toBe("lab-pi is offline.");
+      expect(status.textContent).not.toContain("This tab only");
+    });
+
+    it("shows the agent's state on its own for the tool's own choice too", () => {
+      useRunLocationStore.setState({
+        networkToolLocations: { ping: { kind: "agent", agentId: "a2" } },
+      });
+      render(<NetworkToolRunLocation tool="ping" />);
+      expect(byTestId("network-runloc-tab-only-ping")).toBeNull();
+      expect(
+        byTestId("network-runloc-offline-ping")?.querySelector('[role="status"]')?.textContent
+      ).toBe("lab-pi is offline.");
     });
   });
 });

@@ -113,6 +113,11 @@ function listing(path: string): PaneListing {
     navigate: noopAsync,
     refresh: noopAsync,
     up: noopAsync,
+    // Back has somewhere to go, Forward does not (#7101); at a root nothing does.
+    backTarget: path === "/" || path === "C:/" ? null : "/srv/app/releases/2026.12.1/config",
+    forwardTarget: null,
+    back: noopAsync,
+    forward: noopAsync,
     ops: {
       list: () => Promise.resolve([]),
       mkdir: noopAsync,

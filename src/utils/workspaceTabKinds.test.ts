@@ -263,6 +263,47 @@ function tabOf(id: string): TerminalTab {
   return found;
 }
 
+describe("pinned tabs (#7060)", () => {
+  it("saves a pinned tab as pinned and brings it back pinned", () => {
+    const left = leafPanel(
+      "p-left",
+      [
+        tab("pin", "p-left", { title: "jump", pinned: true }),
+        tab("plain", "p-left", { title: "zsh" }),
+      ],
+      "plain"
+    );
+    const defs = captureAllTabGroups(
+      [{ id: "g", name: "G", rootPanel: left, activePanelId: "p-left" }],
+      "g",
+      left,
+      saved,
+      { activePanelId: "p-left" }
+    );
+    const layout = defs[0].layout;
+    if (layout.type !== "leaf") throw new Error("leaf expected");
+    expect(layout.tabs[0].pinned).toBe(true);
+    // An unpinned tab writes no key, so older versions read the file unchanged.
+    expect(layout.tabs[1]).not.toHaveProperty("pinned");
+
+    const built = buildTabGroupsFromWorkspace(defs, saved, "zsh", undefined, emptyRestoreOutcome());
+    const root = built[0].rootPanel as LeafPanel;
+    expect(root.tabs.map((t) => [t.title, t.pinned ?? false])).toEqual([
+      ["jump", true],
+      ["zsh", false],
+    ]);
+  });
+
+  it("loads a workspace saved before pinning with no tab pinned", () => {
+    const defs: WorkspaceTabGroupDef[] = [
+      { name: "Old", layout: { type: "leaf", tabs: [{ title: "zsh" }, { title: "bash" }] } },
+    ];
+    const built = buildTabGroupsFromWorkspace(defs, saved, "zsh", undefined, emptyRestoreOutcome());
+    const root = built[0].rootPanel as LeafPanel;
+    expect(root.tabs.some((t) => t.pinned)).toBe(false);
+  });
+});
+
 describe("remote editor tabs (#7070)", () => {
   const ssh = {
     id: "ssh-1",

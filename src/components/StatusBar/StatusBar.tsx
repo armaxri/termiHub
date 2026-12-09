@@ -18,7 +18,6 @@ import {
   ListTree,
 } from "lucide-react";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
-import { serviceCountLabel } from "@/utils/serviceModel";
 import { needsLook } from "@/utils/serviceRows";
 import { showServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useAppStore, getActiveTab, monitorKeyForTab } from "@/store/appStore";
@@ -52,7 +51,7 @@ import { CredentialStoreIndicator } from "@/components/CredentialStoreIndicator"
 import { TransferQueueIndicator } from "@/components/TransferQueue";
 import { pluginsIndicatorCopy } from "@/components/Plugins/pluginPresentation";
 import { usePluginUpdateCount } from "@/plugins/usePluginUpdateCount";
-import { servicesAttentionTone, updateCount } from "@/utils/attention";
+import { serviceLookLabels, servicesAttentionTone, updateCount } from "@/utils/attention";
 import {
   Tooltip,
   Spinner,
@@ -472,9 +471,6 @@ function counted(count: number, one: string): string {
   return `${count} ${one}${count === 1 ? "" : "s"}`;
 }
 
-/** The kinds of what needs a look, in the order the list counts them. */
-const ATTENTION = ["error", "notKnown", "waiting"] as const;
-
 /**
  * How many services run, tunnels and file servers alike (#6063). Opens the
  * Services view, and leaves it open.
@@ -487,9 +483,7 @@ function ServicesIndicator() {
   // What needs the user (#6028, slice 6), each part by the word its rows and the
   // list's counts use: "1 error · 2 not reachable" (#6217).
   const attention = models.filter(needsLook);
-  const looks = ATTENTION.filter((id) => attention.some((model) => model.health === id)).map((id) =>
-    serviceCountLabel(id, attention)
-  );
+  const looks = serviceLookLabels(attention);
   // A tunnel that lost its connection and tries again is down for now: the bar
   // says so, not nothing (#6117, F-005).
   const reconnecting = models.filter((model) => model.health === "reconnecting");
@@ -509,9 +503,9 @@ function ServicesIndicator() {
     Boolean
   );
   const label = `${says.join(", ")} — click to open Services`;
-  // The attention dot (#6901): red for an error, amber for what is in doubt
-  // or waits.
-  const tone = servicesAttentionTone(attention.map((model) => model.health));
+  // The attention dot (#6901): red for an error, amber for what is in doubt,
+  // waits or reconnects (#7091).
+  const tone = servicesAttentionTone([...attention, ...reconnecting].map((model) => model.health));
   const text = [
     running.length > 0 && `${running.length} running`,
     reconnecting.length > 0 && `${reconnecting.length} reconnecting`,

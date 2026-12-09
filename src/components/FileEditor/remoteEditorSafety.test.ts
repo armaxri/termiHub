@@ -1,0 +1,119 @@
+import { describe, it, expect } from "vitest";
+
+import {
+  connectionLostReason,
+  describeEditorFailure,
+  hostFromLabel,
+  remoteLinkAttention,
+  remoteLinkFromLifecycle,
+  remoteStatChanged,
+  type FailureContext,
+} from "./remoteEditorSafety";
+
+const UP = {
+  reconnecting: false,
+  disconnectError: undefined,
+  sessionLost: false,
+  exited: false,
+  filesOnly: false,
+};
+const REMOTE: FailureContext = { remote: true, link: "up", host: "build.example.com" };
+
+describe("remoteLinkFromLifecycle (#7097)", () => {
+  it("maps the projected lifecycle to the connection-state words", () => {
+    expect(remoteLinkFromLifecycle(UP)).toBe("up");
+    expect(remoteLinkFromLifecycle({ ...UP, reconnecting: true })).toBe("reconnecting");
+    expect(remoteLinkFromLifecycle({ ...UP, disconnectError: "timed out" })).toBe("failed");
+    expect(remoteLinkFromLifecycle({ ...UP, sessionLost: true })).toBe("ended");
+    expect(remoteLinkFromLifecycle({ ...UP, exited: true })).toBe("ended");
+  });
+
+  it("keeps a files-only session up", () => {
+    expect(remoteLinkFromLifecycle({ ...UP, exited: true, filesOnly: true })).toBe("up");
+  });
+});
+
+describe("remoteLinkAttention (#7097)", () => {
+  it("uses the attention tones: amber while reconnecting, red once gone", () => {
+    expect(remoteLinkAttention("up")).toBeNull();
+    expect(remoteLinkAttention("reconnecting")).toEqual({
+      tone: "notice",
+      label: "Reconnecting…",
+    });
+    expect(remoteLinkAttention("failed")).toEqual({ tone: "error", label: "Connection failed" });
+    expect(remoteLinkAttention("ended")).toEqual({ tone: "error", label: "Session ended" });
+  });
+});
+
+describe("hostFromLabel", () => {
+  it("takes the host out of user@host:port", () => {
+    expect(hostFromLabel("root@build.example.com:22")).toBe("build.example.com");
+    expect(hostFromLabel("build.example.com")).toBe("build.example.com");
+    expect(hostFromLabel(null)).toBeNull();
+  });
+});
+
+describe("describeEditorFailure (#7097)", () => {
+  it("titles every failure Couldn't <verb> <file>, never with the raw error", () => {
+    for (const verb of ["save", "open", "reload"]) {
+      const failure = describeEditorFailure(verb, "app.conf", new Error("boom"), REMOTE);
+      expect(failure.title).toBe(`Couldn't ${verb} app.conf`);
+      expect(failure.title).not.toMatch(/boom|Failed|Could not/);
+      expect(failure.reason).toBe("boom");
+      expect(failure.verb).toBe(verb);
+    }
+  });
+
+  it("names the connection for a lost link, by text or by typed code", () => {
+    for (const err of [
+      "channel closed",
+      "Session not found: sess-1",
+      "broken pipe",
+      { code: "connection_lost", message: "gone" },
+    ]) {
+      const failure = describeEditorFailure("save", "app.conf", err, REMOTE);
+      expect(failure.reason).toBe("The connection to build.example.com was lost.");
+      expect(failure.connectionLost).toBe(true);
+    }
+  });
+
+  it("blames the connection whenever the link is down", () => {
+    const failure = describeEditorFailure("save", "a", new Error("weird"), {
+      ...REMOTE,
+      link: "reconnecting",
+    });
+    expect(failure.connectionLost).toBe(true);
+  });
+
+  it("does not blame a connection for a local file", () => {
+    const failure = describeEditorFailure("save", "a", new Error("broken pipe"), {
+      remote: false,
+      link: "up",
+      host: null,
+    });
+    expect(failure.connectionLost).toBe(false);
+    expect(failure.reason).toBe("broken pipe");
+  });
+
+  it("explains a permission refusal", () => {
+    const failure = describeEditorFailure("save", "a", new Error("EACCES"), REMOTE);
+    expect(failure.permission).toBe(true);
+    expect(failure.reason).toMatch(/^Permission denied/);
+  });
+
+  it("says the server when the host is unknown", () => {
+    expect(connectionLostReason(null)).toBe("The connection to the server was lost.");
+  });
+});
+
+describe("remoteStatChanged (#7097)", () => {
+  const base = { modified: "t0", size: 10 };
+  it("flags a moved mtime or size", () => {
+    expect(remoteStatChanged(base, { modified: "t1", size: 10 })).toBe(true);
+    expect(remoteStatChanged(base, { modified: "t0", size: 11 })).toBe(true);
+    expect(remoteStatChanged(base, { ...base })).toBe(false);
+  });
+  it("never flags without a baseline", () => {
+    expect(remoteStatChanged(null, base)).toBe(false);
+  });
+});

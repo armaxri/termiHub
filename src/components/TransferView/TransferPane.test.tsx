@@ -43,6 +43,10 @@ function listing(path: string, entries: FileEntry[] = [entry("a"), entry("b")]):
     navigate: vi.fn(() => Promise.resolve()),
     refresh: vi.fn(() => Promise.resolve()),
     up: vi.fn(() => Promise.resolve()),
+    backTarget: null,
+    forwardTarget: null,
+    back: vi.fn(() => Promise.resolve()),
+    forward: vi.fn(() => Promise.resolve()),
     ops: {
       list: vi.fn(() => Promise.resolve([])),
       mkdir: vi.fn(() => Promise.resolve()),
@@ -201,6 +205,69 @@ describe("TransferPane path bar (#5541)", () => {
     expect(q("transfer-pane-local-path-edit")).toBeNull();
     keyDown(q("transfer-pane-local")!, { key: "l", code: "KeyL", ctrlKey: true });
     expect(q("transfer-pane-local-path-input")).toBeNull();
+  });
+});
+
+describe("TransferPane back / forward (#7101)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  function withHistory(back: string | null, forward: string | null): PaneListing {
+    return { ...listing("/var/log"), backTarget: back, forwardTarget: forward };
+  }
+
+  it("puts Back and Forward before Up, naming their folders", () => {
+    render(withHistory("/srv/app/config", null), vi.fn());
+    const toolbar = q("transfer-pane-local-up")!.parentElement!;
+    const ids = Array.from(toolbar.querySelectorAll("button")).map((b) => b.dataset.testid);
+    expect(ids.slice(0, 3)).toEqual([
+      "transfer-pane-local-back",
+      "transfer-pane-local-forward",
+      "transfer-pane-local-up",
+    ]);
+    expect(q("transfer-pane-local-back")?.getAttribute("aria-label")).toBe("Local: Back to config");
+    expect((q("transfer-pane-local-forward") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("steps back and forward from the buttons", () => {
+    const paneListing = withHistory("/srv", "/etc");
+    render(paneListing, vi.fn());
+    act(() => q("transfer-pane-local-back")?.click());
+    act(() => q("transfer-pane-local-forward")?.click());
+    expect(paneListing.back).toHaveBeenCalledTimes(1);
+    expect(paneListing.forward).toHaveBeenCalledTimes(1);
+  });
+
+  it("steps with Alt+Left / Alt+Right from the focused list", () => {
+    const paneListing = withHistory("/srv", "/etc");
+    render(paneListing, vi.fn());
+    const list = q("transfer-pane-local-list")!;
+    keyDown(list, { key: "ArrowLeft", code: "ArrowLeft", altKey: true });
+    expect(paneListing.back).toHaveBeenCalledTimes(1);
+    keyDown(list, { key: "ArrowRight", code: "ArrowRight", altKey: true });
+    expect(paneListing.forward).toHaveBeenCalledTimes(1);
+  });
+
+  it("steps with the mouse's back and forward buttons", () => {
+    const paneListing = withHistory("/srv", "/etc");
+    render(paneListing, vi.fn());
+    const pane = q("transfer-pane-local")!;
+    act(() => {
+      pane.dispatchEvent(new MouseEvent("mouseup", { button: 3, bubbles: true }));
+    });
+    expect(paneListing.back).toHaveBeenCalledTimes(1);
+    act(() => {
+      pane.dispatchEvent(new MouseEvent("mouseup", { button: 4, bubbles: true }));
+    });
+    expect(paneListing.forward).toHaveBeenCalledTimes(1);
   });
 });
 

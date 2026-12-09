@@ -3,7 +3,8 @@
  * the minimum window and the usual one, in dark and light. The stored tabs mix
  * kinds (#7057): local and SSH shells that start fresh, a remote desktop, a
  * file browser, an editor and a background session on a remote agent that
- * reattaches, plus an unreachable serial port. The shots land in
+ * reattaches (marked "Keeps in background", #7081), plus an unreachable serial
+ * port. The shots land in
  * `test-results/screens/reopen-tabs-prompt/`, with `index.json` beside them.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts reopenTabsPrompt --workers=1`.
@@ -47,7 +48,7 @@ const PROMPT: RestorePrompt = {
     { title: "Build desktop", typeLabel: "RDP", reachability: "reachable" },
     { title: "deploy@files.example.com", typeLabel: "SFTP", reachability: "reachable" },
     { title: "notes.md", typeLabel: "Editor" },
-    { title: "nightly logs", typeLabel: "Agent", reachability: "reachable" },
+    { title: "nightly logs", typeLabel: "Agent", reachability: "reachable", reattaches: true },
     {
       title: "/dev/ttyUSB0",
       typeLabel: "Serial",
@@ -114,6 +115,13 @@ for (const viewport of WINDOWS) {
         );
         await expect(page.locator(id("session-restore-note"))).toContainText(
           "Background sessions on a remote agent reattach"
+        );
+        // Only the background session on the agent says it reattaches (#7081).
+        await expect(page.locator(id("session-restore-tab-background-5"))).toHaveText(
+          "Keeps in background"
+        );
+        await expect(page.locator('[data-testid^="session-restore-tab-background-"]')).toHaveCount(
+          1
         );
         // The unreachable serial port starts unchecked, so six are selected.
         await expect(page.locator(id("session-restore-confirm"))).toHaveText("Reopen 6 selected");

@@ -20,4 +20,11 @@ prefillPorts?: string,
 /**
  * The saved connection the tool was opened for.
  */
-connectionId?: string, };
+connectionId?: string, 
+/**
+ * The agent the tab's tool runs on (#7071), when the tab has a run
+ * location of its own on an agent. Absent: the tool's shared "Run on"
+ * choice. A restore never moves such a tab to this computer: when the
+ * agent is gone the tab is named in the restore notice instead.
+ */
+runAgentId?: string, };

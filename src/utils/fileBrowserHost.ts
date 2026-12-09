@@ -46,3 +46,11 @@ export function fileBrowserHost(
   const protocol = PROTOCOL_LABELS[tab.connectionType] ?? tab.connectionType.toUpperCase();
   return { kind: "remote", label: `${user ? `${user}@` : ""}${host} (${protocol})` };
 }
+
+/**
+ * The label of `host` when it is a remote machine, else `null`: what a delete
+ * confirmation names as "on <host>" (#7100). This computer is not named.
+ */
+export function remoteHostLabel(host: FileBrowserHost | null | undefined): string | null {
+  return host?.kind === "remote" ? host.label : null;
+}

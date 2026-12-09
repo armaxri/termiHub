@@ -12,8 +12,11 @@ import {
   Tooltip,
 } from "@/components/ui";
 import { FileBookmarksMenu } from "@/components/Sidebar/FileBookmarksMenu";
+import { FileBrowserHistoryButtons } from "@/components/Sidebar/FileBrowserHistoryButtons";
 import {
   FileBrowserPathBar,
+  historyMouseButton,
+  historyShortcut,
   isEditPathShortcut,
   type FileBrowserPathBarHandle,
 } from "@/components/Sidebar/FileBrowserPathBar";
@@ -73,6 +76,8 @@ export interface TransferPaneProps {
   headerControls?: React.ReactNode;
   /** Shown instead of the listing when the pane has nothing to list. */
   placeholder?: React.ReactNode;
+  /** An action under the placeholder, e.g. connecting a restored view's connection (#7071). */
+  placeholderAction?: React.ReactNode;
   /**
    * The pane's bookmark scope, keyed like the sidebar file browser's
    * (`fileBookmarkScope`): `local` for the local pane, the remote tab's scope
@@ -105,6 +110,7 @@ export function TransferPane({
   canCopy,
   headerControls,
   placeholder,
+  placeholderAction,
   bookmarkScope,
 }: TransferPaneProps) {
   const { path, loading, error } = listing;
@@ -127,7 +133,7 @@ export function TransferPane({
   });
   const listRef = useRef<HTMLDivElement>(null);
   const pathBarRef = useRef<FileBrowserPathBarHandle>(null);
-  const actions = usePaneFileActions(side, listing);
+  const actions = usePaneFileActions(side, listing, side === "remote" ? title : null);
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: `transfer-pane-${side}`,
     data: { side } satisfies PaneDropData,
@@ -311,15 +317,28 @@ export function TransferPane({
     });
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the pane's region catches Cmd/Ctrl+L bubbling up from its controls to edit the path; it is not a control itself
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the pane's region catches Cmd/Ctrl+L and Back/Forward (keys and mouse buttons) bubbling up from its controls; it is not a control itself
     <section
       ref={setDropRef}
       className={`transfer-pane${isOver ? " transfer-pane--drop-target" : ""}`}
       aria-label={`${title} files`}
       onKeyDown={(e) => {
+        const step = historyShortcut(e);
+        if (step) {
+          e.preventDefault();
+          void listing[step]();
+          return;
+        }
         if (!isEditPathShortcut(e)) return;
         e.preventDefault();
         pathBarRef.current?.startEditing();
+      }}
+      // The mouse's back / forward buttons step through the pane's history (#7101).
+      onMouseUp={(e) => {
+        const step = historyMouseButton(e);
+        if (!step) return;
+        e.preventDefault();
+        void listing[step]();
       }}
       data-testid={`transfer-pane-${side}`}
     >
@@ -329,17 +348,28 @@ export function TransferPane({
         {headerControls ?? <span className="transfer-pane__title">{title}</span>}
       </div>
       <div className="transfer-pane__toolbar">
-        <Tooltip content="Go up" side="top">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<ArrowUp size={ICON_SIZE.sm} />}
-            aria-label={`${title}: go up one directory`}
-            disabled={!path || isRootPath(path)}
-            onClick={() => void listing.up()}
-            data-testid={`transfer-pane-${side}-up`}
+        <div className="transfer-pane__nav">
+          <FileBrowserHistoryButtons
+            backTarget={listing.backTarget}
+            forwardTarget={listing.forwardTarget}
+            onBack={() => void listing.back()}
+            onForward={() => void listing.forward()}
+            testIdPrefix={`transfer-pane-${side}`}
+            labelPrefix={title}
+            disabled={!!placeholder}
           />
-        </Tooltip>
+          <Tooltip content="Go up" side="top">
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<ArrowUp size={ICON_SIZE.sm} />}
+              aria-label={`${title}: go up one folder`}
+              disabled={!path || isRootPath(path)}
+              onClick={() => void listing.up()}
+              data-testid={`transfer-pane-${side}-up`}
+            />
+          </Tooltip>
+        </div>
         <div className="transfer-pane__path">
           <FileBrowserPathBar
             ref={pathBarRef}
@@ -395,7 +425,11 @@ export function TransferPane({
         </div>
       )}
       {placeholder ? (
-        <EmptyState title={placeholder} data-testid={`transfer-pane-${side}-placeholder`} />
+        <EmptyState
+          title={placeholder}
+          action={placeholderAction}
+          data-testid={`transfer-pane-${side}-placeholder`}
+        />
       ) : (
         <ContextMenuRoot>
           <ContextMenuTrigger asChild>
