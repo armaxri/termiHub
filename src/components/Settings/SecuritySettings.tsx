@@ -18,6 +18,7 @@ import { PasswordBackupLink } from "./PasswordBackupLink";
 import { SharedCredentialsSettings } from "./SharedCredentialsSettings";
 import { SavedConnectionSecretsSettings } from "./SavedConnectionSecretsSettings";
 import { OsKeychainUnavailableNotice } from "./OsKeychainUnavailableNotice";
+import { PortableSystemStoreNotice } from "./PortableSystemStoreNotice";
 import { BiometricUnlockSettings } from "./BiometricUnlockSettings";
 import { MasterPasswordSetupFields } from "@/components/CredentialStorage/MasterPasswordSetupFields";
 import { credentialStorageRadioOptions } from "@/components/CredentialStorage/credentialStorageOptions";
@@ -109,6 +110,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   const loadCredentialStoreStatus = useAppStore((s) => s.loadCredentialStoreStatus);
   const setCredentialStoreStatus = useAppStore((s) => s.setCredentialStoreStatus);
   const requestUnlock = useAppStore((s) => s.requestUnlock);
+  const isPortableMode = useAppStore((s) => s.isPortableMode);
   const settings = useProjectedSettings();
   const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
@@ -395,12 +397,23 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
             disabled={switching}
             aria-label="Storage mode"
             data-testid="storage-mode-group"
-            options={credentialStorageRadioOptions(storageModeTestId)}
+            options={credentialStorageRadioOptions(storageModeTestId, isPortableMode)}
           />
           {currentMode === "os_keychain" &&
             credentialStoreStatus?.status === "unavailable" &&
             !confirmSwitch && (
               <OsKeychainUnavailableNotice
+                onUseMasterPassword={() => void handleModeSelect("master_password")}
+                disabled={switching}
+              />
+            )}
+          {/* A portable copy on the system store leaves its passwords on this
+              computer (#7200); the unreachable-store notice already offers the switch. */}
+          {isPortableMode &&
+            currentMode === "os_keychain" &&
+            credentialStoreStatus?.status !== "unavailable" &&
+            !confirmSwitch && (
+              <PortableSystemStoreNotice
                 onUseMasterPassword={() => void handleModeSelect("master_password")}
                 disabled={switching}
               />

@@ -1729,8 +1729,12 @@ A new installation starts in **None** mode without a storage choice. The first a
 a secret — ticking "Save password" in the connect-time prompt or in credential re-entry, turning
 on the editor's "Save credentials" toggle, or "Save password to credential store" when saving a
 recent session as a connection — opens a one-time chooser, "Where should termiHub keep
-passwords?", with **OS Keychain** pre-selected, **Master password** and **Don't save
-passwords** (`src/components/CredentialStorage/CredentialStorageChooser.tsx`).
+passwords?", with the system store (named per platform, e.g. **macOS Keychain**) pre-selected,
+**Master password** and **Don't save passwords**
+(`src/components/CredentialStorage/CredentialStorageChooser.tsx`). In portable mode
+**Master password** is pre-selected and badged instead, and the system store's card says its
+passwords stay on this computer; Settings → Passwords warns while a portable copy uses the system
+store and offers "Use Master password instead" (#7200).
 
 - Choosing a store switches to it (`switch_credential_store`); Master password first asks for the
   new master password with the same setup fields as Settings → Passwords. Only then does the

@@ -67,6 +67,8 @@ export interface VisualScenario {
   networkInterfaces?: { name: string; addr: string }[];
   /** The lab agent lists its machine's addresses (`hostAddresses`, #6086). */
   agentAddresses?: boolean;
+  /** Run as a portable copy (`get_app_mode`, #7200): Master password is recommended. */
+  portable?: boolean;
   /** Answer `get_embedded_server_activity` with this. */
   serverActivity?: unknown;
   /** Answer `get_service_events` with these, by service id (#6028, slice 9). */
@@ -1604,7 +1606,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "get_app_info":
       return { version: "0.1.0", gitHash: "visual", isDev: true, buildBranch: "develop" };
     case "get_app_mode":
-      return { isPortable: false, dataDir: null };
+      return scenario.portable
+        ? { isPortable: true, dataDir: "E:\\termiHub\\data" }
+        : { isPortable: false, dataDir: null };
     case "get_config_dir":
       return "/Users/you/Library/Application Support/com.termihub.app";
     case "list_config_files":

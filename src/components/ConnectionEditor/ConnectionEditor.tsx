@@ -329,6 +329,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
   // No storage choice yet (#5187): turning "Save credentials" on asks first.
   const credentialStorageChoose = credentialStorageNeedsChoice(credentialStoreStatus);
+  // A portable copy recommends Master password in the save help (#7200).
+  const isPortableMode = useAppStore((s) => s.isPortableMode);
   const setEditorDirty = useAppStore((s) => s.setEditorDirty);
   const renameTab = useAppStore((s) => s.renameTab);
   const retargetConnectionEditorFolder = useAppStore((s) => s.retargetConnectionEditorFolder);
@@ -2006,7 +2008,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         isAgentDefinitionMode ? undefined : settings.defaultShell
       );
     }
-    return filterCredentialFields(schema, credentialStoreStatus?.mode, credentialStorageChoose);
+    return filterCredentialFields(
+      schema,
+      credentialStoreStatus?.mode,
+      credentialStorageChoose,
+      isPortableMode
+    );
   }, [
     isAgentTransportMode,
     currentTypeInfo?.schema,
@@ -2018,6 +2025,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     settings.defaultShell,
     credentialStoreStatus?.mode,
     credentialStorageChoose,
+    isPortableMode,
   ]);
 
   // Guided Git-for-Windows setup for the local-shell picker (#1692), mirroring

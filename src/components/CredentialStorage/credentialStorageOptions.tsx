@@ -1,4 +1,4 @@
-import { KeyRound, LockKeyhole, ShieldOff, type LucideIcon } from "lucide-react";
+import { KeyRound, LockKeyhole, ShieldOff, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { RadioGroupOption } from "@/components/ui";
 import type { CredentialStorageMode } from "@/types/credential";
 import { credentialStorageChoices } from "@/utils/credentialStorageCopy";
@@ -20,12 +20,15 @@ export const CREDENTIAL_STORAGE_ICONS: Record<CredentialStorageMode, LucideIcon>
  * ({@link credentialStorageChoices}). The first-use chooser and Settings ▸
  * Passwords ▸ Credential storage both render these, so the two surfaces show
  * the same order, names, descriptions and Recommended badge (#5553). Only the
- * test ids differ per surface.
+ * test ids differ per surface. On a `portable` copy the badge moves to Master
+ * password and the system store's card adds one line under its description
+ * saying it stays on this computer (#7200).
  */
 export function credentialStorageRadioOptions(
-  testIdFor: (mode: CredentialStorageMode) => string
+  testIdFor: (mode: CredentialStorageMode) => string,
+  portable = false
 ): RadioGroupOption[] {
-  return credentialStorageChoices().map((option) => {
+  return credentialStorageChoices(undefined, portable).map((option) => {
     const Icon = CREDENTIAL_STORAGE_ICONS[option.mode];
     return {
       value: option.mode,
@@ -49,7 +52,25 @@ export function credentialStorageRadioOptions(
           )}
         </>
       ),
-      description: option.description,
+      description: option.note ? (
+        <>
+          {option.description}
+          <span
+            className="credential-storage-option__note"
+            data-testid={`${testIdFor(option.mode)}-note`}
+          >
+            <TriangleAlert
+              size={ICON_SIZE.sm}
+              aria-hidden="true"
+              className="credential-storage-option__note-icon"
+            />
+            {/* A leading space keeps the two sentences apart in the accessible description. */}
+            <span> {option.note}</span>
+          </span>
+        </>
+      ) : (
+        option.description
+      ),
       "data-testid": testIdFor(option.mode),
     };
   });
