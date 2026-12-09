@@ -24,6 +24,21 @@ const ALLOWED_DIRECT_CALLS: Record<string, number> = {
   "components/Settings/SettingsPanel.tsx": 1,
 };
 
+/**
+ * The only modules that may import the raw `saveSettings` command (#7143). Any
+ * other writer saves a document it built itself and skips the #7034 ordering;
+ * it goes through `updateSettingsWith` instead (the layout write does).
+ */
+const ALLOWED_RAW_SAVE_IMPORTS = [
+  // The service re-export of the command.
+  "services/storage.ts",
+  // A list of confirmed workspace imports, saved without the slice's side
+  // effects; moving it onto the ordered path is #7146.
+  "services/savedConnectionTrust.ts",
+  // The implementation behind updateSettings / updateSettingsWith.
+  "store/slices/settingsSlice.ts",
+];
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const full = join(dir, entry);
@@ -45,9 +60,26 @@ function directCalls(): Record<string, number> {
   return counts;
 }
 
+/** Files that import the raw `saveSettings` command, comments stripped. */
+function rawSaveImporters(): string[] {
+  return sourceFiles(SRC_DIR)
+    .filter((file) => {
+      const code = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      return [...code.matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from/g)].some((m) =>
+        /(^|[\s,])saveSettings\b/.test(m[1])
+      );
+    })
+    .map((file) => relative(SRC_DIR, file).split("\\").join("/"))
+    .sort();
+}
+
 describe("settings writers resolve against the latest document (#7038)", () => {
   it("no new direct updateSettings() call; use updateSettingsWith((s) => ({ ...s, x }))", () => {
     expect(directCalls()).toEqual(ALLOWED_DIRECT_CALLS);
+  });
+
+  it("no new raw saveSettings import; the layout write goes through updateSettingsWith (#7143)", () => {
+    expect(rawSaveImporters()).toEqual([...ALLOWED_RAW_SAVE_IMPORTS].sort());
   });
 
   it("flags a snapshot write in the style it guards against", () => {
