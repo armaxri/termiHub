@@ -56,6 +56,12 @@ pub mod session;
 pub mod test_fixtures;
 #[cfg(test)]
 mod test_fixtures_tests;
+// Test images routed past Docker Hub's anonymous pull limit + retried pulls
+// (#7210). Same exposure as `test_fixtures`; `core/tests/support` includes it.
+#[cfg(any(test, feature = "fixture-test-support"))]
+pub mod test_images;
+#[cfg(test)]
+mod test_images_tests;
 pub mod tool;
 #[cfg(feature = "ssh")]
 pub mod tunnel;
