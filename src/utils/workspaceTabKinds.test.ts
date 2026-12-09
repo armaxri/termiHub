@@ -129,6 +129,7 @@ describe("captureKindTab", () => {
       contentType: "editor",
       editorMeta: { filePath: "/etc/hosts", isRemote: true },
     });
+    // No saved connection owns its session: named, not reopened (#7070).
     expect(captureKindTab(remote, saved)?.editor).toEqual({ remote: true });
   });
 
@@ -261,3 +262,115 @@ function tabOf(id: string): TerminalTab {
   if (!found) throw new Error(`no tab ${id}`);
   return found;
 }
+
+describe("remote editor tabs (#7070)", () => {
+  const ssh = {
+    id: "ssh-1",
+    name: "Prod",
+    config: { type: "ssh", config: { host: "prod", username: "me" } },
+  } as unknown as SavedConnection;
+  const withSsh: SavedConnection[] = [rdp, ssh];
+
+  const shell = tab("sh", "p-a", {
+    title: "Prod",
+    connectionType: "ssh",
+    connectionId: "ssh-1",
+    sessionId: "s-1",
+    config: ssh.config,
+  });
+  const remote = tab("re", "p-b", {
+    title: "app.conf",
+    contentType: "editor",
+    editorMeta: {
+      filePath: "/etc/app.conf",
+      isRemote: true,
+      sessionBrowser: { sessionId: "s-1", connectionType: "ssh" },
+      sessionKey: "session:sh",
+    },
+  });
+
+  it("saves the connection of the tab owning its session and the remote path", () => {
+    const def = captureKindTab(remote, withSsh, [shell, remote]);
+    expect(def).toEqual({
+      kind: "editor",
+      title: "app.conf",
+      connectionRef: "ssh-1",
+      editor: { filePath: "/etc/app.conf", remote: true },
+    });
+  });
+
+  it("prefers the connection the editor recorded, e.g. while it still waits", () => {
+    const waiting = tab("re", "p", {
+      contentType: "editor",
+      editorMeta: { filePath: "/etc/app.conf", isRemote: true, connectionId: "ssh-1" },
+    });
+    expect(captureKindTab(waiting, withSsh)?.connectionRef).toBe("ssh-1");
+  });
+
+  it("names a remote file whose connection is not saved", () => {
+    expect(captureKindTab(remote, saved, [shell, remote])?.editor).toEqual({ remote: true });
+  });
+
+  it("restores the tab waiting for its connection, without a session", () => {
+    const built = buildKindTab(
+      {
+        kind: "editor",
+        title: "app.conf",
+        connectionRef: "ssh-1",
+        editor: { filePath: "/etc/app.conf", remote: true },
+      },
+      withSsh
+    );
+    expect("tab" in built && built.tab).toMatchObject({
+      contentType: "editor",
+      title: "app.conf",
+      sessionId: null,
+      editorMeta: { filePath: "/etc/app.conf", isRemote: true, connectionId: "ssh-1" },
+    });
+    expect("tab" in built && built.tab.editorMeta?.sessionBrowser).toBeUndefined();
+  });
+
+  it("names the tab when its connection was deleted", () => {
+    const built = buildKindTab(
+      { kind: "editor", connectionRef: "gone", editor: { filePath: "/x/y.txt", remote: true } },
+      withSsh
+    );
+    expect("skipped" in built && built.skipped).toEqual({
+      title: "y.txt",
+      reason: "its connection no longer exists",
+    });
+  });
+
+  it("round-trips when the owning shell is in another group", () => {
+    const groupsWithRemote: TabGroup[] = [
+      {
+        id: "g1",
+        name: "Shells",
+        rootPanel: leafPanel("p-a", [shell], "sh"),
+        activePanelId: "p-a",
+      },
+      {
+        id: "g2",
+        name: "Files",
+        rootPanel: leafPanel("p-b", [remote], "re"),
+        activePanelId: "p-b",
+      },
+    ];
+    const defs = captureAllTabGroups(
+      groupsWithRemote,
+      "g2",
+      groupsWithRemote[1].rootPanel,
+      withSsh
+    );
+    expect(JSON.stringify(defs)).not.toContain("s-1");
+    const outcome = emptyRestoreOutcome();
+    const built = buildTabGroupsFromWorkspace(defs, withSsh, "zsh", undefined, outcome);
+    const leaf = built[1].rootPanel as LeafPanel;
+    expect(leaf.tabs[0].editorMeta).toEqual({
+      filePath: "/etc/app.conf",
+      isRemote: true,
+      connectionId: "ssh-1",
+    });
+    expect(outcome.skipped).toEqual([]);
+  });
+});

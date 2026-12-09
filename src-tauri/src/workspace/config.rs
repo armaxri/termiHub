@@ -99,19 +99,26 @@ pub struct WorkspaceTabDef {
 
 /// The file an `editor` workspace tab reopens (#7057).
 ///
-/// Only a saved local file comes back. A remote file (it needs its session)
-/// and an unsaved buffer are recorded without a path so the restore notice can
-/// name them; their content is never written to the workspace.
+/// A saved local file comes back from its path. A file on a remote session
+/// (#7070) keeps its remote path with `remote` set, and the tab's
+/// `connectionRef` names the saved connection it belongs to: the tab comes
+/// back waiting and loads the file once a session of that connection is
+/// connected. An unsaved buffer, or a remote file of a connection that is not
+/// saved, is recorded without a path so the restore notice can name it. File
+/// content is never written to the workspace.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceEditorTabDef {
-    /// Path of the saved local file. Absent for a tab that cannot be reopened.
+    /// Path of the saved file: a local path, or the remote path when `remote`
+    /// is set. Absent for a tab that cannot be reopened.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub file_path: Option<String>,
-    /// The file was on a remote session, so the tab is not reopened.
+    /// The file is on a remote session. With a path and the tab's
+    /// `connectionRef` it reopens once that connection is up (#7070); without
+    /// them it is named in the restore notice instead.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub remote: bool,
@@ -625,6 +632,32 @@ mod tests {
         assert_eq!(windows[0].geometry.unwrap().x, -1200);
         assert!(windows[1].geometry.unwrap().maximized);
         assert_eq!(serde_json::to_value(&def).unwrap(), json);
+    }
+
+    #[test]
+    fn a_remote_editor_tab_keeps_its_reference_and_follows_an_id_change() {
+        use crate::connection::id_changes::ConnectionIdChange;
+        // #7070: the connection and the remote path, never the file content.
+        let json = serde_json::json!({
+            "type": "leaf",
+            "tabs": [{
+                "kind": "editor",
+                "title": "app.conf",
+                "connectionRef": "ssh-1",
+                "editor": { "filePath": "/etc/app.conf", "remote": true }
+            }]
+        });
+        let mut layout: WorkspaceLayoutNode = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&layout).unwrap(), json);
+        let remap = ConnectionIdRemap::new(&[ConnectionIdChange::new("ssh-1", "Work/ssh-1")]);
+        assert!(layout.follow_connection_id_changes(&remap));
+        let WorkspaceLayoutNode::Leaf { tabs, .. } = &layout else {
+            panic!("leaf expected");
+        };
+        assert_eq!(tabs[0].connection_ref.as_deref(), Some("Work/ssh-1"));
+        let editor = tabs[0].editor.as_ref().unwrap();
+        assert!(editor.remote);
+        assert_eq!(editor.file_path.as_deref(), Some("/etc/app.conf"));
     }
 
     #[test]

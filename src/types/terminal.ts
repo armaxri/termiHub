@@ -138,6 +138,13 @@ export interface EditorTabMeta {
   scratch?: boolean;
   /** Initial in-memory content for a {@link scratch} editor. */
   scratchContent?: string;
+  /**
+   * The saved connection a remote file belongs to (#7070), so a restart can
+   * reopen the tab by reference. A restored remote tab has no
+   * {@link sessionBrowser} yet: it waits for a connected session of this
+   * connection and loads the file then.
+   */
+  connectionId?: string;
 }
 
 export interface ConnectionEditorMeta {

@@ -5,10 +5,11 @@
  *
  * Every tab is kept **by reference**, never by content: a graphical or
  * file-browser tab by its saved connection (or a secret-free inline config), an
- * editor tab by its file path, a network tool by the tool and its prefilled
- * target. A tab that cannot come back (an unsaved buffer, a file on a remote
- * session, a kind this version does not know) is reported as skipped so the
- * restore can name it instead of dropping it silently.
+ * editor tab by its file path (a remote file's also by its saved connection,
+ * #7070), a network tool by the tool and its prefilled target. A tab that
+ * cannot come back (an unsaved buffer, a remote file of an unsaved connection,
+ * a kind this version does not know) is reported as skipped so the restore can
+ * name it instead of dropping it silently.
  */
 
 import type { WorkspaceTabDef } from "@/types/workspace";
@@ -111,7 +112,8 @@ export function findSavedConnection(
  */
 export function captureKindTab(
   tab: TerminalTab,
-  savedConnections: SavedConnection[]
+  savedConnections: SavedConnection[],
+  liveTabs: readonly TerminalTab[] = []
 ): WorkspaceTabDef | null {
   const kind = kindOf(tab.contentType);
   if (kind === null) return null;
@@ -127,7 +129,16 @@ export function captureKindTab(
   if (kind === "editor") {
     const meta = tab.editorMeta;
     if (!meta || meta.scratch) return { ...base, editor: { unsaved: true } };
-    if (meta.isRemote) return { ...base, editor: { remote: true } };
+    if (meta.isRemote) {
+      // By its saved connection and remote path, never its content (#7070).
+      const connectionId = remoteEditorConnectionId(tab, savedConnections, liveTabs);
+      if (!connectionId) return { ...base, editor: { remote: true } };
+      return {
+        ...base,
+        connectionRef: connectionId,
+        editor: { filePath: meta.filePath, remote: true },
+      };
+    }
     return { ...base, editor: { filePath: meta.filePath } };
   }
   if (kind === "network-tool") {
@@ -151,6 +162,32 @@ export function captureKindTab(
       ...(meta?.remotePath ? { remotePath: meta.remotePath } : {}),
     },
   };
+}
+
+/**
+ * The saved connection a remote editor tab belongs to (#7070): the one it
+ * recorded, else the one of the tab that owns its session. Undefined when that
+ * connection is not saved, so the tab cannot be reopened by reference.
+ */
+function remoteEditorConnectionId(
+  tab: TerminalTab,
+  savedConnections: SavedConnection[],
+  liveTabs: readonly TerminalTab[]
+): string | undefined {
+  const meta = tab.editorMeta;
+  if (!meta) return undefined;
+  if (meta.connectionId && savedConnections.some((c) => c.id === meta.connectionId)) {
+    return meta.connectionId;
+  }
+  const owningTabId = meta.sessionKey?.startsWith("session:")
+    ? meta.sessionKey.slice("session:".length)
+    : undefined;
+  const owner =
+    (owningTabId ? liveTabs.find((t) => t.id === owningTabId) : undefined) ??
+    (meta.sessionBrowser
+      ? liveTabs.find((t) => t.sessionId === meta.sessionBrowser?.sessionId)
+      : undefined);
+  return owner ? findSavedConnection(owner, savedConnections)?.id : undefined;
 }
 
 /** The tab fields a restored non-terminal tab starts from. */
@@ -216,9 +253,15 @@ function buildConnectionKindTab(
 }
 
 /** Rebuild a saved editor tab from its file path. */
-function buildEditorTab(tabDef: WorkspaceTabDef): KindTabResult {
+function buildEditorTab(
+  tabDef: WorkspaceTabDef,
+  savedConnections: SavedConnection[]
+): KindTabResult {
   const editor = tabDef.editor;
   const title = tabDef.title ?? (editor?.filePath ? getBasename(editor.filePath) : "Untitled");
+  if (editor?.remote && editor.filePath && tabDef.connectionRef) {
+    return buildRemoteEditorTab(title, editor.filePath, tabDef.connectionRef, savedConnections);
+  }
   if (!editor?.filePath || editor.remote || editor.unsaved) {
     return {
       skipped: {
@@ -241,6 +284,31 @@ function buildEditorTab(tabDef: WorkspaceTabDef): KindTabResult {
 }
 
 /**
+ * Rebuild a remote file's editor tab (#7070). It comes back waiting: it has no
+ * session yet, and loads the file once a session of its connection connects.
+ */
+function buildRemoteEditorTab(
+  title: string,
+  filePath: string,
+  connectionRef: string,
+  savedConnections: SavedConnection[]
+): KindTabResult {
+  const saved = savedConnections.find((c) => c.id === connectionRef);
+  if (!saved) return { skipped: { title, reason: "its connection no longer exists" } };
+  return {
+    opens: "other",
+    tab: {
+      sessionId: null,
+      title,
+      connectionType: "local",
+      contentType: "editor",
+      config: NO_CONNECTION,
+      editorMeta: { filePath, isRemote: true, connectionId: saved.id },
+    },
+  };
+}
+
+/**
  * Rebuild a saved non-terminal tab (`tabDef.kind` set), or report why it is
  * skipped. The caller gives the tab its id and panel.
  */
@@ -252,7 +320,7 @@ export function buildKindTab(
   if (kind === "remote-desktop" || kind === "file-browser") {
     return buildConnectionKindTab(kind as TabContentType, tabDef, savedConnections);
   }
-  if (kind === "editor") return buildEditorTab(tabDef);
+  if (kind === "editor") return buildEditorTab(tabDef, savedConnections);
   if (kind === "network-tool" && tabDef.networkTool) {
     const { tool, prefillHost, prefillPorts, connectionId } = tabDef.networkTool;
     return {

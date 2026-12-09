@@ -447,10 +447,15 @@ fn resolve_tab_config<'a>(
 /// Derive the reachability [`RestoreTabTarget`] for a stored tab.
 fn derive_tab_target(tab: &WorkspaceTabDef, connections: &[SavedConnection]) -> RestoreTabTarget {
     // An editor, network tool or transfer view opens no connection (#7057).
-    if matches!(
-        tab.kind.as_deref(),
-        Some("editor") | Some("network-tool") | Some("transfer-view")
-    ) {
+    // A remote file's editor waits for its saved connection (#7070), so it is
+    // probed like that connection.
+    let remote_editor = tab.kind.as_deref() == Some("editor") && tab.connection_ref.is_some();
+    if !remote_editor
+        && matches!(
+            tab.kind.as_deref(),
+            Some("editor") | Some("network-tool") | Some("transfer-view")
+        )
+    {
         return RestoreTabTarget {
             kind: TargetKind::Local,
             host: None,

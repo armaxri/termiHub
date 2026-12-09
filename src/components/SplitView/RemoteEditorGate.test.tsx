@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+vi.mock("@/services/storage", () => ({
+  loadConnections: vi.fn(() =>
+    Promise.resolve({ connections: [], folders: [], agents: [], externalErrors: [] })
+  ),
+  getSettings: vi.fn(() => Promise.resolve({ version: "1", externalConnectionFiles: [] })),
+  saveSettings: vi.fn(() => Promise.resolve()),
+  getRecoveryWarnings: vi.fn(() => Promise.resolve([])),
+}));
+
+vi.mock("@/store/restoredRemoteEditor", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/store/restoredRemoteEditor")>()),
+  bindRestoredRemoteEditor: vi.fn(() => Promise.resolve("bound")),
+}));
+
+vi.mock("@/utils/connectSavedConnection", () => ({
+  connectSavedConnection: vi.fn(() => Promise.resolve({})),
+}));
+
+import { useAppStore } from "@/store/appStore";
+import { connectSavedConnection } from "@/utils/connectSavedConnection";
+import { seedConnectionsRegion, setupConnectionsRegion } from "@/test/connectionsHarness";
+import type { SavedConnection } from "@/types/connection";
+import { bindRestoredRemoteEditor } from "@/store/restoredRemoteEditor";
+import type { LeafPanel, TerminalTab } from "@/types/terminal";
+import { seedLayoutState } from "@/test/layoutState";
+import { RemoteEditorGate } from "./RemoteEditorGate";
+
+function tab(id: string, rest: Partial<TerminalTab>): TerminalTab {
+  return {
+    id,
+    sessionId: null,
+    title: id,
+    connectionType: "local",
+    contentType: "editor",
+    config: { type: "local", config: {} },
+    panelId: "p",
+    isActive: false,
+    ...rest,
+  };
+}
+
+const waiting = tab("ed", {
+  title: "app.conf",
+  editorMeta: { filePath: "/etc/app.conf", isRemote: true, connectionId: "ssh-1" },
+});
+
+function seed(tabs: TerminalTab[]): void {
+  const leaf: LeafPanel = { type: "leaf", id: "p", tabs, activeTabId: tabs[0].id };
+  seedLayoutState({
+    rootPanel: leaf,
+    activePanelId: "p",
+    tabGroups: [{ id: "g", name: "G", rootPanel: leaf, activePanelId: "p" }],
+    activeTabGroupId: "g",
+  });
+}
+
+setupConnectionsRegion();
+
+function savedConn(id: string, type: string, config: Record<string, unknown>): SavedConnection {
+  return { id, name: `Conn ${id}`, folderId: null, config: { type, config } };
+}
+
+function clickConnect(): void {
+  const button = Array.from(container.querySelectorAll("button")).find(
+    (b) => b.textContent === "Connect"
+  );
+  if (!button) throw new Error("no Connect button");
+  act(() => button.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+}
+
+let container: HTMLDivElement;
+
+describe("RemoteEditorGate (#7070)", () => {
+  let root: Root;
+  const q = (id: string) => container.querySelector(`[data-testid="${id}"]`);
+  const render = () =>
+    act(() =>
+      root.render(
+        <RemoteEditorGate tabId="ed">
+          <div data-testid="body" />
+        </RemoteEditorGate>
+      )
+    );
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    useAppStore.setState(useAppStore.getInitialState());
+    vi.mocked(bindRestoredRemoteEditor).mockClear();
+    vi.mocked(connectSavedConnection).mockClear();
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    useAppStore.setState(useAppStore.getInitialState());
+  });
+
+  it("waits for the connection without loading the file", () => {
+    seed([waiting]);
+    render();
+    expect(q("body")).toBeNull();
+    expect(q("remote-editor-waiting-ed")?.textContent).toContain("Waiting for");
+    expect(bindRestoredRemoteEditor).not.toHaveBeenCalled();
+  });
+
+  it("binds the tab once a session of its connection is connected", () => {
+    seed([waiting]);
+    render();
+    const browser = tab("fb", {
+      contentType: "file-browser",
+      connectionType: "ssh",
+      connectionId: "ssh-1",
+      sessionId: "s-9",
+    });
+    act(() => seed([waiting, browser]));
+    expect(bindRestoredRemoteEditor).toHaveBeenCalledWith("ed");
+  });
+
+  it("warns before connecting an insecure FTP connection, as the sidebar does", () => {
+    seedConnectionsRegion({
+      connections: [savedConn("ssh-1", "ftp", { host: "f", tlsMode: "none" })],
+    });
+    seed([waiting]);
+    render();
+    clickConnect();
+    expect(document.querySelector('[data-testid="insecure-ftp-warning"]')).not.toBeNull();
+    expect(connectSavedConnection).not.toHaveBeenCalled();
+  });
+
+  it("connects a connection that needs no warning at once", () => {
+    seedConnectionsRegion({ connections: [savedConn("ssh-1", "ssh", { host: "prod" })] });
+    seed([waiting]);
+    render();
+    clickConnect();
+    expect(document.querySelector('[data-testid="insecure-ftp-warning"]')).toBeNull();
+    expect(connectSavedConnection).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders any other editor straight through", () => {
+    seed([tab("ed", { editorMeta: { filePath: "/home/me/a.txt", isRemote: false } })]);
+    render();
+    expect(q("body")).toBeTruthy();
+  });
+});

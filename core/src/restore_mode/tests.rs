@@ -648,3 +648,33 @@ fn an_old_session_has_no_new_fields() {
         json!({ "name": "G", "layout": { "type": "leaf", "tabs": [{ "title": "t" }] } })
     );
 }
+
+#[test]
+fn a_remote_editor_is_probed_like_its_connection() {
+    // #7070: a remote file's editor reopens once its saved connection is up.
+    let connections = vec![SavedConnection {
+        id: "c1".to_string(),
+        config: ConnectionConfig {
+            type_: "ssh".to_string(),
+            config: json!({ "host": "10.0.0.5", "port": 22 }),
+        },
+    }];
+    let tab: WorkspaceTabDef = serde_json::from_value(json!({
+        "kind": "editor",
+        "title": "app.conf",
+        "connectionRef": "c1",
+        "editor": { "filePath": "/etc/app.conf", "remote": true }
+    }))
+    .unwrap();
+    let session = one_group_session(leaf(vec![tab]));
+    let prompt = summarize_last_session(&session, &connections);
+    assert_eq!(prompt.tabs[0].type_label, "Editor");
+    assert_eq!(
+        prompt.tabs[0].target.as_ref().and_then(|t| t.host.clone()),
+        Some("10.0.0.5".to_string())
+    );
+    // The reference and the path survive a partial restore untouched.
+    let json = serde_json::to_value(&session.tab_groups[0].layout).unwrap();
+    assert_eq!(json["tabs"][0]["connectionRef"], "c1");
+    assert_eq!(json["tabs"][0]["editor"]["filePath"], "/etc/app.conf");
+}
