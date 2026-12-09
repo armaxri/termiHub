@@ -192,6 +192,29 @@ describe("CommandPalette", () => {
     expect(connectSpy).not.toHaveBeenCalled();
   });
 
+  it("moves focus into the view a Show command opens, not back to the terminal (#7171)", async () => {
+    const shell = document.createElement("div");
+    shell.innerHTML =
+      '<aside class="sidebar" data-view="files"><input aria-label="Filter files" /></aside>' +
+      '<main class="terminal-view"><textarea class="xterm-helper-textarea"></textarea></main>';
+    document.body.appendChild(shell);
+    try {
+      typeInto("show file browser");
+      expect(activeLabel()).toBe("Show file browser");
+      keydown("Enter");
+      await vi.waitFor(() => {
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Filter files");
+      });
+      expect(useAppStore.getState().sidebarView).toBe("files");
+      // The palette's close does not pull focus back afterwards.
+      await flushAsync();
+      await flushAsync();
+      expect(shell.querySelector("aside.sidebar")?.contains(document.activeElement)).toBe(true);
+    } finally {
+      shell.remove();
+    }
+  });
+
   describe("network tools (#7089)", () => {
     const keys = () =>
       Array.from(document.querySelectorAll('[data-testid^="command-palette-item-"]')).map((row) =>
