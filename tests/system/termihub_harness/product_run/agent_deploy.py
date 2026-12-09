@@ -9,6 +9,7 @@ names", #5769) only need a connected agent and use
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -29,12 +30,27 @@ def agent_binary() -> Path | None:
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
 
 
+def _executable_of(info: dict[str, Any]) -> str:
+    """The process's executable path, or ``""`` when it cannot be read.
+
+    ``exe`` is the kernel's view; Linux appends `` (deleted)`` once the binary was
+    replaced on disk (a redeploy). When ``exe`` is unreadable, an absolute
+    ``argv[0]`` stands in for it.
+    """
+    exe = (info.get("exe") or "").removesuffix(" (deleted)")
+    if not exe:
+        cmdline = info.get("cmdline") or []
+        if cmdline and os.path.isabs(cmdline[0]):
+            exe = cmdline[0]
+    return exe
+
+
 def reap_agents_under(root: Path) -> list[int]:
     """Stop processes whose executable lives under ``root`` (this run's deploy only)."""
     stopped = []
-    root_s = str(root.resolve())
-    for proc in psutil.process_iter(["pid", "exe"]):
-        exe = proc.info.get("exe") or ""
+    root_s = os.path.realpath(root)
+    for proc in psutil.process_iter(["pid", "exe", "cmdline"]):
+        exe = _executable_of(proc.info)
         if exe and os.path.realpath(exe).startswith(root_s + os.sep):
             try:
                 proc.terminate()
@@ -42,6 +58,31 @@ def reap_agents_under(root: Path) -> list[int]:
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 pass
     psutil.wait_procs([psutil.Process(p) for p in stopped if psutil.pid_exists(p)], timeout=5)
+    return stopped
+
+
+def agent_state_dir(session_home: Path) -> Path:
+    """Where an agent on the run's sshd keeps ``state.json`` and its saved connections.
+
+    The native sshd fixture ``SetEnv``s ``XDG_CONFIG_HOME=<session home>/.config``
+    for every session (``--scratch-home``), and the agent honours it first.
+    """
+    return session_home / ".config" / "termihub-agent"
+
+
+def reset_host_agent(session_home: Path) -> list[int]:
+    """Stop every agent this run started on its sshd and forget their sessions (#7035).
+
+    Every agent phase logs in as the same user with the same session home, so the
+    agents they deploy share one ``state.json`` (sessions, saved connections) and
+    one registry: a phase saw the sessions earlier phases left behind. Stopping
+    each process whose executable lives under the session home (the agents,
+    their session daemons and the registry, never anything outside this run's
+    scratch home) and removing the agent state dir gives the next phase an empty
+    host. Returns the stopped processes.
+    """
+    stopped = reap_agents_under(session_home)
+    shutil.rmtree(agent_state_dir(session_home), ignore_errors=True)
     return stopped
 
 
@@ -64,11 +105,43 @@ class AgentDeployUi:
             return "error"
         return agent if agent and agent.get("connectionState") == "connected" else None
 
+    def _park_connected_agents(self) -> list[str]:
+        """Disconnect every agent the app still holds, so none reconnects into the reset.
+
+        The app reconnects a lost agent at once (#6246) and re-runs its binary,
+        which would bring an earlier phase's agent back into the host this phase
+        just reset. Best effort: an agent that does not settle is reported in the
+        evidence. Returns the names it disconnected.
+        """
+        parked = []
+        for agent in self.remote_agents():
+            if agent.get("connectionState") not in ("connected", "reconnecting"):
+                continue
+            try:
+                self.disconnect_agent(agent["name"])
+                parked.append(agent["name"])
+            except Exception:  # noqa: BLE001 - best effort; the reset still stops the process
+                pass
+        if parked:
+            try:
+                self.wait(
+                    lambda: all(self.agent_connection_state(n) == "disconnected" for n in parked),
+                    timeout=30.0, what="the earlier phases' agents to disconnect",
+                )
+            except AssertionError:
+                if hasattr(self, "evidence"):
+                    self.evidence(f"agents still not disconnected: {parked}")
+        return parked
+
     def deploy_and_connect_agent(self, name: str, *, install_dir: str) -> dict[str, Any]:
         """Define agent ``name`` (key auth), install the local build, connect it.
 
-        The agent is installed to ``<session home>/<install_dir>/termihub-agent``
-        on the native host, so it does not clash with another phase's deploy.
+        The phase gets an agent of its own (#7035): every agent an earlier phase
+        left on the host is disconnected and stopped and the agent state is
+        removed (:func:`reset_host_agent`), and the new agent's path is set to
+        ``<session home>/<install_dir>/termihub-agent`` before its first connect,
+        so it cannot reach an agent another phase installed. The connect then
+        reads "not installed" and the setup installs the local build there.
         Skips the step when there is no native sshd or no built agent. Returns
         the connected agent.
         """
@@ -76,7 +149,12 @@ class AgentDeployUi:
         binary = agent_binary()
         if binary is None:
             raise pytest.skip.Exception("no built agent (cargo build -p termihub-agent)")
+        target = native.session_home / install_dir / "termihub-agent"
         self.open_agents_sidebar()
+        parked = self._park_connected_agents()
+        stopped = reset_host_agent(native.session_home)
+        if hasattr(self, "evidence") and (parked or stopped):
+            self.evidence(f"reset the host agent: disconnected {parked}, stopped pids {stopped}")
         self.driver.click(self.NEW_AGENT)
         self.wait(lambda: self.driver.exists(self.EDITOR_NAME), what="the agent editor")
         self.driver.type(self.EDITOR_NAME, name)
@@ -87,22 +165,23 @@ class AgentDeployUi:
         self.wait(lambda: self.driver.exists(self.KEY_PATH_INPUT), what="the key path field")
         self.driver.type(self.KEY_PATH_INPUT, str(native.client_key))
         self.driver.click(self.EDITOR_SAVE)
-        self.require_agent(name)
+        agent = self.require_agent(name)
+        # Without a path the connect runs the default ~/.local/bin agent, which
+        # the Remote agent phase installed: this phase's own path instead.
+        self.set_agent_path(agent["id"], str(target))
 
         self.connect_agent(name)
-        # An agent an earlier phase left running on this host (same session home,
-        # same build) answers the connect at once: no "not installed" error then.
+        # Only this phase's own install (a retried step) can answer at once now.
         outcome = self.wait(
             lambda: self._connected_or_error(name), timeout=60.0,
             what="the agent to connect or report that none is installed",
         )
         if isinstance(outcome, dict):
             if hasattr(self, "evidence"):
-                self.evidence(f"agent {name!r} connected to an agent already on the host")
+                self.evidence(f"agent {name!r} connected to its own install at {target}")
             return outcome
         self.click_failure_step(name, "setup")
         self.wait_setup_ready()
-        target = native.session_home / install_dir / "termihub-agent"
         self.driver.type(self.SETUP_REMOTE_PATH, str(target))
         self.start_local_agent_setup(str(binary))
         self.wait(
@@ -115,9 +194,8 @@ class AgentDeployUi:
         if self.driver.exists("agent-setup-error"):
             raise AssertionError(f"setup error: {self.driver.get_text('agent-setup-error')}")
         self.wait(lambda: target.is_file(), timeout=30.0, what=f"{target} on the host")
-        # The app stores the chosen path as the agent's path only once the setup's
-        # shell has ended (#5999), after the file is in place: connecting before
-        # that tries the default path and reads "not installed".
+        # The app stores the chosen path as the agent's path once the setup's
+        # shell has ended (#5999); it is the path set above, so this holds.
         self.wait(
             lambda: ((self.find_agent(name) or {}).get("config") or {}).get("agentPath")
             == str(target),

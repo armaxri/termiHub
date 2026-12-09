@@ -86,9 +86,7 @@ async function renderViewer(): Promise<void> {
 }
 
 async function clickSave(): Promise<void> {
-  const saveButton = container.querySelector<HTMLButtonElement>(
-    'button[title="Save logs to file"]'
-  );
+  const saveButton = container.querySelector<HTMLButtonElement>('[data-testid="log-viewer-save"]');
   expect(saveButton).not.toBeNull();
   await act(async () => {
     saveButton?.click();
@@ -96,7 +94,7 @@ async function clickSave(): Promise<void> {
   await flush();
 }
 
-async function copyVia(label: "Copy entry" | "Copy all logs"): Promise<void> {
+async function copyVia(label: "Copy entry" | "Copy all"): Promise<void> {
   const row = container.querySelector(".log-viewer__entry");
   expect(row).not.toBeNull();
   act(() => {
@@ -169,7 +167,7 @@ describe("LogViewer redaction on the way out (OBS-008, #7017)", () => {
 
   it("masks them when copying all logs", async () => {
     await renderViewer();
-    await copyVia("Copy all logs");
+    await copyVia("Copy all");
 
     expect(mockedCopy).toHaveBeenCalledTimes(1);
     expectMasked(mockedCopy.mock.calls[0][0]);
@@ -181,7 +179,7 @@ describe("LogViewer redaction on the way out (OBS-008, #7017)", () => {
 
     await clickSave();
     await copyVia("Copy entry");
-    await copyVia("Copy all logs");
+    await copyVia("Copy all");
 
     // Never falls back to the partly redacted text, and fails before the
     // save dialog opens.

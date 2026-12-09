@@ -4,7 +4,10 @@ The product-run UI review saw the "(2)" counter of a duplicate tab cut off and
 two telnet tabs both reading "sys-pr-tel… Unencrypted". Tab titles are now
 middle-truncated (``src/utils/tabTitleTruncation.ts``): only the head
 ellipsizes, the tail (the end of the name plus any counter) always stays
-whole. :func:`measure_tab_label` reads one tab's boxes over the bridge;
+whole. Since #6736 a duplicate's counter (`` (2)``) sits in a slot of its own
+after the tail (``tab-title-counter-*``), so the visible end of a label is the
+tail plus the counter. :func:`measure_tab_label` reads one tab's boxes over the
+bridge;
 :func:`tab_label_problems` grades them without an app.
 """
 
@@ -48,7 +51,7 @@ def expected_tail(title: str) -> str:
 
 
 def measure_tab_label(driver: Any, tab_id: str, title: str) -> dict[str, Any]:
-    """The boxes the grade reads for one tab: the tab, its title head and tail."""
+    """The boxes the grade reads for one tab: the tab, its title head, tail and counter."""
 
     def measured(test_id: str) -> Optional[dict[str, Any]]:
         return driver.measure_element(test_id) if driver.exists(test_id) else None
@@ -59,6 +62,7 @@ def measure_tab_label(driver: Any, tab_id: str, title: str) -> dict[str, Any]:
         "tab": driver.measure_element(f"tab-{tab_id}")["rect"],
         "head": measured(f"tab-title-head-{tab_id}"),
         "tail": measured(f"tab-title-tail-{tab_id}"),
+        "counter": measured(f"tab-title-counter-{tab_id}"),
     }
 
 
@@ -68,23 +72,39 @@ def head_clipped(tab: dict[str, Any]) -> bool:
     return bool(head) and head["scrollWidth"] > head["clientWidth"] + EPS
 
 
+def _end_parts(tab: dict[str, Any]) -> list[dict[str, Any]]:
+    """The always-visible end of a label: the tail, then the counter slot (#6736)."""
+    return [p for p in (tab.get("tail"), tab.get("counter")) if p]
+
+
+def shown_tail(tab: dict[str, Any]) -> str:
+    """The label's always-visible end as read: tail and counter, e.g. ``1a2b3c4d (2)``."""
+    return " ".join(
+        text for text in ((p.get("text") or "").strip() for p in _end_parts(tab)) if text
+    )
+
+
 def _tail_problems(tab: dict[str, Any]) -> list[str]:
-    title, tail = tab["title"], tab.get("tail")
+    title = tab["title"]
     want = expected_tail(title)
     if not want:
         return []
-    if not tail:
+    parts = _end_parts(tab)
+    if not parts:
         return [f"{title!r}: no always-visible tail (want {want!r})"]
     problems = []
-    if tail["text"] != want.strip():
-        problems.append(f"{title!r}: tail reads {tail['text']!r}, want {want.strip()!r}")
-    if tail["scrollWidth"] > tail["clientWidth"] + EPS:
-        problems.append(f"{title!r}: tail {tail['text']!r} is clipped")
-    box, rect = tab["tab"], tail["rect"]
-    if rect["width"] <= 0 or rect["x"] < box["x"] - EPS or (
-        rect["x"] + rect["width"] > box["x"] + box["width"] + EPS
-    ):
-        problems.append(f"{title!r}: tail {rect} is outside its tab {box}")
+    shown = shown_tail(tab)
+    if shown != want.strip():
+        problems.append(f"{title!r}: tail reads {shown!r}, want {want.strip()!r}")
+    box = tab["tab"]
+    for part in parts:
+        if part["scrollWidth"] > part["clientWidth"] + EPS:
+            problems.append(f"{title!r}: tail {part['text']!r} is clipped")
+        rect = part["rect"]
+        if rect["width"] <= 0 or rect["x"] < box["x"] - EPS or (
+            rect["x"] + rect["width"] > box["x"] + box["width"] + EPS
+        ):
+            problems.append(f"{title!r}: tail {rect} is outside its tab {box}")
     return problems
 
 
@@ -100,8 +120,7 @@ def tab_label_problems(tabs: list[dict[str, Any]]) -> list[str]:
         for b in tabs[i + 1 :]:
             if a["title"] == b["title"] or not (head_clipped(a) and head_clipped(b)):
                 continue
-            tail_a = (a.get("tail") or {}).get("text", "")
-            tail_b = (b.get("tail") or {}).get("text", "")
+            tail_a, tail_b = shown_tail(a), shown_tail(b)
             if tail_a == tail_b:
                 problems.append(
                     f"{a['title']!r} and {b['title']!r} both read '…{tail_a}' when truncated"

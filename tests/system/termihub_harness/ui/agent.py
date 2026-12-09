@@ -140,8 +140,12 @@ class AgentUi(HarnessMixin):
     UPDATE_BANNER_APPLY = "agent-update-banner-apply"
     UPDATE_BANNER_TITLE = "agent-update-banner-title"
     UPDATE_BANNER_NOTE = "agent-update-banner-note"
-    # The compact marker on the agent row and the confirm that "Restart agent and
-    # update" shows while the agent has open session tabs (#5821).
+    # The collapsed list of open session names under the buttons (#7039); item
+    # ``i`` is ``agent-update-banner-session-<agentId>-<i>``.
+    UPDATE_BANNER_SESSIONS = "agent-update-banner-sessions"
+    UPDATE_BANNER_SESSION = "agent-update-banner-session"
+    # The compact marker on the agent row and the confirm that "Update when
+    # sessions close" shows while the agent has open session tabs (#5821, #7039).
     UPDATE_MARKER = "agent-update-marker"
     UPDATE_CONFIRM = "agent-update-confirm"
 
@@ -180,6 +184,7 @@ class AgentUi(HarnessMixin):
         auth_method: str = "password",
         agent_path: Optional[str] = None,
         description: Optional[str] = None,
+        key_path: Optional[str] = None,
     ) -> dict[str, Any]:
         """Create a remote-agent definition via the New Remote Agent editor.
 
@@ -188,6 +193,9 @@ class AgentUi(HarnessMixin):
         ``field-authMethod`` fields as SSH. Returns the saved agent. A non-None
         ``agent_path`` is then stored as its ``agentPath`` (:meth:`set_agent_path`).
         ``description`` fills the optional one-line description (#5770).
+        ``key_path`` fills the key file of a ``"key"`` agent; without it the
+        connect fails on the key ("The SSH key file can't be read", #7035)
+        before it reaches the agent.
         """
         self.open_agents_sidebar()
         self.driver.click(self.NEW_AGENT)
@@ -204,6 +212,10 @@ class AgentUi(HarnessMixin):
         current = self.driver.get_attribute("field-authMethod", "data-value")
         if auth_method and current != auth_method:
             self.driver.select("field-authMethod", auth_method)
+        if key_path is not None:
+            key_input = "field-keyPath-key-path-input"  # ConnectionsUi.KEY_PATH_INPUT
+            self.wait(lambda: self.driver.exists(key_input), what="the key path field")
+            self.driver.type(key_input, key_path)
         self.driver.click(self.EDITOR_SAVE)
         agent = self.require_agent(name)
         if agent_path is not None:
@@ -792,6 +804,18 @@ class AgentUi(HarnessMixin):
         )
         return self.agent_update_banner_text(agent_id)
 
+    def agent_update_banner_session_names(self, agent_id: str) -> list[str]:
+        """The session names in the strip's collapsed list (#7039), in order.
+
+        Reads ``textContent``, so the list need not be opened first.
+        """
+        names: list[str] = []
+        while True:
+            item = f"{self.UPDATE_BANNER_SESSION}-{agent_id}-{len(names)}"
+            if not self.driver.exists(item):
+                return names
+            names.append(self.driver.get_text(item).strip())
+
     def wait_no_agent_update_banner(self, agent_id: str, *, timeout: float = 10.0) -> None:
         self.wait(
             lambda: not self.agent_update_banner_present(agent_id),
@@ -819,9 +843,10 @@ class AgentUi(HarnessMixin):
         self.wait_no_agent_update_banner(agent_id)
 
     def apply_agent_update_now(self, agent_id: str) -> None:
-        """Click the strip's "Restart agent and update" (does not wait for an outcome).
+        """Click the strip's apply button (does not wait for an outcome).
 
-        With session tabs open on the agent the button asks first (#5821); this
+        It reads "Restart agent and update" on an idle agent and "Update when
+        sessions close" while sessions are open (#7039); then it asks first (#5821); this
         confirms that dialog when it appears.
 
         Fires the ``requestAgentDeferredUpdate`` desktop command against the live

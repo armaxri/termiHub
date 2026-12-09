@@ -23,7 +23,8 @@ use serde::{Deserialize, Serialize};
 /// One stage of establishing a connection, in the order a backend passes
 /// through them. Not every backend uses every stage: telnet goes
 /// `Resolve → Connect → Session`, serial `OpenPort → Session`, SSH
-/// `Resolve → Connect → HostKey → Authenticate → Shell`.
+/// `Resolve → Connect → HostKey → Authenticate → Shell`, and a Docker
+/// new-container connect whose image is not cached `PullImage → Session`.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -43,6 +44,8 @@ pub enum ConnectStage {
     OpenPort,
     /// Starting the terminal session on an established transport.
     Session,
+    /// Pulling a container image that is not available locally (#6994).
+    PullImage,
 }
 
 /// A connect-progress update: the stage reached plus an optional one-line
@@ -169,6 +172,10 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&ConnectStage::OpenPort).unwrap(),
             "\"openPort\""
+        );
+        assert_eq!(
+            serde_json::to_string(&ConnectStage::PullImage).unwrap(),
+            "\"pullImage\""
         );
     }
 }
