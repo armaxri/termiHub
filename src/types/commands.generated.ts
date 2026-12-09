@@ -431,6 +431,7 @@ export interface Commands {
   get_app_mode: { args: undefined; result: AppModeInfo };
   get_automation: { args: { automationId: string }; result: Automation };
   get_cli_workspace: { args: undefined; result: null | string };
+  get_config_dir: { args: undefined; result: string };
   get_connection_types: { args: undefined; result: Array<ConnectionTypeInfo> };
   get_crash_report_notice: { args: undefined; result: null | CrashReportNotice };
   get_credential_store_status: { args: undefined; result: CredentialStoreStatusInfo };

@@ -1,0 +1,92 @@
+import { useCallback, useState } from "react";
+import { Copy, FolderOpen } from "lucide-react";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { Button, InlineStatus } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
+import { localOpenFolder } from "@/services/api";
+import { errorMessage } from "@/utils/errorMessage";
+import { frontendWarn } from "@/utils/frontendLog";
+import { fileManagerActionLabel } from "@/utils/platform";
+import { ConfigFileList } from "./ConfigFileList";
+import { SettingsField } from "./SettingsField";
+import { useConfigLocation } from "./useConfigLocation";
+import "./DataLocationRow.css";
+
+type Status = { kind: "success" | "error"; message: string } | null;
+
+/**
+ * The first row of Settings ▸ Stored data (#7140): the folder termiHub keeps
+ * its settings and connections in, selectable, with Copy and the platform's
+ * "Reveal in Finder" / "Show in File Explorer", and which config files exist
+ * there. Shown in installed and portable mode alike.
+ */
+export function DataLocationRow() {
+  const { dir, files, error: lookupFailure } = useConfigLocation();
+  const [status, setStatus] = useState<Status>(null);
+
+  const copy = useCallback(async () => {
+    if (!dir) return;
+    try {
+      await writeText(dir);
+      setStatus({ kind: "success", message: "Path copied" });
+    } catch (err) {
+      frontendWarn("settings", `copying the data folder path failed: ${errorMessage(err)}`);
+      setStatus({ kind: "error", message: `Couldn't copy the path: ${errorMessage(err)}` });
+    }
+  }, [dir]);
+
+  const reveal = useCallback(async () => {
+    if (!dir) return;
+    setStatus(null);
+    try {
+      await localOpenFolder(dir);
+    } catch (err) {
+      frontendWarn("settings", `opening the data folder failed: ${errorMessage(err)}`);
+      setStatus({ kind: "error", message: `Couldn't open the folder: ${errorMessage(err)}` });
+    }
+  }, [dir]);
+
+  return (
+    <SettingsField
+      label="Where termiHub keeps your data"
+      hint="Your settings, connections and the files listed above are kept in this folder."
+      hintTestId="stored-data-location-hint"
+      layout="stack"
+    >
+      <div className="data-location" data-testid="stored-data-location">
+        <code className="data-location__path" data-testid="stored-data-location-path">
+          {dir ??
+            (lookupFailure ? `Couldn't find the data folder: ${lookupFailure}` : "Looking up…")}
+        </code>
+        <div className="settings-form__action-row" role="group">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!dir}
+            icon={<Copy size={ICON_SIZE.xs} aria-hidden="true" />}
+            onClick={() => void copy()}
+            data-testid="stored-data-location-copy"
+          >
+            Copy path
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!dir}
+            icon={<FolderOpen size={ICON_SIZE.xs} aria-hidden="true" />}
+            onClick={() => void reveal()}
+            data-testid="stored-data-location-reveal"
+          >
+            {fileManagerActionLabel()}
+          </Button>
+          <InlineStatus
+            kind={status?.kind ?? "success"}
+            message={status?.message ?? null}
+            testId="stored-data-location-status"
+          />
+        </div>
+        {files.length > 0 && <ConfigFileList files={files} testId="stored-data-location-files" />}
+      </div>
+    </SettingsField>
+  );
+}

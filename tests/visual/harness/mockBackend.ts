@@ -1592,6 +1592,17 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return { version: "0.1.0", gitHash: "visual", isDev: true, buildBranch: "develop" };
     case "get_app_mode":
       return { isPortable: false, dataDir: null };
+    case "get_config_dir":
+      return "/Users/you/Library/Application Support/com.termihub.app";
+    case "list_config_files":
+      return [
+        { name: "connections.json", present: true },
+        { name: "settings.json", present: true },
+        { name: "tunnels.json", present: false },
+        { name: "embedded_servers.json", present: false },
+        { name: "credentials.enc", present: true },
+        { name: "workspaces.json", present: false },
+      ];
     case "list_network_interfaces":
       return (
         scenario.networkInterfaces ?? [
