@@ -302,3 +302,95 @@ describe("focusLandmarkRegion", () => {
     expect(activeId()).toBe("tab-p1");
   });
 });
+
+describe("floating notices in the F6 cycle (#7172)", () => {
+  beforeEach(() => {
+    store.activeTab = null;
+    store.activePanelId = null;
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  /**
+   * The shell with the update popup and the restore-safety notice rendered as
+   * the app does: in the dialog layer, after the status bar in the DOM.
+   */
+  function renderWithNotices({ update = true, restore = true } = {}) {
+    renderShell({ notices: true });
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `${
+        update
+          ? `<div class="update-notification" role="region" aria-labelledby="u-title">
+               <span id="u-title">termiHub v2.0.0 is available</span>
+               <button id="update-close" aria-label="Dismiss update notification">x</button>
+               <button id="update-notes" class="ui-btn ui-btn--ghost">What's new</button>
+               <button id="update-open" class="ui-btn ui-btn--primary">Open downloads page</button>
+             </div>`
+          : ""
+      }${
+        restore
+          ? `<div class="restore-safety" role="region" aria-labelledby="r-title">
+               <span id="r-title">Backup restored</span>
+               <p role="status">Restored settings.</p>
+               <button id="restore-show" class="ui-btn ui-btn--secondary">Show safety copy</button>
+             </div>`
+          : ""
+      }`
+    );
+  }
+
+  it("visits the bottom banners, the update popup, then the restore notice, before the status bar", () => {
+    renderWithNotices();
+    byId("toolbar-broadcast").focus();
+
+    expect(cycleLandmarkFocus(1)).toBe("notices");
+    expect(cycleLandmarkFocus(1)).toBe("update-notice");
+    expect(cycleLandmarkFocus(1)).toBe("restore-notice");
+    expect(cycleLandmarkFocus(1)).toBe("status-bar");
+    expect(cycleLandmarkFocus(-1)).toBe("restore-notice");
+    expect(cycleLandmarkFocus(-1)).toBe("update-notice");
+  });
+
+  it("enters the update popup on its primary action, not the Dismiss button", () => {
+    renderWithNotices({ restore: false });
+    byId("notice-send").focus();
+
+    expect(cycleLandmarkFocus(1)).toBe("update-notice");
+    expect(activeId()).toBe("update-open");
+  });
+
+  it("prefers a control marked as the entry point over the first control", () => {
+    renderWithNotices({ restore: false });
+    byId("update-open").classList.remove("ui-btn--primary");
+    byId("update-notes").setAttribute("data-landmark-entry", "");
+
+    const popup = document.querySelector(".update-notification") as Element;
+    expect(focusLandmarkRegion("update-notice", popup)).toBe(true);
+    expect(activeId()).toBe("update-notes");
+  });
+
+  it("enters the restore notice on its first action when none is primary", () => {
+    renderWithNotices({ update: false });
+    const notice = document.querySelector(".restore-safety") as Element;
+    expect(focusLandmarkRegion("restore-notice", notice)).toBe(true);
+    expect(activeId()).toBe("restore-show");
+  });
+
+  it("reaches a notice from the status bar backwards and wraps to it from the activity bar", () => {
+    renderWithNotices({ restore: false });
+    byId("status-window").focus();
+    expect(cycleLandmarkFocus(-1)).toBe("update-notice");
+
+    byId("ab-files").focus();
+    expect(cycleLandmarkFocus(-1)).toBe("status-bar");
+  });
+
+  it("skips the notices while they are not shown", () => {
+    renderWithNotices({ update: false, restore: false });
+    byId("notice-send").focus();
+    expect(cycleLandmarkFocus(1)).toBe("status-bar");
+  });
+});

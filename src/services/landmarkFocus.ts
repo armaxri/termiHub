@@ -12,6 +12,11 @@
  * They are visited only while they are on screen, so a keyboard user reaches a
  * failed transfer's Retry without a detour through the status bar.
  *
+ * The floating notices (#7172) — the update popup and the restore-safety notice —
+ * follow the bottom banners. They sit in the dialog layer after the status bar
+ * in the DOM, so without their own entries F6 never reached them. Each enters
+ * on its primary action (else its first control).
+ *
  * The regions are resolved from the live DOM rather than store state so the
  * cycle always matches what is actually on screen, whichever side the activity
  * bar and sidebar are docked on.
@@ -25,6 +30,8 @@ export type LandmarkRegion =
   | "sidebar"
   | "terminal"
   | "notices"
+  | "update-notice"
+  | "restore-notice"
   | "transfers"
   | "status-bar";
 
@@ -35,6 +42,9 @@ export const LANDMARK_REGIONS: readonly { region: LandmarkRegion; selector: stri
   { region: "terminal", selector: "main.terminal-view" },
   // Transient: named only while a banner shows (BottomBannerRegion).
   { region: "notices", selector: ".bottom-banners[role='region']" },
+  // Transient floating notices (#7172): rendered only while they show.
+  { region: "update-notice", selector: ".update-notification[role='region']" },
+  { region: "restore-notice", selector: ".restore-safety[role='region']" },
   // Transient: rendered only while the Transfers panel is open (TransferQueue).
   { region: "transfers", selector: "section.transfer-queue" },
   { region: "status-bar", selector: "footer.status-bar" },
@@ -122,9 +132,23 @@ function focusTransfersRegion(root: Element): boolean {
 }
 
 /**
+ * Focus a floating notice's entry point (#7172): the control marked
+ * `data-landmark-entry`, else its enabled primary button, else its first
+ * control — never the Dismiss "×" ahead of the action the notice is about.
+ */
+function focusNoticeRegion(root: Element): boolean {
+  const entry = Array.from(
+    root.querySelectorAll<HTMLElement>(
+      "[data-landmark-entry]:not([disabled]), .ui-btn--primary:not([disabled])"
+    )
+  ).filter((el) => !isInertOrHidden(el));
+  return focusFirst([...entry, ...focusableWithin(root)]);
+}
+
+/**
  * Move focus to the sensible entry point of `region`: the active activity-bar
  * item, the sidebar's first control, the active terminal (or the active tab),
- * a notice's first action, a failed transfer's Retry (else the first transfer
+ * a notice's first action, a floating notice's primary action, a failed transfer's Retry (else the first transfer
  * control), or the first status-bar control. Returns whether focus landed in
  * the region.
  */
@@ -139,6 +163,9 @@ export function focusLandmarkRegion(region: LandmarkRegion, root: Element): bool
       return focusTerminalRegion(root);
     case "transfers":
       return focusTransfersRegion(root);
+    case "update-notice":
+    case "restore-notice":
+      return focusNoticeRegion(root);
     case "sidebar":
     case "notices":
     case "status-bar":
