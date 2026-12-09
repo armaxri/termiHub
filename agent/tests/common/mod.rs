@@ -277,3 +277,49 @@ pub fn isolated_registry_env(config_home: &Path) -> [(&'static str, std::ffi::Os
         ),
     ]
 }
+
+/// Pull `image` with the `docker` CLI, retrying a rate-limited (429) or
+/// transient registry error with backoff (#7210). Use the mirrored references
+/// from [`termihub_core::test_images`] (e.g. `ALPINE_LATEST`), which avoid
+/// Docker Hub's anonymous pull limit. `Err` names the registry and, for a
+/// throttled pull, the rate limit. Already-present images return at once.
+///
+/// Forks under [`fork_guard`] and waits outside it, like every fork site here.
+#[allow(
+    dead_code,
+    reason = "shared test helper; not every test binary uses it"
+)]
+pub fn pull_test_image(image: &str) -> Result<(), String> {
+    use std::process::{Command, Stdio};
+    use termihub_core::test_images::{pull_with_retry_blocking, PullPolicy};
+
+    let run = |args: &[&str]| -> Result<std::process::Output, String> {
+        let child = {
+            let _fork_guard = fork_guard();
+            Command::new("docker")
+                .args(args)
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+        };
+        child
+            .and_then(|c| c.wait_with_output())
+            .map_err(|e| format!("could not run docker {}: {e}", args.join(" ")))
+    };
+    if run(&["image", "inspect", image]).is_ok_and(|out| out.status.success()) {
+        return Ok(());
+    }
+    pull_with_retry_blocking(
+        image,
+        &PullPolicy::default(),
+        || {
+            let out = run(&["pull", image])?;
+            if out.status.success() {
+                Ok(())
+            } else {
+                Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+            }
+        },
+        std::thread::sleep,
+    )
+}

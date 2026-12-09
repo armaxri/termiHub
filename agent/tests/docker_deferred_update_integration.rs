@@ -83,8 +83,9 @@ use common::parent_death::GuardedSpawn;
 const STAGED_VERSION: &str = "9.9.9";
 
 /// Container image for the busy session. Alpine is tiny and already used by
-/// `docker_integration.rs` / `self_update_integration.rs`.
-const IMAGE: &str = "alpine:latest";
+/// `docker_integration.rs` / `self_update_integration.rs`; pulled through the
+/// ECR Public mirror, not Docker Hub (#7210).
+const IMAGE: &str = termihub_core::test_images::ALPINE_LATEST;
 
 // ── Binary + fs helpers ───────────────────────────────────────────────────────
 
@@ -122,30 +123,28 @@ fn docker_available() -> bool {
 /// none, skip — or panic under `TERMIHUB_REQUIRE_DOCKER`, which the nightly
 /// agent-Docker lane sets so the suite cannot go green by skipping (#4338).
 fn docker_ready() -> bool {
-    test_fixtures::require(
+    if !test_fixtures::require(
         docker_available(),
         test_fixtures::REQUIRE_DOCKER_ENV,
         "Docker not available (`docker info` failed)",
+        DOCKER_HINT,
+    ) {
+        return false;
+    }
+    // Pre-pull through the ECR Public mirror with retry + backoff (#7210), so
+    // the daemon's container create never pulls from a throttled registry and
+    // a pull failure is reported with the registry and rate limit named.
+    let pulled = common::pull_test_image(IMAGE);
+    test_fixtures::require(
+        pulled.is_ok(),
+        test_fixtures::REQUIRE_DOCKER_ENV,
+        &pulled.err().unwrap_or_default(),
         DOCKER_HINT,
     )
 }
 
 /// How to provide what the Docker tests need.
 const DOCKER_HINT: &str = "needs a running Docker daemon that can pull and run Linux images";
-
-/// Pre-pull the container image so session activation is not gated on a first-run
-/// image download. Fork under the lock, wait outside it (#1597).
-fn pull_image() {
-    let pull = {
-        let _fork_guard = common::fork_guard();
-        Command::new("docker")
-            .args(["pull", IMAGE])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-    };
-    let _ = pull.and_then(|mut c| c.wait());
-}
 
 // ── Live agent process ────────────────────────────────────────────────────────
 
@@ -499,8 +498,8 @@ async fn deferred_update_applies_on_last_docker_disconnect() {
     if !docker_ready() {
         return;
     }
-    // Pre-pull so the container starts fast enough for the session to activate.
-    pull_image();
+    // docker_ready() pre-pulled IMAGE, so the container starts fast enough for
+    // the session to activate.
 
     let agent = LiveAgent::spawn();
     // Stage the newer binary inside the agent's trusted staging dir so the

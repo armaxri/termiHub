@@ -1124,19 +1124,20 @@ async fn active_docker_session_is_never_interrupted() {
         return;
     }
     // Pre-pull so container start (and thus session activation) is fast enough to
-    // beat the gated first poll deterministically.
-    // Fork under the lock, wait outside it — an image pull is far too long to
-    // hold the fork lock for. See `common::fork_guard` (#1597).
-    let pull = {
-        let _fork_guard = common::fork_guard();
-        Command::new("docker")
-            .args(["pull", "alpine:latest"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-    };
-    let _ = pull.and_then(|mut c| c.wait());
-    assert_never_interrupts("docker", json!({"image": "alpine:latest"}), Some(60)).await;
+    // beat the gated first poll deterministically. Pulled through the ECR Public
+    // mirror with retry + backoff (#7210); `pull_test_image` forks under the
+    // fork lock and waits outside it (#1597).
+    let image = termihub_core::test_images::ALPINE_LATEST;
+    let pulled = common::pull_test_image(image);
+    if !test_fixtures::require(
+        pulled.is_ok(),
+        test_fixtures::REQUIRE_DOCKER_ENV,
+        &pulled.err().unwrap_or_default(),
+        DOCKER_HINT,
+    ) {
+        return;
+    }
+    assert_never_interrupts("docker", json!({"image": image}), Some(60)).await;
 }
 
 /// Shared body for the never-interrupt tests: open a `session_type` session
