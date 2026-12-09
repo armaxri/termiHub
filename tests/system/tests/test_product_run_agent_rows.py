@@ -48,7 +48,7 @@ from termihub_harness.product_run.agent_deploy import AgentDeployUi, reap_agents
 from termihub_harness.product_run.agent_rows import (
     connected_actions_problems,
     empty_state_problems,
-    not_installed_dialog_problems,
+    not_installed_steps_problems,
     not_installed_row_problems,
     read_agent_row,
     row_width_problems,
@@ -146,15 +146,12 @@ def test_grade_not_installed_row():
     assert any("no 'Set up agent'" in p for p in problems)
 
 
-def test_grade_not_installed_dialog():
-    good = {"title": "Agent not installed on build-01", "icon": "info", "primary": "Set up agent"}
-    assert not_installed_dialog_problems(good, host="build-01", enter_opens_setup=True) == []
-    # R-094 / R-095: no host, a red triangle, focus on Close.
-    old = {"title": "Agent not installed", "icon": "alert", "primary": "Set up agent"}
-    problems = not_installed_dialog_problems(old, host="build-01", enter_opens_setup=False)
-    assert any("name the host" in p for p in problems)
-    assert any("info" in p for p in problems)
-    assert any("does not start on" in p for p in problems)
+def test_grade_not_installed_steps():
+    assert not_installed_steps_problems(has_error_step=False, setup_opens_wizard=True) == []
+    # Before #6692: "Show error" on a first run, as if it had failed.
+    problems = not_installed_steps_problems(has_error_step=True, setup_opens_wizard=False)
+    assert any("Show error" in p for p in problems)
+    assert any("setup wizard" in p for p in problems)
 
 
 def test_grade_connected_actions():
@@ -274,13 +271,12 @@ class TestProductRunAgentRows(
     def test_30_not_installed_is_a_next_step(self):
         with self.step(
             "agent-rows.not-installed",
-            "An agent whose host has no agent yet: a neutral row with Set up agent and no "
-            "dialog opened by itself; its Show error opens a neutral dialog naming the host, "
-            "starting on Set up agent (#5851, R-094, R-095, #6184)",
-            expect="#5851: the dialog 'Agent not installed on 127.0.0.1' (opened from the "
-            "row's Show error) with a blue info icon (no red triangle) and Set up agent focused; "
-            "then the row with a grey dot, an upload icon and 'The agent is not installed on "
-            "… yet. Set up agent'",
+            "An agent whose host has no agent yet: a neutral row whose one next step is Set "
+            "up agent, no Show error and no dialog opened by itself (#5851, R-094, R-095, "
+            "#6184, #6692)",
+            expect="#5851/#6692: the row with a grey dot and 'The termiHub agent is not "
+            "installed on 127.0.0.1.' over Set up agent (no Show error); Set up agent opens "
+            "the setup wizard",
         ):
             native = self.need_native()
             name = f"Missing agent {self.tag}"
@@ -289,32 +285,27 @@ class TestProductRunAgentRows(
             missing = native.session_home / "agent-rows-missing" / "termihub-agent"
             self.set_agent_path(agent["id"], str(missing))
             self.connect_agent(name)
-            self.wait_connect_failure(name)
+            reason = self.wait_connect_failure(name)
             # #6184: the row says it; no dialog opens by itself.
             auto_opened = self.connection_error_present()
+            has_error_step = self.has_failure_step(name, "details")
             try:
-                title = self.open_connect_failure_details(name)
-                dialog = {
-                    "title": title.strip(),
-                    "icon": self.driver.get_attribute("connection-error-icon", "data-icon"),
-                    "primary": (self.driver.get_text(self.ERROR_SETUP_AGENT).strip()
-                                if self.driver.exists(self.ERROR_SETUP_AGENT) else None),
-                }
-                self.shot(label="dialog")
-                # Enter on the initial focus: Set up agent opens the wizard, Close would not.
-                self.driver.press_key("Enter")
+                self.click_failure_step(name, "setup")
                 try:
                     opened = bool(self.wait(lambda: self.driver.exists(self.SETUP_CANCEL),
                                             timeout=10.0, what="the setup wizard"))
                 except AssertionError:
                     opened = False  # graded below, with the dialog closed first
-                self.evidence(f"dialog {dialog}; Enter opened setup: {opened}")
+                if opened:
+                    self.shot(label="wizard")
+                self.evidence(f"reason {reason!r}; Show error offered: {has_error_step}; "
+                              f"Set up agent opened the wizard: {opened}")
             finally:
                 # Whatever happened above, leave no dialog over the next step's
                 # sidebar (#6691: an error dialog left open blocked agent-rows.connected).
                 self._close_dialogs()
-            problems = not_installed_dialog_problems(dialog, host=SSH_HOST,
-                                                     enter_opens_setup=opened)
+            problems = not_installed_steps_problems(has_error_step=has_error_step,
+                                                    setup_opens_wizard=opened)
             if auto_opened:
                 problems.append("the error dialog opened by itself after the connect (#6184)")
 

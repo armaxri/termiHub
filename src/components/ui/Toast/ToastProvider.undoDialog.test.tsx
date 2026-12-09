@@ -146,4 +146,29 @@ describe("undo offers survive a dialog opening (#5914)", () => {
     await tick(100);
     expect(shown("Removed key")).toBe(true);
   });
+
+  it("stays hidden while the dialog that hid it is open, when one under it closes first", async () => {
+    // Product run 2026-12-09: an offer raised over dialog A was hidden when
+    // dialog B opened, then came back as soon as A (still closing under B)
+    // went, and covered B. Only the dialog that hid an offer brings it back.
+    const under = await act(async () => openDialog());
+    await tick();
+    act(() => {
+      toast.info("Closed “web-01”", {
+        id: "undo-under",
+        action: { label: "Reopen", onClick: () => {} },
+      });
+    });
+    await waitFor(() => shown("Closed “web-01”"));
+
+    const over = await act(async () => openDialog());
+    await waitFor(() => !shown("Closed “web-01”"));
+
+    act(() => under.remove());
+    for (let i = 0; i < 5; i++) await tick();
+    expect(shown("Closed “web-01”")).toBe(false);
+
+    act(() => over.remove());
+    await waitFor(() => shown("Closed “web-01”"));
+  });
 });

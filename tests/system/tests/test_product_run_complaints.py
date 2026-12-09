@@ -117,6 +117,7 @@ SORT_MENU = "file-browser-sort-menu"
 SORT_SUBMENU = "file-browser-sort-submenu"
 SORT_KEYS = ("name", "modified", "size")
 COPY_PATH = "file-browser-copy-path"
+UPLOAD = "file-browser-upload"
 EDITOR_FOOTER = "connection-editor-actions"
 WORKFLOW_DIALOG = "automation-editor-dialog"
 
@@ -679,15 +680,27 @@ class TestProductRunComplaints(
             problems.append("menu spills past the window's right edge")
         assert not problems, f"{where}: " + "; ".join(problems)
 
-    def _grade_menu_contents(self) -> None:
-        problems = []
+    def _inline_glyph_problems(self) -> list[str]:
+        """Up and Upload, both inline at the normal width, must differ (#5624).
+
+        Read before the sidebar shrinks: at the minimum width Back/Forward
+        (#7101) push Upload into the '…' menu, where it is a labelled entry
+        and has no inline glyph to confuse with Up's.
+        """
         up = self.driver.get_attribute("file-browser-up", "data-icon")
         upload = self.driver.get_attribute("file-browser-upload", "data-icon")
         self.evidence(f"Up icon {up!r}, Upload icon {upload!r}")
         if not up or up == upload:
-            problems.append(f"Up and Upload share a glyph ({up!r} / {upload!r})")
+            return [f"Up and Upload share a glyph ({up!r} / {upload!r})"]
+        return []
+
+    def _grade_menu_contents(self, problems: list[str]) -> None:
+        upload_inline = self.driver.exists(UPLOAD)
+        self.evidence(f"Upload at the minimum width: {'inline' if upload_inline else 'in the menu'}")
         try:
             self._open_more_menu()
+            if not upload_inline and not self.driver.exists(UPLOAD):
+                problems.append("Upload is neither inline nor in the '…' menu")
             if not self.driver.exists(COPY_PATH):
                 problems.append("no 'Copy path' in the '…' menu")
             if not self.driver.exists(SORT_MENU):
@@ -722,9 +735,10 @@ class TestProductRunComplaints(
             expect="#5624/#5671 complaint: Up is a parent-folder arrow distinct from Upload's tray "
             "arrow; the '…' menu has 'Sort by ▸' with Name / Modified / Size and 'Copy path'",
         ):
+            problems = self._inline_glyph_problems()
             restore = self._sidebar_min()
             try:
-                self._grade_menu_contents()
+                self._grade_menu_contents(problems)
             finally:
                 self._sidebar_restore(restore)
         self.close_all_tabs()

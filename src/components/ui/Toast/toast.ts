@@ -415,8 +415,11 @@ interface HiddenOffer {
   spec: TransientSpec;
   /** The lifetime it had left when it was hidden, in ms. */
   remaining: number;
-  /** How many dialogs were open before the one that hid it. */
-  level: number;
+  /**
+   * The dialog that hid it: the offer comes back once that dialog is gone,
+   * whichever dialogs close before it.
+   */
+  by: object;
 }
 
 /**
@@ -620,27 +623,28 @@ function remainingLifetime(spec: TransientSpec): number {
 
 /**
  * Take the undo offers on screen down while a dialog is open (#5914), keeping
- * them on offer. `level` is how many dialogs were open before this one, so a
- * nested dialog closing brings back only the offers it hid. Called by the toast
- * hub when a dialog opens; the plain confirmations go for good (#5830).
+ * them on offer. `dialog` is the dialog that just opened: only its closing
+ * brings them back, so a dialog under it that closes first (one still on its
+ * way out) never shows them over it. Called by the toast hub when a dialog
+ * opens; the plain confirmations go for good (#5830).
  */
-export function hideOffersForDialog(level: number): void {
+export function hideOffersForDialog(dialog: object): void {
   for (const [id, spec] of Array.from(shownTransient)) {
     if (!offersAction(spec)) continue;
-    hiddenOffers.set(id, { spec, remaining: remainingLifetime(spec), level });
+    hiddenOffers.set(id, { spec, remaining: remainingLifetime(spec), by: dialog });
     dismissById(id);
   }
 }
 
 /**
- * Show again the undo offers hidden by the dialogs that just closed (#5914):
- * those hidden at `open` dialogs or more, `open` being how many are still
- * open. Each gets the lifetime it had left when its dialog opened, at least
- * {@link MIN_RESTORED_OFFER_MS}: time spent in the dialog does not count.
+ * Show again the undo offers hidden by dialogs that are gone now (#5914):
+ * those whose dialog `isOpen` no longer reports open. Each gets the lifetime
+ * it had left when its dialog opened, at least {@link MIN_RESTORED_OFFER_MS}:
+ * time spent in the dialog does not count.
  */
-export function restoreOffersAfterDialog(open: number): void {
+export function restoreOffersAfterDialog(isOpen: (dialog: object) => boolean): void {
   for (const [id, hidden] of Array.from(hiddenOffers)) {
-    if (hidden.level < open) continue;
+    if (isOpen(hidden.by)) continue;
     hiddenOffers.delete(id);
     const duration = Math.max(MIN_RESTORED_OFFER_MS, hidden.remaining);
     showTransient({ ...hidden.spec, opts: { ...hidden.spec.opts, duration } });
