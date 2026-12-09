@@ -2966,3 +2966,88 @@
 .ui-inline-status__detail {
   color: var(--text-secondary);
 }
+
+/* --- CrashFallback (#7018): the one crash screen for every error boundary --- */
+.ui-crash {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--spacing-lg);
+  color: var(--text-primary);
+  font-family: var(--font-family);
+}
+.ui-crash[data-size="page"] {
+  background: var(--bg-primary);
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--spacing-2xl) var(--spacing-xl);
+}
+.ui-crash__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  width: 100%;
+  max-width: 640px;
+  min-width: 0;
+}
+.ui-crash__title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  margin: 0;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+}
+.ui-crash[data-size="page"] .ui-crash__title {
+  font-size: var(--font-size-xl);
+}
+.ui-crash__icon {
+  flex-shrink: 0;
+  color: var(--color-error);
+}
+.ui-crash__message {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  color: var(--color-error);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ui-crash__hint,
+.ui-crash__note {
+  margin: 0;
+  font-size: var(--font-size-md);
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+.ui-crash__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-xs);
+}
+.ui-crash__details {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+.ui-crash__details summary {
+  cursor: pointer;
+  user-select: none;
+}
+.ui-crash__stack {
+  margin: var(--spacing-xs) 0 0;
+  padding: var(--spacing-sm);
+  max-height: 240px;
+  overflow: auto;
+  background: var(--bg-secondary);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ui-crash[data-size="dialog"] {
+  height: auto;
+  padding: 0;
+}
