@@ -159,6 +159,7 @@ import type { SpawnTarget } from "@/types/generated/SpawnTarget";
 import type { SshConfigImportConnection } from "@/types/generated/SshConfigImportConnection";
 import type { SshConfigImportHost } from "@/types/generated/SshConfigImportHost";
 import type { SshKeygenDefaults } from "@/types/generated/SshKeygenDefaults";
+import type { SshKeyInstallOutcome } from "@/types/generated/SshKeyInstallOutcome";
 import type { SshKeyValidation } from "@/types/generated/SshKeyValidation";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { SshTrustedHost } from "@/types/generated/SshTrustedHost";
@@ -1086,6 +1087,16 @@ export interface Commands {
   ssh_host_key_decision: {
     args: { promptId: string; accept: boolean; remember: boolean };
     result: boolean;
+  };
+  ssh_install_public_key: {
+    args: {
+      settings: Record<string, unknown>;
+      keyPath: string;
+      password: string;
+      connectionName: null | string;
+      connectId: null | string;
+    };
+    result: SshKeyInstallOutcome;
   };
   ssh_keyboard_interactive_respond: {
     args: { promptId: string; responses: null | Array<string> };

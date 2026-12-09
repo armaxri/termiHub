@@ -115,6 +115,7 @@ import type { SshKeyValidation } from "@/types/generated/SshKeyValidation";
 import type { SshKeygenDefaults } from "@/types/generated/SshKeygenDefaults";
 import type { GenerateSshKeyRequest } from "@/types/generated/GenerateSshKeyRequest";
 import type { GeneratedSshKey } from "@/types/generated/GeneratedSshKey";
+import type { SshKeyInstallOutcome } from "@/types/generated/SshKeyInstallOutcome";
 import type { ScrollbackReplay } from "@/types/generated/ScrollbackReplay";
 import type { SshTrustedHost } from "@/types/generated/SshTrustedHost";
 import type { TransferProgress } from "@/types/generated/TransferProgress";
@@ -206,6 +207,7 @@ export type {
   SshKeygenDefaults,
   GenerateSshKeyRequest,
   GeneratedSshKey,
+  SshKeyInstallOutcome,
 };
 
 // --- Terminal / session commands ---
@@ -1588,6 +1590,39 @@ export async function generateSshKey(request: GenerateSshKeyRequest): Promise<Ge
  */
 export async function readSshPublicKey(path: string): Promise<string> {
   return await invoke<string>("read_ssh_public_key", { path });
+}
+
+/** What {@link installSshPublicKey} is asked to do (#7076). */
+export interface InstallSshPublicKeyRequest {
+  /** The SSH form's settings: host, port, user, jump hosts, proxy. */
+  settings: Record<string, unknown>;
+  /** The private key whose public half is installed (never sent itself). */
+  keyPath: string;
+  /** The server password, used for this one connect and never saved. */
+  password: string;
+  /** Named in an unknown-host prompt the connect raises. */
+  connectionName?: string;
+  /** Makes the connect abortable with {@link cancelConnecting}. */
+  connectId?: string;
+}
+
+/**
+ * "Install on server…" (#7076), the in-app `ssh-copy-id`: connects once with
+ * password auth and appends the key's public half to the server's
+ * `~/.ssh/authorized_keys` (never twice). Rejects with the structured IPC
+ * error on a connect or sign-in failure (`auth_failed` for a wrong password).
+ */
+export async function installSshPublicKey(
+  request: InstallSshPublicKeyRequest
+): Promise<SshKeyInstallOutcome> {
+  const name = request.connectionName?.trim();
+  return await invoke<SshKeyInstallOutcome>("ssh_install_public_key", {
+    settings: request.settings,
+    keyPath: request.keyPath,
+    password: request.password,
+    connectionName: name ? name : null,
+    connectId: request.connectId ?? null,
+  });
 }
 
 /** Check if Docker is available on the local system. */
