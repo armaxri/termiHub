@@ -413,15 +413,17 @@ jobs:
           VERSION: ${{ steps.get_version.outputs.version }}
         run: node scripts/internal/install-first-launch.mjs --version "$VERSION" >> release_notes.md
 
-      # Release channel (PKG-014): there is no `latest` git tag — clients (the
-      # desktop update check and the agent self-updater) follow GitHub's own
-      # "Latest release" marker via the releases/latest API. Safe by default:
-      # every release is a GitHub prerelease (never marked latest, so no update
-      # check or agent self-update picks it up) — v0.x ships as an unsigned
-      # public beta. A plain vX.Y.Z tag becomes a stable release only when the
-      # maintainer opts in with the TERMIHUB_STABLE_RELEASE repository variable
-      # ("true"). A semver prerelease tag (vX.Y.Z-beta.1, vX.Y.Z-rc.1, …) is
-      # always a prerelease, even with the variable set.
+      # Release channel (PKG-014, #7211): there is no `latest` git tag — clients
+      # (the desktop update check, the in-app updater's
+      # releases/latest/download/latest.json and the agent self-updater) follow
+      # GitHub's own "Latest release" marker via the releases/latest API, which
+      # never points at a prerelease. So a plain vX.Y.Z tag is a STABLE release
+      # (maintainer decision 2026-12-09: v0.1.0 ships as a normal release whose
+      # title says "Public Beta"). A semver prerelease tag (vX.Y.Z-beta.1,
+      # vX.Y.Z-rc.1, …) is always a prerelease; setting the
+      # TERMIHUB_STABLE_RELEASE repository variable to "false" also makes a plain
+      # tag one. The rule lives in scripts/internal/release-channel.sh, which
+      # release-cut.sh shares, and release-channel.test.mjs pins it.
       # Every release is created with --latest=false; mark-latest promotes a
       # stable release to "Latest" only after verify-release has passed, so no
       # client can pick up a half-uploaded release.
@@ -437,12 +439,14 @@ jobs:
           TERMIHUB_STABLE_RELEASE: ${{ vars.TERMIHUB_STABLE_RELEASE }}
         run: |
           set -euo pipefail
-          prerelease_flag=(--prerelease)
-          if [[ "$VERSION" != *-* && "${TERMIHUB_STABLE_RELEASE}" == "true" ]]; then
-            echo "TERMIHUB_STABLE_RELEASE=true: v${VERSION} will be a stable release."
+          channel="$(scripts/internal/release-channel.sh "$VERSION")"
+          if [ "$channel" = stable ]; then
+            echo "v${VERSION} will be a stable release; mark-latest makes it Latest."
             prerelease_flag=()
           else
-            echo "v${VERSION} will be a prerelease (never marked latest)."
+            echo "::warning::v${VERSION} will be a prerelease: never marked latest, so" \
+              "installed copies are not told about it and cannot update to it."
+            prerelease_flag=(--prerelease)
           fi
           scripts/internal/release-draft.sh create --tag "v${VERSION}" \
             --title "termiHub v${VERSION} — Public Beta" \

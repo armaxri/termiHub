@@ -1837,15 +1837,22 @@ run in the `macos-signing` environment: a deployment-branch rule there must allo
 branch.
 `workflow-token-hygiene.test.mjs` pins this.
 
-There is no `latest` git tag. The desktop update check and the agent self-updater
-follow GitHub's own "Latest release" marker through the `releases/latest` API, as do
-`releases/latest/download/…` links. **Every release is a GitHub prerelease by default**
-— never marked latest and never offered as an update (v0.x ships as an unsigned public
-beta). To publish a plain `vX.Y.Z` tag as a **stable** release that `mark-latest` promotes
-to "Latest" (and that desktop update checks and agent self-updates then pick up), set the
-`TERMIHUB_STABLE_RELEASE` repository variable to `true` before pushing the tag (and clear
-it afterwards). A tag with a semver prerelease suffix (`vX.Y.Z-beta.1`, `vX.Y.Z-rc.1`) is
-always a prerelease, even with the variable set.
+There is no `latest` git tag. The desktop update check, the in-app updater
+(`releases/latest/download/latest.json`) and the agent self-updater follow GitHub's own
+"Latest release" marker through the `releases/latest` API, as do
+`releases/latest/download/…` links. GitHub never points that marker at a prerelease, and
+while a repository has no stable release at all, `releases/latest` answers 404 and every
+update check fails. So **a plain `vX.Y.Z` tag is a stable release**: `mark-latest`
+promotes it to "Latest" once `verify-release` and the install smokes pass, and update
+checks and the updaters then offer it (maintainer decision 2026-12-09, #7211). v0.x ships
+this way, titled "termiHub vX.Y.Z — Public Beta". A tag with a semver prerelease suffix
+(`vX.Y.Z-beta.1`, `vX.Y.Z-rc.1`) is always a prerelease, never offered as an update. To
+publish a plain tag as a prerelease after all, set the `TERMIHUB_STABLE_RELEASE`
+repository variable to `false` before pushing the tag (and delete it afterwards); any value
+other than `true`, `false` or unset fails the release. The rule lives in
+[`release-channel.sh`](../scripts/internal/release-channel.sh), which both release.yml and
+`release-cut.sh` call; `release-cut.sh prepare` and `gate` print the channel and warn when
+the tag would be a prerelease. `release-channel.test.mjs` pins it.
 
 ### Prerelease tags and the Windows MSI version
 
