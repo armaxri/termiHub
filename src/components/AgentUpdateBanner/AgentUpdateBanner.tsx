@@ -1,10 +1,17 @@
-import { useCallback, useState } from "react";
-import { ArrowUpCircle } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ArrowUpCircle, Clock } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import type { AgentUpdateWaiting } from "@/store/slices/agentsSlice";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { Button, ConfirmDialog, toast } from "@/components/ui";
-import { requestAgentDeferredUpdate, requestAgentUpdate } from "@/services/api";
+import {
+  cancelAgentDeferredUpdate,
+  requestAgentDeferredUpdate,
+  requestAgentUpdate,
+} from "@/services/api";
+import { agentUpdateProgressToastId } from "@/hooks/useAgentUpdateOutcome";
 import { isExpectedApplyDisconnect } from "./expectedApplyDisconnect";
+import { reportAgentUpdateError } from "./agentUpdateError";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./AgentUpdateBanner.css";
 
@@ -30,7 +37,32 @@ function useVisibleUpdate(agentId: string) {
   return update && update.staged && !dismissed ? update : null;
 }
 
+/** The update this desktop asked the agent for that has not run yet (#7126). */
+function useWaitingUpdate(agentId: string): AgentUpdateWaiting | undefined {
+  return useAppStore((s) => s.agentUpdatesWaiting[agentId]);
+}
+
 const NO_SESSIONS: readonly string[] = [];
+
+/**
+ * The row marker's label while an update waits (#7126): "Update waits for 3
+ * sessions to close".
+ */
+export function waitingMarkerLabel(activeSessions: number): string {
+  return activeSessions > 0
+    ? `Update waits for ${sessionCount(activeSessions)} to close`
+    : "Update waits for the last session to close";
+}
+
+/** The one-line strip note while an update waits (#7126). */
+export function waitingStripNote(version: string): string {
+  return `Updates to v${version} when the last session closes.`;
+}
+
+/** The progress toast while the agent restarts into the new version (#7126). */
+export function updatingMessage(agentName: string): string {
+  return `Updating the agent on ${agentName}…`;
+}
 
 /** `1 session` / `2 sessions`. */
 function sessionCount(n: number): string {
@@ -78,7 +110,24 @@ export interface AgentUpdateMarkerProps {
  */
 export function AgentUpdateMarker({ agentId }: AgentUpdateMarkerProps) {
   const update = useVisibleUpdate(agentId);
-  if (!update) return null;
+  const waiting = useWaitingUpdate(agentId);
+  if (waiting?.phase === "waiting") {
+    // A confirmed update stays visible on the row until it runs (#7126).
+    const waitLabel = waitingMarkerLabel(waiting.activeSessions);
+    return (
+      <span
+        className="agent-update-marker agent-update-marker--waiting"
+        role="img"
+        aria-label={waitLabel}
+        title={waitLabel}
+        data-testid={`agent-update-marker-${agentId}`}
+        data-state="waiting"
+      >
+        <Clock size={ICON_SIZE.sm} aria-hidden="true" />
+      </span>
+    );
+  }
+  if (!update || waiting?.phase === "applying") return null;
   const label = `Update to v${update.availableVersion} available`;
   return (
     <span
@@ -109,8 +158,11 @@ export function AgentUpdateMarker({ agentId }: AgentUpdateMarkerProps) {
  * their names sit in a collapsed list under the buttons, so the strip stays
  * short enough for its primary to show at 800x600. "Later" hides the strip
  * (#5980: "Close" beside "… to close." read as closing the session).
- * Every outcome resolves with a
- * toast; a post-apply connection drop is treated as expected.
+ * Once confirmed, a waiting update stays as a one-line note with Cancel until
+ * it runs (#7126); an immediate one shows "Updating the agent on x…", which
+ * resolves in place when the agent is back on the new version. A failure
+ * names its cause (`agentUpdateError.ts`); a post-apply connection drop is
+ * treated as expected.
  */
 export function AgentUpdateBanner({
   agentId,
@@ -130,42 +182,48 @@ export function AgentUpdateBanner({
   const isCoordinated =
     remoteAgents.find((a) => a.id === agentId)?.config.updateStrategy === "coordinated";
 
-  const handleApply = useCallback(async () => {
+  const waiting = useWaitingUpdate(agentId);
+  const setWaiting = useAppStore((s) => s.setAgentUpdateWaiting);
+  const clearWaiting = useAppStore((s) => s.clearAgentUpdateWaiting);
+  const targetVersion = update?.availableVersion ?? "";
+  const fromVersion = update?.currentVersion;
+
+  // The agent restarts into the new version now: a progress toast that the
+  // outcome hook resolves in place once it is back (#7126).
+  const markApplying = useCallback(
+    (notifiedHosts = 0) => {
+      setWaiting(agentId, {
+        version: targetVersion,
+        fromVersion,
+        activeSessions: 0,
+        phase: "applying",
+      });
+      toast.loading(updatingMessage(agentName), {
+        id: agentUpdateProgressToastId(agentId),
+        description:
+          notifiedHosts > 0
+            ? `${notifiedHosts} other host${notifiedHosts === 1 ? " was" : "s were"} told. It reconnects on its own.`
+            : "It restarts and reconnects on its own.",
+      });
+    },
+    [agentId, agentName, fromVersion, setWaiting, targetVersion]
+  );
+
+  const handleApply = useCallback(async (): Promise<void> => {
     try {
-      if (isCoordinated) {
-        const result = await requestAgentUpdate(agentId);
-        if (result.applied) {
-          const n = result.notifiedClients;
-          // toast-policy: background — the agent updates and reconnects on its own
-          toast.success(
-            n > 0
-              ? `Agent updating — ${n} other host${n === 1 ? "" : "s"} notified. Reconnecting…`
-              : "Agent updated — reconnecting…"
-          );
-        } else {
-          const n = result.activeSessions;
-          // toast-policy: background — the update waits for the agent's sessions to end
-          toast.info(
-            `Update deferred — it will be applied automatically when the last of ${n} active ` +
-              `session${n === 1 ? "" : "s"} disconnects.`
-          );
-        }
-        dismissAgentUpdate(agentId);
-        return;
-      }
-      const result = await requestAgentDeferredUpdate(agentId);
+      const coordinated = isCoordinated ? await requestAgentUpdate(agentId) : null;
+      const result = coordinated ?? (await requestAgentDeferredUpdate(agentId));
       if (result.applied) {
-        // toast-policy: background — the agent updates and reconnects on its own
-        toast.success("Agent updated — reconnecting…");
+        markApplying(coordinated?.notifiedClients ?? 0);
       } else {
-        const n = result.activeSessions;
-        // toast-policy: background — the update waits for the agent's sessions to end
-        toast.info(
-          `Update deferred — it will be applied automatically when the last of ${n} active ` +
-            `session${n === 1 ? "" : "s"} disconnects.`
-        );
+        // The strip turns into the waiting note in place (#7126): no toast.
+        setWaiting(agentId, {
+          version: targetVersion,
+          fromVersion,
+          activeSessions: result.activeSessions,
+          phase: "waiting",
+        });
       }
-      dismissAgentUpdate(agentId);
     } catch (err) {
       // An immediate apply re-execs the agent, tearing down its transport — so a
       // failure here is expected *only if it was that transport closing*. Decide
@@ -173,19 +231,48 @@ export function AgentUpdateBanner({
       // agent-reported `remote_error` fails at once, #3959), falling back to the
       // agent's authoritative connection state (a drop within a short window) for
       // a timeout or uncoded error — never by parsing the error message, which
-      // was locale-fragile and over-broad (I18N-008). If neither shows the
-      // transport closed, this was a real update failure — surface it.
+      // was locale-fragile and over-broad (I18N-008).
       if (await isExpectedApplyDisconnect(agentId, err)) {
-        // toast-policy: background — the agent updates and reconnects on its own
-        toast.info("Agent is updating — it will reconnect automatically once the swap completes.");
-        dismissAgentUpdate(agentId);
+        markApplying();
         return;
       }
-      // Genuine failure: rethrow so the async Button surfaces a recoverable
-      // error toast and returns to idle.
-      throw err;
+      // A real failure: say which (#7126), never the Button's generic toast.
+      reportAgentUpdateError(err, agentName, {
+        testId: `agent-update-error-${agentId}`,
+        onRetry: () => void handleApply(),
+      });
     }
-  }, [agentId, dismissAgentUpdate, isCoordinated]);
+  }, [agentId, agentName, fromVersion, isCoordinated, markApplying, setWaiting, targetVersion]);
+
+  // Cancel the wait (#7126): the agent keeps the update staged but does not
+  // restart when the last session closes; the strip offers it again.
+  const handleCancelWait = useCallback(async (): Promise<void> => {
+    try {
+      const cancelled = await cancelAgentDeferredUpdate(agentId);
+      clearWaiting(agentId);
+      if (!cancelled) {
+        // toast-policy: explains-outcome — nothing was waiting any more
+        toast.info(`The update on ${agentName} already ran.`);
+      }
+    } catch (err) {
+      toast.failure({
+        title: `Couldn't cancel the update on ${agentName}`,
+        reason: err,
+        testId: `agent-update-cancel-error-${agentId}`,
+      });
+    }
+  }, [agentId, agentName, clearWaiting]);
+
+  // Keep the row marker's session count current while the update waits.
+  useEffect(() => {
+    if (
+      waiting?.phase === "waiting" &&
+      openSessions > 0 &&
+      openSessions !== waiting.activeSessions
+    ) {
+      setWaiting(agentId, { ...waiting, activeSessions: openSessions });
+    }
+  }, [agentId, openSessions, setWaiting, waiting]);
 
   const handleDismiss = useCallback(() => {
     dismissAgentUpdate(agentId);
@@ -204,6 +291,39 @@ export function AgentUpdateBanner({
     await handleApply();
     setConfirming(false);
   }, [handleApply]);
+
+  // The agent is restarting into the new version: the progress toast says so.
+  if (waiting?.phase === "applying") return null;
+
+  if (waiting?.phase === "waiting") {
+    // A confirmed update stays visible until it runs (#7126): one line, Cancel.
+    return (
+      <div
+        className="agent-update-banner agent-update-banner--waiting"
+        role="region"
+        aria-label={`Update for "${agentName}"`}
+        data-testid={`agent-update-banner-${agentId}`}
+        data-state="waiting"
+      >
+        <Clock size={ICON_SIZE.sm} className="agent-update-banner__icon" aria-hidden="true" />
+        <span
+          className="agent-update-banner__note agent-update-banner__note--waiting"
+          data-testid={`agent-update-banner-note-${agentId}`}
+        >
+          {waitingStripNote(waiting.version)}
+        </span>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={handleCancelWait}
+          errorToast={false}
+          data-testid={`agent-update-banner-cancel-${agentId}`}
+        >
+          Cancel
+        </Button>
+      </div>
+    );
+  }
 
   // Only surface a staged, undismissed update.
   if (!update) {
@@ -249,6 +369,7 @@ export function AgentUpdateBanner({
           variant="primary"
           size="sm"
           onClick={handleApplyClick}
+          errorToast={false}
           data-testid={`agent-update-banner-apply-${agentId}`}
         >
           {applyLabel(openSessions)}
@@ -288,6 +409,7 @@ export function AgentUpdateBanner({
         confirmLabel="Update when they close"
         confirmVariant="primary"
         onConfirm={handleConfirm}
+        confirmErrorToast={false}
         onCancel={() => setConfirming(false)}
         testIdBase={`agent-update-confirm-${agentId}`}
         data-testid={`agent-update-confirm-${agentId}`}

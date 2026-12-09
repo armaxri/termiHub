@@ -18,6 +18,14 @@
  *       The per-PR CI jobs (and parts of jobs) ci-local deliberately does not
  *       reproduce, one per line, for the closing summary.
  *
+ *   node scripts/internal/ci-local.mjs deps-check
+ *       Exits 0 when node_modules matches pnpm-lock.yaml, else prints why it
+ *       is stale and exits 1, so the caller runs `pnpm install
+ *       --frozen-lockfile` before any gate (#7142).
+ *
+ *   node scripts/internal/ci-local.mjs deps-record
+ *       Stores the lockfile hash in node_modules after a successful install.
+ *
  * CI_LOCAL_JOBS maps every job of .github/workflows/code-quality.yml to the
  * ci-local gates that reproduce it, or to the reason it is not reproduced.
  * ci-local.test.mjs fails when a job is added or removed without updating the
@@ -25,7 +33,8 @@
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMainModule } from "./is-main-module.mjs";
@@ -162,6 +171,65 @@ export function notReproducedLines() {
   );
 }
 
+// --- node_modules freshness (#7142) ------------------------------------------
+//
+// ci-local used to install only when node_modules was missing, so a checkout
+// whose develop gained a dependency kept a stale install and tsc failed with a
+// confusing TS2688 (`@types/node` after #7116). ci-local now records the sha256
+// of pnpm-lock.yaml in node_modules after each install it runs and reinstalls
+// when the lockfile no longer matches.
+//
+// A stored hash rather than pnpm's own state: node_modules/.pnpm/lock.yaml is
+// the lockfile filtered to what this platform installed (other-OS optional
+// packages dropped), so it never equals pnpm-lock.yaml byte for byte, and a
+// semantic comparison would need a YAML parser from the very node_modules being
+// checked. The marker lives inside node_modules, so deleting node_modules also
+// resets it. A checkout without a marker (installed by hand, or before #7142)
+// reinstalls once; with an up-to-date install that is a quick no-op.
+
+/** Where the lockfile hash of the last ci-local install is kept. */
+export const LOCK_HASH_MARKER = path.join("node_modules", ".ci-local-lock-hash");
+
+/** sha256 of the lockfile contents, as hex. Line endings are normalised so a
+ *  CRLF checkout on Windows and an LF one agree. */
+export function lockfileHash(text) {
+  return createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex");
+}
+
+/**
+ * Whether `root`'s node_modules is installed from its current pnpm-lock.yaml.
+ * @param {string} root - repo root.
+ * @returns {{ fresh: boolean, reason: string }}
+ */
+export function depsState(root) {
+  const lockfile = path.join(root, "pnpm-lock.yaml");
+  if (!existsSync(path.join(root, "node_modules"))) {
+    return { fresh: false, reason: "node_modules is missing" };
+  }
+  if (!existsSync(lockfile)) {
+    return { fresh: true, reason: "no pnpm-lock.yaml to compare against" };
+  }
+  let recorded;
+  try {
+    recorded = readFileSync(path.join(root, LOCK_HASH_MARKER), "utf8").trim();
+  } catch {
+    return {
+      fresh: false,
+      reason: "node_modules has no ci-local install marker, so it may predate pnpm-lock.yaml",
+    };
+  }
+  if (recorded !== lockfileHash(readFileSync(lockfile, "utf8"))) {
+    return { fresh: false, reason: "pnpm-lock.yaml changed since node_modules was installed" };
+  }
+  return { fresh: true, reason: "node_modules matches pnpm-lock.yaml" };
+}
+
+/** Record that `root`'s node_modules was just installed from pnpm-lock.yaml. */
+export function recordDeps(root) {
+  const text = readFileSync(path.join(root, "pnpm-lock.yaml"), "utf8");
+  writeFileSync(path.join(root, LOCK_HASH_MARKER), `${lockfileHash(text)}\n`);
+}
+
 const SHELL_EXTENSIONS = /\.(sh|bash|ksh)$/;
 const SHELL_SHEBANG = /^#!\s*\S*\/(env\s+)?(ba|k|da)?sh(\s|$)/;
 const SHELLCHECK_SKIP_ROOTS = ["node_modules/", "target/", "graft/"];
@@ -225,8 +293,19 @@ function main(command) {
     case "not-reproduced":
       console.log(notReproducedLines().join("\n"));
       return 0;
+    case "deps-check": {
+      const state = depsState(REPO_ROOT);
+      if (state.fresh) return 0;
+      console.log(`${state.reason}; running pnpm install --frozen-lockfile...`);
+      return 1;
+    }
+    case "deps-record":
+      recordDeps(REPO_ROOT);
+      return 0;
     default:
-      console.error("usage: ci-local.mjs core-features | shellcheck | not-reproduced");
+      console.error(
+        "usage: ci-local.mjs core-features | shellcheck | not-reproduced | deps-check | deps-record"
+      );
       return 2;
   }
 }

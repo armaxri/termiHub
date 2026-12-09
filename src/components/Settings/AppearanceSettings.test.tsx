@@ -86,6 +86,13 @@ function setValue(el: HTMLInputElement, value: string) {
   });
 }
 
+/** Type `value` and leave the field, which commits a number setting (#7136). */
+function commitValue(el: HTMLInputElement, value: string) {
+  act(() => el.focus());
+  setValue(el, value);
+  act(() => el.blur());
+}
+
 function fieldInput(label: string): HTMLInputElement {
   const el = Array.from(container.querySelectorAll(".settings-form__label")).find(
     (l) => l.textContent === label
@@ -140,7 +147,7 @@ describe("AppearanceSettings — numeric fields", () => {
 
   it("typing the default value back stores unset, so the default is followed (#5632)", () => {
     const onChange = renderWith({ ...defaultSettings, fontSize: 18 });
-    setValue(fieldInput("Font size"), "14");
+    commitValue(fieldInput("Font size"), "14");
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ fontSize: undefined }));
   });
 
@@ -171,26 +178,54 @@ describe("AppearanceSettings — numeric fields", () => {
 
   it("editing the font size emits the parsed number (#1453)", () => {
     const onChange = renderWith(defaultSettings);
-    setValue(fieldInput("Font size"), "20");
+    commitValue(fieldInput("Font size"), "20");
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ fontSize: 20 }));
   });
 
   it("editing the line height emits the parsed float (#1453)", () => {
     const onChange = renderWith(defaultSettings);
-    setValue(fieldInput("Line height"), "1.2");
+    commitValue(fieldInput("Line height"), "1.2");
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ lineHeight: 1.2 }));
   });
 
   it("clearing the font size emits undefined instead of coercing (#1453)", () => {
     const onChange = renderWith({ ...defaultSettings, fontSize: 16 });
-    setValue(fieldInput("Font size"), "");
+    commitValue(fieldInput("Font size"), "");
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ fontSize: undefined }));
   });
 
   it("clearing the line height emits undefined instead of coercing (#1453)", () => {
     const onChange = renderWith({ ...defaultSettings, lineHeight: 1.5 });
-    setValue(fieldInput("Line height"), "");
+    commitValue(fieldInput("Line height"), "");
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ lineHeight: undefined }));
+  });
+
+  it("shows an inline error for an out-of-range font size and does not save it (#7136)", () => {
+    const onChange = renderWith(defaultSettings);
+    const input = fieldInput("Font size");
+    act(() => input.focus());
+    setValue(input, "200");
+    act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    const field = input.closest(".settings-form__field");
+    expect(field?.querySelector('[data-testid="settings-field-error"]')?.textContent).toBe(
+      "Enter a whole number from 8 to 32"
+    );
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    act(() => input.blur());
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("does not save a fractional font size (#7136)", () => {
+    const onChange = renderWith(defaultSettings);
+    commitValue(fieldInput("Font size"), "14.5");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps the line height at xterm's minimum of 1.0 (#7136)", () => {
+    const onChange = renderWith(defaultSettings);
+    expect(fieldInput("Line height").min).toBe("1");
+    commitValue(fieldInput("Line height"), "0.8");
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 

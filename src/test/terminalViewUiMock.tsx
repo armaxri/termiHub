@@ -5,7 +5,8 @@
  * dropdown menu renders its rows inline (each `MenuItem` a `<button>` whose
  * click fires `onSelect`), so a suite can click the toolbar's "…" menu actions
  * without driving Radix in jsdom. The real menu is covered by
- * `TerminalToolbarMore.test.tsx`.
+ * `TerminalToolbarMore.test.tsx`. Submenus (`MenuSub*`) and radio rows render
+ * inline too, so their rows are clickable without opening anything.
  *
  * Use from a `vi.mock` factory:
  * `vi.mock("@/components/ui", async () => (await import("@/test/terminalViewUiMock")).terminalViewUiMock());`
@@ -106,6 +107,60 @@ function DropdownMenuContent({
   );
 }
 
+/** An inline submenu trigger row; the submenu content renders beside it. */
+function MenuSubTrigger({ icon, children, ...rest }: MockMenuItemProps) {
+  return (
+    <button role="menuitem" aria-haspopup="menu" {...rest}>
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+const RadioContext = React.createContext<{
+  value?: string;
+  onValueChange?: (value: string) => void;
+}>({});
+
+/** Holds the selected value for its `MenuRadioItem` rows. */
+function MenuRadioGroup({
+  value,
+  onValueChange,
+  children,
+}: {
+  value?: string;
+  onValueChange?: (value: string) => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <RadioContext.Provider value={{ value, onValueChange }}>
+      <div role="group">{children}</div>
+    </RadioContext.Provider>
+  );
+}
+
+/**
+ * A radio menu row as a button: `aria-checked` mirrors the group's value, the
+ * tick renders only on the selected row, and a click reports the row's value.
+ */
+function MenuRadioItem({ value, children, icon, ...rest }: MockMenuItemProps) {
+  const group = React.useContext(RadioContext);
+  const checked = group.value === value;
+  return (
+    <CheckedContext.Provider value={checked}>
+      <button
+        role="menuitemradio"
+        aria-checked={checked}
+        {...rest}
+        onClick={() => group.onValueChange?.(value as string)}
+      >
+        {icon as React.ReactNode}
+        {children}
+      </button>
+    </CheckedContext.Provider>
+  );
+}
+
 /** The module double; `toast` methods are fresh spies per mock. */
 export function terminalViewUiMock() {
   return {
@@ -118,6 +173,11 @@ export function terminalViewUiMock() {
     MenuCheckboxItem,
     MenuItemIndicator,
     MenuSeparator: () => <hr />,
+    MenuSub: PassThrough,
+    MenuSubTrigger,
+    MenuSubContent: DropdownMenuContent,
+    MenuRadioGroup,
+    MenuRadioItem,
     toast: {
       info: vi.fn(),
       success: vi.fn(),

@@ -8,6 +8,10 @@ import {
   DEFAULT_FONT_FAMILY,
   DEFAULT_FONT_SIZE,
   DEFAULT_LINE_HEIGHT,
+  MAX_FONT_SIZE,
+  MAX_LINE_HEIGHT,
+  MIN_FONT_SIZE,
+  MIN_LINE_HEIGHT,
 } from "@/components/Terminal/terminalDefaults";
 import { DefaultNumberInput, formatSettingNumber, isAtDefault } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
@@ -72,6 +76,8 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
 
   /** The custom theme awaiting delete confirmation (#5158). */
   const [pendingDelete, setPendingDelete] = useState<ThemeDefinition | null>(null);
+  const [fontSizeError, setFontSizeError] = useState<string | undefined>();
+  const [lineHeightError, setLineHeightError] = useState<string | undefined>();
   const themeOptOut = useUndoableDeleteOptOut();
 
   /** The family the terminal really draws with, for the font warnings (#6525). */
@@ -371,8 +377,9 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       {show("fontSize") && (
         <SettingsField
           label="Font size"
-          hint="Terminal font size (8–32)."
+          hint={`Terminal font size (${MIN_FONT_SIZE}–${MAX_FONT_SIZE}).`}
           hintTestId="settings-font-size-hint"
+          error={fontSizeError}
           labelAccessory={
             <SettingDefaultMarker
               isDefault={isAtDefault(settings.fontSize, DEFAULT_FONT_SIZE)}
@@ -384,12 +391,13 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           }
         >
           <DefaultNumberInput
-            min={8}
-            max={32}
+            min={MIN_FONT_SIZE}
+            max={MAX_FONT_SIZE}
             unit="px"
             value={settings.fontSize}
             defaultValue={DEFAULT_FONT_SIZE}
             onChange={(v) => onChange({ ...settings, fontSize: v })}
+            onErrorChange={setFontSizeError}
             data-testid="settings-font-size"
           />
         </SettingsField>
@@ -397,7 +405,8 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       {show("lineHeight") && (
         <SettingsField
           label="Line height"
-          hint="Terminal line height (0.8–2.0)."
+          hint={`Terminal line height (${formatSettingNumber(MIN_LINE_HEIGHT, 0.1)}–${formatSettingNumber(MAX_LINE_HEIGHT, 0.1)}).`}
+          error={lineHeightError}
           help="Use 1.0 for seamless box-drawing characters."
           helpTestId="settings-line-height-help"
           hintTestId="settings-line-height-hint"
@@ -412,12 +421,13 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           }
         >
           <DefaultNumberInput
-            min={0.8}
-            max={2.0}
+            min={MIN_LINE_HEIGHT}
+            max={MAX_LINE_HEIGHT}
             step={0.1}
             value={settings.lineHeight}
             defaultValue={DEFAULT_LINE_HEIGHT}
             onChange={(v) => onChange({ ...settings, lineHeight: v })}
+            onErrorChange={setLineHeightError}
             data-testid="settings-line-height"
           />
         </SettingsField>

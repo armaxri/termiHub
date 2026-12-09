@@ -32,6 +32,8 @@ import {
   toggleRtsAction,
   useSerialLineStore,
 } from "@/services/serialLine";
+import { SERIAL_LINE_ENDINGS, switchLineEnding } from "@/services/serialLineEnding";
+import { toggleLocalEcho } from "@/services/serialLocalEcho";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
 import { resetTerminalTextSize, stepTerminalTextSize } from "@/services/terminalTextSize";
@@ -436,6 +438,28 @@ const SERIAL_LINE_COMMANDS: Record<string, ContextCommand> = {
     run: () => void runOnActiveSerialTab(() => ({ kind: "pulseDtr", durationMs: DTR_PULSE_MS })),
     unavailableReason: NO_SERIAL,
   },
+  // Local echo and line ending (#7110), as the serial menu sets them.
+  "serial-toggle-local-echo": {
+    isAvailable: () => activeSerialTab() !== null,
+    run: () => {
+      const tab = activeSerialTab();
+      if (tab) toggleLocalEcho(tab.id);
+    },
+    unavailableReason: NO_SERIAL,
+  },
+  ...Object.fromEntries(
+    SERIAL_LINE_ENDINGS.map((ending): [string, ContextCommand] => [
+      `serial-line-ending-${ending}`,
+      {
+        isAvailable: () => activeSerialTab() !== null,
+        run: () => {
+          const tab = activeSerialTab();
+          if (tab) switchLineEnding(tab.id, ending);
+        },
+        unavailableReason: NO_SERIAL,
+      },
+    ])
+  ),
 };
 
 /**

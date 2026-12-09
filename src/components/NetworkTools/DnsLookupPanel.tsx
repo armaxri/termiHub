@@ -9,8 +9,15 @@ import { CopyResultsButton } from "./CopyResultsButton";
 import { resultsToText, rowCopies } from "./copyResults";
 import { paramString, recordToolRun, useRerunAfterUpdate } from "./runHistory";
 import { networkDnsLookup } from "@/services/networkApi";
-import type { DnsRecord, DnsRecordType, DnsResult, NetworkToolRun } from "@/types/network";
+import type {
+  DiagnosticStatus,
+  DnsRecord,
+  DnsRecordType,
+  DnsResult,
+  NetworkToolRun,
+} from "@/types/network";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
+import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { validateHost } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
@@ -59,7 +66,10 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
   const [error, setError] = useState<string | null>(null);
   // The failure's machine slug (#6846), read with `error`.
   const [errorCode, setErrorCode] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
+  const [status, setStatus] = useState<DiagnosticStatus>("idle");
+  const running = status === "running";
+  // The tab shows whether the lookup is going, done or failed (#7088).
+  useReportNetworkRunState(status);
 
   const hostnameRef = useAutofocusSelect<HTMLInputElement>();
 
@@ -74,7 +84,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
     setRecords([]);
     setQueryMs(null);
     setError(null);
-    setRunning(true);
+    setStatus("running");
     const startedAt = new Date().toISOString();
     const params = { hostname, recordType, server: server.trim() };
     let canceled = false;
@@ -106,6 +116,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
           });
       });
       setRecords(result.records);
+      setStatus("completed");
       setQueryMs(result.queryMs);
       setAnswered(
         `DNS lookup ${hostname} (${recordType}) · DNS server: ${params.server || "system default"}`
@@ -123,6 +134,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
       const failure = parseBackendError(err);
       setError(failure.message);
       setErrorCode(failure.code ?? null);
+      setStatus(canceled ? "canceled" : "error");
       void recordToolRun({
         tool: "dns-lookup",
         status: canceled ? "canceled" : "error",
@@ -134,8 +146,6 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
       });
       frontendLog("dns_lookup", `DNS lookup failed: ${errorMessage(err)}`);
       throw err; // keep the async Button in its error path (no false success flash)
-    } finally {
-      setRunning(false);
     }
   }, [hostname, recordType, server, reportRun, runLocation]);
 

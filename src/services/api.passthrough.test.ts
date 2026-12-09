@@ -91,6 +91,7 @@ import {
   // agent CRUD / lifecycle
   applyAgentSettings,
   requestAgentDeferredUpdate,
+  cancelAgentDeferredUpdate,
   requestAgentUpdate,
   disconnectAgent,
   listAgentSessions,
@@ -1066,6 +1067,17 @@ describe("api pass-through wrappers (#2975)", () => {
         version: "1.2.3",
       });
       expect(result).toEqual(outcome);
+    });
+
+    it("cancelAgentDeferredUpdate forwards the agent id and returns the flag (#7126)", async () => {
+      mockedInvoke.mockResolvedValue(true);
+
+      const result = await cancelAgentDeferredUpdate("agent-1");
+
+      expect(mockedInvoke).toHaveBeenCalledWith("cancel_agent_deferred_update", {
+        agentId: "agent-1",
+      });
+      expect(result).toBe(true);
     });
 
     it("requestAgentUpdate forwards args and returns the coordinated result", async () => {

@@ -335,6 +335,12 @@ impl AgentRpcFailure {
         if self.transport_closed {
             return TerminalError::agent_transport_closed(self.message);
         }
+        // An update refused by its signature, the downgrade policy or the auth
+        // token (#7126): tag the refusal so the envelope `code` names it and
+        // the frontend words it, instead of showing the agent's own text.
+        if let Some(refusal) = self.code.and_then(errors::UpdateRefusal::from_rpc_code) {
+            return TerminalError::update_refused(refusal, self.message);
+        }
         match self.code {
             Some(errors::SESSION_HELD_BY_OTHER) => TerminalError::SessionHeldByPeer(self.message),
             Some(errors::METHOD_NOT_FOUND | errors::PROCESS_NOT_SUPPORTED) => {

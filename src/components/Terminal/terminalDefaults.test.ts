@@ -12,7 +12,14 @@ import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 
-import { DEFAULT_FONT_FAMILY, DEFAULT_TERMINAL_FACE } from "./terminalDefaults";
+import {
+  DEFAULT_FONT_FAMILY,
+  DEFAULT_LINE_HEIGHT,
+  DEFAULT_TERMINAL_FACE,
+  MAX_LINE_HEIGHT,
+  MIN_LINE_HEIGHT,
+  terminalLineHeight,
+} from "./terminalDefaults";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const fontsCss = readFileSync(join(repoRoot, "src", "styles", "fonts.css"), "utf8");
@@ -52,5 +59,24 @@ describe("the default terminal font stack (#6380)", () => {
       expect(url).toMatch(/^\/fonts\/.+\.woff2$/);
       expect(existsSync(join(repoRoot, "public", url))).toBe(true);
     }
+  });
+});
+
+describe("terminalLineHeight (#7137)", () => {
+  it("never goes below 1, which xterm rejects", () => {
+    expect(MIN_LINE_HEIGHT).toBe(1);
+    expect(terminalLineHeight(0.8)).toBe(1);
+    expect(terminalLineHeight(0.99)).toBe(1);
+  });
+
+  it("keeps a value inside the range and clamps one above it", () => {
+    expect(terminalLineHeight(1.4)).toBe(1.4);
+    expect(terminalLineHeight(3)).toBe(MAX_LINE_HEIGHT);
+  });
+
+  it("uses the default for a missing or non-numeric value", () => {
+    expect(terminalLineHeight(undefined)).toBe(DEFAULT_LINE_HEIGHT);
+    expect(terminalLineHeight(null)).toBe(DEFAULT_LINE_HEIGHT);
+    expect(terminalLineHeight(Number.NaN)).toBe(DEFAULT_LINE_HEIGHT);
   });
 });

@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { ThemeColors, ThemeDefinition } from "@/themes/types";
-import { terminalFontFamily } from "@/components/Terminal/terminalDefaults";
+import { terminalFontFamily, terminalLineHeight } from "@/components/Terminal/terminalDefaults";
 import "./FontPreview.css";
 
 export interface FontPreviewProps {
@@ -67,7 +67,8 @@ export function FontPreview({
   const style: CSSProperties = {
     fontFamily: terminalFontFamily(fontFamily),
     fontSize: `${fontSize}px`,
-    lineHeight,
+    // What xterm draws with: a value below 1 is clamped there (#7137).
+    lineHeight: terminalLineHeight(lineHeight),
     backgroundColor: colors.terminalBg,
     color: colors.terminalFg,
   };

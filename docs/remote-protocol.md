@@ -339,6 +339,7 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 | Desktop Version | Agent Version | Compatible?                                                                                                                           |
 | --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.54.0        | Yes (the desktop requests 0.24.0; `agent.cancel_deferred_update` cancels the wait for a deferred update)                              |
 | 0.24.0          | 0.53.0        | Yes (the desktop requests 0.24.0; `waiting_for_device` lets an agent-hosted serial tab wait for its unplugged device indefinitely)    |
 | 0.24.0          | 0.52.0        | Yes (the desktop requests 0.24.0; `serial.list_ports` `details` names each agent-hosted serial port's device)                         |
 | 0.24.0          | 0.51.0        | Yes (the desktop requests 0.24.0; `setBaudRate` switches an agent-hosted serial port's baud rate while it stays open)                 |
@@ -436,6 +437,8 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                            |
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                  |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                   |
+
+**0.54.0 (additive, minor)** — adds [`agent.cancel_deferred_update`](#agentcancel_deferred_update) (#7126): the desktop cancels the wait for an update that applies when the last session closes. The staged update is kept on hold until the next update request. An older desktop never calls it; an older agent answers `-32601`. (0.53.0 is #7111.) There is no capability flag; the desktop still requests `0.24.0`.
 
 **0.53.0 (additive, minor)** — a [`connection.reconnect`](#connectionreconnect) `waiting` step gains the optional `waiting_for_device` (#7111): the port whose device an agent-hosted serial session waits for. A device that is not there no longer uses up the reopen attempts; the agent checks the port every second, reopens it as soon as the device is back and waits for as long as the session lives (`delay_ms` is `0` during the wait). Only a real open error on a present port counts toward the limit. An older desktop ignores the field and shows the step as a plain wait.
 
@@ -2064,6 +2067,40 @@ Applying swaps the on-disk agent binary with the staged one and re-execs it (Uni
 | `-32021` | The update's signature is missing, malformed, or does not verify (AGT-005) |
 | `-32026` | `authToken` is missing or wrong, or the agent has no token (AGT-003)       |
 | `-32027` | Refused by the downgrade policy (SEC-006)                                  |
+
+A request releases an update whose wait was cancelled (see below).
+
+The desktop shows `-32021`, `-32026` and `-32027` by their own wording (#7126): they reach the frontend as the IPC error codes `update_signature_rejected`, `update_unauthorized` and `update_downgrade_refused`, never as the agent's text.
+
+---
+
+### `agent.cancel_deferred_update`
+
+Cancel the wait for a deferred update (0.54.0+, #7126). The staged update is kept but put **on hold**: the last session closing no longer applies it. The next [`agent.request_deferred_update`](#agentrequest_deferred_update) or [`agent.request_update`](#agentrequest_update) releases the hold. The hold is stored with the pending update in `state.json`, so a cancel made through one worker holds for every worker on the host. An older agent answers `-32601`, and the desktop reports that the update could not be cancelled.
+
+**Request:**
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "agent.cancel_deferred_update",
+  "params": { "authToken": "<contents of updateAuthTokenPath>" },
+  "id": 12
+}
+```
+
+| Param       | Type     | Required | Description                                                                                                       |
+| ----------- | -------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `authToken` | `string` | Yes      | This agent instance's update auth token — see [Update authorization](#update-authorization-and-downgrade-policy). |
+
+**Response:** `{ "cancelled": true }`, or `false` when no update was staged (it already ran).
+
+**Errors:**
+
+| Code     | When                                                                 |
+| -------- | -------------------------------------------------------------------- |
+| `-32007` | Agent not initialized                                                |
+| `-32026` | `authToken` is missing or wrong, or the agent has no token (AGT-003) |
 
 ---
 
