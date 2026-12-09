@@ -1,0 +1,48 @@
+// Runs `vite build` with an explicit JS heap, for `pnpm build`.
+//
+// Node's default heap depends on the machine's RAM: about 2 GB on the 7 GB
+// macOS runners, about 4 GB on the 16 GB Linux runners. An implicit heap makes
+// the same build pass on one runner and fail on another, so the heap is set
+// here explicitly and every lane (Build, Dev Build, the system-integration
+// nightly, a local build) runs under the same limit (#3667).
+//
+// - A normal build peaks at about 2.8 GB of heap (Monaco's bundled workers,
+//   ts.worker alone is about 7 MB), so it gets 4 GB.
+// - A coverage build (TERMIHUB_FRONTEND_COVERAGE=1, only the nightly
+//   system-integration Linux leg) runs every src/ module through Istanbul
+//   first. The instrumented code is about 1.5x the plain JS, and Rollup holds
+//   all of it at once: it peaked at 4.3 GB on 2026-12-09 and ran out under the
+//   4 GB limit. It gets 6 GB. The Linux runner has 16 GB.
+//
+// NODE_OPTIONS cannot raise this: a --max-old-space-size on the command line
+// wins over the one in NODE_OPTIONS.
+import { spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { coverageEnabled } from "./vite-coverage-plugin.mjs";
+
+/** Heap limit (MB) for a normal production build. */
+export const BUILD_HEAP_MB = 4096;
+/** Heap limit (MB) for an Istanbul-instrumented coverage build. */
+export const COVERAGE_BUILD_HEAP_MB = 6144;
+
+/** The heap limit for this build, in MB. */
+export function viteHeapMb(env = process.env) {
+  return coverageEnabled(env) ? COVERAGE_BUILD_HEAP_MB : BUILD_HEAP_MB;
+}
+
+function main() {
+  // vite's package exports hide bin/, so resolve the path directly.
+  const viteBin = fileURLToPath(new URL("../../node_modules/vite/bin/vite.js", import.meta.url));
+  const result = spawnSync(
+    process.execPath,
+    [`--max-old-space-size=${viteHeapMb()}`, viteBin, "build", ...process.argv.slice(2)],
+    { stdio: "inherit" }
+  );
+  if (result.error) throw result.error;
+  process.exit(result.status ?? 1);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  main();
+}
