@@ -30,9 +30,7 @@ export function CopyResultsButton({
       icon={<Copy size={ICON_SIZE.sm} />}
       disabled={disabled}
       errorToast={false}
-      onClick={() =>
-        copyNetworkText(getText(), t("network.copy.results.done"), t("network.copy.results.failed"))
-      }
+      onClick={() => copyNetworkText(getText(), t("network.copy.results.done"), "results")}
       title={t("network.copy.tooltip")}
       data-testid={testId}
     >

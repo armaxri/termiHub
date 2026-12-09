@@ -102,19 +102,26 @@ export function rowCopies(
   return copies;
 }
 
+/** What a copy holds, which names its failure toast. */
+export type CopyWhat = "results" | "item";
+
 /**
  * Put `text` on the clipboard and confirm with `done`. A failure shows a
- * failure toast and rejects, so an async Button skips its success flash.
+ * failure toast titled for `what` and rejects, so an async Button skips its
+ * success flash.
  */
 export async function copyNetworkText(
   text: string,
   done: string,
-  failed: string = t("network.copy.failed")
+  what: CopyWhat = "item"
 ): Promise<void> {
   try {
     await writeClipboard(text);
   } catch (err) {
-    toast.failure({ title: failed, reason: err });
+    toast.failure({
+      title: what === "results" ? t("network.copy.results.failed") : t("network.copy.failed"),
+      reason: err,
+    });
     throw err;
   }
   // toast-policy: no-in-place-surface — the text is on the clipboard

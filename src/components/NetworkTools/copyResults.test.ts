@@ -111,9 +111,7 @@ describe("copyResults (#7087)", () => {
     vi.mocked(writeText).mockRejectedValueOnce(new Error("denied"));
     const failure = vi.spyOn(toast, "failure").mockImplementation(() => "id");
     const success = vi.spyOn(toast, "success").mockImplementation(() => "id");
-    await expect(copyNetworkText("x", "Copied", "Couldn't copy the results")).rejects.toThrow(
-      "denied"
-    );
+    await expect(copyNetworkText("x", "Copied", "results")).rejects.toThrow("denied");
     expect(failure).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Couldn't copy the results" })
     );
