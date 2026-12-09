@@ -1138,13 +1138,13 @@
               }
             },
             {
-              "description": "Shell to use inside the container. Default: /bin/sh",
+              "description": "Shell to use inside the container. Empty: bash when the container has it, else sh",
               "fieldType": {
                 "type": "text"
               },
               "key": "shell",
               "label": "Shell",
-              "placeholder": "/bin/sh",
+              "placeholder": "Auto (bash, else sh)",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false

@@ -73,7 +73,7 @@ export function untilAborted<T>(
  * does not list.
  */
 export function preconnectStageText(sessionType: string, stage: ConnectStage): string {
-  const steps = stepsFor(sessionType);
+  const steps = stepsFor(sessionType, false, stage);
   const at = steps.indexOf(stage);
   const label = stepLabel(stage);
   return at < 0 ? label : `${label} (${at + 1} of ${steps.length})`;

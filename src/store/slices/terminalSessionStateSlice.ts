@@ -164,6 +164,14 @@ export interface TerminalSessionStateSlice {
    */
   resumeConnectDeadlineForPrompt: (promptId: string) => void;
   /**
+   * The connect of `tabId` reported progress on a step that may legitimately
+   * outlast the connect timeout, like a Docker image pull (#6994): re-arm its
+   * `Connecting` deadline to a full timeout from now. A step that stops
+   * reporting still times out. Never shortens a deadline; a paused or absent
+   * one is left alone.
+   */
+  extendConnectDeadline: (tabId: string) => void;
+  /**
    * A direct connect attempt failed (#5081): fold the session-lifecycle region
    * out of `connecting`. The backend folds only an initial attempt's failure, so
    * without this a failed **retry** left the overlay on "Connecting…" forever.
@@ -511,6 +519,17 @@ export const createTerminalSessionStateSlice: StateCreator<
             };
       return {
         terminalConnectDeadline: { ...state.terminalConnectDeadline, [tabId]: next },
+      };
+    }),
+
+  extendConnectDeadline: (tabId) =>
+    set((state) => {
+      const deadline = state.terminalConnectDeadline[tabId];
+      if (deadline?.kind !== "connecting" || deadline.pausedAt !== undefined) return {};
+      const at = clock.now() + connectTimeoutMs("connecting");
+      if (at <= deadline.at) return {};
+      return {
+        terminalConnectDeadline: { ...state.terminalConnectDeadline, [tabId]: { ...deadline, at } },
       };
     }),
 
