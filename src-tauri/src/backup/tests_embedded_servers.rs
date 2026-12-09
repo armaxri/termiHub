@@ -74,6 +74,7 @@ fn legacy_backup() -> String {
             id: "embeddedServers".into(),
             schema_version: 1,
             data: legacy_doc(),
+            details: None,
         }],
         BACKUP_FORMAT_VERSION,
     )

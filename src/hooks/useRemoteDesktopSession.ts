@@ -51,6 +51,14 @@ import {
   graphicalConnectSucceeded,
 } from "@/utils/graphicalSecretOnceConnected";
 
+/** The outcome of a local → remote clipboard send (#6927). */
+export type ClipboardSendOutcome = { sent: true } | { sent: false; reason: string };
+
+/** Why a clipboard send did not happen, as shown to the user (#6927). */
+export const CLIPBOARD_NOT_CONTROLLING = "This window does not control the session.";
+export const CLIPBOARD_VIEW_ONLY = "The session is view-only.";
+export const CLIPBOARD_NOT_CONNECTED = "The session is not connected.";
+
 /** Everything a RemoteDesktopTab needs to drive one graphical session. */
 export interface RemoteDesktopSession {
   /** The backend graphical session id, once connected. */
@@ -108,8 +116,11 @@ export interface RemoteDesktopSession {
    * display scale in percent (#6928). No-op for a fixed-resolution session.
    */
   resize: (width: number, height: number, scalePercent?: number) => void;
-  /** Push local clipboard text to the remote. */
-  sendClipboard: (text: string) => void;
+  /**
+   * Push local clipboard text to the remote. Resolves to the real outcome
+   * (#6927): `sent` only once the backend confirmed it, else why not.
+   */
+  sendClipboard: (text: string) => Promise<ClipboardSendOutcome>;
   /**
    * List the files the remote copied to its clipboard, surfaced for a local
    * paste (#1804). Empty where the host has no delayed-render binding.
@@ -614,13 +625,22 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
     [fixedResolution]
   );
 
-  const sendClipboard = useCallback((text: string) => {
-    const id = sessionIdRef.current;
-    if (!id || isWindowEvicted(id)) return;
-    void remoteDesktopSendClipboard(id, text).catch((err) =>
-      frontendLog("remote_desktop", `send_clipboard failed: ${errorMessage(err)}`)
-    );
-  }, []);
+  const sendClipboard = useCallback(
+    async (text: string): Promise<ClipboardSendOutcome> => {
+      const id = sessionIdRef.current;
+      if (!id) return { sent: false, reason: CLIPBOARD_NOT_CONNECTED };
+      if (viewOnly) return { sent: false, reason: CLIPBOARD_VIEW_ONLY };
+      if (isWindowEvicted(id)) return { sent: false, reason: CLIPBOARD_NOT_CONTROLLING };
+      try {
+        const sent = await remoteDesktopSendClipboard(id, text);
+        return sent ? { sent: true } : { sent: false, reason: CLIPBOARD_NOT_CONTROLLING };
+      } catch (err) {
+        frontendLog("remote_desktop", `send_clipboard failed: ${errorMessage(err)}`);
+        return { sent: false, reason: errorMessage(err) };
+      }
+    },
+    [viewOnly]
+  );
 
   const remoteClipboardFiles = useCallback(async (): Promise<RemoteClipboardFile[]> => {
     const id = sessionIdRef.current;

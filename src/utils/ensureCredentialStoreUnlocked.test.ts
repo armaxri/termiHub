@@ -45,6 +45,28 @@ describe("ensureCredentialStoreUnlocked", () => {
     expect(proceed).toBe(true);
   });
 
+  it.each([
+    { authMethod: "password", savePassword: true, credentialRef: undefined, asks: true },
+    { authMethod: "password", savePassword: false, credentialRef: undefined, asks: false },
+    { authMethod: "password", savePassword: false, credentialRef: "nc-1", asks: true },
+    { authMethod: "key", savePassword: true, credentialRef: undefined, asks: true },
+    { authMethod: "key", savePassword: false, credentialRef: undefined, asks: false },
+    { authMethod: "key", savePassword: false, credentialRef: "nc-1", asks: true },
+  ])(
+    "$authMethod auth, Save $savePassword, ref $credentialRef → unlock asked: $asks (#6963)",
+    async ({ authMethod, savePassword, credentialRef, asks }) => {
+      const requestUnlock = vi.fn().mockResolvedValue(true);
+      useAppStore.setState({
+        credentialStoreStatus: { mode: "master_password", status: "locked" },
+        requestUnlock,
+      });
+
+      await ensureCredentialStoreUnlocked({ authMethod, savePassword, credentialRef });
+
+      expect(requestUnlock).toHaveBeenCalledTimes(asks ? 1 : 0);
+    }
+  );
+
   it("returns false (abort) when the user dismisses the unlock dialog", async () => {
     const requestUnlock = vi.fn().mockResolvedValue(false);
     useAppStore.setState({

@@ -3,10 +3,12 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { LogViewer } from "./LogViewer";
 import { toast } from "@/components/ui";
+import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
 
 vi.mock("@/services/api", () => ({
   getLogs: vi.fn(),
   clearLogs: vi.fn(),
+  redactDiagnosticText: vi.fn(),
 }));
 
 vi.mock("@/services/events", () => ({
@@ -29,7 +31,7 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
   writeTextFile: vi.fn(),
 }));
 
-import { getLogs, clearLogs } from "@/services/api";
+import { getLogs, clearLogs, redactDiagnosticText } from "@/services/api";
 import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { frontendError, frontendWarn } from "@/utils/frontendLog";
@@ -68,6 +70,7 @@ describe("LogViewer failure feedback", () => {
     root = createRoot(container);
     vi.clearAllMocks();
     vi.mocked(getLogs).mockResolvedValue([]);
+    vi.mocked(redactDiagnosticText).mockImplementation(async (text) => text);
   });
 
   afterEach(() => {
@@ -117,7 +120,9 @@ describe("LogViewer failure feedback", () => {
     expect(errorSpy).not.toHaveBeenCalled();
 
     await click("Save logs to file");
-    expect(successSpy).toHaveBeenCalledWith("Logs saved", { description: "/tmp/logs.txt" });
+    expect(successSpy).toHaveBeenCalledWith("Logs saved", {
+      description: `/tmp/logs.txt. ${MASKED_IDENTIFIERS_NOTE}`,
+    });
   });
 
   it("logs a warning when the buffered backend logs cannot be loaded", async () => {

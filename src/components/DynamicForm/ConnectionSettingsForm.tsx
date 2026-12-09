@@ -128,6 +128,11 @@ interface ConnectionSettingsFormProps {
    * field and left it, so a new form does not open full of red messages.
    */
   showAllErrors?: boolean;
+  /**
+   * One extra line under the hint of the field with `key` — e.g. that a local
+   * shell's variables override workspace variables of the same name (#6995).
+   */
+  fieldNote?: { key: string; text: string };
 }
 
 /**
@@ -157,6 +162,7 @@ export function ConnectionSettingsForm({
   labelAction,
   leadNote,
   showAllErrors = false,
+  fieldNote,
 }: ConnectionSettingsFormProps) {
   const zodSchema = useMemo(() => settingsSchemaToZod(schema), [schema]);
 
@@ -463,12 +469,14 @@ export function ConnectionSettingsForm({
                           labelAction={
                             labelAction?.key === field.key ? labelAction.node : undefined
                           }
-                          extraHint={
+                          extraHint={fieldExtraHint(
                             leadNoteField?.groupKey === group.key &&
-                            leadNoteField.fieldKey === field.key
+                              leadNoteField.fieldKey === field.key
                               ? leadNote
-                              : undefined
-                          }
+                              : undefined,
+                            fieldNote?.key === field.key ? fieldNote.text : undefined,
+                            field.key
+                          )}
                           error={
                             revealedKeys.has(field.key) ? validity.errors[field.key] : undefined
                           }
@@ -634,5 +642,26 @@ function CollapsibleGroupSection({
         {children}
       </div>
     </div>
+  );
+}
+
+/**
+ * The extra lines under one field's hint: the lead note when it goes with this
+ * field, and the caller's field note (#6995). `undefined` when there are none,
+ * so the field renders no empty details block.
+ */
+function fieldExtraHint(
+  leadNote: React.ReactNode,
+  note: string | undefined,
+  fieldKey: string
+): React.ReactNode {
+  if (!note) return leadNote ?? undefined;
+  return (
+    <>
+      {leadNote}
+      <p className="settings-form__hint" data-testid={`field-${fieldKey}-field-note`}>
+        {note}
+      </p>
+    </>
   );
 }

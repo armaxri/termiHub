@@ -50,22 +50,11 @@ use tokio_util::sync::CancellationToken;
 ///
 /// Each entry is an object with `key`/`value` string fields (the shape produced
 /// by the [`FieldType::KeyValueList`](crate::connection::FieldType) form widget).
-/// Entries missing either field are skipped. On a duplicate key the last entry
-/// wins. Returns an empty map when the field is absent or not an array.
+/// Entries missing either field, or with an invalid name, are skipped (#6995).
+/// On a duplicate key the last entry wins. Returns an empty map when the field
+/// is absent or not an array.
 fn parse_env_vars(settings: &serde_json::Value) -> HashMap<String, String> {
-    settings
-        .get("envVars")
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|item| {
-                    let key = item.get("key").and_then(|v| v.as_str())?;
-                    let value = item.get("value").and_then(|v| v.as_str())?;
-                    Some((key.to_string(), value.to_string()))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    super::env_list::parse_env_list(settings, "envVars", "local shell")
 }
 
 // ── NativeLocalShellSpawner ────────────────────────────────────────
@@ -2211,6 +2200,23 @@ mod tests {
                 { "key": "FOO", "value": "bar" },
                 { "key": "NO_VALUE" },
                 { "value": "orphan" },
+            ]
+        });
+        let env = parse_env_vars(&settings);
+        assert_eq!(env.len(), 1);
+        assert_eq!(env.get("FOO").map(String::as_str), Some("bar"));
+    }
+
+    /// #6995: an invalid name is skipped instead of failing the spawn.
+    #[test]
+    fn parse_env_vars_skips_invalid_names() {
+        let settings = serde_json::json!({
+            "envVars": [
+                { "key": "FOO", "value": "bar" },
+                { "key": "", "value": "" },
+                { "key": "MY VAR", "value": "x" },
+                { "key": "A=B", "value": "x" },
+                { "key": "1X", "value": "x" },
             ]
         });
         let env = parse_env_vars(&settings);

@@ -12,6 +12,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { toast } from "@/components/ui";
 import { onFrontendLog } from "@/utils/frontendLog";
 import type { LogEntry } from "@/types/terminal";
+import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
 import { LogViewer } from "./LogViewer";
 
 vi.mock("@/services/api", () => ({
@@ -26,6 +27,7 @@ vi.mock("@/services/api", () => ({
     ])
   ),
   clearLogs: vi.fn(),
+  redactDiagnosticText: vi.fn(async (text: string) => text),
 }));
 
 vi.mock("@/services/events", () => ({
@@ -86,7 +88,9 @@ describe("LogViewer copy via the Tauri clipboard (#4327)", () => {
     expect(copied).toContain("termihub::ssh");
     expect(copied).not.toContain("hunter2");
     expect(browserWriteText).not.toHaveBeenCalled();
-    expect(successSpy).toHaveBeenCalledWith("Log entry copied");
+    expect(successSpy).toHaveBeenCalledWith("Log entry copied", {
+      description: MASKED_IDENTIFIERS_NOTE,
+    });
   });
 
   it("copies all logs through the plugin and confirms it", async () => {
@@ -96,7 +100,9 @@ describe("LogViewer copy via the Tauri clipboard (#4327)", () => {
 
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(browserWriteText).not.toHaveBeenCalled();
-    expect(successSpy).toHaveBeenCalledWith("Logs copied", { description: "1 entry" });
+    expect(successSpy).toHaveBeenCalledWith("Logs copied", {
+      description: `1 entry. ${MASKED_IDENTIFIERS_NOTE}`,
+    });
   });
 
   it("shows an error toast when the clipboard write fails", async () => {
