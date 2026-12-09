@@ -9,6 +9,7 @@ import {
   formatAbsoluteTime,
   formatCompactAge,
   formatBuildDate,
+  formatDateTime,
   formatClockTime,
   formatLogTime,
   formatDayTime,
@@ -252,27 +253,37 @@ describe("formatAbsoluteTime", () => {
   });
 });
 
-describe("formatBuildDate (#5652)", () => {
+describe("formatDateTime / formatBuildDate (#5652, #7040)", () => {
   const at = "2026-11-13T09:42:07Z";
-
-  it("formats date, time and time zone in the UI locale", () => {
-    const expected = new Intl.DateTimeFormat(locale.resolveUiLocale(), {
+  const expected = () =>
+    new Intl.DateTimeFormat(locale.resolveUiLocale(), {
       year: "numeric",
       month: "short",
       day: "numeric",
       hour: "numeric",
       minute: "2-digit",
-      timeZoneName: "short",
     }).format(new Date(at));
-    expect(formatBuildDate(at)).toBe(expected);
-    expect(formatBuildDate(at)).toContain("2026");
+
+  it("formats date and time to the minute in the UI locale, the month as a word", () => {
+    expect(formatDateTime(at)).toBe(expected());
+    expect(formatDateTime(at)).toContain("2026");
+    expect(formatDateTime(at)).toContain("Nov");
+    expect(formatDateTime(at)).not.toMatch(/\d+\/\d+\/\d+/);
+    expect(formatDateTime(new Date(at))).toBe(expected());
+    expect(formatDateTime(Date.parse(at))).toBe(expected());
+  });
+
+  it("formats a build date exactly like any other time (one format, #7040)", () => {
+    expect(formatBuildDate(at)).toBe(formatDateTime(at));
   });
 
   it("returns an empty string for a missing or unparseable input", () => {
-    expect(formatBuildDate(undefined)).toBe("");
-    expect(formatBuildDate(null)).toBe("");
-    expect(formatBuildDate("")).toBe("");
-    expect(formatBuildDate("not a date")).toBe("");
+    for (const f of [formatDateTime, formatBuildDate]) {
+      expect(f(undefined)).toBe("");
+      expect(f(null)).toBe("");
+      expect(f("")).toBe("");
+      expect(f("not a date")).toBe("");
+    }
   });
 });
 

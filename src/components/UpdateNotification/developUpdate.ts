@@ -1,5 +1,5 @@
 import type { UpdateInfo } from "@/types/connection";
-import { resolveUiLocale } from "@/utils/locale";
+import { formatDateTime } from "@/utils/formatters";
 
 /** Headline shown when a newer develop build than the running one exists. */
 export const DEVELOP_UPDATE_TITLE = "A newer develop build is available";
@@ -9,11 +9,9 @@ export function isDevelopUpdate(info: UpdateInfo | null | undefined): boolean {
   return info?.channel === "develop";
 }
 
-/** Format an RFC 3339 timestamp for display; falls back to the raw string. */
+/** Format an RFC 3339 timestamp in the one date-time format (#7040); else the raw string. */
 function formatBuildDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(resolveUiLocale(), { dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(iso) || iso;
 }
 
 /**
