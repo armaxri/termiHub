@@ -83,6 +83,7 @@ impl Machine {
         self.connections
             .save_agent(SavedRemoteAgent {
                 favorite_connections: Vec::new(),
+                favorite_connection_details: Default::default(),
                 description: None,
                 extra: Default::default(),
                 id: name.to_string(),

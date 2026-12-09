@@ -664,6 +664,7 @@ fn server_side_fold_is_a_noop_without_managed_state() {
 fn seed(id: &str, name: &str, host: &str) -> SavedAgentSeed {
     SavedAgentSeed {
         favorite_connections: Vec::new(),
+        favorite_connection_details: Default::default(),
         description: None,
         id: id.to_string(),
         name: name.to_string(),
@@ -802,4 +803,39 @@ fn favorite_connections_are_read_from_the_intent_payload() {
     assert_eq!(optional_favorites(&cleared), Some(Vec::new()));
     let absent = intent("agent.update", json!({ "id": "a1" }));
     assert_eq!(optional_favorites(&absent), None);
+}
+
+/// #7237: `agent.add` / `agent.update` carry the starred definitions' last
+/// known look as `favoriteConnectionDetails`; a payload without the key leaves
+/// them alone, and a malformed entry is skipped.
+#[test]
+fn favorite_connection_details_are_read_from_the_intent_payload() {
+    use super::optional_favorite_details;
+    use crate::connection::config::FavoriteConnectionDetails;
+
+    let starred = intent(
+        "agent.update",
+        json!({
+            "id": "a1",
+            "favoriteConnectionDetails": {
+                "d1": { "name": "Build box", "sessionType": "shell", "shell": "bash" },
+                "d2": { "name": 7 }
+            }
+        }),
+    );
+    let details = optional_favorite_details(&starred).unwrap();
+    assert_eq!(details.len(), 1, "the malformed entry is skipped");
+    assert_eq!(
+        details["d1"],
+        FavoriteConnectionDetails {
+            name: "Build box".to_string(),
+            session_type: "shell".to_string(),
+            shell: Some("bash".to_string()),
+            icon: None,
+            icon_color: None,
+            icon_emoji: None,
+        }
+    );
+    let absent = intent("agent.update", json!({ "id": "a1" }));
+    assert_eq!(optional_favorite_details(&absent), None);
 }

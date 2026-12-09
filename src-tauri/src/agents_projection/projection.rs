@@ -54,7 +54,7 @@
 //! returned inline — it always arrives as a projection diff on the `agents`
 //! region.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -66,7 +66,7 @@ use crate::agents_projection::store::{
     SavedAgentSeed,
 };
 use crate::commands::projection::ProjectionState;
-use crate::connection::config::SavedRemoteAgent;
+use crate::connection::config::{FavoriteConnectionDetails, SavedRemoteAgent};
 use crate::connection::manager::ConnectionManager;
 use crate::projection::{
     bad_payload, optional_str, optional_typed, report_perf006_divergence, required_str,
@@ -178,6 +178,7 @@ fn saved_agent_seed(agent: SavedRemoteAgent) -> SavedAgentSeed {
         name: agent.name,
         description: agent.description,
         favorite_connections: agent.favorite_connections,
+        favorite_connection_details: agent.favorite_connection_details,
         config: serde_json::to_value(agent.config).unwrap_or(Value::Null),
         agent_settings: serde_json::to_value(agent.agent_settings).unwrap_or(Value::Null),
     }
@@ -258,6 +259,29 @@ fn optional_favorites(intent: &Intent) -> Option<Vec<String>> {
         })
 }
 
+/// The `favoriteConnectionDetails` map of an `agent.add` / `agent.update`
+/// payload (#7237). `None` when the key is absent, so a payload that does not
+/// carry it leaves the agent's cached looks alone; malformed entries are
+/// skipped.
+fn optional_favorite_details(
+    intent: &Intent,
+) -> Option<BTreeMap<String, FavoriteConnectionDetails>> {
+    intent
+        .payload
+        .get("favoriteConnectionDetails")
+        .and_then(Value::as_object)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|(id, value)| {
+                    serde_json::from_value(value.clone())
+                        .ok()
+                        .map(|details| (id.clone(), details))
+                })
+                .collect()
+        })
+}
+
 /// Register the `agent.*` intents on a handler registry.
 ///
 /// Each route resolves the managed [`AgentsStore`] lazily (so it rejects
@@ -279,6 +303,9 @@ pub fn register_agent_intents(registry: &mut HandlerRegistry, app_handle: AppHan
         if let Some(favorites) = optional_favorites(intent) {
             store.set_favorite_connections(&id, favorites);
         }
+        if let Some(details) = optional_favorite_details(intent) {
+            store.set_favorite_connection_details(&id, details);
+        }
         Ok(publish_agents(projector, &store))
     });
 
@@ -295,6 +322,9 @@ pub fn register_agent_intents(registry: &mut HandlerRegistry, app_handle: AppHan
         store.set_description(&id, optional_description(intent));
         if let Some(favorites) = optional_favorites(intent) {
             store.set_favorite_connections(&id, favorites);
+        }
+        if let Some(details) = optional_favorite_details(intent) {
+            store.set_favorite_connection_details(&id, details);
         }
         Ok(publish_agents(projector, &store))
     });

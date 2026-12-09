@@ -26,11 +26,13 @@
 //! dispatches `agent.*` intents; the former `appStore` agents reducers were
 //! removed.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+
+use crate::connection::config::FavoriteConnectionDetails;
 
 /// The live connection state of a configured agent — mirrors the frontend
 /// `RemoteAgentDefinition["connectionState"]` union. Written only by the
@@ -78,6 +80,11 @@ pub struct AgentEntry {
     /// listed in the pinned Favorites group. Absent when empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub favorite_connections: Vec<String>,
+    /// The last known look of each starred definition (#7237), keyed by id:
+    /// what the Favorites group shows while the agent is offline. Absent when
+    /// empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub favorite_connection_details: BTreeMap<String, FavoriteConnectionDetails>,
     /// The agent's `RemoteAgentConfig` (opaque here).
     pub config: Value,
     /// The agent's `AgentSettings` (opaque here).
@@ -104,6 +111,7 @@ impl AgentEntry {
             name: name.to_string(),
             description: None,
             favorite_connections: Vec::new(),
+            favorite_connection_details: Default::default(),
             config,
             agent_settings,
             is_expanded: false,
@@ -133,6 +141,8 @@ pub struct SavedAgentSeed {
     pub description: Option<String>,
     /// The starred connection definition ids (#7230); empty when none.
     pub favorite_connections: Vec<String>,
+    /// The starred definitions' last known look (#7237); empty when none.
+    pub favorite_connection_details: BTreeMap<String, FavoriteConnectionDetails>,
     /// The agent's `RemoteAgentConfig`, serialised opaquely (matches the shape
     /// the frontend stores, so the render cut was a parity swap).
     pub config: Value,
@@ -449,6 +459,7 @@ impl AgentsStore {
                     entry.name = seed.name;
                     entry.description = seed.description;
                     entry.favorite_connections = seed.favorite_connections;
+                    entry.favorite_connection_details = seed.favorite_connection_details;
                     entry.config = seed.config;
                     entry.agent_settings = seed.agent_settings;
                     next.push(entry);
@@ -459,6 +470,7 @@ impl AgentsStore {
                         AgentEntry::new(&seed.id, &seed.name, seed.config, seed.agent_settings);
                     entry.description = seed.description;
                     entry.favorite_connections = seed.favorite_connections;
+                    entry.favorite_connection_details = seed.favorite_connection_details;
                     next.push(entry);
                 }
             }
@@ -510,6 +522,19 @@ impl AgentsStore {
         let mut inner = self.lock();
         if let Some(agent) = inner.touch_agent(id) {
             agent.favorite_connections = favorites;
+        }
+    }
+
+    /// Set one agent's starred definitions' last known look (#7237), carried
+    /// by `agent.add` and `agent.update`. A no-op for an unknown id.
+    pub fn set_favorite_connection_details(
+        &self,
+        id: &str,
+        details: BTreeMap<String, FavoriteConnectionDetails>,
+    ) {
+        let mut inner = self.lock();
+        if let Some(agent) = inner.touch_agent(id) {
+            agent.favorite_connection_details = details;
         }
     }
 
