@@ -36,9 +36,18 @@ describe("tab shortcuts (#6161)", () => {
     expect(single(b!.winLinuxDefault)).toEqual({ key: "T", alt: true, shift: true });
   });
 
+  it("pins or unpins a tab with Cmd+Option+P on macOS and Alt+Shift+P elsewhere (#7060)", () => {
+    const b = binding("toggle-pin-tab");
+    expect(b?.label).toBe("Pin or unpin tab");
+    expect(b?.configurable).toBe(true);
+    expect(single(b!.macDefault)).toEqual({ key: "p", meta: true, alt: true });
+    expect(single(b!.winLinuxDefault)).toEqual({ key: "P", alt: true, shift: true });
+  });
+
   it("takes no key a terminal program uses, and no other shortcut's key", () => {
     const actions = [
       "reopen-closed-tab",
+      "toggle-pin-tab",
       ...Array.from({ length: 9 }, (_, i) => `switch-to-tab-${i + 1}`),
     ];
     for (const action of actions) {

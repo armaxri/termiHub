@@ -161,6 +161,41 @@ describe("appStore — multi-window re-parenting seam (#1900)", () => {
     });
   });
 
+  describe("a pinned tab moved to another window (#7060)", () => {
+    it("carries the pin in the hand-off record", async () => {
+      const { tabId, panelId } = seedLiveTab("sess-pin");
+      useAppStore.getState().setTabPinned(tabId, true);
+
+      await useAppStore.getState().moveTabToWindow(tabId, panelId, { kind: "new" });
+
+      expect((openWindow.mock.calls[0][0] as TabHandoffRecord).tab.pinned).toBe(true);
+    });
+
+    it("lands pinned, after the destination's pinned tabs and before the rest", () => {
+      const tab = (title: string, pinned?: boolean): TabHandoffRecord => ({
+        tab: {
+          sessionId: null,
+          title,
+          connectionType: "local",
+          contentType: "terminal",
+          config: { type: "shell", config: {} },
+          ...(pinned ? { pinned: true } : {}),
+        },
+      });
+      const { hydrateHandoffTab } = useAppStore.getState();
+      hydrateHandoffTab(tab("first", true));
+      hydrateHandoffTab(tab("plain"));
+      hydrateHandoffTab(tab("second", true));
+
+      const tabs = getAllLeaves(layoutState().rootPanel).flatMap((l) => l.tabs);
+      expect(tabs.map((t) => [t.title, t.pinned ?? false])).toEqual([
+        ["first", true],
+        ["second", true],
+        ["plain", false],
+      ]);
+    });
+  });
+
   describe("openNewWindow (top-level New Window command #1902)", () => {
     it("opens an empty window with no hand-off record", async () => {
       await useAppStore.getState().openNewWindow();
