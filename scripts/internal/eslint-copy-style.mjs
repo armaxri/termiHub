@@ -126,6 +126,9 @@ const GLOSSARY = [
   [/\bpersistent sessions?\b/i, "background session"],
   [/^connection lost\b/i, '"Reconnecting…" or "Session ended"'],
   [/^(session )?disconnected\.?$/i, '"Session ended" or "Connection failed"'],
+  // Another app on the same agent, and bringing an old agent up to date (#7127, #7168).
+  [/\banother desktops?\b/i, '"another termiHub"'],
+  [/\bre-?deploy/i, '"Update agent"'],
 ];
 
 const ACKNOWLEDGEMENT_WORDS = new Set(["done", "dismiss", "ok", "okay", "got it"]);

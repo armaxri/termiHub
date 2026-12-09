@@ -190,6 +190,13 @@ const en = {
   "connection.hint.shellFix.connection": "Check the Shell setting of this connection.",
   "connection.hint.shellFix.default": "Check the default shell in Settings ▸ General.",
   "connection.hint.shellFix.named": "Check the path, or choose another shell.",
+  // A session another termiHub took over (SM-003, #7168): the tab's status
+  // mark and the overlay over the terminal. "another termiHub", never
+  // "another desktop" (#7127).
+  "terminal.evicted.status": "Taken over by another termiHub",
+  "terminal.evicted.heading": "Taken over by another termiHub",
+  "terminal.evicted.detail":
+    "This session is still running, but another termiHub now controls it. Input is paused here until you take it back.",
   // A local shell that started in home because its starting directory is
   // missing (#6757): the strip above the terminal.
   "terminal.directoryFallback.heading": "Starting directory not found",

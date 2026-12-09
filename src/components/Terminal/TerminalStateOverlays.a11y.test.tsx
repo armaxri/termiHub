@@ -82,13 +82,13 @@ function pluginExit(kind: PluginSessionExit["kind"], message: string): PluginSes
 }
 
 describe("TerminalEvictedOverlay announcement (#4514)", () => {
-  it("announces the desktop takeover politely, exactly once", async () => {
+  it("announces the takeover by another termiHub politely, exactly once", async () => {
     harness.transport.setSession(TAB, evicted());
     await renderUi(<TerminalEvictedOverlay tabId={TAB} isActive />);
     const region = liveRegion();
     expect(region.getAttribute("role")).toBe("status");
     expect(region.textContent).toBe(
-      "Taken over by another desktop. This session is still running, but another desktop or window is now controlling it. Input is paused here until you reclaim it."
+      "Taken over by another termiHub. This session is still running, but another termiHub now controls it. Input is paused here until you take it back."
     );
   });
 

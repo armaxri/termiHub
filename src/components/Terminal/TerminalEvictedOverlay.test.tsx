@@ -58,7 +58,7 @@ describe("TerminalEvictedOverlay (SM-003 single-attach)", () => {
 
     const overlay = container.querySelector("[data-testid='terminal-evicted-overlay']");
     expect(overlay).not.toBeNull();
-    expect(overlay?.textContent).toContain("Taken over by another desktop");
+    expect(overlay?.textContent).toContain("Taken over by another termiHub");
     expect(container.querySelector("[data-testid='terminal-evicted-reclaim-btn']")).not.toBeNull();
   });
 

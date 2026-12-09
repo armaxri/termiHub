@@ -233,6 +233,9 @@ describe("glossaryTerm (#6159)", () => {
       '"Reconnecting…" or "Session ended"'
     );
     expect(glossaryTerm("Disconnected")?.term).toBe('"Session ended" or "Connection failed"');
+    expect(glossaryTerm("Taken over by another desktop")?.term).toBe('"another termiHub"');
+    expect(glossaryTerm("Re-deploy agent")?.term).toBe('"Update agent"');
+    expect(glossaryTerm("Redeploy")?.term).toBe('"Update agent"');
   });
 
   it("leaves the glossary's own words and other uses alone", () => {
@@ -241,6 +244,8 @@ describe("glossaryTerm (#6159)", () => {
     expect(glossaryTerm("Device disconnected — reconnecting…")).toBeNull();
     expect(glossaryTerm("The connection was lost.")).toBeNull();
     expect(glossaryTerm("Stop background session?")).toBeNull();
+    expect(glossaryTerm("Taken over by another termiHub")).toBeNull();
+    expect(glossaryTerm("Deploy agent")).toBeNull();
   });
 });
 

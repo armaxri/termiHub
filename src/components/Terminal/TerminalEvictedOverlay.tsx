@@ -4,6 +4,7 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedSessionLifecycle } from "@/store/useSessionLifecycle";
 import { Button, ContentOverlay } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { t } from "@/i18n/catalog";
 import "./TerminalDisconnectOverlay.css";
 
 interface TerminalEvictedOverlayProps {
@@ -22,8 +23,8 @@ interface TerminalEvictedOverlayProps {
 }
 
 /**
- * "Taken over by another desktop" overlay (SM-003, maintainer decision:
- * single-attach). Only one desktop or window controls a session at a time; when
+ * "Taken over by another termiHub" overlay (SM-003, maintainer decision:
+ * single-attach). Only one termiHub or window controls a session at a time; when
  * another one attaches, this tab rests in the sticky `evicted` state — the session
  * is alive elsewhere, input is not sent, and nothing reconnects on its own (that
  * would ping-pong control). The only way back is the explicit **Reclaim** action,
@@ -49,8 +50,8 @@ export function TerminalEvictedOverlay({
   return (
     <EvictedOverlayView
       evictedBy="desktop"
-      heading="Taken over by another desktop"
-      subheading="This session is still running, but another desktop or window is now controlling it. Input is paused here until you reclaim it."
+      heading={t("terminal.evicted.heading")}
+      subheading={t("terminal.evicted.detail")}
       onReclaim={handleReclaim}
       isActive={isActive}
     />
