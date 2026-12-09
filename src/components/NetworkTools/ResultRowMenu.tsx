@@ -1,15 +1,23 @@
 import { useCallback } from "react";
-import { Activity, Plus, Radar, Route } from "lucide-react";
+import { Activity, Copy, Plus, Radar, Route } from "lucide-react";
 
-import { ContextMenuContent, MenuItem } from "@/components/ui";
+import { ContextMenuContent, MenuItem, MenuSeparator } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore } from "@/store/appStore";
 import type { ResultRowAction } from "@/utils/networkToolActions";
+import { errorMessage } from "@/utils/errorMessage";
+import { frontendLog } from "@/utils/frontendLog";
+import { copyNetworkText, type RowCopy } from "./copyResults";
 
 /** Props for {@link ResultRowMenu}. */
 export interface ResultRowMenuProps {
   /** The actions of the row the menu was opened on; empty renders nothing. */
   actions: ResultRowAction[];
+  /**
+   * The row's copy entries (#7087), shown before its actions; an item is
+   * `row-copy-${prefix}-${copy.id}`.
+   */
+  copies?: RowCopy[];
   /**
    * The table's row prefix: the menu is `row-menu-${prefix}`, an item
    * `row-action-${prefix}-${action.id}`.
@@ -50,12 +58,31 @@ export function useRunResultRowAction(): (action: ResultRowAction) => void {
   );
 }
 
-/** The context menu of one network tool result row (#6833). */
-export function ResultRowMenu({ actions, testIdPrefix }: ResultRowMenuProps) {
+/**
+ * The context menu of one network tool result row (#6833): its copy entries
+ * (#7087), then the tools it opens.
+ */
+export function ResultRowMenu({ actions, copies = [], testIdPrefix }: ResultRowMenuProps) {
   const run = useRunResultRowAction();
-  if (actions.length === 0) return null;
+  if (actions.length === 0 && copies.length === 0) return null;
   return (
     <ContextMenuContent data-testid={`row-menu-${testIdPrefix}`}>
+      {copies.map((copy) => (
+        <MenuItem
+          key={copy.id}
+          icon={<Copy size={ICON_SIZE.sm} />}
+          onSelect={() =>
+            // A failed copy already shows its failure toast; log it as well.
+            void copyNetworkText(copy.text, copy.done).catch((err: unknown) =>
+              frontendLog("network_copy", `copy ${copy.id} failed: ${errorMessage(err)}`)
+            )
+          }
+          data-testid={`row-copy-${testIdPrefix}-${copy.id}`}
+        >
+          {copy.label}
+        </MenuItem>
+      ))}
+      {copies.length > 0 && actions.length > 0 && <MenuSeparator />}
       {actions.map((action) => (
         <MenuItem
           key={action.id}

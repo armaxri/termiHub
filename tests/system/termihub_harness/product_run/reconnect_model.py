@@ -28,6 +28,8 @@ from .session_end_strip import LINK_HEADING, strip_layout_problems
 #: ``drop.cause.*`` entries in ``src/i18n/catalog.ts``.
 CAUSE_LINES: dict[str, str] = {
     "user": "You disconnected this session.",
+    # #7077: a local shell the user ended was ended, not disconnected.
+    "user_local": "You ended this session.",
     "ended": "The session ended normally",
     # #5910: a process exit says so in the heading, not as a lost connection.
     "exited": "Process exited (code",
@@ -128,12 +130,26 @@ LOST_NOTES: dict[str, str] = {
 }
 
 
-def reconnected_marker_problems(buffer: str, transport: str) -> list[str]:
+#: The marker after a reconnect that followed the user's own end (#7077).
+NEW_SESSION = re.compile(r"— new session \d{2}:\d{2}:\d{2} —")
+
+
+def reconnected_marker_problems(buffer: str, transport: str, *, user_ended: bool = False) -> list[str]:
     """What is wrong with the scrollback marker after a reconnect (#5831, R-101).
 
     SSH, telnet and other sessions start afresh, so the marker says what was
-    lost; a serial device is reopened and keeps the plain marker.
+    lost; a serial device is reopened and keeps the plain marker. When the user
+    ended the session before (``exit``, a Disconnect), nothing was lost: the
+    marker reads "— new session hh:mm:ss —" (#7077).
     """
+    if user_ended and transport != "serial":
+        problems = []
+        if not NEW_SESSION.search(buffer):
+            problems.append("no '— new session hh:mm:ss —' marker after a reconnect the user ended")
+        lost = [note for note in LOST_NOTES.values() if note in buffer]
+        if lost:
+            problems.append(f"the marker claims {lost[0]!r} after the user ended the session")
+        return problems
     matches = list(RECONNECTED.finditer(buffer))
     if not matches:
         return ["no '— reconnected hh:mm:ss —' marker after the reconnect"]

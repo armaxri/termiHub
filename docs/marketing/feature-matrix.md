@@ -49,7 +49,7 @@
 | ------------ | ----------------------------------------------- | ------ |
 | Ping         | Live latency stats and chart                    | Beta   |
 | Traceroute   | Hop-by-hop path tracing                         | Beta   |
-| Port scanner | Scan a host/range for open TCP ports            | Beta   |
+| Port check   | Check a host/range for open TCP ports           | Beta   |
 | DNS lookup   | Resolve hostnames / records                     | Beta   |
 | HTTP monitor | Periodic HTTP checks with response-time history | Beta   |
 | Wake-on-LAN  | Send magic packets to wake saved hosts          | Beta   |

@@ -78,6 +78,10 @@ function listing(path: string, entries: FileEntry[]): PaneListing {
     navigate: noopAsync,
     refresh: noopAsync,
     up: noopAsync,
+    backTarget: null,
+    forwardTarget: null,
+    back: noopAsync,
+    forward: noopAsync,
     ops: {
       list: () => Promise.resolve([]),
       mkdir: noopAsync,

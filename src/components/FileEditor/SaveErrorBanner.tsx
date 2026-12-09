@@ -1,0 +1,102 @@
+import { AlertCircle, HardDriveDownload, RotateCcw, ShieldCheck, X } from "lucide-react";
+
+import { Button } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
+
+import type { EditorFailure } from "./remoteEditorSafety";
+
+/** Props for {@link SaveErrorBanner}. */
+export interface SaveErrorBannerProps {
+  /** What did not happen and why. */
+  failure: EditorFailure;
+  /** Try the save again; hidden when absent. */
+  onRetry?: () => void;
+  /** Retry the save with sudo; hidden when absent. */
+  onRetryWithSudo?: () => void;
+  /** Write the buffer to a file on this computer; hidden when absent. */
+  onSaveLocalCopy?: () => void;
+  /** Hide the banner. */
+  onDismiss: () => void;
+}
+
+/**
+ * The banner for a failed save (#969, #7097): "Couldn't save <file>", the plain
+ * cause under it, then the safe ways on: Retry, Retry with sudo when a shell
+ * can elevate, and "Save a copy on this computer…", which keeps the work with
+ * no session at all. The buffer is never touched.
+ */
+export function SaveErrorBanner({
+  failure,
+  onRetry,
+  onRetryWithSudo,
+  onSaveLocalCopy,
+  onDismiss,
+}: SaveErrorBannerProps) {
+  return (
+    <div className="file-editor__save-error" role="alert" data-testid="file-editor-save-error">
+      <AlertCircle size={ICON_SIZE.sm} />
+      <span className="file-editor__save-error-text">
+        <strong
+          className="file-editor__save-error-title"
+          data-testid="file-editor-save-error-title"
+        >
+          {failure.title}
+        </strong>
+        <span
+          className="file-editor__save-error-reason"
+          data-testid="file-editor-save-error-reason"
+        >
+          {failure.reason}
+        </span>
+      </span>
+      <span className="file-editor__banner-actions">
+        {onRetry && (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<RotateCcw size={ICON_SIZE.sm} />}
+            onClick={onRetry}
+            title="Try the save again"
+            data-testid="file-editor-save-error-retry"
+          >
+            Retry
+          </Button>
+        )}
+        {onRetryWithSudo && (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<ShieldCheck size={ICON_SIZE.sm} />}
+            onClick={onRetryWithSudo}
+            title="Retry this save with sudo"
+            data-testid="file-editor-save-error-retry-sudo"
+          >
+            Retry with sudo
+          </Button>
+        )}
+        {onSaveLocalCopy && (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<HardDriveDownload size={ICON_SIZE.sm} />}
+            onClick={onSaveLocalCopy}
+            title="Write your current text to a file on this computer"
+            data-testid="file-editor-save-error-save-local"
+          >
+            Save a copy on this computer…
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          icon={<X size={ICON_SIZE.sm} />}
+          onClick={onDismiss}
+          title="Dismiss"
+          aria-label="Dismiss save error"
+          data-testid="file-editor-save-error-dismiss"
+        />
+      </span>
+    </div>
+  );
+}

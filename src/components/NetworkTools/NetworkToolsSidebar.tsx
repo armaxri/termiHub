@@ -64,6 +64,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { NETWORK_TOOL_QUICK_ACTIONS } from "@/utils/networkToolActions";
 /**
  * How often the sidebar re-evaluates monitor ages/staleness. The backend poller
  * only emits on each check, so without this tick a long-interval monitor's
@@ -569,12 +570,10 @@ export function NetworkToolsSidebar() {
       {/* Quick Actions */}
       <div className="network-sidebar__section">
         <h3 className="ui-section-label network-sidebar__section-title">Quick actions</h3>
-        <QuickAction label="Ping host…" tool="ping" />
-        <QuickAction label="Traceroute…" tool="traceroute" />
-        <QuickAction label="Ping sweep…" tool="ping-sweep" />
-        <QuickAction label="Scan ports…" tool="port-scanner" />
-        <QuickAction label="DNS lookup…" tool="dns-lookup" />
-        <QuickAction label="Wake-on-LAN…" tool="wol" />
+        {/* The palette offers the same list (#7089). */}
+        {NETWORK_TOOL_QUICK_ACTIONS.map(({ tool, label }) => (
+          <QuickAction key={tool} label={label} tool={tool} />
+        ))}
       </div>
 
       {/* HTTP Monitors */}

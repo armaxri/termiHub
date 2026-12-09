@@ -199,6 +199,22 @@
   width: var(--transfer-pane-col-size);
 }
 
+/* Back, Forward (#7101) and Up sit together before the path bar. */
+.transfer-pane__nav {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--spacing-xxs);
+}
+
+/* A narrow pane keeps its path legible: Forward leaves the row (its keys and
+   the mouse's forward button still work), Back and Up stay (#7101). */
+@container transfer-pane (max-width: 359px) {
+  .transfer-pane__nav .file-browser__history-forward {
+    display: none;
+  }
+}
+
 /* Narrow panes drop the Modified column, then Size, header and cells alike. */
 @container transfer-pane (max-width: 279px) {
   .transfer-pane__columns .transfer-pane__col--modified,

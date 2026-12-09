@@ -175,6 +175,16 @@ def test_grade_the_reconnected_marker_says_what_was_lost():
     assert reconnected_marker_problems(telnet, "telnet") == []
 
 
+def test_grade_the_marker_after_a_user_end_promises_nothing_lost():
+    # #7077: `exit` or a Disconnect, then Reconnect — nothing was running.
+    good = "— disconnected by you 09:05:07 —\r\n— new session 09:05:12 —\r\n$ "
+    assert reconnected_marker_problems(good, "ssh", user_ended=True) == []
+    bad = "— reconnected 09:05:12 — new remote shell; running programs were lost\r\n"
+    problems = reconnected_marker_problems(bad, "ssh", user_ended=True)
+    assert any("no '— new session" in p for p in problems)
+    assert any("running programs were lost" in p for p in problems)
+
+
 # ── live grade ────────────────────────────────────────────────────────────
 @pytest.mark.product_run
 @pytest.mark.integration

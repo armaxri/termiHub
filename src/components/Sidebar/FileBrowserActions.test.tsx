@@ -33,6 +33,10 @@ function input(overrides: Partial<FileBrowserActionsInput> = {}): FileBrowserAct
     fileManagerLabel: "Reveal in Finder",
     pasteTooltip: null,
     bookmarksMenu: null,
+    backTarget: null,
+    forwardTarget: null,
+    onBack: noop,
+    onForward: noop,
     onNavigateUp: noop,
     onNavigateToCwd: noop,
     onCdHere: noop,
@@ -116,12 +120,20 @@ describe("fitInlineActions", () => {
 describe("buildFileBrowserActions", () => {
   it("keeps only the most-used local actions as icons", () => {
     render(buildFileBrowserActions(input()));
-    expect(inlineIds()).toEqual(["file-browser-up", "file-browser-refresh", "file-browser-new"]);
+    expect(inlineIds()).toEqual([
+      "file-browser-back",
+      "file-browser-forward",
+      "file-browser-up",
+      "file-browser-refresh",
+      "file-browser-new",
+    ]);
   });
 
   it("adds Upload for a remote session and Paste only while the clipboard holds entries", () => {
     render(buildFileBrowserActions(input({ mode: "session", pasteTooltip: 'Paste "a" (copy)' })));
     expect(inlineIds()).toEqual([
+      "file-browser-back",
+      "file-browser-forward",
       "file-browser-up",
       "file-browser-refresh",
       "file-browser-new",
@@ -179,11 +191,18 @@ describe("buildFileBrowserActions", () => {
   });
 
   it("collapses the lowest-priority icons into the menu at a narrow width", async () => {
-    // Fallback icon 28px + 2px gaps: trigger + Up + Refresh + one more = 118.
-    // The first unpinned icon also brings the divider (5px + 2px gap): 125.
-    width.value = 125;
+    // Fallback icon 28px + 2px gaps: trigger + Back + Forward + Up + Refresh +
+    // one more = 178. The first unpinned icon also brings the divider (5px +
+    // 2px gap): 185.
+    width.value = 185;
     render(buildFileBrowserActions(input({ mode: "session" })));
-    expect(inlineIds()).toEqual(["file-browser-up", "file-browser-refresh", "file-browser-upload"]);
+    expect(inlineIds()).toEqual([
+      "file-browser-back",
+      "file-browser-forward",
+      "file-browser-up",
+      "file-browser-refresh",
+      "file-browser-upload",
+    ]);
     await openFileBrowserMoreMenu();
     // Collapsed icons lead the menu: "New" becomes a sub-menu of File / Folder.
     expect(menuLabels()[0]).toBe("New");
@@ -192,10 +211,15 @@ describe("buildFileBrowserActions", () => {
     ).toBe("menu");
   });
 
-  it("keeps Up and Refresh inline however narrow the row is", () => {
+  it("keeps Back, Forward, Up and Refresh inline however narrow the row is", () => {
     width.value = 20;
     render(buildFileBrowserActions(input()));
-    expect(inlineIds()).toEqual(["file-browser-up", "file-browser-refresh"]);
+    expect(inlineIds()).toEqual([
+      "file-browser-back",
+      "file-browser-forward",
+      "file-browser-up",
+      "file-browser-refresh",
+    ]);
   });
 
   it("uses distinct glyphs for Up and Upload (#5624)", () => {
@@ -357,7 +381,9 @@ describe("file browser menu state and grouping (#5832)", () => {
         ? "|"
         : ((c as HTMLElement).dataset.testid ?? "")
     );
-    expect(kids.slice(0, 5)).toEqual([
+    expect(kids.slice(0, 7)).toEqual([
+      "file-browser-back",
+      "file-browser-forward",
       "file-browser-up",
       "file-browser-refresh",
       "|",

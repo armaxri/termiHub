@@ -235,7 +235,7 @@ for (const viewport of WINDOWS) {
         await boot(page, theme);
         await openPanel(page);
         // No tab-level Run on, and no URL error before typing (F-009).
-        await expect(page.locator(".network-diagnostic__runbar")).toHaveCount(0);
+        await expect(page.locator(".network-panel__runbar")).toHaveCount(0);
         await expect(page.locator(".network-panel")).not.toContainText("Enter a valid");
         const lab = page.locator(`.http-monitor-row${id("monitor-row-lab")}`);
         await lab.scrollIntoViewIfNeeded();

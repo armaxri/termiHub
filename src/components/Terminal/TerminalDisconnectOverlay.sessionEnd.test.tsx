@@ -246,6 +246,11 @@ describe("sessionEndNoticeFor (#5910)", () => {
       "Session ended"
     );
     expect(sessionEndNoticeFor("user", { transport: "other" }).heading).toBe("Session ended");
+    // #7077: a local shell the user ended says so, and offers Restart.
+    expect(sessionEndNoticeFor("user", { transport: "other" })).toMatchObject({
+      causeLine: "You ended this session.",
+      action: "restart",
+    });
     expect(sessionEndNoticeFor("device", { transport: "serial" }).heading).toBe(
       "Device disconnected"
     );

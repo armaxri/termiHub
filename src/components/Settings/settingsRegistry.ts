@@ -980,11 +980,14 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   },
   {
     id: "warnLargePortScan",
-    label: "Warn before a large port scan",
+    label: "Warn before a large port check",
     description:
-      "Show a warning before starting a Port Scanner scan that probes a very large number of host/port combinations",
+      "Show a warning before starting a port check that probes a very large number of host/port combinations",
     category: "safety-prompts",
     keywords: [
+      // Its name before the port tool became "Port check" (#7089).
+      "Warn before a large port scan",
+      "check",
       "warn",
       "port",
       "scan",

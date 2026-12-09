@@ -198,8 +198,8 @@ export function SafetyPromptSettings({
 
           {show("warnLargePortScan") && (
             <SettingsField
-              label="Warn before a large port scan"
-              hint="Warn before a Port Scanner scan that probes very many hosts and ports."
+              label="Warn before a large port check"
+              hint="Warn before a port check that probes very many hosts and ports."
               help="The warning shows before the scan starts, when it would probe a very large number of host and port combinations."
               hintTestId="settings-warn-large-port-scan-hint"
               helpTestId="settings-warn-large-port-scan-help"

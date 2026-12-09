@@ -66,6 +66,8 @@ const STATES = {
     "A desktop in a background tab dropped and retries: can I tell from its tab?",
   "background-session-ended":
     "A desktop in a background tab ended: can I tell from its tab, without clicking through?",
+  "session-ended-by-user":
+    "I disconnected the remote desktop myself: is it clear I ended it, and can I reconnect?",
   "first-frame-wait": "Signed in, but no picture yet: is it still working, can I give up?",
   "first-frame-timed-out": "No picture after 20 s: what went wrong, what can I try?",
   "serial-tab": "A serial console is open: which port and settings, and is it connected?",

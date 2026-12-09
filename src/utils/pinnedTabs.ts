@@ -73,3 +73,52 @@ export function bulkCloseCounts(
 export function keepsPinnedHint(keepsPinned: number): string | null {
   return keepsPinned > 0 ? `keeps ${keepsPinned} pinned` : null;
 }
+
+/**
+ * The least share of the strip the pinned tabs may take before they go
+ * icon-only (#7073).
+ */
+export const PINNED_STRIP_SHARE = 0.5;
+
+/**
+ * The widest the pinned tabs may be in a strip `stripWidth` wide (#7073): all
+ * of it but `reserve` (room for one unpinned tab), and never less than
+ * {@link PINNED_STRIP_SHARE} of it. `.tab-bar__pinned`'s `max-width` is the
+ * same rule in CSS.
+ */
+export function pinnedGroupCap(stripWidth: number, reserve: number): number {
+  return Math.max(stripWidth * PINNED_STRIP_SHARE, stripWidth - reserve);
+}
+
+/**
+ * Whether the pinned tabs, which need `fullWidth` pixels with their titles,
+ * show icon-only in a strip `stripWidth` wide that keeps `reserve` pixels for
+ * the unpinned tabs (#7073). Pinned tabs stay at the start of the strip and do
+ * not scroll with the rest; past {@link pinnedGroupCap} they drop their
+ * titles. If even that is too wide, the pinned group scrolls on its own.
+ */
+export function pinnedGroupCompact(
+  fullWidth: number,
+  stripWidth: number,
+  reserve: number
+): boolean {
+  if (stripWidth <= 0 || fullWidth <= 0) return false;
+  // Half a pixel of slack: sub-pixel layout must not flip the group.
+  return fullWidth > pinnedGroupCap(stripWidth, reserve) + 0.5;
+}
+
+/**
+ * The scroll offset that shows a pinned tab spanning `left`–`right` (in the
+ * pinned group's scroll content) whole, moving as little as possible (#7073).
+ */
+export function pinnedScrollLeftToReveal(
+  view: { scrollLeft: number; clientWidth: number },
+  tab: { left: number; right: number }
+): number {
+  if (tab.left < view.scrollLeft) return Math.max(0, tab.left);
+  if (tab.right > view.scrollLeft + view.clientWidth) {
+    // A tab wider than the group shows its start.
+    return Math.max(0, Math.min(tab.left, tab.right - view.clientWidth));
+  }
+  return view.scrollLeft;
+}
