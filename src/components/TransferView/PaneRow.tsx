@@ -5,6 +5,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { FileListColumns } from "@/hooks/useFileListView";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
+import { isHiddenEntry } from "@/utils/fileBrowserNav";
 import { formatAbsoluteTime, formatBytes, formatCompactAge } from "@/utils/formatters";
 import { usePaneRowDnd } from "./paneDnd";
 
@@ -89,7 +90,14 @@ export function PaneRow({
             ) : (
               <File size={ICON_SIZE.sm} className="transfer-pane__icon" aria-hidden="true" />
             )}
-            <span className="transfer-pane__name">
+            <span
+              className={
+                // Hidden (dot) entries are shown by default but dimmed (#7145).
+                isHiddenEntry(entry)
+                  ? "transfer-pane__name transfer-pane__name--hidden"
+                  : "transfer-pane__name"
+              }
+            >
               <CutName text={entry.name} tooltip />
             </span>
             {columns.modified && (

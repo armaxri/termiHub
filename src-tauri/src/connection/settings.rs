@@ -113,8 +113,8 @@ pub struct LayoutConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub sidebar_collapsed: Option<bool>,
-    /// Whether the file browser shows hidden (dot-prefixed) entries. Absent /
-    /// `false` hides them, matching the standard file-explorer default. Before
+    /// Whether the file browser shows hidden (dot-prefixed) entries. Absent
+    /// shows them (termiHub is an expert tool, #7145); `false` hides them. Before
     /// this field existed the frontend sent it but the settings round-trip
     /// dropped it, so the toggle never survived a restart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
