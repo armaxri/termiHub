@@ -32,6 +32,7 @@ vi.mock("@/services/api", () => ({
   localListDir: vi.fn(),
   vscodeAvailable: vi.fn(() => Promise.resolve(false)),
   listConfigFiles: vi.fn(() => Promise.resolve([])),
+  getConfigDir: vi.fn(() => Promise.resolve("/home/me/.config/termihub")),
   exportConfigToPortable: vi.fn(() =>
     Promise.resolve({ filesCopied: ["connections.json"], warnings: [] })
   ),
@@ -74,6 +75,18 @@ describe("PortableModeSettings", () => {
     const status = container.querySelector('[data-testid="portable-mode-status"]');
     expect(status).not.toBeNull();
     expect(status!.textContent).toContain("Inactive");
+  });
+
+  it("shows the data path in installed mode too (#7140)", async () => {
+    useAppStore.setState({ isPortableMode: false, portableDataDir: null });
+    await act(async () => {
+      root.render(<PortableModeSettings />);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const path = container.querySelector('[data-testid="installed-data-dir"]');
+    expect(path?.textContent).toBe("/home/me/.config/termihub");
   });
 
   it("shows Active status in portable mode", async () => {

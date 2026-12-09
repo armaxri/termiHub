@@ -91,6 +91,7 @@ import {
   // agent CRUD / lifecycle
   applyAgentSettings,
   requestAgentDeferredUpdate,
+  cancelAgentDeferredUpdate,
   requestAgentUpdate,
   disconnectAgent,
   listAgentSessions,
@@ -111,6 +112,7 @@ import {
   reorderConnections,
   // portable mode + update checker + logging
   getAppMode,
+  getConfigDir,
   listConfigFiles,
   exportConfigToPortable,
   importConfigFromPortable,
@@ -1068,6 +1070,17 @@ describe("api pass-through wrappers (#2975)", () => {
       expect(result).toEqual(outcome);
     });
 
+    it("cancelAgentDeferredUpdate forwards the agent id and returns the flag (#7126)", async () => {
+      mockedInvoke.mockResolvedValue(true);
+
+      const result = await cancelAgentDeferredUpdate("agent-1");
+
+      expect(mockedInvoke).toHaveBeenCalledWith("cancel_agent_deferred_update", {
+        agentId: "agent-1",
+      });
+      expect(result).toBe(true);
+    });
+
     it("requestAgentUpdate forwards args and returns the coordinated result", async () => {
       const outcome = {
         applied: true,
@@ -1319,6 +1332,15 @@ describe("api pass-through wrappers (#2975)", () => {
 
       expect(mockedInvoke).toHaveBeenCalledWith("get_app_mode");
       expect(result).toEqual(info);
+    });
+
+    it("getConfigDir returns the effective config directory (#7140)", async () => {
+      mockedInvoke.mockResolvedValue("/home/me/.config/termihub");
+
+      const result = await getConfigDir();
+
+      expect(mockedInvoke).toHaveBeenCalledWith("get_config_dir");
+      expect(result).toBe("/home/me/.config/termihub");
     });
 
     it("listConfigFiles forwards the directory", async () => {

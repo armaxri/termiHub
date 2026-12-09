@@ -14,6 +14,7 @@ import {
   hasAgentDisconnectIntent,
 } from "@/store/agentDisconnectIntent";
 import { announceAgentTransition } from "@/store/statusAnnouncements";
+import { recordAgentReconnectCause } from "@/store/agentReconnectCause";
 import { noteAgentFailure } from "@/components/Sidebar/agentAttention";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { currentSessionView, type ProjectedSessionStatus } from "@/store/sessionBridge";
@@ -469,6 +470,8 @@ export async function handleAgentStateChange(
   announceAgentTransition(transition);
   noteAgentFailure({ ...transition, error });
   store.setAgentConnectionState(agentId, nextState, error);
+  // The agent row names why it is reconnecting (#7125).
+  recordAgentReconnectCause(agentId, state, error);
   const agentTerminalTabs = agentTerminalTabsOf(agentId, getAllTabs());
 
   if (state === "connecting" || state === "connected") {

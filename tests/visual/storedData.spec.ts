@@ -90,6 +90,24 @@ test("the stored data section lists each kind with one action (#6814)", async ({
   await section.screenshot({ path: join(DIR, "section.png") });
 });
 
+test("Stored data says where termiHub keeps its data (#7140)", async ({ page }) => {
+  await openStoredData(page);
+  const row = page.locator("[data-testid=stored-data-location]");
+  await expect(page.locator("[data-testid=stored-data-location-path]")).toHaveText(
+    "/Users/you/Library/Application Support/com.termihub.app"
+  );
+  await expect(page.locator("[data-testid=stored-data-location-copy]")).toBeEnabled();
+  await expect(page.locator("[data-testid=stored-data-location-reveal]")).toBeEnabled();
+  await expect(page.locator("[data-testid=stored-data-location-files]")).toContainText(
+    "settings.json"
+  );
+  await row.scrollIntoViewIfNeeded();
+  await settle(page);
+  await page
+    .locator("[data-testid=stored-data-settings]")
+    .screenshot({ path: join(DIR, "data-location.png") });
+});
+
 test("Delete all saved passwords asks first (#6814)", async ({ page }) => {
   await openStoredData(page);
   await page.locator("[data-testid=stored-data-passwords]").click();

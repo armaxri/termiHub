@@ -34,6 +34,7 @@ import {
 } from "@/store/agentDisconnectIntent";
 import { disconnectAgent, shutdownAgent } from "@/services/api";
 import { handleAgentStateChange, type AgentEndReason } from "./agentStateHandlers";
+import { agentReconnectCause } from "@/store/agentReconnectCause";
 
 vi.mock("@/services/storage", () => ({
   loadConnections: vi.fn(() =>
@@ -166,6 +167,16 @@ describe("handleAgentStateChange (real handler, #4309)", () => {
       settleBackendReconnectGaveUp: settleBackendReconnectGaveUp as never,
     });
     await ensureSessionSubscribed();
+  });
+
+  // ── Reconnect cause (#7125) ───────────────────────────────────────────────
+
+  it("keeps a reconnect's cause for the agent row until the agent leaves reconnecting", async () => {
+    await agentEvent("reconnecting", "Agent process exited with status 1");
+    expect(agentReconnectCause(AGENT)).toBe("Agent process exited with status 1");
+
+    await agentEvent("connected");
+    expect(agentReconnectCause(AGENT)).toBeUndefined();
   });
 
   // ── Tab discovery ─────────────────────────────────────────────────────────

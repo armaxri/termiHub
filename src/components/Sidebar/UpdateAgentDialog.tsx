@@ -13,6 +13,13 @@ import {
 import type { RemoteAgentConfig } from "@/types/terminal";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
+import { agentUpdateProgressToastId } from "@/hooks/useAgentUpdateOutcome";
+import { useAppStore } from "@/store/appStore";
+import { updatingMessage } from "@/components/AgentUpdateBanner/AgentUpdateBanner";
+import {
+  reportAgentUpdateError,
+  reportAgentUpdateFailure,
+} from "@/components/AgentUpdateBanner/agentUpdateError";
 import "./UpdateAgentDialog.css";
 
 /** Props for {@link UpdateAgentDialog}. */
@@ -73,48 +80,68 @@ export function UpdateAgentDialog({
   // The result is raised once the dialog has closed: raised while it is open it
   // would land in the dialog's status line and vanish with it (#6718).
   const afterClose = useToastAfterClose(open);
+  const setWaiting = useAppStore((s) => s.setAgentUpdateWaiting);
+
+  // Each failure is raised once, in its own words (#7126); the confirm then
+  // rejects with this so the dialog stays open without the Button's generic
+  // "Couldn't complete that action".
+  const keepOpen = (): Error => new Error("agent update did not happen");
+  const failureTestId = `update-agent-error-${agentId}`;
+
+  const runUpdate = async (): Promise<AgentDeployResult> => {
+    const effectiveDeployConfig = deployConfig ?? {};
+    try {
+      return hasOtherHosts
+        ? await updateAgentForce(agentId, config, effectiveDeployConfig)
+        : await updateAgent(agentId, config, effectiveDeployConfig);
+    } catch (err) {
+      reportAgentUpdateError(err, agentName, { testId: failureTestId });
+      throw keepOpen();
+    }
+  };
 
   const handleConfirm = async (): Promise<void> => {
     frontendLog(
       "agent_update",
       `update ${agentId} (force=${hasOtherHosts}, otherHosts=${otherHosts.length})`
     );
-    const effectiveDeployConfig = deployConfig ?? {};
-    const result = hasOtherHosts
-      ? await updateAgentForce(agentId, config, effectiveDeployConfig)
-      : await updateAgent(agentId, config, effectiveDeployConfig);
+    const result = await runUpdate();
 
     // The plain path can still report other hosts if any connected after the
-    // dialog opened — keep the dialog open and let the user retry (forced).
+    // dialog opened — keep the dialog open and let the user confirm again
+    // (forced).
     if (result.kind === "otherHostsConnected") {
       onUpdated?.(result);
-      throw new Error(
-        `${result.hosts.length} other host(s) are connected — confirm again to force the update`
-      );
+      const n = result.hosts.length;
+      toast.failure({
+        title: `Couldn't update the agent on ${agentName} yet`,
+        reason: `${n} other host${n === 1 ? " has" : "s have"} connected since this opened. Check the list and confirm again.`,
+        testId: `${failureTestId}-other-hosts`,
+      });
+      throw keepOpen();
     }
 
     // A coordinated-strategy update (#1616) was staged and dispatched: the agent
-    // notified the other hosts and either applied now (idle) or deferred until
-    // its last session disconnects.
+    // notified the other hosts and either restarts now (idle) or waits until its
+    // last session closes. Either way it stays visible until it runs (#7126).
     if (result.kind === "coordinated") {
       const n = result.notifiedClients;
-      if (result.applied) {
+      const applying = result.applied;
+      setWaiting(agentId, {
+        version: availableVersion,
+        fromVersion: installedVersion ?? undefined,
+        activeSessions: applying ? 0 : result.activeSessions,
+        phase: applying ? "applying" : "waiting",
+      });
+      if (applying) {
         afterClose(() =>
-          // toast-policy: background — the update runs on after the dialog closes
-          toast.success(
-            n > 0
-              ? `Updating agent on ${agentName} — ${n} other host${n === 1 ? "" : "s"} notified. Reconnecting…`
-              : `Updating agent on ${agentName} — reconnecting…`
-          )
-        );
-      } else {
-        const s = result.activeSessions;
-        afterClose(() =>
-          // toast-policy: background — the update waits for sessions after the dialog closes
-          toast.info(
-            `Update deferred on ${agentName} — it will apply automatically when the last of ` +
-              `${s} active session${s === 1 ? "" : "s"} disconnects.`
-          )
+          toast.loading(updatingMessage(agentName), {
+            id: agentUpdateProgressToastId(agentId),
+            description:
+              n > 0
+                ? `${n} other host${n === 1 ? " was" : "s were"} told. It reconnects on its own.`
+                : "It restarts and reconnects on its own.",
+          })
         );
       }
       onUpdated?.(result);
@@ -127,23 +154,24 @@ export function UpdateAgentDialog({
     // say so, rather than reporting success.
     if (result.kind === "rolledBack") {
       onUpdated?.(result);
-      throw new Error(
-        `Update failed on ${agentName}: ${result.reason}. ` +
-          `The previous agent v${result.restoredVersion} was restored and is still running.`
+      reportAgentUpdateFailure(
+        "rolledBack",
+        { agentName, restoredVersion: result.restoredVersion },
+        { testId: failureTestId }
       );
+      throw keepOpen();
     }
 
     // The binary was installed but does not run, and there was no working
     // previous agent to restore.
     if (!result.success) {
       onUpdated?.(result);
-      throw new Error(
-        `Update failed on ${agentName}: the new agent was installed but does not start.`
-      );
+      reportAgentUpdateFailure("notStarting", { agentName }, { testId: failureTestId });
+      throw keepOpen();
     }
 
     // toast-policy: background — the update runs on after the dialog closes
-    afterClose(() => toast.success(`Updating agent on ${agentName}…`));
+    afterClose(() => toast.success(`Updated the agent on ${agentName} to v${availableVersion}.`));
     onUpdated?.(result);
     onOpenChange(false);
   };
@@ -159,6 +187,7 @@ export function UpdateAgentDialog({
       confirmIcon={<ArrowUp size={ICON_SIZE.xs} aria-hidden="true" />}
       confirmLabel={notifiesOthers ? "Notify others and update" : "Update"}
       onConfirm={handleConfirm}
+      confirmErrorToast={false}
       onCancel={() => onOpenChange(false)}
     >
       <div className="update-agent-dialog__versions">

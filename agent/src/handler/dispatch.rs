@@ -34,20 +34,20 @@ use crate::network::streaming::{
 };
 use crate::protocol::errors;
 use crate::protocol::methods::{
-    AgentForwardAckParams, AgentForwardCloseParams, AgentForwardConnectParams,
-    AgentForwardConnectResult, AgentForwardDataParams, AgentRequestDeferredUpdateParams,
-    AgentRequestDeferredUpdateResult, AgentRequestUpdateParams, AgentRequestUpdateResult,
-    AgentSettings, AgentSettingsUpdateParams, AgentShutdownParams, AgentShutdownResult,
-    Capabilities, ConnectionCreateParams, ConnectionDeleteParams, ConnectionInfo,
-    ConnectionListResult, ConnectionTypesResult, ConnectionUpdateParams, CrashReportSummary,
-    CrashReportsListResult, CrashReportsReadParams, CrashReportsReadResult,
-    EmbeddedServerActivityParams, EmbeddedServerActivityResult, EmbeddedServerClearActivityParams,
-    EmbeddedServerClearActivityResult, FilesCopyParams, FilesCreateSymlinkParams,
-    FilesDeleteParams, FilesListParams, FilesListResult, FilesMkdirParams, FilesReadParams,
-    FilesReadResult, FilesRealpathParams, FilesRealpathResult, FilesRenameParams,
-    FilesSetOwnerParams, FilesSetPermissionsParams, FilesStatParams, FilesWriteParams,
-    FolderCreateParams, FolderDeleteParams, FolderUpdateParams, HealthCheckResult,
-    HostSessionEntry, HostSessionListResult, InitializeParams, InitializeResult,
+    AgentCancelDeferredUpdateParams, AgentCancelDeferredUpdateResult, AgentForwardAckParams,
+    AgentForwardCloseParams, AgentForwardConnectParams, AgentForwardConnectResult,
+    AgentForwardDataParams, AgentRequestDeferredUpdateParams, AgentRequestDeferredUpdateResult,
+    AgentRequestUpdateParams, AgentRequestUpdateResult, AgentSettings, AgentSettingsUpdateParams,
+    AgentShutdownParams, AgentShutdownResult, Capabilities, ConnectionCreateParams,
+    ConnectionDeleteParams, ConnectionInfo, ConnectionListResult, ConnectionTypesResult,
+    ConnectionUpdateParams, CrashReportSummary, CrashReportsListResult, CrashReportsReadParams,
+    CrashReportsReadResult, EmbeddedServerActivityParams, EmbeddedServerActivityResult,
+    EmbeddedServerClearActivityParams, EmbeddedServerClearActivityResult, FilesCopyParams,
+    FilesCreateSymlinkParams, FilesDeleteParams, FilesListParams, FilesListResult,
+    FilesMkdirParams, FilesReadParams, FilesReadResult, FilesRealpathParams, FilesRealpathResult,
+    FilesRenameParams, FilesSetOwnerParams, FilesSetPermissionsParams, FilesStatParams,
+    FilesWriteParams, FolderCreateParams, FolderDeleteParams, FolderUpdateParams,
+    HealthCheckResult, HostSessionEntry, HostSessionListResult, InitializeParams, InitializeResult,
     MonitoringSubscribeParams, MonitoringUnsubscribeParams, ProcessKillParams, ProcessesListParams,
     ProcessesListResult, ServicePauseParams, ServicePauseResult, ServiceResumeParams,
     ServiceResumeResult, ServiceStartParams, ServiceStartResult, ServiceStatusParams,
@@ -291,7 +291,12 @@ use termihub_core::monitoring::{
 /// session whose device is unplugged waits for it without using up attempts,
 /// checks every second and reopens it at once when it is back. An older
 /// desktop ignores the field and shows the step as a plain wait.
-const AGENT_PROTOCOL_VERSION: &str = "0.53.0";
+/// Bumped to 0.54.0 (after 0.53.0, #7111) for the additive
+/// `agent.cancel_deferred_update` method (#7126): the desktop cancels the
+/// wait for an update that applies when the last session closes. An older
+/// desktop never calls it; an older agent answers "method not found" and the
+/// desktop says the update cannot be cancelled there.
+const AGENT_PROTOCOL_VERSION: &str = "0.54.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -993,6 +998,7 @@ fn register_all(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<(
     register_agent_shutdown(module)?;
     register_agent_settings_update(module)?;
     register_agent_request_deferred_update(module)?;
+    register_agent_cancel_deferred_update(module)?;
     register_agent_request_update(module)?;
     register_agent_list_connections(module)?;
     register_agent_crash_reports(module)?;
@@ -3260,6 +3266,38 @@ fn register_agent_request_deferred_update(
     Ok(())
 }
 
+/// `agent.cancel_deferred_update` — cancel the wait for a deferred update
+/// (protocol 0.54.0, #7126).
+///
+/// The staged update is kept but put on hold, so the last session closing no
+/// longer applies it; the next update request releases it. Gated like the
+/// other update RPCs (AGT-003): `initialize` plus this instance's update auth
+/// token, since it decides whether the agent restarts.
+fn register_agent_cancel_deferred_update(
+    module: &mut RpcModule<Mutex<HandlerState>>,
+) -> anyhow::Result<()> {
+    module.register_async_method(
+        pm::AGENT_CANCEL_DEFERRED_UPDATE,
+        |params, ctx, _ext| async move {
+            check_initialized(&ctx).await?;
+
+            let p: AgentCancelDeferredUpdateParams = params
+                .parse()
+                .map_err(|e| invalid_params("agent.cancel_deferred_update", e))?;
+
+            let session_manager = {
+                let s = ctx.lock().await;
+                authorize_update(&s, p.auth_token.as_ref(), None)?;
+                s.session_manager.clone()
+            };
+
+            let cancelled = session_manager.cancel_deferred_update().await;
+            to_result_value(&AgentCancelDeferredUpdateResult { cancelled })
+        },
+    )?;
+    Ok(())
+}
+
 // ── agent.list_connections ─────────────────────────────────────────
 
 fn register_agent_list_connections(
@@ -4311,11 +4349,12 @@ mod tests {
     /// `connection.serialLineState` / `connection.serialLine` (#6761), and 0.50.0 the optional
     /// `errorCode` of `tool.done` and `data.tool_failure` of `tool.run` (#6846),
     /// and 0.51.0 the serial `setBaudRate` action and `state.baudRate` (#6931),
-    /// and 0.52.0 the optional `details` of `serial.list_ports` (#6932), and
-    /// 0.53.0 the optional `waiting_for_device` of `connection.reconnect` (#7111).
+    /// and 0.52.0 the optional `details` of `serial.list_ports` (#6932),
+    /// 0.53.0 the optional `waiting_for_device` of `connection.reconnect` (#7111),
+    /// and 0.54.0 `agent.cancel_deferred_update` (#7126).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.53.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.54.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and

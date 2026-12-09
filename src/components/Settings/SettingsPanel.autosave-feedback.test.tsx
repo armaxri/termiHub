@@ -177,7 +177,7 @@ describe("SettingsPanel — auto-save feedback (#1342)", () => {
     }
 
     it("coalesces rapid edits into one save after 300ms, then acks", async () => {
-      const updateSettings = vi.fn();
+      const updateSettings = vi.fn().mockResolvedValue(undefined);
       const setEditorDirty = vi.fn();
       useAppStore.setState({ updateSettings, setEditorDirty });
       await render();
@@ -198,14 +198,17 @@ describe("SettingsPanel — auto-save feedback (#1342)", () => {
       });
       expect(updateSettings).toHaveBeenCalledTimes(1);
       expect(updateSettings).toHaveBeenCalledWith(
-        expect.objectContaining({ defaultShellIntegration: false })
+        expect.objectContaining({ defaultShellIntegration: false }),
+        expect.anything()
       );
       expect(setEditorDirty).toHaveBeenLastCalledWith(TAB_ID, false);
+      // "Saved" shows once the save has finished (#7135).
+      await settle();
       expect(ackEl()?.textContent ?? "").toContain("Saved");
     });
 
     it("reverting to the saved value cancels the pending save", async () => {
-      const updateSettings = vi.fn();
+      const updateSettings = vi.fn().mockResolvedValue(undefined);
       useAppStore.setState({ updateSettings });
       await render();
 
@@ -218,7 +221,7 @@ describe("SettingsPanel — auto-save feedback (#1342)", () => {
     });
 
     it("flushes the last pending change on unmount without a dirty-flag write or ack", async () => {
-      const updateSettings = vi.fn();
+      const updateSettings = vi.fn().mockResolvedValue(undefined);
       const setEditorDirty = vi.fn();
       useAppStore.setState({ updateSettings, setEditorDirty });
       await render();
@@ -232,7 +235,8 @@ describe("SettingsPanel — auto-save feedback (#1342)", () => {
       // The pending edit was persisted synchronously on unmount…
       expect(updateSettings).toHaveBeenCalledTimes(1);
       expect(updateSettings).toHaveBeenCalledWith(
-        expect.objectContaining({ defaultShellIntegration: false })
+        expect.objectContaining({ defaultShellIntegration: false }),
+        expect.anything()
       );
       // …without clearing the dirty flag in the store or arming an ack timer.
       expect(setEditorDirty).toHaveBeenCalledTimes(1);
@@ -249,7 +253,7 @@ describe("SettingsPanel — auto-save feedback (#1342)", () => {
     });
 
     it("a close request flushes the pending change without an ack", async () => {
-      const updateSettings = vi.fn();
+      const updateSettings = vi.fn().mockResolvedValue(undefined);
       const setEditorDirty = vi.fn();
       const closeTab = vi.fn();
       const setPendingCloseRequest = vi.fn();

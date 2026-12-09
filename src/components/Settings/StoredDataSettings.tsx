@@ -8,6 +8,7 @@ import { ClearNetworkToolHistoryDialog } from "@/components/NetworkTools/ClearNe
 import type { AppSettings } from "@/types/connection";
 import type { SettingsUpdate } from "./GeneralSettings";
 import { countOf } from "./storedData";
+import { DataLocationRow } from "./DataLocationRow";
 import { ResetSettingsRow } from "./ResetSettingsRow";
 import { SavedPasswordsRow } from "./SavedPasswordsRow";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -59,6 +60,8 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
             What termiHub keeps on this computer, and one way to remove each kind. Removing asks
             first and cannot be undone.
           </p>
+
+          <DataLocationRow />
 
           <StoredDataRow
             label="Session history"

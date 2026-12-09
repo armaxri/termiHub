@@ -2863,6 +2863,16 @@ export async function requestAgentDeferredUpdate(
 }
 
 /**
+ * Cancel the wait for a deferred agent update (#7126): the agent keeps the
+ * staged update but no longer applies it when its last session closes.
+ * Resolves to `false` when nothing was waiting (it already ran). An agent
+ * older than protocol 0.54.0 rejects with an unsupported-agent error.
+ */
+export async function cancelAgentDeferredUpdate(agentId: string): Promise<boolean> {
+  return await invoke<boolean>("cancel_agent_deferred_update", { agentId });
+}
+
+/**
  * Request a coordinated agent update (#1602 / #1351, SI-5). The agent broadcasts
  * an `agent.update_pending` notice to every *other* connected host, gives them a
  * window to disconnect cleanly, then applies through the deferred-apply path —
@@ -3717,6 +3727,14 @@ export async function clearFieldSecrets(
 /** Return the current app mode (portable vs. installed) and the data directory path. */
 export async function getAppMode(): Promise<AppModeInfo> {
   return await invoke<AppModeInfo>("get_app_mode");
+}
+
+/**
+ * The directory this running app keeps its settings and connections in, in
+ * both installed and portable mode (#7140).
+ */
+export async function getConfigDir(): Promise<string> {
+  return await invoke<string>("get_config_dir");
 }
 
 /** List config files present in a given directory. */

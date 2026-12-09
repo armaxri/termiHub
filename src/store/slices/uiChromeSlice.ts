@@ -4,7 +4,7 @@ import type { AppState, SidebarView } from "../appStore";
 import { type LayoutConfig, DEFAULT_LAYOUT, LAYOUT_PRESETS } from "@/types/connection";
 import { saveSettings as persistSettings } from "@/services/storage";
 import { currentSettingsView } from "@/store/settingsBridge";
-import { debounceWrite } from "@/utils/debouncedWrites";
+import { cancelDebouncedWrite, debounceWrite } from "@/utils/debouncedWrites";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 
@@ -39,11 +39,21 @@ export interface UiChromeSlice {
   updateLayoutConfig: (partial: Partial<LayoutConfig>) => void;
   applyLayoutPreset: (preset: "default" | "focus" | "zen") => void;
   toggleActivityBarView: (view: SidebarView) => void;
+  /**
+   * "Reset all settings" applied live (#7138): the default layout and the
+   * startup sidebar state, and a layout write that still waits is dropped, so
+   * the old layout is not written back. Writes nothing itself: the reset
+   * document has no layout, so the default applies on disk too.
+   */
+  resetLayoutToDefaults: () => void;
 }
+
+/** The debounced-write key of the layout. */
+const LAYOUT_WRITE = "layout";
 
 /** Write the layout in a moment; a newer one replaces it (#6094). */
 function persistLayout(layout: LayoutConfig, what = "config"): void {
-  debounceWrite("layout", 300, () =>
+  debounceWrite(LAYOUT_WRITE, 300, () =>
     persistSettings({ ...currentSettingsView(), layout }).catch((err) =>
       frontendLog("app_store", `Failed to persist layout ${what}: ${errorMessage(err)}`)
     )
@@ -101,5 +111,11 @@ export const createUiChromeSlice: StateCreator<AppState, [], [], UiChromeSlice> 
     const shouldCollapse = !isCurrentlyHidden && sidebarView === view && !sidebarCollapsed;
     set({ layoutConfig: updated, ...(shouldCollapse ? { sidebarCollapsed: true } : {}) });
     persistLayout(updated);
+  },
+
+  resetLayoutToDefaults: () => {
+    cancelDebouncedWrite(LAYOUT_WRITE);
+    // The same state startup gives a document without a layout (#5010).
+    set({ layoutConfig: DEFAULT_LAYOUT, sidebarView: "connections", sidebarCollapsed: false });
   },
 });

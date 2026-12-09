@@ -225,6 +225,7 @@ export interface Commands {
   };
   assess_plugin_trust: { args: { path: string }; result: PluginTrustInfo };
   attach_persistent_tab: { args: { connectionId: string; tabId: string }; result: number };
+  cancel_agent_deferred_update: { args: { agentId: string }; result: boolean };
   cancel_agent_setup: { args: { agentId: string }; result: boolean };
   cancel_agent_update_reconnect: {
     args: { agentId: string; superseded: boolean } | { agentId: string };
@@ -430,6 +431,7 @@ export interface Commands {
   get_app_mode: { args: undefined; result: AppModeInfo };
   get_automation: { args: { automationId: string }; result: Automation };
   get_cli_workspace: { args: undefined; result: null | string };
+  get_config_dir: { args: undefined; result: string };
   get_connection_types: { args: undefined; result: Array<ConnectionTypeInfo> };
   get_crash_report_notice: { args: undefined; result: null | CrashReportNotice };
   get_credential_store_status: { args: undefined; result: CredentialStoreStatusInfo };

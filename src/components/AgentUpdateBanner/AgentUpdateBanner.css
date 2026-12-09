@@ -85,3 +85,22 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A confirmed update waiting for the sessions to close (7126): one line,
+   the note and Cancel, instead of the full offer. */
+.agent-update-banner--waiting {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding-block: var(--spacing-xs);
+  background: var(--bg-secondary);
+}
+
+.agent-update-banner__note--waiting {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-update-marker--waiting {
+  color: var(--text-secondary);
+}

@@ -36,6 +36,7 @@ import {
   Puzzle,
   RefreshCw,
   Check,
+  AlertCircle,
   CalendarClock,
   Activity,
   Network,
@@ -73,6 +74,8 @@ import {
   SETTINGS_FIELD_ATTR,
   SettingsSavedFieldContext,
   settingsFieldIdFor,
+  type SettingsSaveAck,
+  type SettingsSaveStatus,
 } from "./settingsSavedAck";
 import { GeneralSettings, type SettingsUpdate } from "./GeneralSettings";
 import { ConnectionDefaultsSettings } from "./ConnectionDefaultsSettings";
@@ -147,6 +150,33 @@ const SETTINGS_ICONS: Record<SettingsCategory, LucideIcon> = {
 
 const SAVE_DEBOUNCE_MS = 300;
 const SAVED_ACK_MS = 1500;
+/** "Not saved" stays longer than "Saved": it is news the user has to act on. */
+const NOT_SAVED_ACK_MS = 6000;
+
+/** The {@link SettingsField} wrapper with id `fieldId` inside `content`, if shown. */
+function findSettingsField(content: HTMLElement | null, fieldId: string): Element | null {
+  if (!content) return null;
+  return (
+    Array.from(content.querySelectorAll(`[${SETTINGS_FIELD_ATTR}]`)).find(
+      (el) => el.getAttribute(SETTINGS_FIELD_ATTR) === fieldId
+    ) ?? null
+  );
+}
+
+/**
+ * The visible name of the setting a save carries, for its failure toast
+ * (#7135): the edited field's label when the save changed one setting, else
+ * nothing (the toast then says "settings").
+ */
+function settingNameFor(
+  content: HTMLElement | null,
+  fieldId: string | null,
+  patch: SettingsPatch
+): string | undefined {
+  if (fieldId === null || Object.keys(patch).length !== 1) return undefined;
+  const label = findSettingsField(content, fieldId)?.querySelector(".settings-form__label");
+  return label?.textContent?.trim() || undefined;
+}
 
 interface SettingsPanelProps {
   tabId: string;
@@ -163,7 +193,6 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const settings = useProjectedSettings();
   // Gates settings that belong to experimental connection types (RDP, #5365).
   const experimental = useExperimentalFeatures();
-  const updateSettings = useAppStore((s) => s.updateSettings);
   const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const setEditorDirty = useAppStore((s) => s.setEditorDirty);
   const pendingCloseRequest = useAppStore((s) => s.pendingCloseRequest);
@@ -180,10 +209,16 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const [focusSection, setFocusSection] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isCompact, setIsCompact] = useState(false);
-  const [showSavedAck, setShowSavedAck] = useState(false);
+  // How the last acknowledged save ended, while its acknowledgment shows:
+  // "Saved", or "Not saved" when it failed and the edit was put back (#7135).
+  const [saveAck, setSaveAck] = useState<SettingsSaveStatus | null>(null);
   // The SettingsField that shows the "Saved" tick, or null when the edit came
   // from a control outside any field: then the panel's own pill shows it.
   const [savedFieldId, setSavedFieldId] = useState<string | null>(null);
+  const saveAckValue = useMemo<SettingsSaveAck | null>(
+    () => (saveAck && savedFieldId !== null ? { fieldId: savedFieldId, status: saveAck } : null),
+    [saveAck, savedFieldId]
+  );
   // Where the pill sits when no field owns the edit: the top of the visible
   // part of the scrolled content column.
   const [ackTop, setAckTop] = useState(0);
@@ -204,6 +239,15 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   // local-programs switch right after experimental features) is not put back.
   const pendingPatchRef = useRef<SettingsPatch | null>(null);
   const ackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // False once the panel has unmounted, so a save that finishes later (a flush
+  // on close) does not touch its state.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   // The last-persisted document — the dirty-tracking baseline. Since the settings
   // slice was removed from `appStore` (#2404), the panel owns this baseline locally
   // rather than reading a removed `savedSettings` field: the projected view is the
@@ -234,66 +278,128 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   }, [isVisible]);
 
   /**
-   * Briefly surface a transient "Saved" acknowledgment after a debounced
-   * auto-save has actually persisted, then fade it out. It shows beside the
-   * label of the field that was edited (#5562); an edit from a control outside
-   * any field shows it at the top of the visible content column instead.
+   * Briefly surface how a debounced auto-save ended, once it has finished, then
+   * fade it out: "Saved" when it persisted, "Not saved" when it failed (#7135).
+   * It shows beside the label of the field that was edited (#5562); an edit
+   * from a control outside any field shows it at the top of the visible
+   * content column instead. The live region announces it either way.
    */
-  const acknowledgeSaved = useCallback(() => {
+  const acknowledgeSave = useCallback((fieldId: string | null, status: SettingsSaveStatus) => {
+    if (!mountedRef.current) return;
     const content = contentRef.current;
-    const fieldId = pendingFieldRef.current;
-    const fieldShown =
-      fieldId !== null &&
-      content !== null &&
-      Array.from(content.querySelectorAll(`[${SETTINGS_FIELD_ATTR}]`)).some(
-        (el) => el.getAttribute(SETTINGS_FIELD_ATTR) === fieldId
-      );
+    const fieldShown = fieldId !== null && findSettingsField(content, fieldId) !== null;
     setSavedFieldId(fieldShown ? fieldId : null);
     setAckTop(content?.scrollTop ?? 0);
-    setShowSavedAck(true);
+    setSaveAck(status);
     if (ackTimerRef.current) clock.clearTimeout(ackTimerRef.current);
-    ackTimerRef.current = clock.setTimeout(() => {
-      ackTimerRef.current = null;
-      setShowSavedAck(false);
-      setSavedFieldId(null);
-    }, SAVED_ACK_MS);
+    ackTimerRef.current = clock.setTimeout(
+      () => {
+        ackTimerRef.current = null;
+        setSaveAck(null);
+        setSavedFieldId(null);
+      },
+      status === "saved" ? SAVED_ACK_MS : NOT_SAVED_ACK_MS
+    );
   }, []);
 
   /**
-   * Persist a settings document. The persisted document is region-authoritative
-   * (#2404): `updateSettings` persists and folds it into the region. Pin the local
-   * baseline so a later edit's dirty check compares against what we just persisted.
+   * Put the fields of a failed save back to the stored document (#7135), so the
+   * screen matches what is on disk. A field edited again since keeps its newer
+   * value: that edit has its own save coming.
+   */
+  const revertFailedSave = useCallback((failed: SettingsPatch, stored: AppSettings) => {
+    const pendingEdit = pendingPatchRef.current ?? {};
+    const storedRecord = stored as unknown as Record<string, unknown>;
+    const revert: Record<string, unknown> = {};
+    for (const key of Object.keys(failed)) {
+      if (!(key in pendingEdit)) revert[key] = storedRecord[key];
+    }
+    const patch = revert as SettingsPatch;
+    if (Object.keys(patch).length === 0) return;
+    savedSettingsRef.current = applySettingsPatch(savedSettingsRef.current, patch);
+    const view = currentSettingsView();
+    const reverted = applySettingsPatch(view, patch);
+    if (patchRemovesField(patch)) {
+      mirrorSettingsIntent("settings.replace", { settings: reverted });
+    } else {
+      mirrorSettingsIntent("settings.patch", { patch });
+    }
+    if (reverted.theme !== view.theme) applyEffectiveTheme(reverted);
+  }, []);
+
+  /**
+   * Save the fields `patch` changed on top of the freshest document. A failure
+   * puts them back to `stored` and offers a Retry that saves them again
+   * (#7135). `acknowledge` shows "Saved" / "Not saved" on `fieldId` once the
+   * save has finished; a flush on close skips it. Resolves whether it saved.
+   */
+  const savePatch = useCallback(
+    (
+      patch: SettingsPatch,
+      stored: AppSettings,
+      fieldId: string | null,
+      acknowledge: boolean
+    ): Promise<boolean> => {
+      let failed = false;
+      const retry = () => {
+        void savePatch(patch, stored, fieldId, true).then((saved) => {
+          // The retried value is stored now: it is the clean baseline.
+          if (saved) {
+            savedSettingsRef.current = applySettingsPatch(savedSettingsRef.current, patch);
+          }
+        });
+      };
+      return updateSettingsWith((latest) => applySettingsPatch(latest, patch), {
+        setting: settingNameFor(contentRef.current, fieldId, patch),
+        retry,
+        onFailed: () => {
+          failed = true;
+          revertFailedSave(patch, stored);
+        },
+      }).then(() => {
+        if (acknowledge) acknowledgeSave(fieldId, failed ? "failed" : "saved");
+        return !failed;
+      });
+    },
+    [updateSettingsWith, revertFailedSave, acknowledgeSave]
+  );
+
+  /**
+   * Persist the pending edits. The persisted document is region-authoritative
+   * (#2404): the save persists and folds it into the region. Pin the local
+   * baseline so a later edit's dirty check compares against what we persist; a
+   * failed save puts the baseline (and the screen) back (#7135).
    */
   const persistSettings = useCallback(
-    (toSave: AppSettings) => {
-      const patch = pendingPatchRef.current;
+    (toSave: AppSettings, acknowledge = false) => {
+      const stored = savedSettingsRef.current;
+      const patch = pendingPatchRef.current ?? diffSettings(stored, toSave);
+      const fieldId = pendingFieldRef.current;
       pendingSettingsRef.current = null;
       pendingPatchRef.current = null;
       savedSettingsRef.current = toSave;
       dirtyRef.current = false;
-      if (patch) void updateSettingsWith((latest) => applySettingsPatch(latest, patch));
-      else void updateSettings(toSave);
+      void savePatch(patch, stored, fieldId, acknowledge);
     },
-    [updateSettings, updateSettingsWith]
+    [savePatch]
   );
 
-  // Debounced auto-save. A normal fire persists, clears the tab's dirty flag and
-  // surfaces the "Saved" acknowledgment. An early run — a close request, or the
-  // panel unmounting (`flushOnUnmount`) — persists the last <=300ms of edits via
-  // `onFlush` but deliberately does *neither* side effect: flushing must not
-  // write the dirty flag to the store or arm a new ack timer during unmount (the
-  // close-request path clears the dirty flag itself).
+  // Debounced auto-save. A normal fire persists, clears the tab's dirty flag and,
+  // once the save has finished, shows whether it was saved (#7135). An early
+  // run — a close request, or the panel unmounting (`flushOnUnmount`) — persists
+  // the last <=300ms of edits via `onFlush` but deliberately does *neither* side
+  // effect: flushing must not write the dirty flag to the store or arm a new ack
+  // timer during unmount (the close-request path clears the dirty flag itself).
   const debouncedSave = useDebouncedCallback(
     (toSave: AppSettings) => {
-      persistSettings(toSave);
+      persistSettings(toSave, true);
       setEditorDirty(tabId, false);
-      acknowledgeSaved();
     },
     SAVE_DEBOUNCE_MS,
-    { onFlush: persistSettings, flushOnUnmount: true }
+    { onFlush: (toSave: AppSettings) => persistSettings(toSave), flushOnUnmount: true }
   );
 
-  /** Track the field the user is working in (see {@link acknowledgeSaved}). */
+  /** Track the field the user is working in (see {@link acknowledgeSave}). */
   const rememberInteractedField = useCallback((event: SyntheticEvent) => {
     const id = settingsFieldIdFor(event.target, contentRef.current);
     if (id !== undefined) interactedFieldRef.current = id;
@@ -725,7 +831,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
               ? "Search results"
               : (CATEGORIES.find((c) => c.id === activeCategory)?.label ?? "Settings")}
           </h2>
-          <SettingsSavedFieldContext.Provider value={showSavedAck ? savedFieldId : null}>
+          <SettingsSavedFieldContext.Provider value={saveAckValue}>
             {renderContent()}
           </SettingsSavedFieldContext.Provider>
           {/* Persistent live region announcing each save. Visible only when no
@@ -734,7 +840,8 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
             data-testid="settings-saved-ack"
             className={[
               "settings-panel__saved-ack",
-              showSavedAck ? "settings-panel__saved-ack--visible" : "",
+              saveAck ? "settings-panel__saved-ack--visible" : "",
+              saveAck === "failed" ? "settings-panel__saved-ack--failed" : "",
               savedFieldId !== null ? "sr-only" : "",
             ]
               .filter(Boolean)
@@ -744,10 +851,17 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
             role="status"
             aria-live="polite"
           >
-            {showSavedAck && (
+            {saveAck === "saved" && (
               <>
                 <Check size={ICON_SIZE.xs} aria-hidden="true" />
                 Saved
+              </>
+            )}
+            {saveAck === "failed" && (
+              <>
+                <AlertCircle size={ICON_SIZE.xs} aria-hidden="true" />
+                Not saved
+                <span className="sr-only">: the change was undone</span>
               </>
             )}
           </span>

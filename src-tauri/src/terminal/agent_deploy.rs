@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 use termihub_core::backends::ssh::handler::SshSession;
+use termihub_core::protocol::errors::UpdateRefusal;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, trace, warn};
 
@@ -543,7 +544,7 @@ fn verify_and_install(
     let binary_bytes = std::fs::read(binary_path)
         .map_err(|e| TerminalError::RemoteError(format!("Failed to read binary: {e}")))?;
     agent_binary::verify_deploy_bytes(binary_path, &binary_bytes, version)
-        .map_err(|e| TerminalError::RemoteError(e.to_string()))?;
+        .map_err(|e| TerminalError::update_refused(UpdateRefusal::SignatureRejected, e))?;
     install_agent_bytes(
         session,
         remote_os,
@@ -1130,7 +1131,7 @@ fn stage_verified_binary(
         &expected_sha256,
         &agent_binary::deploy_signature_policy(version),
     )
-    .map_err(|e| TerminalError::RemoteError(e.to_string()))?;
+    .map_err(|e| TerminalError::update_refused(UpdateRefusal::SignatureRejected, e))?;
     let signature = agent_binary::read_signature_sidecar(binary_path);
 
     let upload_dir = prepare_posix_upload_dir(session)?;

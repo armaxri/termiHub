@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import type { SettingsUpdate } from "./GeneralSettings";
 import { BackupExportDialog } from "./BackupExportDialog";
 import { resetSettingsToDefaults } from "./storedData";
+import { applySettingsResetLive, broadcastSettingsReset } from "@/store/settingsResetLive";
 import { StoredDataConfirm } from "./StoredDataConfirm";
 import { StoredDataRow } from "./StoredDataRow";
 
@@ -24,7 +25,12 @@ export function ResetSettingsRow({ onChange }: ResetSettingsRowProps) {
   const [backupOpen, setBackupOpen] = useState(false);
 
   const run = useCallback(async () => {
+    // Shortcuts and layout live in memory from startup: put them back first, so
+    // nothing writes the old ones back over the reset (#7138), then save the
+    // reset document and tell the other windows.
+    applySettingsResetLive();
     onChange((prev) => resetSettingsToDefaults(prev));
+    await broadcastSettingsReset();
   }, [onChange]);
 
   return (
