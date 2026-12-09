@@ -1,4 +1,5 @@
 import { useServicesView } from "@/components/ServicesSidebar/servicesView";
+import { useServicesAttention } from "@/components/ServicesSidebar/servicesAttention";
 import {
   Settings,
   FileText,
@@ -74,6 +75,8 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   // One attention vocabulary (#6901): a count badge for what waits inside a
   // view, the gear's dot for an app-level step (an update, a restart).
   const pluginUpdates = usePluginUpdateCount();
+  // Services in error, not reachable or waiting, not yet seen (#7091).
+  const servicesAttention = useServicesAttention();
   const appAttention = appUpdateAttention(useUpdateChip());
   const settingsName = appAttention ? `Settings, ${appAttention.label.toLowerCase()}` : "Settings";
 
@@ -107,6 +110,12 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   badgeLabel: downMonitorLabel(downMonitors),
                   badgeTone: "error" as const,
                 })}
+                {...(item.view === "services" &&
+                  servicesAttention && {
+                    badge: servicesAttention.count,
+                    badgeLabel: servicesAttention.label,
+                    badgeTone: servicesAttention.tone,
+                  })}
                 {...(item.view === "plugins" && {
                   badge: pluginUpdates,
                   badgeLabel: updatesAvailableLabel(pluginUpdates),
