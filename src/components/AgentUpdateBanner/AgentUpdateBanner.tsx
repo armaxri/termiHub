@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useState, type ReactNode } from "react";
+import { useCallback, useState } from "react";
 import { ArrowUpCircle } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -16,9 +16,9 @@ export interface AgentUpdateBannerProps {
   agentName: string;
   /**
    * The sessions running on this agent, by the labels its "Active sessions"
-   * list shows (#5821, #5953). When there are any, the strip and the apply
-   * confirm name them: the agent does not cut them off, it waits for the last
-   * one to close before it restarts.
+   * list shows (#5821, #5953). When there are any, the strip counts them and
+   * lists them collapsed (#7039) and the apply confirm names them: the agent
+   * does not cut them off, it waits for the last one to close before it restarts.
    */
   sessionNames?: readonly string[];
 }
@@ -37,45 +37,32 @@ function sessionCount(n: number): string {
   return `${n} session${n === 1 ? "" : "s"}`;
 }
 
-/** `1 session (bash)` / `2 sessions (bash, bash 2)` (#5953). */
+/** `1 session (bash)` / `2 sessions (bash, bash 2)` (#5953), for the confirm. */
 function namedSessions(names: readonly string[]): string {
   return `${sessionCount(names.length)} (${names.join(", ")})`;
 }
 
 /**
- * The strip's note naming the sessions the update waits for (#5953). Each name
- * stays on one line (#5980): "sys-pr-agent-24ef8dc4 · bash" used to break at
- * " · bash)", so the shell name sat alone on the next line.
+ * The strip's note while sessions are open (#7039): only the count. The names
+ * sit in the collapsed list under the buttons, so a long name never pushes the
+ * apply button out of view at 800x600.
  */
-function waitingNote(names: readonly string[]): ReactNode {
-  return (
-    <>
-      Waits for {sessionCount(names.length)}{" "}
-      {names.map((name, i) => (
-        <Fragment key={`${i}-${name}`}>
-          {/* The parenthesis or comma stays with its name, never alone on a line. */}
-          <span className="agent-update-banner__session-part">
-            {i === 0 && "("}
-            <span className="agent-update-banner__session" title={name}>
-              {name}
-            </span>
-            {i === names.length - 1 ? ")" : ","}
-          </span>{" "}
-        </Fragment>
-      ))}
-      to close.
-    </>
-  );
+export function waitingNote(openSessions: number): string {
+  return `Waits for ${openSessions} open session${openSessions === 1 ? "" : "s"} to close.`;
 }
 
 /**
- * What "Restart agent and update" does to the open sessions (#5980): nothing.
- * The agent does not cut them off; it updates when the last one closes.
+ * The apply button says what a click does (#7039): with sessions open it only
+ * requests the update, which waits for the last one to close; with none open
+ * the agent restarts at once.
  */
-export function keptSessionsLine(openSessions: number): string {
-  return openSessions === 1
-    ? "Your session keeps running."
-    : `Your ${openSessions} sessions keep running.`;
+export function applyLabel(openSessions: number): string {
+  return openSessions > 0 ? "Update when sessions close" : "Restart agent and update";
+}
+
+/** `Show 1 session` / `Show 3 sessions`: the summary of the collapsed name list. */
+function showSessionsLabel(openSessions: number): string {
+  return `Show ${sessionCount(openSessions)}`;
 }
 
 /** Props for {@link AgentUpdateMarker}. */
@@ -116,9 +103,12 @@ export function AgentUpdateMarker({ agentId }: AgentUpdateMarkerProps) {
  * immediately (`applied: true`); otherwise it defers until the last active
  * session disconnects (`applied: false`, `activeSessions: N`). The staged
  * binary is applied automatically on that last disconnect regardless — the
- * banner just lets the user trigger it sooner. "Later" hides the strip (#5980:
- * "Close" beside "Waits for 1 session to close." read as closing the session),
- * and the line under the apply button says the open sessions keep running.
+ * banner just lets the user trigger it sooner, so with sessions open the
+ * button reads "Update when sessions close" and only an idle agent offers
+ * "Restart agent and update" (#7039). The note gives the open-session count;
+ * their names sit in a collapsed list under the buttons, so the strip stays
+ * short enough for its primary to show at 800x600. "Later" hides the strip
+ * (#5980: "Close" beside "… to close." read as closing the session).
  * Every outcome resolves with a
  * toast; a post-apply connection drop is treated as expected.
  */
@@ -244,7 +234,7 @@ export function AgentUpdateBanner({
         className="agent-update-banner__note"
         data-testid={`agent-update-banner-note-${agentId}`}
       >
-        {openSessions > 0 ? waitingNote(sessionNames) : "The agent restarts and reconnects."}
+        {openSessions > 0 ? waitingNote(openSessions) : "The agent restarts and reconnects."}
       </span>
       <div className="agent-update-banner__actions">
         <Button
@@ -261,16 +251,31 @@ export function AgentUpdateBanner({
           onClick={handleApplyClick}
           data-testid={`agent-update-banner-apply-${agentId}`}
         >
-          Restart agent and update
+          {applyLabel(openSessions)}
         </Button>
       </div>
       {openSessions > 0 && (
-        <span
-          className="agent-update-banner__consequence"
-          data-testid={`agent-update-banner-consequence-${agentId}`}
+        // Under the buttons, collapsed (#7039): opening it never moves them.
+        <details
+          className="agent-update-banner__sessions"
+          data-testid={`agent-update-banner-sessions-${agentId}`}
         >
-          {keptSessionsLine(openSessions)}
-        </span>
+          <summary data-testid={`agent-update-banner-sessions-toggle-${agentId}`}>
+            {showSessionsLabel(openSessions)}
+          </summary>
+          <ul className="agent-update-banner__session-list">
+            {sessionNames.map((name, i) => (
+              <li
+                key={`${i}-${name}`}
+                className="agent-update-banner__session"
+                title={name}
+                data-testid={`agent-update-banner-session-${agentId}-${i}`}
+              >
+                {name}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       <ConfirmDialog
         open={confirming}
