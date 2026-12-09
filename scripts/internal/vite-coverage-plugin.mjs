@@ -25,14 +25,15 @@
 // the ~1,300 bundled src/ modules that literal is ~32 MB of the ~45 MB of
 // instrumented code (the plain source is ~9 MB), and Rollup keeps an AST of
 // every module for the whole build, so the literal alone cost millions of AST
-// nodes: the build peaked at 4.2-4.3 GiB of heap. `compactCoverageData`
-// rewrites the literal to `JSON.parse("...")`, a single string node per
-// module. The runtime `window.__coverage__` is the same data (the harness
+// nodes: the build peaked at 4.2-4.3 GiB of heap and needed a 6 GB limit.
+// `compactCoverageData` rewrites the literal to `JSON.parse("...")`, a single
+// string node per module. The runtime `window.__coverage__` is the same data (the harness
 // reads it as JSON anyway), and every instrumented module is still
 // instrumented, so the harness measures exactly what it measured before.
 // Modules with nothing to measure (type-only or re-export-only files) are left
 // untouched (`hasMeasurableCode`): they carry no lines, so they add nothing to
-// the unified report, whose denominator comes from the unit lcov.
+// the unified report, whose denominator comes from the unit lcov. With both,
+// the build fits the normal 4 GB heap (~3.2 GiB peak; vite-build.mjs).
 import { createHash } from "node:crypto";
 import path from "node:path";
 
