@@ -18,6 +18,13 @@ A modern, cross-platform terminal hub for managing multiple connections.
 
 termiHub provides a VS Code-like interface for managing multiple terminal connections — local shells, SSH, serial, telnet, Docker containers, and WSL distributions — with split views, drag-and-drop tabs, SSH tunneling, and organized connection management. A shared Rust core (`termihub-core`) powers both the desktop app and a remote agent for background sessions on headless servers. Built with [Tauri](https://tauri.app/), [React](https://react.dev/), and [Rust](https://www.rust-lang.org/).
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/main-window-light.png">
+    <img src="docs/images/readme/main-window-dark.png" alt="The termiHub main window: the Connections sidebar with folders of SSH, serial and Docker connections and a remote agent, and two SSH terminals side by side, one running a deploy script and one following an application log.">
+  </picture>
+</p>
+
 ## Installation
 
 Download the latest release for your platform from the [GitHub Releases page](https://github.com/armaxri/termiHub/releases). Release assets follow the naming pattern `termiHub-<version>-<platform>.<ext>` (for example, `termiHub-0.1.0-macos-arm64.dmg`).
@@ -173,12 +180,26 @@ Prefer to build it yourself? See [Development](#development) below.
 - **X11 forwarding** — Forward remote GUI applications to your local X server
 - **System monitoring** — Real-time CPU, memory, swap, disk, and network throughput stats for remote hosts
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/file-transfer-light.png">
+    <img src="docs/images/readme/file-transfer-dark.png" alt="The dual-pane transfer view: a local project folder on the left, the server's folder over SFTP on the right, and the Transfers panel below with an upload at 63 % and a finished download.">
+  </picture>
+</p>
+
 ### Power Tools
 
 - **Plugin system** — Extend termiHub with installable plugins, managed from the Plugins sidebar, with a curated plugin index to browse and install from (Settings → Plugins → Add a plugin → Browse…; every download is checksum-verified and still needs your review). Includes **native (cdylib) backends** with an Ed25519 signature / trust model. Native plugins are off by default; each one runs out of process in an OS sandbox (`termihub-plugin-runner`) — see the plugin trust warning under [Security](#security)
 - **Network diagnostics** — Built-in ping, traceroute, ping sweep, port check, DNS lookup, HTTP monitor, and Wake-on-LAN. Open them from the **Network tools** view, the command palette, or a connection's right-click **Network tools** menu; each run can export its results and is kept in a history (see [Network Tools](#network-tools))
 - **Embedded servers** — Run local HTTP, FTP, and TFTP servers with lifecycle management for quick file serving and device provisioning. Manage them from the **Services** view in the Activity Bar, or share a folder from the file browser (**Share via …**). A server can run on this computer or on a remote agent (**Run on**); the choice is saved, and a server whose agent is offline, removed or too old is not started anywhere and its row says why
 - **Automations** — Record what you type in a terminal or create an automation step by step, then run it with one click, on many terminals, on a trigger or on a schedule (see [Automations](#automations))
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/services-light.png">
+    <img src="docs/images/readme/services-dark.png" alt="The Services sidebar: SSH tunnels (a running database forward, a running remote forward and a stopped SOCKS proxy) and file servers (a running HTTP server and a stopped TFTP server), each with its state and the address to use.">
+  </picture>
+</p>
 
 ### Workspace and Windows
 
@@ -196,6 +217,13 @@ Prefer to build it yourself? See [Development](#development) below.
 - **Layout presets** — Default, Focus (no sidebar), and Zen (minimal UI) modes
 - **Built-in editor** — Edit local and remote files with Monaco Editor (syntax highlighting, search, minimap)
 - **Schema-driven settings** — Connection types declare their own settings; the UI renders them automatically
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/command-palette-light.png">
+    <img src="docs/images/readme/command-palette-dark.png" alt="The command palette over the workspace, listing saved connections with their types and saved workspaces.">
+  </picture>
+</p>
 
 ### Security
 
