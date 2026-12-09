@@ -9,7 +9,9 @@ name: Build
 # --all-targets (Rust Code Quality) and the Linux test build (Run Tests). Every
 # push to develop/main runs it, so its release-binary guards (plugin runner
 # digest, no test-bridge code, shell-integration CLI smoke) still grade every
-# merge; a red develop run is the alarm. PRs into main (release PRs) keep it:
+# merge; a red develop run is the alarm, and the release integration gate
+# (scripts/internal/release-integration-gate.mjs, #7025) refuses a release whose
+# commit has no green Build push run. PRs into main (release PRs) keep it:
 # main's enforced protection requires "Build on ubuntu-latest".
 on:
   pull_request:

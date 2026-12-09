@@ -19,6 +19,7 @@ import { SettingsField } from "./SettingsField";
 import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { DEFAULT_SHELL_ANCHOR } from "./settingsAnchors";
+import { isStaleSelectValue, staleSelectLabel, staleSelectMessage } from "@/utils/staleSelectValue";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 type FileLogLevel = NonNullable<AppSettings["fileLogLevel"]>;
@@ -45,6 +46,8 @@ interface GeneralSettingsProps {
 
 export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSettingsProps) {
   const [availableShells, setAvailableShells] = useState<ShellType[]>([]);
+  // Until the first detection lands, every saved shell would look missing.
+  const [shellsDetected, setShellsDetected] = useState(false);
   const [gitBashSetupOpen, setGitBashSetupOpen] = useState(false);
   const [logFilePath, setLogFilePath] = useState<string | null>(null);
   const platformDefaultShell = useAppStore((s) => s.defaultShell);
@@ -74,7 +77,10 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
   );
 
   const refreshShells = useCallback(() => {
-    detectAvailableShells().then(setAvailableShells);
+    detectAvailableShells().then((shells) => {
+      setAvailableShells(shells);
+      setShellsDetected(true);
+    });
   }, []);
 
   useEffect(() => {
@@ -87,6 +93,18 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
   // install instead of silently leaving bash unavailable (#1672).
   const offerGitBashSetup = shouldOfferGitBashSetup(isWindows(), availableShells);
 
+  // A saved default shell that is no longer installed shows as
+  // "<shell> (not found)" with a line saying so, never as a blank select
+  // (#6991).
+  const staleDefaultShell: ShellType | undefined =
+    shellsDetected &&
+    isStaleSelectValue(
+      settings.defaultShell,
+      availableShells.map((value) => ({ value }))
+    )
+      ? (settings.defaultShell as ShellType)
+      : undefined;
+
   return (
     <>
       <div className="settings-panel__category">
@@ -95,7 +113,12 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
         {show("defaultShell") && (
           <SettingsField
             label="Default shell"
-            hint="Default shell for new local terminal sessions."
+            hint={
+              staleDefaultShell
+                ? staleSelectMessage(getShellLabel(staleDefaultShell, platformDefaultShell))
+                : "Default shell for new local terminal sessions."
+            }
+            hintVariant={staleDefaultShell ? "warning" : "default"}
             anchor={DEFAULT_SHELL_ANCHOR}
           >
             <Select
@@ -122,6 +145,11 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
                 )}
                 )
               </SelectItem>
+              {staleDefaultShell && (
+                <SelectItem value={staleDefaultShell}>
+                  {staleSelectLabel(getShellLabel(staleDefaultShell, platformDefaultShell))}
+                </SelectItem>
+              )}
               {availableShells.map((shell) => (
                 <SelectItem key={shell} value={shell}>
                   {getShellLabel(shell, platformDefaultShell)}

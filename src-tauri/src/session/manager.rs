@@ -2259,6 +2259,26 @@ impl SessionManager {
             .available_types()
     }
 
+    /// Re-read the settings schema of `type_id` from a fresh instance and
+    /// store it (#6991): the installed WSL distributions or local shells
+    /// change while the app runs. The schema is read outside the registry
+    /// lock, since it may run a program (`wsl.exe --list`); call this from a
+    /// blocking task. Returns `false` for an unknown type.
+    pub fn refresh_type_schema(&self, type_id: &str) -> bool {
+        let instance = {
+            let registry = self.registry.lock().unwrap_or_else(|e| e.into_inner());
+            match registry.create(type_id) {
+                Ok(instance) => instance,
+                Err(_) => return false,
+            }
+        };
+        let schema = instance.settings_schema();
+        self.registry
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .set_schema(type_id, schema)
+    }
+
     /// Return the capabilities of an active session.
     /// The algorithms an open session's SSH transport negotiated (#5896): a
     /// direct SSH session's own, an agent-hosted one's asked of the agent.
