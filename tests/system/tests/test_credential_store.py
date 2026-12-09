@@ -136,9 +136,10 @@ class TestCredentialStore(
         assert self.credential_store_unlocked_master_password()
 
     def test_saved_password_is_reused_on_reconnect(self):
-        # With an active store the password prompt's "Save password" box defaults on,
-        # so the first connect stores the credential. The second connect must resolve
-        # it from the store and land in a terminal without prompting again.
+        # A stored password is used only when the connection's "Save credentials"
+        # is on (#6963), and the prompt's "Save password" box starts as that flag,
+        # so the first connect stores the credential. The second connect must
+        # resolve it from the store and land in a terminal without prompting again.
         self.setup_master_password_store(MASTER_PASSWORD)
         name = unique_name("cred-reuse")
         self.create_ssh_connection(
@@ -146,6 +147,7 @@ class TestCredentialStore(
             host=SSH_HOST,
             port=SSH_PASSWORD_PORT,
             username=SSH_USERNAME,
+            save_password=True,
             connect=False,
         )
         # Wait for the id to settle before connecting: the credential is stored under
@@ -182,6 +184,8 @@ class TestCredentialStore(
         # Locking the store mid-session means the next connect cannot read stored
         # credentials, so it must raise the unlock dialog first; unlocking lets the
         # connect proceed (here to the password prompt, since the connection is new).
+        # Only a connection with "Save credentials" on reads the store, so only it
+        # raises the unlock gate (#6963).
         self.setup_master_password_store(MASTER_PASSWORD)
         name = unique_name("cred-unlock")
         self.create_ssh_connection(
@@ -189,6 +193,7 @@ class TestCredentialStore(
             host=SSH_HOST,
             port=SSH_PASSWORD_PORT,
             username=SSH_USERNAME,
+            save_password=True,
             connect=False,
         )
         self.require_connection(name)
@@ -207,10 +212,10 @@ class TestCredentialStore(
 
     def test_typo_is_never_saved(self):
         # #5156: a typed password is saved only once its connect succeeds. A wrong
-        # password (the save box defaults on) fails to authenticate and is never
-        # written, so the next connect prompts afresh — no "saved password was
-        # rejected" notice — and the correct password, once connected, is saved
-        # and reused without a prompt.
+        # password (the save box starts on, as "Save credentials" is on, #6963)
+        # fails to authenticate and is never written, so the next connect prompts
+        # afresh — no "saved password was rejected" notice — and the correct
+        # password, once connected, is saved and reused without a prompt.
         self.setup_master_password_store(MASTER_PASSWORD)
         name = unique_name("cred-typo")
         self.create_ssh_connection(
@@ -218,6 +223,7 @@ class TestCredentialStore(
             host=SSH_HOST,
             port=SSH_PASSWORD_PORT,
             username=SSH_USERNAME,
+            save_password=True,
             connect=False,
         )
         self.require_stable_connection(name)
@@ -250,8 +256,9 @@ class TestCredentialStore(
     def test_disabled_save_does_not_store_and_reprompts(self):
         # The inverse of test_saved_password_is_reused_on_reconnect, and the last
         # behavior the old credential-store-infra.test.js (CRED-06) still covered:
-        # when the user unchecks the (default-on) "Save password" box, nothing is
-        # written to the store, so the next connect must prompt again.
+        # when the user unchecks the "Save password" box (it starts on because the
+        # connection's "Save credentials" is on, #6963), nothing is written to the
+        # store, so the next connect must prompt again.
         self.setup_master_password_store(MASTER_PASSWORD)
         name = unique_name("cred-nosave")
         self.create_ssh_connection(
@@ -259,6 +266,7 @@ class TestCredentialStore(
             host=SSH_HOST,
             port=SSH_PASSWORD_PORT,
             username=SSH_USERNAME,
+            save_password=True,
             connect=False,
         )
         self.require_stable_connection(name)

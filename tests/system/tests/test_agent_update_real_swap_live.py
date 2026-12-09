@@ -196,10 +196,8 @@ class TestAgentUpdateRealSwapLive(
         self.announce_agent_update(applier["id"], available_version=REMOTE_AGENT_PENDING_VERSION)
         self.wait_agent_update_banner(applier["id"])
         self.apply_agent_update_now(applier["id"])
-        self.wait(
-            lambda: self.agent_update_dismissed(applier["id"]),
-            what="the deferred Apply Now to dismiss the banner",
-        )
+        # Deferred: the strip turns into the waiting note (#7126).
+        self.wait_agent_update_waiting(applier["id"])
         assert self.has_terminal(), "the deferred request must not tear down the busy session"
         assert host.sha256(host.installed_agent) == installed_before, (
             "a deferred update must not swap while a session is busy"

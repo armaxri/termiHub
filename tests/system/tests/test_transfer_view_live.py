@@ -157,9 +157,14 @@ class TestTransferViewLive(
     def _point_local_pane(self) -> None:
         # Forward slashes: the local listing accepts them on Windows too (#2683).
         target = str(self._local).replace("\\", "/")
-        # The bar is breadcrumbs until clicked: the empty space after the
-        # segments opens the path editor (#5540, #5541).
-        self.driver.click("transfer-pane-local-path-edit")
+        # The bar is breadcrumbs until clicked: the current folder's crumb opens
+        # the path editor (#5540, #5541), as does the empty space after the
+        # segments. That space is 0px wide once the crumbs fill the bar (#7036),
+        # which a Windows pane's "This PC" drive menu (#7185) makes the usual
+        # case, so the leaf crumb comes first.
+        shown = self._pane_path("local").replace("\\", "/").rstrip("/")
+        leaf = f"transfer-pane-local-crumb-{shown.rsplit('/', 1)[-1] or '/'}"
+        self.driver.click(leaf if self.driver.exists(leaf) else "transfer-pane-local-path-edit")
         field = "transfer-pane-local-path-input"
         self.wait(lambda: self.driver.exists(field), what="the local pane's path editor")
         self.driver.type(field, target)

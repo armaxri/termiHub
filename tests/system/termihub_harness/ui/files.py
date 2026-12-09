@@ -85,9 +85,19 @@ class FileBrowserPathReads(HarnessMixin):
             self.invoke_toolbar_action(action, overflow=self.MORE_ACTIONS)
             return
         for attempt in range(3):
-            self.reveal_toolbar_action(parent, overflow=self.MORE_ACTIONS)
+            opened = self.reveal_toolbar_action(parent, overflow=self.MORE_ACTIONS)
             if not self.driver.exists(action):
-                self.driver.click(parent)
+                try:
+                    self.driver.click(parent)
+                except BridgeError as exc:
+                    # The row is measured after its first paint: a "…" opened
+                    # while it still showed no inline actions stays open once
+                    # "New" moves inline beside it, and covers it. Close it and
+                    # look again.
+                    if not opened or "open menus" not in str(exc) or attempt == 2:
+                        raise
+                    self.driver.close_menus()
+                    continue
             self.wait(lambda: self.driver.exists(action), what=f"{action!r} in the 'New' menu")
             try:
                 self.driver.click(action)

@@ -48,15 +48,16 @@ With both in place, the reachable Apply-Now outcome against a live agent is the
   RPC → ``applied: false`` — the one seam no other test exercises through the
   desktop UI (Vitest mocks the command; the Rust integration suites drive the RPC
   directly), and it defers against the agent's *real* staged update, not a faked one,
-* the deferred handler dismisses the banner while **keeping** the staged update
-  (it still lands on the last disconnect) and **never interrupts** the session.
+* the deferred handler turns the strip into the one-line waiting note with
+  Cancel (#7126) while **keeping** the staged update (it still lands on the last
+  disconnect) and **never interrupts** the session.
 
-The deferred branch is distinguished from a failed apply *without* reading the
-toast — toasts carry no ``data-testid`` and no system test asserts one. Only the
-deferred (non-error) branch dismisses the banner, so the dismissed flag plus the
-retained update record is an unambiguous, testid-based signal. The toast's exact
-*wording and session count* stay a Vitest case (``AgentUpdateBanner.test.tsx``),
-as does the **applied-immediately** toast, which remains architecturally
+The deferred branch is distinguished from a failed apply *without* reading a
+toast. Only the deferred (non-error) branch records a ``waiting`` update in the
+store and renders the note, so that record, the note naming the version and the
+retained update record are an unambiguous, testid-based signal. The marker's
+*session count* stays a Vitest case (``AgentUpdateBanner.test.tsx``), as does
+the **applied-immediately** progress toast, which remains architecturally
 unreachable live: an idle apply swaps the binary and re-execs before the RPC can
 respond (and the armed hook's default staged path does not exist, so an idle apply
 would fail rather than succeed anyway).
@@ -150,14 +151,13 @@ class TestAgentUpdateApplyNowLive(
         # (applied: false) against the agent's genuine pending_update.
         self.apply_agent_update_now(agent["id"])
 
-        # The deferred handler dismisses the banner (an errored apply would leave
-        # it up), so the dismissed flag going true is the proof the deferred RPC
+        # The deferred handler turns the strip into the waiting note (#7126); an
+        # errored apply records nothing and keeps the apply button. So the
+        # waiting record and its note are the proof the deferred RPC
         # round-tripped through the desktop end to end.
-        self.wait(
-            lambda: self.agent_update_dismissed(agent["id"]),
-            what="the deferred Apply Now to dismiss the banner",
-        )
-        self.wait_no_agent_update_banner(agent["id"])
+        note = self.wait_agent_update_waiting(agent["id"])
+        assert REMOTE_AGENT_PENDING_VERSION in note
+        assert not self.driver.exists(f"{self.UPDATE_BANNER_APPLY}-{agent['id']}")
 
         # Deferred keeps the staged update — it still lands on the last disconnect
         # — and never interrupts the busy session (its terminal stays live).

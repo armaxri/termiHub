@@ -22,10 +22,9 @@ Every tab is a local shell, so the suite needs no containers. Most tabs are
 renamed to unique titles, so the assertions can tell the restored tabs apart
 from the default tab a fresh app opens.
 
-The saved formats keep no per-panel active tab. A workspace launch and a
-last-session restore therefore both make the first group, its first panel and
-each panel's first tab active. The suite asserts that contract, except that
-last-session restore keeps the active *group*.
+Both saved formats keep what was shown (#7057): each window's shown group,
+each group's focused panel and each panel's shown tab. The suite records those
+before the save and asserts a restore brings back the same ones.
 """
 
 from __future__ import annotations
@@ -299,16 +298,36 @@ class TestWorkspaceRestoreUi(
         self.wait(lambda: len(self._groups()) == 1, what="a single tab group")
 
     # ── Assertions ───────────────────────────────────────────────────────────
-    def _assert_first_tabs_active(self, group_index: int) -> None:
-        """Each panel shows its first tab (the saved formats keep no selection)."""
-        for leaf in _leaves(self._group_tree(group_index)):
-            tabs = leaf.get("tabs") or []
-            assert tabs, f"panel {leaf.get('id')} restored empty"
-            assert leaf.get("activeTabId") == tabs[0]["id"], (
-                f"panel {leaf.get('id')} should show its first tab {tabs[0].get('title')!r}"
-            )
+    def _focus(self) -> tuple[int, list[int]]:
+        """What the active group shows: its focused panel and each panel's tab.
 
-    def _assert_restored(self, expected_shape: list[Any], *, active_group: int) -> None:
+        Returned as the focused panel's index among the group's panels (in tree
+        order) and, per panel, the index of its shown tab. Indexes, not ids:
+        a restore mints fresh ids. The saved formats keep both (#7057).
+        """
+        leaves = _leaves(self._group_tree(self._active_group_index()))
+        active_panel = self.driver.get_state("activePanelId")
+        panel = next((i for i, leaf in enumerate(leaves) if leaf.get("id") == active_panel), -1)
+        shown = [
+            next(
+                (
+                    i
+                    for i, tab in enumerate(leaf.get("tabs") or [])
+                    if tab.get("id") == leaf.get("activeTabId")
+                ),
+                -1,
+            )
+            for leaf in leaves
+        ]
+        return panel, shown
+
+    def _assert_restored(
+        self,
+        expected_shape: list[Any],
+        *,
+        active_group: int,
+        expected_focus: tuple[int, list[int]],
+    ) -> None:
         self.wait(
             lambda: len(self._groups()) == len(expected_shape),
             what=f"{len(expected_shape)} tab groups to be restored",
@@ -322,17 +341,16 @@ class TestWorkspaceRestoreUi(
             lambda: self._layout_shape() == expected_shape,
             what="the restored panel tree, titles and tab types to match the saved ones",
         )
-        # The first panel of the active group has focus, showing its first tab.
-        first_leaf = _leaves(self._group_tree(active_group))[0]
-        assert self.driver.get_state("activePanelId") == first_leaf["id"]
+        # The saved panel has focus and every panel shows its saved tab (#7057).
+        assert self._focus() == expected_focus
+        leaves = _leaves(self._group_tree(active_group))
+        panel_index, shown = expected_focus
+        focused = leaves[panel_index]
         active = self.active_tab()
-        assert active is not None and active["id"] == first_leaf["tabs"][0]["id"]
-        self._assert_first_tabs_active(active_group)
+        assert active is not None and active["id"] == focused["tabs"][shown[panel_index]]["id"]
         # The tab each panel shows reconnects to a live shell. (Background tabs
         # are left out: only what the user sees has to be live right away.)
-        terminals = [
-            leaf["tabs"][0] for leaf in _leaves(self.driver.get_state("rootPanel"))
-        ]
+        terminals = [leaf["tabs"][index] for leaf, index in zip(leaves, shown)]
         assert all(t.get("contentType") == "terminal" for t in terminals)
         try:
             self.wait(
@@ -375,6 +393,7 @@ class TestWorkspaceRestoreUi(
         self.driver.click(f"tab-group-chip-{second}")
         self.wait(lambda: self._active_group_index() == 1, what="the second group active")
         expected = self._layout_shape()
+        focus = self._focus()
 
         # Persisted on layout change, not on quit: wait until the file holds
         # every renamed tab so the ungraceful kill cannot race the save.
@@ -388,7 +407,7 @@ class TestWorkspaceRestoreUi(
         # _fresh_app left at "never". Pin "always" on disk for the relaunch.
         self.restart_app(between=lambda: self._write_restore_mode("always"))
 
-        self._assert_restored(expected, active_group=1)
+        self._assert_restored(expected, active_group=1, expected_focus=focus)
         self.delay4user(2, reason="last session restored after restart")
 
     def test_saved_workspace_is_launched_by_the_cli_flag_on_relaunch(self):
@@ -397,11 +416,12 @@ class TestWorkspaceRestoreUi(
         name = f"ws-cli-{_tag()}"
         self._build_layout(name)
         expected = self._layout_shape()
+        focus = self._focus()
         self._save_workspace(name)
 
         self.restart_app(args=["--workspace", name])
 
-        self._assert_restored(expected, active_group=0)
+        self._assert_restored(expected, active_group=0, expected_focus=focus)
         assert self.driver.get_state("activeWorkspaceName") == name
         self.delay4user(2, reason="workspace launched by --workspace")
 
@@ -409,6 +429,7 @@ class TestWorkspaceRestoreUi(
         name = f"ws-sidebar-{_tag()}"
         self._build_layout(name)
         expected = self._layout_shape()
+        focus = self._focus()
         workspace_id = self._save_workspace(name)
 
         self.restart_app()
@@ -430,7 +451,7 @@ class TestWorkspaceRestoreUi(
         if self.driver.exists(CONFIRM_LAUNCH_DIALOG):
             self.driver.click(CONFIRM_LAUNCH)
 
-        self._assert_restored(expected, active_group=0)
+        self._assert_restored(expected, active_group=0, expected_focus=focus)
         self.delay4user(2, reason="workspace launched from the sidebar")
 
     def test_multi_window_workspace_respawns_its_second_window(self):
