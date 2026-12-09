@@ -873,13 +873,13 @@ shows that its fix passes before it deletes them.
 
 ### CI
 
-The `Rendered Visual Checks` job in `code-quality.yml` runs on every PR that
-touches the `frontend` area (`tests/visual/` is part of it) and on every push to
-`develop` and `main`. It is part of the `PR Gate`. On a PR it runs as four
-Playwright shards, `Rendered Visual Checks (1/4)` to `(4/4)`, each uploading
-`visual-check-screenshots-shard-<k>`; a push or dispatch runs one unsharded job
-that uploads the complete `visual-check-screenshots` artifact and is the only
-run that reports stale allowlist entries. The suite itself takes a few
+The `Rendered Visual Checks` job in `code-quality.yml` runs post-merge only
+(lean PR lane, 2026-12-09): on every push to `develop` and `main` and on
+`workflow_dispatch`, never on a PR, so it is not part of the `PR Gate`. A red
+`develop` run is the alarm and is fixed right away. It runs as one job that
+uploads the complete `visual-check-screenshots` artifact and reports stale
+allowlist entries. Run `pnpm test:visual` locally before pushing a UI change, or
+dispatch Code Quality on the branch. The suite itself takes a few
 minutes on the two CI workers; the sidebar row and overflow checks (#4954) are
 the slowest part, because they hover every row and boot a fresh app per
 overflow action.

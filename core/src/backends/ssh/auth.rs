@@ -176,6 +176,7 @@ where
         clock: PromptClock::capture(),
         owner: super::prompt_owner::current_prompt_owner(),
         connection_name: super::prompt_owner::current_prompt_connection_name(),
+        role: super::prompt_owner::current_prompt_host_role(),
         verifier,
         ..HandshakeContext::default()
     };

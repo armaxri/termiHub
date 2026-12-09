@@ -480,6 +480,7 @@ async fn drop_reconnects_reattaches_pumps_and_resends_size() {
             InputEvent::Key {
                 code: "KeyA".into(),
                 pressed: true,
+                keysym: None,
             },
         )
         .await

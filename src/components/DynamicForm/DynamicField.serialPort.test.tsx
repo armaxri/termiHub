@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { listSerialPorts } from "@/services/api";
+import { listSerialPortInfos } from "@/services/api";
 import type { SettingsField } from "@/types/schema";
 import { DynamicField } from "./DynamicField";
 import { SERIAL_PORT_RESCAN_INTERVAL_MS } from "./useSerialPortRescan";
 
-vi.mock("@/services/api", () => ({ listSerialPorts: vi.fn() }));
+vi.mock("@/services/api", () => ({ listSerialPortInfos: vi.fn() }));
 
-const lister = listSerialPorts as ReturnType<typeof vi.fn>;
+const lister = listSerialPortInfos as ReturnType<typeof vi.fn>;
 
 const serialPortField: SettingsField = {
   key: "port",

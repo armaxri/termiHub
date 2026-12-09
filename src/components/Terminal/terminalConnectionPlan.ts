@@ -151,6 +151,7 @@ export function resolveEstablishmentPlan(input: EstablishmentPlanInput): Establi
  */
 export type AgentSpawnAction =
   | { kind: "authFailed" }
+  | { kind: "serialPortMissing" }
   | { kind: "waitForAgent" }
   | { kind: "reconnectAgentThenWait" }
   | { kind: "giveUp" }
@@ -197,6 +198,12 @@ export interface AgentSpawnActionInput {
    * credentials can never succeed (#3089).
    */
   authFailed?: boolean;
+  /**
+   * Whether an agent-hosted serial session failed because its port is missing
+   * (the typed `not_found` code, #6956). Retrying the same port only delays the
+   * "Serial port not found" screen that offers the ports that are there.
+   */
+  serialPortMissing?: boolean;
 }
 
 /**
@@ -211,11 +218,17 @@ export interface AgentSpawnActionInput {
  * @returns the chosen {@link AgentSpawnAction}
  */
 export function resolveAgentSpawnAction(input: AgentSpawnActionInput): AgentSpawnAction {
-  const { agentState, attempt, maxAttempts, authFailed } = input;
+  const { agentState, attempt, maxAttempts, authFailed, serialPortMissing } = input;
 
   // A rejected credential is terminal whatever the transport state (#3089).
   if (authFailed) {
     return { kind: "authFailed" };
+  }
+
+  // So is a missing serial port: the agent answered, the port is not there
+  // (#6956). The failure screen rescans and offers the ports that are.
+  if (serialPortMissing) {
+    return { kind: "serialPortMissing" };
   }
 
   // The agent transport is still (re)connecting — park and wait for "connected".

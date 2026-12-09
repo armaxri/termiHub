@@ -279,6 +279,94 @@ fn sysfs_identity_walks_up_to_the_usb_device() {
     assert_eq!(usb_identity_from_sysfs(&class_tty, "ttyS0"), None);
 }
 
+/// The port list names each USB adapter (#6932): the sysfs reader returns the
+/// USB device's `product` and `manufacturer` with its identity, for a
+/// ttyUSB (FTDI, a vendor driver under an interface) and a ttyACM (CDC ACM)
+/// device alike, and nothing for a built-in UART.
+#[cfg(unix)]
+#[test]
+fn sysfs_details_name_the_usb_device() {
+    use std::os::unix::fs::symlink;
+    let root = tempfile::tempdir().unwrap();
+    let class_tty = root.path().join("class/tty");
+    let add = |tty: &str, usb: &str, files: &[(&str, &str)]| {
+        let usb = root.path().join("devices").join(usb);
+        // The tty sits under the device's first interface (`1-1:1.0`).
+        let iface = usb
+            .join(format!(
+                "{}:1.0",
+                usb.file_name().unwrap().to_string_lossy()
+            ))
+            .join(tty);
+        std::fs::create_dir_all(&iface).unwrap();
+        for (name, value) in files {
+            std::fs::write(usb.join(name), value).unwrap();
+        }
+        std::fs::create_dir_all(class_tty.join(tty)).unwrap();
+        symlink(&iface, class_tty.join(tty).join("device")).unwrap();
+    };
+    add(
+        "ttyUSB0",
+        "usb1/1-1",
+        &[
+            ("idVendor", "0403\n"),
+            ("idProduct", "6001\n"),
+            ("serial", "A10K3Z\n"),
+            ("product", "FT232R USB UART\n"),
+            ("manufacturer", "FTDI\n"),
+        ],
+    );
+    add(
+        "ttyACM0",
+        "usb1/1-2",
+        &[
+            ("idVendor", "2341\n"),
+            ("idProduct", "0043\n"),
+            ("product", "Arduino Uno\n"),
+            ("manufacturer", "Arduino (www.arduino.cc)\n"),
+        ],
+    );
+    std::fs::create_dir_all(root.path().join("devices/platform/serial8250/ttyS0")).unwrap();
+    std::fs::create_dir_all(class_tty.join("ttyS0")).unwrap();
+    symlink(
+        root.path().join("devices/platform/serial8250/ttyS0"),
+        class_tty.join("ttyS0/device"),
+    )
+    .unwrap();
+
+    assert_eq!(
+        usb_details_from_sysfs(&class_tty, "ttyUSB0"),
+        Some(SerialDeviceDetails {
+            description: Some("FT232R USB UART".to_string()),
+            manufacturer: Some("FTDI".to_string()),
+            identity: Some(SerialDeviceIdentity {
+                vendor_id: "0403".to_string(),
+                product_id: "6001".to_string(),
+                serial_number: Some("A10K3Z".to_string()),
+            }),
+        })
+    );
+    let acm = usb_details_from_sysfs(&class_tty, "ttyACM0").expect("usb device");
+    assert_eq!(acm.description.as_deref(), Some("Arduino Uno"));
+    assert_eq!(acm.identity.and_then(|i| i.serial_number), None);
+    assert_eq!(usb_details_from_sysfs(&class_tty, "ttyS0"), None);
+    assert_eq!(usb_details_from_sysfs(&class_tty, "ttyUSB9"), None);
+}
+
+/// The live platform reader keeps the order and the length of the list it is
+/// given, and has nothing to say about a port that does not exist.
+#[test]
+fn platform_details_follow_the_given_ports() {
+    let ports = vec![
+        "/dev/termihub-no-such-port-6932".to_string(),
+        "COM255".to_string(),
+    ];
+    assert_eq!(
+        platform_port_details(&ports),
+        vec![SerialDeviceDetails::default(); 2]
+    );
+}
+
 // --- macOS and Windows port names (#5394) ---
 
 #[test]

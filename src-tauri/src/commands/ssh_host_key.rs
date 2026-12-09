@@ -58,6 +58,24 @@ pub struct SshTrustedHost {
     pub host: String,
     /// SHA-256 host-key fingerprints trusted for this host.
     pub fingerprints: Vec<String>,
+    /// The same keys, in the same order, with the key type and the date each
+    /// was trusted when termiHub recorded them (#6968).
+    pub keys: Vec<SshTrustedKey>,
+}
+
+/// One trusted host key with its details (#6968).
+#[derive(Debug, Clone, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+pub struct SshTrustedKey {
+    /// SHA-256 host-key fingerprint.
+    pub fingerprint: String,
+    /// The key algorithm, e.g. `ssh-ed25519`; `null` for a key remembered
+    /// before termiHub recorded it.
+    pub key_type: Option<String>,
+    /// When the key was trusted (RFC 3339 UTC); `null` for a key remembered
+    /// before termiHub recorded it.
+    pub added_at: Option<String>,
 }
 
 /// List every remembered SSH host and its trusted host-key fingerprints, so the
@@ -68,9 +86,20 @@ pub async fn ssh_trust_list(
 ) -> Result<Vec<SshTrustedHost>, TerminalError> {
     Ok(verifier
         .trust_store()
-        .entries()
+        .trusted_keys()
         .into_iter()
-        .map(|(host, fingerprints)| SshTrustedHost { host, fingerprints })
+        .map(|(host, keys)| SshTrustedHost {
+            host,
+            fingerprints: keys.iter().map(|k| k.fingerprint.clone()).collect(),
+            keys: keys
+                .into_iter()
+                .map(|k| SshTrustedKey {
+                    fingerprint: k.fingerprint,
+                    key_type: k.key_type,
+                    added_at: k.added_at,
+                })
+                .collect(),
+        })
         .collect())
 }
 

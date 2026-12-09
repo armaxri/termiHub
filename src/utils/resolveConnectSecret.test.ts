@@ -41,7 +41,12 @@ const SCHEMA: SettingsSchema = {
   ],
 } as unknown as SettingsSchema;
 
-const PASSWORD_SETTINGS = { host: "h.example", username: "alice", authMethod: "password" };
+const PASSWORD_SETTINGS = {
+  host: "h.example",
+  username: "alice",
+  authMethod: "password",
+  savePassword: true,
+};
 const KEY_SETTINGS = {
   host: "h.example",
   username: "alice",
@@ -98,6 +103,20 @@ describe("resolveConnectSecret", () => {
     expect(r).toEqual({ status: "none" });
   });
 
+  it("starts the prompt's Save box unticked when Save credentials is off (#6963)", async () => {
+    requestPassword.mockResolvedValue({ password: "typed", shouldSave: false });
+    await resolveConnectSecret({
+      schema: SCHEMA,
+      settings: { ...PASSWORD_SETTINGS, savePassword: false },
+      connectionId: "c1",
+      requestPassword,
+    });
+    expect(mockedResolve).toHaveBeenCalledWith("c1", "password", false, undefined, undefined);
+    expect(requestPassword).toHaveBeenCalledWith("h.example", "alice", "", "password", {
+      saveDefault: false,
+    });
+  });
+
   it("uses the stored credential without prompting", async () => {
     mockedResolve.mockResolvedValue({
       password: "stored",
@@ -110,8 +129,8 @@ describe("resolveConnectSecret", () => {
       connectionId: "c1",
       requestPassword,
     });
-    expect(mockedUnlock).toHaveBeenCalledWith({ authMethod: "password", savePassword: undefined });
-    expect(mockedResolve).toHaveBeenCalledWith("c1", "password", undefined, undefined, undefined);
+    expect(mockedUnlock).toHaveBeenCalledWith({ authMethod: "password", savePassword: true });
+    expect(mockedResolve).toHaveBeenCalledWith("c1", "password", true, undefined, undefined);
     expect(requestPassword).not.toHaveBeenCalled();
     expect(r).toEqual({
       status: "resolved",
@@ -359,11 +378,17 @@ describe("resolveConnectSecret — telnet auto-login schema", () => {
     });
     const r = await resolveConnectSecret({
       schema: TELNET_SCHEMA,
-      settings: { host: "sw1", port: 23, authMethod: "password", username: "admin" },
+      settings: {
+        host: "sw1",
+        port: 23,
+        authMethod: "password",
+        username: "admin",
+        savePassword: true,
+      },
       connectionId: "t1",
       requestPassword,
     });
-    expect(mockedResolve).toHaveBeenCalledWith("t1", "password", undefined, undefined, undefined);
+    expect(mockedResolve).toHaveBeenCalledWith("t1", "password", true, undefined, undefined);
     expect(r).toEqual({
       status: "resolved",
       passwordKey: "password",
@@ -378,7 +403,13 @@ describe("resolveConnectSecret — telnet auto-login schema", () => {
     requestPassword.mockResolvedValue({ password: "pw", shouldSave: false });
     await resolveConnectSecret({
       schema: TELNET_SCHEMA,
-      settings: { host: "sw1", port: 23, authMethod: "password", username: "admin" },
+      settings: {
+        host: "sw1",
+        port: 23,
+        authMethod: "password",
+        username: "admin",
+        savePassword: true,
+      },
       connectionId: null,
       requestPassword,
       label: "Lab switch",

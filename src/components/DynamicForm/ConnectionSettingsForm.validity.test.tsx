@@ -200,4 +200,69 @@ describe("ConnectionSettingsForm — validity reporting", () => {
     expect(last[0]).toBe(false);
     expect(Object.keys(last[1])).toEqual(["env"]);
   });
+
+  describe("environment variables (#6995)", () => {
+    const ENV_SCHEMA: SettingsSchema = {
+      groups: [
+        {
+          key: "environment",
+          label: "Environment",
+          fields: [
+            {
+              key: "envVars",
+              label: "Environment variables",
+              fieldType: { type: "keyValueList" },
+              required: false,
+            },
+          ],
+        },
+      ],
+    };
+
+    async function renderEnv(
+      envVars: { key: string; value: string }[],
+      onValidity = vi.fn(),
+      fieldNote?: { key: string; text: string }
+    ) {
+      await act(async () => {
+        root.render(
+          <ConnectionSettingsForm
+            schema={ENV_SCHEMA}
+            settings={{ envVars }}
+            onChange={() => {}}
+            onValidityChange={onValidity}
+            fieldNote={fieldNote}
+          />
+        );
+      });
+      await flush();
+      return onValidity.mock.calls[onValidity.mock.calls.length - 1];
+    }
+
+    it("an invalid name blocks Save under the list's own label", async () => {
+      const last = await renderEnv([{ key: "MY VAR", value: "1" }]);
+      expect(last[0]).toBe(false);
+      expect(Object.keys(last[1])).toEqual(["envVars"]);
+    });
+
+    it("a saved valid list, and a blank added row, keep the form valid", async () => {
+      const last = await renderEnv([
+        { key: "STAGE", value: "dev" },
+        { key: "", value: "" },
+      ]);
+      expect(last[0]).toBe(true);
+      const key = container.querySelector<HTMLInputElement>('[data-testid="field-envVars-key-0"]');
+      expect(key?.value).toBe("STAGE");
+    });
+
+    it("shows the caller's note under the list", async () => {
+      await renderEnv([], vi.fn(), {
+        key: "envVars",
+        text: "Overrides a workspace variable of the same name.",
+      });
+      expect(container.querySelector('[data-testid="field-envVars-field-note"]')?.textContent).toBe(
+        "Overrides a workspace variable of the same name."
+      );
+    });
+  });
 });

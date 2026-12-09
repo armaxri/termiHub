@@ -2546,6 +2546,13 @@ dropping them (the preview says so) when credential storage is off.
   hand-edited file cannot inject a key). A **merge** is a union by host, but a host already trusted
   here always keeps exactly its current keys — whatever conflict strategy is picked — and the
   preview lists those hosts; only **replace** adopts the backup's keys.
+- **SSH key details** (#6976) — the display-only `ssh_known_hosts.meta.json` (each key's type and
+  trusted-on date, #6968) rides **best-effort** in the SSH section's optional `details` field
+  (`src-tauri/src/backup/key_details.rs`). A missing or unreadable file is backed up as no details;
+  unusable details in a backup are ignored; an older backup (no `details`) restores as before. On
+  restore the details file is staged with the trust store and keeps only details of keys the
+  restored store trusts (replace prefers the backup's details, merge this machine's), so it can
+  never add or change a trusted key.
 - **Trust-store versioning** — the files keep their flat on-disk format: adding a `version` key
   inside that object would make every older termiHub read the file as corrupt and start with an
   empty store (the downgrade loss the migration layer exists to prevent). The on-disk format version
