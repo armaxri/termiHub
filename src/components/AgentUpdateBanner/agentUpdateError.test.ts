@@ -84,6 +84,12 @@ describe("describeAgentUpdateFailure (#7126)", () => {
     expect(
       describeAgentUpdateFailure("failed", { agentName: "x", reason: "Disk full." }).summary
     ).toBe("Disk full.");
+    expect(
+      describeAgentUpdateFailure("failed", {
+        agentName: "x",
+        reason: "Remote agent error: Failed to apply update: no space left on device",
+      }).summary
+    ).toBe("No space left on device.");
     expect(describeAgentUpdateFailure("failed", { agentName: "x" }).summary).toBe(
       "The update did not finish."
     );

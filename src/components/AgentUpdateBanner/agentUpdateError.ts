@@ -113,7 +113,7 @@ export function describeAgentUpdateFailure(
         retryable: false,
       };
     case "failed": {
-      const why = reason?.trim().replace(/[.\s]+$/, "");
+      const why = plainReason(reason);
       return {
         title,
         summary: why ? `${why}.` : "The update did not finish.",
@@ -122,6 +122,21 @@ export function describeAgentUpdateFailure(
       };
     }
   }
+}
+
+/**
+ * The backend's reason without the prefixes that only repeat the title
+ * ("Remote agent error:", "Failed to apply update:"), as one sentence start.
+ */
+function plainReason(reason: string | undefined): string | undefined {
+  let text = reason?.trim() ?? "";
+  for (;;) {
+    const next = text.replace(/^(remote agent error|failed to apply update):\s*/i, "");
+    if (next === text) break;
+    text = next;
+  }
+  text = text.replace(/[.\s]+$/, "");
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : undefined;
 }
 
 /**
