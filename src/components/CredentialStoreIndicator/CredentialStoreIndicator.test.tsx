@@ -268,4 +268,60 @@ describe("CredentialStoreIndicator", () => {
     expect(indicator.textContent).toBe("Locked");
     expect(indicator.className).toContain("credential-indicator--locked");
   });
+
+  describe("os_keychain states (#7074)", () => {
+    function render(status: CredentialStoreStatusInfo) {
+      useAppStore.setState({ credentialStoreStatus: status, unlockDialogOpen: false });
+      act(() => {
+        root.render(<CredentialStoreIndicator />);
+      });
+      return query("credential-store-indicator")!;
+    }
+
+    it("a working keychain stays a static 'Keychain' label with no attention dot", () => {
+      const indicator = render({ mode: "os_keychain", status: "unlocked" });
+
+      expect(indicator.tagName).toBe("SPAN");
+      expect(indicator.textContent).toBe("Keychain");
+      expect(indicator.getAttribute("title")).toBe(
+        "Credentials are stored in the native OS credential store"
+      );
+      expect(indicator.getAttribute("data-state")).toBe("available");
+      expect(query("credential-store-indicator-dot")).toBeNull();
+    });
+
+    it("an unreachable keychain says so with the amber attention dot", () => {
+      const indicator = render({ mode: "os_keychain", status: "unavailable" });
+
+      expect(indicator.tagName).toBe("BUTTON");
+      expect(indicator.textContent).toBe("Keychain unavailable");
+      expect(indicator.getAttribute("data-state")).toBe("unavailable");
+      const name = indicator.getAttribute("aria-label")!;
+      expect(name).toContain("can't reach the OS Keychain");
+      expect(name).toContain("saved passwords can't be read or saved");
+      expect(name).toContain("Settings ▸ Passwords");
+      expect(indicator.getAttribute("title")).toBe(name);
+      const dot = query("credential-store-indicator-dot")!;
+      expect(dot.className).toContain("status-dot--notice");
+      expect(dot.getAttribute("aria-hidden")).toBe("true");
+    });
+
+    it("clicking the unavailable indicator opens Settings ▸ Passwords", () => {
+      const openSettingsTab = vi.fn();
+      const original = useAppStore.getState().openSettingsTab;
+      useAppStore.setState({ openSettingsTab });
+      try {
+        const indicator = render({ mode: "os_keychain", status: "unavailable" });
+        act(() => {
+          indicator.click();
+        });
+
+        expect(openSettingsTab).toHaveBeenCalledWith({ category: "security" });
+        expect(useAppStore.getState().unlockDialogOpen).toBe(false);
+        expect(mockedLock).not.toHaveBeenCalled();
+      } finally {
+        useAppStore.setState({ openSettingsTab: original });
+      }
+    });
+  });
 });
