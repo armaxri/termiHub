@@ -1,5 +1,7 @@
 /**
- * A shell ended on purpose closes its tab (#6751); every other end keeps it.
+ * A shell ended on purpose closes its tab (#6751), also a WSL shell and one
+ * that ends with its last command's failing status (#6992); every other end
+ * keeps it.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useAppStore } from "@/store/appStore";
@@ -8,6 +10,7 @@ import { layoutState } from "@/test/layoutState";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import {
   closeTabAfterShellExit,
+  endedAtPromptWithLastStatus,
   isCleanShellExit,
   resolveShellExitTabAction,
   shouldCloseTabOnExit,
@@ -34,8 +37,9 @@ const CLEAN: ShellExitFacts = {
 };
 
 describe("isCleanShellExit", () => {
-  it("is a local or Docker shell that exited 0 on its own", () => {
+  it("is a local, WSL or Docker shell that exited 0 on its own", () => {
     expect(isCleanShellExit(CLEAN)).toBe(true);
+    expect(isCleanShellExit({ ...CLEAN, connectionType: "wsl" })).toBe(true);
     expect(isCleanShellExit({ ...CLEAN, connectionType: "docker" })).toBe(true);
     expect(isCleanShellExit({ ...CLEAN, endCause: undefined })).toBe(true);
   });
@@ -53,6 +57,56 @@ describe("isCleanShellExit", () => {
     ["a background session", { persistent: true }],
   ])("is not %s", (_name, facts) => {
     expect(isCleanShellExit({ ...CLEAN, ...facts })).toBe(false);
+  });
+});
+
+describe("an exit with the last command's status (#6992)", () => {
+  const atPrompt = (lastStatus: number) => ({ lastStatus, pending: null });
+  const typed = (lastStatus: number, line: string | null) => ({
+    lastStatus,
+    pending: { line },
+  });
+
+  it.each<[string, number, ShellExitFacts["shellEnd"]]>([
+    ["Ctrl+D after Ctrl+C on a command (130)", 130, atPrompt(130)],
+    ["Ctrl+D after a grep with no match (1)", 1, atPrompt(1)],
+    ["`exit` after Ctrl+C on a command (130)", 130, typed(130, "exit")],
+    ["`exit` after a grep with no match (1)", 1, typed(1, "exit")],
+    ["`logout` after a failed command", 1, typed(1, "logout")],
+    ["`exit;` after a failed command", 2, typed(2, "exit;")],
+  ])("closes on %s", (_name, exitCode, shellEnd) => {
+    const facts = { ...CLEAN, exitCode, reason: "dropped" as const, shellEnd };
+    expect(isCleanShellExit(facts)).toBe(true);
+    expect(isCleanShellExit({ ...facts, connectionType: "wsl" })).toBe(true);
+  });
+
+  it.each<[string, number | null, ShellExitFacts["shellEnd"]]>([
+    ["`exit 3` typed on purpose", 3, typed(0, "exit 3")],
+    ["`exit 3` typed after a command that also failed with 3", 3, typed(3, "exit 3")],
+    ["a code that is not the last command's status", 139, atPrompt(0)],
+    ["a command that took the shell down", 1, typed(1, "exec false")],
+    ["a crash while a full-screen program ran", 1, typed(1, "vim notes")],
+    ["a running line the shell did not mark (fish, bash 3)", 1, typed(1, null)],
+    ["a shell without command marks", 130, null],
+    ["a shell without command marks (absent)", 130, undefined],
+    ["an unknown status", null, atPrompt(1)],
+  ])("keeps the tab on %s", (_name, exitCode, shellEnd) => {
+    expect(isCleanShellExit({ ...CLEAN, exitCode, reason: "dropped", shellEnd })).toBe(false);
+  });
+
+  it("still keeps a killed, linked-ended, background or non-shell session", () => {
+    const facts = { ...CLEAN, exitCode: 130, reason: "dropped" as const, shellEnd: atPrompt(130) };
+    expect(isCleanShellExit({ ...facts, reason: "killed" })).toBe(false);
+    expect(isCleanShellExit({ ...facts, endCause: "io_error" })).toBe(false);
+    expect(isCleanShellExit({ ...facts, persistent: true })).toBe(false);
+    expect(isCleanShellExit({ ...facts, connectionType: "ssh" })).toBe(false);
+  });
+
+  it("matches only a bare exit or logout line", () => {
+    expect(endedAtPromptWithLastStatus(1, typed(1, "exit  "))).toBe(true);
+    expect(endedAtPromptWithLastStatus(1, typed(1, "exit 1"))).toBe(false);
+    expect(endedAtPromptWithLastStatus(1, typed(1, "exit_handler"))).toBe(false);
+    expect(endedAtPromptWithLastStatus(1, typed(1, "echo exit"))).toBe(false);
   });
 });
 

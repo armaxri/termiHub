@@ -51,6 +51,14 @@ export interface CredentialReentryTarget {
   credentialId: string | null;
   /** The initial state of the "Save" box: the connection's `savePassword`. */
   saveDefault: boolean;
+  /**
+   * Set when the user name and domain are re-enterable too (RDP, #6933): a
+   * rejected RDP sign-in is as often a wrong user name or a missing domain as
+   * a wrong password. Carries the current domain (`""` when none); the current
+   * user name is {@link username}. Absent for every other connection type,
+   * whose form asks for the secret only.
+   */
+  identity?: { domain: string };
 }
 
 /** What the user entered in the form. */
@@ -61,6 +69,10 @@ export interface CredentialReentryInput {
   keyPath?: string;
   /** Whether to write the secret to the credential store. */
   save: boolean;
+  /** The user name to sign in as (targets with `identity` only). */
+  username?: string;
+  /** The Windows domain (targets with `identity` only; `""` for none). */
+  domain?: string;
 }
 
 function readString(settings: Record<string, unknown>, key: string): string {

@@ -370,6 +370,7 @@ pub fn export_section(config_dir: &Path) -> Result<Option<(BackupSection, Vec<St
             id: SECTION_ID.to_string(),
             schema_version: SCHEMA_VERSION,
             data,
+            details: None,
         },
         warnings,
     )))
@@ -390,6 +391,7 @@ pub fn empty_section() -> BackupSection {
         id: SECTION_ID.to_string(),
         schema_version: SCHEMA_VERSION,
         data: serde_json::to_value(&doc).unwrap_or(Value::Null),
+        details: None,
     }
 }
 

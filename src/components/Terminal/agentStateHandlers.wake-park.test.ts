@@ -336,6 +336,42 @@ describe("agent tab wake / park (#3686)", () => {
       expect(connectRemoteAgent).not.toHaveBeenCalled();
       expect(useAppStore.getState().terminalWaitingForAgent[tabId]).toBeUndefined();
     });
+
+    it("stops on a missing serial port with the classified error (#6956)", () => {
+      seedAgent("connected");
+      const tabId = openAgentTab();
+      const err = { code: "not_found", message: "Serial port '/dev/ttyUSB0' not found" };
+
+      const action = applyAgentSpawnFailure({
+        tabId,
+        agentId: AGENT,
+        err,
+        attempt: 0,
+        maxAttempts: 5,
+        setClassifiedSpawnError: noopClassify,
+        sessionType: "serial",
+      });
+
+      expect(action.kind).toBe("serialPortMissing");
+      expect(noopClassify).toHaveBeenCalledWith(tabId, err);
+    });
+
+    it("keeps retrying a not-found failure of another session type", () => {
+      seedAgent("connected");
+      const tabId = openAgentTab();
+
+      const action = applyAgentSpawnFailure({
+        tabId,
+        agentId: AGENT,
+        err: { code: "not_found", message: "No such container" },
+        attempt: 0,
+        maxAttempts: 5,
+        setClassifiedSpawnError: noopClassify,
+        sessionType: "docker",
+      });
+
+      expect(action).toEqual({ kind: "retryAfterDelay", attempt: 1 });
+    });
   });
 
   describe("MT-AGENT-30: a tab that drops while spawning parks and resumes", () => {

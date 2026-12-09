@@ -11,7 +11,7 @@ use crate::credential::vault::{ConflictStrategy, VaultError};
 use crate::session::rdp_trust_store::RdpTrustStore;
 use crate::session::ssh_trust_store::{SshTrustStore, TrustLookup};
 
-const PASSPHRASE: &str = "correct horse battery staple";
+pub(super) const PASSPHRASE: &str = "correct horse battery staple";
 const SSH_FILE: &str = "ssh_known_hosts.json";
 const RDP_FILE: &str = "rdp_known_hosts.json";
 
@@ -23,7 +23,7 @@ fn read_doc(dir: &Path, file: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(dir.join(file)).unwrap()).unwrap()
 }
 
-fn backup_of(dir: &Path, ids: &[&str], encrypt: bool) -> Result<String, VaultError> {
+pub(super) fn backup_of(dir: &Path, ids: &[&str], encrypt: bool) -> Result<String, VaultError> {
     export::build(
         dir,
         &BackupExportOptions {
@@ -46,7 +46,7 @@ fn source_with_ssh(doc: Value) -> (tempfile::TempDir, String) {
     (src, json)
 }
 
-fn restore_one(
+pub(super) fn restore_one(
     json: &str,
     dir: &Path,
     id: &str,
@@ -238,6 +238,7 @@ fn a_hand_made_unencrypted_backup_cannot_inject_host_keys() {
         id: "sshKnownHosts".into(),
         schema_version: 1,
         data: json!({"bank.example:22": ["SHA256:ATTACKER"]}),
+        details: None,
     }]);
     let dst = tempfile::tempdir().unwrap();
     let opened = restore::open(&json, None).unwrap();
@@ -262,7 +263,7 @@ fn a_hand_made_unencrypted_backup_cannot_inject_host_keys() {
 }
 
 /// Wrap sections in an encrypted backup (the only kind trust stores restore from).
-fn encrypted_backup(sections: Vec<BackupSection>) -> String {
+pub(super) fn encrypted_backup(sections: Vec<BackupSection>) -> String {
     let contents = BackupContents {
         format: BACKUP_FORMAT_ID.into(),
         format_version: BACKUP_FORMAT_VERSION,
@@ -293,11 +294,13 @@ fn newer_or_malformed_trust_sections_are_refused() {
             id: "sshKnownHosts".into(),
             schema_version: sections::TRUST_STORE_SCHEMA_VERSION + 1,
             data: json!({"a:22": ["SHA256:A"]}),
+            details: None,
         },
         BackupSection {
             id: "rdpKnownHosts".into(),
             schema_version: 1,
             data: json!({"a:3389": "not-a-list"}),
+            details: None,
         },
     ]);
     let dst = tempfile::tempdir().unwrap();

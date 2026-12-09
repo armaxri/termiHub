@@ -10,6 +10,11 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::config::{home_directory, ShellConfig};
+// A leftover directory, a non-executable file or a dangling symlink at a
+// candidate path is not an installed shell, and offering it would only fail
+// at connect time (#6321).
+#[cfg(unix)]
+use crate::util::program_dirs::is_executable_file;
 
 /// Well-known Git Bash installation paths on Windows.
 #[cfg(windows)]
@@ -42,8 +47,12 @@ pub struct ShellCommand {
 
 /// Detect the user's default shell on this platform.
 ///
-/// On Unix, reads the `$SHELL` environment variable and extracts the
-/// shell name (e.g., `/bin/zsh` -> `"zsh"`).
+/// On Unix, reads the `$SHELL` environment variable (see
+/// `default_shell_from_env`): `/bin/zsh` becomes the kind `"zsh"` when that
+/// is the binary the `zsh` entry runs, while a shell elsewhere
+/// (`/opt/homebrew/bin/bash`, a Nix profile `fish`, `xonsh`) keeps its full
+/// path, so it is launched as the user chose it and not through the GUI app's
+/// `PATH` (#6990).
 /// On Windows, uses the same selection as the agent
 /// ([`detect_windows_default_shell`]: `pwsh` -> `powershell` -> `cmd`) and
 /// reports it as a shell kind (`"pwsh"`, `"powershell"` or `"cmd"`), so the
@@ -51,7 +60,12 @@ pub struct ShellCommand {
 pub fn detect_default_shell() -> Option<String> {
     #[cfg(unix)]
     {
-        return shell_name_from_env(std::env::var("SHELL").ok().as_deref());
+        return default_shell_from_env(
+            std::env::var("SHELL").ok().as_deref(),
+            detected_shell_path,
+            |path| is_executable_file(Path::new(path)),
+            same_file,
+        );
     }
 
     #[cfg(windows)]
@@ -209,16 +223,53 @@ pub fn detect_windows_default_shell() -> String {
     )
 }
 
-/// Extract the bare shell name from a `$SHELL` value (e.g. `/bin/zsh` -> `"zsh"`).
+/// The default shell for a `$SHELL` value (#6990).
 ///
-/// Split out of [`detect_default_shell`] so tests can exercise the parsing
-/// without mutating the process-global `SHELL`, which concurrently running
-/// local-shell PTY tests read to pick the shell they spawn (#3419).
+/// - A bare name (`zsh`) is kept as it is.
+/// - A path whose kind's detected binary (`kind_path`) is the same file
+///   (`same_file`) becomes the kind (`/bin/zsh` -> `"zsh"`), so it matches its
+///   Shell list entry and saved connections keep their value.
+/// - Any other runnable path (`is_executable`) is kept whole: Homebrew bash 5
+///   stays `/opt/homebrew/bin/bash` instead of silently becoming `/bin/bash`
+///   3.2, and a Homebrew or Nix `fish` is launched by its path, not looked up
+///   on the GUI app's `PATH`, which lacks those directories.
+/// - A path that cannot run falls back to its kind, as before.
+///
+/// Split out of [`detect_default_shell`] so tests can exercise it without
+/// mutating the process-global `SHELL`, which concurrently running local-shell
+/// PTY tests read to pick the shell they spawn (#3419).
 #[cfg(unix)]
-fn shell_name_from_env(shell_path: Option<&str>) -> Option<String> {
-    Path::new(shell_path?)
-        .file_name()
-        .map(|name| name.to_string_lossy().to_string())
+fn default_shell_from_env(
+    shell_path: Option<&str>,
+    kind_path: impl Fn(&str) -> Option<String>,
+    is_executable: impl Fn(&str) -> bool,
+    same_file: impl Fn(&str, &str) -> bool,
+) -> Option<String> {
+    let shell_path = shell_path.filter(|s| !s.is_empty())?;
+    let name = Path::new(shell_path)
+        .file_name()?
+        .to_string_lossy()
+        .to_string();
+    if !shell_path.contains('/') {
+        return Some(name);
+    }
+    let kind = shell_kind(&name);
+    let is_kinds_binary = kind_path(kind).is_some_and(|detected| same_file(&detected, shell_path));
+    if is_kinds_binary || !is_executable(shell_path) {
+        return Some(kind.to_string());
+    }
+    Some(shell_path.to_string())
+}
+
+/// Whether two paths name the same file once symlinks are resolved (on a
+/// merged-`/usr` Linux `/bin/zsh` and `/usr/bin/zsh` are one binary).
+#[cfg(unix)]
+fn same_file(a: &str, b: &str) -> bool {
+    a == b
+        || matches!(
+            (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+            (Ok(a), Ok(b)) if a == b
+        )
 }
 
 /// Resolve a shell name to the executable path and arguments.
@@ -230,33 +281,66 @@ fn shell_name_from_env(shell_path: Option<&str>) -> Option<String> {
 /// - PowerShell 7 (`pwsh`), resolved via `PATH` on Windows
 /// - Standard Unix shells (`zsh`, `bash`, `sh`)
 /// - Executable paths, launched literally; a `pwsh`/`powershell` path also
-///   gets `-NoLogo` (#3728)
+///   gets `-NoLogo` (#3728), and on Unix a `zsh`/`bash`/`fish`/`nu` path gets
+///   `--login` like its kind (a `$SHELL` default is launched by path, #6990)
+///
+/// On Unix a detected kind (`zsh`, `bash`, `sh`, `fish`, `nushell`, `pwsh`)
+/// runs the absolute path it was detected at ([`detected_shell_path`]), not
+/// its bare name: an app started from Finder gets the launchd `PATH`, which
+/// has no `/opt/homebrew/bin` or `/usr/local/bin` (#6990). The bare name is
+/// the fallback only when no candidate path is installed.
 pub fn shell_to_command(shell: &str) -> (String, Vec<String>) {
+    shell_to_command_with(shell, |kind| {
+        #[cfg(unix)]
+        {
+            return detected_shell_path(kind);
+        }
+        #[allow(unreachable_code)]
+        {
+            let _ = kind;
+            None
+        }
+    })
+}
+
+/// [`shell_to_command`] with the detected-path lookup injected (`detected`
+/// maps a Unix shell kind to its installed absolute path), so the resolution
+/// is tested against fake directory trees.
+fn shell_to_command_with(
+    shell: &str,
+    detected: impl Fn(&str) -> Option<String>,
+) -> (String, Vec<String>) {
     // Handle WSL distros (e.g., "wsl:Ubuntu", "wsl:Debian")
     if let Some(distro) = shell.strip_prefix("wsl:") {
         return resolve_wsl(distro);
     }
 
+    let unix = !cfg!(windows);
+    let program = |kind: &str, bare: &str| detected(kind).unwrap_or_else(|| bare.to_string());
+    let login = || vec!["--login".to_string()];
     match shell {
-        "zsh" => ("zsh".into(), vec!["--login".into()]),
+        "zsh" => (program("zsh", "zsh"), login()),
+        "bash" if unix => (program("bash", "bash"), login()),
         "bash" => resolve_bash(),
-        "sh" => ("sh".into(), vec![]),
+        "sh" => (program("sh", "sh"), vec![]),
         "cmd" => ("cmd.exe".into(), vec![]),
+        // On Unix both PowerShell kinds are PowerShell 7 (`pwsh`).
+        "powershell" | "pwsh" if unix => (program("pwsh", "pwsh"), vec!["-NoLogo".into()]),
         "powershell" => resolve_powershell(),
         "pwsh" => resolve_pwsh(),
         "gitbash" => resolve_git_bash(),
-        "fish" => ("fish".into(), vec!["--login".into()]),
-        "nushell" => ("nu".into(), vec!["--login".into()]),
+        "fish" => (program("fish", "fish"), login()),
+        "nushell" => (program("nushell", "nu"), login()),
         other => {
             // If the value looks like a file path, use it as a literal executable.
             // This supports custom shell paths (e.g. "/opt/myshell/bin/mysh").
             // Otherwise, pass through the name as-is so any shell in PATH works
             // instead of silently falling back to sh.
             if other.contains('/') || other.contains('\\') {
-                let args = if matches!(shell_kind(other), "pwsh" | "powershell") {
-                    vec!["-NoLogo".into()]
-                } else {
-                    vec![]
+                let args = match shell_kind(other) {
+                    "pwsh" | "powershell" => vec!["-NoLogo".into()],
+                    "zsh" | "bash" | "fish" | "nushell" if unix => login(),
+                    _ => vec![],
                 };
                 (other.to_string(), args)
             } else {
@@ -539,7 +623,10 @@ pub fn detect_wsl_distros() -> Vec<String> {
 /// Detect available shells on the current platform.
 ///
 /// On Unix, checks standard paths (`/bin/zsh`, `/usr/bin/bash`, etc., see
-/// [`UNIX_SHELL_CANDIDATES`]) for a file the user can run.
+/// [`UNIX_SHELL_CANDIDATES`], plus `~/.nix-profile/bin`) for a file the user
+/// can run. A `$SHELL` that none of those entries runs (see
+/// [`detect_default_shell`]) is listed last by its path, so the default always
+/// has an entry to select (#6990).
 /// On Windows, includes PowerShell 7 (`pwsh`, first when installed), Windows
 /// PowerShell, cmd, and Git Bash (see [`windows_shell_kinds`]).
 ///
@@ -550,9 +637,11 @@ pub fn detect_available_shells() -> Vec<String> {
 
     #[cfg(unix)]
     {
-        shells.extend(unix_shells_present(|path| {
+        let home = home_directory();
+        shells.extend(unix_shells_present(home.as_deref(), |path| {
             is_executable_file(Path::new(path))
         }));
+        push_default_path_entry(&mut shells, detect_default_shell());
     }
 
     #[cfg(windows)]
@@ -577,53 +666,100 @@ pub const UNIX_SHELL_CANDIDATES: &[(&str, &str)] = &[
     ("/usr/bin/zsh", "zsh"),
     ("/bin/bash", "bash"),
     ("/usr/bin/bash", "bash"),
+    // NixOS has no /bin/bash; its shells live in the system profile.
+    ("/run/current-system/sw/bin/zsh", "zsh"),
+    ("/run/current-system/sw/bin/bash", "bash"),
     ("/bin/sh", "sh"),
     ("/usr/local/bin/fish", "fish"),
     ("/usr/bin/fish", "fish"),
     ("/opt/homebrew/bin/fish", "fish"),
+    ("/nix/var/nix/profiles/default/bin/fish", "fish"),
+    ("/run/current-system/sw/bin/fish", "fish"),
     ("/usr/local/bin/nu", "nushell"),
     ("/usr/bin/nu", "nushell"),
     ("/opt/homebrew/bin/nu", "nushell"),
+    ("/nix/var/nix/profiles/default/bin/nu", "nushell"),
+    ("/run/current-system/sw/bin/nu", "nushell"),
     ("/usr/local/bin/pwsh", "pwsh"),
     ("/usr/bin/pwsh", "pwsh"),
+    ("/opt/homebrew/bin/pwsh", "pwsh"),
     ("/snap/bin/pwsh", "pwsh"),
+    ("/nix/var/nix/profiles/default/bin/pwsh", "pwsh"),
+    ("/run/current-system/sw/bin/pwsh", "pwsh"),
 ];
+
+/// The shells probed in the per-user Nix profile (`~/.nix-profile/bin`) after
+/// [`UNIX_SHELL_CANDIDATES`]: `(file name, shell kind)`.
+#[cfg(unix)]
+const NIX_PROFILE_SHELLS: &[(&str, &str)] = &[
+    ("zsh", "zsh"),
+    ("bash", "bash"),
+    ("fish", "fish"),
+    ("nu", "nushell"),
+    ("pwsh", "pwsh"),
+];
+
+/// Every Unix shell candidate in probe order, `(path, shell kind)`:
+/// [`UNIX_SHELL_CANDIDATES`], then the per-user Nix profile under `home`.
+#[cfg(unix)]
+fn unix_shell_candidates(home: Option<&Path>) -> Vec<(String, &'static str)> {
+    let mut candidates: Vec<(String, &'static str)> = UNIX_SHELL_CANDIDATES
+        .iter()
+        .map(|(path, kind)| ((*path).to_string(), *kind))
+        .collect();
+    if let Some(home) = home {
+        let profile = home.join(".nix-profile/bin");
+        candidates.extend(
+            NIX_PROFILE_SHELLS
+                .iter()
+                .map(|(file, kind)| (profile.join(file).to_string_lossy().into_owned(), *kind)),
+        );
+    }
+    candidates
+}
+
+/// Append the default shell to `shells` when it is a path (a `$SHELL` that no
+/// detected kind runs, see [`default_shell_from_env`]) and not listed yet.
+#[cfg(unix)]
+fn push_default_path_entry(shells: &mut Vec<String>, default_shell: Option<String>) {
+    if let Some(default_shell) = default_shell.filter(|s| s.contains('/')) {
+        if !shells.contains(&default_shell) {
+            shells.push(default_shell);
+        }
+    }
+}
 
 /// The shell kinds of [`UNIX_SHELL_CANDIDATES`] whose path `present` accepts,
 /// each once, in candidate order. The probe is injected so the choice is
 /// tested without the machine's own shells.
 #[cfg(unix)]
-fn unix_shells_present(present: impl Fn(&str) -> bool) -> Vec<String> {
+fn unix_shells_present(home: Option<&Path>, present: impl Fn(&str) -> bool) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     let mut shells = Vec::new();
-    for (path, name) in UNIX_SHELL_CANDIDATES {
-        if !seen.contains(name) && present(path) {
-            seen.insert(*name);
+    for (path, name) in unix_shell_candidates(home) {
+        if !seen.contains(name) && present(&path) {
+            seen.insert(name);
             shells.push(name.to_string());
         }
     }
     shells
 }
 
-/// Whether `path` is a file the user can run (#6321): a leftover directory, a
-/// non-executable file or a dangling symlink at a candidate path is not an
-/// installed shell, and offering it would only fail at connect time.
-#[cfg(unix)]
-fn is_executable_file(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path)
-        .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
-}
-
 /// The executable a detected shell kind runs, shown as secondary text in the
 /// Shell list so a user with several installs sees which binary each entry
 /// is (#6327). `None` when the kind resolves through `PATH` at spawn time
-/// (e.g. `cmd`) and no absolute path is known up front.
+/// (e.g. `cmd`) and no absolute path is known up front. A path-valued entry
+/// (a `$SHELL` default outside the candidates, #6990) is its own binary.
 pub fn detected_shell_path(kind: &str) -> Option<String> {
     #[cfg(unix)]
     {
-        return unix_shell_path(kind, |path| is_executable_file(Path::new(path)));
+        if kind.starts_with('/') {
+            return Some(kind.to_string());
+        }
+        let home = home_directory();
+        return unix_shell_path(kind, home.as_deref(), |path| {
+            is_executable_file(Path::new(path))
+        });
     }
     #[cfg(windows)]
     {
@@ -634,14 +770,19 @@ pub fn detected_shell_path(kind: &str) -> Option<String> {
     None
 }
 
-/// The first [`UNIX_SHELL_CANDIDATES`] path of `kind` that `present` accepts:
-/// the same path [`detect_available_shells`] offered the kind for.
+/// The first candidate path of `kind` (see [`unix_shell_candidates`]) that
+/// `present` accepts: the same path [`detect_available_shells`] offered the
+/// kind for, and the one [`shell_to_command`] launches.
 #[cfg(unix)]
-fn unix_shell_path(kind: &str, present: impl Fn(&str) -> bool) -> Option<String> {
-    UNIX_SHELL_CANDIDATES
-        .iter()
+fn unix_shell_path(
+    kind: &str,
+    home: Option<&Path>,
+    present: impl Fn(&str) -> bool,
+) -> Option<String> {
+    unix_shell_candidates(home)
+        .into_iter()
         .find(|(path, name)| *name == kind && present(path))
-        .map(|(path, _)| (*path).to_string())
+        .map(|(path, _)| path)
 }
 
 // ---------------------------------------------------------------------------
@@ -1239,6 +1380,10 @@ fn git_bash_from_path() -> Option<PathBuf> {
 #[path = "shell_windows_posix_tests.rs"]
 mod windows_posix_tests;
 
+#[cfg(all(test, unix))]
+#[path = "shell_path_tests.rs"]
+mod path_tests;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1254,8 +1399,11 @@ mod tests {
         assert!(result.is_some(), "expected a default shell to be detected");
         let name = result.unwrap();
         assert!(!name.is_empty());
-        // Should be a bare name, not a path
-        assert!(!name.contains('/'), "expected bare name, got: {name}");
+        // A bare kind, or on Unix an absolute `$SHELL` path no kind runs (#6990).
+        assert!(
+            !name.contains('/') || name.starts_with('/'),
+            "expected a kind or an absolute path, got: {name}"
+        );
     }
 
     #[cfg(unix)]
@@ -1264,16 +1412,25 @@ mod tests {
         // Exercise the `$SHELL` parsing on injected values rather than mutating
         // the process-global `SHELL`: local-shell PTY tests running in parallel
         // read it to choose the shell they spawn (#3419).
-        assert_eq!(
-            shell_name_from_env(Some("/usr/bin/fish")),
-            Some("fish".to_string())
-        );
-        assert_eq!(shell_name_from_env(Some("zsh")), Some("zsh".to_string()));
-        assert_eq!(shell_name_from_env(None), None);
+        let kind_path = |kind: &str| match kind {
+            "fish" => Some("/usr/bin/fish".to_string()),
+            "zsh" => Some("/bin/zsh".to_string()),
+            _ => None,
+        };
+        let parse = |value| default_shell_from_env(value, kind_path, |_| true, |a, b| a == b);
+        assert_eq!(parse(Some("/usr/bin/fish")), Some("fish".to_string()));
+        assert_eq!(parse(Some("zsh")), Some("zsh".to_string()));
+        assert_eq!(parse(Some("")), None);
+        assert_eq!(parse(None), None);
         // And the real entry point agrees with the parser on the live value.
         assert_eq!(
             detect_default_shell(),
-            shell_name_from_env(std::env::var("SHELL").ok().as_deref())
+            default_shell_from_env(
+                std::env::var("SHELL").ok().as_deref(),
+                detected_shell_path,
+                |path| is_executable_file(Path::new(path)),
+                same_file,
+            )
         );
     }
 
@@ -1444,14 +1601,14 @@ mod tests {
 
     #[test]
     fn shell_to_command_zsh() {
-        let (cmd, args) = shell_to_command("zsh");
+        let (cmd, args) = shell_to_command_with("zsh", |_| None);
         assert_eq!(cmd, "zsh");
         assert_eq!(args, vec!["--login"]);
     }
 
     #[test]
     fn shell_to_command_bash() {
-        let (cmd, args) = shell_to_command("bash");
+        let (cmd, args) = shell_to_command_with("bash", |_| None);
         assert_eq!(args, vec!["--login"]);
         #[cfg(windows)]
         {
@@ -1470,7 +1627,7 @@ mod tests {
 
     #[test]
     fn shell_to_command_sh() {
-        let (cmd, args) = shell_to_command("sh");
+        let (cmd, args) = shell_to_command_with("sh", |_| None);
         assert_eq!(cmd, "sh");
         assert!(args.is_empty());
     }
@@ -1484,7 +1641,7 @@ mod tests {
 
     #[test]
     fn shell_to_command_powershell() {
-        let (cmd, args) = shell_to_command("powershell");
+        let (cmd, args) = shell_to_command_with("powershell", |_| None);
         assert_eq!(args, vec!["-NoLogo"]);
         #[cfg(windows)]
         assert!(
@@ -1523,14 +1680,14 @@ mod tests {
 
     #[test]
     fn shell_to_command_fish() {
-        let (cmd, args) = shell_to_command("fish");
+        let (cmd, args) = shell_to_command_with("fish", |_| None);
         assert_eq!(cmd, "fish");
         assert_eq!(args, vec!["--login"]);
     }
 
     #[test]
     fn shell_to_command_nushell() {
-        let (cmd, args) = shell_to_command("nushell");
+        let (cmd, args) = shell_to_command_with("nushell", |_| None);
         assert_eq!(cmd, "nu");
         assert_eq!(args, vec!["--login"]);
     }
@@ -1588,7 +1745,8 @@ mod tests {
             ..Default::default()
         };
         let cmd = build_shell_command(&config);
-        assert_eq!(cmd.program, "zsh");
+        // The detected zsh binary, or the bare name where none is installed.
+        assert_eq!(shell_kind(&cmd.program), "zsh");
         assert_eq!(cmd.args, vec!["--login"]);
     }
 
@@ -2640,7 +2798,7 @@ mod tests {
     #[test]
     fn unix_shell_path_names_the_first_present_candidate_of_the_kind() {
         let present = ["/usr/bin/bash", "/bin/bash", "/opt/homebrew/bin/fish"];
-        let path = |kind| unix_shell_path(kind, |p| present.contains(&p));
+        let path = |kind| unix_shell_path(kind, None, |p| present.contains(&p));
         assert_eq!(path("bash").as_deref(), Some("/bin/bash"));
         assert_eq!(path("fish").as_deref(), Some("/opt/homebrew/bin/fish"));
         // Not installed at any candidate path: no path to show (#6327).
@@ -2652,10 +2810,10 @@ mod tests {
     #[test]
     fn unix_shells_present_offers_only_found_kinds_once_in_order() {
         let present = ["/usr/bin/bash", "/bin/bash", "/bin/zsh", "/snap/bin/pwsh"];
-        let shells = unix_shells_present(|p| present.contains(&p));
+        let shells = unix_shells_present(None, |p| present.contains(&p));
         assert_eq!(shells, vec!["zsh", "bash", "pwsh"]);
         // Nothing installed at any candidate path: nothing offered (#6321).
-        assert!(unix_shells_present(|_| false).is_empty());
+        assert!(unix_shells_present(None, |_| false).is_empty());
     }
 
     #[cfg(unix)]
@@ -2697,7 +2855,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn detect_available_shells_matches_the_executable_candidates() {
-        let expected = unix_shells_present(|p| is_executable_file(Path::new(p)));
+        let home = home_directory();
+        let mut expected =
+            unix_shells_present(home.as_deref(), |p| is_executable_file(Path::new(p)));
+        push_default_path_entry(&mut expected, detect_default_shell());
         assert_eq!(detect_available_shells(), expected);
     }
 
@@ -2906,8 +3067,9 @@ mod tests {
     fn shell_to_command_pwsh_has_nologo() {
         let (cmd, args) = shell_to_command("pwsh");
         assert_eq!(args, vec!["-NoLogo"]);
+        // The detected binary (#6990), or the bare name where none is installed.
         #[cfg(unix)]
-        assert_eq!(cmd, "pwsh");
+        assert_eq!(shell_kind(&cmd), "pwsh", "got: {cmd}");
         #[cfg(windows)]
         assert!(
             cmd.to_ascii_lowercase().ends_with("pwsh.exe"),
@@ -2923,9 +3085,16 @@ mod tests {
         let (cmd, args) = shell_to_command(WINPS);
         assert_eq!(cmd, WINPS);
         assert_eq!(args, vec!["-NoLogo"]);
-        // Other path-valued shells keep their literal, argument-free launch.
+        // Other path-valued shells keep their literal launch; on Unix a login
+        // shell kind is started as a login shell, like its bare kind (#6990).
         let (cmd, args) = shell_to_command("/bin/bash");
         assert_eq!(cmd, "/bin/bash");
+        #[cfg(unix)]
+        assert_eq!(args, vec!["--login"]);
+        #[cfg(windows)]
+        assert!(args.is_empty());
+        let (cmd, args) = shell_to_command("/opt/tools/mysh");
+        assert_eq!(cmd, "/opt/tools/mysh");
         assert!(args.is_empty());
     }
 

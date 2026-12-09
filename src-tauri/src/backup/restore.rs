@@ -23,6 +23,7 @@ use zeroize::Zeroizing;
 #[cfg(test)]
 pub use super::commit::apply;
 pub use super::commit::{PendingManifest, MANIFEST_FILE, PENDING_DIR, STAGING_DIR};
+use super::key_details;
 use super::plugins::{self, StagedDir};
 use super::sections::{self, CurrentDoc, LegacySecret, NormalizeError, SectionSpec};
 use super::self_starting::{self, RestoredStart};
@@ -772,6 +773,14 @@ pub fn prepare(
             config_dir,
             opened.encrypted,
         )?;
+        // The trusted keys' display details (#6976): best-effort, never an error.
+        if spec.id == key_details::SECTION_ID {
+            if let Some(details) = key_details::prepare(section, &text, choice.mode, config_dir) {
+                prepared
+                    .files
+                    .push((key_details::FILE_NAME.to_string(), details));
+            }
+        }
         prepared.files.push((spec.file_name.to_string(), text));
         prepared.secrets.extend(secrets);
         prepared.outcomes.push(SectionRestoreOutcome {
