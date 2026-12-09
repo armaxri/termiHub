@@ -1,4 +1,6 @@
+import type { RemoteAgentDefinition } from "@/types/connection";
 import type { NetworkTool } from "@/types/terminal";
+import type { RunLocation } from "@/types/tunnel";
 
 /** Run-location metadata for a network tool. */
 export interface NetworkToolLocationInfo {
@@ -47,3 +49,34 @@ export const NETWORK_TOOL_LOCATION: Record<NetworkTool, NetworkToolLocationInfo>
   "ping-sweep": { backendKey: "ping_sweep", agentAllowed: true },
   "open-ports": { backendKey: "open_ports", agentAllowed: true },
 };
+
+/** Whether the agent a tool runs on can take a run now (#6878). */
+export interface RunLocationAgentState {
+  agentId: string;
+  /** The agent's name, for the notice. */
+  name: string;
+  /** `connecting` also covers an agent that is reconnecting. */
+  state: "connected" | "connecting" | "disconnected";
+}
+
+/**
+ * The state of the agent `location` names, or `null` when the tool runs on
+ * this computer or the agent is no longer listed (the selector then shows a
+ * removed agent). A run on an agent that is not connected fails, so the
+ * "Run on" control offers Connect agent for it instead (#6878).
+ */
+export function runLocationAgentState(
+  location: RunLocation,
+  agents: readonly RemoteAgentDefinition[]
+): RunLocationAgentState | null {
+  if (location.kind !== "agent") return null;
+  const agent = agents.find((a) => a.id === location.agentId);
+  if (!agent) return null;
+  const state =
+    agent.connectionState === "connected"
+      ? "connected"
+      : agent.connectionState === "disconnected"
+        ? "disconnected"
+        : "connecting";
+  return { agentId: agent.id, name: agent.name, state };
+}

@@ -41,16 +41,33 @@ vi.mock("@/services/networkApi", () => ({
   setNetworkToolRunLocation: vi.fn(() => Promise.resolve()),
 }));
 
-function agent(id: string, name: string): RemoteAgentDefinition {
+const connectAgent = vi.fn((_agentId: string) => Promise.resolve());
+vi.mock("@/hooks/useConnectAgent", () => ({
+  useConnectAgent: () => connectAgent,
+}));
+
+const setNetworkToolTabRunLocation = vi.fn();
+vi.mock("@/store/appStore", () => ({
+  useAppStore: (select: (s: object) => unknown) => select({ setNetworkToolTabRunLocation }),
+}));
+
+function agent(
+  id: string,
+  name: string,
+  connectionState: RemoteAgentDefinition["connectionState"] = "connected"
+): RemoteAgentDefinition {
   return {
     id,
     name,
     config: {} as RemoteAgentDefinition["config"],
     agentSettings: {} as RemoteAgentDefinition["agentSettings"],
     isExpanded: false,
-    connectionState: "connected",
+    connectionState,
   };
 }
+
+const byTestId = (testId: string) =>
+  document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 
 let container: HTMLDivElement;
 let root: Root;
@@ -72,7 +89,13 @@ describe("NetworkToolRunLocation", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    seedAgentsRegion({ remoteAgents: [agent("a1", "build-server")] });
+    seedAgentsRegion({
+      remoteAgents: [
+        agent("a1", "build-server"),
+        agent("a2", "lab-pi", "disconnected"),
+        agent("a3", "edge", "reconnecting"),
+      ],
+    });
     useRunLocationStore.setState({ networkToolLocations: {} });
   });
 
@@ -164,6 +187,96 @@ describe("NetworkToolRunLocation", () => {
     // The optimistic update is reverted to the This-computer default.
     expect(useRunLocationStore.getState().networkToolLocations.ping).toEqual({
       kind: "thisComputer",
+    });
+  });
+
+  // A tab opened on an agent has a location of its own (#6878).
+  describe("a tab with its own run location (#6878)", () => {
+    it("shows the tab's location, not the tool's, marked as this tab's", () => {
+      useRunLocationStore.setState({ networkToolLocations: {} });
+      render(
+        <NetworkToolRunLocation
+          tool="ping"
+          tabId="tab-1"
+          tabLocation={{ kind: "agent", agentId: "a1" }}
+        />
+      );
+      expect(byTestId("network-runloc-ping")?.getAttribute("data-value")).toBe("agent:a1");
+      expect(byTestId("network-runloc-tab-only-ping")?.textContent).toBe("This tab only");
+    });
+
+    it("changes the tab alone, never the tool's choice", async () => {
+      render(
+        <NetworkToolRunLocation
+          tool="ping"
+          tabId="tab-1"
+          tabLocation={{ kind: "agent", agentId: "a1" }}
+        />
+      );
+      act(() => byTestId("pick-this")!.click());
+      await flush();
+      expect(setNetworkToolTabRunLocation).toHaveBeenCalledWith("tab-1", {
+        kind: "thisComputer",
+      });
+      expect(setNetworkToolRunLocation).not.toHaveBeenCalled();
+      expect(useRunLocationStore.getState().networkToolLocations.ping).toBeUndefined();
+    });
+
+    it("a plain tab says nothing about this tab", () => {
+      render(<NetworkToolRunLocation tool="ping" tabId="tab-1" />);
+      expect(byTestId("network-runloc-tab-only-ping")).toBeNull();
+    });
+  });
+
+  describe("an agent that is not connected (#6878)", () => {
+    it("says so and offers Connect agent", () => {
+      render(
+        <NetworkToolRunLocation
+          tool="traceroute"
+          tabId="tab-1"
+          tabLocation={{ kind: "agent", agentId: "a2" }}
+        />
+      );
+      expect(byTestId("network-runloc-offline-traceroute")?.textContent).toContain(
+        "lab-pi is not connected"
+      );
+      const connect = byTestId("network-runloc-connect-traceroute") as HTMLButtonElement;
+      expect(connect.textContent).toBe("Connect agent");
+      act(() => connect.click());
+      expect(connectAgent).toHaveBeenCalledWith("a2");
+    });
+
+    it("also for the tool's own choice", () => {
+      useRunLocationStore.setState({
+        networkToolLocations: { ping: { kind: "agent", agentId: "a2" } },
+      });
+      render(<NetworkToolRunLocation tool="ping" />);
+      expect(byTestId("network-runloc-connect-ping")).not.toBeNull();
+    });
+
+    it("says it is connecting while the agent reconnects, with no button", () => {
+      render(
+        <NetworkToolRunLocation
+          tool="ping"
+          tabId="tab-1"
+          tabLocation={{ kind: "agent", agentId: "a3" }}
+        />
+      );
+      expect(byTestId("network-runloc-offline-ping")?.textContent).toContain("Connecting to edge…");
+      expect(byTestId("network-runloc-connect-ping")).toBeNull();
+    });
+
+    it("shows nothing for a connected agent or this computer", () => {
+      render(
+        <NetworkToolRunLocation
+          tool="ping"
+          tabId="tab-1"
+          tabLocation={{ kind: "agent", agentId: "a1" }}
+        />
+      );
+      expect(byTestId("network-runloc-offline-ping")).toBeNull();
+      render(<NetworkToolRunLocation tool="ping" />);
+      expect(byTestId("network-runloc-offline-ping")).toBeNull();
     });
   });
 });

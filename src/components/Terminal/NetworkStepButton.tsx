@@ -3,6 +3,7 @@ import { Activity, Search } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore } from "@/store/appStore";
+import type { RunLocation } from "@/types/tunnel";
 import type { ConnectionErrorKind } from "@/utils/connectionErrorHints";
 import { networkToolStepFor } from "@/utils/networkToolActions";
 
@@ -16,6 +17,11 @@ export interface NetworkStepButtonProps {
   connectionId?: string;
   /** The button's `data-testid`. */
   testId: string;
+  /**
+   * Where the tool runs (#6878): the agent an agent session connected from.
+   * Absent: the tool's "Run on" choice.
+   */
+  runLocation?: RunLocation;
 }
 
 /**
@@ -23,12 +29,15 @@ export interface NetworkStepButtonProps {
  * host** for an unreachable host or a timeout, **Look up host** for a name that
  * does not resolve. It opens that network tool prefilled with the host, under
  * the tool tabs' reuse rules (#6832). Renders nothing for any other failure.
+ * An agent session's step runs on its agent (#6878), since that is the
+ * network path the session took.
  */
 export function NetworkStepButton({
   errorKind,
   host,
   connectionId,
   testId,
+  runLocation,
 }: NetworkStepButtonProps) {
   const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
   const step = networkToolStepFor(errorKind);
@@ -40,7 +49,11 @@ export function NetworkStepButton({
       size="sm"
       variant="secondary"
       icon={<Icon size={ICON_SIZE.sm} />}
-      onClick={() => openNetworkDiagnosticTab(step.tool, target, connectionId)}
+      onClick={() =>
+        runLocation
+          ? openNetworkDiagnosticTab(step.tool, target, connectionId, undefined, runLocation)
+          : openNetworkDiagnosticTab(step.tool, target, connectionId)
+      }
       data-testid={testId}
     >
       {step.label}

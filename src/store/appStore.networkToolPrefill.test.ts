@@ -138,3 +138,59 @@ describe("network tools opened with a host (#6833)", () => {
     expect(editorTabs()).toHaveLength(1);
   });
 });
+
+// A tab opened on an agent runs there without changing the tool's "Run on"
+// choice for its other tabs (#6878).
+describe("a network tool tab's own run location (#6878)", () => {
+  const lab = { kind: "agent" as const, agentId: "agent-lab" };
+
+  beforeEach(() => {
+    useAppStore.setState(useAppStore.getInitialState());
+    vi.clearAllMocks();
+  });
+
+  it("prefills the tab's run location from the agent", () => {
+    useAppStore.getState().openNetworkDiagnosticTab("ping", "db1", "def-1", undefined, lab);
+    const [tab] = toolTabs("ping");
+    expect(tab.networkDiagnosticMeta).toMatchObject({ prefillHost: "db1", runLocation: lab });
+    expect(useAppStore.getState().tabContent[tab.id].networkDiagnosticMeta?.runLocation).toEqual(
+      lab
+    );
+  });
+
+  it("leaves a tab opened plainly on the tool's choice", () => {
+    useAppStore.getState().openNetworkDiagnosticTab("ping", "db1", "conn-1");
+    expect(toolTabs("ping")[0].networkDiagnosticMeta?.runLocation).toBeUndefined();
+  });
+
+  it("a reused idle tab takes the new tab's run location, or drops its own", () => {
+    const s = useAppStore.getState();
+    s.openNetworkDiagnosticTab("ping", "db1");
+    s.openNetworkDiagnosticTab("ping", "db2", "def-2", undefined, lab);
+    expect(toolTabs("ping")).toHaveLength(1);
+    expect(toolTabs("ping")[0].networkDiagnosticMeta?.runLocation).toEqual(lab);
+    s.openNetworkDiagnosticTab("ping", "db3");
+    expect(toolTabs("ping")[0].networkDiagnosticMeta?.runLocation).toBeUndefined();
+  });
+
+  it("changes one tab's run location, leaving the tool's other tabs", () => {
+    const s = useAppStore.getState();
+    s.openNetworkDiagnosticTab("traceroute", "db1", "def-1", undefined, lab);
+    const first = toolTabs("traceroute")[0].id;
+    s.markNetworkToolRun(first, "db1");
+    s.openNetworkDiagnosticTab("traceroute", "db2");
+    s.setNetworkToolTabRunLocation(first, { kind: "thisComputer" });
+    const content = useAppStore.getState().tabContent;
+    const [a, b] = toolTabs("traceroute").map((t) => content[t.id].networkDiagnosticMeta);
+    expect(a?.runLocation).toEqual({ kind: "thisComputer" });
+    // A run keeps the location the tab has.
+    expect(a?.hasRun).toBe(true);
+    expect(b?.runLocation).toBeUndefined();
+  });
+
+  it("ignores a tab that is not a network tool", () => {
+    const before = useAppStore.getState().tabContent;
+    useAppStore.getState().setNetworkToolTabRunLocation("no-such-tab", lab);
+    expect(useAppStore.getState().tabContent).toBe(before);
+  });
+});

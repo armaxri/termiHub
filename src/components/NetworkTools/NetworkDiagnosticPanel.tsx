@@ -13,7 +13,7 @@ import { WolPanel } from "./WolPanel";
 import { OpenPortsPanel } from "./OpenPortsPanel";
 import { NetworkToolRunLocation } from "./NetworkToolRunLocation";
 import { NETWORK_TOOL_LOCATION } from "./networkToolLocation";
-import { NetworkToolTabContext } from "./networkToolTab";
+import { NetworkToolRunLocationContext, NetworkToolTabContext } from "./networkToolTab";
 
 interface NetworkDiagnosticPanelProps {
   /** The tab the panel renders in; a run retitles it (#6832). */
@@ -53,7 +53,8 @@ function renderTool(meta: NetworkDiagnosticMeta) {
 
 /**
  * Router component: renders the correct diagnostic panel based on `meta.tool`,
- * topped by the per-tool "Run on" selector (#2191). While its tab is not shown
+ * topped by the "Run on" selector (#2191): the tool's, or the tab's own when it
+ * was opened on an agent (#6878). While its tab is not shown
  * the panel is hidden, not unmounted (#6871).
  */
 export function NetworkDiagnosticPanel({ tabId, meta, isVisible }: NetworkDiagnosticPanelProps) {
@@ -78,12 +79,15 @@ export function NetworkDiagnosticPanel({ tabId, meta, isVisible }: NetworkDiagno
         {/* An HTTP monitor chooses its machine per monitor (F-009). */}
         {!NETWORK_TOOL_LOCATION[meta.tool]?.perItem && (
           <div className="network-diagnostic__runbar">
-            <NetworkToolRunLocation tool={meta.tool} />
+            <NetworkToolRunLocation tool={meta.tool} tabId={tabId} tabLocation={meta.runLocation} />
           </div>
         )}
         {/* A reused idle tab gets a new prefill: remount so the form takes it. */}
         <Fragment key={`${meta.prefillHost ?? ""}|${meta.prefillPorts ?? ""}`}>
-          {renderTool(meta)}
+          {/* A tab opened on an agent runs there (#6878). */}
+          <NetworkToolRunLocationContext.Provider value={meta.runLocation}>
+            {renderTool(meta)}
+          </NetworkToolRunLocationContext.Provider>
         </Fragment>
       </div>
     </NetworkToolTabContext.Provider>

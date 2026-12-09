@@ -157,6 +157,8 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
   sessionType: string;
   /** The session runs on a remote agent. */
   viaAgent: boolean;
+  /** The agent an agent session runs on (#6878), when its config names it. */
+  agentId?: string;
   /**
    * The SSH key path an SSH connection signs in with, when set — named in
    * the re-encrypt command of an unusable-key failure (#6589).
@@ -238,6 +240,10 @@ export function connectOverlayIdentity(config: {
         : "auto"
       : undefined;
   const shellProgram = sessionType === "local" ? localShellProgram(inner) : undefined;
+  const agentId =
+    viaAgent && typeof inner.agentId === "string" && inner.agentId !== ""
+      ? inner.agentId
+      : undefined;
   const distribution =
     sessionType === "wsl" &&
     typeof inner.distribution === "string" &&
@@ -256,6 +262,7 @@ export function connectOverlayIdentity(config: {
   return {
     sessionType,
     viaAgent,
+    ...(agentId ? { agentId } : {}),
     ...connectTargetOf(sessionType, config.config),
     ...(keyPath ? { keyPath } : {}),
     ...(containerName ? { containerName } : {}),

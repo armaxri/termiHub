@@ -21,6 +21,7 @@ import { tableToCsv, type ResultTable } from "./exportResults";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { newId } from "@/services/transport/ids";
+import { useTabRunLocation } from "./networkToolTab";
 
 /** Rows sent to the backend per run; the backend trims further to its byte cap. */
 export const MAX_HISTORY_ROWS = 2000;
@@ -110,6 +111,10 @@ export function useRecordRunOnFinish(
 ): void {
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
+  // A tab with a run location of its own records that one (#6878).
+  const tabLocation = useTabRunLocation();
+  const tabLocationRef = useRef(tabLocation);
+  tabLocationRef.current = tabLocation;
   const startRef = useRef<{
     startedAt: string;
     params: Record<string, RunParam>;
@@ -121,7 +126,7 @@ export function useRecordRunOnFinish(
       startRef.current ??= {
         startedAt: new Date().toISOString(),
         params: snapshotRef.current().params,
-        runLocation: currentRunLocation(tool),
+        runLocation: tabLocationRef.current ?? currentRunLocation(tool),
       };
       return;
     }

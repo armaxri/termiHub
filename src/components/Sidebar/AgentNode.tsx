@@ -36,7 +36,14 @@ import {
   Folder,
   FolderInput,
   AppWindow,
+  Activity,
 } from "lucide-react";
+import {
+  CONNECTION_NETWORK_TOOLS,
+  agentConnectionToolOpen,
+  connectionNetworkTarget,
+} from "@/utils/networkToolActions";
+import type { NetworkTool } from "@/types/terminal";
 import {
   folderMoveTargets,
   moveShortcutDelta,
@@ -444,6 +451,8 @@ interface AgentConnectionItemProps extends AgentItemNavProps {
   onOpen: (def: AgentDefinitionInfo) => void;
   onEdit: (def: AgentDefinitionInfo) => void;
   onDuplicate: (def: AgentDefinitionInfo) => void;
+  /** Open a network tool on the connection's host, run on this agent (#6878). */
+  onNetworkTool: (def: AgentDefinitionInfo, tool: NetworkTool) => void;
   onConnectionClick: (defId: string, event: React.MouseEvent) => void;
   onStartPersistent: (agentId: string, def: AgentDefinitionInfo) => void;
   onAttachPersistent: (agentId: string, def: AgentDefinitionInfo) => void;
@@ -470,6 +479,7 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
   onOpen,
   onEdit,
   onDuplicate,
+  onNetworkTool,
   onConnectionClick,
   onStartPersistent,
   onAttachPersistent,
@@ -493,6 +503,11 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
   // Where focus goes once a keyboard-started delete removes this row (#5181).
   const deleteFocusRef = useRef<FocusTarget | null>(null);
   const persistentEntry = useAppStore((s) => s.persistentSessions[`${agentId}:${definition.id}`]);
+  // Where the connection connects to, for its "Network tools" submenu (#6878).
+  const hasNetworkTarget = useMemo(
+    () => connectionNetworkTarget(definition.sessionType, definition.config) !== null,
+    [definition.sessionType, definition.config]
+  );
   const runState = persistentEntry?.state ?? null;
 
   const {
@@ -722,6 +737,25 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
             Connect
           </MenuItem>
         )}
+        {/* The tools run on this agent, where the connection connects from (#6878). */}
+        {hasNetworkTarget && (
+          <MenuSub>
+            <MenuSubTrigger data-testid="context-agent-def-network-tools">
+              <Activity size={ICON_SIZE.sm} /> Network tools
+            </MenuSubTrigger>
+            <MenuSubContent data-testid="context-agent-def-network-tools-submenu">
+              {CONNECTION_NETWORK_TOOLS.map(({ tool, label, testId }) => (
+                <MenuItem
+                  key={tool}
+                  onSelect={() => onNetworkTool(definition, tool)}
+                  data-testid={`context-agent-def-${testId}`}
+                >
+                  {label}
+                </MenuItem>
+              ))}
+            </MenuSubContent>
+          </MenuSub>
+        )}
         <MenuItem onSelect={() => onEdit(definition)} data-testid="context-agent-def-edit">
           <Pencil size={ICON_SIZE.sm} />
           Edit
@@ -834,6 +868,7 @@ interface AgentFolderNodeProps extends AgentTreeNavProps {
   onNewConnection: (folderId: string | null) => void;
   onEditDefinition: (def: AgentDefinitionInfo) => void;
   onDuplicateDefinition: (def: AgentDefinitionInfo) => void;
+  onNetworkTool: (def: AgentDefinitionInfo, tool: NetworkTool) => void;
   onDefinitionClick: (defId: string, event: React.MouseEvent) => void;
   onStartPersistent: (agentId: string, def: AgentDefinitionInfo) => void;
   onAttachPersistent: (agentId: string, def: AgentDefinitionInfo) => void;
@@ -858,6 +893,7 @@ const AgentFolderNode = memo(function AgentFolderNode({
   onNewConnection,
   onEditDefinition,
   onDuplicateDefinition,
+  onNetworkTool,
   onDefinitionClick,
   onStartPersistent,
   onAttachPersistent,
@@ -1099,6 +1135,7 @@ const AgentFolderNode = memo(function AgentFolderNode({
               onNewConnection={onNewConnection}
               onEditDefinition={onEditDefinition}
               onDuplicateDefinition={onDuplicateDefinition}
+              onNetworkTool={onNetworkTool}
               onDefinitionClick={onDefinitionClick}
               onStartPersistent={onStartPersistent}
               onAttachPersistent={onAttachPersistent}
@@ -1130,6 +1167,7 @@ const AgentFolderNode = memo(function AgentFolderNode({
                 onOpen={onOpenDefinition}
                 onEdit={onEditDefinition}
                 onDuplicate={onDuplicateDefinition}
+                onNetworkTool={onNetworkTool}
                 onConnectionClick={onDefinitionClick}
                 onStartPersistent={onStartPersistent}
                 onAttachPersistent={onAttachPersistent}
@@ -1919,6 +1957,28 @@ export function AgentNode({
     [agent.id, duplicateAgentDef]
   );
 
+  // A connection saved on this agent connects from it, so its network tools
+  // run here, in a tab of their own that leaves the tool's "Run on" as it is
+  // (#6878). An agent that is not connected says so in the tab, with Connect.
+  const handleNetworkTool = useCallback(
+    (def: AgentDefinitionInfo, tool: NetworkTool) => {
+      const open = agentConnectionToolOpen(
+        agent.id,
+        { id: def.id, sessionType: def.sessionType, config: def.config },
+        tool
+      );
+      if (!open) return;
+      openNetworkDiagnosticTab(
+        open.tool,
+        open.host,
+        open.connectionId,
+        open.ports,
+        open.runLocation
+      );
+    },
+    [agent.id, openNetworkDiagnosticTab]
+  );
+
   const startAgentPersistentSession = useAppStore((s) => s.startAgentPersistentSession);
   const startAndAttachAgentPersistentSession = useAppStore(
     (s) => s.startAndAttachAgentPersistentSession
@@ -2061,6 +2121,7 @@ export function AgentNode({
   const stableNewConnection = useStableCallback(handleNewConnection);
   const stableEditDefinition = useStableCallback(handleEditDefinition);
   const stableDuplicateDefinition = useStableCallback(handleDuplicateDefinition);
+  const stableNetworkTool = useStableCallback(handleNetworkTool);
   const stableDefClick = useStableCallback(handleDefClick);
   const stableStartPersistent = useStableCallback(handleStartPersistent);
   const stableAttachPersistent = useStableCallback(handleAttachPersistent);
@@ -2643,6 +2704,7 @@ export function AgentNode({
                   onNewConnection={stableNewConnection}
                   onEditDefinition={stableEditDefinition}
                   onDuplicateDefinition={stableDuplicateDefinition}
+                  onNetworkTool={stableNetworkTool}
                   onDefinitionClick={stableDefClick}
                   onStartPersistent={stableStartPersistent}
                   onAttachPersistent={stableAttachPersistent}
@@ -2669,6 +2731,7 @@ export function AgentNode({
                     onOpen={stableOpenDefinition}
                     onEdit={stableEditDefinition}
                     onDuplicate={stableDuplicateDefinition}
+                    onNetworkTool={stableNetworkTool}
                     onConnectionClick={stableDefClick}
                     onStartPersistent={stableStartPersistent}
                     onAttachPersistent={stableAttachPersistent}

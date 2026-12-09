@@ -62,7 +62,7 @@ describe("DnsLookupPanel — Button migration", () => {
     });
     await flush();
 
-    expect(networkDnsLookup).toHaveBeenCalledWith("example.com", "A", undefined);
+    expect(networkDnsLookup).toHaveBeenCalledWith("example.com", "A", undefined, undefined);
     expect(container.textContent).toContain("93.184.216.34");
   });
 
