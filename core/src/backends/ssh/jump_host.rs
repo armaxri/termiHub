@@ -24,7 +24,9 @@ use super::auth::{
     connect_and_authenticate_over_channel_with_liveness,
 };
 use super::handler::{ForwardedChannelRegistry, LivenessWatch, SshSession};
+use super::host_key::HostKeyRole;
 use super::prompt_clock::timeout_excluding_prompts;
+use super::prompt_owner::with_prompt_host_role;
 use super::session_pool::{shared_gateway_pool, PooledRef, SshGateway};
 
 /// A reference-counted hold on a pooled, shared gateway session.
@@ -138,15 +140,22 @@ pub async fn probe_connection_path(
         let result = match current.take() {
             // First hop: direct TCP connect + auth, bounded by its timeout/cancel.
             None => run_hop_step(&label, cfg.connect_timeout(), cancel, async {
-                connect_and_authenticate_cancellable(&cfg, cancel.cloned()).await
+                with_prompt_host_role(
+                    hop_role(idx, hops.len()),
+                    connect_and_authenticate_cancellable(&cfg, cancel.cloned()),
+                )
+                .await
             })
             .await
             .map(|(session, _registry)| session),
             // Subsequent hops: tunnel over the preceding hop's session.
             Some(prev) => {
-                let res = connect_hop_over_channel(&prev, &cfg, &label, cancel)
-                    .await
-                    .map(|(session, _registry)| session);
+                let res = with_prompt_host_role(
+                    hop_role(idx, hops.len()),
+                    connect_hop_over_channel(&prev, &cfg, &label, cancel),
+                )
+                .await
+                .map(|(session, _registry)| session);
                 keep_alive.push(prev);
                 res
             }
@@ -196,9 +205,12 @@ pub async fn probe_connection_path(
             .map(|(session, _registry)| session),
         Some(gateway) => {
             let label = format!("target {}:{}", target.host, target.port);
-            let res = connect_hop_over_channel(&gateway, target, &label, cancel)
-                .await
-                .map(|(session, _registry)| session);
+            let res = with_prompt_host_role(
+                target_role(hops.len()),
+                connect_hop_over_channel(&gateway, target, &label, cancel),
+            )
+            .await
+            .map(|(session, _registry)| session);
             keep_alive.push(gateway);
             res
         }
@@ -425,10 +437,12 @@ pub async fn connect_gateway_chain(
     // when one is set, #4867), bounded by its connect timeout (#841) and
     // abortable via `cancel` (#952). Label any failure.
     let first_cfg = hop_config(first, 0, proxy);
-    let (mut current, mut registry) =
-        connect_and_authenticate_cancellable(&first_cfg, cancel.cloned())
-            .await
-            .map_err(|e| label_first_hop_error(e, &first_cfg))?;
+    let (mut current, mut registry) = with_prompt_host_role(
+        hop_role(0, hops.len()),
+        connect_and_authenticate_cancellable(&first_cfg, cancel.cloned()),
+    )
+    .await
+    .map_err(|e| label_first_hop_error(e, &first_cfg))?;
     let mut intermediate_sessions: Vec<SshSession> = Vec::new();
 
     // Each subsequent hop: open a direct-tcpip channel on the current session to
@@ -437,8 +451,11 @@ pub async fn connect_gateway_chain(
     for (idx, hop) in hops.iter().enumerate().skip(1) {
         let cfg = hop.to_ssh_config();
         let label = hop_label(idx + 1, &cfg.host, cfg.port);
-        let (next, next_registry) =
-            connect_hop_over_channel(&current, &cfg, &label, cancel).await?;
+        let (next, next_registry) = with_prompt_host_role(
+            hop_role(idx, hops.len()),
+            connect_hop_over_channel(&current, &cfg, &label, cancel),
+        )
+        .await?;
         intermediate_sessions.push(current);
         current = next;
         registry = next_registry;
@@ -472,7 +489,11 @@ async fn open_target_over_gateway_with_liveness(
     cancel: Option<&CancellationToken>,
 ) -> Result<(SshSession, ForwardedChannelRegistry, LivenessWatch), SessionError> {
     let label = format!("target {}:{}", target.host, target.port);
-    connect_hop_over_channel_with_liveness(gateway, target, &label, cancel).await
+    with_prompt_host_role(
+        target_role(target.proxy_jump.len()),
+        connect_hop_over_channel_with_liveness(gateway, target, &label, cancel),
+    )
+    .await
 }
 
 /// Connect to `target` through its [`SshConfig::proxy_jump`] chain, reusing a
@@ -624,6 +645,21 @@ pub async fn connect_through_jump_hosts(
         registry,
         intermediates: intermediate_sessions,
     })
+}
+
+/// The trust-prompt role of hop `idx` (0-based) of a chain of `count` jump
+/// hosts (#6968): 1-based, so the prompt reads "jump host 1 of 2".
+fn hop_role(idx: usize, count: usize) -> Option<HostKeyRole> {
+    Some(HostKeyRole::JumpHost {
+        index: idx + 1,
+        count,
+    })
+}
+
+/// The trust-prompt role of the target reached through `hops` jump hosts
+/// (#6968); `None` for a direct connect, whose prompt needs no role.
+fn target_role(hops: usize) -> Option<HostKeyRole> {
+    (hops > 0).then_some(HostKeyRole::Target { hops })
 }
 
 /// Human-readable hop label (`hop 2 (bastion:22)`) used in chain errors so the
@@ -885,6 +921,22 @@ mod tests {
 
     /// A hop that completes within budget returns its value untouched, and the
     /// per-hop timeout/cancellation wrapper adds no overhead on the happy path.
+    /// #6968: hops are numbered 1-based over the chain; a target names how
+    /// many hops it sits behind, and a direct target has no role.
+    #[test]
+    fn hop_and_target_roles_number_the_path() {
+        assert_eq!(
+            hop_role(0, 2),
+            Some(HostKeyRole::JumpHost { index: 1, count: 2 })
+        );
+        assert_eq!(
+            hop_role(1, 2),
+            Some(HostKeyRole::JumpHost { index: 2, count: 2 })
+        );
+        assert_eq!(target_role(2), Some(HostKeyRole::Target { hops: 2 }));
+        assert_eq!(target_role(0), None);
+    }
+
     #[tokio::test]
     async fn hop_step_passes_through_on_success() {
         let token = CancellationToken::new();

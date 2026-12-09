@@ -324,7 +324,7 @@ graph LR
 | **Services Sidebar**  | `src/components/ServicesSidebar/`  | SSH tunnels and file servers in one list: groups, search, New by intent, rows (`ServiceListItem`)                                                                                                                                                                                                                                  |
 | **DynamicForm**       | `src/components/DynamicForm/`      | Generic schema-driven form renderer — renders `SettingsField` definitions as UI widgets (text, password, select, file picker, key-value list, etc.)                                                                                                                                                                                |
 | **Settings Panel**    | `src/components/Settings/`         | Two-panel settings with categories: General, Appearance, Terminal, External Files, Security, plus Customize Layout dialog                                                                                                                                                                                                          |
-| **Log Viewer**        | `src/components/LogViewer/`        | Backend + frontend log entries, ordered by their `timestampMs` epoch-ms key (backlog merged chronologically on mount) and shown as locale `HH:MM:SS.mmm`; saved/copied logs use ISO-8601 UTC, secrets redacted (#4536)                                                                                                             |
+| **Log Viewer**        | `src/components/LogViewer/`        | Backend + frontend log entries, ordered by their `timestampMs` epoch-ms key (backlog merged chronologically on mount) and shown as locale `HH:MM:SS.mmm`; saved/copied logs use ISO-8601 UTC, redacted like the export (#4536, #7017)                                                                                              |
 | **Theme Engine**      | `src/themes/`                      | Dark/Light/System theme management, CSS variable application, xterm.js live re-theming                                                                                                                                                                                                                                             |
 | **Design System**     | `src/components/ui/`               | Shared UI primitives (Button, Input, Field, Select, Modal, Toggle) + Toast feedback hub — token-driven skins over Radix / react-hook-form / sonner. All dialogs and forms compose from these.                                                                                                                                      |
 | **App Store**         | `src/store/appStore.ts`            | Zustand store for UI-local state plus the per-region mirror caches. Backend projection regions own shared state (ADR-14); the store renders from them and routes mutations back as intents                                                                                                                                         |
@@ -2546,6 +2546,13 @@ dropping them (the preview says so) when credential storage is off.
   hand-edited file cannot inject a key). A **merge** is a union by host, but a host already trusted
   here always keeps exactly its current keys — whatever conflict strategy is picked — and the
   preview lists those hosts; only **replace** adopts the backup's keys.
+- **SSH key details** (#6976) — the display-only `ssh_known_hosts.meta.json` (each key's type and
+  trusted-on date, #6968) rides **best-effort** in the SSH section's optional `details` field
+  (`src-tauri/src/backup/key_details.rs`). A missing or unreadable file is backed up as no details;
+  unusable details in a backup are ignored; an older backup (no `details`) restores as before. On
+  restore the details file is staged with the trust store and keeps only details of keys the
+  restored store trusts (replace prefers the backup's details, merge this machine's), so it can
+  never add or change a trusted key.
 - **Trust-store versioning** — the files keep their flat on-disk format: adding a `version` key
   inside that object would make every older termiHub read the file as corrupt and start with an
   empty store (the downgrade loss the migration layer exists to prevent). The on-disk format version
@@ -4018,6 +4025,11 @@ terminal sessions for people who expect nothing to leave their machine.
   through the shared `termihub_core::diagnostics::redact::Redactor`, which masks credentials,
   keys and tokens, hostnames, IP addresses, MAC addresses, usernames and home-directory paths,
   biased toward over-redaction.
+- **Every other way out uses the same pass** (#7017). Log Viewer Copy entry / Copy all / Save
+  logs and Settings → General → **Copy debug info** call the `redact_diagnostic_text` command
+  (`redactForExport` in `src/utils/exportRedaction.ts`) after the frontend secret layer. When it
+  fails nothing is copied or saved. All of them, and the export and Report a problem dialogs, say
+  what is masked with the one shared `MASKED_IDENTIFIERS_NOTE` sentence.
 - **The user decides what leaves the machine.** On the next start after a crash, a non-blocking
   bottom banner (the shared `BottomBanner`, which outranks every other bottom banner) says a crash
   report was saved locally and nothing was sent. Its actions are **Don't show again** (persists

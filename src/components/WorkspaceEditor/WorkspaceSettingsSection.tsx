@@ -1,15 +1,11 @@
 import { useEffect, useRef } from "react";
-import { Plus, X } from "lucide-react";
-
 import {
-  Button,
   Field,
   Input,
   NumberInput,
   Select,
   SelectItem,
   SelectSeparator,
-  Tooltip,
   TooltipProvider,
 } from "@/components/ui";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -21,15 +17,11 @@ import { FontFamilyInput } from "@/components/Settings/FontFamilyInput";
 import { fontWarnings, parseFontFamilyList } from "@/components/Settings/fontCheck";
 import { useFontResolution } from "@/components/Settings/useFontResolution";
 import { useInstalledMonospaceFonts } from "@/components/Settings/useInstalledMonospaceFonts";
-import {
-  MAX_FONT_SIZE,
-  MIN_FONT_SIZE,
-  envVarRowError,
-  looksLikeSecretName,
-} from "@/services/workspaceSettings";
-import type { WorkspaceEnvVar, WorkspaceSettings } from "@/types/workspace";
+import { MAX_FONT_SIZE, MIN_FONT_SIZE } from "@/services/workspaceSettings";
+import { EnvVarList } from "@/components/EnvVarList/EnvVarList";
+import { ENV_PLAIN_TEXT_NOTE } from "@/utils/envVars";
+import type { WorkspaceSettings } from "@/types/workspace";
 
-import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Select sentinel for "no override" (Radix Select rejects an empty value). */
 const INHERIT = "__inherit__";
 
@@ -90,9 +82,6 @@ export function WorkspaceSettingsSection({
   }, [focusDefaultDirectory]);
 
   const update = (patch: Partial<WorkspaceSettings>) => onChange({ ...value, ...patch });
-  const updateEnv = (next: WorkspaceEnvVar[]) => update({ envVars: next });
-  const updateEnvRow = (index: number, patch: Partial<WorkspaceEnvVar>) =>
-    updateEnv(envVars.map((row, i) => (i === index ? { ...row, ...patch } : row)));
 
   return (
     <section className="workspace-settings" data-testid="workspace-settings-section">
@@ -173,66 +162,13 @@ export function WorkspaceSettingsSection({
       <div className="workspace-settings__env">
         <span className="workspace-editor__label">Environment variables</span>
         <span className="workspace-settings__hint">
-          Added to new local shells only; running sessions are not changed. Stored in plain text —
-          never put passwords or tokens here.
+          Added to new local shells only; running sessions are not changed. {ENV_PLAIN_TEXT_NOTE}
         </span>
-        {envVars.map((row, index) => {
-          const error = envVarRowError(envVars, index);
-          const secret = !error && looksLikeSecretName(row.key);
-          return (
-            <div key={index} className="workspace-settings__env-row">
-              <Field
-                label="Name"
-                error={error ?? undefined}
-                hint={
-                  secret
-                    ? "This looks like a secret — it would be stored in plain text."
-                    : undefined
-                }
-                hintVariant="warning"
-                data-testid={`workspace-settings-env-field-${index}`}
-              >
-                <Input
-                  value={row.key}
-                  placeholder="NAME"
-                  onChange={(e) => updateEnvRow(index, { key: e.target.value })}
-                  data-testid={`workspace-settings-env-key-${index}`}
-                />
-              </Field>
-              <Field label="Value">
-                <Input
-                  value={row.value}
-                  onChange={(e) => updateEnvRow(index, { value: e.target.value })}
-                  data-testid={`workspace-settings-env-value-${index}`}
-                />
-              </Field>
-              <Tooltip content="Remove variable" side="top">
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  iconOnly
-                  className="workspace-settings__env-remove"
-                  aria-label="Remove variable"
-                  onClick={() => updateEnv(envVars.filter((_, i) => i !== index))}
-                  data-testid={`workspace-settings-env-remove-${index}`}
-                >
-                  <X size={ICON_SIZE.xs} />
-                </Button>
-              </Tooltip>
-            </div>
-          );
-        })}
-        <div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => updateEnv([...envVars, { key: "", value: "" }])}
-            data-testid="workspace-settings-env-add"
-          >
-            <Plus size={ICON_SIZE.xs} />
-            Add variable
-          </Button>
-        </div>
+        <EnvVarList
+          rows={envVars}
+          onChange={(next) => update({ envVars: next })}
+          testIdBase="workspace-settings-env"
+        />
       </div>
     </section>
   );

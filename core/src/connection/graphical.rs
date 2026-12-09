@@ -641,6 +641,13 @@ pub enum InputEvent {
         code: String,
         /// `true` for keydown, `false` for keyup.
         pressed: bool,
+        /// The X11 keysym of the character the user's keyboard layout produced
+        /// (`KeyboardEvent.key`), for a printable key (#6929). VNC types this
+        /// instead of the US character at the physical position; protocols that
+        /// send scancodes (RDP) ignore it. `None` for non-printing keys, which
+        /// map from `code`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keysym: Option<u32>,
     },
     /// A pointer move / button change. `buttons` is a bitmask matching the DOM
     /// `MouseEvent.buttons` convention (bit 0 = left, bit 1 = right, bit 2 = middle).
@@ -1239,6 +1246,7 @@ mod tests {
         let ev = InputEvent::Key {
             code: "Enter".to_string(),
             pressed: true,
+            keysym: None,
         };
         let json = serde_json::to_value(&ev).unwrap();
         assert_eq!(json["kind"], "key");

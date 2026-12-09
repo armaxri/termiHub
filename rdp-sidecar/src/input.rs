@@ -237,7 +237,7 @@ pub fn encode_slow_path(
 /// given the previous pointer-button mask (updated by the caller afterwards).
 pub fn translate(prev_buttons: u8, event: &InputEvent) -> Vec<FastPathInputEvent> {
     match event {
-        InputEvent::Key { code, pressed } => super::keymap::code_to_scancode(code)
+        InputEvent::Key { code, pressed, .. } => super::keymap::code_to_scancode(code)
             .map(|sc| vec![key_event(sc, *pressed)])
             .unwrap_or_default(),
         InputEvent::Pointer { x, y, buttons } => pointer_events(prev_buttons, *buttons, *x, *y),
@@ -367,6 +367,7 @@ mod tests {
         let ev = InputEvent::Key {
             code: "Unidentified".to_string(),
             pressed: true,
+            keysym: None,
         };
         assert!(translate(0, &ev).is_empty());
     }
@@ -683,6 +684,7 @@ mod tests {
         let ev = InputEvent::Key {
             code: "KeyA".to_string(),
             pressed: true,
+            keysym: None,
         };
         let events = translate(0, &ev);
         assert_eq!(
@@ -716,6 +718,7 @@ mod tests {
         let ev = InputEvent::Key {
             code: "KeyA".to_string(),
             pressed: true,
+            keysym: None,
         };
         let events = translate(0, &ev);
         assert_eq!(events.len(), 1);

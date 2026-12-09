@@ -13,4 +13,18 @@ export interface VisualHandle {
   emit(event: string, payload: unknown): Promise<void>;
   /** Apply a theme setting (`"dark"`, `"light"`, …) without a settings round trip. */
   applyTheme(setting: string): void;
+  /**
+   * Seed the serial devices seen earlier in this session (#6932), on an
+   * agent's host when `host` names the agent (#6956).
+   */
+  rememberSerialDevices(
+    ports: {
+      path: string;
+      description?: string;
+      vendorId?: string;
+      productId?: string;
+      serialNumber?: string;
+    }[],
+    host?: string
+  ): void;
 }

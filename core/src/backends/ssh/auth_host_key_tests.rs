@@ -353,6 +353,57 @@ async fn trust_prompt_without_a_name_scope_has_no_connection_name() {
     assert_eq!(*verifier.seen.lock().unwrap(), Some(None));
 }
 
+/// Records the host role the key arrived with (#6968).
+struct RoleRecordingVerifier {
+    seen: std::sync::Mutex<Option<Option<crate::backends::ssh::host_key::HostKeyRole>>>,
+}
+
+#[async_trait]
+impl HostKeyVerifier for RoleRecordingVerifier {
+    async fn verify(&self, info: &HostKeyInfo) -> bool {
+        self.decide(info).await.is_accepted()
+    }
+
+    async fn decide(&self, info: &HostKeyInfo) -> HostKeyDecision {
+        *self.seen.lock().unwrap() = Some(info.role);
+        HostKeyDecision::Accepted
+    }
+}
+
+/// A jump-host connect scopes each handshake with its place on the path; the
+/// host-key check runs on russh's session task, yet the key it hands the
+/// verifier carries that role (#6968) — so the prompt for a bastion says
+/// "jump host 1 of 2" instead of showing an unexplained host.
+#[tokio::test]
+async fn trust_prompt_sees_the_connecting_tasks_host_role() {
+    use crate::backends::ssh::host_key::HostKeyRole;
+    let (stream, _observed) = serve(script());
+    let verifier = Arc::new(RoleRecordingVerifier {
+        seen: std::sync::Mutex::new(None),
+    });
+    let hop = HostKeyRole::JumpHost { index: 1, count: 2 };
+    crate::backends::ssh::prompt_owner::with_prompt_host_role(
+        Some(hop),
+        handshake_and_authenticate_with(&config(), stream, Some(verifier.clone())),
+    )
+    .await
+    .expect("connect");
+    assert_eq!(*verifier.seen.lock().unwrap(), Some(Some(hop)));
+}
+
+/// A direct connect carries no role.
+#[tokio::test]
+async fn trust_prompt_without_a_role_scope_has_no_role() {
+    let (stream, _observed) = serve(script());
+    let verifier = Arc::new(RoleRecordingVerifier {
+        seen: std::sync::Mutex::new(None),
+    });
+    handshake_and_authenticate_with(&config(), stream, Some(verifier.clone()))
+        .await
+        .expect("connect");
+    assert_eq!(*verifier.seen.lock().unwrap(), Some(None));
+}
+
 /// A handshake with no algorithm both sides support is the typed
 /// `no_common_algorithm` (#6589), naming the server; any other handshake
 /// error, and a policy refusal, stay untyped.
