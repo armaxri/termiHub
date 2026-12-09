@@ -104,6 +104,7 @@ fn waiting(attempt: i64, delay_ms: i64) -> SessionReconnectStatus {
         attempt,
         delay_ms,
         reason: Some("Serial port /dev/ttyUSB0 is not present.".into()),
+        waiting_for_device: None,
     }
 }
 

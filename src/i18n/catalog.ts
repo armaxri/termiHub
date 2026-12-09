@@ -880,6 +880,8 @@ const en = {
     "Auto-reconnect is off for this connection: telnet connections start with it off. Turn it on with “Auto-reconnect” in the connection's settings.",
   "drop.retryNow": "Retry now",
   "drop.afterLastAttempt": "After attempt {max}, retrying stops and the tab offers Reconnect.",
+  "drop.waitingForDevice": "Waiting for {device} — plug it in",
+  "drop.waitsForDevice": "It reconnects as soon as the device is back, however long that takes.",
   // ── Serial port scan prefixes (Settings ▸ Serial, #5712) ───────────────
   // The /dev prefix scan only runs on Linux; elsewhere the list is folded.
   "serialPrefixes.offLinux.note":

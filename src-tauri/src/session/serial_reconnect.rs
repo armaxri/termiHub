@@ -10,8 +10,14 @@
 //!   opened, kept with the retained request;
 //! - [`gate_serial_reconnect`] runs before each redrive attempt and lets it
 //!   open a port only when [`resolve_reconnect_port`] says the configured
-//!   device is back. Anything else is a failed attempt with a reason, so the
-//!   loop backs off and gives up on the shared policy.
+//!   device is back. Anything else is a [`SerialDeviceWait`]: the loop waits
+//!   for the device without counting the attempt (#7111);
+//! - [`serial_device_ready`] is the cheap check the timer runs every
+//!   [`DEVICE_PRESENCE_POLL_MS`](termihub_core::session::serial_reconnect::DEVICE_PRESENCE_POLL_MS)
+//!   while the loop waits, so a replugged device is reopened within a second.
+//!
+//! Only a real open error on a present port fails an attempt, backs off and,
+//! at the policy's limit, ends on the failure screen.
 //!
 //! Only **direct** serial tabs go through here. An agent-hosted serial session
 //! lives on the agent, which reopens the port on its own host and reports each
@@ -54,19 +60,29 @@ pub(crate) fn opened_serial_identity(
     probe.identity(&configured_port(settings)?)
 }
 
+/// Why a reconnect attempt opened nothing: the configured device is not there
+/// (or another device is on its name). The loop waits for it (#7111).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SerialDeviceWait {
+    /// The configured port whose device the loop waits for.
+    pub(crate) device: String,
+    /// Why nothing was opened, for the reconnect strip.
+    pub(crate) reason: String,
+}
+
 /// Decide whether a reconnect attempt may open a port (see the module docs).
 ///
 /// Returns the settings to connect with: unchanged for any non-serial or
 /// agent-hosted request; for a direct serial request, with `port` set to the
-/// port the configured device now uses. `Err` carries the reason the attempt
-/// did not open anything, which the loop folds as a failed attempt.
+/// port the configured device now uses. `Err` says the device is not there:
+/// the loop waits for it and does not count the attempt.
 pub(crate) fn gate_serial_reconnect(
     type_id: &str,
     agent_id: Option<&str>,
     mut settings: Value,
     remembered: Option<&SerialDeviceIdentity>,
     probe: &dyn SerialPortProbe,
-) -> Result<Value, String> {
+) -> Result<Value, SerialDeviceWait> {
     if !is_direct_serial(type_id, agent_id) {
         return Ok(settings);
     }
@@ -83,10 +99,33 @@ pub(crate) fn gate_serial_reconnect(
             }
             Ok(settings)
         }
-        other => Err(other
-            .waiting_reason(&configured)
-            .unwrap_or_else(|| format!("Serial port {configured} is not available."))),
+        other => Err(SerialDeviceWait {
+            reason: other
+                .waiting_reason(&configured)
+                .unwrap_or_else(|| format!("Serial port {configured} is not available.")),
+            device: configured,
+        }),
     }
+}
+
+/// Whether a waiting reconnect may run its attempt now (#7111): `true` once
+/// the configured device (or its followed rename) is back, and for every
+/// request that waits for no device. Cheap: it checks the port list and the
+/// device identity, and never opens anything.
+pub(crate) fn serial_device_ready(
+    type_id: &str,
+    agent_id: Option<&str>,
+    settings: &Value,
+    remembered: Option<&SerialDeviceIdentity>,
+    probe: &dyn SerialPortProbe,
+) -> bool {
+    if !is_direct_serial(type_id, agent_id) {
+        return true;
+    }
+    let Some(configured) = configured_port(settings) else {
+        return true;
+    };
+    resolve_reconnect_port(&configured, remembered, probe).is_reopen()
 }
 
 #[cfg(test)]

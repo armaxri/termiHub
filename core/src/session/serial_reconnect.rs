@@ -3,8 +3,19 @@
 //! When a serial port drops (a USB adapter is unplugged or re-enumerates), the
 //! backend reconnect loop retries on the shared policy. Before each attempt it
 //! asks [`resolve_reconnect_port`] whether the device the user configured is
-//! back. Only a `Reopen` answer opens anything; every other answer counts as a
-//! failed attempt, so the loop backs off and gives up after the policy's limit.
+//! back. Only a `Reopen` answer opens anything.
+//!
+//! # Waiting for the device (#7111)
+//!
+//! A device that is not there is not a failure: someone is holding it, moving
+//! it to another bench or reflashing it. Every other answer therefore puts the
+//! loop into a **waiting for the device** state that does not count toward the
+//! policy's attempt limit, so the tab waits for as long as the user leaves it
+//! (its Stop ends the wait). While it waits, the loop checks the port every
+//! [`DEVICE_PRESENCE_POLL_MS`] with [`resolve_reconnect_port`] (a cheap check:
+//! a path test or the port list, no open) and runs the attempt as soon as the
+//! answer is `Reopen`. Only a real open error on a present port counts, backs
+//! off and, at the limit, ends on the failure screen.
 //!
 //! # Identity
 //!
@@ -30,6 +41,11 @@
 //! Other platforms report none and rely on the configured name alone.
 
 use serde::{Deserialize, Serialize};
+
+/// How often a reconnect loop that waits for its serial device checks whether
+/// the port is back, in ms (#7111). Short, so a replug is noticed at once; the
+/// check only looks for the port and never opens it.
+pub const DEVICE_PRESENCE_POLL_MS: u64 = 1_000;
 
 /// The USB identity of the device behind a serial port.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,6 +129,13 @@ pub enum ReconnectPortResolution {
 }
 
 impl ReconnectPortResolution {
+    /// Whether the resolution lets the loop open a port now. Every other
+    /// answer means the configured device is not available yet: the loop waits
+    /// for it without counting an attempt (#7111).
+    pub fn is_reopen(&self) -> bool {
+        matches!(self, Self::Reopen { .. })
+    }
+
     /// The reason a non-`Reopen` resolution did not open the port, phrased for
     /// the reconnect overlay. `None` for [`ReconnectPortResolution::Reopen`].
     pub fn waiting_reason(&self, configured: &str) -> Option<String> {

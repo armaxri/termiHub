@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { WifiOff } from "lucide-react";
+import { Usb, WifiOff } from "lucide-react";
 import { connectionIdentityForTabId, useAppStore } from "@/store/appStore";
 import { useProjectedSessionLifecycle, useSessionAutoReconnect } from "@/store/useSessionLifecycle";
 import { Button, LiveRegion, Spinner, TOAST_AVOID_PROPS } from "@/components/ui";
@@ -81,6 +81,9 @@ export function TerminalReconnectStrip({
   // The terminal search bar opens below the strip, not over Cancel / Stop.
   useTopNoticeInset(stripRef);
   const waiting = auto?.phase === "waiting";
+  // Waiting for an unplugged serial device (#7111): no countdown and no attempt
+  // limit; the loop checks every second and reopens it once it is back.
+  const waitingForDevice = waiting ? auto.waitingForDevice : undefined;
   // The loop drops typed input; a plain (agent) reconnect may not, so only the
   // loop variant makes the input claim.
   const inLoop = auto !== undefined;
@@ -92,7 +95,7 @@ export function TerminalReconnectStrip({
   // Tick so the countdown stays live; only while a backoff window is open. A new
   // window (the strip stays mounted across attempts) re-reads the clock at once,
   // so the first frame never shows a countdown computed from a stale `now`.
-  const nextAttemptAt = waiting ? auto.nextAttemptAt : 0;
+  const nextAttemptAt = waiting && !waitingForDevice ? auto.nextAttemptAt : 0;
   const [now, setNow] = useState(() => clock.now());
   useEffect(() => {
     if (!nextAttemptAt) return;
@@ -128,11 +131,12 @@ export function TerminalReconnectStrip({
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [inLoop]);
 
-  const attemptLabel = auto
-    ? // `attempt` counts the attempts already started: while waiting the
-      // countdown is for the next one, while connecting it is the current one.
-      reconnectAttemptLabel(waiting ? auto.attempt + 1 : auto.attempt, auto.maxAttempts)
-    : null;
+  const attemptLabel =
+    auto && !waitingForDevice
+      ? // `attempt` counts the attempts already started: while waiting the
+        // countdown is for the next one, while connecting it is the current one.
+        reconnectAttemptLabel(waiting ? auto.attempt + 1 : auto.attempt, auto.maxAttempts)
+      : null;
   const secondsLeft = waiting ? Math.max(0, Math.ceil((nextAttemptAt - now) / 1000)) : 0;
 
   // Why the last attempt failed (#5395), e.g. a different device on the port.
@@ -160,24 +164,35 @@ export function TerminalReconnectStrip({
   const heading = inLoop ? reconnectHeadingFor(transport, cause) : RECONNECTING;
   // Retry now (#5831, R-164): only while a backoff window is open and the
   // desktop times the loop — an agent reopening its own port runs its attempts
-  // itself.
-  const canRetryNow = waiting && !identity?.viaAgent;
+  // itself. A wait for the device checks every second on its own (#7111).
+  const canRetryNow = waiting && !waitingForDevice && !identity?.viaAgent;
   // What happens after the last attempt (#5831, R-164); an unbounded loop has
-  // no last attempt.
-  const afterLastAttempt =
-    inLoop && auto.maxAttempts > 0 ? tf("drop.afterLastAttempt", { max: auto.maxAttempts }) : null;
+  // no last attempt, and a wait for the device uses none up (#7111).
+  const afterLastAttempt = !inLoop
+    ? null
+    : waitingForDevice
+      ? t("drop.waitsForDevice")
+      : auto.maxAttempts > 0
+        ? tf("drop.afterLastAttempt", { max: auto.maxAttempts })
+        : null;
   // A serial device reads by its short name, the full path in a tooltip (R-072).
   const devicePath = transport === "serial" ? identity?.target : undefined;
   const status = !auto
     ? reconnectStatusFor(transport)
-    : waiting && secondsLeft > 0
-      ? `Retrying in ${secondsLeft}s · ${attemptLabel}`
-      : `${RECONNECTING} · ${attemptLabel}`;
+    : waitingForDevice
+      ? tf("drop.waitingForDevice", { device: serialDeviceName(waitingForDevice) })
+      : waiting && secondsLeft > 0
+        ? `Retrying in ${secondsLeft}s · ${attemptLabel}`
+        : `${RECONNECTING} · ${attemptLabel}`;
 
   // Announce the state and each attempt change — never the per-second countdown.
   // A plain reconnect has no ticking text, so its status line is announced too.
   const announcement = inLoop
-    ? [`${heading} ${attemptLabel}.`, reasonNote, typedWhilePaused ? INPUT_PAUSED_NOTE : null]
+    ? [
+        `${heading} ${waitingForDevice ? status : attemptLabel}.`,
+        reasonNote,
+        typedWhilePaused ? INPUT_PAUSED_NOTE : null,
+      ]
         .filter(Boolean)
         .join(" ")
     : `${heading} ${status}`;
@@ -198,7 +213,9 @@ export function TerminalReconnectStrip({
       data-cause={cause}
     >
       <LiveRegion message={announcement} data-testid="terminal-reconnect-strip-announcement" />
-      {waiting ? (
+      {waitingForDevice ? (
+        <Usb size={ICON_SIZE.xs} className="terminal-reconnect-strip__icon" aria-hidden="true" />
+      ) : waiting ? (
         <WifiOff
           size={ICON_SIZE.xs}
           className="terminal-reconnect-strip__icon"
@@ -214,6 +231,7 @@ export function TerminalReconnectStrip({
             <span
               className="terminal-reconnect-strip__status"
               data-testid="terminal-auto-reconnect-countdown"
+              title={waitingForDevice}
             >
               {status}
             </span>

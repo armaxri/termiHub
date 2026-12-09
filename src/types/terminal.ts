@@ -375,6 +375,12 @@ export interface TerminalAutoReconnectState {
    * attempt fails.
    */
   lastAttemptError?: string;
+  /**
+   * The port whose serial device the loop waits for (#7111), only while
+   * `waiting`: the device is not there, so there is no countdown and no attempt
+   * limit; the loop reopens it as soon as it is back.
+   */
+  waitingForDevice?: string;
 }
 
 // Per-connection terminal display options.

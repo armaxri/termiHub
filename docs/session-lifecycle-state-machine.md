@@ -265,6 +265,13 @@ current phase:
   or `session.reconnectFailed`) comes from whoever owns the transport.
 - **anything else** (`Connecting`, `Idle`, `Gaveup`, connected, disconnected,
   removed) → cancel any pending timer.
+- **`Waiting` for a serial device** (#7111) → a direct serial tab whose attempt found no device
+  (`reconnect_waiting_for_device`: the attempt is not counted, `delay_ms` is `0` and
+  `waitingForDevice` names the port) arms a presence check every second instead of a backoff
+  window. Each check asks the redrive's `device_ready` (the port list, never an open) and runs the
+  attempt as soon as the device is back. The wait never gives up; Stop ends it. Only a real open
+  error on a present port counts toward `max_attempts`. An agent-hosted serial tab gets the same
+  behaviour from the agent, which sends `waiting_for_device` on its `waiting` step.
 
 So the backend owns the retry _count_ and _schedule_; the connection redrive stays
 where the sockets live. `max_attempts = 0` means the loop never self-terminates,
