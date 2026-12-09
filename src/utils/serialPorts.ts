@@ -231,7 +231,7 @@ function sameList(a: readonly RememberedSerialDevice[], b: readonly RememberedSe
 function writeSerialDeviceMemory(next: RememberedSerialDevice[]): void {
   const settings = currentSettingsView();
   if (sameList(next, sanitizeSerialDeviceMemory(settings.serialDeviceMemory))) return;
-  void useAppStore.getState().updateSettings({ ...settings, serialDeviceMemory: next });
+  void useAppStore.getState().updateSettingsWith((s) => ({ ...s, serialDeviceMemory: next }));
 }
 
 /** Save the remembered identities now (also what the debounced save runs). */

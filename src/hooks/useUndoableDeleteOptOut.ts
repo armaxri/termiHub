@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { ConfirmDontAskAgain } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
-import { currentSettingsView } from "@/store/settingsBridge";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 
 /** The label of the opt-out checkbox on an undoable delete's confirmation. */
@@ -63,7 +62,5 @@ export function useUndoableDeleteOptOut(): UndoableDeleteOptOut {
  * confirming undoable deletes. Re-enable it under Settings → Safety prompts.
  */
 export function persistUndoableDeleteOptOut(): void {
-  void useAppStore
-    .getState()
-    .updateSettings({ ...currentSettingsView(), confirmUndoableDelete: false });
+  void useAppStore.getState().updateSettingsWith((s) => ({ ...s, confirmUndoableDelete: false }));
 }

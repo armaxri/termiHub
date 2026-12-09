@@ -6,9 +6,14 @@ const mockUpdateSettings = vi.fn((_s: AppSettings) => Promise.resolve());
 let view: AppSettings;
 
 vi.mock("@/store/appStore", () => ({
-  useAppStore: { getState: () => ({ updateSettings: mockUpdateSettings }) },
+  // The writer resolves against the latest saved settings (#7038), here `view`.
+  useAppStore: {
+    getState: () => ({
+      updateSettingsWith: (update: (latest: AppSettings) => AppSettings) =>
+        mockUpdateSettings(update(view)),
+    }),
+  },
 }));
-vi.mock("@/store/settingsBridge", () => ({ currentSettingsView: () => view }));
 
 import { restoreTheme } from "./restoreTheme";
 

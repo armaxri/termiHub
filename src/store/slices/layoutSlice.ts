@@ -332,14 +332,11 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       const command = tab?.pendingImportedCommand;
       if (!tab || !command || !tab.sessionId) return;
       const sessionId = tab.sessionId;
-      const settings = currentSettingsView();
-      await get().updateSettings({
-        ...settings,
-        workspaceImportAllowlist: withImportConfirmed(
-          settings.workspaceImportAllowlist,
-          await importedCommandKey(command)
-        ),
-      });
+      const key = await importedCommandKey(command);
+      await get().updateSettingsWith((s) => ({
+        ...s,
+        workspaceImportAllowlist: withImportConfirmed(s.workspaceImportAllowlist, key),
+      }));
       // Promote it to the tab's `initialCommand` so a saved layout or last
       // session keeps it as a confirmed command.
       set((raw) => ({
@@ -372,14 +369,11 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
         }));
         return;
       }
-      const settings = currentSettingsView();
-      await get().updateSettings({
-        ...settings,
-        workspaceImportAllowlist: withImportConfirmed(
-          settings.workspaceImportAllowlist,
-          await importedConnectionKey(tab.config)
-        ),
-      });
+      const key = await importedConnectionKey(tab.config);
+      await get().updateSettingsWith((s) => ({
+        ...s,
+        workspaceImportAllowlist: withImportConfirmed(s.workspaceImportAllowlist, key),
+      }));
       set((raw) => ({
         tabContent: patchTabContentEntry(raw.tabContent, tabId, {
           pendingImportedConnection: undefined,

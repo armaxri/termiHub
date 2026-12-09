@@ -58,7 +58,7 @@ export function rememberPaletteEntry(key: string, isGone?: (key: string) => bool
   if (next.length === current.length && next.every((k, i) => k === current[i])) return;
   const settings = currentSettingsView();
   pending = { from: settings.paletteRecents, to: next };
-  void useAppStore.getState().updateSettings({ ...settings, paletteRecents: next });
+  void useAppStore.getState().updateSettingsWith((s) => ({ ...s, paletteRecents: next }));
 }
 
 /** Forget the unsaved pick (tests). */
