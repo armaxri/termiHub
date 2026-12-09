@@ -121,3 +121,136 @@ for (const [width, height] of [
     });
   });
 }
+
+/**
+ * Boot with many tabs, pin `pinned` of them (by title) and activate the last
+ * unpinned one, so the strip overflows and scrolls to its end (#7073).
+ */
+async function bootOverflow(page: Page, pinned: string[]): Promise<Record<string, string>> {
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await page.evaluate(() => window.__visual.applyTheme("dark"));
+  const titles = [
+    "api",
+    "build",
+    "logs",
+    "jump",
+    "db-primary",
+    "db-replica",
+    "metrics",
+    "deploy",
+    "staging",
+    "scratch",
+    "monitoring",
+    "last-one",
+  ];
+  const ids = await page.evaluate(
+    ({ titles, pinned }) => {
+      const store = window.__visual.store;
+      const local = { type: "local", config: {} };
+      const byTitle: Record<string, string> = {};
+      for (const title of titles) {
+        byTitle[title] = store
+          .getState()
+          .addTab(title, "local", local, { contentType: "terminal" }) as string;
+      }
+      for (const title of pinned) store.getState().setTabPinned(byTitle[title], true);
+      return byTitle;
+    },
+    { titles, pinned }
+  );
+  await page.locator(`[data-testid="tab-${ids["last-one"]}"]`).click();
+  await settle(page);
+  await settle(page);
+  return ids;
+}
+
+for (const [width, height] of [
+  [1280, 800],
+  [800, 600],
+] as const) {
+  test.describe(`pinned tabs in an overflowing strip (#7073) at ${width}x${height}`, () => {
+    test.use({ viewport: { width, height } });
+
+    test("stay at the start of the strip while the last tab is shown", async ({ page }) => {
+      const ids = await bootOverflow(page, ["logs", "jump"]);
+      const bar = page.locator("[data-testid=tab-bar]");
+      const barBox = (await bar.boundingBox())!;
+      // The strip overflows: the "N more" list is offered.
+      await expect(page.locator("[data-testid=tab-bar-more]")).toBeVisible();
+      // Both pinned tabs are whole, at the start of the strip, left of the scroller.
+      const group = (await page.locator("[data-testid=tab-bar-pinned]").boundingBox())!;
+      expect(group.x).toBeLessThanOrEqual(barBox.x + 1);
+      for (const title of ["logs", "jump"]) {
+        const tab = (await page.locator(`[data-testid="tab-${ids[title]}"]`).boundingBox())!;
+        expect(tab.x).toBeGreaterThanOrEqual(barBox.x - 1);
+        expect(tab.x + tab.width).toBeLessThanOrEqual(group.x + group.width + 1);
+      }
+      // The scroller scrolled to the active last tab, which is in view.
+      const scroller = page.locator("[data-testid=tab-bar-scroller]");
+      expect(await scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+      const last = (await page.locator(`[data-testid="tab-${ids["last-one"]}"]`).boundingBox())!;
+      const view = (await scroller.boundingBox())!;
+      expect(last.x).toBeGreaterThanOrEqual(view.x - 1);
+      expect(last.x + last.width).toBeLessThanOrEqual(view.x + view.width + 1);
+      // Titles stay while two pinned tabs leave room for an unpinned one.
+      await expect(page.locator("[data-testid=tab-bar-pinned]")).not.toHaveClass(/--compact/);
+      // The tab order is unchanged for the keyboard: pinned first.
+      const order = await page
+        .locator("[data-testid=tab-bar] [role=tablist] [role=tab]")
+        .evaluateAll((tabs) => tabs.map((t) => t.getAttribute("data-testid")));
+      expect(order.slice(0, 2)).toEqual([`tab-${ids.logs}`, `tab-${ids.jump}`]);
+
+      await bar.screenshot({
+        path: join(SCREENS, "pinned-tabs", `overflow--${width}x${height}.png`),
+      });
+
+      // The tab list leads with the pinned tabs.
+      await page.locator("[data-testid=tab-bar-more]").click();
+      await page.locator("[data-testid=tab-bar-more-menu]").waitFor();
+      const items = await page
+        .locator('[data-testid^="tab-bar-more-item-"]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+      expect(items.slice(0, 2)).toEqual([
+        `tab-bar-more-item-${ids.logs}`,
+        `tab-bar-more-item-${ids.jump}`,
+      ]);
+      await settle(page);
+      await page.screenshot({
+        path: join(SCREENS, "pinned-tabs", `overflow-list--${width}x${height}.png`),
+      });
+    });
+
+    test("go icon-only when they would crowd out the unpinned tabs", async ({ page }) => {
+      const pinned = [
+        "api",
+        "build",
+        "logs",
+        "jump",
+        "db-primary",
+        "db-replica",
+        "metrics",
+        "deploy",
+        "staging",
+        "scratch",
+      ];
+      const ids = await bootOverflow(page, pinned);
+      const group = page.locator("[data-testid=tab-bar-pinned]");
+      await expect(group).toHaveClass(/tab-bar__pinned--compact/);
+      const bar = (await page.locator("[data-testid=tab-bar]").boundingBox())!;
+      const box = (await group.boundingBox())!;
+      // At most the strip less one unpinned tab (120px).
+      expect(box.width).toBeLessThanOrEqual(Math.max(bar.width / 2, bar.width - 120) + 1);
+      // The title is still the tab's accessible name.
+      await expect(page.locator(`[data-testid="tab-${ids.api}"]`)).toHaveAccessibleName(/api/);
+      // The active last tab is still in view.
+      const scroller = (await page.locator("[data-testid=tab-bar-scroller]").boundingBox())!;
+      const last = (await page.locator(`[data-testid="tab-${ids["last-one"]}"]`).boundingBox())!;
+      expect(last.x + last.width).toBeLessThanOrEqual(scroller.x + scroller.width + 1);
+      await page.locator("[data-testid=tab-bar]").screenshot({
+        path: join(SCREENS, "pinned-tabs", `overflow-compact--${width}x${height}.png`),
+      });
+    });
+  });
+}

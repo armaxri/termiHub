@@ -5,6 +5,7 @@ import {
   isPinned,
   keepsPinnedHint,
   pinnedCount,
+  pinnedGroupCap,
   pinnedGroupCompact,
   pinnedScrollLeftToReveal,
   PINNED_STRIP_SHARE,
@@ -56,22 +57,29 @@ describe("pinnedTabs (#7060)", () => {
 });
 
 describe("pinned group in an overflowing strip (#7073)", () => {
-  it("keeps titles while the pinned tabs fit in their share of the strip", () => {
+  it("leaves room for one unpinned tab, and at least half the strip", () => {
     expect(PINNED_STRIP_SHARE).toBe(0.5);
-    expect(pinnedGroupCompact(240, 800)).toBe(false);
-    expect(pinnedGroupCompact(400, 800)).toBe(false);
-    // Sub-pixel layout does not flip it.
-    expect(pinnedGroupCompact(400.4, 800)).toBe(false);
+    expect(pinnedGroupCap(500, 120)).toBe(380);
+    expect(pinnedGroupCap(1000, 120)).toBe(880);
+    // A narrow strip still gives the pinned tabs half of it.
+    expect(pinnedGroupCap(200, 120)).toBe(100);
   });
 
-  it("goes icon-only once the pinned tabs need more than their share", () => {
-    expect(pinnedGroupCompact(401, 800)).toBe(true);
-    expect(pinnedGroupCompact(720, 1280)).toBe(true);
+  it("keeps titles while the pinned tabs fit under the cap", () => {
+    expect(pinnedGroupCompact(260, 500, 120)).toBe(false);
+    expect(pinnedGroupCompact(380, 500, 120)).toBe(false);
+    // Sub-pixel layout does not flip it.
+    expect(pinnedGroupCompact(380.4, 500, 120)).toBe(false);
+  });
+
+  it("goes icon-only once the pinned tabs need more than the cap", () => {
+    expect(pinnedGroupCompact(381, 500, 120)).toBe(true);
+    expect(pinnedGroupCompact(900, 1000, 120)).toBe(true);
   });
 
   it("does nothing before the strip or the group has a size", () => {
-    expect(pinnedGroupCompact(500, 0)).toBe(false);
-    expect(pinnedGroupCompact(0, 800)).toBe(false);
+    expect(pinnedGroupCompact(500, 0, 120)).toBe(false);
+    expect(pinnedGroupCompact(0, 800, 120)).toBe(false);
   });
 
   it("scrolls the pinned group as little as possible to show a tab whole", () => {

@@ -15,7 +15,8 @@ interface PinnedTabGroupOptions {
 
 /**
  * Pinned tabs stay at the start of the strip while the others scroll (#7073).
- * When they would take more than half the strip, they go icon-only
+ * When they would leave no room for an unpinned tab (and take more than half
+ * the strip), they go icon-only
  * (`compact`); their titles stay in the accessibility tree and the tooltip. If
  * even icon-only they do not fit, the group scrolls on its own and keeps the
  * active pinned tab in view.
@@ -56,7 +57,9 @@ export function usePinnedTabGroup({
     const strip = stripRef.current;
     if (!group || !strip) return;
     if (!compactRef.current) fullWidth.current = group.scrollWidth;
-    const next = pinnedGroupCompact(fullWidth.current, strip.clientWidth);
+    // Room for one unpinned tab, as `.tab-bar__pinned`'s max-width keeps.
+    const reserve = parseFloat(getComputedStyle(strip).getPropertyValue("--tab-min-width")) || 0;
+    const next = pinnedGroupCompact(fullWidth.current, strip.clientWidth, reserve);
     if (next !== compactRef.current) {
       compactRef.current = next;
       setCompact(next);

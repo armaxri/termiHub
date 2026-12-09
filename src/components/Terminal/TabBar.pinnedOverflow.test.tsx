@@ -44,6 +44,10 @@ const VIEW_W = 400;
 const STRIP_W = 800;
 /** A pinned tab's width with its title; a test may widen it. */
 let PIN_W = 120;
+/** The tab minimum, which the pinned group leaves the unpinned tabs. */
+const TAB_MIN = 120;
+/** The pinned group's widest: the strip less one unpinned tab. */
+const GROUP_CAP = STRIP_W - TAB_MIN;
 /** A pinned tab's width icon-only. */
 const ICON_W = 40;
 
@@ -92,13 +96,13 @@ function installGeometry() {
     isScroller(el)
       ? Math.max(0, tabsIn(el).length * TAB_W - VIEW_W)
       : isGroup(el)
-        ? Math.max(0, groupContent(el) - STRIP_W / 2)
+        ? Math.max(0, groupContent(el) - GROUP_CAP)
         : 0;
   fake("clientWidth", {
     get(this: Element) {
       if (isScroller(this)) return VIEW_W;
       if (isStrip(this)) return STRIP_W;
-      if (isGroup(this)) return Math.min(groupContent(this), STRIP_W / 2);
+      if (isGroup(this)) return Math.min(groupContent(this), GROUP_CAP);
       return 0;
     },
   });
@@ -120,7 +124,7 @@ function installGeometry() {
   fake("getBoundingClientRect", {
     value(this: Element) {
       if (isScroller(this)) return rect(0, VIEW_W);
-      if (isGroup(this)) return rect(0, Math.min(groupContent(this), STRIP_W / 2));
+      if (isGroup(this)) return rect(0, Math.min(groupContent(this), GROUP_CAP));
       if (this.getAttribute("role") === "tab") {
         const scroller = this.closest('[data-testid="tab-bar-scroller"]');
         if (scroller) {
@@ -175,6 +179,15 @@ const tabIds = (el: Element) => tabsIn(el).map((t) => t.getAttribute("data-testi
 
 beforeEach(() => {
   PIN_W = 120;
+  // jsdom does not inherit custom properties: the strip reads the tab minimum.
+  const realStyle = window.getComputedStyle.bind(window);
+  vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+    const style = realStyle(el, pseudo);
+    const value = style.getPropertyValue.bind(style);
+    style.getPropertyValue = (name: string) =>
+      name === "--tab-min-width" ? `${TAB_MIN}px` : value(name);
+    return style;
+  });
   installGeometry();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -267,26 +280,27 @@ describe("pinned tabs in an overflowing strip (#7073)", () => {
     expect(ids).toHaveLength(10);
   });
 
-  it("keeps the pinned tabs' titles while they fit in half the strip", () => {
+  it("keeps the pinned tabs' titles while they leave room for an unpinned tab", () => {
+    PIN_W = 220;
     render(makeTabs(10, 3, 9));
-    // 3 × 120 = 360px of 800: titled.
+    // 3 × 220 = 660px of the 680 the pinned tabs may take: titled.
     expect(group()!.classList.contains("tab-bar__pinned--compact")).toBe(false);
   });
 
-  it("goes icon-only when the pinned tabs need more than half the strip", () => {
-    PIN_W = 300;
+  it("goes icon-only when the pinned tabs would crowd out the unpinned ones", () => {
+    PIN_W = 360;
     render(makeTabs(10, 2, 9));
-    // 2 × 300 = 600px > 400: icon-only, titles kept for assistive tech.
+    // 2 × 360 = 720px > 680: icon-only, titles kept for assistive tech.
     expect(group()!.classList.contains("tab-bar__pinned--compact")).toBe(true);
     expect(q("tab-t0")!.textContent).toContain("Production replica t0");
   });
 
   it("scrolls an icon-only group that still does not fit to its active tab", () => {
-    // Twelve 40px icons (480px) in a 400px group.
+    // Twenty 40px icons (800px) in a 680px group.
     PIN_W = 300;
-    render(makeTabs(14, 12, 11));
+    render(makeTabs(22, 20, 19));
     expect(group()!.classList.contains("tab-bar__pinned--compact")).toBe(true);
-    // Tab 11 spans 440–480: the group scrolls to show its end.
-    expect(group()!.scrollLeft).toBe(12 * ICON_W - STRIP_W / 2);
+    // Tab 19 spans 760–800: the group scrolls to show its end.
+    expect(group()!.scrollLeft).toBe(20 * ICON_W - GROUP_CAP);
   });
 });

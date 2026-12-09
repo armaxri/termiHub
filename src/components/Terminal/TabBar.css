@@ -20,13 +20,14 @@
 }
 
 /* Pinned tabs stay at the start of the strip while the others scroll (#7073).
-   They may take up to half the strip; beyond that they go icon-only
+   They may take all but one unpinned tab's room, and at least half the strip
+   (`pinnedGroupCap`); beyond that they go icon-only
    (`--compact`), and if even that is too wide the group scrolls on its own. */
 .tab-bar__pinned {
   display: flex;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 50%;
+  /* Never squeezed by the scrolling tabs beside it: only its cap limits it. */
+  flex: none;
+  max-width: max(50%, calc(100% - var(--tab-min-width)));
   height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
