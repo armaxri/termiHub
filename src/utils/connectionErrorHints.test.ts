@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   backendFamilyFromSessionType,
   connectionErrorHeading,
+  serialPortInTabCopy,
   connectionErrorHint,
   connectionErrorKindFromCode,
   editFieldsForFailure,
@@ -274,7 +275,9 @@ describe("connectionErrorHint — every kind for every family", () => {
 
   it("gives device guidance for serial not-found and busy", () => {
     expect(hintText("serial", "not-found")).toMatch(/device is plugged in/);
-    expect(hintText("serial", "busy")).toContain("already in use");
+    expect(hintText("serial", "busy")).toBe(
+      "Another program is using this port. Close it, then select “Retry”."
+    );
   });
 
   it("gives container guidance for docker not-found (#3784)", () => {
@@ -743,5 +746,30 @@ describe("Docker recovery copy names the runtime and the container (#6993)", () 
       connectionErrorHint("docker", "not-running", "linux", { containerName: " web " })?.text
     ).toBe("The container web exists but is stopped. termiHub can start it and connect.");
     expect(connectionErrorHint("ssh", "not-running")).toBeNull();
+  });
+});
+
+describe("busy serial port (#7109)", () => {
+  it("heads a busy serial port with its name", () => {
+    expect(connectionErrorHeading("busy", "serial", false, undefined, "/dev/ttyUSB0")).toBe(
+      "/dev/ttyUSB0 is in use"
+    );
+  });
+
+  it("falls back to a generic busy heading without a port", () => {
+    expect(connectionErrorHeading("busy", "serial")).toBe("Serial port in use");
+    expect(connectionErrorHeading("busy", "serial", false, undefined, "  ")).toBe(
+      "Serial port in use"
+    );
+  });
+
+  it("keeps the generic heading for a busy failure on another backend", () => {
+    expect(connectionErrorHeading("busy", "ssh")).toBeNull();
+  });
+
+  it("names the tab that already has the port open", () => {
+    const copy = serialPortInTabCopy("Bench console");
+    expect(copy.heading).toBe("Port already open in “Bench console”");
+    expect(copy.hint.text).toMatch(/Switch to that tab/);
   });
 });

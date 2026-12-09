@@ -22,7 +22,12 @@ import type { AgentSessionInfo } from "@/types/generated/AgentSessionInfo";
 import { TerminalTab } from "@/types/terminal";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { errorMessage } from "@/utils/errorMessage";
-import { backendErrorMessage, isAuthFailure, isNotFoundFailure } from "@/utils/backendErrorCode";
+import {
+  backendErrorMessage,
+  isAuthFailure,
+  isBusyFailure,
+  isNotFoundFailure,
+} from "@/utils/backendErrorCode";
 import { frontendLog } from "@/utils/frontendLog";
 import { resolveAgentSpawnAction, type AgentSpawnAction } from "./terminalConnectionPlan";
 
@@ -182,6 +187,8 @@ export interface AgentSpawnFailureInput {
  * - `authFailed` — stop with the typed auth error (credential re-entry, #3089);
  * - `serialPortMissing` — stop with the typed not-found error, whose screen
  *   offers the agent host's ports (#6956);
+ * - `serialPortBusy` — stop with the typed busy error: a port in use is not
+ *   freed by retrying (#7109);
  * - `waitForAgent` — the transport is still (re)connecting: park the tab; the
  *   `agent-state-change` handler wakes it via {@link wakeWaitingAgentTabs};
  * - `reconnectAgentThenWait` — the transport is gone: park the tab and
@@ -210,9 +217,14 @@ export function applyAgentSpawnFailure(input: AgentSpawnFailureInput): AgentSpaw
     maxAttempts,
     authFailed: isAuthFailure(err),
     serialPortMissing: sessionType === "serial" && isNotFoundFailure(err),
+    serialPortBusy: sessionType === "serial" && isBusyFailure(err),
   });
 
-  if (action.kind === "authFailed" || action.kind === "serialPortMissing") {
+  if (
+    action.kind === "authFailed" ||
+    action.kind === "serialPortMissing" ||
+    action.kind === "serialPortBusy"
+  ) {
     // The agent-hosted server rejected the credentials (#3089): stop here with the
     // typed auth error, so the overlay offers credential re-entry instead of
     // retrying a doomed login. A missing serial port stops the same way, so

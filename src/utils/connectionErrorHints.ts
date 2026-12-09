@@ -235,12 +235,14 @@ const LOCAL_START_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
  * itself only where the backend says what is missing: a container or a serial
  * port (#6631). A session that starts a shell (`startsShell`, see
  * {@link startsAShell}) says it could not start the shell (#6749, #6757).
+ * A busy serial port names itself when `serialPort` is known (#7109).
  */
 export function connectionErrorHeading(
   kind: ConnectionErrorKind,
   family: BackendFamily = "unknown",
   startsShell: boolean = family === "local",
-  containerRuntime?: string
+  containerRuntime?: string,
+  serialPort?: string
 ): string | null {
   // A shell is started, not connected to (#6749). A missing container still
   // names itself (#6631), as does a missing WSL distribution (#6991).
@@ -253,6 +255,11 @@ export function connectionErrorHeading(
       if (family === "docker") return t("connection.heading.notFound.docker");
       if (family === "wsl") return t("connection.heading.notFound.wsl");
       return family === "serial" ? t("connection.heading.notFound.serial") : null;
+    case "busy":
+      if (family !== "serial") return null;
+      return serialPort?.trim()
+        ? tf("connection.heading.busy.serialNamed", { port: serialPort.trim() })
+        : t("connection.heading.busy.serial");
     case "refused":
       return t("connection.heading.refused");
     case "unreachable":
@@ -292,6 +299,21 @@ export function connectionErrorHeading(
     default:
       return null;
   }
+}
+
+/**
+ * The failure screen of a serial tab whose port another termiHub tab already
+ * has open (#7109): a heading naming that tab and a hint pointing at
+ * **Switch to tab**.
+ */
+export function serialPortInTabCopy(holderTitle: string): {
+  heading: string;
+  hint: ConnectionErrorHint;
+} {
+  return {
+    heading: tf("connection.heading.busy.serialTab", { title: holderTitle }),
+    hint: { text: t("connection.hint.busy.serialTab") },
+  };
 }
 
 /**
