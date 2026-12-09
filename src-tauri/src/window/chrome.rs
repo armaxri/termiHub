@@ -14,6 +14,13 @@
 //!   new window (New window, tear-off) is built with the same values.
 //!
 //! macOS keeps its own window chrome; nothing here runs there.
+//!
+//! The page background is the other half (#7229, every platform):
+//! [`boot_theme_plugin`] injects [`boot_theme_script`], which paints `index.html`
+//! in the theme the page last applied (kept in `localStorage` by
+//! `src/themes/bootTheme.ts`) or, before that, the saved theme
+//! ([`boot_theme_hint`]). A brand-new profile follows the OS from the very first
+//! frame, so a light system never flashes dark.
 
 // The startup half is only called on Windows and Linux; macOS still compiles
 // and tests it, so it is not dead code there in any meaningful sense.
@@ -180,11 +187,107 @@ pub fn startup_appearance(settings: Option<&AppSettings>, os_dark: bool) -> Wind
 }
 
 /// The saved settings, read without recovering a damaged file (boot's own load
-/// reports that). `None` when there is no readable settings file.
+/// reports that). A brand-new profile reads as its first-run settings, whose
+/// theme is System (#7229). `None` when there is no readable settings file.
 fn saved_settings() -> Option<AppSettings> {
     crate::connection::settings::SettingsStorage::new_standalone()
         .ok()
-        .and_then(|s| s.peek())
+        .and_then(|s| s.peek_or_first_run())
+}
+
+fn hex(color: Color) -> String {
+    let Color(r, g, b, _) = color;
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+/// The page's startup theme for the saved settings (#7229), as the JSON the
+/// boot script reads; the same shape `src/themes/bootTheme.ts` stores.
+///
+/// * System: `{"setting":"system"}`; the script asks the OS.
+/// * A built-in theme (an unset theme is Dark): its `setting`, `background`
+///   and `scheme`, so the frontend can apply the whole theme before React.
+/// * A custom, plugin or unknown theme: `background` and `scheme` only.
+pub fn boot_theme_hint(settings: Option<&AppSettings>) -> serde_json::Value {
+    let setting = settings.and_then(|s| s.theme.as_deref());
+    if setting == Some("system") {
+        return serde_json::json!({ "setting": "system" });
+    }
+    let appearance = startup_appearance(settings, true);
+    let scheme = if appearance.theme == Some(Theme::Light) {
+        "light"
+    } else {
+        "dark"
+    };
+    let mut hint = serde_json::json!({
+        "background": hex(appearance.background),
+        "scheme": scheme,
+    });
+    let builtin_id = match setting {
+        None => Some(fallback().id),
+        Some(s) => builtin(s).map(|t| t.id),
+    };
+    if let Some(id) = builtin_id {
+        hint["setting"] = serde_json::json!(id);
+    }
+    hint
+}
+
+/// The script that paints the page in its startup theme before `index.html`
+/// renders (#7229).
+///
+/// It prefers the theme the page last applied (`localStorage`, current across
+/// windows and restarts) and falls back to `fallback` ([`boot_theme_hint`]).
+/// It sets `--boot-bg` (the `index.html` background) and `--bg-primary` (the
+/// app background before the theme engine runs), the color scheme, and
+/// `window.__TERMIHUB_BOOT_THEME__` for `src/themes/bootTheme.ts`.
+pub fn boot_theme_script(fallback: &serde_json::Value) -> String {
+    format!(
+        r#"(function () {{
+  try {{
+    var hint = {fallback};
+    try {{
+      var stored = JSON.parse(window.localStorage.getItem("{BOOT_THEME_STORAGE_KEY}") || "null");
+      if (stored && typeof stored === "object") hint = stored;
+    }} catch (e) {{}}
+    if (hint.setting === "system") {{
+      var dark = !window.matchMedia || window.matchMedia("(prefers-color-scheme: dark)").matches;
+      hint = {{ setting: "system", background: dark ? "{DARK_BG}" : "{LIGHT_BG}", scheme: dark ? "dark" : "light" }};
+    }}
+    window.__TERMIHUB_BOOT_THEME__ = hint;
+    var bg = hint.background;
+    if (typeof bg !== "string" || !/^#[0-9a-fA-F]{{6}}$/.test(bg)) return;
+    var paint = function () {{
+      var root = document.documentElement;
+      if (!root) return false;
+      root.style.setProperty("--boot-bg", bg);
+      root.style.setProperty("--bg-primary", bg);
+      if (hint.scheme === "dark" || hint.scheme === "light") root.style.colorScheme = hint.scheme;
+      return true;
+    }};
+    if (!paint()) {{
+      var observer = new MutationObserver(function () {{
+        if (paint()) observer.disconnect();
+      }});
+      observer.observe(document, {{ childList: true }});
+    }}
+  }} catch (e) {{}}
+}})();"#,
+        DARK_BG = BUILTIN_THEMES[0].background,
+        LIGHT_BG = BUILTIN_THEMES[1].background,
+    )
+}
+
+/// `localStorage` key of the page's last applied theme
+/// (`BOOT_THEME_STORAGE_KEY` in `src/themes/bootTheme.ts`).
+pub const BOOT_THEME_STORAGE_KEY: &str = "termihub.bootTheme";
+
+/// The plugin that injects [`boot_theme_script`] into every webview, with the
+/// saved theme as its fallback (#7229).
+pub fn boot_theme_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    let hint = boot_theme_hint(saved_settings().as_ref());
+    tauri::plugin::Builder::new("termihub-boot-theme")
+        .js_init_script(boot_theme_script(&hint))
+        .build()
 }
 
 /// The window chrome for a window being created now (New window, tear-off).
@@ -297,6 +400,55 @@ mod tests {
         let a = startup_appearance(Some(&settings(Some("custom:b"), Some(custom))), false);
         assert_eq!(a.theme, Some(Theme::Dark));
         assert_eq!(a.background, Color(0x00, 0x2b, 0x36, 255));
+    }
+
+    #[test]
+    fn the_boot_hint_for_a_fresh_profile_follows_the_os() {
+        let first_run = AppSettings::first_run();
+        assert_eq!(
+            boot_theme_hint(Some(&first_run)),
+            serde_json::json!({ "setting": "system" })
+        );
+    }
+
+    #[test]
+    fn the_boot_hint_for_an_unset_theme_is_dark() {
+        let dark = serde_json::json!({
+            "setting": "dark", "background": "#0f1117", "scheme": "dark",
+        });
+        assert_eq!(boot_theme_hint(Some(&settings(None, None))), dark);
+        assert_eq!(boot_theme_hint(None), dark);
+    }
+
+    #[test]
+    fn the_boot_hint_names_an_explicit_built_in_theme() {
+        assert_eq!(
+            boot_theme_hint(Some(&settings(Some("solarized-light"), None))),
+            serde_json::json!({
+                "setting": "solarized-light", "background": "#fdf6e3", "scheme": "light",
+            })
+        );
+    }
+
+    #[test]
+    fn the_boot_hint_for_a_custom_theme_carries_only_its_colours() {
+        let custom = serde_json::json!([
+            { "id": "a", "colorScheme": "light", "baseTheme": "light",
+              "colors": { "bgPrimary": "#eeeeee" } },
+        ]);
+        assert_eq!(
+            boot_theme_hint(Some(&settings(Some("custom:a"), Some(custom)))),
+            serde_json::json!({ "background": "#eeeeee", "scheme": "light" })
+        );
+    }
+
+    #[test]
+    fn the_boot_script_embeds_the_fallback_and_the_storage_key() {
+        let script = boot_theme_script(&serde_json::json!({ "setting": "system" }));
+        assert!(script.contains(r#"var hint = {"setting":"system"};"#));
+        assert!(script.contains("\"termihub.bootTheme\""));
+        assert!(script.contains(r##"dark ? "#0f1117" : "#ffffff""##));
+        assert!(script.contains("/^#[0-9a-fA-F]{6}$/"));
     }
 
     #[test]
