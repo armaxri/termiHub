@@ -71,8 +71,10 @@ describe("resolveGraphicalSettings — stored password lookup", () => {
       "Failed to read the saved remote-desktop password: keychain unavailable"
     );
     expect(requestPassword.mock.calls[0][2]).toBe(
-      "termiHub couldn't read the saved password from the OS Keychain (keychain unavailable). Enter the password to connect — ticking Save replaces the saved item."
+      "termiHub couldn't read the saved password from the Secret Service keyring. Enter the password to connect — ticking Save replaces the saved item."
     );
+    // The raw reason sits behind the prompt's Details (#7183).
+    expect(requestPassword.mock.calls[0][4]).toEqual({ noticeDetails: "keychain unavailable" });
   });
 
   it("names the connection in the prompt when given a label (#4475)", async () => {

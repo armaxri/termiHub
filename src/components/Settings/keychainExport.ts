@@ -1,13 +1,21 @@
 import type { OsAuthInfo } from "@/types/credential";
+import { credentialStoreName, type Platform } from "@/utils/platform";
 
 /**
  * Why export is refused in OS-keychain mode when the OS cannot verify the
- * user. Mirrors the backend `KEYCHAIN_EXPORT_UNAVAILABLE_MESSAGE`; the backend
- * enforces the gate independently (#3433). Backup & restore uses it for the
- * credentials it backs up.
+ * user. It names this computer's store and only its own verification method
+ * (the backend's `methodLabel`, #7183) — "Windows Hello", "your account
+ * password" — never all three platforms'. The backend enforces the gate
+ * independently (#3433). Backup & restore uses it for the credentials it backs
+ * up.
  */
-export const KEYCHAIN_EXPORT_UNAVAILABLE_REASON =
-  "Exporting from the OS Keychain requires system authentication (Touch ID / Windows Hello / polkit), which is not available on this computer.";
+export function keychainExportUnavailableReason(methodLabel: string, platform?: Platform): string {
+  const method = methodLabel.trim() || "system authentication";
+  return (
+    `Exporting from ${credentialStoreName(platform).place} requires ${method}, ` +
+    "which is not available on this computer."
+  );
+}
 
 /** Shown while the OS-verification capability is still being read. */
 export const KEYCHAIN_EXPORT_CHECKING_REASON = "Checking system authentication…";
@@ -19,5 +27,7 @@ export const KEYCHAIN_EXPORT_CHECKING_REASON = "Checking system authentication�
 export function keychainExportReason(info: OsAuthInfo | null): string | null {
   if (info === null) return KEYCHAIN_EXPORT_CHECKING_REASON;
   if (info.exportReauth.available) return null;
-  return [KEYCHAIN_EXPORT_UNAVAILABLE_REASON, info.exportReauth.reason].filter(Boolean).join(" ");
+  return [keychainExportUnavailableReason(info.exportReauth.methodLabel), info.exportReauth.reason]
+    .filter(Boolean)
+    .join(" ");
 }

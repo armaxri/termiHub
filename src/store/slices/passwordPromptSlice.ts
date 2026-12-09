@@ -81,6 +81,13 @@ export interface PasswordPromptOptions {
    */
   savedRejected?: boolean;
   /**
+   * The technical reason behind the notice (#7183), e.g. a keyring's
+   * "PlatformFailure, OSStatus -25293". The prompt keeps it behind a collapsed
+   * "Details" disclosure under the notice, never in the notice's sentence.
+   * Omitted or `""` shows no disclosure.
+   */
+  noticeDetails?: string;
+  /**
    * Aborts the request when the owning connect is canceled or its tab closes
    * (#4312). A queued or on-screen request is removed and its promise rejects
    * with an `AbortError` (see {@link isPasswordPromptAbort}); a request that
@@ -117,6 +124,8 @@ export interface PasswordPromptRequest {
   host: string;
   username: string;
   notice: string;
+  /** See {@link PasswordPromptOptions.noticeDetails}; `""` when omitted. */
+  noticeDetails: string;
   kind: PasswordPromptKind;
   allowSave: boolean;
   /** See {@link PasswordPromptOptions.saveDefault}. */
@@ -167,6 +176,8 @@ export interface PasswordPromptSlice {
    * opened for an ordinary first-time credential entry.
    */
   passwordPromptNotice: string;
+  /** Technical details behind the notice of the prompt on screen, or `""` (#7183). */
+  passwordPromptNoticeDetails: string;
   /**
    * Which secret is being requested, so the prompt can label itself correctly
    * (UX-010): a key passphrase is not the account password. Defaults to
@@ -207,6 +218,7 @@ function headFields(queue: PendingPasswordPrompt[]) {
     passwordPromptHost: head?.host ?? "",
     passwordPromptUsername: head?.username ?? "",
     passwordPromptNotice: head?.notice ?? "",
+    passwordPromptNoticeDetails: head?.noticeDetails ?? "",
     passwordPromptKind: head?.kind ?? ("password" as PasswordPromptKind),
     passwordPromptAllowSave: head?.allowSave ?? true,
     passwordPromptSaveDefault: head?.saveDefault ?? true,
@@ -257,6 +269,7 @@ export const createPasswordPromptSlice: StateCreator<AppState, [], [], PasswordP
           host,
           username,
           notice,
+          noticeDetails: options.noticeDetails ?? "",
           kind,
           allowSave: options.allowSave ?? true,
           saveDefault: options.saveDefault ?? true,

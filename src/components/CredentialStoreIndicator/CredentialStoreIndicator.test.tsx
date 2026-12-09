@@ -62,6 +62,7 @@ describe("CredentialStoreIndicator", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    vi.restoreAllMocks();
   });
 
   it("returns null when status is null", () => {
@@ -133,7 +134,8 @@ describe("CredentialStoreIndicator", () => {
 
     const indicator = query("credential-store-indicator");
     expect(indicator).not.toBeNull();
-    expect(indicator!.textContent).toContain("Keychain");
+    // jsdom is neither Windows nor a Mac: the Linux keyring (#7183).
+    expect(indicator!.textContent).toContain("Keyring");
   });
 
   it("clicking os_keychain indicator does not lock or open the unlock dialog", () => {
@@ -269,6 +271,34 @@ describe("CredentialStoreIndicator", () => {
     expect(indicator.className).toContain("credential-indicator--locked");
   });
 
+  describe("the chip names this platform's store (#7183)", () => {
+    function renderOn(ua: string, status: CredentialStoreStatusInfo["status"]) {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+      useAppStore.setState({ credentialStoreStatus: { mode: "os_keychain", status } });
+      act(() => {
+        root.render(<CredentialStoreIndicator />);
+      });
+      return query("credential-store-indicator")!;
+    }
+
+    it.each([
+      ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "Keychain", "the macOS Keychain"],
+      [
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+        "Credential Manager",
+        "Windows Credential Manager",
+      ],
+      ["Mozilla/5.0 (X11; Linux x86_64)", "Keyring", "the Secret Service keyring"],
+    ])("with %s it says %s", (ua, chip, place) => {
+      const working = renderOn(ua, "unlocked");
+      expect(working.textContent).toBe(chip);
+      expect(working.getAttribute("title")).toBe(`Passwords are saved in ${place}`);
+      const down = renderOn(ua, "unavailable");
+      expect(down.textContent).toBe(`${chip} unavailable`);
+      expect(down.getAttribute("aria-label")).toContain(`can't reach ${place}`);
+    });
+  });
+
   describe("os_keychain states (#7074)", () => {
     function render(status: CredentialStoreStatusInfo) {
       useAppStore.setState({ credentialStoreStatus: status, unlockDialogOpen: false });
@@ -282,9 +312,9 @@ describe("CredentialStoreIndicator", () => {
       const indicator = render({ mode: "os_keychain", status: "unlocked" });
 
       expect(indicator.tagName).toBe("SPAN");
-      expect(indicator.textContent).toBe("Keychain");
+      expect(indicator.textContent).toBe("Keyring");
       expect(indicator.getAttribute("title")).toBe(
-        "Credentials are stored in the native OS credential store"
+        "Passwords are saved in the Secret Service keyring"
       );
       expect(indicator.getAttribute("data-state")).toBe("available");
       expect(query("credential-store-indicator-dot")).toBeNull();
@@ -294,10 +324,10 @@ describe("CredentialStoreIndicator", () => {
       const indicator = render({ mode: "os_keychain", status: "unavailable" });
 
       expect(indicator.tagName).toBe("BUTTON");
-      expect(indicator.textContent).toBe("Keychain unavailable");
+      expect(indicator.textContent).toBe("Keyring unavailable");
       expect(indicator.getAttribute("data-state")).toBe("unavailable");
       const name = indicator.getAttribute("aria-label")!;
-      expect(name).toContain("can't reach the OS Keychain");
+      expect(name).toContain("can't reach the Secret Service keyring");
       expect(name).toContain("saved passwords can't be read or saved");
       expect(name).toContain("Settings ▸ Passwords");
       expect(indicator.getAttribute("title")).toBe(name);

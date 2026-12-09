@@ -170,6 +170,29 @@ describe("PasswordPrompt", () => {
     const notice = query("password-prompt-notice");
     expect(notice).not.toBeNull();
     expect(notice?.textContent).toContain("Saved password was rejected");
+    expect(query("password-prompt-notice-details")).toBeNull();
+  });
+
+  it("keeps a store's technical reason behind a collapsed Details (#7183)", async () => {
+    await act(async () => {
+      useAppStore
+        .getState()
+        .requestPassword(
+          "example.com",
+          "alice",
+          "termiHub couldn't read the saved password from the macOS Keychain: access was denied.",
+          "password",
+          { noticeDetails: "PlatformFailure, OSStatus -25293 errSecAuthFailed" }
+        );
+    });
+    render();
+
+    expect(query("password-prompt-notice")?.textContent).not.toContain("OSStatus");
+    const details = query("password-prompt-notice-details") as HTMLDetailsElement;
+    expect(details.tagName).toBe("DETAILS");
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")?.textContent).toBe("Details");
+    expect(details.textContent).toContain("OSStatus -25293 errSecAuthFailed");
   });
 
   it("shows one storage-off line with a real link when storage is off (#5186, #5838)", async () => {

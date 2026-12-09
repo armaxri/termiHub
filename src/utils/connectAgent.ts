@@ -13,7 +13,7 @@ import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlo
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
-import { credentialReadNotice } from "@/utils/credentialReadError";
+import { credentialReadDetails, credentialReadNotice } from "@/utils/credentialReadError";
 import { toastCredentialSaveFailed } from "@/utils/credentialSaveFailure";
 
 export interface ConnectAgentDeps {
@@ -78,10 +78,13 @@ export async function connectAgentWithCredentials(
   } else if (config.authMethod === "password" && !config.password) {
     // A store that could not be read says why it asks (#6964).
     const notice = resolution.readError ? credentialReadNotice(resolution.readError) : "";
+    // Its technical reason goes behind the prompt's "Details" (#7183).
+    const noticeDetails = resolution.readError ? credentialReadDetails(resolution.readError) : "";
     // The Save box starts as the agent's own flag (#6977); saving turns it on.
     const answer = await requestPassword(config.host, config.username, notice, "password", {
       ...promptLabel,
       saveDefault: config.savePassword === true,
+      ...(noticeDetails ? { noticeDetails } : {}),
     });
     if (!answer || !answer.password) return false;
     password = answer.password;

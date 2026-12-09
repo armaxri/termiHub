@@ -134,7 +134,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
 
     const dialog = query("confirm-switch-dialog")!;
     expect(dialog.querySelector("h4")!.textContent).toBe(
-      "Move 1 saved password to the OS Keychain?"
+      "Move 1 saved password to the Secret Service keyring?"
     );
     expect(dialog.textContent).toContain("Your vault stays on this computer");
     expect(switchCalls()).toHaveLength(0);
@@ -169,7 +169,9 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
 
     const dialog = query("confirm-switch-dialog")!;
     expect(dialog).not.toBeNull();
-    expect(dialog.textContent).toContain("every password termiHub saved in the OS Keychain");
+    expect(dialog.textContent).toContain(
+      "every password termiHub saved in the Secret Service keyring"
+    );
     expect(switchCalls()).toHaveLength(0);
   });
 
@@ -179,7 +181,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
     await click("storage-mode-os-keychain");
 
     expect(query("confirm-switch-dialog")!.querySelector("h4")!.textContent).toBe(
-      "Move saved passwords to the OS Keychain?"
+      "Move saved passwords to the Secret Service keyring?"
     );
   });
 
@@ -226,7 +228,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
 
     const result = query("migration-result")!;
     expect(result.textContent).toBe(
-      "Moved 1 saved password to the OS Keychain. Your master-password vault is kept."
+      "Moved 1 saved password to the Secret Service keyring. Your master-password vault is kept."
     );
     expect(result.textContent).not.toMatch(/migrated|Switched to|None/);
     expect(mockedToast.success).not.toHaveBeenCalled();

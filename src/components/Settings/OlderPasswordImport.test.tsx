@@ -7,10 +7,10 @@ import { useAppStore } from "@/store/appStore";
 import { OlderPasswordImport } from "./OlderPasswordImport";
 import {
   KEYCHAIN_EXPORT_CHECKING_REASON,
-  KEYCHAIN_EXPORT_UNAVAILABLE_REASON,
+  keychainExportUnavailableReason,
   keychainExportReason,
 } from "./keychainExport";
-import { OS_AUTH_AVAILABLE } from "@/test/osAuthFixtures";
+import { OS_AUTH_AVAILABLE, OS_AUTH_UNAVAILABLE } from "@/test/osAuthFixtures";
 import { importSummary } from "./CredentialVaultImportDialog";
 import { recordToastCalls } from "@/test/inlineStatusProbe";
 
@@ -146,7 +146,7 @@ describe("OlderPasswordImport (#5860)", () => {
     await click("older-password-import-btn");
     expect(query("vault-import-title")?.textContent).toBe("Restore passwords from an older export");
     const dialog = query("vault-import-title")!.closest("[role='dialog']")!;
-    expect(dialog.textContent).toContain("OS Keychain");
+    expect(dialog.textContent).toContain("Secret Service keyring");
     expect(dialog.textContent?.toLowerCase()).not.toContain("vault");
   });
 
@@ -235,8 +235,25 @@ describe("OlderPasswordImport (#5860)", () => {
 });
 
 describe("keychainExportReason", () => {
-  it("names the OS Keychain with the chooser's casing", () => {
-    expect(KEYCHAIN_EXPORT_UNAVAILABLE_REASON).toContain("OS Keychain");
+  it("names this computer's store and only its own verification method (#7183)", () => {
+    expect(keychainExportUnavailableReason("Windows Hello", "windows")).toBe(
+      "Exporting from Windows Credential Manager requires Windows Hello, which is not available on this computer."
+    );
+    const linux = keychainExportUnavailableReason("your account password", "linux");
+    expect(linux).toContain("the Secret Service keyring");
+    expect(linux).toContain("your account password");
+    const mac = keychainExportUnavailableReason("Touch ID or your Mac password", "macos");
+    expect(mac).toContain("the macOS Keychain");
+    for (const text of [linux, mac]) {
+      expect(text).not.toMatch(/Windows Hello|polkit|\//);
+    }
+    expect(keychainExportUnavailableReason("", "linux")).toContain("system authentication");
+  });
+
+  it("puts the backend's method and reason into the refusal", () => {
+    const reason = keychainExportReason(OS_AUTH_UNAVAILABLE)!;
+    expect(reason).toContain("requires system authentication");
+    expect(reason).toContain("No supported system authentication.");
   });
 
   it("fails closed while the OS capability is unknown", () => {

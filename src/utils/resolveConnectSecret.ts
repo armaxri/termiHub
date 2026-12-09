@@ -30,7 +30,7 @@ import type {
 } from "@/store/slices/passwordPromptSlice";
 import { ensureCredentialStoreUnlockedForConnect } from "@/utils/ensureCredentialStoreUnlocked";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
-import { credentialReadNotice } from "@/utils/credentialReadError";
+import { credentialReadDetails, credentialReadNotice } from "@/utils/credentialReadError";
 import { findKeyPassphrasePromptInfo, findPasswordPromptInfo } from "@/utils/schemaDefaults";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 
@@ -173,6 +173,8 @@ export async function resolveConnectSecret({
   let storeStaysLocked = skipStoredCredential;
   // Why the prompt asks although a secret may be saved (#6964), or "".
   let notice = "";
+  // The store's technical reason, behind the prompt's "Details" (#7183).
+  let noticeDetails = "";
   if (authMethod && (connectionId || credentialRef) && !skipStoredCredential) {
     // The Save box decides whether a stored secret is read (#6963).
     const savePassword = settings.savePassword === true;
@@ -198,6 +200,7 @@ export async function resolveConnectSecret({
         );
     if (resolution?.readError) {
       notice = credentialReadNotice(resolution.readError, credentialType);
+      noticeDetails = credentialReadDetails(resolution.readError);
     }
     if (resolution?.usedStoredCredential && resolution.password) {
       return {
@@ -223,6 +226,7 @@ export async function resolveConnectSecret({
     ...(keyPrompt && typeof settings.keyPath === "string" && settings.keyPath.trim()
       ? { keyPath: settings.keyPath }
       : {}),
+    ...(noticeDetails ? { noticeDetails } : {}),
   };
   const answer =
     Object.keys(options).length === 0

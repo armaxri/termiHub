@@ -19,9 +19,12 @@ from __future__ import annotations
 
 from typing import Mapping, Optional
 
-#: Where each storing mode keeps passwords, as the app names it.
+from ..credential_store_names import credential_store_name
+
+#: Where each storing mode keeps passwords, as the app names it on this
+#: platform ("the macOS Keychain", "Windows Credential Manager", #7183).
 PLACE = {
-    "os_keychain": "the OS Keychain",
+    "os_keychain": credential_store_name().place,
     "master_password": "your master-password vault",
 }
 
@@ -74,10 +77,13 @@ def expected_result(target: str, source: str, count: int) -> str:
     if count == 0 or source == "none":
         return f"Passwords are now saved in {PLACE[target]}."
     if target == "os_keychain":
-        return f"Moved {saved_passwords(count)} to the OS Keychain. Your master-password vault is kept."
+        return (
+            f"Moved {saved_passwords(count)} to {PLACE['os_keychain']}. "
+            "Your master-password vault is kept."
+        )
     return (
         f"Moved {saved_passwords(count)} to your master-password vault. "
-        "The copies in the OS Keychain are kept."
+        f"The copies in {PLACE['os_keychain']} are kept."
     )
 
 

@@ -599,7 +599,7 @@ describe("credential re-entry first-use storage chooser (#5187)", () => {
     expect(q("terminal-credential-reentry-save")?.getAttribute("data-state")).toBe("checked");
     // The chosen store is named under the box, in place of a toast (#5825).
     expect(q("terminal-credential-reentry-storage-chosen")?.textContent).toBe(
-      "Passwords will be stored in the OS Keychain."
+      "Passwords will be stored in the Secret Service keyring."
     );
 
     await reconnect(tabId);

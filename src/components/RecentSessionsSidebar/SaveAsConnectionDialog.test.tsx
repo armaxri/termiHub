@@ -266,7 +266,7 @@ describe("SaveAsConnectionDialog", () => {
       render({ onSave }); // the store status changed: re-render from it
       // The chosen store is named in place, under the box (#5825).
       expect(query("save-as-connection-storage-chosen")?.textContent).toBe(
-        "Passwords will be stored in the OS Keychain."
+        "Passwords will be stored in the Secret Service keyring."
       );
       typeInto(query("save-as-connection-password") as HTMLInputElement, "s3cret");
       await clickSave();

@@ -18,13 +18,15 @@ from __future__ import annotations
 import pytest
 
 from termihub_harness import CredentialStoreUi, SettingsUi, SidebarUi, SystemTest
+from termihub_harness.credential_store_names import credential_store_name
 from termihub_harness.product_run import ProductRunUi
 
 pytestmark = [pytest.mark.product_run, pytest.mark.integration]
 
-#: The option cards' labels, in chooser order (``CREDENTIAL_STORAGE_CHOICES``).
+#: The option cards' labels, in chooser order (``credentialStorageChoices``);
+#: the system store is named for this platform (#7183).
 CARD_LABELS = {
-    "storage-mode-os-keychain": "OS Keychain",
+    "storage-mode-os-keychain": credential_store_name().label,
     "storage-mode-master-password": "Master password",
 }
 #: The two storage-off lines that replace the store-dependent actions (the vault

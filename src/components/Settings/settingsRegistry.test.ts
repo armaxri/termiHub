@@ -10,6 +10,13 @@ import { EXPERIMENTAL_SETTING_LABEL, EXPERIMENTAL_SETTING_PATH } from "@/utils/e
 
 describe("settingsRegistry", () => {
   describe("filterSettings", () => {
+    it("finds Passwords by the system store's Windows and Linux names (#7183)", () => {
+      for (const query of ["credential manager", "keyring", "secret service", "kwallet"]) {
+        const ids = filterSettings(query).map((s) => s.id);
+        expect(ids, query).toContain("credentialStorageMode");
+      }
+    });
+
     it("returns all settings for empty query", () => {
       expect(filterSettings("", { experimental: true })).toEqual(SETTINGS_REGISTRY);
       expect(filterSettings("  ", { experimental: true })).toEqual(SETTINGS_REGISTRY);

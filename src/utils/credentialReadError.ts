@@ -14,6 +14,7 @@ import { tf } from "@/i18n/catalog";
 import type { CredentialReadError } from "@/types/generated/CredentialReadError";
 import type { CredentialReadErrorKind } from "@/types/generated/CredentialReadErrorKind";
 import { errorMessage } from "@/utils/errorMessage";
+import { credentialStoreName } from "@/utils/platform";
 
 export type { CredentialReadError, CredentialReadErrorKind };
 
@@ -47,9 +48,15 @@ export function toCredentialReadError(err: unknown): CredentialReadError {
   return { kind: "failed", store: "none", reason: message, message };
 }
 
-/** The store's name in copy: the OS Keychain or the master-password store. */
+/**
+ * The store's name in copy: the master-password store, or this platform's
+ * system store ("the macOS Keychain", "Windows Credential Manager", "the
+ * Secret Service keyring", #7183).
+ */
 function storeName(error: CredentialReadError): string {
-  return error.store === "master_password" ? "the master-password store" : "the OS Keychain";
+  return error.store === "master_password"
+    ? "the master-password store"
+    : credentialStoreName().place;
 }
 
 /** The secret's name in copy. */
@@ -57,26 +64,32 @@ function secretName(kind: "password" | "key_passphrase"): string {
   return kind === "key_passphrase" ? "passphrase" : "password";
 }
 
+/**
+ * The store's technical reason (its first line, e.g. "PlatformFailure,
+ * OSStatus -25293 errSecAuthFailed"), or `""` when there is none. The password
+ * prompt keeps it behind "Details" (#7183), out of the notice's sentence.
+ */
+export function credentialReadDetails(error: CredentialReadError): string {
+  return error.reason.trim().split(/\r?\n/, 1)[0]?.trim() ?? "";
+}
+
 /** The OS reason in parentheses, or nothing when there is none. */
 function reasonSuffix(error: CredentialReadError): string {
-  const reason = error.reason.trim().split(/\r?\n/, 1)[0] ?? "";
+  const reason = credentialReadDetails(error);
   return reason ? ` (${reason})` : "";
 }
 
 /**
  * The password prompt's notice for a store that could not be read: what
- * happened, the OS reason, and the next step. Shown in the same slot as "The
- * saved password was rejected".
+ * happened and the next step, in plain words. Shown in the same slot as "The
+ * saved password was rejected"; the technical reason goes behind the
+ * prompt's "Details" ({@link credentialReadDetails}, #7183).
  */
 export function credentialReadNotice(
   error: CredentialReadError,
   kind: "password" | "key_passphrase" = "password"
 ): string {
-  const params = {
-    secret: secretName(kind),
-    store: storeName(error),
-    reason: reasonSuffix(error),
-  };
+  const params = { secret: secretName(kind), store: storeName(error) };
   switch (error.kind) {
     case "accessDenied":
       return tf("credentialRead.notice.accessDenied", params);

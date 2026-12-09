@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from ..credential_store_names import credential_store_name
 from .hostkey_emphasis import button_variant
 
 #: The chooser's dismiss label when ticking a save control opened it.
@@ -30,7 +31,8 @@ DISMISS_SAVE_LABEL = "Not for this connection"
 
 #: The in-place line per chosen store.
 CHOSEN_TEXT = {
-    "os_keychain": "Passwords will be stored in the OS Keychain.",
+    # This platform's store by name (#7183).
+    "os_keychain": f"Passwords will be stored in {credential_store_name().place}.",
     "master_password": "Passwords will be stored in your master-password vault.",
 }
 

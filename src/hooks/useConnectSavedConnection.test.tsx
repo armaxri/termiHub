@@ -175,7 +175,11 @@ describe("useConnectSavedConnection", () => {
     const state = useAppStore.getState();
     expect(state.passwordPromptOpen).toBe(true);
     expect(state.passwordPromptNotice).toBe(
-      "termiHub couldn't read the saved password from the OS Keychain: access was denied (PlatformFailure, OSStatus -25293 errSecAuthFailed). Allow access when the system asks, or enter the password to connect — ticking Save replaces the saved item."
+      "termiHub couldn't read the saved password from the Secret Service keyring: access was denied. Allow access when the system asks, or enter the password to connect — ticking Save replaces the saved item."
+    );
+    // The raw reason sits behind the prompt's Details, not in the sentence (#7183).
+    expect(state.passwordPromptNoticeDetails).toBe(
+      "PlatformFailure, OSStatus -25293 errSecAuthFailed"
     );
     expect(addTabSpy).not.toHaveBeenCalled();
   });

@@ -100,7 +100,9 @@ export const PROPER_NOUNS = new Set([
 ]);
 
 /** Multi-word names whose later words are capitalized ("VS Code"). */
-export const PROPER_PHRASES = ["VS Code", "Basic Auth"];
+// "Credential Manager" (Windows) and "Secret Service" (Linux) name the system
+// credential stores (#7183).
+export const PROPER_PHRASES = ["VS Code", "Basic Auth", "Credential Manager", "Secret Service"];
 
 /** British spellings and their US form. */
 const BRITISH_SPELLINGS = [

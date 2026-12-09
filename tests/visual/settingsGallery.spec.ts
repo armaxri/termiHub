@@ -155,7 +155,7 @@ const STATES = {
     "Revoke the right key among several hosts: which key is which type, trusted when? (#6968)",
   "security--trusted-hosts-filtered": "Find one host in a long list of trusted hosts (#6968)",
   "security--password-backup":
-    "Back up the passwords saved in the OS Keychain: where does that happen?",
+    "Back up the passwords saved in the system credential store: where does that happen?",
   "security--password-backup-off": "Passwords are not saved: is there anything to back up?",
   "data--backup": "Back up everything, or restore passwords from an older termiHub's export.",
   "data--import": "Bring connections over from another tool once.",

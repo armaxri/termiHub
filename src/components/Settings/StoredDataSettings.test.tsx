@@ -268,13 +268,15 @@ describe("StoredDataSettings (#6814)", () => {
         api.countSavedCredentials.mockResolvedValue(1);
         api.countAllSavedCredentials.mockResolvedValue(5);
         await render();
-        expect(q("stored-data-passwords-hint")?.textContent).toBe("Kept in the OS Keychain.");
+        expect(q("stored-data-passwords-hint")?.textContent).toBe(
+          "Kept in the Secret Service keyring."
+        );
         expect(api.countAllSavedCredentials).not.toHaveBeenCalled();
 
         await click("stored-data-passwords");
         expect(api.countAllSavedCredentials).toHaveBeenCalledTimes(1);
         expect(dialogText("stored-data-passwords-confirm")).toContain(
-          "Delete all 5 saved passwords and passphrases from the OS Keychain?"
+          "Delete all 5 saved passwords and passphrases from the Secret Service keyring?"
         );
       });
 
@@ -294,7 +296,7 @@ describe("StoredDataSettings (#6814)", () => {
         await render();
         await click("stored-data-passwords");
         expect(dialogText("stored-data-passwords-confirm")).toContain(
-          "No saved passwords or passphrases were found in the OS Keychain."
+          "No saved passwords or passphrases were found in the Secret Service keyring."
         );
         expect((q("stored-data-passwords-confirm-confirm") as HTMLButtonElement).disabled).toBe(
           true

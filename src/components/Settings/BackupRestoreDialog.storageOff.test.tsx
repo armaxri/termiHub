@@ -37,7 +37,7 @@ import { previewBackupRestore, readBackupHeader } from "@/services/api";
 const PASSPHRASE = "correct horse battery staple";
 const BACKUP_JSON = '{"format":"termihub-backup"}';
 const OFF_REASON =
-  "Credential storage is turned off. Choose OS Keychain or Master password first, then " +
+  "Credential storage is turned off. Choose Secret Service keyring or Master password first, then " +
   "import the vault.";
 
 function section(overrides: Partial<BackupSectionPreview>): BackupSectionPreview {
@@ -159,7 +159,7 @@ describe("BackupRestoreDialog with credential storage off (#5631)", () => {
     await openPreview();
     const detail = query("backup-restore-credentials-detail")?.textContent ?? "";
     expect(detail).toMatch(/credentials won't be restored/i);
-    expect(detail).toMatch(/OS Keychain or Master password/);
+    expect(detail).toMatch(/Secret Service keyring or Master password/);
     expect(detail).not.toMatch(/Master Password/);
     expect((query("backup-restore-include-credentials") as HTMLButtonElement).disabled).toBe(true);
     expect(query("backup-restore-credentials-skipped")?.textContent).toBe(

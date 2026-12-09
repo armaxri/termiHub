@@ -177,7 +177,7 @@ describe("SecuritySettings", () => {
 
     const notice = query("os-keychain-unavailable");
     expect(notice?.getAttribute("role")).toBe("alert");
-    expect(notice?.textContent).toContain("termiHub can't reach the OS Keychain");
+    expect(notice?.textContent).toContain("termiHub can't reach the Secret Service keyring");
     await act(async () => {
       (query("os-keychain-unavailable-use-master-password") as HTMLButtonElement).click();
     });
@@ -632,8 +632,10 @@ describe("SecuritySettings", () => {
       await openSwitch("master_password", "storage-mode-os-keychain");
       const dialog = query("confirm-switch-dialog") as HTMLElement;
       const title = dialog.querySelector("h4")!.textContent;
-      expect(title).toBe("Move saved passwords to the OS Keychain?");
-      expect(query("confirm-switch-confirm-btn")!.textContent).toBe("Move to OS Keychain");
+      expect(title).toBe("Move saved passwords to the Secret Service keyring?");
+      expect(query("confirm-switch-confirm-btn")!.textContent).toBe(
+        "Move to Secret Service keyring"
+      );
       expect(dialog.textContent).toMatch(/Your vault stays on this computer/);
       // One name for the target: never "OS credential store".
       expect(dialog.textContent).not.toMatch(/credential store/i);
@@ -657,7 +659,7 @@ describe("SecuritySettings", () => {
       const btn = query("confirm-switch-confirm-btn")!;
       expect(btn.textContent).toBe("Delete saved passwords");
       expect(btn.classList.contains("ui-btn--danger")).toBe(true);
-      expect(dialog.textContent).toMatch(/saved in the OS Keychain/);
+      expect(dialog.textContent).toMatch(/saved in the Secret Service keyring/);
     });
 
     it("names the move into a master-password vault and keeps the keychain copies", async () => {
@@ -666,7 +668,7 @@ describe("SecuritySettings", () => {
       expect(form.querySelector("h4")!.textContent).toBe(
         "Move saved passwords to a master-password vault"
       );
-      expect(form.textContent).toMatch(/copies in the OS Keychain are left in place/);
+      expect(form.textContent).toMatch(/copies in the Secret Service keyring are left in place/);
       expect(query("master-password-confirm-btn")!.textContent).toBe("Move to Master password");
     });
 
@@ -711,7 +713,7 @@ describe("SecuritySettings", () => {
       const panel = query("migration-result") as HTMLElement;
       expect(panel.dataset.status).toBe("success");
       expect(panel.textContent).toBe(
-        "Moved 3 saved passwords to the OS Keychain. Your master-password vault is kept."
+        "Moved 3 saved passwords to the Secret Service keyring. Your master-password vault is kept."
       );
       expect(query("migration-warnings")).toBeNull();
       expect(mockedToast.success).not.toHaveBeenCalled();
@@ -730,7 +732,9 @@ describe("SecuritySettings", () => {
 
       const panel = query("migration-result") as HTMLElement;
       expect(panel.dataset.status).toBe("partial");
-      expect(panel.textContent).toContain("Moved 2 of 3 saved passwords to the OS Keychain");
+      expect(panel.textContent).toContain(
+        "Moved 2 of 3 saved passwords to the Secret Service keyring"
+      );
       expect(panel.textContent).toContain("1 saved password could not be moved");
       expect(panel.textContent).toContain("stay in your master-password vault");
       expect(panel.textContent).not.toContain("successfully");
@@ -846,7 +850,7 @@ describe("SecuritySettings", () => {
       await render();
       const cards = readStorageCards(query("storage-mode-group")!);
       expect(cards).toEqual(expectedStorageCards());
-      expect(cards[0]).toMatchObject({ label: "OS Keychain", badge: "Recommended" });
+      expect(cards[0]).toMatchObject({ label: "Secret Service keyring", badge: "Recommended" });
       expect(query("storage-mode-os-keychain-badge")?.textContent).toBe("Recommended");
     });
 

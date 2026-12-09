@@ -28,6 +28,7 @@ import pytest
 from termihub_harness import ConnectionsUi, SidebarUi, SystemTest, unique_name
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.credential_chooser import (
+    CHOSEN_TEXT,
     DISMISS_SAVE_LABEL,
     chosen_in_place_problems,
     dismiss_problems,
@@ -48,7 +49,7 @@ def test_a_named_dismiss_that_leaves_the_tick_off_passes():
 
 
 def test_a_bare_cancel_a_kept_tick_and_a_toast_are_each_named():
-    problems = dismiss_problems("Cancel", "true", "Passwords will be stored in the OS Keychain.")
+    problems = dismiss_problems("Cancel", "true", CHOSEN_TEXT["os_keychain"])
     assert len(problems) == 3, problems
     assert "'Cancel'" in problems[0]
     assert "after dismissing" in problems[1]
@@ -81,7 +82,7 @@ def test_the_old_toast_over_the_fields_is_named():
         note_rect=None,
         toggle_rect=_rect(500, 400, 32, 18),
         footer_top=600,
-        toasts="Passwords will be stored in the OS Keychain.",
+        toasts=CHOSEN_TEXT["os_keychain"],
     )
     assert problems == [
         "no line under Save credentials names the chosen store",
@@ -92,7 +93,7 @@ def test_the_old_toast_over_the_fields_is_named():
 def test_a_clipped_toggle_or_line_is_named():
     problems = chosen_in_place_problems(
         "os_keychain",
-        note_text="Passwords will be stored in the OS Keychain.",
+        note_text=CHOSEN_TEXT["os_keychain"],
         note_rect=_rect(0, 610, 300, 16),
         toggle_rect=_rect(500, 590, 32, 18),
         footer_top=600,
@@ -111,7 +112,7 @@ def test_a_wrong_store_name_is_named():
         footer_top=600,
         toasts="",
     )
-    assert len(problems) == 1 and "want 'Passwords will be stored in the OS Keychain.'" in problems[0]
+    assert len(problems) == 1 and f"want {CHOSEN_TEXT['os_keychain']!r}" in problems[0]
 
 
 def _footer(back_x: float = 16, back_class: str = "ui-btn ui-btn--ghost ui-btn--md") -> dict[str, Any]:

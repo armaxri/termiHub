@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui";
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
+import { credentialStoreName } from "@/utils/platform";
 
 /** Props of {@link OsKeychainUnavailableNotice}. */
 export interface OsKeychainUnavailableNoticeProps {
@@ -12,12 +13,15 @@ export interface OsKeychainUnavailableNoticeProps {
 /**
  * Settings ▸ Passwords notice for an OS keychain that cannot be reached
  * (#6964), for example Linux with no Secret Service: saved passwords can be
- * neither read nor saved, so it offers the master-password store instead.
+ * neither read nor saved, so it offers the master-password store instead. It
+ * names this platform's store and gives its own next step (#7183).
  */
 export function OsKeychainUnavailableNotice({
   onUseMasterPassword,
   disabled = false,
 }: OsKeychainUnavailableNoticeProps) {
+  // This platform's store and its own next step, never Linux advice elsewhere (#7183).
+  const store = credentialStoreName();
   return (
     <div
       className="settings-panel__inline-dialog"
@@ -25,7 +29,10 @@ export function OsKeychainUnavailableNotice({
       data-testid="os-keychain-unavailable"
     >
       <p className="settings-panel__inline-dialog-error">
-        {t("credentialStore.osKeychain.unavailable")}
+        {tf("credentialStore.osKeychain.unavailable", {
+          store: store.place,
+          hint: store.unavailableHint,
+        })}
       </p>
       <div className="settings-panel__inline-dialog-actions">
         <Button

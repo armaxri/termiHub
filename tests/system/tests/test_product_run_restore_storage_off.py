@@ -29,6 +29,7 @@ from pathlib import Path
 import pytest
 
 from termihub_harness import CredentialStoreUi, SettingsUi, SidebarUi, SystemTest
+from termihub_harness.credential_store_names import credential_store_name
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.creds_steps import CredsPhaseUi
 
@@ -38,8 +39,9 @@ MASTER_PASSWORD = "product-run-restore-off-pw"
 BACKUP_PASSPHRASE = "product-run-restore-off-backup"
 #: The notice beside the restore actions while credentials are left out.
 SKIPPED_NOTICE = "Credentials will not be restored."
-#: The option cards' labels, as the Credentials row must name them.
-OPTION_NAMES = "OS Keychain or Master password"
+#: The option cards' labels, as the Credentials row must name them; the system
+#: store is named for this platform (#7183).
+OPTION_NAMES = f"{credential_store_name().label} or Master password"
 
 
 class TestProductRunRestoreStorageOff(

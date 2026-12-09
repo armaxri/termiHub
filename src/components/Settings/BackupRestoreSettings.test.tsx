@@ -10,7 +10,7 @@ import { BackupRestoreSettings, restoredOffText } from "./BackupRestoreSettings"
 import { credentialsExportBlockedReason, validateBackupExport } from "./BackupExportDialog";
 import { buildRestoreRequest, defaultChoices } from "./BackupRestoreDialog";
 import { sectionSummary } from "./BackupSectionRow";
-import { KEYCHAIN_EXPORT_UNAVAILABLE_REASON } from "./keychainExport";
+import { keychainExportUnavailableReason } from "./keychainExport";
 import { OS_AUTH_AVAILABLE, OS_AUTH_UNAVAILABLE } from "@/test/osAuthFixtures";
 
 vi.mock("@/services/api", async () => {
@@ -201,7 +201,7 @@ describe("backup export helpers", () => {
   it("explains why credentials cannot be included", () => {
     expect(
       credentialsExportBlockedReason("os_keychain", "unlocked", OS_AUTH_UNAVAILABLE)
-    ).toContain(KEYCHAIN_EXPORT_UNAVAILABLE_REASON);
+    ).toContain(keychainExportUnavailableReason(OS_AUTH_UNAVAILABLE.exportReauth.methodLabel));
     // Unknown capability fails closed; available OS verification unblocks it.
     expect(credentialsExportBlockedReason("os_keychain", "unlocked", null)).not.toBeNull();
     expect(credentialsExportBlockedReason("os_keychain", "unlocked", OS_AUTH_AVAILABLE)).toBeNull();
@@ -367,7 +367,7 @@ describe("BackupRestoreSettings", () => {
     expect(isChecked("backup-export-credentials")).toBe(false);
     expect((query("backup-export-credentials") as HTMLButtonElement).disabled).toBe(true);
     expect(query("backup-export-credentials-detail")?.textContent).toContain(
-      KEYCHAIN_EXPORT_UNAVAILABLE_REASON
+      keychainExportUnavailableReason(OS_AUTH_UNAVAILABLE.exportReauth.methodLabel)
     );
     // Present sections are preselected; a store with nothing saved is not.
     expect(isChecked("backup-export-section-connections")).toBe(true);

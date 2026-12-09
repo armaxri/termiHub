@@ -244,16 +244,18 @@ const en = {
   // Shown as the password prompt's notice when the store could not be read,
   // in the slot of "The saved password was rejected".
   "credentialRead.notice.accessDenied":
-    "termiHub couldn't read the saved {secret} from {store}: access was denied{reason}. Allow access when the system asks, or enter the {secret} to connect — ticking Save replaces the saved item.",
+    "termiHub couldn't read the saved {secret} from {store}: access was denied. Allow access when the system asks, or enter the {secret} to connect — ticking Save replaces the saved item.",
   "credentialRead.notice.unavailable":
-    "termiHub couldn't reach {store}{reason}, so the saved {secret} couldn't be read. Enter the {secret} to connect, or choose Master password in Settings ▸ Passwords.",
+    "termiHub couldn't reach {store}, so the saved {secret} couldn't be read. Enter the {secret} to connect, or choose Master password in Settings ▸ Passwords.",
   "credentialRead.notice.locked":
     "The saved {secret} couldn't be read: {store} is locked. Enter the {secret} to connect, or unlock the store and connect again.",
   "credentialRead.notice.failed":
-    "termiHub couldn't read the saved {secret} from {store}{reason}. Enter the {secret} to connect — ticking Save replaces the saved item.",
-  // Settings ▸ Passwords, when the OS keychain cannot be reached.
+    "termiHub couldn't read the saved {secret} from {store}. Enter the {secret} to connect — ticking Save replaces the saved item.",
+  // Settings ▸ Passwords, when the OS keychain cannot be reached. {store} is
+  // this platform's store ("Windows Credential Manager", #7183) and {hint} its
+  // next step.
   "credentialStore.osKeychain.unavailable":
-    "termiHub can't reach the OS Keychain, so saved passwords can't be read or saved. On Linux, check that a Secret Service (GNOME Keyring or KWallet) is running.",
+    "termiHub can't reach {store}, so saved passwords can't be read or saved. {hint}",
   "credentialStore.osKeychain.useMasterPassword": "Use Master password instead",
   // Title of the error toast when a secret could not be saved after its connect.
   "credentialSave.failed.title": "Couldn't save the {secret} for “{name}”",
@@ -515,11 +517,13 @@ const en = {
   "statusBar.lock.lockNow": "Unlocked, lock the credential store now",
   "statusBar.lock.unlock": "Locked, unlock the credential store",
   // OS keychain indicator (#7074): working, and unreachable (needs attention, #6901).
-  "statusBar.keychain.label": "Keychain",
-  "statusBar.keychain.title": "Credentials are stored in the native OS credential store",
-  "statusBar.keychain.unavailable": "Keychain unavailable",
+  // {name} is the store's short name ("Keychain", "Credential Manager",
+  // "Keyring") and {store} its name in a sentence (#7183).
+  "statusBar.keychain.label": "{name}",
+  "statusBar.keychain.title": "Passwords are saved in {store}",
+  "statusBar.keychain.unavailable": "{name} unavailable",
   "statusBar.keychain.unavailableTitle":
-    "termiHub can't reach the OS Keychain, so saved passwords can't be read or saved. Click to open Settings ▸ Passwords.",
+    "termiHub can't reach {store}, so saved passwords can't be read or saved. Click to open Settings ▸ Passwords.",
 
   // ── Unlock dialog raised by a connect (UnlockDialog, #5684) ──────────────
   // Names the connection waiting on the unlock; several waiting connects
@@ -632,19 +636,21 @@ const en = {
 
   // ── Credential store switch (Settings ▸ Passwords, #2839 / #3323 / #5629 / #5837) ──
   // Plain words and the option cards' names, never the internal mode names:
-  // "saved passwords", "the OS Keychain", "your master-password vault".
+  // "saved passwords", "the macOS Keychain", "your master-password vault".
+  // {store} is this platform's store in a sentence ("Windows Credential
+  // Manager", "the Secret Service keyring") and {storeLabel} its card name
+  // (#7183).
   "credentialSwitch.passwords.one": "{count} saved password",
   "credentialSwitch.passwords.other": "{count} saved passwords",
-  "credentialSwitch.place.keychain": "the OS Keychain",
   "credentialSwitch.place.vault": "your master-password vault",
 
   // Result shown in place under the option cards. {passwords} is
-  // "2 saved passwords"; {target} and {previous} are places ("the OS Keychain").
+  // "2 saved passwords"; {target} and {previous} are places ("the macOS Keychain").
   "credentialSwitch.result.moved.toKeychain":
-    "Moved {passwords} to the OS Keychain. Your master-password vault is kept.",
+    "Moved {passwords} to {store}. Your master-password vault is kept.",
   "credentialSwitch.result.moved.toVault":
-    "Moved {passwords} to your master-password vault. The copies in the OS Keychain are kept.",
-  "credentialSwitch.result.using.keychain": "Passwords are now saved in the OS Keychain.",
+    "Moved {passwords} to your master-password vault. The copies in {store} are kept.",
+  "credentialSwitch.result.using.keychain": "Passwords are now saved in {store}.",
   "credentialSwitch.result.using.vault": "Passwords are now saved in your master-password vault.",
   "credentialSwitch.result.moved.partial":
     "Moved {moved} of {total} saved passwords to {target}. {failed} could not be moved and stay in {previous}.",
@@ -670,18 +676,17 @@ const en = {
 
   // Confirmation before a switch that moves or deletes saved passwords. A
   // counted variant names how many; the uncounted one is used when the count
-  // is unknown (a locked vault, or an OS Keychain item older than termiHub's
+  // is unknown (a locked vault, or an OS keychain item older than termiHub's
   // key index). A switch with nothing saved needs no confirmation (#5837).
-  "credentialSwitch.confirm.toKeychain.move.title": "Move {passwords} to the OS Keychain?",
-  "credentialSwitch.confirm.toKeychain.moveUncounted.title":
-    "Move saved passwords to the OS Keychain?",
+  "credentialSwitch.confirm.toKeychain.move.title": "Move {passwords} to {store}?",
+  "credentialSwitch.confirm.toKeychain.moveUncounted.title": "Move saved passwords to {store}?",
   "credentialSwitch.confirm.toKeychain.move.text":
-    "termiHub copies them from your master-password vault into the OS Keychain and reads them from there. Your vault stays on this computer, locked and unchanged. Switching back to Master password opens it again with the same password.",
-  "credentialSwitch.confirm.toKeychain.move.action": "Move to OS Keychain",
-  "credentialSwitch.confirm.toKeychain.fresh.title": "Use OS Keychain?",
+    "termiHub copies them from your master-password vault into {store} and reads them from there. Your vault stays on this computer, locked and unchanged. Switching back to Master password opens it again with the same password.",
+  "credentialSwitch.confirm.toKeychain.move.action": "Move to {storeLabel}",
+  "credentialSwitch.confirm.toKeychain.fresh.title": "Use {storeLabel}?",
   "credentialSwitch.confirm.toKeychain.fresh.text":
-    "Passwords you save from now on are stored in the OS Keychain. Nothing is saved yet, so nothing is moved.",
-  "credentialSwitch.confirm.toKeychain.fresh.action": "Use OS Keychain",
+    "Passwords you save from now on are stored in {store}. Nothing is saved yet, so nothing is moved.",
+  "credentialSwitch.confirm.toKeychain.fresh.action": "Use {storeLabel}",
   "credentialSwitch.confirm.toNone.title": "Stop saving passwords?",
   "credentialSwitch.confirm.toNone.text":
     "This permanently deletes the {passwords} in {source} and cannot be undone. You'll be asked for passwords each time you connect.",
@@ -692,7 +697,7 @@ const en = {
   "credentialSwitch.confirm.toMaster.moveUncounted.title":
     "Move saved passwords to a master-password vault",
   "credentialSwitch.confirm.toMaster.move.text":
-    "Choose a strong password. termiHub copies your saved passwords from the OS Keychain into a vault encrypted with it. The copies in the OS Keychain are left in place.",
+    "Choose a strong password. termiHub copies your saved passwords from {store} into a vault encrypted with it. The copies in {store} are left in place.",
   "credentialSwitch.confirm.toMaster.move.action": "Move to Master password",
   "credentialSwitch.confirm.toMaster.fresh.title": "Set master password",
   "credentialSwitch.confirm.toMaster.fresh.text":

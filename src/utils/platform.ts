@@ -51,3 +51,60 @@ export function fileManagerPlace(platform: Platform = getPlatform()): string {
       return "your file manager";
   }
 }
+
+/**
+ * The system credential store's names on one platform (#7183). termiHub's
+ * internal mode is `os_keychain` everywhere, but a Windows user knows the
+ * store as Credential Manager and a Linux user as the Secret Service keyring
+ * (GNOME Keyring or KWallet), never as "the Keychain".
+ */
+export interface CredentialStoreName {
+  /** The option card's name: "macOS Keychain". */
+  label: string;
+  /** In a sentence, with its article: "the macOS Keychain". */
+  place: string;
+  /** The status-bar chip: "Keychain". */
+  short: string;
+  /** Next step when the store can't be reached, for this platform. */
+  unavailableHint: string;
+  /** The option card's description: how the platform guards the store. */
+  description: string;
+}
+
+/**
+ * The system credential store as {@link CredentialStoreName} names it on
+ * `platform` (#7183): the macOS Keychain, Windows Credential Manager, or the
+ * Secret Service keyring on Linux. Every credential-storage string fills its
+ * `{store}` from here, the same way {@link fileManagerPlace} names Finder.
+ * Pure so the wording is unit-testable on any CI platform.
+ */
+export function credentialStoreName(platform: Platform = getPlatform()): CredentialStoreName {
+  switch (platform) {
+    case "macos":
+      return {
+        label: "macOS Keychain",
+        place: "the macOS Keychain",
+        short: "Keychain",
+        unavailableHint: "Restart termiHub, or check Keychain Access for a locked login keychain.",
+        description: "Managed by macOS and unlocked with your login. Nothing extra to remember.",
+      };
+    case "windows":
+      return {
+        label: "Windows Credential Manager",
+        place: "Windows Credential Manager",
+        short: "Credential Manager",
+        unavailableHint: "Restart termiHub, or sign out of Windows and back in.",
+        description:
+          "Managed by Windows and unlocked with your sign-in. Nothing extra to remember.",
+      };
+    default:
+      return {
+        label: "Secret Service keyring",
+        place: "the Secret Service keyring",
+        short: "Keyring",
+        unavailableHint: "Check that GNOME Keyring or KWallet is running and unlocked.",
+        description:
+          "Managed by your system keyring (GNOME Keyring or KWallet). It may ask for its own password.",
+      };
+  }
+}

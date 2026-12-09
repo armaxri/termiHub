@@ -24,7 +24,11 @@ import {
 } from "@/utils/ensureCredentialStoreUnlocked";
 import { frontendWarn } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
-import { credentialReadNotice, toCredentialReadError } from "@/utils/credentialReadError";
+import {
+  credentialReadDetails,
+  credentialReadNotice,
+  toCredentialReadError,
+} from "@/utils/credentialReadError";
 import { toastingSaveFailure } from "@/utils/credentialSaveFailure";
 
 /** Outcome of {@link resolveGraphicalSettings}. */
@@ -124,6 +128,8 @@ export async function resolveGraphicalSettings({
   }
   let stored: string | null = null;
   let notice = "";
+  // The store's technical reason, behind the prompt's "Details" (#7183).
+  let noticeDetails = "";
   try {
     stored = await resolveCredential(credentialId, "password", sourceFile);
   } catch (err) {
@@ -133,13 +139,16 @@ export async function resolveGraphicalSettings({
       "graphical_secret",
       `Failed to read the saved remote-desktop password: ${errorMessage(err)}`
     );
-    notice = credentialReadNotice(toCredentialReadError(err));
+    const readError = toCredentialReadError(err);
+    notice = credentialReadNotice(readError);
+    noticeDetails = credentialReadDetails(readError);
   }
   if (stored) return withPassword(stored);
 
+  const promptOptions = { ...labelOption, ...(noticeDetails ? { noticeDetails } : {}) };
   const answer =
-    Object.keys(labelOption).length > 0
-      ? await requestPassword(host, username, notice, "password", labelOption)
+    Object.keys(promptOptions).length > 0
+      ? await requestPassword(host, username, notice, "password", promptOptions)
       : await requestPassword(host, username, notice, "password");
   if (answer === null) return { status: "canceled" };
   const entered = answer.password;
