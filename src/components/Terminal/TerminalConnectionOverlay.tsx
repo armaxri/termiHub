@@ -77,6 +77,8 @@ interface TerminalConnectionOverlayProps {
   containerName?: string;
   /** The shell a local connection starts, named in its start-failure hint (#6749). */
   shellProgram?: string;
+  /** The WSL distribution, named in a missing distribution's hint (#6991). */
+  distribution?: string;
   /** The port a serial connection opens; a missing one gets quick picks (#6932). */
   serialPort?: string;
   /** The agent hosting a serial session: its host's ports are the picks (#6956). */
@@ -128,6 +130,7 @@ export function TerminalConnectionOverlay({
   keyPath,
   containerName,
   shellProgram,
+  distribution,
   serialPort,
   serialAgentId,
 }: TerminalConnectionOverlayProps) {
@@ -172,6 +175,14 @@ export function TerminalConnectionOverlay({
   const deadlinePaused = connectDeadline?.pausedAt !== undefined;
   const deadlineAt = deadlinePaused ? undefined : connectDeadline?.at;
   const firesAt = connectDeadline ? connectDeadlineFiresAt(connectDeadline) : undefined;
+
+  // A Docker image pull can take minutes (#6994). While it keeps reporting
+  // progress it is not hung, so every report re-arms the deadline; a pull that
+  // stalls still times out a full timeout after its last report.
+  const extendConnectDeadline = useAppStore((s) => s.extendConnectDeadline);
+  useEffect(() => {
+    if (progress?.stage === "pullImage") extendConnectDeadline(tabId);
+  }, [progress, tabId, extendConnectDeadline]);
 
   useEffect(() => {
     if (firesAt === undefined || !deadlineKind) return;
@@ -239,6 +250,7 @@ export function TerminalConnectionOverlay({
     keyPath,
     containerName,
     shellProgram,
+    distribution,
     savedConnection: connectionId !== undefined,
   };
   const hint = connectionErrorHint(backendFamily, errorKind, platform, hintContext);
@@ -251,10 +263,12 @@ export function TerminalConnectionOverlay({
       ? "terminal-connection-agent-copy-btn"
       : errorKind === "key-unusable"
         ? "terminal-connection-key-copy-btn"
-        : "terminal-connection-serial-copy-btn";
+        : backendFamily === "wsl"
+          ? "terminal-connection-wsl-copy-btn"
+          : "terminal-connection-serial-copy-btn";
 
   const cls = `terminal-connection-overlay${isVisible ? "" : " terminal-connection-overlay--hidden"}`;
-  const steps = stepsFor(sessionType, viaAgent);
+  const steps = stepsFor(sessionType, viaAgent, progress?.stage);
   const reported: StepId | undefined =
     progress && steps.includes(progress.stage) ? progress.stage : undefined;
   const slowHint = isSlowConnect ? (

@@ -52,6 +52,7 @@ export const CI_LOCAL_JOBS = {
       "Rust: IPC wire fixtures not stale",
       "Rust: unused dependencies (cargo-machete)",
       "Package example plugins",
+      "Rust: rustdoc (-D warnings)",
     ],
   },
   "rust-quality-windows": {
@@ -71,6 +72,7 @@ export const CI_LOCAL_JOBS = {
       "Quality checks",
       "Frontend: TypeScript (tsc --noEmit)",
       "Version sources + Tauri drift",
+      "Test-ID drift guard",
     ],
     omitted: "Frontend Code Quality: the advisory knip reports (default + --production)",
   },
@@ -81,7 +83,6 @@ export const CI_LOCAL_JOBS = {
     omitted: "Terminal Glyph Checks: the Windows/macOS legs other than this machine's OS",
   },
   "bundle-size": { gates: ["Frontend: bundle size budget"] },
-  rustdoc: { gates: ["Rust: rustdoc (-D warnings)"] },
   "plugin-fuzz-check": { gates: ["Plugin IPC fuzz crate (fmt + clippy)"] },
   shellcheck: {
     gates: [
@@ -102,7 +103,7 @@ export const CI_LOCAL_JOBS = {
   },
   "frontend-tests": {
     gates: ["Frontend: vitest + coverage floors"],
-    omitted: "Frontend Tests: the 3-way --shard split (one unsharded vitest run)",
+    omitted: "Frontend Tests: the 2-way --shard split (one unsharded vitest run)",
   },
   "frontend-coverage": {
     gates: ["Frontend: vitest + coverage floors"],
@@ -114,7 +115,6 @@ export const CI_LOCAL_JOBS = {
   "system-test-machinery": {
     gates: ["System-test harness (machinery)", "Test inventory ratchet"],
   },
-  "testid-drift-guard": { gates: ["Test-ID drift guard"] },
   "commit-lint": { gates: ["Commit messages (commitlint)"] },
   "pr-gate": {
     notReproduced: "PR Gate: aggregates the jobs above; the ci-local summary is its equivalent",

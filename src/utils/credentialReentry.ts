@@ -18,8 +18,7 @@
  * (`authFailed` region status, `auth_failed` spawn-error kind), never by
  * parsing message text (I18N-001).
  */
-import { toast } from "@/components/ui";
-import { t } from "@/i18n/catalog";
+import { reportingSaveFailure, toastReentrySaveFailed } from "@/utils/credentialSaveFailure";
 import { storeCredential } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
 import { currentConnectionsView } from "@/store/connectionsBridge";
@@ -182,11 +181,14 @@ export async function reconnectWithReenteredCredentials(
   store.startFreshShellForTab(tabId);
   if (saveOnConnect && credentialId !== null) {
     const secret = input.secret;
-    void persistSecretOnceConnected(tabId, () =>
-      writeReenteredSecret(target, credentialId, secret)
-    ).then((outcome) => {
-      if (outcome === "failed") toast.error(t("credentialReentry.saveFailed"));
-    });
+    // A write the store refuses shows its reason (#6964).
+    void persistSecretOnceConnected(
+      tabId,
+      reportingSaveFailure(
+        () => writeReenteredSecret(target, credentialId, secret),
+        toastReentrySaveFailed
+      )
+    );
   }
   return saved;
 }

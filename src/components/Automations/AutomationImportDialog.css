@@ -61,24 +61,30 @@
   gap: var(--spacing-sm);
 }
 
-/* The row for all of them: one tri-state checkbox per choice (#6733). */
+/* The row for all of them: one exclusive choice like each row, "Mixed" while they differ (#7041). */
 .automation-import-choice__all {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--spacing-sm);
 }
 
-.automation-import-choice__all-option {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  color: var(--text-primary);
-  cursor: pointer;
+.automation-import-choice__mixed {
+  color: var(--text-secondary);
+  font-style: italic;
 }
 
 .automation-import-choice__note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
   margin: var(--spacing-md) 0 0;
   color: var(--color-warning);
+}
+
+.automation-import-choice__note-icon {
+  flex-shrink: 0;
+  margin-top: var(--spacing-xs);
 }
 
 .automation-import__entry[data-state="skipped"] > svg {

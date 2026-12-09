@@ -241,6 +241,30 @@ test("the wired connect overlay renders telnet, SSH, failed and timed-out in Dar
 // #6588, #6631: a Docker attach to a missing or stopped container, and Docker
 // not running, each name themselves and lead with their hint; the raw text
 // stays reachable behind Details, never with a stacked prefix.
+// #6994: a new container whose image is not cached pulls it as its own step,
+// with the byte / layer line under the stepper; a cached image keeps one step.
+test("a docker image pull shows as its own step with progress", async ({ page }, testInfo) => {
+  await boot(page);
+  const tab = await openTab(page, "ubuntu:22.04", {
+    type: "docker",
+    config: { runtime: "docker", containerMode: "new", image: "ubuntu:22.04" },
+  });
+  await expect.poll(() => stepStates(page)).toEqual(["Start session:active"]);
+
+  await progress(page, tab, "pullImage", "Downloading 48.2 MB of 120.5 MB · 1 of 3 layers");
+  await expect.poll(() => stepStates(page)).toEqual(["Pull image:active", "Session:pending"]);
+  await expect(page.locator(OVERLAY)).toContainText(
+    "Downloading 48.2 MB of 120.5 MB · 1 of 3 layers"
+  );
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-abort-btn]`)
+  ).toBeVisible();
+  await shoot(page, "docker-pulling-image", testInfo);
+
+  await progress(page, tab, "session", "Starting the container");
+  await expect.poll(() => stepStates(page)).toEqual(["Pull image:done", "Session:active"]);
+});
+
 test("docker attach failures name the container or the runtime", async ({ page }, testInfo) => {
   await boot(page);
   await page.evaluate(() => {
@@ -474,6 +498,33 @@ test("a local shell that cannot start says so in shell wording", async ({ page }
     page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
   ).toContainText("The shell program /opt/missing/mysh was not found");
   await shoot(page, "local-shell-not-found", testInfo);
+});
+
+// #6991: a saved WSL connection whose distribution is gone names it, says how
+// to fix it and offers Edit connection, instead of wsl.exe's raw text and
+// "Process exited".
+test("a missing WSL distribution names itself", async ({ page }, testInfo) => {
+  await boot(page);
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  await openTab(
+    page,
+    "Ubuntu on WSL",
+    { type: "wsl", config: { distribution: "Ubuntu-22.04" } },
+    "saved-missing-distro"
+  );
+  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
+    "WSL distribution not found"
+  );
+  await expect(page.locator(OVERLAY)).toContainText("'Ubuntu-22.04' is not installed");
+  await expect(page.locator(OVERLAY)).toContainText("wsl --install -d Ubuntu-22.04");
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
+  ).toContainText('The WSL distribution "Ubuntu-22.04" is not installed.');
+  await expect(page.locator(`${OVERLAY} [data-testid=terminal-connection-edit-btn]`)).toBeVisible();
+  await shoot(page, "wsl-distribution-not-found", testInfo);
 });
 
 // #6757: a local shell whose starting directory is missing started in home;

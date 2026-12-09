@@ -37,6 +37,8 @@ function render(
     captured: boolean;
     nextScaleMode: ScaleMode;
     revealed: boolean;
+    commandKey: "ctrl" | "meta" | null;
+    onSendWindowsKey: () => void;
   }> = {},
   h = handlers()
 ) {
@@ -58,6 +60,8 @@ function render(
         captured={overrides.captured}
         nextScaleMode={overrides.nextScaleMode}
         revealed={overrides.revealed}
+        commandKey={overrides.commandKey}
+        onSendWindowsKey={overrides.onSendWindowsKey}
         {...h}
       />
     );
@@ -256,6 +260,41 @@ describe("RemoteDesktopToolbar", () => {
       render({ filesButton: "warning", filesTitle: "SFTP is not enabled", onToggleFiles: vi.fn() });
       expect(query("remote-desktop-files-btn")?.getAttribute("data-state")).toBe("warning");
       expect(query("remote-desktop-files-warning")).not.toBeNull();
+    });
+  });
+
+  describe("⌘ Command key (#6930)", () => {
+    it("says ⌘ is sent as Ctrl and offers the Windows key", () => {
+      const onSendWindowsKey = vi.fn();
+      render({ captured: true, commandKey: "ctrl", onSendWindowsKey });
+      const hint = query("remote-desktop-release-hint");
+      expect(hint?.textContent).toContain("⌘ = Ctrl");
+      expect(hint?.getAttribute("data-command-key")).toBe("ctrl");
+      expect(hint?.getAttribute("title")).toMatch(/⌘ is sent as Ctrl/);
+      const winKey = query("remote-desktop-windows-key");
+      expect(winKey?.getAttribute("aria-label")).toBe("Send Windows key");
+      act(() => winKey?.click());
+      expect(onSendWindowsKey).toHaveBeenCalledTimes(1);
+    });
+
+    it("says ⌘ is the Windows key and drops the extra action when chosen", () => {
+      render({ captured: true, commandKey: "meta", onSendWindowsKey: vi.fn() });
+      expect(query("remote-desktop-command-hint")?.textContent).toBe("⌘ = Windows key");
+      expect(query("remote-desktop-windows-key")).toBeNull();
+    });
+
+    it("says nothing about ⌘ off macOS", () => {
+      render({ captured: true, commandKey: null, onSendWindowsKey: vi.fn() });
+      expect(query("remote-desktop-command-hint")).toBeNull();
+      expect(query("remote-desktop-windows-key")).toBeNull();
+      expect(query("remote-desktop-release-hint")?.getAttribute("title")).toBe(
+        "Press Ctrl+Shift+Alt to return keyboard focus to termiHub"
+      );
+    });
+
+    it("hides the Windows key action on a view-only session", () => {
+      render({ viewOnly: true, commandKey: "ctrl", onSendWindowsKey: vi.fn() });
+      expect(query("remote-desktop-windows-key")).toBeNull();
     });
   });
 });

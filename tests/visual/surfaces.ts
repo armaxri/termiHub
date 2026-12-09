@@ -146,6 +146,20 @@ export const STORE_DIALOGS: ReadonlyArray<{
     scenario: { credentialStore: { mode: "os_keychain", status: "unlocked" } },
   },
   {
+    // The OS keychain denied access to a saved password (#6964): the prompt
+    // says why it asks, with the OS reason and the next step, in the notice.
+    name: "password-prompt-keychain-denied",
+    action: "requestPassword",
+    args: [
+      "build.example.com",
+      "ci",
+      "termiHub couldn't read the saved password from the OS Keychain: access was denied (PlatformFailure, OSStatus -25293 errSecAuthFailed). Allow access when the system asks, or enter the password to connect — ticking Save replaces the saved item.",
+      "password",
+      { label: "Build server" },
+    ],
+    scenario: { credentialStore: { mode: "os_keychain", status: "unlocked" } },
+  },
+  {
     // Storage off by choice: no saved password to speak of, and one line
     // says passwords aren't saved (#6513).
     name: "password-prompt-storage-off",

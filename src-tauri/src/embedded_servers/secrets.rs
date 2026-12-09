@@ -216,6 +216,11 @@ impl ServerSecrets {
             return ReconcileOutcome::default();
         }
         match self.store.status() {
+            // An OS keychain that cannot be reached right now is still the
+            // chosen store (#6964): keep everything held and retry later.
+            CredentialStoreStatus::Unavailable if self.store.keeps_secrets() => {
+                ReconcileOutcome::default()
+            }
             CredentialStoreStatus::Unlocked => {
                 let mut last_failure = self.last_failure.lock().unwrap_or_else(|e| e.into_inner());
                 if last_failure.is_some_and(|at| at.elapsed() < RETRY_AFTER_FAILURE) {
@@ -317,7 +322,7 @@ impl ServerSecrets {
         let status = self.store.status();
         let mut held = self.lock_held();
 
-        if status == CredentialStoreStatus::Unavailable {
+        if status == CredentialStoreStatus::Unavailable && !self.store.keeps_secrets() {
             for (slot, value) in passwords {
                 held.insert(
                     (config.id.clone(), slot),
@@ -408,7 +413,7 @@ impl ServerSecrets {
                      the server and enter the password again.",
                     slot.label()
                 );
-                if self.store.status() == CredentialStoreStatus::Unavailable {
+                if !self.store.keeps_secrets() {
                     message.push_str(
                         " Credential storage is off, so embedded server passwords are only kept \
                          until termiHub restarts; enable a credential store in Settings to keep \
@@ -515,6 +520,9 @@ pub(crate) mod tests {
     pub(crate) const UNLOCKED: u8 = 0;
     pub(crate) const LOCKED: u8 = 1;
     pub(crate) const UNAVAILABLE: u8 = 2;
+    /// An OS keychain that cannot be reached: `Unavailable`, yet still the
+    /// chosen store (#6964), so every access fails.
+    pub(crate) const UNREACHABLE: u8 = 3;
 
     /// In-memory credential store whose status can be switched, mimicking the
     /// master-password store (locked → every access errors) and the null store
@@ -543,6 +551,7 @@ pub(crate) mod tests {
         fn check(&self) -> Result<bool> {
             match self.status.load(Ordering::SeqCst) {
                 LOCKED => bail!("Store is locked"),
+                UNREACHABLE => bail!("NoStorageAccess: no secret service"),
                 UNAVAILABLE => Ok(false),
                 _ => Ok(true),
             }
@@ -587,9 +596,12 @@ pub(crate) mod tests {
         fn status(&self) -> CredentialStoreStatus {
             match self.status.load(Ordering::SeqCst) {
                 LOCKED => CredentialStoreStatus::Locked,
-                UNAVAILABLE => CredentialStoreStatus::Unavailable,
+                UNAVAILABLE | UNREACHABLE => CredentialStoreStatus::Unavailable,
                 _ => CredentialStoreStatus::Unlocked,
             }
+        }
+        fn keeps_secrets(&self) -> bool {
+            self.status.load(Ordering::SeqCst) != UNAVAILABLE
         }
     }
 
@@ -763,6 +775,39 @@ pub(crate) mod tests {
             err.to_string().contains("Credential storage is off"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn an_unreachable_keychain_keeps_legacy_passwords_on_disk_until_it_answers() {
+        // #6964: an OS keychain that cannot be reached is not "storage off".
+        let store = FakeStore::new(UNREACHABLE);
+        let secrets = ServerSecrets::new(store.clone());
+        let mut loaded = EmbeddedServerStore {
+            version: EmbeddedServerStore::LEGACY_PLAINTEXT_VERSION.to_string(),
+            extra: Default::default(),
+            servers: vec![ftp("srv-1", "hunter2")],
+        };
+        assert_eq!(secrets.absorb_legacy(&mut loaded), 1);
+
+        let outcome = secrets.reconcile();
+        assert_eq!(
+            outcome.moved_to_session, 0,
+            "never dropped to session memory"
+        );
+        assert!(!outcome.rewrite);
+        let view = secrets.disk_view(&loaded);
+        assert_eq!(ftp_password(&view.servers[0]), "hunter2", "still on disk");
+
+        store.set_status(UNLOCKED);
+        assert_eq!(secrets.reconcile().stored, 1);
+    }
+
+    #[test]
+    fn saving_to_an_unreachable_keychain_fails_instead_of_holding_it() {
+        let store = FakeStore::new(UNREACHABLE);
+        let secrets = ServerSecrets::new(store);
+        let err = secrets.capture(&mut ftp("srv-1", "hunter2")).unwrap_err();
+        assert!(err.to_string().contains("Could not save"), "{err}");
     }
 
     #[test]

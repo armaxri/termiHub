@@ -411,6 +411,24 @@ pub fn get_connection_types(manager: State<'_, SessionManager>) -> Vec<Connectio
     manager.available_types()
 }
 
+/// Re-detect what the form of `type_id` lists — the installed WSL
+/// distributions, the local shells — and return the updated connection types
+/// (#6991). Detection runs programs, so it runs off the main thread.
+#[tauri::command]
+pub async fn rescan_connection_type(
+    type_id: String,
+    manager: State<'_, SessionManager>,
+) -> Result<Vec<ConnectionTypeInfo>, TerminalError> {
+    let manager = manager.inner().clone();
+    let refreshed = tauri::async_runtime::spawn_blocking(move || {
+        manager.refresh_type_schema(&type_id);
+        manager.available_types()
+    })
+    .await
+    .map_err(|e| TerminalError::InternalError(format!("rescan failed: {e}")))?;
+    Ok(refreshed)
+}
+
 /// Send input data to a session.
 ///
 /// Multi-window single-attach (#3368, SM-003): only the window that controls a

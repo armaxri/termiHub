@@ -15,6 +15,7 @@ use tracing::{debug, info, warn};
 
 use super::cwd_follow_thread::{CwdFollowThread, CwdProbe};
 use super::wsl_cwd::{probe_args, WslShellTracker};
+use super::wsl_distro::{check_distribution, not_found_notice, NotFoundScan};
 use super::wsl_exec::{
     distro_sh_args, parse_readlink_targets, readlink_targets_args, CREATE_NO_WINDOW, READLINK_BATCH,
 };
@@ -24,9 +25,13 @@ use super::wsl_init_script::{
 };
 use super::wsl_schema;
 use super::wsl_shell_ready::{wait_for_shell_ready, ReadyTimings};
+use super::wsl_start_dir::{
+    classify_dir_check, dir_check_args, plan_start_dir, start_dir_kind, StartDirKind,
+    StartDirState, StartPlan,
+};
 use crate::config::WslConfig;
 use crate::connection::{
-    Capabilities, ConnectionType, OutputReceiver, OutputSender, SettingsSchema,
+    Capabilities, ConnectionType, DirectoryFallback, OutputReceiver, OutputSender, SettingsSchema,
 };
 use crate::errors::{CoreError, FileError, SessionError};
 use crate::files::{FileBrowser, FileEntry};
@@ -34,7 +39,10 @@ use crate::monitoring::{
     ExecMonitoringProvider, ExecProcessManager, MonitoringProvider, ProcStatsSource,
     ProcessCommandOutput, ProcessExecSource, ProcessManager, MONITORING_COMMAND,
 };
-use crate::session::shell::{detect_wsl_distros, osc7_setup_command, shell_to_command};
+use crate::session::shell::{
+    detect_wsl_distros, list_wsl_distros, osc7_setup_command, shell_to_command,
+};
+use crate::session::shell_start::missing_directory_notice;
 
 use crate::output::early::EarlyOutput;
 use tokio_util::sync::CancellationToken;
@@ -83,6 +91,9 @@ struct ConnectedState {
     killer: Arc<Mutex<Box<dyn portable_pty::ChildKiller + Send + Sync>>>,
     /// The shell's exit status once it ended on its own (#5796).
     exit: Arc<WslExit>,
+    /// The starting directory that was missing and where the shell started
+    /// instead (#7000); `None` when it started where it was asked to.
+    directory_fallback: Option<DirectoryFallback>,
     /// Set to `true` by a graceful [`disconnect()`](ConnectionType::disconnect)
     /// before the state is dropped, so the [`Drop`] guard below becomes a no-op.
     /// The graceful path and the guard must never both kill the child.
@@ -519,6 +530,71 @@ pub(crate) fn windows_path_to_wsl_path(win_path: &str) -> Option<String> {
     }
 }
 
+/// How long the starting-directory check may take (#7000). A cold WSL 2 VM
+/// boots inside it; past this the directory is passed on unchecked.
+const START_DIR_CHECK_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Whether the starting directory `dir` exists for `distribution` (#7000):
+/// checked inside the distribution for a Linux path, on the Windows side for
+/// a Windows path. Blocking: it may run `wsl.exe`.
+fn check_start_dir(distribution: &str, dir: &str) -> StartDirState {
+    match start_dir_kind(dir) {
+        StartDirKind::Linux => {
+            match crate::util::no_window::no_window_command("wsl.exe")
+                .args(dir_check_args(distribution, dir))
+                .stdin(std::process::Stdio::null())
+                .output()
+            {
+                Ok(out) => classify_dir_check(out.status.code(), &out.stdout),
+                Err(_) => StartDirState::Unknown,
+            }
+        }
+        StartDirKind::Windows => match std::fs::metadata(dir) {
+            Ok(meta) if meta.is_dir() => StartDirState::Present,
+            Ok(_) => StartDirState::Missing { home: None },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                StartDirState::Missing { home: None }
+            }
+            Err(_) => StartDirState::Unknown,
+        },
+        StartDirKind::Other => StartDirState::Unknown,
+    }
+}
+
+/// Plan the `--cd` of a WSL shell (#7000), running the check off the async
+/// runtime and within [`START_DIR_CHECK_TIMEOUT`]. A check that fails or
+/// times out passes the directory on unchanged.
+async fn plan_wsl_start_dir(distribution: &str, dir: Option<&str>) -> StartPlan {
+    let unchecked = plan_start_dir(dir, |_| StartDirState::Unknown);
+    let distribution = distribution.to_string();
+    let dir = dir.map(String::from);
+    let task = tokio::task::spawn_blocking(move || {
+        plan_start_dir(dir.as_deref(), |d| check_start_dir(&distribution, d))
+    });
+    match tokio::time::timeout(START_DIR_CHECK_TIMEOUT, task).await {
+        Ok(Ok(plan)) => plan,
+        _ => {
+            warn!("could not check the WSL starting directory; passing it on");
+            unchecked
+        }
+    }
+}
+
+/// The directory fallback a WSL shell with `settings` gets on this host
+/// (#7008), worked out the same way [`Wsl`]'s `connect` does (#7000).
+///
+/// For an agent: the shell itself runs in a session daemon, so the agent
+/// reports the fallback in its `connection.create` result by checking the
+/// same settings on the same host right after the shell started, as it does
+/// for a local shell. `None` for settings without a distribution, without a
+/// directory, or when the check could not tell.
+pub async fn wsl_directory_fallback(settings: &serde_json::Value) -> Option<DirectoryFallback> {
+    let config = parse_wsl_config(settings).ok()?;
+    plan_wsl_start_dir(&config.distribution, config.starting_directory.as_deref())
+        .await
+        .fallback
+}
+
 /// Parse the connection settings into a [`WslConfig`].
 ///
 /// `distribution` is required. The PTY size is read from the `cols`/`rows` the
@@ -905,6 +981,20 @@ impl Wsl {
             process_manager: None,
         }
     }
+
+    /// Say in the terminal that the starting directory was missing (#7000),
+    /// in the local shell's dim line (#6749), ahead of the shell's output.
+    fn announce_missing_directory(&self, fallback: &DirectoryFallback) {
+        warn!(missing = %fallback.missing, "WSL starting directory not found, starting in home");
+        let sender = self.output_tx.lock().ok().and_then(|guard| guard.clone());
+        if let Some(sender) = sender {
+            // The channel was just opened, so there is room for one line.
+            let _ = sender.try_send(missing_directory_notice(
+                std::path::Path::new(&fallback.missing),
+                fallback.started_in.as_deref().map(std::path::Path::new),
+            ));
+        }
+    }
 }
 
 /// A [`ProcStatsSource`] that runs the monitoring command inside a WSL
@@ -1028,12 +1118,24 @@ impl ConnectionType for Wsl {
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
 
+        // A distribution that was unregistered or renamed fails here with a
+        // typed not-found, before `wsl.exe` prints its own error into the
+        // terminal (#6991). An unreadable list never blocks the spawn.
+        let installed = tokio::task::spawn_blocking(list_wsl_distros)
+            .await
+            .unwrap_or(None);
+        check_distribution(&config.distribution, installed.as_deref())?;
+
         // Resolve the WSL command via the shared shell helper.
         let shell_key = format!("wsl:{}", config.distribution);
         let (program, mut args) = shell_to_command(&shell_key);
 
-        // Add starting directory as --cd argument if specified.
-        if let Some(ref dir) = config.starting_directory {
+        // Add the starting directory as the --cd argument if specified. A
+        // missing one starts the shell in home instead of failing the launch,
+        // like the local shell (#7000).
+        let start =
+            plan_wsl_start_dir(&config.distribution, config.starting_directory.as_deref()).await;
+        if let Some(ref dir) = start.cd {
             args.push("--cd".into());
             args.push(dir.clone());
         }
@@ -1124,6 +1226,9 @@ impl ConnectionType for Wsl {
         if !pre_subscribed {
             self.early_output.open(&self.output_tx);
         }
+        if let Some(ref fallback) = start.fallback {
+            self.announce_missing_directory(fallback);
+        }
 
         // Spawn reader thread: bridges sync PTY reads to async tokio channel.
         // Also tees a copy of each chunk to the setup task until the setup task
@@ -1160,8 +1265,12 @@ impl ConnectionType for Wsl {
         let alive_clone = alive.clone();
         let output_tx_clone = self.output_tx.clone();
         let reader_exit = exit.clone();
+        // The race fallback (#6991): `wsl.exe` itself reports the distribution
+        // missing, so a dim line under its error says what to fix.
+        let missing_notice = not_found_notice(&distribution);
         std::thread::spawn(move || {
             let mut buf = [0u8; 4096];
+            let mut not_found_scan = NotFoundScan::default();
             // Whether the PTY itself ended (EOF / read error), as opposed to the
             // session dropping its output sender.
             let mut pty_ended = false;
@@ -1200,9 +1309,13 @@ impl ConnectionType for Wsl {
                         };
                         // Lock released above; the blocking send below can no
                         // longer stall other holders of `output_tx`.
+                        let missing = not_found_scan.feed(&data);
                         cwd_follow.send(data, &sender, |d| {
                             let _ = sender.blocking_send(d);
                         });
+                        if missing {
+                            let _ = sender.blocking_send(missing_notice.clone());
+                        }
                     }
                     Err(_) => {
                         pty_ended = true;
@@ -1252,6 +1365,7 @@ impl ConnectionType for Wsl {
             alive,
             killer,
             exit,
+            directory_fallback: start.fallback,
             disconnected: false,
         });
 
@@ -1357,6 +1471,12 @@ impl ConnectionType for Wsl {
     /// deliberate disconnect.
     fn exit_code(&self) -> Option<i32> {
         self.state.as_ref().and_then(|s| s.exit.code())
+    }
+
+    /// The starting directory that was missing inside the distribution and
+    /// where the shell started instead (#7000). `None` while disconnected.
+    fn directory_fallback(&self) -> Option<DirectoryFallback> {
+        self.state.as_ref()?.directory_fallback.clone()
     }
 
     fn write(&self, data: &[u8]) -> Result<(), SessionError> {
@@ -1805,6 +1925,7 @@ mod tests {
             alive,
             killer: Arc::new(Mutex::new(Box::new(MockKiller { kills }))),
             exit: Arc::new(WslExit::default()),
+            directory_fallback: None,
             disconnected,
         }
     }
@@ -1901,6 +2022,53 @@ mod tests {
 
         wsl.disconnect().await.expect("disconnect");
         assert_eq!(wsl.exit_code(), None, "after a deliberate disconnect");
+    }
+
+    /// #7000: a shell started in home because its starting directory was
+    /// missing reports the fallback while connected, and none afterwards.
+    #[tokio::test]
+    async fn directory_fallback_is_reported_until_disconnect() {
+        let mut wsl = Wsl::new();
+        assert_eq!(wsl.directory_fallback(), None, "not connected");
+        let mut state = drop_test_state(false, Arc::new(AtomicBool::new(true)), Default::default());
+        let fallback = DirectoryFallback {
+            missing: "/srv/gone".into(),
+            started_in: Some("/home/u".into()),
+        };
+        state.directory_fallback = Some(fallback.clone());
+        wsl.state = Some(state);
+        assert_eq!(wsl.directory_fallback(), Some(fallback));
+
+        wsl.disconnect().await.expect("disconnect");
+        assert_eq!(wsl.directory_fallback(), None, "cleared on disconnect");
+    }
+
+    /// #7008: the settings-only check an agent reports. A missing Windows-side
+    /// directory is checked without `wsl.exe`, so this runs on any Windows
+    /// host; no distribution, no directory or plain `~` reports nothing.
+    #[tokio::test]
+    async fn settings_only_directory_fallback_reports_a_missing_windows_dir() {
+        let gone = tempfile::tempdir().unwrap().path().join("build");
+        let gone = gone.to_string_lossy().to_string();
+        let fallback = wsl_directory_fallback(&serde_json::json!({
+            "distribution": "Ubuntu",
+            "startingDirectory": gone,
+        }))
+        .await
+        .expect("reported");
+        assert_eq!(fallback.missing, gone);
+        assert_eq!(fallback.started_in.as_deref(), Some("~"));
+
+        let here = tempfile::tempdir().unwrap();
+        for settings in [
+            serde_json::json!({ "distribution": "Ubuntu",
+                "startingDirectory": here.path().to_string_lossy() }),
+            serde_json::json!({ "distribution": "Ubuntu" }),
+            serde_json::json!({ "distribution": "Ubuntu", "startingDirectory": "~" }),
+            serde_json::json!({ "startingDirectory": gone }),
+        ] {
+            assert_eq!(wsl_directory_fallback(&settings).await, None, "{settings}");
+        }
     }
 
     /// #5796: the status of a child termiHub killed (tab close) is not the

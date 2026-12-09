@@ -42,7 +42,13 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { mirrorSettingsIntent } from "@/store/settingsBridge";
+import { currentSettingsView, mirrorSettingsIntent } from "@/store/settingsBridge";
+import {
+  applySettingsPatch,
+  diffSettings,
+  patchRemovesField,
+  type SettingsPatch,
+} from "@/store/settingsPatch";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useDebouncedCallback } from "@/hooks/useDebounce";
 import {
@@ -158,6 +164,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   // Gates settings that belong to experimental connection types (RDP, #5365).
   const experimental = useExperimentalFeatures();
   const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const setEditorDirty = useAppStore((s) => s.setEditorDirty);
   const pendingCloseRequest = useAppStore((s) => s.pendingCloseRequest);
   const setPendingCloseRequest = useAppStore((s) => s.setPendingCloseRequest);
@@ -192,6 +199,10 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   // The latest not-yet-persisted edit (the base a functional updater resolves
   // against). Set exactly while a debounced save is pending.
   const pendingSettingsRef = useRef<AppSettings | null>(null);
+  // The fields the pending edits changed (#7034). The save re-applies only these
+  // to the freshest document, so a setting saved elsewhere meanwhile (the
+  // local-programs switch right after experimental features) is not put back.
+  const pendingPatchRef = useRef<SettingsPatch | null>(null);
   const ackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The last-persisted document — the dirty-tracking baseline. Since the settings
   // slice was removed from `appStore` (#2404), the panel owns this baseline locally
@@ -203,10 +214,10 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   // dirty).
   const savedSettingsRef = useRef<AppSettings>(settings);
   const dirtyRef = useRef(false);
-  // Always-fresh view of the projected settings, updated every render. A change
-  // handler resolves a functional updater against this (or the pending edit)
-  // rather than a captured render snapshot, so two edits fired back-to-back before
-  // a re-render both apply instead of the second clobbering the first (#2680).
+  // The projected settings as of the last render, for merging a moved draft.
+  // A change handler resolves against `currentSettingsView()` plus the pending
+  // edits instead, so back-to-back edits compose (#2680) and none is built from
+  // a document older than another save (#7034).
   const settingsRef = useRef<AppSettings>(settings);
   settingsRef.current = settings;
 
@@ -255,12 +266,15 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
    */
   const persistSettings = useCallback(
     (toSave: AppSettings) => {
+      const patch = pendingPatchRef.current;
       pendingSettingsRef.current = null;
+      pendingPatchRef.current = null;
       savedSettingsRef.current = toSave;
       dirtyRef.current = false;
-      updateSettings(toSave);
+      if (patch) void updateSettingsWith((latest) => applySettingsPatch(latest, patch));
+      else void updateSettings(toSave);
     },
-    [updateSettings]
+    [updateSettings, updateSettingsWith]
   );
 
   // Debounced auto-save. A normal fire persists, clears the tab's dirty flag and
@@ -376,8 +390,11 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   // edits compose instead of each rebuilding from a stale snapshot.
   const handleSettingsChange = useCallback(
     (update: SettingsUpdate) => {
-      const base = pendingSettingsRef.current ?? settingsRef.current;
+      // The freshest document with the pending edits on top (#7034): never a
+      // document captured at an earlier edit, which may predate another save.
+      const base = applySettingsPatch(currentSettingsView(), pendingPatchRef.current ?? {});
       const newSettings = typeof update === "function" ? update(base) : update;
+      const patch = { ...pendingPatchRef.current, ...diffSettings(base, newSettings) };
 
       // Remember which field this edit came from, for the "Saved" tick (#5562):
       // the focused field, else the one last pointed at (a select's options
@@ -398,7 +415,13 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       // (which renders from `useProjectedSettings`, #2404) updates instantly — the
       // debounced `updateSettings` below persists it. This is the region-era
       // replacement for the removed local `appStore.settings` optimistic write.
-      mirrorSettingsIntent("settings.replace", { settings: newSettings });
+      // Only the edited fields, so a save in flight from elsewhere is kept; a
+      // removed field needs the whole document (a patch cannot remove one).
+      if (patchRemovesField(patch)) {
+        mirrorSettingsIntent("settings.replace", { settings: newSettings });
+      } else {
+        mirrorSettingsIntent("settings.patch", { patch });
+      }
 
       // Only dirty if the new value actually differs from the last persisted state.
       // Compare against the locally-tracked persisted baseline, not the projected
@@ -409,10 +432,12 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
 
       if (isDirty) {
         pendingSettingsRef.current = newSettings;
+        pendingPatchRef.current = patch;
         setEditorDirty(tabId, true);
         debouncedSave(newSettings);
       } else {
         pendingSettingsRef.current = null;
+        pendingPatchRef.current = null;
         setEditorDirty(tabId, false);
       }
     },

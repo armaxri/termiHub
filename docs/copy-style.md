@@ -66,8 +66,11 @@ One primary button per footer. Cancel is on the left; the primary action is on t
   fits. Prefer the verb: "Restore", "Apply", "Continue".
 - Do not use **Done**, **Dismiss**, **Got it** or **Okay** for the same role.
 - **Later** puts off an offer whose text itself talks about closing something, so
-  **Close** would read as "close that". The agent update strip says "Waits for 1 session
-  (bash) to close." and offers **Later** beside "Restart agent and update" (#5980).
+  **Close** would read as "close that". The agent update strip says "Waits for 1 open
+  session to close." and offers **Later** beside "Update when sessions close" (#5980).
+- A button says when its action happens. A primary that only schedules the work names the
+  wait: the agent update strip reads "Update when sessions close" while sessions are open
+  and "Restart agent and update" only when the restart is immediate (#7039).
 
 | Do                                                 | Don't                                             |
 | -------------------------------------------------- | ------------------------------------------------- |

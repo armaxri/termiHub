@@ -20,6 +20,7 @@ const LABELS: Record<StepId, string> = {
   shell: "Shell",
   openPort: "Open port",
   session: "Session",
+  pullImage: "Pull image",
   agent: "Agent",
   start: "Start session",
 };
@@ -29,8 +30,11 @@ export function stepLabel(id: StepId): string {
   return LABELS[id];
 }
 
-/** The ordered steps a connect of `sessionType` goes through. */
-export function stepsFor(sessionType: string, viaAgent = false): StepId[] {
+/**
+ * The ordered steps a connect of `sessionType` goes through. `reported` is the
+ * stage the backend last reported, for types whose steps depend on it.
+ */
+export function stepsFor(sessionType: string, viaAgent = false, reported?: StepId): StepId[] {
   if (viaAgent) return ["agent", "start"];
   switch (sessionType) {
     case "ssh":
@@ -39,8 +43,15 @@ export function stepsFor(sessionType: string, viaAgent = false): StepId[] {
       return ["resolve", "connect", "session"];
     case "serial":
       return ["openPort", "session"];
+    case "docker":
+      // A new container whose image is not cached pulls it first (#6994). The
+      // pull shows only when the backend reports that it runs; a cached image
+      // or an existing container keeps the single step.
+      return reported === "pullImage" || reported === "session"
+        ? ["pullImage", "session"]
+        : ["start"];
     default:
-      // Local shells, WSL, Docker and plugin types report no stages: one short
+      // Local shells, WSL and plugin types report no stages: one short
       // step that is active until the session is up.
       return ["start"];
   }
@@ -165,6 +176,11 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    */
   shellProgram?: string;
   /**
+   * The distribution a WSL connection starts, so a missing one is named in
+   * its hint (#6991).
+   */
+  distribution?: string;
+  /**
    * The port a serial connection opens, offered alternatives for when it is
    * not found (#6932): a direct one's, or an agent-hosted one's (#6956).
    */
@@ -217,6 +233,12 @@ export function connectOverlayIdentity(config: {
     viaAgent && typeof inner.agentId === "string" && inner.agentId !== ""
       ? inner.agentId
       : undefined;
+  const distribution =
+    sessionType === "wsl" &&
+    typeof inner.distribution === "string" &&
+    inner.distribution.trim() !== ""
+      ? inner.distribution.trim()
+      : undefined;
   // An ad-hoc agent session names its port `serialPort` (#6956).
   const serialPort =
     sessionType !== "serial"
@@ -234,6 +256,7 @@ export function connectOverlayIdentity(config: {
     ...(keyPath ? { keyPath } : {}),
     ...(containerName ? { containerName } : {}),
     ...(shellProgram ? { shellProgram } : {}),
+    ...(distribution ? { distribution } : {}),
     ...(serialPort ? { serialPort } : {}),
     ...(serialAgentId ? { serialAgentId } : {}),
   };

@@ -38,3 +38,59 @@ export function storedSecretState(
     onUndo: () => control.onUndo(name),
   };
 }
+
+/**
+ * The connection's own saved secrets (#6965): the settings key whose field
+ * shows each one's row, and its wording. The password row sits under the
+ * `password` field (password auth), the passphrase row under `keyPath` (key
+ * auth) — the passphrase has no field of its own.
+ */
+const CONNECTION_SECRET_ROWS: Record<
+  string,
+  { name: string; savedText: string; clearedText: string; usesValue: boolean }
+> = {
+  password: {
+    name: "password",
+    savedText: "Password saved in credential store",
+    clearedText: "Saved password will be removed on save",
+    usesValue: true,
+  },
+  keyPath: {
+    name: "keyPassphrase",
+    savedText: "Key passphrase saved in credential store",
+    clearedText: "Saved key passphrase will be removed on save",
+    usesValue: false,
+  },
+};
+
+/**
+ * The {@link StoredSecretState} of the connection's own password or key
+ * passphrase shown under the field `fieldKey` holding `value`, or `undefined`
+ * when that field shows none (#6965). A typed password hides the row, as for
+ * the other stored secrets; the key path never does — it is not the secret.
+ */
+export function connectionSecretState(
+  control: StoredSecretsControl | undefined,
+  fieldKey: string,
+  value: unknown
+): StoredSecretState | undefined {
+  const row = CONNECTION_SECRET_ROWS[fieldKey];
+  if (!row) return undefined;
+  const state = storedSecretState(control, row.name, row.usesValue ? value : undefined);
+  return state && { ...state, savedText: row.savedText, clearedText: row.clearedText };
+}
+
+/**
+ * `control` while the draft turns "Save credentials" off (`unticked`) for a
+ * connection whose saved record has it on: saving then removes every saved
+ * password and passphrase (#6963), so each row reads as cleared and its Undo
+ * turns the box back on (`onRetick`, #6978). Otherwise `control` unchanged.
+ */
+export function untickedSecrets(
+  control: StoredSecretsControl | undefined,
+  unticked: boolean,
+  onRetick: () => void
+): StoredSecretsControl | undefined {
+  if (!control || !unticked) return control;
+  return { stored: control.stored, cleared: control.stored, onClear: () => {}, onUndo: onRetick };
+}

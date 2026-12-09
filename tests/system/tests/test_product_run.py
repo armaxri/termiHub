@@ -473,7 +473,8 @@ class TestProductRunChecklist(
             keychain = self.driver.get_text(CHOOSER_OPTION + "os_keychain")
             assert "Recommended" in keychain, f"no Recommended badge: {keychain!r}"
             hint = self.driver.get_text(CHOOSER_HINT).strip()
-            want = "You can change this any time under Settings ▸ Security ▸ Credential storage."
+            # #6677 split Security into Passwords / Trusted hosts / Local programs.
+            want = "You can change this any time under Settings ▸ Passwords ▸ Credential storage."
             assert hint == want, f"hint reads {hint!r}"
         with self.step(
             "checklist.chooser.master-password",
@@ -806,8 +807,8 @@ class TestProductRunChecklist(
                 assert not text.isupper(), f"{group} heading is ALL CAPS: {text!r}"
         with self.step(
             "checklist.settings.security",
-            "Security: 'Credential storage' heading, OS Keychain selected",
-            expect="Settings ▸ Security with OS Keychain selected",
+            "Passwords: 'Credential storage' heading, OS Keychain selected",
+            expect="Settings ▸ Passwords with OS Keychain selected",
         ):
             self.open_settings_category("security")
             title = "security-credential-storage-title"

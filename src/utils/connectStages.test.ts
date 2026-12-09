@@ -17,6 +17,23 @@ describe("connectStages", () => {
     expect(stepsFor("ssh", true)).toEqual(["agent", "start"]);
   });
 
+  it("shows a Docker image pull as its own step only when it runs (#6994)", () => {
+    // A cached image or an existing container reports nothing: one step.
+    expect(stepsFor("docker")).toEqual(["start"]);
+    expect(stepsFor("docker", false, undefined)).toEqual(["start"]);
+    // A pull adds the step; the session stage after it keeps it on screen.
+    expect(stepsFor("docker", false, "pullImage")).toEqual(["pullImage", "session"]);
+    const pulling = buildStages(stepsFor("docker", false, "pullImage"), "pullImage");
+    expect(pulling.map((s) => [s.label, s.state])).toEqual([
+      ["Pull image", "active"],
+      ["Session", "pending"],
+    ]);
+    const started = buildStages(stepsFor("docker", false, "session"), "session");
+    expect(started.map((s) => s.state)).toEqual(["done", "active"]);
+    // Other types ignore the reported stage.
+    expect(stepsFor("local", false, "pullImage")).toEqual(["start"]);
+  });
+
   it("marks steps before the current one done and later ones pending", () => {
     const stages = buildStages(stepsFor("ssh"), "authenticate");
     expect(stages.map((s) => s.state)).toEqual(["done", "done", "done", "active", "pending"]);
@@ -125,6 +142,17 @@ describe("connectOverlayIdentity", () => {
     expect(local({})).toBeUndefined();
     expect(
       connectOverlayIdentity({ type: "ssh", config: { shell: "zsh" } }).shellProgram
+    ).toBeUndefined();
+  });
+
+  it("names a WSL connection's distribution (#6991)", () => {
+    const wsl = (config: Record<string, unknown>) =>
+      connectOverlayIdentity({ type: "wsl", config }).distribution;
+    expect(wsl({ distribution: " Ubuntu-22.04 " })).toBe("Ubuntu-22.04");
+    expect(wsl({ distribution: "" })).toBeUndefined();
+    expect(wsl({})).toBeUndefined();
+    expect(
+      connectOverlayIdentity({ type: "ssh", config: { distribution: "x" } }).distribution
     ).toBeUndefined();
   });
 });
