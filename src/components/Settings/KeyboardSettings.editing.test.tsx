@@ -175,7 +175,7 @@ describe("KeyboardSettings editing (#5842)", () => {
     press("F5", { code: "F5" });
     await settle();
     expect(notice()!.textContent).toContain("stays with terminal programs");
-    expect(notice()!.textContent).toContain("Add Ctrl, Alt or Cmd");
+    expect(notice()!.textContent).toContain("Add Ctrl or Alt");
     expect(overrideOf("toggle-sidebar")).toBeUndefined();
 
     // With a modifier the same key is fine.

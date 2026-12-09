@@ -1,5 +1,9 @@
 import type { KeyCombo } from "@/types/keybindings";
-import { formatBindingForDisplay, getActionScope } from "@/services/keybindings";
+import {
+  formatBindingForDisplay,
+  getActionScope,
+  suggestedModifiersText,
+} from "@/services/keybindings";
 import { MODIFIER_KEYS } from "./modifierOnlyRecorder";
 
 /**
@@ -108,7 +112,8 @@ export function terminalKeyRejectionText(label: string, binding: KeyCombo | KeyC
   const first = Array.isArray(binding) ? binding[0] : binding;
   return (
     `${formatBindingForDisplay(first)} on its own stays with terminal programs such as ` +
-    `Midnight Commander or htop. Add Ctrl, Alt or Cmd so "${label}" also works in a terminal. ` +
+    `Midnight Commander or htop. Add ${suggestedModifiersText()} so "${label}" also works ` +
+    "in a terminal. " +
     `${label} shortcut unchanged.`
   );
 }

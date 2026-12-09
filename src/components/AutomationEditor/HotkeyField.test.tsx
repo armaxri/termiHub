@@ -65,7 +65,7 @@ describe("the hotkey field", () => {
   });
 
   it.each<[string, KeyboardEventInit, RegExp]>([
-    ["a plain letter", { key: "k", code: "KeyK" }, /Add Ctrl, Alt or Cmd/],
+    ["a plain letter", { key: "k", code: "KeyK" }, /Add Ctrl or Alt to the key/],
     ["a plain function key", { key: "F5", code: "F5" }, /stays with terminal programs/],
     [
       "a key that cannot be written",

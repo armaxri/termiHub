@@ -12,6 +12,7 @@ import {
   isUnboundCombo,
   parseBinding,
   serializeCombo,
+  suggestedModifiersText,
 } from "@/services/keybindings";
 import type { Automation } from "@/types/generated/Automation";
 import type { KeyCombo } from "@/types/keybindings";
@@ -67,7 +68,8 @@ export function hotkeyConflict(
 /** Why the pressed keys cannot be a hotkey, or `null`. */
 function refusal(combo: KeyCombo): string | null {
   if (isPlainFunctionKey(combo)) return "That key stays with terminal programs. Add Ctrl or Alt.";
-  if (!combo.ctrl && !combo.alt && !combo.meta) return "Add Ctrl, Alt or Cmd to the key.";
+  if (!combo.ctrl && !combo.alt && !combo.meta)
+    return `Add ${suggestedModifiersText()} to the key.`;
   return null;
 }
 

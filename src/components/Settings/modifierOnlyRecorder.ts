@@ -5,6 +5,7 @@ import {
   isValidModifierOnlyCombo,
   MIN_MODIFIER_ONLY_MODIFIERS,
 } from "@/services/keybindings";
+import { isMac } from "@/utils/platform";
 
 /**
  * Recorder for modifier-only key chords in Settings → Keyboard shortcuts
@@ -14,21 +15,44 @@ import {
  */
 
 /**
- * Spoken instructions while a modifier-only chord (the remote-desktop release
- * chord, #4524) is being recorded: hold the modifiers, then let go.
+ * The modifier keys the modifier-only copy names (#7188): Cmd only on macOS.
+ * The Win and Super keys mostly belong to the desktop, so they are not named.
  */
-export const MODIFIER_ONLY_RECORDING_INSTRUCTIONS =
-  "Hold at least two modifier keys, such as Ctrl, Alt, Shift or Cmd, then release them. " +
-  "Escape cancels, Tab leaves.";
+function modifierNames(mac: boolean): string[] {
+  return mac ? ["Ctrl", "Alt", "Shift", "Cmd"] : ["Ctrl", "Alt", "Shift"];
+}
+
+/**
+ * Spoken instructions while a modifier-only chord (the remote-desktop release
+ * chord, #4524) is being recorded: hold the modifiers, then let go. The keys
+ * named follow the platform (#7188).
+ */
+export function modifierOnlyRecordingInstructions(mac: boolean = isMac()): string {
+  const names = modifierNames(mac);
+  const list = `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+  return (
+    `Hold at least two modifier keys, such as ${list}, then release them. ` +
+    "Escape cancels, Tab leaves."
+  );
+}
 
 /** Why a modifier-only recording was rejected (see {@link recordModifierOnlyChord}). */
 export type ModifierOnlyRejection = "too-few-modifiers" | "non-modifier-key" | "cannot-clear";
 
-export const MODIFIER_ONLY_REJECTION_TEXT: Record<ModifierOnlyRejection, string> = {
-  "too-few-modifiers": `Use at least ${MIN_MODIFIER_ONLY_MODIFIERS} modifier keys together.`,
-  "non-modifier-key": "Use modifier keys only (Ctrl, Alt, Shift, Cmd).",
-  "cannot-clear": "This shortcut cannot be cleared: it is the only keyboard way out.",
-};
+/** Why a modifier-only recording was rejected, naming the platform's modifiers (#7188). */
+export function modifierOnlyRejectionText(
+  reason: ModifierOnlyRejection,
+  mac: boolean = isMac()
+): string {
+  switch (reason) {
+    case "too-few-modifiers":
+      return `Use at least ${MIN_MODIFIER_ONLY_MODIFIERS} modifier keys together.`;
+    case "non-modifier-key":
+      return `Use modifier keys only (${modifierNames(mac).join(", ")}).`;
+    case "cannot-clear":
+      return "This shortcut cannot be cleared: it is the only keyboard way out.";
+  }
+}
 
 /** Lone modifier key names as reported by `KeyboardEvent.key`. */
 export const MODIFIER_KEYS = ["Control", "Shift", "Alt", "Meta"];

@@ -152,7 +152,8 @@ describe("display formatting (#4598)", () => {
   it("orders modifiers in the platform convention", () => {
     const combo = { key: "x", ctrl: true, shift: true, alt: true, meta: true };
     expect(formatComboForDisplay(combo, true)).toBe("Cmd+Ctrl+Shift+Alt+X");
-    expect(formatComboForDisplay(combo, false)).toBe("Ctrl+Shift+Alt+Cmd+X");
+    setUserAgent(WIN_UA);
+    expect(formatComboForDisplay(combo, false)).toBe("Ctrl+Shift+Alt+Win+X");
   });
 
   it("leaves named keys and symbols alone", () => {

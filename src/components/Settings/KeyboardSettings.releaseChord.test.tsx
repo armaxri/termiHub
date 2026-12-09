@@ -185,7 +185,7 @@ describe("KeyboardSettings — remote-desktop release chord (#4524)", () => {
   it("shows a persisted override after a reload, and reset restores the default", async () => {
     setOverrides([{ action: RELEASE_CHORD_ACTION, key: "Ctrl+Cmd" }]);
     await renderComponent();
-    expect(keysText()).toMatch(/^(Ctrl\+Cmd|Cmd\+Ctrl)$/);
+    expect(keysText()).toMatch(/^(Ctrl\+(Cmd|Win|Super)|Cmd\+Ctrl)$/);
 
     await act(async () => {
       container
