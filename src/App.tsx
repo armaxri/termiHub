@@ -128,6 +128,7 @@ function App() {
   const spawnPickerVisible = useAppStore((s) => s.spawnPickerVisible);
   const spawnPickerRequest = useAppStore((s) => s.spawnPickerRequest);
   const hideSpawnPicker = useAppStore((s) => s.hideSpawnPicker);
+  const platformDefaultShell = useAppStore((s) => s.defaultShell);
   const handleSpawnChoice = useSpawnChoiceHandler();
   const recoveryWarnings = useAppStore((s) => s.recoveryWarnings);
   const recoveryDialogOpen = useAppStore((s) => s.recoveryDialogOpen);
@@ -446,6 +447,8 @@ function App() {
               open={spawnPickerVisible}
               location={spawnPickerRequest?.location}
               defaultNewWindow={spawnPickerRequest?.new_window ?? false}
+              defaultShell={settings.defaultShell}
+              platformDefaultShell={platformDefaultShell}
               onConfirm={(choice) => {
                 const request = spawnPickerRequest;
                 hideSpawnPicker();

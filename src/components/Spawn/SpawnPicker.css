@@ -53,6 +53,20 @@
   background: var(--bg-active);
 }
 
+/* An installed engine that is not running (#6996): shown, but not pickable. */
+.spawn-picker__row--disabled {
+  cursor: default;
+}
+
+.spawn-picker__row--disabled:hover {
+  background: none;
+}
+
+.spawn-picker__row--disabled .spawn-picker__row-label,
+.spawn-picker__row--disabled .spawn-picker__row-icon {
+  color: var(--text-muted);
+}
+
 .spawn-picker__radio {
   margin: 0;
   accent-color: var(--accent-color);

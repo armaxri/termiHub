@@ -16,6 +16,7 @@ import type { ContainerRuntime, SpawnChoice, SpawnTarget } from "@/types/spawn";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { effectiveDefaultShell, getShellLabel } from "@/utils/shellLabels";
 import "./SpawnPicker.css";
 
 /**
@@ -46,6 +47,10 @@ export interface SpawnPickerProps {
   location?: string;
   /** Initial state of the "Open in new window" toggle, from the request. */
   defaultNewWindow?: boolean;
+  /** Settings ▸ Default shell, preselected and marked when detected (#6996). */
+  defaultShell?: string;
+  /** The platform default shell, used when `defaultShell` is unset or absent. */
+  platformDefaultShell?: string;
   /** Called with the confirmed selection when the user presses Open. */
   onConfirm: (choice: SpawnChoice) => void;
   /** Called when the user cancels, presses ESC, or dismisses the scrim. */
@@ -59,7 +64,13 @@ export interface SpawnPickerProps {
  * show the picker): groups this host's real spawn targets into Local shells /
  * WSL / Docker / Podman sections and returns the pick as a {@link SpawnChoice}.
  * Sections with nothing to offer are omitted entirely — WSL off Windows, or a
- * container runtime whose daemon is not responding.
+ * container runtime that is not installed. A runtime whose CLI is installed but
+ * whose engine is not running shows one disabled "not running" row, so the
+ * section does not vanish without a hint (#6996).
+ *
+ * Shells carry the same display names as Settings and the connection editor,
+ * and the default shell (Settings ▸ Default shell, else the platform default)
+ * is marked "(default)" and preselected.
  *
  * Selecting a "New container…" row expands an inline image + mount form in
  * place. The picker resolves nothing itself: it reports the choice and leaves
@@ -69,6 +80,8 @@ export function SpawnPicker({
   open,
   location,
   defaultNewWindow = false,
+  defaultShell,
+  platformDefaultShell,
   onConfirm,
   onCancel,
 }: SpawnPickerProps): React.ReactElement {
@@ -111,8 +124,9 @@ export function SpawnPicker({
         const next = await listSpawnOptions();
         if (cancelled) return;
         setOptions(next);
-        // Preselect the first local shell so Open is immediately actionable.
-        setSelected(next.shells.length > 0 ? localRowId(next.shells[0]) : null);
+        // Preselect the default shell so Open is immediately actionable.
+        const preselect = effectiveDefaultShell(defaultShell, platformDefaultShell, next.shells);
+        setSelected(preselect !== undefined ? localRowId(preselect) : null);
       } catch (err) {
         if (cancelled) return;
         frontendLog("spawn", `Failed to enumerate spawn options: ${errorMessage(err)}`);
@@ -120,8 +134,10 @@ export function SpawnPicker({
           shells: [],
           wslDistros: [],
           dockerAvailable: false,
+          dockerInstalled: false,
           dockerImages: [],
           podmanAvailable: false,
+          podmanInstalled: false,
           podmanImages: [],
         });
         setSelected(null);
@@ -131,7 +147,7 @@ export function SpawnPicker({
     return () => {
       cancelled = true;
     };
-  }, [open, defaultNewWindow]);
+  }, [open, defaultNewWindow, defaultShell, platformDefaultShell]);
 
   /** The images offered for `runtime`, always including the pullable default. */
   const imagesFor = useCallback(
@@ -177,14 +193,26 @@ export function SpawnPicker({
     id: RowId,
     label: string,
     icon: React.ReactNode,
-    hint?: string
+    hint?: string,
+    disabled = false
   ): React.ReactElement => (
     <label
       key={id}
-      className={`spawn-picker__row${selected === id ? " spawn-picker__row--selected" : ""}`}
+      className={[
+        "spawn-picker__row",
+        selected === id ? "spawn-picker__row--selected" : "",
+        disabled ? "spawn-picker__row--disabled" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       data-testid={`spawn-picker-row-${id}`}
     >
-      <RadioGroupItem value={id} aria-label={label} data-testid={`spawn-picker-radio-${id}`} />
+      <RadioGroupItem
+        value={id}
+        aria-label={hint ? `${label}, ${hint}` : label}
+        disabled={disabled}
+        data-testid={`spawn-picker-radio-${id}`}
+      />
       <span className="spawn-picker__row-icon" aria-hidden="true">
         {icon}
       </span>
@@ -196,9 +224,25 @@ export function SpawnPicker({
   /** A Docker/Podman section: the "New container…" row plus its inline form. */
   const renderContainerSection = (runtime: ContainerRuntime): React.ReactElement | null => {
     const available = runtime === "docker" ? options?.dockerAvailable : options?.podmanAvailable;
-    if (!available) return null;
+    const installed = runtime === "docker" ? options?.dockerInstalled : options?.podmanInstalled;
     const id = containerRowId(runtime);
     const title = runtime === "docker" ? "Docker" : "Podman";
+    if (!available) {
+      if (!installed) return null;
+      // Installed but its engine is down: say so instead of hiding it (#6996).
+      return (
+        <section className="spawn-picker__section">
+          <h3 className="ui-section-label spawn-picker__section-label">{title}</h3>
+          {renderRow(
+            id,
+            `${title} — not running`,
+            <Container size={ICON_SIZE.sm} />,
+            `start ${title} to open a container`,
+            true
+          )}
+        </section>
+      );
+    }
     return (
       <section className="spawn-picker__section">
         <h3 className="ui-section-label spawn-picker__section-label">{title}</h3>
@@ -235,6 +279,19 @@ export function SpawnPicker({
   };
 
   const showWsl = (options?.wslDistros.length ?? 0) > 0;
+  const shellDefault = options
+    ? effectiveDefaultShell(defaultShell, platformDefaultShell, options.shells)
+    : undefined;
+  // Any row at all, a disabled "not running" one included: the empty state is
+  // for a host that offers nothing, not for "nothing selected" (#6996).
+  const hasRows =
+    options !== null &&
+    (options.shells.length > 0 ||
+      showWsl ||
+      options.dockerAvailable ||
+      options.dockerInstalled ||
+      options.podmanAvailable ||
+      options.podmanInstalled);
 
   return (
     <Modal
@@ -306,7 +363,11 @@ export function SpawnPicker({
             <section className="spawn-picker__section">
               <h3 className="ui-section-label spawn-picker__section-label">Local shells</h3>
               {options.shells.map((shell) =>
-                renderRow(localRowId(shell), shell, <Terminal size={ICON_SIZE.sm} />)
+                renderRow(
+                  localRowId(shell),
+                  getShellLabel(shell, shellDefault),
+                  <Terminal size={ICON_SIZE.sm} />
+                )
               )}
             </section>
           ) : null}
@@ -323,7 +384,7 @@ export function SpawnPicker({
           {renderContainerSection("docker")}
           {renderContainerSection("podman")}
 
-          {!selected ? (
+          {!hasRows ? (
             <EmptyState
               title="No spawn targets were found on this host."
               data-testid="spawn-picker-none"
