@@ -47,6 +47,7 @@ import {
   Palette,
   ArrowDownAZ,
   Waypoints,
+  Star,
 } from "lucide-react";
 import { connectionCountsByFolder } from "@/utils/connectionTreeTools";
 import { EmptyFolderHint } from "./EmptyFolderHint";
@@ -167,6 +168,13 @@ import {
   treeRowPaddingLeft,
 } from "./TreeRow";
 import { SidebarGroupHeader } from "./SidebarGroupHeader";
+import { FavoriteToggleButton } from "./FavoriteToggleButton";
+import { FavoritesGroup } from "./FavoritesGroup";
+import {
+  favoriteEntries,
+  favoriteToggleLabel,
+  toggleConnectionFavorite,
+} from "@/utils/connectionFavorites";
 import { ConnectionsNewMenu } from "./ConnectionsNewMenu";
 import { ConnectionsTreeMenu } from "./ConnectionsTreeMenu";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
@@ -917,6 +925,11 @@ const ConnectionItem = memo(function ConnectionItem({
                   </span>
                 </Tooltip>
               )}
+              <FavoriteToggleButton
+                starred={connection.favorite === true}
+                onToggle={() => void toggleConnectionFavorite(connection.id)}
+                testId={`connection-favorite-${connection.id}`}
+              />
               {/* Persistence surfacing (#2099): normal desktop-local
                   connections (ssh/docker/wsl/serial/local) are multi-instance
                   and die with the window, so they carry NO persistence marker —
@@ -1081,6 +1094,12 @@ const ConnectionItem = memo(function ConnectionItem({
             data-testid="context-connection-edit"
           >
             <Pencil size={ICON_SIZE.sm} /> Edit
+          </MenuItem>
+          <MenuItem
+            onSelect={() => void toggleConnectionFavorite(connection.id)}
+            data-testid="context-connection-favorite"
+          >
+            <Star size={ICON_SIZE.sm} /> {favoriteToggleLabel(connection.favorite === true)}
           </MenuItem>
           {jumpHosts.length > 0 && (
             <>
@@ -1965,6 +1984,15 @@ export function ConnectionList() {
   const stableToggleFolder = useStableCallback(handleToggleFolder);
   const stableConnect = useStableCallback(handleConnect);
   const stableEdit = useStableCallback(handleEdit);
+  // The pinned Favorites group (#7230). Hidden while filtering: the tree shows
+  // the matches then.
+  const favorites = useMemo(
+    () =>
+      filterQuery.trim() === ""
+        ? favoriteEntries(connections, remoteAgents, agentDefinitions, experimental)
+        : [],
+    [filterQuery, connections, remoteAgents, agentDefinitions, experimental]
+  );
   const stableDelete = useStableCallback(handleDelete);
   const stableDuplicate = useStableCallback(handleDuplicate);
   const stableDeleteFolder = useStableCallback(handleDeleteFolder);
@@ -2329,6 +2357,7 @@ export function ConnectionList() {
           data-testid="connections-filter-empty"
         />
       )}
+      <FavoritesGroup entries={favorites} onConnect={stableConnect} onEdit={stableEdit} />
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}

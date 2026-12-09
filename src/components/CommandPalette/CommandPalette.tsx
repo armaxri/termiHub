@@ -11,6 +11,7 @@ import {
   Settings,
   Zap,
   FolderOpen,
+  Star,
   type LucideIcon,
 } from "lucide-react";
 import { collectLiveTabs, getActiveTab, useAppStore } from "@/store/appStore";
@@ -49,6 +50,12 @@ import "./CommandPalette.css";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
 import { isImeComposing } from "@/utils/imeComposition";
 import { paletteRecents, rememberPaletteEntry } from "./paletteRecents";
+import {
+  ADD_TO_FAVORITES,
+  REMOVE_FROM_FAVORITES,
+  favoriteToggleLabel,
+  toggleConnectionFavorite,
+} from "@/utils/connectionFavorites";
 import { paletteSettings, rankPaletteSettings } from "./paletteSettings";
 import type { SettingsCategory } from "@/components/Settings/settingsRegistry";
 
@@ -163,7 +170,7 @@ type PaletteEntry =
     };
 
 /** The palette's sub-picker, or `"root"` for the root command list. */
-type PaletteMode = "root" | "broadcast" | "browse-files";
+type PaletteMode = "root" | "broadcast" | "browse-files" | "favorite";
 
 /** A sub-picker's back button, search hint and empty line. */
 const PICKERS: Record<
@@ -178,6 +185,11 @@ const PICKERS: Record<
   "browse-files": {
     title: "Browse files on…",
     placeholder: "Pick a connection to browse its files…",
+    empty: "No matching connections.",
+  },
+  favorite: {
+    title: "Toggle favorite…",
+    placeholder: "Pick a connection to add to or remove from favorites…",
     empty: "No matching connections.",
   },
 };
@@ -464,6 +476,18 @@ export function CommandPalette(): React.ReactElement {
         automationId: a.id,
       }));
     }
+    if (mode === "favorite") {
+      // Starred first, so the ones to remove are at hand (#7230).
+      return [...connections]
+        .sort((a, b) => Number(b.favorite === true) - Number(a.favorite === true))
+        .map((conn) => ({
+          kind: "connection",
+          key: `favorite:${conn.id}`,
+          label: conn.name,
+          host: readConfigString(conn.config, "host") ?? "",
+          connection: conn,
+        }));
+    }
     if (mode === "browse-files") {
       return browsableConnections.map((conn) => ({
         kind: "connection",
@@ -495,6 +519,19 @@ export function CommandPalette(): React.ReactElement {
       aliases: ["Files", "SFTP", "FTP", "Open files on a server", "Remote files"],
       icon: FolderOpen,
       picker: "browse-files",
+      run: () => {},
+    });
+    // "Toggle favorite…" stars or unstars a saved connection (#7230).
+    commandEntries.push({
+      kind: "command",
+      key: "command:toggle-favorite",
+      label: PICKERS.favorite.title,
+      accelerator: null,
+      available: connections.length > 0,
+      unavailableReason: "No saved connections",
+      aliases: ["Favourite", "Star", "Unstar", ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES],
+      icon: Star,
+      picker: "favorite",
       run: () => {},
     });
     const serviceEntries: PaletteEntry[] = [
@@ -690,6 +727,8 @@ export function CommandPalette(): React.ReactElement {
         requestLaunchWorkspace(entry.workspaceId);
       } else if (entry.kind === "setting") {
         openSettingsTab({ category: entry.category });
+      } else if (mode === "favorite") {
+        void toggleConnectionFavorite(entry.connection.id);
       } else if (mode === "browse-files") {
         const conn = entry.connection;
         browseFilesOf(openTabOfConnection(conn.id), (then) => void guardedConnect(conn, then));
@@ -870,6 +909,8 @@ export function CommandPalette(): React.ReactElement {
             <PaletteTarget text={entry.page} />
             <span className="command-palette__type">Setting</span>
           </>
+        ) : mode === "favorite" ? (
+          <PaletteTarget text={favoriteToggleLabel(entry.connection.favorite === true)} />
         ) : (
           <span className="command-palette__type">
             {/* The type's own name ("SSH"), sentence case like the rest (#6183). */}
