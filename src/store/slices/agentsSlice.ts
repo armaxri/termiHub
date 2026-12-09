@@ -39,6 +39,7 @@ import { toast, type ToastOptions } from "@/components/ui";
 import { fireAndForget, frontendError, frontendLog } from "@/utils/frontendLog";
 import { backendErrorMessage } from "@/utils/backendErrorCode";
 import { errorMessage } from "@/utils/errorMessage";
+import { connectionVerb } from "@/utils/connectionStateCopy";
 import { agentBookmarkScopePrefix } from "@/utils/fileBookmarkScope";
 import { clock } from "@/utils/clock";
 
@@ -242,13 +243,13 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
 
     // A loading toast is the design system's long-running-work affordance (the
     // "reactive" pillar): it shows the suspend/restart is in progress and
-    // resolves in place when the backend reports the outcome. Cancel stops the
-    // backend's reconnect (#4311, #4489).
+    // resolves in place when the backend reports the outcome. Its action stops
+    // the backend's reconnect (#4311, #4489), so it says Stop reconnecting (#7125).
     toast.loading(`${agentDisplayName(agentId)} is being updated by another host…`, {
       id: agentUpdateToastId(agentId),
       description: "Sessions are paused briefly and reconnect automatically.",
       action: {
-        label: "Cancel",
+        label: connectionVerb("stopReconnecting"),
         onClick: () => void get().cancelAgentUpdateReconnect(agentId),
       },
     });
