@@ -134,7 +134,7 @@ Prefer to build it yourself? See [Development](#development) below.
 
 ### SSH Features
 
-- **File browser** — Browse, upload, download, and edit remote files via SFTP
+- **File browser** — Browse, upload, download, and edit remote files via SFTP, or copy between this computer and the server in the dual-pane transfer view (see [Files](#files))
 - **SSH tunnels** — Local, remote, and dynamic (SOCKS5, SOCKS4 and SOCKS4a) tunnels with session pooling. The **Services** sidebar view lists every tunnel in one place, beside the file servers; each has an editor with **Settings** and **Activity** (what happened, traffic, and why it failed with the next step). An SSH connection's editor lists the tunnels through it on the same rows (**SSH tunnels** section), with **New tunnel** and **Show in Services**. The three types, which the tunnel editor also explains on each type's card and when you hover or focus it (a tunnel hosted on a remote agent opens its port on the agent instead of your computer):
   - **Local** (`ssh -L`) — use something on the SSH server's side as if it ran here, e.g. a database only the server can reach at `localhost:5432`
   - **Remote** (`ssh -R`) — let the SSH server use something here, e.g. show a web app running on your computer to someone logged in on the server
@@ -240,7 +240,7 @@ termiHub uses a VS Code-inspired three-column layout:
 2. Fill in Name, Folder, Type (Local shell / SSH / Serial / Telnet / Docker / WSL / FTP / remote agent, plus RDP / VNC when experimental features are enabled), and type-specific settings
 3. Click **Save**
 
-**Right-click** a connection for: Connect, **Network tools** (Ping, Traceroute, DNS lookup, Port check on the connection's host; for a connection with a host), **New tunnel…** (SSH; opens the tunnel editor with this connection chosen), Edit, Duplicate, Copy, Move, Delete. **Double-click** to connect immediately.
+**Right-click** a connection for: Connect, **Browse files** and **Open transfer view** (for a type that has a file system; see [Files](#files)), **Network tools** (Ping, Traceroute, DNS lookup, Port check on the connection's host; for a connection with a host), **New tunnel…** (SSH; opens the tunnel editor with this connection chosen), Edit, Duplicate, Copy, Move, Delete. **Double-click** to connect immediately.
 
 **Folders** — Create folders via the toolbar icon. Drag and drop connections between folders. Deleting a folder moves children to the parent.
 
@@ -401,7 +401,16 @@ Split the terminal area into multiple panels:
 - Splits can be nested (horizontal within vertical and vice versa)
 - Drag tabs between panels or to panel edges to create new splits
 
-### File Browser
+### Files
+
+termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FTPS, Docker containers, WSL and connections on a remote agent):
+
+- **The File browser** (Activity Bar) **follows the active tab**: it lists the files of the session in front, and opens in the folder the shell is in when the shell reports it. With nothing open it offers **New terminal**, **Browse this computer** (no shell needed) and your most recent connections that have a file system.
+- **From a saved connection:** right-click it and choose **Browse files**, which connects if it is not open yet and shows the File browser on it. In the command palette, **Browse files on…** lets you pick the connection.
+- **The transfer view** puts this computer and a server side by side to copy files both ways. Open it from a connection's **Open transfer view**, the File browser's ⋯ menu, or **Open transfer view…** in the command palette.
+- **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Open it with **Show transfers** in the palette or the count in the status bar.
+- **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
+- **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
 
 The sidebar file browser operates in different modes based on the active tab:
 
