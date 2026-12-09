@@ -73,4 +73,11 @@ networkTool?: WorkspaceNetworkToolDef,
  * pane is saved through the tab's `connectionRef` (#7071): the restored
  * view pairs with a connected session of that connection once one is up.
  */
-transferView?: WorkspaceTransferViewDef, };
+transferView?: WorkspaceTransferViewDef, 
+/**
+ * The tab was attached to a background session (#7081): one on a remote
+ * agent that keeps running when termiHub quits, so reopening the tab
+ * reattaches to it. The reopen prompt marks such tabs. Saved only when
+ * true, so older files and every other tab load unchanged.
+ */
+backgroundSession?: boolean, };

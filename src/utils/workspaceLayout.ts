@@ -792,6 +792,22 @@ function captureLeafTab(
 }
 
 function captureTab(tab: TerminalTab, savedConnections: SavedConnection[]): WorkspaceTabDef {
+  return { ...captureTabConnection(tab, savedConnections), ...capturedBackgroundSession(tab) };
+}
+
+/**
+ * Whether the tab was attached to a background session (#7081): the same
+ * `persistentConnectionId` that makes the quit dialog say "Keeps in
+ * background". Recorded only when true, so every other tab saves as before.
+ */
+function capturedBackgroundSession(tab: TerminalTab): Pick<WorkspaceTabDef, "backgroundSession"> {
+  return tab.persistentConnectionId ? { backgroundSession: true } : {};
+}
+
+function captureTabConnection(
+  tab: TerminalTab,
+  savedConnections: SavedConnection[]
+): WorkspaceTabDef {
   // Agent-error tabs and workspace-launched agent terminal tabs capture as agentRef
   if (tab.workspaceAgentRef) {
     return {

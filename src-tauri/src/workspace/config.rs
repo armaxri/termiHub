@@ -96,6 +96,13 @@ pub struct WorkspaceTabDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub transfer_view: Option<WorkspaceTransferViewDef>,
+    /// The tab was attached to a background session (#7081): one on a remote
+    /// agent that keeps running when termiHub quits, so reopening the tab
+    /// reattaches to it. The reopen prompt marks such tabs. Saved only when
+    /// true, so older files and every other tab load unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub background_session: bool,
 }
 
 /// The file an `editor` workspace tab reopens (#7057).
