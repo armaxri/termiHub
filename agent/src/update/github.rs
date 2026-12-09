@@ -112,22 +112,33 @@ pub fn releases_latest_url(repo: &str) -> String {
 /// Fetch and parse the latest release from the GitHub API.
 ///
 /// GitHub requires a `User-Agent` header on API requests; the caller-provided
-/// [`reqwest::Client`] is expected to set one. Any transport or HTTP-status
-/// error is returned so the caller can log a warning and skip the cycle.
-pub async fn fetch_latest_release(client: &reqwest::Client, url: &str) -> Result<ReleaseInfo> {
+/// [`reqwest::Client`] is expected to set one. Returns `Ok(None)` when the
+/// endpoint answers 404: `releases/latest` only ever returns a published
+/// stable release, so a 404 means no stable release exists yet (e.g. only
+/// prereleases are published, #7233) — an expected state, not a failure. Any
+/// other transport or HTTP-status error is returned so the caller can log a
+/// warning and skip the cycle.
+pub async fn fetch_latest_release(
+    client: &reqwest::Client,
+    url: &str,
+) -> Result<Option<ReleaseInfo>> {
     let resp = client
         .get(url)
         .header(reqwest::header::ACCEPT, "application/vnd.github+json")
         .send()
         .await
-        .with_context(|| format!("failed to reach GitHub releases API at {url}"))?
+        .with_context(|| format!("failed to reach GitHub releases API at {url}"))?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    let resp = resp
         .error_for_status()
         .with_context(|| format!("GitHub releases API returned an error status for {url}"))?;
     let body = resp
         .text()
         .await
         .context("failed to read GitHub releases API response body")?;
-    parse_release_json(&body)
+    parse_release_json(&body).map(Some)
 }
 
 #[cfg(test)]
@@ -267,6 +278,49 @@ mod tests {
             info.asset_urls_for("macos-arm64").unwrap().binary_url,
             "https://example.test/m"
         );
+    }
+
+    async fn serve_latest(status: u16, body: &str) -> wiremock::MockServer {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/releases/latest"))
+            .respond_with(ResponseTemplate::new(status).set_body_string(body.to_string()))
+            .mount(&server)
+            .await;
+        server
+    }
+
+    #[tokio::test]
+    async fn fetch_latest_release_404_means_no_stable_release_yet() {
+        // #7233: `releases/latest` 404s while only prereleases are published.
+        let server = serve_latest(404, r#"{"message":"Not Found"}"#).await;
+        let url = format!("{}/releases/latest", server.uri());
+        let release = fetch_latest_release(&reqwest::Client::new(), &url)
+            .await
+            .unwrap();
+        assert_eq!(release, None);
+    }
+
+    #[tokio::test]
+    async fn fetch_latest_release_other_error_status_is_still_an_error() {
+        let server = serve_latest(503, "unavailable").await;
+        let url = format!("{}/releases/latest", server.uri());
+        assert!(fetch_latest_release(&reqwest::Client::new(), &url)
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn fetch_latest_release_parses_a_published_release() {
+        let server = serve_latest(200, SAMPLE).await;
+        let url = format!("{}/releases/latest", server.uri());
+        let release = fetch_latest_release(&reqwest::Client::new(), &url)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(release.tag_name, "v0.3.0");
     }
 
     #[test]

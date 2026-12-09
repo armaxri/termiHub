@@ -157,6 +157,30 @@ describe("UpdateSettings", () => {
     expect(query("update-latest-version")?.textContent).toBe("Not checked for this build");
   });
 
+  it("says 'No stable release yet' calmly when the feed has none (#7233)", async () => {
+    seedSettings({ updates: { autoCheck: true, lastCheckTime: "2026-12-10T08:00:00Z" } });
+    useAppStore.setState({
+      updateCheckState: "up-to-date",
+      updateCheckFailureReason: null,
+      updateInfo: {
+        available: false,
+        latestVersion: "0.1.0",
+        releaseUrl: "",
+        releaseNotes: "",
+        isSecurity: false,
+        channel: "stable",
+        outcome: "noStableRelease",
+      },
+    });
+    await render();
+    const latest = query("update-latest-version");
+    expect(latest?.textContent).toBe("No stable release yet");
+    expect(latest?.className ?? "").not.toContain("error");
+    expect(query("update-check-error")).toBeNull();
+    expect(query("update-open-downloads")).toBeNull();
+    expect(await checkA11y(container)).toHaveNoViolations();
+  });
+
   it("shows a failed check as 'Check failed' with the backend's reason (#5651)", async () => {
     seedSettings({ updates: { autoCheck: true, lastCheckTime: "2026-11-13T08:00:00Z" } });
     useAppStore.setState({

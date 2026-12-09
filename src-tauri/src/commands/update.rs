@@ -105,6 +105,9 @@ pub enum UpdateCheckOutcome {
     SkippedAutoOff,
     /// An automatic check was skipped because the last one was under an hour ago.
     SkippedRateLimited,
+    /// The stable feed answered 404: no stable release is published yet (only
+    /// prereleases, if any — #7233). An expected state, not a failure.
+    NoStableRelease,
     /// The feed fetch or its evaluation failed; `failure_reason` says why.
     Failed,
 }
@@ -198,6 +201,27 @@ pub(crate) fn checked_outcome(available: bool) -> UpdateCheckOutcome {
     }
 }
 
+/// The release feed answered HTTP 404.
+///
+/// For the stable feed (`releases/latest`) this means no stable release is
+/// published yet (#7233); [`stable_info_from_feed`] turns it into the
+/// [`UpdateCheckOutcome::NoStableRelease`] outcome. Other feeds keep treating
+/// it as a failure, with the same wording as any other HTTP error.
+#[derive(Debug)]
+struct ReleaseNotFound;
+
+impl std::fmt::Display for ReleaseNotFound {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "GitHub API returned HTTP {}",
+            reqwest::StatusCode::NOT_FOUND
+        )
+    }
+}
+
+impl std::error::Error for ReleaseNotFound {}
+
 /// Subset of the GitHub Releases API response that we consume.
 #[derive(Debug, Deserialize)]
 struct GitHubRelease {
@@ -239,6 +263,9 @@ async fn fetch_github_json<T: serde::de::DeserializeOwned>(
         .await
         .context("Failed to reach GitHub API")?;
 
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(anyhow::Error::new(ReleaseNotFound));
+    }
     if !response.status().is_success() {
         let status = response.status();
         return Err(anyhow::anyhow!("GitHub API returned HTTP {status}"));
@@ -293,8 +320,31 @@ fn evaluate_stable_release(
 
 /// Fetch the latest stable release from GitHub and compare against `running_version`.
 pub async fn fetch_update_info(running_version: &str) -> anyhow::Result<UpdateInfo> {
-    let release: GitHubRelease = fetch_github_json(GITHUB_API_URL, running_version).await?;
-    evaluate_stable_release(release, running_version)
+    let release = fetch_github_json::<GitHubRelease>(GITHUB_API_URL, running_version).await;
+    stable_info_from_feed(release, running_version)
+}
+
+/// Evaluate the stable feed's answer.
+///
+/// A 404 from `releases/latest` means no stable release is published yet
+/// (#7233): reported as [`UpdateCheckOutcome::NoStableRelease`], not as a
+/// failure. Every other fetch error stays an error.
+fn stable_info_from_feed(
+    release: anyhow::Result<GitHubRelease>,
+    running_version: &str,
+) -> anyhow::Result<UpdateInfo> {
+    match release {
+        Ok(release) => evaluate_stable_release(release, running_version),
+        Err(err) if err.is::<ReleaseNotFound>() => {
+            debug!("Update check: no stable release is published yet");
+            Ok(UpdateInfo::feedless(
+                running_version.to_string(),
+                UpdateChannel::Stable,
+                UpdateCheckOutcome::NoStableRelease,
+            ))
+        }
+        Err(err) => Err(err),
+    }
 }
 
 /// Fetch the rolling develop pre-release and compare it against this build's
@@ -993,6 +1043,74 @@ mod tests {
             .failure_reason
             .as_deref()
             .is_some_and(|r| r.contains("not-a-version")));
+    }
+
+    #[test]
+    fn stable_feed_404_is_no_stable_release_not_a_failure() {
+        // #7233: `releases/latest` 404s while only prereleases are published.
+        let info = stable_info_from_feed(Err(anyhow::Error::new(ReleaseNotFound)), "0.1.0")
+            .expect("a 404 is not a failure");
+        assert_eq!(info.outcome, UpdateCheckOutcome::NoStableRelease);
+        assert!(!info.available);
+        assert_eq!(info.channel, UpdateChannel::Stable);
+        assert_eq!(info.latest_version, "0.1.0");
+        assert_eq!(info.failure_reason, None);
+    }
+
+    #[test]
+    fn stable_feed_404_survives_added_context() {
+        let err = anyhow::Error::new(ReleaseNotFound).context("while checking");
+        let info = stable_info_from_feed(Err(err), "0.1.0").unwrap();
+        assert_eq!(info.outcome, UpdateCheckOutcome::NoStableRelease);
+    }
+
+    #[test]
+    fn stable_feed_other_errors_stay_failures() {
+        let result = stable_info_from_feed(
+            Err(anyhow::anyhow!("GitHub API returned HTTP 503")),
+            "0.1.0",
+        );
+        let info = finish_check(result, "0.1.0", UpdateChannel::Stable);
+        assert_eq!(info.outcome, UpdateCheckOutcome::Failed);
+        assert_eq!(
+            info.failure_reason.as_deref(),
+            Some("GitHub API returned HTTP 503")
+        );
+    }
+
+    #[test]
+    fn no_stable_release_reaches_the_frontend_through_a_forced_check() {
+        let info = finish_check(
+            stable_info_from_feed(Err(anyhow::Error::new(ReleaseNotFound)), "0.1.0"),
+            "0.1.0",
+            UpdateChannel::Stable,
+        );
+        assert_eq!(info.outcome, UpdateCheckOutcome::NoStableRelease);
+        assert_eq!(info.failure_reason, None);
+    }
+
+    #[test]
+    fn a_404_on_another_feed_still_reads_as_an_http_error() {
+        // The develop feed keeps treating a 404 as a failure, worded like any
+        // other HTTP error.
+        let info = finish_check(
+            Err(anyhow::Error::new(ReleaseNotFound)),
+            "0.1.0",
+            UpdateChannel::Develop,
+        );
+        assert_eq!(info.outcome, UpdateCheckOutcome::Failed);
+        assert_eq!(
+            info.failure_reason.as_deref(),
+            Some("GitHub API returned HTTP 404 Not Found")
+        );
+    }
+
+    #[test]
+    fn no_stable_release_serialises_as_camel_case() {
+        assert_eq!(
+            serde_json::to_string(&UpdateCheckOutcome::NoStableRelease).unwrap(),
+            "\"noStableRelease\""
+        );
     }
 
     #[test]

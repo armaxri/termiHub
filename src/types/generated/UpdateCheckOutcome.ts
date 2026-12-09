@@ -4,4 +4,4 @@
  * What an update check did, stated explicitly so the frontend never has to
  * infer it from which fields are filled in (#5651).
  */
-export type UpdateCheckOutcome = "upToDate" | "updateAvailable" | "notChecking" | "skippedAutoOff" | "skippedRateLimited" | "failed";
+export type UpdateCheckOutcome = "upToDate" | "updateAvailable" | "notChecking" | "skippedAutoOff" | "skippedRateLimited" | "noStableRelease" | "failed";

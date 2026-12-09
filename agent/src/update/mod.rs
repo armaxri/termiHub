@@ -381,7 +381,13 @@ async fn run_check_once(
         .await;
 
     let release = match github::fetch_latest_release(client, &config.api_url).await {
-        Ok(release) => release,
+        Ok(Some(release)) => release,
+        Ok(None) => {
+            // `releases/latest` 404s while only prereleases exist (#7233):
+            // nothing to update to yet, which is expected, not an error.
+            info!("Self-update: no stable release published yet, nothing to update to");
+            return Ok(());
+        }
         Err(e) => {
             // Offline / firewalled / GitHub down — the whole point is to skip
             // cleanly and try again next cycle.
@@ -771,6 +777,37 @@ mod tests {
 
         // No notification emitted, but the attempt was recorded and nothing applied.
         assert!(try_recv(&mut rx).is_none());
+        assert!(applied.lock().unwrap().is_empty());
+        let state = AgentState::load_from(&state_path);
+        assert!(state.update.last_check_time.is_some());
+        assert!(state.update.pending_update.is_none());
+    }
+
+    #[tokio::test]
+    async fn no_stable_release_404_skips_quietly_and_records_last_check() {
+        // `releases/latest` 404s while only prereleases are published (#7233).
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/releases/latest"))
+            .respond_with(ResponseTemplate::new(404).set_body_string(r#"{"message":"Not Found"}"#))
+            .mount(&server)
+            .await;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let state_path = tmp.path().join("state.json");
+        let config = test_config(
+            format!("{}/releases/latest", server.uri()),
+            tmp.path().join("updates"),
+            UpdateStrategy::Immediate,
+        );
+        let (mgr, applied) = recording_manager(state_path.clone());
+        let (tx, mut rx) = mpsc::unbounded_channel();
+
+        run_check_once(&config, &reqwest::Client::new(), &mgr, &tx)
+            .await
+            .unwrap();
+
+        assert!(try_recv(&mut rx).is_none(), "no release -> no notification");
         assert!(applied.lock().unwrap().is_empty());
         let state = AgentState::load_from(&state_path);
         assert!(state.update.last_check_time.is_some());
