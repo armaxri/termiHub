@@ -873,6 +873,7 @@ export interface Commands {
     args: { agentId: string; binaryPath: undefined | string; version: undefined | string };
     result: AgentCoordinatedUpdateResult;
   };
+  request_app_quit: { args: undefined; result: unknown };
   rescan_connection_type: { args: { typeId: string }; result: Array<ConnectionTypeInfo> };
   reset_credential_store: { args: undefined; result: unknown };
   resize_terminal: { args: { sessionId: string; cols: number; rows: number }; result: unknown };
@@ -1079,6 +1080,11 @@ export interface Commands {
   set_session_line_ending: { args: { sessionId: string; lineEnding: LineEnding }; result: unknown };
   set_terminal_output_paused: { args: { sessionId: string; paused: boolean }; result: unknown };
   set_update_auto_check: { args: { enabled: boolean }; result: unknown };
+  set_window_appearance: {
+    args: { colorScheme: null | "dark" | "light"; background: string };
+    result: unknown;
+  };
+  set_window_title: { args: { title: string }; result: unknown };
   setup_remote_agent: {
     args: { agentId: string; config: RemoteAgentConfig; setupConfig: AgentSetupConfig };
     result: AgentSetupResult;

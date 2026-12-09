@@ -578,6 +578,9 @@ pub fn run() -> anyhow::Result<()> {
             // The in-app updater (#5758): registered only when the release
             // config gave this build an updater public key.
             commands::update_install::register(app);
+            // Windows/Linux: the saved theme's title bar and background before
+            // the frontend loads, so a light theme does not flash dark (#7187).
+            window::chrome::apply_startup_appearance(app);
             // The phases run in the order fixed (and documented) by
             // `boot::sequence::run_setup_phases`.
             boot::sequence::run_setup_phases(&mut boot::sequence::LivePhases {
@@ -918,6 +921,10 @@ pub fn run() -> anyhow::Result<()> {
             commands::window::quit_window_prompting,
             commands::window::quit_window_listening,
             commands::window::cancel_quit,
+            // Windows/Linux app chrome (#7187)
+            commands::window::request_app_quit,
+            commands::window::set_window_appearance,
+            commands::window::set_window_title,
             // Test-bridge-only (SEC-005, #3657): a normal quit so an
             // LLVM-instrumented test build writes its coverage profile.
             #[cfg(feature = "test-bridge")]
