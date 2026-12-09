@@ -116,9 +116,31 @@ const en = {
   // (#6588).
   "connection.heading.notRunning": "Container not running",
   "connection.hint.notRunning.docker":
-    "The container exists but is stopped. Start it (for example with docker start and the container name) and retry.",
+    "The container exists but is stopped. termiHub can start it and connect.",
+  "connection.hint.notRunning.dockerNamed":
+    "The container {name} exists but is stopped. termiHub can start it and connect.",
   "connection.heading.runtimeUnavailable": "Docker is not running",
   "connection.hint.runtimeUnavailable": "Docker (or Podman) is not running. Start it and retry.",
+  // The failure screen names the runtime the connection uses (#6993).
+  "connection.heading.runtimeUnavailable.podman": "Podman is not running",
+  "connection.heading.runtimeUnavailable.auto": "Docker or Podman is not running",
+  "connection.hint.runtimeUnavailable.docker":
+    "termiHub can't reach Docker. Start Docker, then retry.",
+  "connection.hint.runtimeUnavailable.podman":
+    "termiHub can't reach Podman. Start Podman, then retry.",
+  "connection.hint.runtimeUnavailable.podmanMachine":
+    "termiHub can't reach Podman. On this computer Podman runs in a virtual machine; start it, then retry:",
+  "connection.hint.runtimeUnavailable.auto":
+    "termiHub can reach neither Docker nor Podman. Start the one you use, then retry.",
+  "connection.hint.runtimeUnavailable.autoMachine":
+    "termiHub can reach neither Docker nor Podman. Start the one you use, then retry. To start Podman's virtual machine:",
+  // Start container and connect, and a start the engine refused (#6993).
+  "connection.action.startContainer": "Start container and connect",
+  "connection.heading.startFailed": "Couldn't start the container",
+  "connection.hint.startFailed.docker":
+    "The container engine refused to start the container. Its reply is below.",
+  // The container picker when the engine can't be reached (#6993).
+  "connection.containerList.unavailable": "{heading}. You can still type {fallback}.",
   // An unusable SSH key, no shared SSH algorithm, a refusing proxy and a
   // refused shell (#6589).
   "connection.heading.keyUnusable": "The SSH key file can't be read",

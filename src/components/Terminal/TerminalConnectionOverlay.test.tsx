@@ -28,6 +28,7 @@ vi.mock("lucide-react", () => ({
   Copy: () => null,
   Pencil: () => null,
   Settings: () => null,
+  Play: () => null,
 }));
 
 // The type glyph comes from the shared connection-type map (#5622), covered by
@@ -58,6 +59,7 @@ function resetStore() {
     terminalWaitingForAgent: {},
     terminalRetryCounters: {},
     terminalReattaching: {},
+    terminalStartContainerOnConnect: {},
   });
 }
 
@@ -489,7 +491,8 @@ describe("TerminalConnectionOverlay — failed state", () => {
     message: string,
     kind: ConnectionErrorKind | undefined,
     sessionType: string,
-    containerName?: string
+    containerName?: string,
+    containerRuntime?: string
   ): Promise<string> {
     // Later calls re-render an already-mounted overlay, so the store update is in act.
     act(() => {
@@ -505,6 +508,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
           isVisible={true}
           sessionType={sessionType}
           containerName={containerName}
+          containerRuntime={containerRuntime}
         />
       );
     });
@@ -702,7 +706,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
   it("says a stopped container is not running and how to start it (#6588)", async () => {
     const text = await renderFailure("Container 'web' is not running", "not-running", "docker");
     expect(text).toContain("Container not running");
-    expect(text).toContain("Start it");
+    expect(text).toContain("termiHub can start it");
     // The raw text stays reachable behind Details.
     expect(
       container.querySelector("[data-testid='terminal-connection-error-details']")?.textContent
@@ -712,13 +716,63 @@ describe("TerminalConnectionOverlay — failed state", () => {
   it("says Docker is not running when the runtime is unreachable (#6588)", async () => {
     const raw =
       "Selected runtime is Docker but the daemon at unix:///var/run/docker.sock is unreachable: x";
-    const text = await renderFailure(raw, "runtime-unavailable", "docker");
+    const text = await renderFailure(raw, "runtime-unavailable", "docker", undefined, "docker");
     expect(text).toContain("Docker is not running");
-    expect(text).toContain("Docker (or Podman) is not running. Start it and retry.");
+    expect(text).toContain("termiHub can't reach Docker. Start Docker, then retry.");
     expect(text).not.toContain("Connection failed");
     expect(
       container.querySelector("[data-testid='terminal-connection-error-details']")?.textContent
     ).toContain(raw);
+  });
+
+  // #6993: the failure screen offers to start a stopped container it attaches to.
+  describe("Start container and connect (#6993)", () => {
+    const startBtn = () =>
+      container.querySelector<HTMLButtonElement>(
+        "[data-testid='terminal-connection-start-container-btn']"
+      );
+    const retryBtn = () =>
+      container.querySelector<HTMLButtonElement>("[data-testid='terminal-connection-retry-btn']");
+
+    it("makes starting the container the primary action, Retry secondary", async () => {
+      const text = await renderFailure(
+        "Container 'web' is not running",
+        "not-running",
+        "docker",
+        "web"
+      );
+      expect(text).toContain("The container web exists but is stopped.");
+      expect(startBtn()?.textContent).toContain("Start container and connect");
+      expect(startBtn()?.className).toContain("primary");
+      expect(retryBtn()?.className).toContain("secondary");
+    });
+
+    it("is not offered without a named container or for another failure", async () => {
+      await renderFailure("Container is not running", "not-running", "docker");
+      expect(startBtn()).toBeNull();
+      await renderFailure("x", "runtime-unavailable", "docker", "web", "docker");
+      expect(startBtn()).toBeNull();
+    });
+
+    it("starts the container and connects on click", async () => {
+      const startFn = vi.fn();
+      act(() => useAppStore.setState({ startContainerAndConnect: startFn }));
+      await renderFailure("Container 'web' is not running", "not-running", "docker", "web");
+      act(() => startBtn()?.click());
+      expect(startFn).toHaveBeenCalledWith(TAB_ID);
+    });
+
+    it("says the start failed and shows the engine's reply inline", async () => {
+      const raw = "Could not start container 'web': port 8080 is already allocated";
+      act(() => useAppStore.setState({ terminalStartContainerOnConnect: { [TAB_ID]: true } }));
+      const text = await renderFailure(raw, "not-running", "docker", "web");
+      expect(text).toContain("Couldn't start the container");
+      expect(text).not.toContain("Container not running");
+      expect(rawErrorBox()?.textContent).toContain("port 8080 is already allocated");
+      expect(detailsText()).toBeUndefined();
+      // Starting again stays on offer.
+      expect(startBtn()).not.toBeNull();
+    });
   });
 
   it("shows serial permission hint for serial sessionType", async () => {

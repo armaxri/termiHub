@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { RefreshCw, Zap, Ban, X, Pencil, KeyRound, Settings } from "lucide-react";
+import { RefreshCw, Zap, Ban, X, Pencil, KeyRound, Settings, Play } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   ConnectProgress,
@@ -72,6 +72,8 @@ interface TerminalConnectionOverlayProps {
   keyPath?: string;
   /** The existing Docker container, named in a missing container's hint (#6631). */
   containerName?: string;
+  /** A Docker connection's runtime setting, named when it is unreachable (#6993). */
+  containerRuntime?: string;
   /** The shell a local connection starts, named in its start-failure hint (#6749). */
   shellProgram?: string;
   /** The WSL distribution, named in a missing distribution's hint (#6991). */
@@ -125,6 +127,7 @@ export function TerminalConnectionOverlay({
   connectionId,
   keyPath,
   containerName,
+  containerRuntime,
   shellProgram,
   distribution,
   serialPort,
@@ -134,6 +137,9 @@ export function TerminalConnectionOverlay({
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const retryTerminalSpawn = useAppStore((s) => s.retryTerminalSpawn);
+  const startContainerAndConnect = useAppStore((s) => s.startContainerAndConnect);
+  // This tab's last connect asked the backend to start its container (#6993).
+  const startRequested = useAppStore((s) => s.terminalStartContainerOnConnect[tabId] ?? false);
   const reconnectTerminal = useAppStore((s) => s.reconnectTerminal);
   const abortTerminalConnect = useAppStore((s) => s.abortTerminalConnect);
   // The connect flag is sourced from the authoritative `session-lifecycle` region
@@ -205,6 +211,12 @@ export function TerminalConnectionOverlay({
     retryTerminalSpawn(tabId);
   }, [tabId, retryTerminalSpawn]);
 
+  // Start container and connect (#6993): retry, starting the stopped container.
+  const handleStartContainer = useCallback(() => {
+    markTerminalRefocusPending(tabId);
+    startContainerAndConnect(tabId);
+  }, [tabId, startContainerAndConnect]);
+
   // Abort: stop the in-flight connect and land on a retryable resting state,
   // keeping the tab open (#1128).
   const handleAbort = useCallback(() => {
@@ -243,11 +255,20 @@ export function TerminalConnectionOverlay({
   const hintContext = {
     keyPath,
     containerName,
+    containerRuntime,
     shellProgram,
     distribution,
     savedConnection: connectionId !== undefined,
   };
-  const hint = connectionErrorHint(backendFamily, errorKind, platform, hintContext);
+  // A stopped container attached to by name can be started from here; after
+  // a start was asked for, a container still not running means the engine
+  // refused to start it (#6993).
+  const canStartContainer =
+    backendFamily === "docker" && errorKind === "not-running" && containerName !== undefined;
+  const startFailed = canStartContainer && startRequested;
+  const hint = startFailed
+    ? { text: t("connection.hint.startFailed.docker") }
+    : connectionErrorHint(backendFamily, errorKind, platform, hintContext);
   // The default shell cannot start: its fix is in Settings (#6757).
   const showOpenSettings = !viaAgent && shellFixInSettings(backendFamily, errorKind, hintContext);
   // Whether "Update credentials" shows after a rejected sign-in (#6485).
@@ -415,8 +436,11 @@ export function TerminalConnectionOverlay({
   // or stopped container, a missing serial port or an unavailable Docker /
   // Podman, which its hint names (#6588, #6631).
   const authFailure = phase === "failed" && errorKind === "auth";
+  // A refused start shows the engine's reply inline: it is the reason (#6993).
+  const offerStart = phase === "failed" && canStartContainer;
   const detailsOnly =
     phase === "failed" &&
+    !startFailed &&
     error !== "" &&
     (isHintLedErrorKind(errorKind, hint) || (authFailure && hint !== null));
   // After a rejected sign-in the fix is new credentials, so "Update
@@ -438,12 +462,14 @@ export function TerminalConnectionOverlay({
   const headings: Record<ConnectProgressPhase, string> = {
     // A refused / unreachable / unresolvable host names itself (#5183), as
     // does a missing container or serial port (#6631).
-    failed:
-      connectionErrorHeading(
-        errorKind,
-        backendFamily,
-        startsAShell(sessionType, containerName !== undefined)
-      ) ?? connectionStateHeading("failed"),
+    failed: startFailed
+      ? t("connection.heading.startFailed")
+      : (connectionErrorHeading(
+          errorKind,
+          backendFamily,
+          startsAShell(sessionType, containerName !== undefined),
+          containerRuntime
+        ) ?? connectionStateHeading("failed")),
     timeout: "Timed out",
     aborted: "Connection aborted",
     connecting: "",
@@ -490,15 +516,31 @@ export function TerminalConnectionOverlay({
                 {t("connection.action.reviewKey")}
               </Button>
             ) : (
-              <Button
-                size="sm"
-                variant={reentryPrimary ? "secondary" : "primary"}
-                icon={<RefreshCw size={ICON_SIZE.sm} />}
-                onClick={handleRetry}
-                data-testid="terminal-connection-retry-btn"
-              >
-                Retry
-              </Button>
+              <>
+                {offerStart && (
+                  // The fix for a stopped container is starting it, so that is
+                  // the primary, focused action; Retry stays for a container
+                  // started elsewhere (#6993).
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon={<Play size={ICON_SIZE.sm} />}
+                    onClick={handleStartContainer}
+                    data-testid="terminal-connection-start-container-btn"
+                  >
+                    {t("connection.action.startContainer")}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant={reentryPrimary || offerStart ? "secondary" : "primary"}
+                  icon={<RefreshCw size={ICON_SIZE.sm} />}
+                  onClick={handleRetry}
+                  data-testid="terminal-connection-retry-btn"
+                >
+                  Retry
+                </Button>
+              </>
             )}
             {/* A host that is not there is pinged or looked up from this
                 computer (#6833); an agent session's host is the agent's to reach. */}

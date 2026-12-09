@@ -37,6 +37,8 @@ import {
 } from "@/utils/credentialStorageCopy";
 import { chooseCredentialStorageForSave } from "@/utils/credentialStorageChoice";
 import { backendErrorMessage } from "@/utils/backendErrorCode";
+import { runtimeUnavailableHeading } from "@/utils/connectionErrorHints";
+import { tf } from "@/i18n/catalog";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
 
@@ -1141,12 +1143,20 @@ function DockerContainerField({
         </p>
       )}
       {list.status === "error" && (
-        <p
-          className="settings-form__hint settings-form__hint--warning"
-          data-testid={`${testIdBase}-list-error`}
-        >
-          Could not list containers: {list.message}. You can still type {typedFallback}.
-        </p>
+        // Listing only fails when the runtime can't be reached: name it, and
+        // keep the engine's own words behind a disclosure (#6993).
+        <div data-testid={`${testIdBase}-list-error`}>
+          <p className="settings-form__hint settings-form__hint--warning">
+            {tf("connection.containerList.unavailable", {
+              heading: runtimeUnavailableHeading(runtime),
+              fallback: typedFallback,
+            })}
+          </p>
+          <details className="settings-form__hint">
+            <summary>Details</summary>
+            <span data-testid={`${testIdBase}-list-error-detail`}>{list.message}</span>
+          </details>
+        </div>
       )}
     </>
   );

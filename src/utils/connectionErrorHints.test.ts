@@ -15,6 +15,9 @@ import {
   type ConnectionErrorKind,
   shellFixInSettings,
   startsAShell,
+  containerRuntimeChoice,
+  runtimeUnavailableHeading,
+  PODMAN_MACHINE_START_COMMAND,
 } from "./connectionErrorHints";
 import { parseBackendError } from "./backendErrorCode";
 
@@ -339,16 +342,19 @@ describe("Docker attach and runtime failures (#6588)", () => {
     expect(connectionErrorKindFromCode("runtime_unavailable")).toBe("runtime-unavailable");
   });
 
-  it("names a stopped container in the heading and says to start it", () => {
+  it("names a stopped container in the heading and offers to start it", () => {
     expect(connectionErrorHeading("not-running")).toBe("Container not running");
-    expect(hintText("docker", "not-running")).toMatch(/start it/i);
+    expect(hintText("docker", "not-running")).toMatch(/can start it/i);
   });
 
   it("says Docker is not running, in the heading and the hint", () => {
-    expect(connectionErrorHeading("runtime-unavailable")).toBe("Docker is not running");
-    expect(hintText("docker", "runtime-unavailable")).toBe(
-      "Docker (or Podman) is not running. Start it and retry."
+    expect(connectionErrorHeading("runtime-unavailable", "docker", false, "docker")).toBe(
+      "Docker is not running"
     );
+    expect(
+      connectionErrorHint("docker", "runtime-unavailable", "linux", { containerRuntime: "docker" })
+        ?.text
+    ).toBe("termiHub can't reach Docker. Start Docker, then retry.");
   });
 
   it("lead with the hint and keep the raw text behind Details", () => {
@@ -670,5 +676,51 @@ describe("shellFixInSettings (#6757)", () => {
     ).toBe(false);
     expect(shellFixInSettings("local", "other")).toBe(false);
     expect(shellFixInSettings("serial", "not-found")).toBe(false);
+  });
+});
+
+describe("Docker recovery copy names the runtime and the container (#6993)", () => {
+  const hint = (platform: "linux" | "macos" | "windows", containerRuntime?: string) =>
+    connectionErrorHint("docker", "runtime-unavailable", platform, { containerRuntime });
+
+  it("reads a connection's runtime setting, detecting for anything else", () => {
+    expect(containerRuntimeChoice("docker")).toBe("docker");
+    expect(containerRuntimeChoice("podman")).toBe("podman");
+    expect(containerRuntimeChoice("auto")).toBe("auto");
+    expect(containerRuntimeChoice(undefined)).toBe("auto");
+    expect(containerRuntimeChoice("nerdctl")).toBe("auto");
+  });
+
+  it("heads an unreachable runtime with the runtime the connection uses", () => {
+    expect(runtimeUnavailableHeading("docker")).toBe("Docker is not running");
+    expect(runtimeUnavailableHeading("podman")).toBe("Podman is not running");
+    expect(runtimeUnavailableHeading(undefined)).toBe("Docker or Podman is not running");
+    expect(connectionErrorHeading("runtime-unavailable", "docker", false, "podman")).toBe(
+      "Podman is not running"
+    );
+    // Only a Docker connection names a runtime.
+    expect(connectionErrorHeading("runtime-unavailable", "ssh", false, "podman")).toBe(
+      "Docker is not running"
+    );
+  });
+
+  it("gives Podman's machine start command on macOS and Windows only", () => {
+    for (const platform of ["macos", "windows"] as const) {
+      expect(hint(platform, "podman")?.command).toBe(PODMAN_MACHINE_START_COMMAND);
+      expect(hint(platform, "auto")?.command).toBe(PODMAN_MACHINE_START_COMMAND);
+      expect(hint(platform, "docker")?.command).toBeUndefined();
+    }
+    expect(hint("linux", "podman")).toEqual({
+      text: "termiHub can't reach Podman. Start Podman, then retry.",
+    });
+    expect(hint("linux", "auto")?.command).toBeUndefined();
+    expect(hint("linux", "auto")?.text).toMatch(/neither Docker nor Podman/);
+  });
+
+  it("names the stopped container in its hint", () => {
+    expect(
+      connectionErrorHint("docker", "not-running", "linux", { containerName: " web " })?.text
+    ).toBe("The container web exists but is stopped. termiHub can start it and connect.");
+    expect(connectionErrorHint("ssh", "not-running")).toBeNull();
   });
 });
