@@ -218,6 +218,9 @@
   overflow-y: auto;
   overflow-wrap: anywhere;
 }
+.th-toast__details li + li {
+  margin-top: var(--spacing-xs);
+}
 /* The one-line compact toast keeps the summary; the list waits for the full stack. */
 :root.th-toast-docked .th-toast__details,
 :root.th-toast-pinned .th-toast__details {
