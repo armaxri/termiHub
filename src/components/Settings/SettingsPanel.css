@@ -62,10 +62,58 @@
 
 /* === No search results === */
 .settings-panel__no-results {
+  margin: var(--spacing-xl) 0;
+}
+
+/* The next steps a search that found nothing offers (#7139). */
+.settings-panel__no-results-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-xs);
+}
+
+/* Keyboard-shortcut actions a Settings search found (#7139). */
+.settings-shortcut-results__list {
+  list-style: none;
+  margin: var(--spacing-xs) 0 var(--spacing-md);
+  padding: 0;
+}
+
+.settings-shortcut-results__item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  width: 100%;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
   font-size: var(--font-size-sm);
-  color: var(--text-muted);
-  padding: var(--spacing-xl);
-  text-align: center;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-shortcut-results__item:hover {
+  background: var(--bg-hover);
+}
+
+.settings-shortcut-results__item:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+.settings-shortcut-results__label {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-shortcut-results__keys {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
 }
 
 /* Transient "Saved" acknowledgment (auto-save feedback). #5562: it shows

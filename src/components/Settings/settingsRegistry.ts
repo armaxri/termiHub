@@ -239,7 +239,25 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     label: "Theme",
     description: "Application color theme",
     category: "appearance",
-    keywords: ["dark", "light", "color", "mode", "custom", "theme editor", "palette"],
+    keywords: [
+      "dark",
+      "light",
+      "color",
+      "mode",
+      "custom",
+      "theme editor",
+      "palette",
+      // Common words for the same choice (#7139).
+      "dark mode",
+      "light mode",
+      "color scheme",
+      "system",
+      "appearance",
+      // A custom theme sets the terminal's colors, ANSI ones included.
+      "terminal colors",
+      "colours",
+      "ansi",
+    ],
   },
   {
     id: "fontFamily",
@@ -489,6 +507,9 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "magnify",
       "percent",
       "accessibility",
+      // What other apps call it (#7139).
+      "density",
+      "compact",
     ],
   },
   {
@@ -614,6 +635,11 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "cmd",
       "windows key",
       "remote desktop",
+      // What people do on this page (#7139).
+      "rebind",
+      "remap",
+      "conflict",
+      "reset shortcuts",
     ],
   },
   {
@@ -648,6 +674,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "biometric",
       "fingerprint",
       "unlock",
+      "lock now",
     ],
   },
   {
@@ -1381,6 +1408,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     keywords: [
       "reset",
       "reset all",
+      "reset settings",
       "defaults",
       "factory",
       "restore defaults",
@@ -1672,19 +1700,39 @@ export interface SettingsFilterOptions {
 }
 
 /**
- * Filter settings by a search query. Matches against label, description,
- * category (id and nav name), and keywords (case-insensitive). Experimental-only entries are
- * excluded unless `options.experimental` is true.
+ * The words of a search query: lower-cased, split on whitespace, empty ones
+ * dropped. `"  Dark   Theme "` → `["dark", "theme"]`.
+ */
+export function searchWords(query: string): string[] {
+  return query.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+/**
+ * Whether `haystack` contains every one of `words`, in any order (#7139). The
+ * words are expected lower-case ({@link searchWords}); the haystack is
+ * lower-cased here. No words matches everything.
+ */
+export function containsEveryWord(haystack: string, words: readonly string[]): boolean {
+  const text = haystack.toLowerCase();
+  return words.every((word) => text.includes(word));
+}
+
+/**
+ * Filter settings by a search query. Every word of the query must appear
+ * somewhere in the label, description, category (id and nav name) or keywords,
+ * in any order (#7139: "dark theme" finds Theme, whose keywords say "dark").
+ * Case-insensitive. Experimental-only entries are excluded unless
+ * `options.experimental` is true.
  */
 export function filterSettings(
   query: string,
   { experimental = false }: SettingsFilterOptions = {}
 ): SettingDefinition[] {
-  const q = query.toLowerCase().trim();
+  const words = searchWords(query);
   const available = experimental
     ? SETTINGS_REGISTRY
     : SETTINGS_REGISTRY.filter((setting) => !setting.experimental);
-  if (!q) return available;
+  if (words.length === 0) return available;
 
   return available.filter((setting) => {
     // The category's name as the nav shows it, so typing it finds the category
@@ -1696,10 +1744,8 @@ export function filterSettings(
       setting.category,
       categoryLabel,
       ...setting.keywords,
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(q);
+    ].join(" ");
+    return containsEveryWord(haystack, words);
   });
 }
 

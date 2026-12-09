@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { RotateCcw, Download } from "lucide-react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { useAppStore } from "@/store/appStore";
@@ -53,11 +53,13 @@ import { showUndoToast } from "@/utils/undoableDelete";
 import { customBindingCount, restoreKeybindings } from "./restoreKeybindings";
 import { orderKeyPairs, pairKeyNote, settingsRowLabel } from "./keybindingPairs";
 import { useJsonFileExport, useJsonFileImport } from "@/hooks/useJsonFile";
-import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
+import type { ListFilterFields } from "@/hooks/useListFilter";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { isShortcutCategoryVisible } from "@/utils/experimentalTypes";
 import "./KeyboardSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { containsEveryWord, searchWords } from "./settingsRegistry";
+import { SHORTCUT_CATEGORY_LABELS } from "./shortcutSearch";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** What the ⌘ Command key sends to a remote desktop on macOS (#6930). */
@@ -84,14 +86,7 @@ const keybindingFields: ListFilterFields<KeyBinding> = (binding) => {
   return [binding.label, binding.action, binding.category, comboStr];
 };
 
-const CATEGORY_LABELS: Record<ShortcutCategory, string> = {
-  general: "General",
-  clipboard: "Clipboard",
-  terminal: "Terminal",
-  navigation: "Navigation / split",
-  "tab-groups": "Tab groups",
-  "remote-desktop": "Remote desktop",
-};
+const CATEGORY_LABELS = SHORTCUT_CATEGORY_LABELS;
 
 const CATEGORY_ORDER: ShortcutCategory[] = [
   "general",
@@ -118,9 +113,32 @@ function describeEffective(action: string): string {
 
 interface KeyboardSettingsProps {
   visibleFields?: Set<string>;
+  /**
+   * A shortcut search to fill in, e.g. from a Settings search result (#7139);
+   * applied once, then reported through {@link onRequestedQueryApplied}.
+   */
+  requestedQuery?: string | null;
+  /** Called once {@link requestedQuery} is in the search box. */
+  onRequestedQueryApplied?: () => void;
 }
 
-export function KeyboardSettings({ visibleFields }: KeyboardSettingsProps) {
+/**
+ * The bindings whose label, action, group or keys contain every word of
+ * `query`, in any order (#7139), as the Settings search matches.
+ */
+function filterBindings(bindings: KeyBinding[], query: string): KeyBinding[] {
+  const words = searchWords(query);
+  if (words.length === 0) return bindings;
+  return bindings.filter((binding) =>
+    containsEveryWord(keybindingFields(binding).filter(Boolean).join(" "), words)
+  );
+}
+
+export function KeyboardSettings({
+  visibleFields,
+  requestedQuery = null,
+  onRequestedQueryApplied,
+}: KeyboardSettingsProps) {
   const [recordingAction, setRecordingAction] = useState<string | null>(null);
   // A refused or conflicting recording, shown under the recorded row (#5842).
   const [notice, setNotice] = useState<(RowNotice & { action: string }) | null>(null);
@@ -139,7 +157,13 @@ export function KeyboardSettings({ visibleFields }: KeyboardSettingsProps) {
   const bindings = getDefaultBindings();
   // Remote Desktop shortcuts are listed only while VNC/RDP are ungated (#5365).
   const experimental = useExperimentalFeatures();
-  const { query, setQuery, filtered: filteredBindings } = useListFilter(bindings, keybindingFields);
+  const [query, setQuery] = useState("");
+  const filteredBindings = useMemo(() => filterBindings(bindings, query), [bindings, query]);
+  useEffect(() => {
+    if (requestedQuery === null) return;
+    setQuery(requestedQuery);
+    onRequestedQueryApplied?.();
+  }, [requestedQuery, onRequestedQueryApplied]);
 
   const persistOverrides = useCallback(() => {
     const overrideEntries = getOverrides();
