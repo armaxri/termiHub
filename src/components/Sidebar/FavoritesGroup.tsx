@@ -73,6 +73,7 @@ async function resolveAgentFavorite(entry: AgentFavorite): Promise<AgentDefiniti
     // The connect's own refresh reports a failure to list.
     return null;
   }
+  // toast-policy: explains-outcome — nothing opens, so the row says nothing
   toast.info(`${entry.details.name} is no longer saved on ${entry.agent.name}.`);
   return null;
 }
