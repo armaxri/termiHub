@@ -3646,7 +3646,8 @@ scripts\smoke-test.cmd src-tauri\target\release\termihub.exe
 Every published release is install- and launch-smoked on hosted runners by five
 reusable workflows that the Release workflow calls before `mark-latest`, so a failing
 smoke keeps the release from becoming GitHub's latest release: Linux x64 and arm64 (which run this
-script headless under Xvfb; arm64 also checks the `.rpm` payload, #4934), macOS arm64 + Intel (DMG), Windows x64 (MSI), and the
+script headless under Xvfb; arm64 also checks the `.rpm` payload, #4934, and x64 installs
+the `.rpm` with `dnf` in a Fedora container, #7227), macOS arm64 + Intel (DMG), Windows x64 (MSI), and the
 Windows arm64 agent binary (checksum, provenance, `--version`). The
 macOS and Windows smokes do not use this script — they launch the installed app and
 wait for its frontend's first IPC call to reach the backend in the durable app log,

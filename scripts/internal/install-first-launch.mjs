@@ -90,7 +90,8 @@ export function linuxInstallSteps(version) {
     "- **Debian package (`.deb`):** install it with apt, not `dpkg -i`, so its dependencies " +
       `(WebKitGTK 4.1) are installed too: \`sudo apt install ./${file("x64", ".deb")}\` ` +
       `(or \`./${file("arm64", ".deb")}\`).`,
-    `- **RPM package (ARM64):** \`sudo dnf install ./${file("arm64", ".rpm")}\`.`,
+    "- **RPM package (`.rpm`):** install it with dnf, which also installs its dependencies: " +
+      `\`sudo dnf install ./${file("x64", ".rpm")}\` (or \`./${file("arm64", ".rpm")}\`).`,
     `- **AppImage (x64):** make it executable with \`chmod +x ${file("x64", ".AppImage")}\`, ` +
       `then start it with \`./${file("x64", ".AppImage")}\`. It needs FUSE 2: ` +
       "`sudo apt install libfuse2t64` on Ubuntu 24.04 and newer (`libfuse2` on older " +
