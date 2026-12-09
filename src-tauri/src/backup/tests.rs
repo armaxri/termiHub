@@ -926,7 +926,9 @@ fn keychain_mode_blocks_the_credentials_section_but_not_the_rest() {
     let err = export::seal_credentials(&mgr, None, PASSPHRASE, &[], "t".into()).unwrap_err();
     assert!(
         matches!(&err, VaultError::ReauthUnavailable { message }
-            if message.starts_with(vault::KEYCHAIN_EXPORT_UNAVAILABLE_MESSAGE)),
+            if message.starts_with("Exporting from ")
+                && message.contains(crate::credential::store_name::system_store_name().place)
+                && !message.contains(" OS Keychain")),
         "{err:?}"
     );
     // Everything else still backs up.
