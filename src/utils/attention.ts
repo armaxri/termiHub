@@ -14,7 +14,8 @@
  *
  * - an **activity-bar count badge**: items inside that view need action
  *   (Plugins: updates, notice; Network tools: monitors down, error; Services:
- *   services that need a look, error when one failed, notice otherwise);
+ *   services that need a look, error when one failed, notice otherwise;
+ *   Connections: remote agents whose connection failed, error, #7128);
  * - a **gear dot**: an app-level step is pending (app update available,
  *   downloading or ready to restart); the gear menu's "Updates" item repeats it;
  * - a **status-bar chip** carries a `StatusDot` of the same tone, and its
@@ -74,6 +75,88 @@ export function servicesBadge(
   const tone = servicesAttentionTone(models.map((model) => model.health));
   if (!tone) return null;
   return { count: models.length, tone, label: serviceLookLabels(models).join(", ") };
+}
+
+/** "1 agent" / "3 agents". */
+function agentCount(count: number): string {
+  return `${count} ${count === 1 ? "agent" : "agents"}`;
+}
+
+/** "1 agent failed" / "2 agents failed": what the Connections badge says (#7128). */
+function agentsFailedLabel(count: number): string {
+  return `${agentCount(count)} failed`;
+}
+
+/**
+ * The Connections activity-bar badge for the remote agents whose connection
+ * failed and that the user has not seen yet (#7128): their number, always red.
+ * `null` when none.
+ */
+export function agentsBadge(failed: number): CountAttention | null {
+  return failed > 0 ? { count: failed, tone: "error", label: agentsFailedLabel(failed) } : null;
+}
+
+/** What the status-bar agents chip counts (#1347, #7128). */
+export interface AgentChipCounts {
+  connected: number;
+  reconnecting: number;
+  failed: number;
+  /** Connected agents with an update (#1347). */
+  updates: number;
+}
+
+/** The agents chip's words, its accessible name and its dot. */
+export interface AgentChipCopy {
+  text: string;
+  label: string;
+  tone: AttentionTone | null;
+}
+
+/**
+ * The status-bar agents chip (#1347, #7128): connected agents, and also the
+ * ones that reconnect or whose connection failed, so a dropped agent never
+ * makes the chip go quiet. "2 agents · 1 failed", "1 agent failed",
+ * "1 agent reconnecting". Red when one failed, amber while one reconnects or an
+ * update waits. `null` when there is no agent to speak of.
+ */
+export function agentsChipCopy({
+  connected,
+  reconnecting,
+  failed,
+  updates,
+}: AgentChipCounts): AgentChipCopy | null {
+  if (connected + reconnecting + failed === 0) return null;
+  const click = " — click to open Connections";
+  const tone: AttentionTone | null =
+    failed > 0 ? "error" : reconnecting > 0 || updates > 0 ? "notice" : null;
+  if (reconnecting === 0 && failed === 0) {
+    const agents = agentCount(connected);
+    return updates > 0
+      ? {
+          text: `${agents} · ${updateCount(updates)}`,
+          label: `${agents} · ${updatesAvailableLabel(updates)}${click}`,
+          tone,
+        }
+      : { text: agents, label: `${agents} connected${click}`, tone };
+  }
+  // The first part names the agents; the ones after it count among them.
+  const states: [number, string][] = [
+    [connected, "connected"],
+    [reconnecting, "reconnecting"],
+    [failed, "failed"],
+  ];
+  const parts = states.filter(([count]) => count > 0);
+  const said = parts.map(([count, word], i) =>
+    i === 0 ? `${agentCount(count)} ${word}` : `${count} ${word}`
+  );
+  const shown = parts.map(([count, word], i) =>
+    i === 0 && word === "connected" ? agentCount(count) : said[i]
+  );
+  return {
+    text: [...shown, ...(updates > 0 ? [updateCount(updates)] : [])].join(" · "),
+    label: `${[...said, ...(updates > 0 ? [updatesAvailableLabel(updates)] : [])].join(", ")}${click}`,
+    tone,
+  };
 }
 
 /** "1 update" / "3 updates". */

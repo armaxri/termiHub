@@ -149,7 +149,7 @@ def test_grade_nothing_reporting_it_fails():
 def test_grade_other_toasts_do_not_count():
     # A failure of another file, or another file's download, is not this report.
     capture = Capture(
-        toasts=["Download of other.txt failed: EIO", "Downloaded other.txt"],
+        toasts=["Couldn't download \u201cother.txt\u201d EIO", "Downloaded other.txt"],
         summary="1 transfer done",
         reveal="Open in File Manager",
     )

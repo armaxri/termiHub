@@ -9,6 +9,7 @@ import {
   connectionStateWord,
   connectionVerb,
   sessionEndedCause,
+  graphicalConnectionState,
   verbForState,
   type ConnectionState,
 } from "./connectionStateCopy";
@@ -175,5 +176,22 @@ describe("sessionEndedCause (#7113)", () => {
 
   it("prefers the reason the server or backend gave", () => {
     expect(sessionEndedCause("server", "The user logged off.")).toBe("The user logged off.");
+  });
+});
+
+describe("graphicalConnectionState (#7112)", () => {
+  it.each([
+    ["connecting", "connecting"],
+    ["authenticating", "connecting"],
+    ["active", "connected"],
+    ["resizing", "connected"],
+    ["reconnecting", "reconnecting"],
+    ["connectFailed", "failed"],
+    ["authFailed", "failed"],
+    ["disconnected", "ended"],
+    ["serverClosed", "ended"],
+    ["closed", "ended"],
+  ] as const)("reads a remote desktop's %s as %s", (state, shared) => {
+    expect(graphicalConnectionState(state)).toBe(shared);
   });
 });

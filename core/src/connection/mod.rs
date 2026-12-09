@@ -35,6 +35,7 @@ pub mod plugin_type_id;
 // #4897, #4899).
 // Feature-free like the tunnel group.
 pub mod proxy_settings;
+pub mod rdp_security;
 pub mod registry;
 pub mod save_password;
 pub mod schema;

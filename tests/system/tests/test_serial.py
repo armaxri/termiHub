@@ -189,6 +189,10 @@ class TestSerialLiveEcho(TerminalUi, TabsUi, ConnectionsUi, SystemTest):
         assert life.get("status") == "reconnecting", life
         assert (life.get("reconnect") or {}).get("phase") in {"waiting", "connecting"}, life
         assert "not present" in life["lastAttemptError"], life
+        # An absent device is waited for, not counted (#7111): the loop names
+        # the port and checks for it every second, without a give-up.
+        assert life.get("waitingForDevice") == serial_echo_pair.app_port, life
+        assert (life.get("reconnect") or {}).get("attempt") == 0, life
         assert life.get("endCause") == "device_gone", life
         # A reconnecting tab is not exited (#6567).
         assert life.get("exit") is None, life

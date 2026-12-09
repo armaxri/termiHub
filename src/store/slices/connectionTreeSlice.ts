@@ -342,7 +342,7 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
     if (sameParent && (placement.index ?? Number.MAX_SAFE_INTEGER) === from.index) return;
     const refusal = folderMoveRefusal(folders, folderId, placement.parentId);
     if (refusal) {
-      toast.error(`Cannot move \u201c${folder.name}\u201d: ${refusal}`);
+      toast.failure({ title: `Couldn't move \u201c${folder.name}\u201d`, reason: refusal });
       return;
     }
     frontendLog("connection_sync", `moveFolder: ${folderId} -> ${placement.parentId ?? "<root>"}`);

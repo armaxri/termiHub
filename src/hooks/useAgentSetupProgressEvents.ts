@@ -14,7 +14,7 @@ function reportOutcome(step: string, message: string, agentName: string): void {
     // toast-policy: background — checked on the host after the setup dialog closed
     toast.success(`Agent installed on ${agentName}`);
   } else if (step === "failed") {
-    toast.error(`Agent setup on ${agentName} failed: ${message}`);
+    toast.failure({ title: `Couldn't set up the agent on ${agentName}`, reason: message });
   } else if (step === "unknown") {
     // toast-policy: background — checked on the host after the setup dialog closed
     toast.info(`Agent setup on ${agentName}: outcome unknown. ${message}`);

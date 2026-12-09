@@ -55,6 +55,11 @@ impl SerialPortProbe for FakeProbe {
 struct Opens {
     opened: Vec<(String, mpsc::Sender<Vec<u8>>)>,
     writes: Vec<(usize, Vec<u8>)>,
+    /// Every open fails with this many errors before succeeding again (a
+    /// present port the OS refuses, e.g. busy or no permission).
+    failing: usize,
+    /// Opens that failed.
+    failed: usize,
 }
 
 type SharedOpens = Arc<Mutex<Opens>>;
@@ -122,6 +127,11 @@ impl ConnectionType for FakeSerial {
         let port = settings["port"].as_str().unwrap_or_default().to_string();
         let (tx, rx) = mpsc::channel(16);
         let mut opens = self.opens.lock().unwrap();
+        if opens.failing > 0 {
+            opens.failing -= 1;
+            opens.failed += 1;
+            return Err(SessionError::ConnectionFailed(format!("{port} is busy")));
+        }
         opens.opened.push((port, tx));
         self.index = Some(opens.opened.len() - 1);
         *self.rx.lock().unwrap() = Some(rx);
@@ -252,6 +262,14 @@ fn waiting_reason(status: &SessionReconnectStatus) -> Option<&str> {
     }
 }
 
+/// Whether the step is the wait for the absent device on [`PORT`] (#7111).
+fn waits_for_device(status: &SessionReconnectStatus) -> bool {
+    matches!(
+        status,
+        SessionReconnectStatus::Waiting { waiting_for_device: Some(p), delay_ms: 0, .. } if p == PORT
+    )
+}
+
 #[tokio::test(start_paused = true)]
 async fn drop_absent_different_device_then_the_original_is_reopened() {
     let mut h = Harness::open().await;
@@ -270,25 +288,35 @@ async fn drop_absent_different_device_then_the_original_is_reopened() {
             attempt: 0,
             delay_ms: 1_000,
             reason: Some(format!("Serial port {PORT} disconnected.")),
+            waiting_for_device: None,
         }
     );
     // While the port is down, typing has nowhere to go.
     assert!(h.reopen.write(b"x").is_err());
 
-    // The first attempt finds no port.
-    let absent = h
-        .wait_for(|s| matches!(s, SessionReconnectStatus::Waiting { attempt: 1, .. }))
-        .await;
-    assert!(waiting_reason(&absent.status).is_some_and(|r| r.contains("is not present")));
+    // The first check finds no port: the loop waits for the device and counts
+    // no attempt (#7111).
+    let absent = h.wait_for(waits_for_device).await;
+    assert_eq!(
+        absent.status,
+        SessionReconnectStatus::Waiting {
+            attempt: 0,
+            delay_ms: 0,
+            reason: Some(format!("Serial port {PORT} is not present.")),
+            waiting_for_device: Some(PORT.into()),
+        }
+    );
 
-    // Another adapter appears on the same name: it is never opened.
+    // Another adapter appears on the same name: it is never opened, and the
+    // wait says so.
     h.probe.set(PORT, Some(identity("OTHER")));
     let different = h
         .wait_for(|s| waiting_reason(s).is_some_and(|r| r.contains("different device")))
         .await;
+    assert!(waits_for_device(&different.status));
     assert!(matches!(
         different.status,
-        SessionReconnectStatus::Waiting { attempt: 2, .. }
+        SessionReconnectStatus::Waiting { attempt: 0, .. }
     ));
     assert_eq!(h.open_count(), 1, "a different device must not be opened");
 
@@ -318,9 +346,10 @@ async fn an_unidentifiable_device_on_the_name_is_not_opened() {
     let unverified = h
         .wait_for(|s| waiting_reason(s).is_some_and(|r| r.contains("could not be identified")))
         .await;
+    assert!(waits_for_device(&unverified.status));
     assert!(matches!(
         unverified.status,
-        SessionReconnectStatus::Waiting { attempt: 1, .. }
+        SessionReconnectStatus::Waiting { attempt: 0, .. }
     ));
     assert_eq!(h.open_count(), 1);
 }
@@ -336,33 +365,100 @@ async fn a_renamed_port_is_followed_on_a_unique_serial_match() {
     assert_eq!(h.opened_port(1), "/dev/ttyUSB1");
 }
 
+/// #7111: an absent device never uses up the attempts. The loop waits far
+/// past the policy's give-up window (181 s) and reopens the device within a
+/// second of it coming back.
 #[tokio::test(start_paused = true)]
-async fn the_loop_gives_up_at_the_policy_limit_and_ends_the_session() {
+async fn an_absent_device_is_waited_for_and_reopened_at_once_on_arrival() {
     let mut h = Harness::open().await;
     h.probe.unplug(PORT);
+    h.drop_port(0);
+    let waiting = h.wait_for(waits_for_device).await;
+
+    // Ten minutes: far past the 181 s the policy would allow for failures.
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    assert_eq!(
+        *h.status.borrow(),
+        Some(waiting.clone()),
+        "one step for the wait, no countdown churn and no give-up"
+    );
+    assert_eq!(h.open_count(), 1);
+    assert_eq!(h.reopen.end_cause(), None);
+
+    // Plug it back in: the reopen follows within one presence check.
+    h.probe.set(PORT, Some(identity("S1")));
+    let plugged_at = tokio::time::Instant::now();
+    h.wait_for(|s| matches!(s, SessionReconnectStatus::Reconnected))
+        .await;
+    assert!(
+        plugged_at.elapsed() <= Duration::from_millis(DEVICE_PRESENCE_POLL_MS),
+        "reopened {:?} after the replug",
+        plugged_at.elapsed()
+    );
+    assert_eq!(h.open_count(), 2);
+}
+
+/// #7111: real open errors on a present port still count, back off and end
+/// the session at the policy's limit.
+#[tokio::test(start_paused = true)]
+async fn open_errors_on_a_present_port_give_up_at_the_policy_limit() {
+    let mut h = Harness::open().await;
+    h.opens.lock().unwrap().failing = usize::MAX;
     h.drop_port(0);
     let gave_up = h
         .wait_for(|s| matches!(s, SessionReconnectStatus::GaveUp { .. }))
         .await;
+    assert!(matches!(
+        &gave_up.status,
+        SessionReconnectStatus::GaveUp { reason: Some(r) } if r.contains("could not be opened")
+    ));
     assert_eq!(
-        gave_up.status,
-        SessionReconnectStatus::GaveUp {
-            reason: Some(format!("Serial port {PORT} is not present.")),
-        }
+        h.opens.lock().unwrap().failed,
+        RECONNECT_POLICY.max_attempts as usize,
+        "the policy's ten attempts, no more"
     );
-    // Drop + per attempt (connecting + waiting/gave-up): the policy's
-    // ten attempts, no more.
-    assert_eq!(gave_up.seq, 1 + 2 * RECONNECT_POLICY.max_attempts as u64);
-    assert_eq!(h.open_count(), 1);
     // The session output closes, so the daemon ends the session — and says
     // the device is gone, so the desktop ends the tab (#5783).
     assert_eq!(h.output.recv().await, None);
     assert_eq!(h.reopen.end_cause(), Some(SessionEndCause::DeviceGone));
 
-    // A port that returns after the give-up is not reopened.
-    h.probe.set(PORT, Some(identity("S1")));
+    // Nothing is opened after the give-up.
+    h.opens.lock().unwrap().failing = 0;
     tokio::time::sleep(Duration::from_secs(600)).await;
     assert_eq!(h.open_count(), 1);
+}
+
+/// #7111: absent stretches between open errors do not count; only the errors
+/// do. Unplugged for ten minutes between refused opens, the loop still gives
+/// up after exactly the policy's ten open errors.
+#[tokio::test(start_paused = true)]
+async fn absent_stretches_between_open_errors_do_not_count() {
+    let mut h = Harness::open().await;
+    h.opens.lock().unwrap().failing = usize::MAX;
+    h.drop_port(0);
+    // Two refused opens: attempts 1 and 2.
+    h.wait_for(|s| {
+        matches!(s, SessionReconnectStatus::Waiting { attempt: 2, delay_ms, .. } if *delay_ms > 0)
+    })
+    .await;
+    // Unplugged for ten minutes.
+    h.probe.unplug(PORT);
+    let waiting = h.wait_for(waits_for_device).await;
+    assert!(matches!(
+        waiting.status,
+        SessionReconnectStatus::Waiting { attempt: 2, .. }
+    ));
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    assert_eq!(h.opens.lock().unwrap().failed, 2);
+
+    // Back, but the OS still refuses it: the remaining eight attempts run.
+    h.probe.set(PORT, Some(identity("S1")));
+    h.wait_for(|s| matches!(s, SessionReconnectStatus::GaveUp { .. }))
+        .await;
+    assert_eq!(
+        h.opens.lock().unwrap().failed,
+        RECONNECT_POLICY.max_attempts as usize
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -370,8 +466,7 @@ async fn stop_cancels_the_loop() {
     let mut h = Harness::open().await;
     h.probe.unplug(PORT);
     h.drop_port(0);
-    h.wait_for(|s| matches!(s, SessionReconnectStatus::Waiting { attempt: 1, .. }))
-        .await;
+    h.wait_for(waits_for_device).await;
     assert_eq!(h.reopen.end_cause(), None, "no cause while reopening");
 
     // The desktop's Stop closes the session, which disconnects the backend.

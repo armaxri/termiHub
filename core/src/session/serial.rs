@@ -8,6 +8,7 @@ use serial2_tokio::SerialPort;
 
 use crate::config::SerialConfig;
 use crate::errors::{ConnectFailureKind, SessionError};
+use crate::session::serial_lock::{busy_port_owner, PortOwner, SerialPortLock};
 use crate::session::serial_port_info::{hide_macos_duplicate_ports, SerialPortInfo};
 
 /// Pre-parsed serial port configuration.
@@ -296,15 +297,26 @@ fn is_custom_baud_rate_rejected(err: &std::io::Error, baud_rate: u32) -> bool {
 /// `cfmakeraw` plus `VMIN = 1` / `VTIME = 0`; on Windows it enables binary mode
 /// and disables error-character and NUL stripping.
 ///
+/// On Unix the port is also taken **exclusively** (#7109): an advisory
+/// `flock` before the open and `TIOCEXCL` after it, held by the returned
+/// [`SerialPortLock`] (see [`crate::session::serial_lock`]). A port another
+/// program or another session holds fails as [`ConnectFailureKind::Busy`],
+/// naming the holding program where that is cheap to find. Keep the lock for
+/// as long as the port is open; dropping it releases the port.
+///
 /// Returns a [`serial2_tokio::SerialPort`] ready for async I/O.
-pub fn open_serial_port(config: &ParsedSerialConfig) -> Result<SerialPort, SessionError> {
+pub fn open_serial_port(
+    config: &ParsedSerialConfig,
+) -> Result<(SerialPort, SerialPortLock), SessionError> {
+    let lock = SerialPortLock::acquire(&config.port).map_err(|e| open_error(config, &e))?;
+
     let baud_rate = config.baud_rate;
     let char_size = config.char_size;
     let stop_bits = config.stop_bits;
     let parity = config.parity;
     let flow_control = config.flow_control;
 
-    SerialPort::open(&config.port, |mut settings: serial2::Settings| {
+    let port = SerialPort::open(&config.port, |mut settings: serial2::Settings| {
         // Raw first: it also resets framing to 8N1 / no flow control, which the
         // user's settings below then override.
         settings.set_raw();
@@ -315,45 +327,58 @@ pub fn open_serial_port(config: &ParsedSerialConfig) -> Result<SerialPort, Sessi
         settings.set_flow_control(flow_control);
         Ok(settings)
     })
-    .map_err(|e| {
-        // A device that cannot take a custom speed (a pseudo-terminal, or a
-        // driver without IOSSIOSPEED support) only fails here for a non-standard
-        // rate — the vendored `serial2` fork falls back to termios for standard
-        // ones (#3701). Say so instead of the bare "Inappropriate ioctl" text.
-        #[cfg(target_os = "macos")]
-        if is_custom_baud_rate_rejected(&e, baud_rate) {
-            return SessionError::SpawnFailed(format!(
-                "Serial port '{}' does not support the non-standard baud rate {} (it may be a \
-                 pseudo-terminal or a driver without custom-speed support) — choose a standard \
-                 rate such as 9600 or 115200",
-                config.port, baud_rate
-            ));
-        }
+    .map_err(|e| open_error(config, &e))?;
+    lock.make_exclusive();
+    Ok((port, lock))
+}
 
-        // Classify by locale-invariant signals (ErrorKind / raw OS code) rather
-        // than the localized OS message text (I18N-007), and carry the result as
-        // a typed kind so the UI picks its (localized) remediation hint from the
-        // kind rather than from this text (I18N-009). The message therefore
-        // states only the fact — no appended remediation clause to split off.
-        let port = &config.port;
-        match classify_open_error(&e) {
-            SerialOpenError::NotFound => SessionError::classified(
-                ConnectFailureKind::NotFound,
-                format!("Serial port '{port}' not found"),
-            ),
-            SerialOpenError::PermissionDenied => SessionError::classified(
-                ConnectFailureKind::PermissionDenied,
-                format!("Permission denied on '{port}'"),
-            ),
-            SerialOpenError::Busy => SessionError::classified(
-                ConnectFailureKind::Busy,
-                format!("Serial port '{port}' is already in use by another application"),
-            ),
-            SerialOpenError::Other => {
-                SessionError::SpawnFailed(format!("Failed to open serial port '{port}': {e}"))
-            }
+/// Map a failed open of `config.port` to the session error the UI shows.
+fn open_error(config: &ParsedSerialConfig, e: &std::io::Error) -> SessionError {
+    // A device that cannot take a custom speed (a pseudo-terminal, or a
+    // driver without IOSSIOSPEED support) only fails here for a non-standard
+    // rate — the vendored `serial2` fork falls back to termios for standard
+    // ones (#3701). Say so instead of the bare "Inappropriate ioctl" text.
+    #[cfg(target_os = "macos")]
+    if is_custom_baud_rate_rejected(e, config.baud_rate) {
+        return SessionError::SpawnFailed(format!(
+            "Serial port '{}' does not support the non-standard baud rate {} (it may be a \
+             pseudo-terminal or a driver without custom-speed support) — choose a standard \
+             rate such as 9600 or 115200",
+            config.port, config.baud_rate
+        ));
+    }
+
+    // Classify by locale-invariant signals (ErrorKind / raw OS code) rather
+    // than the localized OS message text (I18N-007), and carry the result as
+    // a typed kind so the UI picks its (localized) remediation hint from the
+    // kind rather than from this text (I18N-009). The message therefore
+    // states only the fact — no appended remediation clause to split off.
+    let port = &config.port;
+    match classify_open_error(e) {
+        SerialOpenError::NotFound => SessionError::classified(
+            ConnectFailureKind::NotFound,
+            format!("Serial port '{port}' not found"),
+        ),
+        SerialOpenError::PermissionDenied => SessionError::classified(
+            ConnectFailureKind::PermissionDenied,
+            format!("Permission denied on '{port}'"),
+        ),
+        SerialOpenError::Busy => SessionError::classified(
+            ConnectFailureKind::Busy,
+            busy_message(port, busy_port_owner(port).as_ref()),
+        ),
+        SerialOpenError::Other => {
+            SessionError::SpawnFailed(format!("Failed to open serial port '{port}': {e}"))
         }
-    })
+    }
+}
+
+/// The message of a busy port: who holds it when known (#7109).
+fn busy_message(port: &str, owner: Option<&PortOwner>) -> String {
+    match owner {
+        Some(owner) => format!("Serial port '{port}' is in use by {owner}"),
+        None => format!("Serial port '{port}' is already in use by another application"),
+    }
 }
 
 /// All built-in Linux `/dev` prefixes scanned to supplement `serial2`'s port enumeration.
@@ -637,6 +662,22 @@ mod tests {
         assert!(
             matches!(result, Err(SessionError::InvalidConfig(_))),
             "expected InvalidConfig, got: {result:?}"
+        );
+    }
+
+    #[test]
+    fn busy_message_names_the_owner_when_known() {
+        let owner = PortOwner {
+            name: "screen".into(),
+            pid: 4211,
+        };
+        assert_eq!(
+            busy_message("/dev/ttyUSB0", Some(&owner)),
+            "Serial port '/dev/ttyUSB0' is in use by screen (PID 4211)"
+        );
+        assert_eq!(
+            busy_message("/dev/ttyUSB0", None),
+            "Serial port '/dev/ttyUSB0' is already in use by another application"
         );
     }
 

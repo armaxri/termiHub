@@ -68,6 +68,26 @@ impl<R: Runtime> AppReconnectRedrive<R> {
 }
 
 impl<R: Runtime> ReconnectRedrive for AppReconnectRedrive<R> {
+    /// Whether the serial device a direct serial tab waits for is back
+    /// (#7111), from the retained request and the machine's port list. `true`
+    /// for any other tab, and when nothing is retained (the attempt then
+    /// no-ops as usual).
+    fn device_ready(&self, tab_id: &str) -> bool {
+        let Some(manager) = self.app.try_state::<SessionManager>() else {
+            return true;
+        };
+        let Some(request) = manager.retained_request(tab_id) else {
+            return true;
+        };
+        crate::session::serial_reconnect::serial_device_ready(
+            &request.type_id,
+            request.agent_id.as_deref(),
+            &request.settings,
+            request.serial_identity.as_ref(),
+            &termihub_core::session::serial_reconnect::SystemSerialPortProbe,
+        )
+    }
+
     fn redrive(&self, tab_id: &str) {
         // Off-path unless everything the redrive needs is managed (a headless
         // projection unit-test app never runs `setup()`), matching
@@ -108,9 +128,10 @@ impl<R: Runtime> ReconnectRedrive for AppReconnectRedrive<R> {
         let settings = without_first_connect_only_settings(request.settings.clone());
         let agent_id = request.agent_id.clone();
         // A direct serial tab reopens its port only when the configured device
-        // is back (#5390); otherwise this attempt fails with the reason and the
-        // loop backs off or gives up on the shared policy. A no-op for every
-        // other request.
+        // is back (#5390). While it is not, the loop waits for the device: the
+        // attempt does not count, and the timer checks for the device every
+        // second instead of counting down (#7111). A no-op for every other
+        // request.
         let settings = match crate::session::serial_reconnect::gate_serial_reconnect(
             &type_id,
             agent_id.as_deref(),
@@ -119,13 +140,12 @@ impl<R: Runtime> ReconnectRedrive for AppReconnectRedrive<R> {
             &termihub_core::session::serial_reconnect::SystemSerialPortProbe,
         ) {
             Ok(settings) => settings,
-            Err(reason) => {
+            Err(wait) => {
                 drop(request);
                 fold_session_transition(&self.app, |store| {
-                    store.reconnect_failed(tab_id, Some(reason));
+                    store.reconnect_waiting_for_device(tab_id, &wait.device, Some(wait.reason));
                 });
                 sync_timer(&self.app, tab_id);
-                clear_retained_on_giveup(&self.app, tab_id);
                 return;
             }
         };

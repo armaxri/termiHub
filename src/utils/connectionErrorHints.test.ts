@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   backendFamilyFromSessionType,
   connectionErrorHeading,
+  serialPortInTabCopy,
   connectionErrorHint,
   connectionErrorKindFromCode,
   editFieldsForFailure,
@@ -274,7 +275,9 @@ describe("connectionErrorHint — every kind for every family", () => {
 
   it("gives device guidance for serial not-found and busy", () => {
     expect(hintText("serial", "not-found")).toMatch(/device is plugged in/);
-    expect(hintText("serial", "busy")).toContain("already in use");
+    expect(hintText("serial", "busy")).toBe(
+      "Another program is using this port. Close it, then select “Retry”."
+    );
   });
 
   it("gives container guidance for docker not-found (#3784)", () => {
@@ -511,6 +514,27 @@ describe("remote-desktop certificate, TLS, helper and security failures (#6590)"
     expect(hintText("vnc", "security-unsupported")).toMatch(/VNC password authentication/);
     expect(hintText("rdp", "security-unsupported")).not.toMatch(/VNC/);
   });
+
+  // A refused RDP security negotiation says what to set instead, by the
+  // Security setting the server refused (#7108).
+  it.each([
+    ["nla", /doesn't accept Network Level Authentication.*Set Security to Auto or TLS/],
+    ["tls", /requires Network Level Authentication.*Set Security to Auto or NLA/],
+    ["auto", /accepts neither TLS nor NLA.*allow TLS or NLA/],
+    [undefined, /accepts neither TLS nor NLA/],
+  ])("points a refused RDP negotiation under %s at the Security setting", (mode, hint) => {
+    const text = connectionErrorHint("rdp", "security-unsupported", "linux", {
+      securityMode: mode,
+    })?.text;
+    expect(text).toMatch(hint);
+    expect(text).not.toMatch(/VNC/);
+  });
+
+  it("opens the RDP Security setting for a refused negotiation", () => {
+    expect(editFieldsForFailure("security-unsupported", "rdp")).toEqual(["securityMode"]);
+    expect(editFieldsForFailure("security-unsupported", "vnc")).toEqual(["host"]);
+    expect(isEditableErrorKind("security-unsupported")).toBe(true);
+  });
 });
 
 describe("editFieldsForFailure (#6589)", () => {
@@ -743,5 +767,30 @@ describe("Docker recovery copy names the runtime and the container (#6993)", () 
       connectionErrorHint("docker", "not-running", "linux", { containerName: " web " })?.text
     ).toBe("The container web exists but is stopped. termiHub can start it and connect.");
     expect(connectionErrorHint("ssh", "not-running")).toBeNull();
+  });
+});
+
+describe("busy serial port (#7109)", () => {
+  it("heads a busy serial port with its name", () => {
+    expect(connectionErrorHeading("busy", "serial", false, undefined, "/dev/ttyUSB0")).toBe(
+      "/dev/ttyUSB0 is in use"
+    );
+  });
+
+  it("falls back to a generic busy heading without a port", () => {
+    expect(connectionErrorHeading("busy", "serial")).toBe("Serial port in use");
+    expect(connectionErrorHeading("busy", "serial", false, undefined, "  ")).toBe(
+      "Serial port in use"
+    );
+  });
+
+  it("keeps the generic heading for a busy failure on another backend", () => {
+    expect(connectionErrorHeading("busy", "ssh")).toBeNull();
+  });
+
+  it("names the tab that already has the port open", () => {
+    const copy = serialPortInTabCopy("Bench console");
+    expect(copy.heading).toBe("Port already open in “Bench console”");
+    expect(copy.hint.text).toMatch(/Switch to that tab/);
   });
 });

@@ -8,7 +8,7 @@ export type VisualStoreState = Record<string, (...args: unknown[]) => unknown>;
 
 export interface VisualHandle {
   /** The app store (the same module instance the app uses). */
-  store: { getState(): VisualStoreState };
+  store: { getState(): VisualStoreState; setState(partial: Record<string, unknown>): void };
   /** The plugin update-check store (#6901): seed its `indexOffers`. */
   pluginUpdates: { setState(partial: Record<string, unknown>): void };
   /** Emit a backend event to the app's mocked listeners (terminal output, #4949). */

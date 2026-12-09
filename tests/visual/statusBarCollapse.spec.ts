@@ -478,10 +478,12 @@ for (const viewport of WINDOWS) {
           );
           if (!el || el.closest("[data-testid=status-bar-overflow-panel]")) return null;
           const compact = !!el.closest(".status-bar__slot--compact");
+          // A warning (a failed agent, #7128) keeps its words longer by design.
+          const warning = el.hasAttribute("data-status-warning");
           // What is seen: a short form's label is there for screen readers only.
           const seen = el.cloneNode(true) as HTMLElement;
           if (compact) seen.querySelectorAll(".status-bar__label").forEach((l) => l.remove());
-          return { testId, compact, text: (seen.textContent ?? "").trim() };
+          return { testId, compact, warning, text: (seen.textContent ?? "").trim() };
         })
       );
       const inBar = counts.filter((c) => c !== null);
@@ -489,7 +491,10 @@ for (const viewport of WINDOWS) {
         expect.soft(count.text, `${count.testId} shows its number`).toMatch(/\d/);
       }
       expect
-        .soft(new Set(inBar.map((c) => c.compact)).size, "neutral counts shrink together")
+        .soft(
+          new Set(inBar.filter((c) => !c.warning).map((c) => c.compact)).size,
+          "neutral counts shrink together"
+        )
         .toBeLessThanOrEqual(1);
 
       const hidden = bar.items.filter((item) => !item.shown).map((item) => item.testId);

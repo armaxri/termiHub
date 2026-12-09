@@ -67,6 +67,17 @@ describe("classifyTestFailure (#6645)", () => {
     expect(failure.fields[0]).toBe("keyPath");
   });
 
+  it("points a refused RDP security negotiation at the Security setting (#7108)", () => {
+    const failure = classifyTestFailure(
+      { code: "security_unsupported", message: "negotiation failure" },
+      "rdp",
+      { securityMode: "nla" }
+    );
+    expect(failure.heading).toBe("The server's security type isn't supported");
+    expect(failure.hint).toMatch(/Set Security to Auto or TLS/);
+    expect(failure.fields).toEqual(["securityMode"]);
+  });
+
   it("says Timed out for a timeout", () => {
     expect(classifyTestFailure({ code: "timeout", message: "t" }, "ssh").heading).toBe("Timed out");
   });
