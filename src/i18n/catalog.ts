@@ -58,6 +58,12 @@ const en = {
     "No container with this name exists. Check the name, or start its Compose project (for example with docker compose up -d).",
   "connection.hint.notFound.dockerNamed":
     "No container named '{name}' exists. Check the name, or start its Compose project (for example with docker compose up -d).",
+  // A WSL distribution that was unregistered or renamed (#6991).
+  "connection.heading.notFound.wsl": "WSL distribution not found",
+  "connection.hint.notFound.wsl":
+    "This WSL distribution is not installed on this computer. Choose an installed one in the connection's Distribution setting, or install it.",
+  "connection.hint.notFound.wslNamed":
+    "'{name}' is not installed on this computer. Choose an installed distribution in the connection's Distribution setting, or install it with:",
   "connection.hint.permission.title": "Permission denied",
   "connection.hint.permission.serial.linux":
     "On Linux, add your user to the dialout group and re-login:",
