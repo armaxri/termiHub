@@ -54,6 +54,7 @@ import type { AutomationStep } from "@/types/generated/AutomationStep";
 import type { WorkflowCondition, WorkflowStepRetry } from "@/types/workflow";
 import { frontendWarn } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
+import type { RunFailure } from "./runFailure";
 import { clock } from "@/utils/clock";
 
 /**
@@ -284,6 +285,8 @@ export interface WorkflowToleratedFailure {
   stepIndex: number;
   /** The failure reason of the step's final attempt. */
   error: string;
+  /** Why it failed, as a kind (#7158). */
+  failure?: RunFailure;
   /** How many times the step was attempted (1 + retries used). */
   attempts: number;
 }
@@ -299,8 +302,10 @@ export interface WorkflowRunResult {
   stepsCompleted: number;
   /** For `failed`: the 0-based index of the step that failed. */
   failedStepIndex?: number;
-  /** For `failed`: a human-readable reason. */
+  /** For `failed`: a human-readable reason (for the log and old History records). */
   error?: string;
+  /** For `failed`: why, as a kind the UI words (#7158). */
+  failure?: RunFailure;
   /** It was refused before its first step: nothing was typed. */
   notStarted?: true;
   /**
@@ -523,6 +528,8 @@ export interface WorkflowStepContinuedEvent {
   step: RunnableStep;
   /** The failure reason of the final attempt. */
   error: string;
+  /** Why it failed, as a kind (#7158). */
+  failure?: RunFailure;
   /** How many times the step was attempted. */
   attempts: number;
 }
@@ -548,6 +555,8 @@ export interface WorkflowNestedRunEvent {
   failedStepIndex?: number;
   /** For a failed run: why its step failed. */
   error?: string;
+  /** For a failed run: why, as a kind (#7158). */
+  failure?: RunFailure;
 }
 
 /** Optional lifecycle hooks fired as a run advances. */
@@ -594,6 +603,8 @@ type StepOutcome =
   | {
       ok: false;
       error: string;
+      /** Why, as a kind the UI words (#7158). */
+      failure: RunFailure;
       /** Ends the run whatever the error handling of this step and those around it says. */
       fatal?: true;
     };
@@ -607,6 +618,14 @@ export const MAX_WAIT_STEP_MS = 3_600_000;
 
 /** Error surfaced when a session vanishes mid-send. */
 const SESSION_GONE = "the target terminal is no longer connected";
+
+/** A failed step: its log text and its kind (#7158). */
+function fail(error: string, failure: RunFailure): StepOutcome {
+  return { ok: false, error, failure };
+}
+
+/** The terminal stopped accepting input. */
+const GONE = (): StepOutcome => fail(SESSION_GONE, { kind: "disconnected" });
 
 /**
  * Clamp a caller-authored delay to `[0, max]` (and treat a non-finite value as
@@ -690,22 +709,32 @@ function splitScriptLines(script: string): string[] {
 async function resolveScriptBody(
   step: Extract<RunnableStep, { kind: "run-script" }>,
   deps: WorkflowRunnerDeps
-): Promise<{ ok: true; body: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; body: string } | Extract<StepOutcome, { ok: false }>> {
   const path = step.sourcePath;
   if (!path) return { ok: true, body: step.script };
   if (!deps.isScriptSourceTrusted?.(path)) {
     return {
       ok: false,
       error: `script file "${path}" was not confirmed on this machine; confirm or re-pick it in the step editor before running`,
+      failure: { kind: "scriptUnconfirmed", path },
     };
   }
   if (!deps.readScriptFile) {
-    return { ok: false, error: `script file "${path}" cannot be read in this context` };
+    return {
+      ok: false,
+      error: `script file "${path}" cannot be read in this context`,
+      failure: { kind: "scriptUnreadable", path },
+    };
   }
   try {
     return { ok: true, body: await deps.readScriptFile(path) };
   } catch (err) {
-    return { ok: false, error: `could not read script file "${path}": ${errorMessage(err)}` };
+    const detail = errorMessage(err);
+    return {
+      ok: false,
+      error: `could not read script file "${path}": ${detail}`,
+      failure: { kind: "scriptUnreadable", path, detail },
+    };
   }
 }
 
@@ -894,12 +923,11 @@ async function typeKeys(
       return { ok: true, cancelled: true };
     case "error":
     default:
-      return {
-        ok: false,
-        error:
-          `${SESSION_GONE} (typed ${result.stepsPlayed} of ${step.chunks.length} ` +
+      return fail(
+        `${SESSION_GONE} (typed ${result.stepsPlayed} of ${step.chunks.length} ` +
           `chunk${step.chunks.length === 1 ? "" : "s"})`,
-      };
+        { kind: "disconnected", typed: result.stepsPlayed, total: step.chunks.length }
+      );
   }
 }
 
@@ -923,25 +951,26 @@ async function runNestedAutomation(
   callChain: readonly string[]
 ): Promise<StepOutcome> {
   if (!deps.resolveAutomation) {
-    return { ok: false, error: 'the "run-automation" step requires an automation lookup' };
+    return fail('the "run-automation" step requires an automation lookup', {
+      kind: "unsupported",
+      step: "run-automation",
+    });
   }
   if (callChain.includes(automationId)) {
-    return {
-      ok: false,
-      error: `automation calls itself: ${describeAutomationCycle([...callChain, automationId], deps)}`,
-    };
+    const chain = describeAutomationCycle([...callChain, automationId], deps);
+    return fail(`automation calls itself: ${chain}`, { kind: "automationCycle", chain });
   }
   // The outermost automation is not a call, so a chain of N ids makes this the
   // N-th call (the first call when the run was started without a chain).
   const calls = Math.max(1, callChain.length);
   if (calls > MAX_AUTOMATION_DEPTH) {
-    return {
-      ok: false,
-      error: `automations call each other more than ${MAX_AUTOMATION_DEPTH} levels deep`,
-    };
+    return fail(`automations call each other more than ${MAX_AUTOMATION_DEPTH} levels deep`, {
+      kind: "tooDeep",
+      limit: MAX_AUTOMATION_DEPTH,
+    });
   }
   const callee = deps.resolveAutomation(automationId);
-  if (!callee) return { ok: false, error: MISSING_AUTOMATION_REASON };
+  if (!callee) return fail(MISSING_AUTOMATION_REASON, { kind: "missingAutomation" });
 
   const chain = [...callChain, automationId];
   const values = calleeParamValues(callee, paramValues);
@@ -949,7 +978,7 @@ async function runNestedAutomation(
   const finish = (
     status: WorkflowNestedRunEvent["status"],
     stepsCompleted: number,
-    failure?: { index: number; error: string }
+    failure?: { index: number; error: string; failure: RunFailure }
   ): void => {
     const event: WorkflowNestedRunEvent = {
       automation: callee,
@@ -961,6 +990,7 @@ async function runNestedAutomation(
     if (failure) {
       event.failedStepIndex = failure.index;
       event.error = failure.error;
+      event.failure = failure.failure;
     }
     policy?.hooks?.onNestedRunFinished?.(event);
   };
@@ -981,10 +1011,11 @@ async function runNestedAutomation(
       chain
     );
     if (!outcome.ok) {
-      finish("failed", i, { index: i, error: outcome.error });
+      finish("failed", i, { index: i, error: outcome.error, failure: outcome.failure });
       return {
         ok: false,
         error: `in automation “${callee.name}”, step ${i + 1}: ${outcome.error}`,
+        failure: { kind: "nested", automation: callee.name, step: i + 1, inner: outcome.failure },
         ...(outcome.fatal ? { fatal: true } : {}),
       };
     }
@@ -1039,11 +1070,11 @@ export async function executeStep(
   switch (resolved.kind) {
     case "send-command": {
       const delivered = await deps.send(resolved.command + LINE_TERMINATOR);
-      return delivered ? { ok: true } : { ok: false, error: SESSION_GONE };
+      return delivered ? { ok: true } : GONE();
     }
     case "run-script": {
       const body = await resolveScriptBody(resolved, deps);
-      if (!body.ok) return { ok: false, error: body.error };
+      if (!body.ok) return body;
       const lines = splitScriptLines(body.body);
       const perLineDelay = clampDelay(resolved.perLineDelayMs);
       for (let i = 0; i < lines.length; i++) {
@@ -1051,7 +1082,7 @@ export async function executeStep(
         if (i > 0 && perLineDelay > 0) await sleepUnlessCancelled(perLineDelay, deps, signal);
         if (cancelled()) return { ok: true, cancelled: true };
         const delivered = await deps.send(lines[i] + LINE_TERMINATOR);
-        if (!delivered) return { ok: false, error: SESSION_GONE };
+        if (!delivered) return GONE();
       }
       return { ok: true };
     }
@@ -1079,7 +1110,10 @@ export async function executeStep(
     case "run-local-process": {
       // Guarded, security-critical (#1857). Fail-closed at every gate.
       if (!deps.runLocalProcess) {
-        return { ok: false, error: 'the "run-local-process" step requires a local-process seam' };
+        return fail('the "run-local-process" step requires a local-process seam', {
+          kind: "unsupported",
+          step: "run-local-process",
+        });
       }
       // GUARDRAIL: never spawn without explicit authorization. Absent seam or a
       // refusal both mean "not authorized" — the process is never spawned.
@@ -1092,10 +1126,12 @@ export async function executeStep(
           )
         : false;
       if (authorized !== true) {
-        return {
-          ok: false,
-          error: authorized ? authorized.refused : `“${resolved.program}” was not allowed to run`,
-        };
+        const program = resolved.program;
+        return fail(authorized ? authorized.refused : `“${program}” was not allowed to run`, {
+          kind: "programRefused",
+          program,
+          ...(authorized ? { reason: authorized.refused } : {}),
+        });
       }
       // A cancel observed before the spawn aborts the run without spawning.
       if (cancelled()) return { ok: true, cancelled: true };
@@ -1105,24 +1141,28 @@ export async function executeStep(
         signal,
       });
       if (result.cancelled) return { ok: true, cancelled: true };
-      if (result.error !== undefined) return { ok: false, error: result.error };
+      const program = resolved.program;
+      if (result.error !== undefined) {
+        return fail(result.error, { kind: "programError", program, detail: result.error });
+      }
       if (result.timedOut) {
-        return { ok: false, error: `local process "${resolved.program}" timed out` };
+        return fail(`local process "${program}" timed out`, { kind: "programTimeout", program });
       }
       if (result.exitCode === 0) return { ok: true };
-      return {
-        ok: false,
-        error: `local process "${resolved.program}" exited with code ${result.exitCode ?? "unknown"}`,
-      };
+      return fail(`local process "${program}" exited with code ${result.exitCode ?? "unknown"}`, {
+        kind: "programExit",
+        program,
+        exitCode: result.exitCode,
+      });
     }
     case "conditional": {
       // Bound nesting before descending so a conditional that nests itself
       // (an authoring loop) fails fast instead of blowing the stack.
       if (depth >= MAX_CONDITIONAL_DEPTH) {
-        return {
-          ok: false,
-          error: `conditional nesting exceeds the maximum depth of ${MAX_CONDITIONAL_DEPTH}`,
-        };
+        return fail(`conditional nesting exceeds the maximum depth of ${MAX_CONDITIONAL_DEPTH}`, {
+          kind: "nestingLimit",
+          limit: MAX_CONDITIONAL_DEPTH,
+        });
       }
       // The operands were interpolated by the substitution pass above, so the
       // comparison is over resolved values. A false condition with no `else`
@@ -1150,7 +1190,10 @@ export async function executeStep(
       // Bound nesting before descending so a loop that nests itself fails fast
       // instead of blowing the stack (the loop analogue of the conditional bound).
       if (depth >= MAX_LOOP_DEPTH) {
-        return { ok: false, error: `loop nesting exceeds the maximum depth of ${MAX_LOOP_DEPTH}` };
+        return fail(`loop nesting exceeds the maximum depth of ${MAX_LOOP_DEPTH}`, {
+          kind: "nestingLimit",
+          limit: MAX_LOOP_DEPTH,
+        });
       }
       const base = paramValues ?? {};
       // Run the body once for iteration `i`, exposing the reserved
@@ -1208,10 +1251,10 @@ export async function executeStep(
         };
         if (!evaluateCondition(resolvedCondition)) return { ok: true };
         if (i >= MAX_LOOP_ITERATIONS) {
-          return {
-            ok: false,
-            error: `while-loop exceeded the maximum of ${MAX_LOOP_ITERATIONS} iterations`,
-          };
+          return fail(`while-loop exceeded the maximum of ${MAX_LOOP_ITERATIONS} iterations`, {
+            kind: "loopLimit",
+            limit: MAX_LOOP_ITERATIONS,
+          });
         }
         const early = await runBody(i);
         if (early) return early;
@@ -1219,10 +1262,10 @@ export async function executeStep(
     }
     case "wait-for-output": {
       if (!deps.waitForOutput) {
-        return {
-          ok: false,
-          error: 'the "wait-for-output" step requires a terminal-output seam',
-        };
+        return fail('the "wait-for-output" step requires a terminal-output seam', {
+          kind: "unsupported",
+          step: "wait-for-output",
+        });
       }
       const isRegex = resolved.isRegex ?? false;
       // Reject an invalid regex up front so the run fails with a clear message
@@ -1231,10 +1274,10 @@ export async function executeStep(
         try {
           new RegExp(resolved.pattern);
         } catch {
-          return {
-            ok: false,
-            error: `wait-for-output has an invalid regular expression: ${resolved.pattern}`,
-          };
+          return fail(`wait-for-output has an invalid regular expression: ${resolved.pattern}`, {
+            kind: "invalidPattern",
+            pattern: resolved.pattern,
+          });
         }
       }
       const timeoutMs = clampWaitTimeout(resolved.timeoutMs);
@@ -1243,29 +1286,48 @@ export async function executeStep(
       });
       if (result.cancelled) return { ok: true, cancelled: true };
       if (result.matched) return { ok: true };
+      const pattern = resolved.pattern;
       if (result.timedOut) {
-        return {
-          ok: false,
-          error:
-            `wait-for-output timed out after ${timeoutMs} ms waiting for ` +
-            `${isRegex ? "pattern" : "text"} "${resolved.pattern}"`,
-        };
+        return fail(
+          `wait-for-output timed out after ${timeoutMs} ms waiting for ` +
+            `${isRegex ? "pattern" : "text"} "${pattern}"`,
+          { kind: "outputTimeout", pattern, isRegex, timeoutMs }
+        );
       }
-      return { ok: false, error: "wait-for-output ended without a match" };
+      return fail("wait-for-output ended without a match", {
+        kind: "outputEnded",
+        pattern,
+        isRegex,
+      });
     }
     case "wait-for-user": {
-      if (!deps.waitForUser) return { ok: false, error: WAIT_FOR_USER_NOBODY, fatal: true };
+      if (!deps.waitForUser) {
+        return {
+          ok: false,
+          error: WAIT_FOR_USER_NOBODY,
+          failure: { kind: "unattended" },
+          fatal: true,
+        };
+      }
       const result = await deps.waitForUser(resolved.message, { signal });
       if (result === "cancelled") return { ok: true, cancelled: true };
       if (result === "continued") return { ok: true };
-      return { ok: false, error: WAIT_FOR_USER_ERROR[result], fatal: true };
+      return {
+        ok: false,
+        error: WAIT_FOR_USER_ERROR[result],
+        failure:
+          result === "gone"
+            ? { kind: "waitGone" }
+            : { kind: "waitTimedOut", minutes: WAIT_FOR_USER_LIMIT_MS / 60_000 },
+        fatal: true,
+      };
     }
     default: {
       // Exhaustiveness guard: a new step kind must add a case above.
       const _exhaustive: never = resolved;
       // Only the kind: the error is kept in the run history, the step is not.
       const { kind } = _exhaustive as { kind: string };
-      return { ok: false, error: `unknown workflow step kind: "${kind}"` };
+      return fail(`unknown workflow step kind: "${kind}"`, { kind: "unknownStep", stepKind: kind });
     }
   }
 }
@@ -1301,11 +1363,13 @@ export async function executeStepWithPolicy(
   const maxAttempts = maxRetries + 1;
   let attempt = 0;
   let lastError = "";
+  let lastFailure: RunFailure = { kind: "other", detail: "" };
   for (;;) {
     attempt += 1;
     const outcome = await executeStep(step, deps, signal, paramValues, depth, policy, callChain);
     if (outcome.ok || outcome.fatal) return outcome;
     lastError = outcome.error;
+    lastFailure = outcome.failure;
     if (attempt >= maxAttempts) break;
     const delayMs = retryDelayMs(step.retry, attempt);
     frontendWarn(
@@ -1334,12 +1398,14 @@ export async function executeStepWithPolicy(
       policy.continuedFailures.push({
         stepIndex: policy.stepIndex,
         error: lastError,
+        failure: lastFailure,
         attempts: attempt,
       });
       policy.hooks?.onStepContinued?.({
         stepIndex: policy.stepIndex,
         step,
         error: lastError,
+        failure: lastFailure,
         attempts: attempt,
       });
     }
@@ -1348,6 +1414,7 @@ export async function executeStepWithPolicy(
   return {
     ok: false,
     error: attempt > 1 ? `${lastError} (after ${attempt} attempts)` : lastError,
+    failure: attempt > 1 ? { ...lastFailure, attempts: attempt } : lastFailure,
   };
 }
 
@@ -1428,6 +1495,7 @@ export function runWorkflow(
           stepsCompleted: i,
           failedStepIndex: i,
           error: outcome.error,
+          failure: outcome.failure,
         });
       }
       // A multi-part step that aborted mid-flight on cancel: end the run without
