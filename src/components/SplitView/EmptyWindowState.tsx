@@ -3,9 +3,12 @@ import { AppWindow, Plus, Network, X } from "lucide-react";
 import { ImportIcon } from "@/components/ui/transferIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useWindowInfo } from "@/hooks/useWindowInfo";
-import { Button, EmptyState, Tooltip, TruncatedText } from "@/components/ui";
+import { Button, EmptyState, Tooltip, TruncatedText, toast } from "@/components/ui";
 import { BackupRestoreDialog } from "@/components/Settings/BackupRestoreDialog";
+import { PRIVACY_URL } from "@/components/Settings/AboutSettings";
+import { openHelpUrl } from "@/services/helpActions";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { connectSavedConnection } from "@/utils/connectSavedConnection";
 import { pickRecentConnections } from "@/utils/recentConnections";
@@ -32,6 +35,13 @@ export const DRAG_TAB_HINT = "Or drag a tab here.";
 
 /** The empty window's pointer to the command palette, before its key (#7199). */
 export const PALETTE_HINT = "Find any command with";
+
+/**
+ * The welcome's privacy line (#7198): the update check is the one request
+ * termiHub makes on its own, 5 seconds after start, so the welcome says so
+ * before it happens.
+ */
+export const PRIVACY_LINE = "termiHub checks GitHub for updates. Nothing else is sent.";
 
 /** Props of {@link EmptyWindowState}. */
 export interface EmptyWindowStateProps {
@@ -60,7 +70,9 @@ export interface EmptyWindowStateProps {
  *   "New terminal" and "Restore from backup…" (R-085) are secondary. Under them,
  *   the import route ({@link FirstRunImportActions}): a MobaXterm configuration
  *   or `~/.ssh/config` hosts found on this computer, or a link to Settings ▸
- *   Import & migration. The sidebar's first-run card steps its own button down
+ *   Import & migration. Last, one muted line says termiHub checks GitHub for
+ *   updates, with links to the privacy notice and Settings ▸ Updates (#7198);
+ *   it shows only while automatic update checks are on. The sidebar's first-run card steps its own button down
  *   to secondary meanwhile, so there is one primary on screen.
  *
  * The power-user "Move to window" hint is shown only when more than one window
@@ -83,6 +95,8 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const sessionHistory = useAppStore((s) => s.sessionHistory);
+  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
+  const autoCheckUpdates = useProjectedSettings().updates?.autoCheck ?? true;
   const { connections } = useProjectedConnections();
   const { count: windowCount } = useWindowInfo();
   const [restoreOpen, setRestoreOpen] = useState(false);
@@ -264,6 +278,34 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                 >
                   <kbd>{paletteKey}</kbd>
                 </button>
+              </p>
+            )}
+            {welcome && autoCheckUpdates && (
+              <p className="empty-window__hint" data-testid="empty-window-privacy">
+                {PRIVACY_LINE}{" "}
+                <Button
+                  variant="link"
+                  size="sm"
+                  aria-label="Privacy notice"
+                  onClick={() => {
+                    openHelpUrl(PRIVACY_URL).catch((err: unknown) => {
+                      toast.failure({ title: "Couldn't open the privacy notice", reason: err });
+                    });
+                  }}
+                  data-testid="empty-window-privacy-link"
+                >
+                  Privacy
+                </Button>
+                <span aria-hidden="true"> · </span>
+                <Button
+                  variant="link"
+                  size="sm"
+                  aria-label="Change update checks"
+                  onClick={() => openSettingsTab({ category: "updates" })}
+                  data-testid="empty-window-privacy-change"
+                >
+                  Change
+                </Button>
               </p>
             )}
           </div>
