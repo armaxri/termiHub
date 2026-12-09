@@ -2,7 +2,10 @@ import { useCallback } from "react";
 import { KeyRound, Lock, LockOpen } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { lockCredentialStore } from "@/services/api";
-import { toast } from "@/components/ui";
+import { StatusDot, toast } from "@/components/ui";
+import type { CredentialStoreStatusInfo } from "@/types/credential";
+import type { Attention } from "@/utils/attention";
+import { openPasswordsSettings } from "@/utils/credentialSaveFailure";
 import "./CredentialStoreIndicator.css";
 import { t } from "@/i18n/catalog";
 
@@ -15,9 +18,23 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  * a click opens the unlock dialog when locked and locks the store now when
  * unlocked. Toasts keep clear of the status bar (#5830), so none covers it.
  * For "os_keychain" mode it shows a static, non-interactive "Keychain"
- * indicator (the OS manages access, so there is no in-app lock toggle).
+ * indicator while the keychain works (the OS manages access, so there is no
+ * in-app lock toggle). When the keychain can't be reached (#7074) it says
+ * "Keychain unavailable" with the amber attention dot (#6901) and becomes a
+ * button that opens Settings ▸ Passwords, where the notice and "Use Master
+ * password instead" are.
  * It is hidden for "none" mode.
  */
+/**
+ * The keychain indicator's attention (#7074, #6901): amber while the OS
+ * keychain can't be reached, so saved passwords can't be read or saved;
+ * `null` while it works.
+ */
+function keychainAttention(status: CredentialStoreStatusInfo | null): Attention | null {
+  if (status?.mode !== "os_keychain" || status.status !== "unavailable") return null;
+  return { tone: "notice", label: t("statusBar.keychain.unavailable") };
+}
+
 export function CredentialStoreIndicator() {
   const status = useAppStore((s) => s.credentialStoreStatus);
   const setUnlockDialogOpen = useAppStore((s) => s.setUnlockDialogOpen);
@@ -38,15 +55,41 @@ export function CredentialStoreIndicator() {
   if (!status) return null;
 
   if (status.mode === "os_keychain") {
+    const attention = keychainAttention(status);
+    if (attention) {
+      const title = t("statusBar.keychain.unavailableTitle");
+      return (
+        <button
+          type="button"
+          className="status-bar__item status-bar__item--interactive credential-indicator"
+          onClick={openPasswordsSettings}
+          aria-label={title}
+          title={title}
+          data-state="unavailable"
+          data-testid="credential-store-indicator"
+        >
+          <KeyRound size={ICON_SIZE.xs} data-icon="key-round" aria-hidden />
+          {attention.label}
+          <StatusDot
+            tone={attention.tone}
+            size="sm"
+            className="status-bar__attention-dot"
+            testId="credential-store-indicator-dot"
+            ariaHidden
+          />
+        </button>
+      );
+    }
     return (
       <span
         className="status-bar__item credential-indicator"
-        title="Credentials are stored in the native OS credential store"
+        title={t("statusBar.keychain.title")}
+        data-state="available"
         data-testid="credential-store-indicator"
       >
         {/* The key glyph means saved credentials; no connection type uses it (#5850). */}
         <KeyRound size={ICON_SIZE.xs} data-icon="key-round" />
-        Keychain
+        {t("statusBar.keychain.label")}
       </span>
     );
   }
