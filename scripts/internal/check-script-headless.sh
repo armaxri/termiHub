@@ -102,6 +102,7 @@ SCRIPTS=(
   "scripts/internal/macos-signing-keychain.sh"
   "scripts/internal/macos-release-signing.sh"
   "scripts/internal/native-sshd-fixture.sh"
+  "scripts/internal/readme-screenshots.sh"
   "scripts/internal/plugin-index-signing.sh"
   "scripts/internal/plugin-ipc-fuzz.sh"
   "scripts/internal/real-keychain-tests.sh"
