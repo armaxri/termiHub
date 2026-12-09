@@ -759,6 +759,8 @@ const en = {
   "connection.state.notConnected": "Not connected",
   "connection.heading.connecting": "Connecting…",
   "connection.heading.reconnecting": "Reconnecting…",
+  // A reconnect whose cause is known names it first (#7125).
+  "connection.heading.reconnectingCause": "{cause} — reconnecting…",
   "connection.heading.failed": "Connection failed",
   "connection.heading.ended": "Session ended",
   // The verbs, one per state: Abort a connect, Retry a failed one, Stop
@@ -1875,6 +1877,8 @@ const en = {
   "agent.delete.confirm": "Delete",
   "agent.delete.stopAndDelete": "Stop and delete",
   "agent.delete.stopFailed": "Couldn't stop what “{agent}” runs, so it was not deleted",
+  "settings.save.failed": "Couldn't save settings",
+  "settings.save.failed.named": "Couldn't save “{setting}”",
 } as const;
 
 /** A stable id naming one catalog message. */

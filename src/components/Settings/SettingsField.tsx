@@ -5,7 +5,12 @@ import type { FieldHintVariant } from "../ui/Field";
 import { Button } from "../ui/Button";
 import { Toggle } from "../ui/Toggle";
 import { SettingsHelpTip } from "./SettingsHelpTip";
-import { SETTINGS_FIELD_ATTR, SettingsSavedMark, useSavedFieldId } from "./settingsSavedAck";
+import {
+  SETTINGS_FIELD_ATTR,
+  SettingsNotSavedMark,
+  SettingsSavedMark,
+  useSaveStatusFor,
+} from "./settingsSavedAck";
 
 /** Visual variant applied to the field's hint text. */
 export type SettingsHintVariant = FieldHintVariant;
@@ -107,9 +112,10 @@ export function SettingsField({
   anchor,
 }: SettingsFieldProps): ReactElement {
   // Lets the panel show its "Saved" tick beside this field's label once an
-  // edit made here has been auto-saved (#5562).
+  // edit made here has been auto-saved (#5562), or "Not saved" when that
+  // save failed (#7135).
   const fieldId = useId();
-  const saved = useSavedFieldId() === fieldId;
+  const saveStatus = useSaveStatusFor(fieldId);
   const hasHelp = help !== undefined && help !== null && help !== false;
   return (
     <Field
@@ -118,14 +124,15 @@ export function SettingsField({
         ? { "data-settings-anchor": anchor, "data-settings-anchor-focus": "control" }
         : {})}
       labelAccessory={
-        saved || labelAccessory || hasHelp ? (
+        saveStatus || labelAccessory || hasHelp ? (
           <>
             {hasHelp && (
               <SettingsHelpTip name={label} data-testid={helpTestId}>
                 {help}
               </SettingsHelpTip>
             )}
-            {saved && <SettingsSavedMark />}
+            {saveStatus === "saved" && <SettingsSavedMark />}
+            {saveStatus === "failed" && <SettingsNotSavedMark />}
             {labelAccessory}
           </>
         ) : undefined

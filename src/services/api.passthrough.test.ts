@@ -112,6 +112,7 @@ import {
   reorderConnections,
   // portable mode + update checker + logging
   getAppMode,
+  getConfigDir,
   listConfigFiles,
   exportConfigToPortable,
   importConfigFromPortable,
@@ -1331,6 +1332,15 @@ describe("api pass-through wrappers (#2975)", () => {
 
       expect(mockedInvoke).toHaveBeenCalledWith("get_app_mode");
       expect(result).toEqual(info);
+    });
+
+    it("getConfigDir returns the effective config directory (#7140)", async () => {
+      mockedInvoke.mockResolvedValue("/home/me/.config/termihub");
+
+      const result = await getConfigDir();
+
+      expect(mockedInvoke).toHaveBeenCalledWith("get_config_dir");
+      expect(result).toBe("/home/me/.config/termihub");
     });
 
     it("listConfigFiles forwards the directory", async () => {

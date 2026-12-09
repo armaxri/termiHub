@@ -1058,6 +1058,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::backup::restart_after_backup_restore,
             // Portable mode
             commands::portable::get_app_mode,
+            commands::portable::get_config_dir,
             commands::portable::list_config_files,
             commands::portable::export_config_to_portable,
             commands::portable::import_config_from_portable,
