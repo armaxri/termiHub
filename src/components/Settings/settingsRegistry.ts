@@ -257,6 +257,11 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "terminal colors",
       "colours",
       "ansi",
+      // The built-in high contrast pair is picked here (#7232).
+      "high contrast",
+      "contrast",
+      "accessibility",
+      "a11y",
     ],
   },
   {
