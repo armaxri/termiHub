@@ -165,6 +165,24 @@ pub async fn read_agent_crash_report(
     .map_err(|e| format!("reading the agent crash report failed: {e}"))?
 }
 
+/// Redact free text before it leaves the app (#7017): Log Viewer copy and
+/// save, and "Copy debug info". It is the same pass the diagnostics zip uses,
+/// so every way out masks secrets, host names, IP addresses, usernames and home
+/// paths alike. The frontend never falls back to the unredacted text when this
+/// fails.
+#[tauri::command]
+pub async fn redact_diagnostic_text(text: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || redact_text(&Redactor::for_current_environment(), &text))
+        .await
+        .map_err(|e| format!("redacting the text failed: {e}"))
+}
+
+/// The pure core of [`redact_diagnostic_text`], with the redactor injected so
+/// tests use made-up machine facts instead of the real environment.
+fn redact_text(redactor: &Redactor, text: &str) -> String {
+    redactor.redact(text)
+}
+
 /// Write the redacted diagnostics zip to the user-chosen `destination`.
 ///
 /// `agent_reports` are the remote agent crash reports the user kept selected in
@@ -237,6 +255,57 @@ fn validate_destination(destination: &str) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use termihub_core::diagnostics::redact::RedactionContext;
+
+    /// A redactor for a made-up machine: user `alice` on `alice-mbp`.
+    fn made_up_redactor() -> Redactor {
+        Redactor::new(RedactionContext {
+            home_dirs: vec!["/Users/alice".into()],
+            usernames: vec!["alice".into()],
+            hostnames: vec!["alice-mbp".into()],
+        })
+    }
+
+    #[test]
+    fn log_text_masks_hosts_ips_users_and_home_paths() {
+        let log = "12:00:00.000 INFO  termihub::ssh connecting deploy@build-01.corp.example.com \
+                   (10.20.30.40) key /Users/alice/.ssh/id_ed25519 on alice-mbp \
+                   for /home/bob/project password=hunter2";
+        let out = redact_text(&made_up_redactor(), log);
+        for leaked in [
+            "deploy",
+            "build-01",
+            "corp.example.com",
+            "10.20.30.40",
+            "alice",
+            "/Users/alice",
+            "bob",
+            "hunter2",
+        ] {
+            assert!(!out.contains(leaked), "{leaked:?} leaked in {out:?}");
+        }
+        assert!(out.contains("[user]@[host]"), "{out}");
+        assert!(out.contains("[ip]"), "{out}");
+        assert!(out.contains("~/.ssh/id_ed25519"), "{out}");
+        assert!(out.contains("termihub::ssh"), "{out}");
+    }
+
+    #[test]
+    fn debug_info_log_path_becomes_home_relative() {
+        let info = "Log file:         /Users/alice/Library/Logs/termihub/termihub.log";
+        let out = redact_text(&made_up_redactor(), info);
+        assert_eq!(
+            out,
+            "Log file:         ~/Library/Logs/termihub/termihub.log"
+        );
+    }
+
+    #[test]
+    fn redaction_is_idempotent() {
+        let r = made_up_redactor();
+        let once = redact_text(&r, "ssh alice@10.0.0.7 in /Users/alice/work");
+        assert_eq!(redact_text(&r, &once), once);
+    }
 
     #[test]
     fn destination_must_be_an_absolute_zip_in_an_existing_folder() {

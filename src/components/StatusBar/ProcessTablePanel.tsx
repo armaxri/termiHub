@@ -112,7 +112,7 @@ export function ProcessTablePanel({
         setError(message);
         // Surface the failure on the first (user-triggered) load; a background
         // refresh failure updates the inline error without a toast spam.
-        if (initial) toast.error(`Failed to list processes: ${message}`);
+        if (initial) toast.failure({ title: `Couldn't list processes`, reason: message });
       } finally {
         if (initial) setLoading(false);
       }

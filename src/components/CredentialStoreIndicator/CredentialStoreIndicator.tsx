@@ -4,7 +4,6 @@ import { useAppStore } from "@/store/appStore";
 import { lockCredentialStore } from "@/services/api";
 import { toast } from "@/components/ui";
 import "./CredentialStoreIndicator.css";
-import { errorMessage } from "@/utils/errorMessage";
 import { t } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -31,7 +30,7 @@ export function CredentialStoreIndicator() {
       try {
         await lockCredentialStore();
       } catch (err) {
-        toast.error(`Failed to lock credential store: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't lock credential store`, reason: err });
       }
     }
   }, [status, setUnlockDialogOpen]);

@@ -41,6 +41,7 @@ const mockedStoreCredential = vi.mocked(storeCredential);
 let addTabSpy: ReturnType<typeof vi.fn>;
 let requestUnlockSpy: ReturnType<typeof vi.fn>;
 
+/** A saved SSH connection; "Save credentials" is on unless `extra` says otherwise (#6963). */
 function ssh(authMethod: string, extra: Record<string, unknown> = {}): SavedConnection {
   return {
     id: "conn-1",
@@ -48,7 +49,7 @@ function ssh(authMethod: string, extra: Record<string, unknown> = {}): SavedConn
     folderId: null,
     config: {
       type: "ssh",
-      config: { host: "web-1.example", username: "ops", authMethod, ...extra },
+      config: { host: "web-1.example", username: "ops", authMethod, savePassword: true, ...extra },
     },
   };
 }

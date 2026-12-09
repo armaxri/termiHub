@@ -111,7 +111,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       }
     } catch (err) {
       frontendLog("app_store", `Failed to save settings: ${errorMessage(err)}`);
-      toast.error(`Failed to save settings: ${errorMessage(err)}`, { id: "save-settings-error" });
+      toast.failure({ title: `Couldn't save settings`, reason: err, id: "save-settings-error" });
     }
   },
 

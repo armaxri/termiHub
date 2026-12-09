@@ -40,6 +40,12 @@ export interface PasswordPromptOptions {
    */
   allowSave?: boolean;
   /**
+   * The initial state of the "Save" box when it is offered. Defaults to
+   * `true`. A saved connection's connect passes its "Save credentials" flag
+   * (#6963), so the box says what the connection does.
+   */
+  saveDefault?: boolean;
+  /**
    * Name of the connection (or agent) the prompt is for, shown in the prompt's
    * title so that, with several prompts queued (#4312), the user can tell which
    * one they are answering. Empty / omitted falls back to the generic title.
@@ -113,6 +119,8 @@ export interface PasswordPromptRequest {
   notice: string;
   kind: PasswordPromptKind;
   allowSave: boolean;
+  /** See {@link PasswordPromptOptions.saveDefault}. */
+  saveDefault: boolean;
   label: string;
   /** See {@link PasswordPromptOptions.transport}; `""` when omitted. */
   transport: string;
@@ -171,6 +179,8 @@ export interface PasswordPromptSlice {
    * `true`.
    */
   passwordPromptAllowSave: boolean;
+  /** The head request's initial Save box state (#6963). */
+  passwordPromptSaveDefault: boolean;
   /** Connection name of the prompt on screen, or `""` (#4312). */
   passwordPromptLabel: string;
   /** Connection-type display name of the prompt on screen, or `""` (#5617). */
@@ -199,6 +209,7 @@ function headFields(queue: PendingPasswordPrompt[]) {
     passwordPromptNotice: head?.notice ?? "",
     passwordPromptKind: head?.kind ?? ("password" as PasswordPromptKind),
     passwordPromptAllowSave: head?.allowSave ?? true,
+    passwordPromptSaveDefault: head?.saveDefault ?? true,
     passwordPromptLabel: head?.label ?? "",
     passwordPromptTransport: head?.transport ?? "",
     passwordPromptSecretLabel: head?.secretLabel ?? "",
@@ -248,6 +259,7 @@ export const createPasswordPromptSlice: StateCreator<AppState, [], [], PasswordP
           notice,
           kind,
           allowSave: options.allowSave ?? true,
+          saveDefault: options.saveDefault ?? true,
           label: options.label ?? "",
           transport: options.transport ?? "",
           secretLabel: options.secretLabel ?? "",

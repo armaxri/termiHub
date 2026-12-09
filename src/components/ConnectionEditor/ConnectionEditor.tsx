@@ -2,6 +2,8 @@ import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react"
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
 import { announceSessionsOnOldSettings } from "@/store/savedConnectionSessions";
 import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/itemDescription";
+import { dropBlankEnvRowsFromSettings } from "@/utils/envVars";
+
 import { Controller, useController, useForm, useWatch } from "react-hook-form";
 import { useZodValidity } from "@/hooks/useZodEditorForm";
 import { z } from "zod";
@@ -151,6 +153,12 @@ import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 type EditorCategory = "connection" | "terminal" | "appearance" | "agent";
+
+/** Under a local shell's variables: which value wins (#6995). */
+const LOCAL_ENV_PRECEDENCE_NOTE = {
+  key: "envVars",
+  text: "Overrides a workspace variable of the same name.",
+};
 
 /**
  * Thrown from `handleSaveAndConnect` / `handleTest` when the user dismisses a
@@ -1054,7 +1062,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       return;
     }
     let cancelled = false;
-    resolveCredential(credentialId, "password", credentialSourceFile)
+    // Key auth saves the key's passphrase, not a password (#6963).
+    const savedType = connSettings.authMethod === "key" ? "key_passphrase" : "password";
+    resolveCredential(credentialId, savedType, credentialSourceFile)
       .then((val) => {
         if (!cancelled) setCredentialExistsInStore(val !== null);
       })
@@ -1064,7 +1074,13 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     return () => {
       cancelled = true;
     };
-  }, [credentialId, credentialSourceFile, credentialStoreStatus?.mode, connSettings.savePassword]);
+  }, [
+    credentialId,
+    credentialSourceFile,
+    credentialStoreStatus?.mode,
+    connSettings.savePassword,
+    connSettings.authMethod,
+  ]);
 
   // Show a "Password saved in credential store" hint on empty password fields when editing
   // an existing connection that has savePassword=true, an active credential store, and a
@@ -1223,7 +1239,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     const draft = {
       name: name.trim(),
       type: selectedType,
-      config: connSettings,
+      config: dropBlankEnvRowsFromSettings(connSettings, currentTypeInfo?.schema),
       persistent,
       terminalOptions: hasTerminalOptions(terminalOptions) ? terminalOptions : undefined,
       icon,
@@ -1249,6 +1265,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     name,
     selectedType,
     connSettings,
+    currentTypeInfo?.schema,
     persistent,
     terminalOptions,
     icon,
@@ -1328,12 +1345,16 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         await storedSecrets.applyPendingClears();
       } catch (err) {
         frontendLog("connection_editor", `Failed to clear stored secrets: ${errorMessage(err)}`);
-        toast.error(`Could not remove the cleared secrets: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't remove the cleared secrets`, reason: err });
         return null;
       }
     }
 
-    const connectionConfig: ConnectionConfig = { type: selectedType, config: connSettings };
+    // An "Add" left blank in an environment variable list is not stored (#6995).
+    const connectionConfig: ConnectionConfig = {
+      type: selectedType,
+      config: dropBlankEnvRowsFromSettings(connSettings, currentTypeInfo?.schema),
+    };
     const opts = hasTerminalOptions(terminalOptions) ? terminalOptions : undefined;
 
     if (existingConnection) {
@@ -1491,9 +1512,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       } catch (err) {
         // Save and connect suppresses the Button's default error toast so it can
         // choose the right severity; surface the save failure explicitly here.
-        toast.error("Failed to save agent connection", {
-          description: errorMessage(err),
-        });
+        toast.failure({ title: "Couldn't save agent connection", reason: err });
         throw new AlreadyReportedError(errorMessage(err));
       }
       if (isAgentTunnelledGraphicalType(selectedType)) {
@@ -1673,8 +1692,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     } catch (err) {
       if (!(err instanceof PromptCanceledError) && !(err instanceof AlreadyReportedError)) {
         frontendLog("connection_editor", `Save and connect failed: ${errorMessage(err)}`);
-        toast.error(`Could not connect “${name.trim() || "the connection"}”`, {
-          description: errorMessage(err),
+        toast.failure({
+          title: `Couldn't connect “${name.trim() || "the connection"}”`,
+          reason: err,
         });
       }
       throw err;
@@ -2204,6 +2224,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           onChange={handleSchemaSettingsChange}
           onValidityChange={handleFormValidityChange}
           showAllErrors={saveAttempted}
+          fieldNote={
+            // Workspace variables reach direct local shells only (#6995).
+            selectedType === "local" && !isAnyAgentMode ? LOCAL_ENV_PRECEDENCE_NOTE : undefined
+          }
           hiddenFieldKeys={usesSharedCredential ? SHARED_CREDENTIAL_HIDDEN_FIELDS : undefined}
           labelAction={
             // An editor helper, not an import (#5195): it fills in *this* form

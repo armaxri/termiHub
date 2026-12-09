@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { createElement } from "react";
 import type { AppInfo } from "@/services/api";
-import { useAppInfo, useDesktopVersion, resetAppInfoCache } from "./useAppInfo";
+import { loadAppInfo, useAppInfo, useDesktopVersion, resetAppInfoCache } from "./useAppInfo";
 
 vi.mock("@/services/api", () => ({
   getAppInfo: vi.fn(),
@@ -111,5 +111,26 @@ describe("useAppInfo", () => {
 
     expect(second).toEqual(APP_INFO);
     expect(mockGetAppInfo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("loadAppInfo (#6900)", () => {
+  beforeEach(() => {
+    resetAppInfoCache();
+    mockGetAppInfo.mockReset();
+  });
+
+  it("fetches once and shares the result", async () => {
+    mockGetAppInfo.mockResolvedValue(APP_INFO);
+    await expect(loadAppInfo()).resolves.toEqual(APP_INFO);
+    await expect(loadAppInfo()).resolves.toEqual(APP_INFO);
+    expect(mockGetAppInfo).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries after a failed fetch", async () => {
+    mockGetAppInfo.mockRejectedValueOnce(new Error("ipc down")).mockResolvedValue(APP_INFO);
+    await expect(loadAppInfo()).rejects.toThrow("ipc down");
+    await expect(loadAppInfo()).resolves.toEqual(APP_INFO);
+    expect(mockGetAppInfo).toHaveBeenCalledTimes(2);
   });
 });

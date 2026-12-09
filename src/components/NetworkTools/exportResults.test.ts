@@ -48,13 +48,15 @@ describe("network export CSV formatters", () => {
     );
   });
 
-  it("serializes traceroute hops with three RTT columns", () => {
+  it("serializes traceroute hops with the router name and three RTT columns", () => {
     const hops: TracerouteHop[] = [
-      { hop: 1, ip: "10.0.0.1", rttMs: [1.1, 1.2, null] },
+      { hop: 1, ip: "10.0.0.1", host: "gw.lan", rttMs: [1.1, 1.2, null] },
       { hop: 2, rttMs: [null, null, null] },
+      // An agent from before #6835 echoes the address as `host`: no name.
+      { hop: 3, ip: "10.0.0.3", host: "10.0.0.3", rttMs: [3, null, null] },
     ];
     expect(tracerouteHopsToCsv(hops)).toBe(
-      "hop,host,rtt1_ms,rtt2_ms,rtt3_ms\n1,10.0.0.1,1.1,1.2,\n2,,,,\n"
+      "hop,host,name,rtt1_ms,rtt2_ms,rtt3_ms\n1,10.0.0.1,gw.lan,1.1,1.2,\n2,,,,,\n3,10.0.0.3,,3,,\n"
     );
   });
 

@@ -174,6 +174,7 @@ export function ShortcutsOverlay({ open, onOpenChange }: ShortcutsOverlayProps) 
       onOpenChange={onOpenChange}
       title="Keyboard shortcuts"
       size="lg"
+      anchor="top"
       data-testid="shortcuts-overlay"
       footer={
         <Button

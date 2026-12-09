@@ -299,6 +299,18 @@ describe("resolveAgentSpawnAction", () => {
     }
   });
 
+  // #6956: a missing serial port on the agent host is terminal too — the
+  // failure screen rescans and offers the ports that are there.
+  it("serialPortMissing → serialPortMissing (never retried, regardless of attempt)", () => {
+    for (const agentState of [undefined, "connected"] as const) {
+      for (const attempt of [0, 3, MAX_AGENT_SPAWN_ATTEMPTS]) {
+        expect(
+          resolveAgentSpawnAction(baseSpawnInput({ agentState, attempt, serialPortMissing: true }))
+        ).toEqual<AgentSpawnAction>({ kind: "serialPortMissing" });
+      }
+    }
+  });
+
   describe("agent transport state decides before the attempt count", () => {
     it("connecting → waitForAgent (regardless of attempt)", () => {
       for (const attempt of [0, 3, MAX_AGENT_SPAWN_ATTEMPTS, MAX_AGENT_SPAWN_ATTEMPTS + 10]) {

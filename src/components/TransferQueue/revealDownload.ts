@@ -49,6 +49,6 @@ export function revealDownloadLabel(): string {
 export function revealDownload(localPath: string): void {
   localOpenFolder(parentDir(localPath)).catch((err: unknown) => {
     frontendLog("transfers", `Reveal download failed: ${errorMessage(err)}`);
-    toast.error(`Could not open the folder: ${errorMessage(err)}`);
+    toast.failure({ title: `Couldn't open the folder`, reason: err });
   });
 }

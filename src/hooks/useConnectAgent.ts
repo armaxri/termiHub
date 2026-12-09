@@ -51,8 +51,9 @@ export function useConnectAgent(): (agentId: string) => Promise<void> {
       } catch (err) {
         // The agent's own row is in another sidebar view: Show agent goes there.
         // toast-policy: no-in-place-surface
-        toast.error(`Failed to connect ${agent.name}`, {
-          description: agentFailureReason(classifyAgentError(err), agent.config.host).text,
+        toast.failure({
+          title: `Couldn't connect to ${agent.name}`,
+          reason: agentFailureReason(classifyAgentError(err), agent.config.host).text,
           action: { label: "Show agent", onClick: () => revealAgentRow(agent.id) },
         });
       }

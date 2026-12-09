@@ -12,6 +12,7 @@ import {
   CrashReportViewer,
   DiagnosticsExportDialog,
 } from "@/components/Diagnostics";
+import { ReportProblemDialog } from "@/components/Help";
 import { TerminalView } from "@/components/Terminal";
 import { PasswordPrompt } from "@/components/PasswordPrompt";
 import { CredentialStorageChooser } from "@/components/CredentialStorage";
@@ -432,6 +433,7 @@ function App() {
           <MobaxtermImportHost />
           <PuttyImportHost />
           <DiagnosticsExportDialog />
+          <ReportProblemDialog />
           <CrashReportViewer />
           <UnlockDialog
             open={unlockDialogOpen}
