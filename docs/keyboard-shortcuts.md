@@ -663,6 +663,30 @@ Finder; a plain <kbd>Backspace</kbd> still goes up one folder. While you rename 
 type in the filter or path bar, these keys edit the text instead. The row menus show
 each key next to its action.
 
+## Back and forward in the file browsers
+
+The Files sidebar and each pane of the file transfer view remember the folders you
+opened, so you can go back to where you just were, like in Finder or Explorer. The
+**←** and **→** buttons sit before **Up**; their tooltips name the folder they open,
+and they are greyed out when there is none. While the browser or the pane has focus:
+
+| Key                                                                                             | Action                      |
+| ----------------------------------------------------------------------------------------------- | --------------------------- |
+| <kbd>Alt</kbd>+<kbd>←</kbd> (macOS: <kbd>Cmd</kbd>+<kbd>[</kbd> or <kbd>Cmd</kbd>+<kbd>←</kbd>) | Back to the previous folder |
+| <kbd>Alt</kbd>+<kbd>→</kbd> (macOS: <kbd>Cmd</kbd>+<kbd>]</kbd> or <kbd>Cmd</kbd>+<kbd>→</kbd>) | Forward again               |
+| The mouse's back / forward buttons                                                              | Back / forward              |
+
+Every way of changing folders counts: opening a folder row, a breadcrumb, the typed
+path, a bookmark, **Up** and **Show the terminal's folder here**. When the browser
+follows the terminal's folder on its own, that adds nothing, so **Back** returns to
+where you went, not where the shell went. Each terminal session has its own history,
+and a transfer pane starts a fresh one when you pick another session. The history is
+kept in memory only. While you type in the filter, the path or a new name, the keys
+edit the text instead. On macOS, <kbd>Cmd</kbd>+<kbd>←</kbd> / <kbd>→</kbd> also work on
+keyboards without a plain <kbd>[</kbd> key, such as German ones. You can rebind both
+keys in **Settings → Keyboard shortcuts** ("File browser: back" / "File browser:
+forward").
+
 ## Customizing shortcuts: the overlay and the recorder
 
 The shortcuts overlay (<kbd>Ctrl</kbd>+<kbd>F1</kbd> / <kbd>Cmd</kbd>+<kbd>K</kbd>
