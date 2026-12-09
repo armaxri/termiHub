@@ -244,6 +244,17 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
   },
   {
+    // Pin or unpin the active tab (#7060). The terminal keeps program keys
+    // (2026-10-15): Cmd+Option+P on macOS, Alt+Shift+P elsewhere, like the
+    // other tab shortcuts; neither is bound to anything else.
+    action: "toggle-pin-tab",
+    label: "Pin or unpin tab",
+    category: "terminal",
+    macDefault: { key: "p", meta: true, alt: true },
+    winLinuxDefault: { key: "P", alt: true, shift: true },
+    configurable: true,
+  },
+  {
     action: "clear-terminal",
     label: "Clear terminal",
     category: "terminal",

@@ -28,4 +28,9 @@ reachability?: "reachable" | "unreachable" | "unknown",
 /**
  * Reason shown beside the warning icon when unreachable.
  */
-unreachableReason?: string, };
+unreachableReason?: string, 
+/**
+ * The tab reattaches to a background session that kept running (#7081),
+ * so the dialog marks it "Keeps in background". Only present when true.
+ */
+reattaches?: boolean, };

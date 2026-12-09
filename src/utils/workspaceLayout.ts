@@ -468,7 +468,8 @@ function buildPanelTree(
 
 /**
  * Build one saved tab of a leaf, or `null` when it cannot come back (recorded
- * in `outcome.skipped`). Its saved color is recorded in `outcome.tabColors`.
+ * in `outcome.skipped`). Its saved color is recorded in `outcome.tabColors`,
+ * and a pinned tab (#7060) comes back pinned.
  */
 function buildLeafTab(
   tabDef: WorkspaceTabDef,
@@ -489,6 +490,8 @@ function buildLeafTab(
     outcome
   );
   if (tab && tabDef.color) outcome.tabColors[tab.id] = tabDef.color;
+  // A pinned tab comes back pinned (#7060); the saved order already has it first.
+  if (tab && tabDef.pinned) tab.pinned = true;
   return tab;
 }
 
@@ -504,7 +507,7 @@ function buildLeafTabBody(
   const tabId = generateTabId();
   if (tabDef.kind) {
     // A remote desktop, file browser, editor, network tool or transfer view (#7057).
-    const built = buildKindTab(tabDef, savedConnections);
+    const built = buildKindTab(tabDef, savedConnections, agentContext?.agents);
     if ("skipped" in built) {
       outcome.skipped.push(built.skipped);
       return null;
@@ -760,7 +763,12 @@ export function captureCurrentLayout(
       if (!def) continue;
       const color = options.tabColors?.[tab.id];
       if (tab.id === rootPanel.activeTabId) activeTabIndex = tabs.length;
-      tabs.push(color ? { ...def, color } : def);
+      tabs.push({
+        ...def,
+        ...(color ? { color } : {}),
+        // Pinned tabs stay pinned across a restart (#7060).
+        ...(tab.pinned ? { pinned: true } : {}),
+      });
     }
     return {
       type: "leaf",
@@ -792,6 +800,22 @@ function captureLeafTab(
 }
 
 function captureTab(tab: TerminalTab, savedConnections: SavedConnection[]): WorkspaceTabDef {
+  return { ...captureTabConnection(tab, savedConnections), ...capturedBackgroundSession(tab) };
+}
+
+/**
+ * Whether the tab was attached to a background session (#7081): the same
+ * `persistentConnectionId` that makes the quit dialog say "Keeps in
+ * background". Recorded only when true, so every other tab saves as before.
+ */
+function capturedBackgroundSession(tab: TerminalTab): Pick<WorkspaceTabDef, "backgroundSession"> {
+  return tab.persistentConnectionId ? { backgroundSession: true } : {};
+}
+
+function captureTabConnection(
+  tab: TerminalTab,
+  savedConnections: SavedConnection[]
+): WorkspaceTabDef {
   // Agent-error tabs and workspace-launched agent terminal tabs capture as agentRef
   if (tab.workspaceAgentRef) {
     return {

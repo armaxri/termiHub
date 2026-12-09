@@ -76,6 +76,24 @@ describe("SessionRestoreDialog", () => {
     expect(list?.textContent).toContain("Local");
   });
 
+  it("marks only the tabs that reattach to a background session (#7081)", async () => {
+    storeState.restorePrompt = {
+      tabCount: 2,
+      tabs: [
+        { title: "nightly logs", typeLabel: "Agent", reattaches: true },
+        { title: "admin@prod-db", typeLabel: "SSH" },
+      ],
+    };
+    await render();
+
+    const marker = byTestId("session-restore-tab-background-0");
+    // The quit dialog's wording, so a tab reads the same on quit and on reopen.
+    expect(marker?.textContent).toBe("Keeps in background");
+    expect(marker?.querySelector("svg")).not.toBeNull();
+    expect(marker?.getAttribute("title")).toContain("reattaches");
+    expect(byTestId("session-restore-tab-background-1")).toBeNull();
+  });
+
   it("uses the singular 'tab' for a single stored tab", async () => {
     storeState.restorePrompt = { tabCount: 1, tabs: [{ title: "Shell", typeLabel: "Local" }] };
     await render();

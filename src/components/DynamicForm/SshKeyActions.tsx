@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Copy, KeyRound } from "lucide-react";
+import { Copy, KeyRound, ServerCog } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { Button, InlineStatus } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { readSshPublicKey } from "@/services/api";
 import { errorMessage } from "@/utils/errorMessage";
 import { GenerateSshKeyDialog } from "./GenerateSshKeyDialog";
+import { InstallSshKeyDialog } from "./InstallSshKeyDialog";
+import { useSshKeyInstallTarget } from "./sshKeyInstall";
 import "./SshKeyActions.css";
 
 /** Props for {@link SshKeyActions}. */
@@ -19,11 +21,15 @@ export interface SshKeyActionsProps {
 }
 
 /**
- * "Copy public key" and "Generate new key…" under the SSH Key path field
- * (#6967). The copy result shows in place, beside the buttons.
+ * "Copy public key", "Install on server…" and "Generate new key…" under the
+ * SSH Key path field (#6967, #7076). The copy result shows in place, beside
+ * the buttons. Install on server is offered only inside an SSH connection
+ * form, which provides the server to install on.
  */
 export function SshKeyActions({ keyPath, onKeyPathChange, testIdPrefix }: SshKeyActionsProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
+  const installTarget = useSshKeyInstallTarget();
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const prefix = testIdPrefix ? `${testIdPrefix}-` : "";
   const hasPath = keyPath.trim() !== "";
@@ -55,6 +61,18 @@ export function SshKeyActions({ keyPath, onKeyPathChange, testIdPrefix }: SshKey
         >
           Copy public key
         </Button>
+        {installTarget && (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<ServerCog size={ICON_SIZE.sm} aria-hidden="true" />}
+            onClick={() => setInstallOpen(true)}
+            disabled={!hasPath}
+            data-testid={`${prefix}key-path-install`}
+          >
+            Install on server…
+          </Button>
+        )}
         <Button
           variant="secondary"
           size="sm"
@@ -76,7 +94,23 @@ export function SshKeyActions({ keyPath, onKeyPathChange, testIdPrefix }: SshKey
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         onGenerated={onKeyPathChange}
+        onInstall={
+          installTarget
+            ? () => {
+                setDialogOpen(false);
+                setInstallOpen(true);
+              }
+            : undefined
+        }
       />
+      {installTarget && (
+        <InstallSshKeyDialog
+          open={installOpen}
+          onOpenChange={setInstallOpen}
+          keyPath={keyPath}
+          target={installTarget}
+        />
+      )}
     </>
   );
 }

@@ -1,0 +1,200 @@
+/**
+ * A restored transfer view pairs its remote pane again by its saved
+ * connection (#7071): it waits for a connected session of that connection,
+ * offers the guarded Connect meanwhile, and records a chosen remote so the
+ * pairing is saved by reference.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+
+const api = vi.hoisted(() => ({
+  getHomeDir: vi.fn(),
+  localListDir: vi.fn(),
+  sessionListFiles: vi.fn(),
+  sessionSupportsTransferQueue: vi.fn(),
+}));
+vi.mock("@/services/api", async () => {
+  const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");
+  return { ...actual, ...api };
+});
+vi.mock("@/services/storage", () => ({
+  loadConnections: vi.fn(() =>
+    Promise.resolve({ connections: [], folders: [], agents: [], externalErrors: [] })
+  ),
+  getSettings: vi.fn(() => Promise.resolve({ version: "1", externalConnectionFiles: [] })),
+  saveSettings: vi.fn(() => Promise.resolve()),
+  getRecoveryWarnings: vi.fn(() => Promise.resolve([])),
+}));
+vi.mock("@/utils/connectSavedConnection", () => ({
+  connectSavedConnection: vi.fn(() => Promise.resolve({})),
+}));
+vi.mock("@/store/useProjectedTransfers", () => ({
+  useProjectedTransfers: () => ({ queue: {} }),
+}));
+vi.mock("@/store/useProjectedAgents", () => ({
+  useProjectedAgents: () => ({ remoteAgents: [] }),
+}));
+vi.mock("@/hooks/useTransferControls", () => ({
+  useTransferControls: () => ({
+    handlePause: vi.fn(),
+    handleResume: vi.fn(),
+    handleCancel: vi.fn(),
+    handleRetry: vi.fn(),
+  }),
+}));
+vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
+vi.mock("@/services/fileBookmarksApi", () => ({
+  listFileBookmarks: vi.fn(() => Promise.resolve([])),
+  addFileBookmark: vi.fn(),
+  renameFileBookmark: vi.fn(),
+  removeFileBookmark: vi.fn(),
+  onFileBookmarksRekeyed: vi.fn(() => Promise.resolve(() => {})),
+}));
+
+import { TooltipProvider } from "@/components/ui";
+import { useAppStore } from "@/store/appStore";
+import { seedConnectionsRegion, setupConnectionsRegion } from "@/test/connectionsHarness";
+import { connectSavedConnection } from "@/utils/connectSavedConnection";
+import type { SavedConnection } from "@/types/connection";
+import type { TabContent, TransferViewMeta } from "@/types/terminal";
+import { TransferView } from "./TransferView";
+
+setupConnectionsRegion();
+
+const prod: SavedConnection = {
+  id: "ssh-1",
+  name: "Prod",
+  folderId: null,
+  config: { type: "ssh", config: { host: "prod" } },
+};
+
+const view: TabContent = {
+  id: "tv",
+  sessionId: null,
+  title: "Transfer: Prod",
+  connectionType: "local",
+  contentType: "transfer-view",
+  config: { type: "local", config: {} },
+  transferViewMeta: { remoteTabId: null, remoteConnectionId: "ssh-1" },
+};
+
+/** A file browser of Prod: it holds a session once it is connected. */
+function browser(id: string, sessionId: string | null, connectionId = "ssh-1"): TabContent {
+  return {
+    id,
+    sessionId,
+    title: id,
+    connectionType: "ssh",
+    contentType: "file-browser",
+    config: prod.config,
+    connectionId,
+  };
+}
+
+let container: HTMLDivElement;
+let root: Root;
+
+const q = (testId: string) => document.querySelector(`[data-testid="${testId}"]`);
+const meta = (): TransferViewMeta | undefined =>
+  useAppStore.getState().tabContent.tv?.transferViewMeta;
+
+async function flush() {
+  for (let i = 0; i < 4; i++) {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+}
+
+async function render() {
+  await act(async () => {
+    root.render(
+      <TooltipProvider>
+        <TransferView tabId="tv" meta={meta()!} isVisible={true} />
+      </TooltipProvider>
+    );
+  });
+  await flush();
+}
+
+async function setTabs(tabs: TabContent[]) {
+  await act(async () => {
+    useAppStore.setState({ tabContent: Object.fromEntries(tabs.map((t) => [t.id, t])) });
+  });
+  await flush();
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  api.getHomeDir.mockResolvedValue("/home/me");
+  api.localListDir.mockResolvedValue([]);
+  api.sessionListFiles.mockResolvedValue([]);
+  api.sessionSupportsTransferQueue.mockResolvedValue(false);
+  seedConnectionsRegion({ connections: [prod] });
+  useAppStore.setState({
+    tabContent: { tv: view },
+    connectionTypes: [
+      { typeId: "ssh", capabilities: { fileBrowser: true } },
+    ] as unknown as ReturnType<typeof useAppStore.getState>["connectionTypes"],
+  });
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  document.body.innerHTML = "";
+});
+
+describe("TransferView restored pairing (#7071)", () => {
+  it("waits for its connection without connecting it", async () => {
+    await render();
+    expect(q("transfer-view-waiting-remote")?.textContent).toBe("Waiting for Prod to connect.");
+    expect(connectSavedConnection).not.toHaveBeenCalled();
+    expect(api.sessionListFiles).not.toHaveBeenCalled();
+  });
+
+  it("connects through the guarded connect when asked", async () => {
+    await render();
+    await act(async () => {
+      (q("transfer-view-connect-remote") as HTMLButtonElement).click();
+    });
+    expect(connectSavedConnection).toHaveBeenCalledWith(prod);
+  });
+
+  it("pairs with a connected session of its connection, not another one", async () => {
+    await render();
+    await setTabs([view, browser("other", "s-0", "ssh-2"), browser("fb", null)]);
+    expect(meta()?.remoteTabId).toBeNull();
+    await setTabs([view, browser("other", "s-0", "ssh-2"), browser("fb", "s-9")]);
+    expect(meta()).toEqual({ remoteTabId: "fb", remoteConnectionId: "ssh-1" });
+    expect(api.sessionListFiles).toHaveBeenCalledWith("s-9", "~");
+    expect(q("transfer-view-waiting-remote")).toBeNull();
+  });
+
+  it("asks to choose a remote as before when it waits for nothing", async () => {
+    useAppStore.setState({
+      tabContent: { tv: { ...view, transferViewMeta: { remoteTabId: null } } },
+    });
+    await render();
+    expect(q("transfer-view-no-remote")).not.toBeNull();
+    expect(q("transfer-view-connect-remote")).toBeNull();
+  });
+});
+
+describe("setTransferViewRemote (#7071)", () => {
+  it("records the chosen tab and its saved connection, and drops it for an unsaved one", () => {
+    useAppStore.setState({
+      tabContent: { tv: view, fb: browser("fb", "s-9"), adhoc: browser("adhoc", "s-2", "") },
+    });
+    useAppStore.getState().setTransferViewRemote("tv", "fb");
+    expect(meta()).toEqual({ remoteTabId: "fb", remoteConnectionId: "ssh-1" });
+    useAppStore.getState().setTransferViewRemote("tv", "adhoc");
+    expect(meta()).toEqual({ remoteTabId: "adhoc" });
+    useAppStore.getState().setTransferViewRemote("tv", null);
+    expect(meta()).toEqual({ remoteTabId: null });
+  });
+});

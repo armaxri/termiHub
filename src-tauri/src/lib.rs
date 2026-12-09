@@ -695,6 +695,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::ssh_keygen::ssh_keygen_defaults,
             commands::ssh_keygen::generate_ssh_key,
             commands::ssh_keygen::read_ssh_public_key,
+            commands::ssh_keygen::ssh_install_public_key,
             // Session-based file browsing
             commands::session::session_list_files,
             commands::session::session_read_file,
