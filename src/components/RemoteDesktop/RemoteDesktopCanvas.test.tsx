@@ -78,6 +78,7 @@ interface RenderOptions {
   viewport: { x: number; y: number; width: number; height: number } | null;
   label: string;
   onCaptureChange: (captured: boolean) => void;
+  commandSendsControl: boolean;
 }
 
 let container: HTMLDivElement;
@@ -792,6 +793,70 @@ describe("RemoteDesktopCanvas", () => {
       act(() => canvasEl().focus());
       const hint = container.querySelector('[data-testid="remote-desktop-capture-hint"]');
       expect(hint?.querySelector("kbd")?.textContent).toBe("Ctrl+Alt");
+    });
+  });
+
+  describe("⌘ Command key (#6930)", () => {
+    function key(type: "keydown" | "keyup", code: string, init: KeyboardEventInit = {}): void {
+      act(() => {
+        canvasEl().dispatchEvent(new KeyboardEvent(type, { bubbles: true, code, ...init }));
+      });
+    }
+
+    it("sends ⌘C as Ctrl+C with the mapping on", () => {
+      const { onInput } = render({ commandSendsControl: true });
+      key("keydown", "MetaLeft", { key: "Meta", metaKey: true });
+      key("keydown", "KeyC", { key: "c", metaKey: true });
+      key("keyup", "MetaLeft", { key: "Meta" });
+      expect(onInput.mock.calls.map(([input]) => input)).toEqual([
+        { kind: "key", code: "ControlLeft", pressed: true },
+        { kind: "key", code: "KeyC", pressed: true, keysym: 0x63 },
+        { kind: "key", code: "KeyC", pressed: false, keysym: 0x63 },
+        { kind: "key", code: "ControlLeft", pressed: false },
+      ]);
+    });
+
+    it("sends ⌘ as the Windows key with the mapping off", () => {
+      const { onInput } = render({ commandSendsControl: false });
+      key("keydown", "MetaLeft", { key: "Meta", metaKey: true });
+      key("keyup", "MetaLeft", { key: "Meta" });
+      expect(onInput.mock.calls.map(([input]) => input)).toEqual([
+        { kind: "key", code: "MetaLeft", pressed: true },
+        { kind: "key", code: "MetaLeft", pressed: false },
+      ]);
+    });
+
+    it("follows the setting changing while the canvas stays mounted", () => {
+      const onInput = vi.fn<(event: RemoteDesktopInput) => void>();
+      render({ commandSendsControl: false, onInput });
+      render({ commandSendsControl: true, onInput });
+      key("keydown", "MetaRight", { key: "Meta", metaKey: true });
+      expect(onInput).toHaveBeenLastCalledWith({
+        kind: "key",
+        code: "ControlRight",
+        pressed: true,
+      });
+    });
+
+    it("releases a held mapped ⌘ as Ctrl when the canvas loses focus", () => {
+      const { onInput } = render({ commandSendsControl: true });
+      act(() => canvasEl().focus());
+      key("keydown", "MetaLeft", { key: "Meta", metaKey: true });
+      onInput.mockClear();
+      act(() => canvasEl().blur());
+      expect(onInput.mock.calls.map(([input]) => input)).toEqual([
+        { kind: "key", code: "ControlLeft", pressed: false },
+      ]);
+    });
+
+    it("still leaves keyboard capture on the release chord while ⌘ is mapped", () => {
+      const { onInput } = render({ commandSendsControl: true });
+      act(() => canvasEl().focus());
+      key("keydown", "ShiftLeft", { ctrlKey: true, altKey: true, shiftKey: true });
+      expect(document.activeElement).not.toBe(canvasEl());
+      expect(onInput).not.toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "key", code: "ShiftLeft" })
+      );
     });
   });
 
