@@ -69,7 +69,8 @@ editor?: WorkspaceEditorTabDef,
  */
 networkTool?: WorkspaceNetworkToolDef, 
 /**
- * The start directories of a `transfer-view` tab (#7057). The remote
- * pane is not paired again: its terminal tab has a new id after restore.
+ * The start directories of a `transfer-view` tab (#7057). Its remote
+ * pane is saved through the tab's `connectionRef` (#7071): the restored
+ * view pairs with a connected session of that connection once one is up.
  */
 transferView?: WorkspaceTransferViewDef, };

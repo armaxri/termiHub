@@ -90,8 +90,9 @@ pub struct WorkspaceTabDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub network_tool: Option<WorkspaceNetworkToolDef>,
-    /// The start directories of a `transfer-view` tab (#7057). The remote
-    /// pane is not paired again: its terminal tab has a new id after restore.
+    /// The start directories of a `transfer-view` tab (#7057). Its remote
+    /// pane is saved through the tab's `connectionRef` (#7071): the restored
+    /// view pairs with a connected session of that connection once one is up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub transfer_view: Option<WorkspaceTransferViewDef>,
@@ -149,9 +150,17 @@ pub struct WorkspaceNetworkToolDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub connection_id: Option<String>,
+    /// The agent the tab's tool runs on (#7071), when the tab has a run
+    /// location of its own on an agent. Absent: the tool's shared "Run on"
+    /// choice. A restore never moves such a tab to this computer: when the
+    /// agent is gone the tab is named in the restore notice instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub run_agent_id: Option<String>,
 }
 
-/// The start directories of a `transfer-view` workspace tab (#7057).
+/// The start directories of a `transfer-view` workspace tab (#7057). The
+/// remote pane's saved connection is the tab's `connectionRef` (#7071).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -632,6 +641,50 @@ mod tests {
         assert_eq!(windows[0].geometry.unwrap().x, -1200);
         assert!(windows[1].geometry.unwrap().maximized);
         assert_eq!(serde_json::to_value(&def).unwrap(), json);
+    }
+
+    #[test]
+    fn a_transfer_view_and_an_agent_network_tool_keep_their_references() {
+        use crate::connection::id_changes::ConnectionIdChange;
+        // #7071: the remote pane's connection and the tool's agent, flat and
+        // optional, never a session or a result.
+        let json = serde_json::json!({
+            "type": "leaf",
+            "tabs": [
+                {
+                    "kind": "transfer-view",
+                    "title": "File transfer",
+                    "connectionRef": "ssh-1",
+                    "transferView": { "localPath": "/home/me", "remotePath": "/srv" }
+                },
+                {
+                    "kind": "network-tool",
+                    "title": "Ping",
+                    "networkTool": { "tool": "ping", "runAgentId": "agent-7" }
+                }
+            ]
+        });
+        let mut layout: WorkspaceLayoutNode = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&layout).unwrap(), json);
+        let remap = ConnectionIdRemap::new(&[ConnectionIdChange::new("ssh-1", "Work/ssh-1")]);
+        assert!(layout.follow_connection_id_changes(&remap));
+        let WorkspaceLayoutNode::Leaf { tabs, .. } = &layout else {
+            panic!("leaf expected");
+        };
+        assert_eq!(tabs[0].connection_ref.as_deref(), Some("Work/ssh-1"));
+        let tool = tabs[1].network_tool.as_ref().unwrap();
+        assert_eq!(tool.run_agent_id.as_deref(), Some("agent-7"));
+    }
+
+    #[test]
+    fn an_older_network_tool_tab_loads_without_a_run_agent() {
+        let tool: WorkspaceNetworkToolDef =
+            serde_json::from_value(serde_json::json!({ "tool": "dns" })).unwrap();
+        assert_eq!(tool.run_agent_id, None);
+        assert_eq!(
+            serde_json::to_value(&tool).unwrap(),
+            serde_json::json!({ "tool": "dns" })
+        );
     }
 
     #[test]
