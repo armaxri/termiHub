@@ -29,8 +29,10 @@ PLATFORM_WORDS: dict[str, tuple[str, ...]] = {
     "linux": ("Linux",),
 }
 
-#: The close-confirm choices, in the order the select lists them.
+#: The close-confirm choices, in the order the select lists them (twin of
+#: ``CLOSE_LIVE_SESSION_CONFIRM_CHOICES``; "running" is the default since #6751).
 CLOSE_CHOICES = (
+    "Only when a program is running",
     "Always",
     "Only for keyboard shortcuts",
     "Only for mouse closes",

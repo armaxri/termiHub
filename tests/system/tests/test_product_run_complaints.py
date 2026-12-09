@@ -508,8 +508,9 @@ class TestProductRunComplaints(
                 # End the shell first: closing a live session raises its confirm
                 # dialog, which hides the earlier tab's "Closed … / Reopen"
                 # toast until it closes (#5914). An exited tab closes at once,
-                # so both closes join one toast (#5828).
-                self.run_command("exit")
+                # so both closes join one toast (#5828). `exit 3`: a clean `exit`
+                # would close the tab itself (#6751, #7036).
+                self.run_command("exit 3")
                 self.wait(lambda t=tab: self.terminal_session_exited(t), what="the shell to exit")
                 terminals.append(tab)
             self.open_new_connection_editor()

@@ -36,6 +36,14 @@ import { toast } from "@/components/ui";
 export interface SettingsSlice {
   updateSettings: (settings: AppSettings) => Promise<void>;
   /**
+   * Save a change computed from the freshest settings document (#7034). The
+   * updater runs only once every save already in flight has finished, against
+   * the document those saves left, so it cannot put back a field another save
+   * just changed. Use it for edits of a few fields; `updateSettings` saves a
+   * whole document built by the caller.
+   */
+  updateSettingsWith: (update: (latest: AppSettings) => AppSettings) => Promise<void>;
+  /**
    * Persist edited shell-integration settings through the dedicated
    * `save_shell_integration_settings` command. Optimistically patches `nextSi`
    * into the authoritative `settings` region (a `settings.patch`), then on backend
@@ -47,72 +55,121 @@ export interface SettingsSlice {
   updateShellIntegration: (nextSi: ShellIntegrationSettings) => Promise<ShellIntegrationStatus>;
 }
 
-export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> = (set, get) => ({
-  updateSettings: async (newSettings) => {
-    try {
-      // The settings document is region-authoritative (#2404): read the
-      // previous document from the projection to drive the side-effect diffs.
-      const oldSettings = currentSettingsView();
-      await persistSettings(newSettings);
-      // Optimistic whole-document write into the authoritative region. The
-      // persist above folds `save_settings` into the region server-side (#2386);
-      // this dispatch reflects it client-side instantly, and `useProjectedSettings`
-      // renders it back. There is no `appStore` slice to set any more.
-      mirrorSettingsIntent("settings.replace", { settings: newSettings });
+/** Saves started by `updateSettings` that have not finished yet. */
+const inFlightSaves = new Set<Promise<void>>();
 
-      // Re-apply when the selection changes or when the active custom theme's
-      // colors were edited (the customThemes array reference changes on save).
-      if (
-        oldSettings.theme !== newSettings.theme ||
-        oldSettings.customThemes !== newSettings.customThemes
-      ) {
-        applyEffectiveTheme(newSettings);
-      }
+/**
+ * The document the last finished save wrote, and the projected view at that
+ * moment. Until the region's next view arrives, that document is newer than
+ * the view: the save's own region diff is still on its way.
+ */
+let lastSave: { doc: AppSettings; view: AppSettings } | null = null;
 
-      // Side-effects when global defaults are toggled off.
-      // Only disconnect if the active tab doesn't have an explicit override.
-      if (oldSettings.powerMonitoringEnabled && !newSettings.powerMonitoringEnabled) {
-        const activeTab = getActiveTab(get());
-        const hasOverride = readConfigBoolean(activeTab?.config, "enableMonitoring") === true;
-        if (!hasOverride) {
-          get().disconnectMonitoring();
-        }
-      }
-      // Turning "Monitor local shells" off stops every local tab's monitor,
-      // except a connection that opted in itself (#5754). Remote monitors stay.
-      if (oldSettings.monitorLocalShells && !newSettings.monitorLocalShells) {
-        for (const tab of collectWindowTabs(get())) {
-          const hasOverride = readConfigBoolean(tab.config, "enableMonitoring") === true;
-          const key = monitorKeyForTab(tab);
-          if (tab.connectionType === "local" && !hasOverride && key) {
-            void get().disconnectMonitoring(key);
-          }
-        }
-      }
-      if (oldSettings.fileBrowserEnabled && !newSettings.fileBrowserEnabled) {
-        const activeTab = getActiveTab(get());
-        const hasOverride = readConfigBoolean(activeTab?.config, "enableFileBrowser") === true;
-        if (!hasOverride) {
-          if (get().sidebarView === "files") {
-            set({ sidebarView: "connections" });
-          }
-        }
-      }
-      // Toggling the experimental frontend-plugin gate (#2048) reconciles the
-      // injected plugin scripts: enabling loads active frontend plugins,
-      // disabling tears them down. Pass the known-new gate value straight into
-      // loadPlugins rather than let it read the eventually-consistent region
-      // (#2630): the `settings.replace` above is fire-and-forget, so a re-read
-      // of `currentSettingsView()` can still return the stale pre-toggle value
-      // and skip the teardown, leaving the widget mounted after a live disable.
-      const nextGate = newSettings.frontendPluginsEnabled ?? false;
-      if ((oldSettings.frontendPluginsEnabled ?? false) !== nextGate) {
-        void get().loadPlugins(nextGate);
-      }
-    } catch (err) {
-      frontendLog("app_store", `Failed to save settings: ${errorMessage(err)}`);
-      toast.failure({ title: `Couldn't save settings`, reason: err, id: "save-settings-error" });
+/**
+ * The freshest settings document this window knows, right after the saves an
+ * edit waited for (#7034).
+ */
+function freshestSettings(): AppSettings {
+  const view = currentSettingsView();
+  return lastSave && lastSave.view === view ? lastSave.doc : view;
+}
+
+/** Remember a finished save, for {@link freshestSettings}. */
+function noteSaved(doc: AppSettings): void {
+  lastSave = { doc, view: currentSettingsView() };
+}
+
+/**
+ * Persist a whole settings document, reflect it into the region and run the
+ * side effects of the fields it changed. A failure is logged and toasted.
+ */
+async function saveSettingsDocument(
+  newSettings: AppSettings,
+  set: (partial: Partial<AppState>) => void,
+  get: () => AppState
+): Promise<void> {
+  try {
+    // The settings document is region-authoritative (#2404): read the
+    // previous document from the projection to drive the side-effect diffs.
+    const oldSettings = currentSettingsView();
+    await persistSettings(newSettings);
+    // Optimistic whole-document write into the authoritative region. The
+    // persist above folds `save_settings` into the region server-side (#2386);
+    // this dispatch reflects it client-side instantly, and `useProjectedSettings`
+    // renders it back. There is no `appStore` slice to set any more.
+    mirrorSettingsIntent("settings.replace", { settings: newSettings });
+    noteSaved(newSettings);
+
+    // Re-apply when the selection changes or when the active custom theme's
+    // colors were edited (the customThemes array reference changes on save).
+    if (
+      oldSettings.theme !== newSettings.theme ||
+      oldSettings.customThemes !== newSettings.customThemes
+    ) {
+      applyEffectiveTheme(newSettings);
     }
+
+    // Side-effects when global defaults are toggled off.
+    // Only disconnect if the active tab doesn't have an explicit override.
+    if (oldSettings.powerMonitoringEnabled && !newSettings.powerMonitoringEnabled) {
+      const activeTab = getActiveTab(get());
+      const hasOverride = readConfigBoolean(activeTab?.config, "enableMonitoring") === true;
+      if (!hasOverride) {
+        get().disconnectMonitoring();
+      }
+    }
+    // Turning "Monitor local shells" off stops every local tab's monitor,
+    // except a connection that opted in itself (#5754). Remote monitors stay.
+    if (oldSettings.monitorLocalShells && !newSettings.monitorLocalShells) {
+      for (const tab of collectWindowTabs(get())) {
+        const hasOverride = readConfigBoolean(tab.config, "enableMonitoring") === true;
+        const key = monitorKeyForTab(tab);
+        if (tab.connectionType === "local" && !hasOverride && key) {
+          void get().disconnectMonitoring(key);
+        }
+      }
+    }
+    if (oldSettings.fileBrowserEnabled && !newSettings.fileBrowserEnabled) {
+      const activeTab = getActiveTab(get());
+      const hasOverride = readConfigBoolean(activeTab?.config, "enableFileBrowser") === true;
+      if (!hasOverride) {
+        if (get().sidebarView === "files") {
+          set({ sidebarView: "connections" });
+        }
+      }
+    }
+    // Toggling the experimental frontend-plugin gate (#2048) reconciles the
+    // injected plugin scripts: enabling loads active frontend plugins,
+    // disabling tears them down. Pass the known-new gate value straight into
+    // loadPlugins rather than let it read the eventually-consistent region
+    // (#2630): the `settings.replace` above is fire-and-forget, so a re-read
+    // of `currentSettingsView()` can still return the stale pre-toggle value
+    // and skip the teardown, leaving the widget mounted after a live disable.
+    const nextGate = newSettings.frontendPluginsEnabled ?? false;
+    if ((oldSettings.frontendPluginsEnabled ?? false) !== nextGate) {
+      void get().loadPlugins(nextGate);
+    }
+  } catch (err) {
+    frontendLog("app_store", `Failed to save settings: ${errorMessage(err)}`);
+    toast.failure({ title: `Couldn't save settings`, reason: err, id: "save-settings-error" });
+  }
+}
+
+export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> = (set, get) => ({
+  updateSettings: (newSettings) => {
+    const save = saveSettingsDocument(newSettings, set, get);
+    inFlightSaves.add(save);
+    void save.finally(() => inFlightSaves.delete(save));
+    return save;
+  },
+
+  updateSettingsWith: (update) => {
+    // Nothing in flight: save now, so an idle edit is as immediate as before.
+    if (inFlightSaves.size === 0) return get().updateSettings(update(currentSettingsView()));
+    lastSave = null;
+    return Promise.allSettled([...inFlightSaves]).then(() =>
+      get().updateSettings(update(freshestSettings()))
+    );
   },
 
   updateShellIntegration: async (nextSi) => {

@@ -45,7 +45,7 @@ async function flush(): Promise<void> {
   });
 }
 
-async function copyVia(label: "Copy entry" | "Copy all logs"): Promise<void> {
+async function copyVia(label: "Copy entry" | "Copy all"): Promise<void> {
   const row = container.querySelector(".log-viewer__entry");
   expect(row).not.toBeNull();
   act(() => {
@@ -96,7 +96,7 @@ describe("LogViewer copy via the Tauri clipboard (#4327)", () => {
   it("copies all logs through the plugin and confirms it", async () => {
     const successSpy = vi.spyOn(toast, "success");
 
-    await copyVia("Copy all logs");
+    await copyVia("Copy all");
 
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(browserWriteText).not.toHaveBeenCalled();
@@ -115,7 +115,7 @@ describe("LogViewer copy via the Tauri clipboard (#4327)", () => {
       expect.objectContaining({ description: "clipboard denied" })
     );
 
-    await copyVia("Copy all logs");
+    await copyVia("Copy all");
     expect(errorSpy).toHaveBeenCalledWith(
       "Couldn't copy logs",
       expect.objectContaining({ description: "clipboard denied" })

@@ -20,6 +20,7 @@ import { automationLibraryState } from "@/store/slices/automationStoreState";
 import { checkA11y } from "@/test/axe";
 import { click, query } from "@/test/automationEditorHarness";
 import { flushAsync } from "@/test/flushAsync";
+import { pressRadioArrow } from "@/test/radioKeyboard";
 import { withTooltip } from "@/test/tooltip";
 import type { Automation } from "@/types/generated/Automation";
 import { AutomationFileSettings } from "./AutomationFileSettings";
@@ -356,28 +357,61 @@ describe("automations that already exist (#6224)", () => {
     expect(savedCalls().map(([, name]) => name)).toEqual(["New"]);
   });
 
-  it("shows the shared choice on All of them, and mixed when the rows differ (#6733)", async () => {
+  it("shows All of them as one exclusive choice, Mixed when the rows differ (#7041)", async () => {
     await importJson(file);
     const all = (choice: string) =>
       query(`automation-import-choice-all-${choice}`)?.getAttribute("aria-checked");
-    expect(query("automation-import-choice-all")?.getAttribute("role")).toBe("group");
-    expect([all("copy"), all("skip"), all("replace")]).toEqual(["true", "false", "false"]);
+    const allStates = () => [all("copy"), all("skip"), all("replace")];
+    expect(query("automation-import-choice-all")?.getAttribute("role")).toBe("radiogroup");
+    expect(query("automation-import-choice-all-copy")?.getAttribute("role")).toBe("radio");
+    expect(allStates()).toEqual(["true", "false", "false"]);
+    expect(query("automation-import-choice-all-mixed")).toBeNull();
+    // Rows differ: nothing is selected on All of them, and it says Mixed.
     click("automation-import-choice-Deploy-replace");
-    expect([all("copy"), all("skip"), all("replace")]).toEqual(["mixed", "false", "mixed"]);
+    expect(allStates()).toEqual(["false", "false", "false"]);
+    expect(query("automation-import-choice-all-mixed")?.textContent).toBe("Mixed");
+    expect(query("automation-import-choice-all")?.getAttribute("aria-describedby")).toBe(
+      "automation-import-choice-all-mixed"
+    );
     await checkA11y(query("automation-import-choice-dialog")!);
-    // Picking a mixed choice there still sets every row.
+    // Choosing Replace there sets every row and shows the warning.
     click("automation-import-choice-all-replace");
     expect(radio("Deploy", "replace")?.getAttribute("aria-checked")).toBe("true");
     expect(radio("Backup", "replace")?.getAttribute("aria-checked")).toBe("true");
-    expect([all("copy"), all("skip"), all("replace")]).toEqual(["false", "false", "true"]);
-    // Unchecking it goes back to a copy for all of them.
+    expect(allStates()).toEqual(["false", "false", "true"]);
+    expect(query("automation-import-choice-all-mixed")).toBeNull();
+    expect(query("automation-import-choice-replace-note")?.textContent).toContain(
+      "This cannot be undone."
+    );
+    // Clicking the chosen option again keeps it: a radio does not uncheck.
     click("automation-import-choice-all-replace");
-    expect(radio("Deploy", "copy")?.getAttribute("aria-checked")).toBe("true");
-    expect(radio("Backup", "copy")?.getAttribute("aria-checked")).toBe("true");
-    expect(all("copy")).toBe("true");
-    // Unchecking Add as copy keeps it: a copy is the choice to go back to.
+    expect(allStates()).toEqual(["false", "false", "true"]);
     click("automation-import-choice-all-copy");
-    expect(all("copy")).toBe("true");
+    expect(radio("Deploy", "copy")?.getAttribute("aria-checked")).toBe("true");
+    expect(query("automation-import-choice-replace-note")).toBeNull();
+  });
+
+  it("says on Replace that it cannot be undone (#7041)", async () => {
+    await importJson(file);
+    for (const testid of [
+      "automation-import-choice-all-replace",
+      "automation-import-choice-Deploy-replace",
+    ]) {
+      expect(query(testid)?.closest("label")?.getAttribute("title")).toBe(
+        "Overwrites the one in your library. This cannot be undone."
+      );
+    }
+  });
+
+  it("moves within All of them with the arrow keys (#7041)", async () => {
+    await importJson(file);
+    const copy = query("automation-import-choice-all-copy") as HTMLElement;
+    act(() => copy.focus());
+    await pressRadioArrow(copy, "ArrowRight");
+    expect(document.activeElement).toBe(query("automation-import-choice-all-skip"));
+    // Moving selects, as in the rows: every row is now skipped.
+    expect(radio("Deploy", "skip")?.getAttribute("aria-checked")).toBe("true");
+    expect(radio("Backup", "skip")?.getAttribute("aria-checked")).toBe("true");
   });
 
   it("says that nothing was imported when every one was skipped", async () => {

@@ -85,14 +85,34 @@ jobs:
         run: node scripts/internal/check-security-claim-trigger.mjs
 
   # Rust Backend Quality Checks
+  #
+  # Also carries the Rustdoc intra-doc link gate (#3812), which was its own
+  # "Rustdoc (-D warnings)" job until the lean PR lane (2026-12-09) folded it in
+  # here to save a runner slot. The job therefore runs on three areas:
+  #   - rust: the full lint set (clippy, feature isolation, generated files, ...).
+  #   - sidecar: the same full set (cargo-machete below scans rdp-sidecar/ too).
+  #   - rustdoc: workspace Rust changed at all, code or comment-only (#3903). A
+  #     comment-only Rust PR (every changed .rs line a whole-line `//` comment)
+  #     skips clippy and every Rust test/build lane, so it gets only the cheap
+  #     policy checks, `cargo fmt --check` (fmt reflows comments too) and the
+  #     doc build. Clippy's doc lints and doctests on such a change surface
+  #     post-merge (doctest lines are classified as code anyway).
+  # AREA_RUST_LINT / AREA_RUST_DOCS gate the steps; both are fail-open
+  # ('' != 'false'). Not RUST_*: rust-cache hashes every CARGO*/RUST*/CC*/...
+  # env var into its key, so a per-PR value would miss develop's cache.
   rust-quality:
     name: Rust Code Quality
     runs-on: ubuntu-latest
     needs: changes
-    # Also on sidecar-only PRs: cargo-machete below scans rdp-sidecar/ too.
     if: >-
       ${{ !cancelled() && (needs.changes.outputs.rust != 'false' ||
-      needs.changes.outputs.sidecar != 'false') }}
+      needs.changes.outputs.sidecar != 'false' ||
+      needs.changes.outputs.rustdoc != 'false') }}
+    env:
+      AREA_RUST_LINT: >-
+        ${{ needs.changes.outputs.rust != 'false' ||
+        needs.changes.outputs.sidecar != 'false' }}
+      AREA_RUST_DOCS: ${{ needs.changes.outputs.rustdoc != 'false' }}
 
     steps:
       - name: Checkout code
@@ -181,6 +201,7 @@ jobs:
       # --locked: a stale root Cargo.lock fails here, per PR, instead of first
       # surfacing in the --locked release builds (#4282, SUP2-001).
       - name: Run Clippy (linter)
+        if: env.AREA_RUST_LINT == 'true'
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
       # Guards #868 + #1499: builds termihub-core with individual opt-in features
@@ -210,6 +231,7 @@ jobs:
       # bare no-feature build. The feature list is read from core/Cargo.toml via
       # `cargo metadata`, so a newly added feature is linted without editing this.
       - name: Core clippy with each opt-in feature in isolation (guards #868, #1499, #3318)
+        if: env.AREA_RUST_LINT == 'true'
         run: |
           set -euo pipefail
           FEATURES=$(cargo metadata --no-deps --format-version 1 \
@@ -234,13 +256,16 @@ jobs:
       # is fast (unit-level) and one platform suffices: cluster-1 has no
       # `#[cfg]`-gated fields, so the output is platform-independent.
       - name: Regenerate ts-rs TypeScript bindings
+        if: env.AREA_RUST_LINT == 'true'
         run: cargo test -p termihub --lib export_bindings
       # `ssh` / `docker` / `embedded-servers` / `plugin` enable core's
       # feature-gated `tunnel`, `backends::docker`, `embedded_servers` and
       # `plugin` modules, whose DTOs are generated too.
       - name: Regenerate ts-rs TypeScript bindings (core crate)
+        if: env.AREA_RUST_LINT == 'true'
         run: cargo test -p termihub-core --lib --features ssh,docker,embedded-servers,plugin,http-monitor export_bindings
       - name: Fail if generated TypeScript is stale
+        if: env.AREA_RUST_LINT == 'true'
         run: git diff --exit-code -- src/types/generated
 
       # IPC wire-contract fixture staleness gate (audit MOCK-005, #3837). The
@@ -252,6 +277,7 @@ jobs:
       # visual harness's built-in connection types from the backend registry
       # (#6663), so a schema change must land with that file refreshed too.
       - name: Fail if IPC wire-contract fixtures are stale
+        if: env.AREA_RUST_LINT == 'true'
         run: |
           cargo test -p termihub --lib ipc_wire_fixtures
           stale=$(git status --porcelain -- src/test/fixtures/wire \
@@ -274,12 +300,57 @@ jobs:
       # `rdp-sidecar/` and the vendored crates the workspace jobs don't build.
       # Prebuilt binary download (~seconds) instead of compiling from source.
       - name: Install cargo-machete
+        if: env.AREA_RUST_LINT == 'true'
         uses: taiki-e/install-action@fa23953489c080190314742a9b907f8e97c6767c # v2.87.10
         with:
           tool: cargo-machete@0.9.2
 
       - name: Check for unused dependencies (cargo-machete)
+        if: env.AREA_RUST_LINT == 'true'
         run: cargo machete
+
+      # Rustdoc intra-doc link gate (#3812). Plain `cargo doc` only warns on
+      # broken or private intra-doc links, so they accumulated silently (a link to
+      # a private item, a feature-gated path, a TS-only type). This builds the
+      # first-party crates' docs with `-D warnings`. The default and the
+      # --all-features build of termihub-core run on every PR that touches
+      # workspace Rust (`rustdoc` area, #3903: #3899 showed a broken link reaching
+      # develop when this was post-merge only). `!cancelled()` so a doc error
+      # still reports when clippy above failed, as it did as a separate job.
+      - name: Build docs with -D warnings
+        if: ${{ !cancelled() && env.AREA_RUST_DOCS == 'true' }}
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          set -euo pipefail
+          echo "::group::cargo doc termihub-core (default features)"
+          cargo doc --no-deps -p termihub-core
+          echo "::endgroup::"
+          echo "::group::cargo doc termihub, termihub-core, termihub-agent (--all-features)"
+          cargo doc --no-deps --all-features -p termihub -p termihub-core -p termihub-agent
+          echo "::endgroup::"
+
+      # Each opt-in core feature alone (#4561): a link to an item gated behind a
+      # different feature resolves under --all-features but breaks in isolation.
+      # Post-merge only (push/dispatch): 24 doc builds are heavy, and the lean PR
+      # lane keeps heavy checks off pull requests.
+      - name: Build core docs per opt-in feature with -D warnings
+        if: >-
+          ${{ !cancelled() && github.event_name != 'pull_request' &&
+          env.AREA_RUST_DOCS == 'true' }}
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          set -euo pipefail
+          FEATURES=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "termihub-core")
+                     | .features | keys[] | select(. != "default")')
+          test -n "$FEATURES"
+          for feature in $FEATURES; do
+            echo "::group::cargo doc termihub-core --features $feature"
+            cargo doc --no-deps -p termihub-core --features "$feature"
+            echo "::endgroup::"
+          done
 
       # NOTE (CI-019): the RUSTSEC `cargo audit` gate is NOT run here — it runs
       # in the dedicated `security-audit` job in security-audit.yml (which invokes the
@@ -294,7 +365,11 @@ jobs:
       # format, per-OS package-then-load and the fat-package merge are covered
       # by plugin-packaging.yml (PLG-011). The packer round-trip-validates each
       # archive; a broken package fails the job.
+      # Post-merge only (lean PR lane, 2026-12-09): packaging is an integration
+      # grade, not a lint, and Plugin Packaging is post-merge too. Every push to
+      # develop/main and workflow_dispatch run it.
       - name: Package example plugins (guards #1994)
+        if: github.event_name != 'pull_request'
         run: |
           ./scripts/package-plugin.sh examples/plugins/solarized-night-theme --out target/plugin-dist --no-build
           ./scripts/package-plugin.sh examples/plugins/echo-backend --out target/plugin-dist
@@ -449,7 +524,7 @@ jobs:
       - name: Run tests
         run: cargo test --locked
 
-      # Intra-doc link gate for the sidecar (#5140). The workspace Rustdoc job
+      # Intra-doc link gate for the sidecar (#5140). The workspace rustdoc step
       # never sees rdp-sidecar (it is workspace-excluded), so broken links here
       # accumulated silently. `--document-private-items` because the sidecar is a
       # binary crate: every doc comment in it is on a crate-private item.
@@ -465,18 +540,33 @@ jobs:
           tool: cargo-deny@0.20.2
 
       # Supply-chain gate over the sidecar's OWN lockfile. Config:
-      # rdp-sidecar/deny.toml. Covers RUSTSEC vulnerability + yanked-crate
-      # advisories (equivalent to cargo-audit, both use the RustSec DB), the
-      # license allowlist for the shipped binary, and the crates.io-only source
-      # gate. Accepted advisories are documented in rdp-sidecar/deny.toml.
-      - name: Cargo Deny (supply-chain gate)
-        run: cargo deny check advisories bans licenses sources
+      # rdp-sidecar/deny.toml. Covers the license allowlist for the shipped
+      # binary, the bans and the crates.io-only source gate: deterministic
+      # checks a sidecar PR can break, so they gate the PR.
+      - name: Cargo Deny (bans, licenses, sources)
+        run: cargo deny check bans licenses sources
+
+      # RUSTSEC vulnerability + yanked-crate advisories (equivalent to
+      # cargo-audit, both use the RustSec DB). Accepted advisories are documented
+      # in rdp-sidecar/deny.toml. Post-merge only (lean PR lane, 2026-12-09): an
+      # advisory or yank is time-based, not caused by the PR, and would red
+      # every open sidecar PR at once. A PR that changes rdp-sidecar/Cargo.lock
+      # or deny.toml still gets the advisory check from security-audit.yml's
+      # "Security Audit (RDP sidecar)" (path filter), which also runs on every
+      # push and daily on develop and main.
+      - name: Cargo Deny (advisories)
+        if: github.event_name != 'pull_request'
+        run: cargo deny check advisories
 
   # Frontend Quality Checks
   # Also on docs-only PRs: Prettier + markdownlint over docs/**/*.md live here.
   # Also on Rust-only PRs: the IPC invoke-contract step below cross-checks the
   # #[tauri::command] parameter names in src-tauri against src/ (#3488), so a
   # renamed Rust parameter must re-run it too.
+  # Also on harness-only PRs, for the Test-ID drift guard step only (it was its
+  # own "Test-ID Drift Guard" job until the lean PR lane, 2026-12-09, folded it
+  # in here to save a runner slot). FE_LINT / TESTID_DRIFT gate the steps; both
+  # are fail-open ('' != 'false').
   frontend-quality:
     name: Frontend Code Quality
     runs-on: ubuntu-latest
@@ -484,7 +574,16 @@ jobs:
     if: >-
       ${{ !cancelled() && (needs.changes.outputs.frontend != 'false' ||
       needs.changes.outputs.markdown != 'false' ||
-      needs.changes.outputs.rust != 'false') }}
+      needs.changes.outputs.rust != 'false' ||
+      needs.changes.outputs.harness != 'false') }}
+    env:
+      FE_LINT: >-
+        ${{ needs.changes.outputs.frontend != 'false' ||
+        needs.changes.outputs.markdown != 'false' ||
+        needs.changes.outputs.rust != 'false' }}
+      TESTID_DRIFT: >-
+        ${{ needs.changes.outputs.frontend != 'false' ||
+        needs.changes.outputs.harness != 'false' }}
 
     steps:
       - name: Checkout code
@@ -493,22 +592,27 @@ jobs:
           persist-credentials: false
 
       - name: Setup pnpm
+        if: env.FE_LINT == 'true'
         uses: ./.github/actions/setup-pnpm
         with:
           cache: "true"
 
       - name: Setup Node.js
+        if: env.FE_LINT == 'true'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '22'
 
       - name: Install dependencies
+        if: env.FE_LINT == 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Run ESLint
+        if: env.FE_LINT == 'true'
         run: pnpm run lint
 
       - name: Check TypeScript types
+        if: env.FE_LINT == 'true'
         run: pnpm exec tsc --noEmit
 
       # Tauri matches invoke() args to #[tauri::command] params BY NAME; a wrong
@@ -516,15 +620,18 @@ jobs:
       # unknown commands, missing required args and unknown extra args, and on
       # orphan commands: registered ones no production code reaches (#4344).
       - name: Check IPC invoke argument contract
+        if: env.FE_LINT == 'true'
         run: node scripts/internal/check-invoke-contract.mjs
 
       # The typed command map the tests' fake backend is keyed by (#6151): a
       # renamed or retyped invoke() must regenerate it, which then breaks the
       # tests' handlers at compile time.
       - name: Check the typed IPC command map is up to date
+        if: env.FE_LINT == 'true'
         run: node scripts/internal/gen-command-types.mjs --check
 
       - name: Check formatting with Prettier
+        if: env.FE_LINT == 'true'
         run: pnpm run format:check
 
       # Docs consistency (#4924): every concept is linked from
@@ -536,6 +643,7 @@ jobs:
       # suites run the same checks, but this job also
       # runs on docs-only PRs, where the test lane skips.
       - name: Check docs consistency (concept index, README parity, marketing stamps, privacy notice)
+        if: env.FE_LINT == 'true'
         run: |
           node scripts/internal/check-concept-index.mjs
           node scripts/internal/check-readme-parity.mjs
@@ -543,6 +651,7 @@ jobs:
           node scripts/internal/check-privacy-notice.mjs
 
       - name: Lint Markdown
+        if: env.FE_LINT == 'true'
         run: pnpm run markdownlint
 
       # Version drift (CI-009, #3901): the seven version sources (package.json,
@@ -557,6 +666,7 @@ jobs:
       # (and both Cargo lockfiles) triggers one of the two.
       # Sub-second; reuses the install above.
       - name: Check version sources + Tauri npm/crate drift
+        if: env.FE_LINT == 'true'
         run: scripts/release-check.sh --versions-only
 
       # Advisory unused-code report (audit findings TOOL-009 + TOOL-008 JS slice).
@@ -571,6 +681,7 @@ jobs:
       # unused-file/-export findings are a separate future cleanup effort, not
       # this step's job; the step only surfaces them in the run log.
       - name: Unused-code report (knip, advisory)
+        if: env.FE_LINT == 'true'
         # advisory: unused-code findings are not defects, and #3158 says keep it
         # non-blocking. Forcing function: the #3158 cleanup tracker.
         continue-on-error: true
@@ -581,9 +692,25 @@ jobs:
       # is its own unit test is reported as dead production code (the run
       # above counts the test as a use). Same report-only guarantees.
       - name: Production-dead-code report (knip --production, advisory)
+        if: env.FE_LINT == 'true'
         # advisory: same rationale as the step above (#3158).
         continue-on-error: true
         run: pnpm knip:prod || true
+
+      # Static data-testid drift guard (TIN-012). The Python bridge harness
+      # (tests/system/) drives the app by data-testid selectors; when a
+      # component's testid is renamed or removed in src/** but the harness still
+      # references it, the harness silently breaks and only the slow nightly
+      # integration lane catches it, late. This purely static check (stdlib
+      # only, no app build, no Docker, no uv) fails the PR the moment a
+      # harness-referenced testid is absent from src/**. It reuses the
+      # testid-catalog source scan, so it can never disagree with the catalog.
+      # See scripts/check-testid-drift.py. Runs when either side of the contract
+      # changes: src/** (frontend) or the harness. `!cancelled()` so it reports
+      # even when a lint step above failed, as it did as a separate job.
+      - name: Check harness testid references against src/**
+        if: ${{ !cancelled() && env.TESTID_DRIFT == 'true' }}
+        run: python3 scripts/check-testid-drift.py
 
   # Rendered visual checks (#4712). Two UI audits read the code but never
   # rendered it, so an unstyled Settings page (#4708), clipped narrow sidebars
@@ -756,98 +883,6 @@ jobs:
       # Not continue-on-error: over budget, this step fails the job (#3757).
       - name: Check bundle size against budget
         run: pnpm size >> "$GITHUB_STEP_SUMMARY"
-
-  # Rustdoc intra-doc link gate (#3812). Plain `cargo doc` only warns on broken
-  # or private intra-doc links, so they accumulated silently (a link to a private
-  # item, a feature-gated path, a TS-only type). This builds the first-party
-  # crates' docs with `-D warnings` so a new broken link fails the run. The
-  # default and the --all-features build of termihub-core are checked on every
-  # run; each single-feature build runs post-merge only (slim PR lane): its
-  # backends are feature-gated, so each build sees a different set of items
-  # (#4561: links that only resolved under --all-features).
-  #
-  # On a PR it runs whenever workspace Rust changes, code or comment-only
-  # (`rustdoc` area, #3903): #3899 showed a broken intra-doc link reaching
-  # develop because this was post-merge only. It restores develop's cache, so
-  # the doc build compiles only first-party crates.
-  #
-  # It also runs `cargo fmt --check`: a comment-only Rust PR (every changed .rs
-  # line a whole-line `//` comment) skips Rust Code Quality and every Rust
-  # test/build lane, so this job is its only Rust check (fmt reflows comments
-  # too). On a full Rust PR the fmt step repeats Rust Code Quality's (seconds).
-  # What a comment-only PR does NOT get: clippy's doc lints and doctests are
-  # left to the post-merge run (doctest lines are classified as code anyway).
-  rustdoc:
-    name: Rustdoc (-D warnings)
-    runs-on: ubuntu-latest
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.rustdoc != 'false' }}
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-
-      - name: Setup Rust toolchain
-        uses: ./.github/actions/setup-rust
-        with:
-          components: rustfmt
-
-      - name: Check Rust formatting
-        run: cargo fmt --all -- --check
-
-      - name: Make apt retry downloads
-        uses: ./.github/actions/apt-retries
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev \
-            build-essential \
-            curl \
-            wget \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev
-
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-        with:
-          # Reader/writer split, same as rust-quality: PRs restore, pushes save.
-          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
-
-      - name: Build docs with -D warnings
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: |
-          set -euo pipefail
-          echo "::group::cargo doc termihub-core (default features)"
-          cargo doc --no-deps -p termihub-core
-          echo "::endgroup::"
-          echo "::group::cargo doc termihub, termihub-core, termihub-agent (--all-features)"
-          cargo doc --no-deps --all-features -p termihub -p termihub-core -p termihub-agent
-          echo "::endgroup::"
-
-      # Each opt-in core feature alone (#4561): a link to an item gated behind a
-      # different feature resolves under --all-features but breaks in isolation.
-      # Post-merge only (push/schedule): 24 doc builds are heavy, and the slim PR
-      # lane decision (2026-09-25) keeps heavy jobs off pull requests.
-      - name: Build core docs per opt-in feature with -D warnings
-        if: ${{ github.event_name != 'pull_request' }}
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: |
-          set -euo pipefail
-          FEATURES=$(cargo metadata --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name == "termihub-core")
-                     | .features | keys[] | select(. != "default")')
-          test -n "$FEATURES"
-          for feature in $FEATURES; do
-            echo "::group::cargo doc termihub-core --features $feature"
-            cargo doc --no-deps -p termihub-core --features "$feature"
-            echo "::endgroup::"
-          done
 
   # The plugin-runner IPC fuzz crate (#4257). plugin-runner/fuzz is excluded from
   # the workspace (libfuzzer-sys, its own lockfile), so no workspace job compiles
@@ -1924,6 +1959,12 @@ jobs:
   # TERMIHUB_VITEST_COVERAGE_SHARD). Coverage is computed from the
   # platform-independent TS sources, so it gates on Linux only (#2066); the
   # Windows/macOS Run Tests legs run the plain suite post-merge.
+  #
+  # Two shards (lean PR lane, 2026-12-09; was three): on a PR each of the three
+  # ran ~7.5 min of tests (7.3/7.6/7.6 min, 31-32 PR runs each, 2026-12-08), so
+  # two cost one runner slot less for ~+4 min wall time. vitest splits by a
+  # sha1 hash of the file path; replaying that split over a develop run's
+  # per-file times gives 905/904 files and a 53/47 time split.
   frontend-tests:
     name: Frontend Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
@@ -1936,7 +1977,7 @@ jobs:
       fail-fast: false
       matrix:
         # Keep FRONTEND_TEST_SHARDS in frontend-coverage equal to the length.
-        shard: [1, 2, 3]
+        shard: [1, 2]
 
     steps:
       - name: Checkout code
@@ -1991,7 +2032,7 @@ jobs:
   # every shard passed.
   #
   # POST-MERGE ONLY (CI strategy 2026-12-08), not a PR gate (pr-gate.mjs
-  # GATE_EXCLUDED): the PR keeps the three test shards, which run without
+  # GATE_EXCLUDED): the PR keeps the two test shards, which run without
   # coverage. Every push to develop/main and workflow_dispatch check the floors;
   # a red develop run is the alarm, and the nightly Coverage ratchet is
   # unchanged.
@@ -2003,7 +2044,7 @@ jobs:
       ${{ !cancelled() && github.event_name != 'pull_request' &&
       needs.frontend-tests.result == 'success' }}
     env:
-      FRONTEND_TEST_SHARDS: '3'
+      FRONTEND_TEST_SHARDS: '2'
 
     steps:
       - name: Checkout code
@@ -2215,32 +2256,6 @@ jobs:
           python3 scripts/build-test-inventory.py --stdout >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/build-test-inventory.py --check-baseline
 
-  # Static data-testid drift guard (TIN-012). The Python bridge harness
-  # (tests/system/) drives the app by data-testid selectors; when a component's
-  # testid is renamed or removed in src/** but the harness still references it,
-  # the harness silently breaks and only the slow nightly integration lane
-  # catches it — late. This purely-static check (stdlib only, no app build, no
-  # Docker, no uv) fails the PR the moment a harness-referenced testid is absent
-  # from src/**. It reuses the testid-catalog source scan, so it can never
-  # disagree with the catalog. See scripts/check-testid-drift.py.
-  # Runs when either side of the contract changes: src/** (frontend) or the harness.
-  testid-drift-guard:
-    name: Test-ID Drift Guard
-    runs-on: ubuntu-latest
-    needs: changes
-    if: >-
-      ${{ !cancelled() && (needs.changes.outputs.frontend != 'false' ||
-      needs.changes.outputs.harness != 'false') }}
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-
-      - name: Check harness testid references against src/**
-        run: python3 scripts/check-testid-drift.py
-
   # Dependency Security Audit moved to its own workflow, security-audit.yml
   # (#3325): it runs on push to develop/main + daily, and on PRs only when a
   # dependency manifest/lockfile changes — so a time-based RUSTSEC/yank no longer
@@ -2297,7 +2312,6 @@ jobs:
     needs:
       - changes
       - rust-quality
-      - rustdoc
       - plugin-fuzz-check
       - rdp-sidecar-quality
       - frontend-quality
@@ -2306,7 +2320,6 @@ jobs:
       - tests
       - frontend-tests
       - system-test-machinery
-      - testid-drift-guard
       - commit-lint
     if: always()
 

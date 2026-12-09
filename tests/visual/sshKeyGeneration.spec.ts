@@ -1,0 +1,112 @@
+/**
+ * #6967: "Copy public key" and "Generate new key…" under the SSH connection
+ * editor's Key path field, the Generate dialog with a passphrase and its
+ * strength hint, and the dialog's result with the new public key. Each at the
+ * default and the minimum window, in dark and light, audited for layout.
+ *
+ * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts sshKeyGeneration --workers=1`.
+ * The shots land in `test-results/screens/ssh-key-generation/`, named
+ * `<state>--<window>--<theme>.png`, with `index.json` beside them.
+ */
+
+import { expect, test, type Page } from "@playwright/test";
+
+import {
+  boot,
+  CAPTURE_THEMES,
+  CAPTURE_WINDOWS,
+  CaptureSet,
+  id,
+  restPointer,
+  store,
+} from "./captureKit";
+import { EDITOR_PICKER_CONNECTIONS } from "./harness/editorPickers";
+import type { VisualScenario } from "./harness/mockBackend";
+
+const EDITOR = '.connection-editor:not([style*="display: none"])';
+const DIALOG = "[role=dialog]";
+const KEY = "/home/visual/.ssh/id_ed25519_termihub";
+const PUBLIC_KEY =
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM7rQ0Qe8bq3Yk2c9VbW0x1Lr3yA5sTn4pZf6uJd2hKe visual@build-laptop";
+
+const STATES = {
+  "key-actions": "Set up key auth: can I copy a key's public half or make a new key from here?",
+  "copied-public": "Copy the picked key's public half: is it clear it is on the clipboard?",
+  "generate-form": "Make a new key with a passphrase: where it goes, how strong, what comment.",
+  "generate-done": "The key is made: which file, its public key, and how to copy it.",
+} as const;
+type State = keyof typeof STATES;
+
+const CAPTURES = new CaptureSet<State>("ssh-key-generation", STATES);
+
+const SCENARIO: VisualScenario = {
+  editorPickers: true,
+  credentialStore: { mode: "master_password", status: "unlocked" },
+  answers: {
+    ssh_keygen_defaults: { path: KEY, comment: "visual@build-laptop" },
+    generate_ssh_key: {
+      privateKeyPath: KEY,
+      publicKeyPath: `${KEY}.pub`,
+      publicKey: PUBLIC_KEY,
+      fingerprint: "SHA256:q3Vb0rWn2l9cE5d0mKz8yX1hJt4uPs7aGf6NiLo2Rk0",
+    },
+    read_ssh_public_key: PUBLIC_KEY,
+  },
+};
+
+test.beforeAll(() => CAPTURES.writeIndex());
+
+/** Open the key-auth SSH connection and bring its key actions into view. */
+async function openEditor(page: Page, theme: string): Promise<void> {
+  await boot(page, SCENARIO, theme);
+  await store(page, "openConnectionEditorTab", EDITOR_PICKER_CONNECTIONS.key);
+  const generate = page.locator(`${EDITOR} [data-testid$=key-path-generate]`);
+  await generate.waitFor();
+  await generate.scrollIntoViewIfNeeded();
+}
+
+for (const win of CAPTURE_WINDOWS) {
+  for (const theme of CAPTURE_THEMES) {
+    test.describe(`ssh key generation at ${win.width}x${win.height}, ${theme}`, () => {
+      test.use({ viewport: win });
+
+      test("key actions, copy and the generate dialog", async ({ page }) => {
+        await openEditor(page, theme);
+        const editor = page.locator(EDITOR);
+        await expect(editor.locator("[data-testid$=key-path-copy-public]")).toBeDisabled();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "key-actions", win, theme, EDITOR);
+
+        // Pick ~/.ssh/id_ed25519 from the key list (it closes on the pick).
+        await editor.locator("[data-testid$=key-path-input]").focus();
+        await editor
+          .locator("[data-testid$=key-path-dropdown] [role=option]")
+          .first()
+          .dispatchEvent("mousedown");
+        await expect(editor.locator("[data-testid$=key-path-dropdown]")).toHaveCount(0);
+        await editor.locator("[data-testid$=key-path-copy-public]").click();
+        await expect(editor.locator("[data-testid$=key-path-copy-status]")).toHaveText(
+          "Public key copied to the clipboard."
+        );
+        await restPointer(page);
+        await CAPTURES.shoot(page, "copied-public", win, theme, EDITOR);
+
+        await editor.locator("[data-testid$=key-path-generate]").click();
+        await expect(page.locator(id("generate-ssh-key-path"))).toHaveValue(KEY);
+        await page.locator(id("generate-ssh-key-passphrase")).fill("correct horse battery");
+        await page.locator(id("generate-ssh-key-confirm")).fill("correct horse battery");
+        await expect(page.locator(id("generate-ssh-key-strength"))).toBeVisible();
+        await restPointer(page);
+        await CAPTURES.shoot(page, "generate-form", win, theme, DIALOG);
+
+        await page.locator(id("generate-ssh-key-submit")).click();
+        await expect(page.locator(id("generate-ssh-key-public"))).toHaveValue(PUBLIC_KEY);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "generate-done", win, theme, DIALOG);
+
+        await page.locator(id("generate-ssh-key-done")).click();
+        await expect(editor.locator("[data-testid$=key-path-input]")).toHaveValue(KEY);
+      });
+    });
+  }
+}

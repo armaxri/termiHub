@@ -398,6 +398,20 @@ refuses any binding that could trap you:
 - An unusable stored value (for example from a hand-edited settings file or an
   imported shortcuts file) is ignored and the default chord applies.
 
+### The ⌘ Command key on macOS
+
+On macOS, <kbd>Cmd</kbd> reaches the remote machine as <kbd>Ctrl</kbd> by
+default, so <kbd>Cmd</kbd>+<kbd>C</kbd>, <kbd>Cmd</kbd>+<kbd>V</kbd>,
+<kbd>Cmd</kbd>+<kbd>A</kbd> and <kbd>Cmd</kbd>+<kbd>Z</kbd> copy, paste, select
+all and undo on a Windows remote. <kbd>Control</kbd> still sends
+<kbd>Ctrl</kbd>. The toolbar's keyboard hint says **⌘ = Ctrl**, and its **Send
+Windows key** button presses the Windows key.
+
+To send <kbd>Cmd</kbd> as the Windows (Super) key instead, choose **Windows
+key** in **Settings → Keyboard → ⌘ Command key in remote desktops sends**. The
+setting applies to every remote desktop and takes effect at once. Other
+platforms have no ⌘ key, so the setting is not shown there.
+
 ## Keys inside lists and tabs
 
 Besides the global shortcuts, many widgets answer to their own keys while they

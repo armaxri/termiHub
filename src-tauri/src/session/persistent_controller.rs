@@ -38,6 +38,7 @@ use termihub_core::connection::{ConnectionType, OutputReplay};
 use termihub_core::protocol::methods::SessionGetBufferResult;
 
 use crate::connection::id_changes::ConnectionIdRemap;
+use crate::terminal::agent_manager::AgentRpcClient;
 use crate::utils::errors::TerminalError;
 
 use super::line_ending::LineEnding;
@@ -604,6 +605,27 @@ impl<'a> PersistentController<'a> {
         &self,
         session_id: &str,
     ) -> Result<ScrollbackReplay, TerminalError> {
+        // A resumed session's repaint ends where it was resumed (#7043).
+        let resumed_at = self.manager.take_resume_point(session_id);
+        let mut replay = self.read_remote_session_buffer(session_id).await?;
+        if let Some(point) = resumed_at {
+            let place = self
+                .manager
+                .read_capture(session_id, |_, replay| point.end_in_stream(replay))
+                .await;
+            if let Some(BufferPlace::At(end)) = place {
+                replay.end_at(end);
+            }
+        }
+        Ok(replay)
+    }
+
+    /// [`get_remote_session_buffer`](Self::get_remote_session_buffer) up to
+    /// what the session printed last.
+    async fn read_remote_session_buffer(
+        &self,
+        session_id: &str,
+    ) -> Result<ScrollbackReplay, TerminalError> {
         let asked_after = self
             .manager
             .read_capture(session_id, |_, replay| replay.map(|r| r.id))
@@ -686,50 +708,59 @@ impl<'a> PersistentController<'a> {
             (agent_id, remote_sid)
         };
 
-        // Run the sync RPC on the blocking thread pool — its internal
-        // `oneshot::Receiver::blocking_recv` would otherwise park a tokio worker.
-        let mgr = self.manager.agent_manager.clone();
-        let result = tokio::task::spawn_blocking(move || {
-            mgr.send_request(
-                &agent_id,
-                "session.getBuffer",
-                serde_json::json!({ "session_id": remote_sid }),
-            )
-        })
-        .await
-        .map_err(|e| TerminalError::RemoteError(format!("spawn_blocking join: {e}")))?
-        .map_err(|e| TerminalError::RemoteError(e.to_string()))?;
-
-        let result: SessionGetBufferResult = serde_json::from_value(result)
-            .map_err(|e| TerminalError::RemoteError(format!("session.getBuffer result: {e}")))?;
-
-        use base64::Engine;
-        let data = base64::engine::general_purpose::STANDARD
-            .decode(&result.data)
-            .map_err(|e| TerminalError::RemoteError(format!("base64 decode error: {e}")))?;
-        Ok(AgentBuffer {
-            data,
-            replay_id: result.replay_id,
-            end_position: result.end_position,
-            asked_after: None,
-        })
+        fetch_agent_buffer(self.manager.agent_manager.clone(), agent_id, remote_sid).await
     }
 }
 
+/// The agent's own buffer of its session `remote_sid`: `session.getBuffer`
+/// over JSON-RPC, which reads the daemon's ring buffer non-destructively.
+pub(super) async fn fetch_agent_buffer(
+    agent_manager: Arc<dyn AgentRpcClient>,
+    agent_id: String,
+    remote_sid: String,
+) -> Result<AgentBuffer, TerminalError> {
+    // Run the sync RPC on the blocking thread pool — its internal
+    // `oneshot::Receiver::blocking_recv` would otherwise park a tokio worker.
+    let result = tokio::task::spawn_blocking(move || {
+        agent_manager.send_request(
+            &agent_id,
+            "session.getBuffer",
+            serde_json::json!({ "session_id": remote_sid }),
+        )
+    })
+    .await
+    .map_err(|e| TerminalError::RemoteError(format!("spawn_blocking join: {e}")))?
+    .map_err(|e| TerminalError::RemoteError(e.to_string()))?;
+
+    let result: SessionGetBufferResult = serde_json::from_value(result)
+        .map_err(|e| TerminalError::RemoteError(format!("session.getBuffer result: {e}")))?;
+
+    use base64::Engine;
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(&result.data)
+        .map_err(|e| TerminalError::RemoteError(format!("base64 decode error: {e}")))?;
+    Ok(AgentBuffer {
+        data,
+        replay_id: result.replay_id,
+        end_position: result.end_position,
+        asked_after: None,
+    })
+}
+
 /// The agent's own buffer of a session.
-struct AgentBuffer {
-    data: Vec<u8>,
+pub(super) struct AgentBuffer {
+    pub(super) data: Vec<u8>,
     /// Where `data` ends, counted from this replay (#5990).
     replay_id: Option<u64>,
     /// `None` from an agent that does not say (before 0.45.0).
     end_position: Option<u64>,
     /// The last replay that had arrived here when the buffer was requested.
-    asked_after: Option<u64>,
+    pub(super) asked_after: Option<u64>,
 }
 
 /// Where an [`AgentBuffer`] ends in the session's output stream.
 #[derive(Debug, PartialEq, Eq)]
-enum BufferPlace {
+pub(super) enum BufferPlace {
     At(u64),
     /// Its replay has not arrived here yet.
     NotYet,
@@ -739,7 +770,7 @@ enum BufferPlace {
 
 impl AgentBuffer {
     /// Place the buffer by `replay`, the last one that arrived here.
-    fn end_in_stream(&self, replay: Option<OutputReplay>) -> BufferPlace {
+    pub(super) fn end_in_stream(&self, replay: Option<OutputReplay>) -> BufferPlace {
         let Some(position) = self.end_position else {
             return BufferPlace::Unknown;
         };

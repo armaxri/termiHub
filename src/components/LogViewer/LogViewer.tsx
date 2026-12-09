@@ -1,5 +1,14 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { Trash2, Pause, Play, Save, ClipboardCopy, FileDown } from "lucide-react";
+import {
+  Trash2,
+  Pause,
+  Play,
+  Save,
+  ClipboardCopy,
+  FileDown,
+  Check,
+  FolderOpen,
+} from "lucide-react";
 import { save } from "@/services/nativeDialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -7,6 +16,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { LogEntry } from "@/types/terminal";
 import {
   Button,
+  ConfirmDialog,
   SearchInput,
   toast,
   EmptyState,
@@ -16,7 +26,7 @@ import {
   MenuItem,
   MenuSeparator,
 } from "@/components/ui";
-import { getLogs, clearLogs } from "@/services/api";
+import { getLogs, clearLogs, getLogFilePath } from "@/services/api";
 import { onLogEntry } from "@/services/events";
 import {
   clearFrontendLogHistory,
@@ -28,10 +38,19 @@ import { errorMessage } from "@/utils/errorMessage";
 import { subscribeGuarded } from "@/hooks/useTauriListener";
 import { MASKED_IDENTIFIERS_NOTE, redactForExport } from "@/utils/exportRedaction";
 import { displayTimestamp, exportTimestamp, mergeChronological } from "./logTime";
+import {
+  copyLabel,
+  entriesNoun,
+  saveLabel,
+  scopeDescription,
+  type ExportScope,
+} from "./exportScope";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { revealContainingFolder } from "@/components/TransferQueue/revealDownload";
 import "./LogViewer.css";
 
-const MAX_ENTRIES = 2000;
+/** The most entries the viewer keeps; older ones stay only in the log file (#7019). */
+export const MAX_ENTRIES = 2000;
 
 /**
  * Target the backend re-emits forwarded frontend WARN/ERROR entries under
@@ -86,6 +105,9 @@ export function LogViewer({ isVisible }: LogViewerProps) {
   );
   const [search, setSearch] = useState("");
   const [autoScroll, setAutoScroll] = useState(true);
+  // Whether the 2000-entry cap has dropped older entries from this view (#7019).
+  const [truncated, setTruncated] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
   // Load buffered logs and subscribe to real-time events
@@ -94,9 +116,16 @@ export function LogViewer({ isVisible }: LogViewerProps) {
     const ownWindow = currentWindowLabel();
     const isOwnEcho = (entry: LogEntry) => isOwnFrontendEcho(entry, ownWindow);
 
+    // Cap the list and remember when the cap dropped entries. Setting the flag
+    // from an updater is idempotent, so StrictMode's double call is harmless.
+    const capAndFlag = (list: LogEntry[]): LogEntry[] => {
+      if (list.length > MAX_ENTRIES) setTruncated(true);
+      return capEntries(list);
+    };
+
     const addEntry = (entry: LogEntry) => {
       if (!cancelled) {
-        setEntries((prev) => capEntries([...prev, entry]));
+        setEntries((prev) => capAndFlag([...prev, entry]));
       }
     };
 
@@ -109,7 +138,7 @@ export function LogViewer({ isVisible }: LogViewerProps) {
       { replayHistory: true }
     );
     replaying = false;
-    setEntries(capEntries(replayed));
+    setEntries(capAndFlag(replayed));
 
     getLogs(MAX_ENTRIES)
       .then((buffered) => {
@@ -117,7 +146,7 @@ export function LogViewer({ isVisible }: LogViewerProps) {
           // Interleave the backend backlog with the frontend entries already
           // shown by capture time, so the merged list is chronological (#4536).
           const backend = buffered.filter((entry) => !isOwnEcho(entry));
-          setEntries((prev) => capEntries(mergeChronological(backend, prev)));
+          setEntries((prev) => capAndFlag(mergeChronological(backend, prev)));
         }
       })
       .catch((err: unknown) => {
@@ -166,26 +195,29 @@ export function LogViewer({ isVisible }: LogViewerProps) {
       await clearLogs();
       clearFrontendLogHistory();
       setEntries([]);
+      setTruncated(false);
     } catch (err) {
       toast.failure({ title: "Couldn't clear logs", reason: err });
     }
   }, []);
 
-  const handleSave = useCallback(async (entriesToSave: LogEntry[]) => {
+  const handleSave = useCallback(async (entriesToSave: LogEntry[], scope: ExportScope) => {
     try {
       // Redact before the logs leave the app (OBS-008, #7017): a user saving
       // logs to attach to a bug report must not leak secrets, host names, IPs,
       // usernames or home paths. A failed redaction saves nothing.
       const content = await redactForExport(entriesToSave.map(formatEntry).join("\n"));
       const filePath = await save({
-        title: "Save logs",
-        defaultPath: "termihub-logs.txt",
+        title: scope.filtered ? "Save shown log entries" : "Save logs",
+        defaultPath: scope.filtered ? "termihub-logs-filtered.txt" : "termihub-logs.txt",
         filters: [{ name: "Text", extensions: ["txt", "log"] }],
       });
       if (!filePath) return;
       await writeTextFile(filePath, content);
       // toast-policy: no-in-place-surface — the logs are a file on disk
-      toast.success("Logs saved", { description: `${filePath}. ${MASKED_IDENTIFIERS_NOTE}` });
+      toast.success(scope.filtered ? "Shown log entries saved" : "Logs saved", {
+        description: `${filePath}. ${scopeDescription(scope)} ${MASKED_IDENTIFIERS_NOTE}`,
+      });
     } catch (err) {
       // A cancelled dialog resolves to null above; reaching here is a real failure.
       logFailure("save logs", err);
@@ -207,15 +239,14 @@ export function LogViewer({ isVisible }: LogViewerProps) {
     }
   }, []);
 
-  const handleCopyAll = useCallback(async (entriesToCopy: LogEntry[]) => {
+  const handleCopyAll = useCallback(async (entriesToCopy: LogEntry[], scope: ExportScope) => {
     try {
       // Redact before copying to the clipboard (OBS-008, #7017).
       const content = await redactForExport(entriesToCopy.map(formatEntry).join("\n"));
       await writeText(content);
-      const count = entriesToCopy.length;
       // toast-policy: no-in-place-surface — the logs are on the clipboard
-      toast.success("Logs copied", {
-        description: `${count} ${count === 1 ? "entry" : "entries"}. ${MASKED_IDENTIFIERS_NOTE}`,
+      toast.success(scope.filtered ? "Shown log entries copied" : "Logs copied", {
+        description: `${scopeDescription(scope)} ${MASKED_IDENTIFIERS_NOTE}`,
       });
     } catch (err) {
       logFailure("copy logs", err);
@@ -235,22 +266,60 @@ export function LogViewer({ isVisible }: LogViewerProps) {
     [entries, activeLevels, searchLower]
   );
 
+  const scope: ExportScope = {
+    filtered: activeLevels.size < LEVELS.length || searchLower !== "",
+    shown: filteredEntries.length,
+    hidden: entries.length - filteredEntries.length,
+  };
+
+  const showAll = useCallback(() => {
+    setActiveLevels(new Set(LEVELS));
+    setSearch("");
+  }, []);
+
+  const openLogFolder = useCallback(async () => {
+    try {
+      const path = await getLogFilePath();
+      if (!path) {
+        toast.failure({
+          title: "Couldn't open the log folder",
+          reason: "This build has no log file on disk.",
+        });
+        return;
+      }
+      revealContainingFolder(path, "log_viewer", "open log folder");
+    } catch (err) {
+      reportFailure("Couldn't open the log folder", "open log folder", err);
+    }
+  }, []);
+
+  const nothingShown = filteredEntries.length === 0;
+
   return (
     <div className={`log-viewer ${!isVisible ? "log-viewer--hidden" : ""}`}>
       <div className="log-viewer__toolbar">
-        <div className="log-viewer__level-filters">
-          {LEVELS.map((level) => (
-            <button
-              key={level}
-              className={`log-viewer__level-filter log-viewer__level-filter--${level.toLowerCase()} ${
-                activeLevels.has(level) ? "log-viewer__level-filter--active" : ""
-              }`}
-              onClick={() => toggleLevel(level)}
-              title={`Toggle ${level} logs`}
-            >
-              {level}
-            </button>
-          ))}
+        <div className="log-viewer__level-filters" role="group" aria-label="Show log levels">
+          {LEVELS.map((level) => {
+            const on = activeLevels.has(level);
+            return (
+              <button
+                key={level}
+                type="button"
+                aria-pressed={on}
+                className={`log-viewer__level-filter log-viewer__level-filter--${level.toLowerCase()} ${
+                  on ? "log-viewer__level-filter--active" : ""
+                }`}
+                onClick={() => toggleLevel(level)}
+                title={on ? `Hide ${level} entries` : `Show ${level} entries`}
+                data-testid={`log-viewer-level-${level.toLowerCase()}`}
+              >
+                <span className="log-viewer__level-filter-mark" aria-hidden="true">
+                  {on ? <Check size={ICON_SIZE.xs} /> : null}
+                </span>
+                {level}
+              </button>
+            );
+          })}
         </div>
         <SearchInput
           className="log-viewer__search"
@@ -261,35 +330,82 @@ export function LogViewer({ isVisible }: LogViewerProps) {
           onValueChange={setSearch}
           clearLabel="Clear log search"
         />
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          className={autoScroll ? "log-viewer__toolbar-action--active" : undefined}
-          icon={autoScroll ? <Pause size={ICON_SIZE.sm} /> : <Play size={ICON_SIZE.sm} />}
-          onClick={() => setAutoScroll((v) => !v)}
-          title={autoScroll ? "Pause auto-scroll" : "Resume auto-scroll"}
-        />
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          icon={<Save size={ICON_SIZE.sm} />}
-          onClick={() => handleSave(filteredEntries)}
-          title="Save logs to file"
-        />
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          icon={<Trash2 size={ICON_SIZE.sm} />}
-          onClick={handleClear}
-          title="Clear logs"
-        />
-        <span className="log-viewer__count">{filteredEntries.length} entries</span>
+        <div className="log-viewer__actions">
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            className={autoScroll ? "log-viewer__toolbar-action--active" : undefined}
+            icon={autoScroll ? <Pause size={ICON_SIZE.sm} /> : <Play size={ICON_SIZE.sm} />}
+            onClick={() => setAutoScroll((v) => !v)}
+            title={autoScroll ? "Pause auto-scroll" : "Resume auto-scroll"}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon={<ClipboardCopy size={ICON_SIZE.sm} />}
+            onClick={() => handleCopyAll(filteredEntries, scope)}
+            disabled={nothingShown}
+            title={copyLabel(scope)}
+            aria-label={copyLabel(scope)}
+            data-testid="log-viewer-copy"
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon={<Save size={ICON_SIZE.sm} />}
+            onClick={() => handleSave(filteredEntries, scope)}
+            disabled={nothingShown}
+            title={saveLabel(scope)}
+            aria-label={saveLabel(scope)}
+            data-testid="log-viewer-save"
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon={<Trash2 size={ICON_SIZE.sm} />}
+            onClick={() => setConfirmClear(true)}
+            disabled={entries.length === 0}
+            title="Clear logs"
+            aria-label="Clear logs"
+            data-testid="log-viewer-clear"
+          />
+        </div>
+        <span className="log-viewer__count" data-testid="log-viewer-count">
+          {scope.filtered
+            ? `${filteredEntries.length} of ${entriesNoun(entries.length)}`
+            : entriesNoun(entries.length)}
+        </span>
       </div>
+      {truncated && (
+        <div className="log-viewer__cap-notice" role="status" data-testid="log-viewer-cap-notice">
+          <span>Showing the latest {MAX_ENTRIES} entries. Older lines are in the log file.</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<FolderOpen size={ICON_SIZE.sm} />}
+            onClick={openLogFolder}
+            data-testid="log-viewer-open-log-folder"
+          >
+            Open log folder
+          </Button>
+        </div>
+      )}
       <div className="log-viewer__list" ref={listRef}>
-        {filteredEntries.length === 0 ? (
+        {nothingShown && entries.length > 0 ? (
+          <EmptyState
+            title={`${entriesNoun(entries.length)} hidden by the current filters`}
+            action={
+              <Button variant="secondary" size="sm" onClick={showAll}>
+                Show all
+              </Button>
+            }
+            data-testid="log-viewer-filtered-empty"
+          />
+        ) : nothingShown ? (
           <EmptyState title="No log entries" data-testid="log-viewer-empty" />
         ) : (
           filteredEntries.map((entry, i) => (
@@ -300,7 +416,9 @@ export function LogViewer({ isVisible }: LogViewerProps) {
                   <span className={`log-viewer__level log-viewer__level--${entry.level}`}>
                     {entry.level}
                   </span>
-                  <span className="log-viewer__target">{displayTarget(entry)}</span>
+                  <span className="log-viewer__target" title={displayTarget(entry)}>
+                    {displayTarget(entry)}
+                  </span>
                   <span className="log-viewer__message">{entry.message}</span>
                 </div>
               </ContextMenuTrigger>
@@ -308,18 +426,31 @@ export function LogViewer({ isVisible }: LogViewerProps) {
                 <MenuItem onSelect={() => handleCopyEntry(entry)}>
                   <ClipboardCopy size={ICON_SIZE.sm} /> Copy entry
                 </MenuItem>
-                <MenuItem onSelect={() => handleCopyAll(filteredEntries)}>
-                  <ClipboardCopy size={ICON_SIZE.sm} /> Copy all logs
+                <MenuItem onSelect={() => handleCopyAll(filteredEntries, scope)}>
+                  <ClipboardCopy size={ICON_SIZE.sm} /> {copyLabel(scope)}
                 </MenuItem>
                 <MenuSeparator />
-                <MenuItem onSelect={() => handleSave(filteredEntries)}>
-                  <FileDown size={ICON_SIZE.sm} /> Save all logs
+                <MenuItem onSelect={() => handleSave(filteredEntries, scope)}>
+                  <FileDown size={ICON_SIZE.sm} /> {saveLabel(scope)}
                 </MenuItem>
               </ContextMenuContent>
             </ContextMenuRoot>
           ))
         )}
       </div>
+      <ConfirmDialog
+        open={confirmClear}
+        variant="danger"
+        title="Clear the log list?"
+        message={`Clear ${entriesNoun(entries.length)} from this view? They are still in the log file.`}
+        confirmLabel="Clear"
+        onConfirm={async () => {
+          setConfirmClear(false);
+          await handleClear();
+        }}
+        onCancel={() => setConfirmClear(false)}
+        testIdBase="log-viewer-clear"
+      />
     </div>
   );
 }

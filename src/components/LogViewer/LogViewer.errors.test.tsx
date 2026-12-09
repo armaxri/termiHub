@@ -53,8 +53,8 @@ async function renderViewer(): Promise<void> {
   await flush();
 }
 
-async function click(title: string): Promise<void> {
-  const button = container.querySelector<HTMLButtonElement>(`button[title="${title}"]`);
+async function click(testId: string): Promise<void> {
+  const button = document.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`);
   expect(button).not.toBeNull();
   await act(async () => {
     button?.click();
@@ -69,7 +69,14 @@ describe("LogViewer failure feedback", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     vi.clearAllMocks();
-    vi.mocked(getLogs).mockResolvedValue([]);
+    vi.mocked(getLogs).mockResolvedValue([
+      {
+        timestamp: "12:00:00.000",
+        level: "INFO",
+        target: "termihub::demo",
+        message: "made-up line",
+      },
+    ]);
     vi.mocked(redactDiagnosticText).mockImplementation(async (text) => text);
   });
 
@@ -84,7 +91,9 @@ describe("LogViewer failure feedback", () => {
     vi.mocked(clearLogs).mockRejectedValue({ code: "io", message: "backend gone" });
     await renderViewer();
 
-    await click("Clear logs");
+    await click("log-viewer-clear");
+    // #7019: Clear asks first.
+    await click("log-viewer-clear-confirm");
 
     expect(errorSpy).toHaveBeenCalledWith(
       "Couldn't clear logs",
@@ -98,7 +107,7 @@ describe("LogViewer failure feedback", () => {
     vi.mocked(writeTextFile).mockRejectedValue(new Error("disk full"));
     await renderViewer();
 
-    await click("Save logs to file");
+    await click("log-viewer-save");
 
     expect(errorSpy).toHaveBeenCalledWith(
       "Couldn't save logs",
@@ -115,13 +124,13 @@ describe("LogViewer failure feedback", () => {
     vi.mocked(writeTextFile).mockResolvedValue(undefined);
     await renderViewer();
 
-    await click("Save logs to file");
+    await click("log-viewer-save");
     expect(successSpy).not.toHaveBeenCalled();
     expect(errorSpy).not.toHaveBeenCalled();
 
-    await click("Save logs to file");
+    await click("log-viewer-save");
     expect(successSpy).toHaveBeenCalledWith("Logs saved", {
-      description: `/tmp/logs.txt. ${MASKED_IDENTIFIERS_NOTE}`,
+      description: `/tmp/logs.txt. 1 entry. ${MASKED_IDENTIFIERS_NOTE}`,
     });
   });
 

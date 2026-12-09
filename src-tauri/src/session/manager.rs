@@ -1295,6 +1295,8 @@ impl SessionManager {
         // Whether this connect re-attached the tab's own agent session after a
         // user Disconnect instead of starting a new one (#5953).
         let mut resumed = false;
+        // Where a resumed session's output stood when it was resumed (#7043).
+        let mut resumed_at = None;
         let (connection, remote_session_id): (Box<dyn ConnectionType>, Option<String>) =
             if let Some(aid) = agent_id {
                 // Wrap settings with the type information for the remote side.
@@ -1316,6 +1318,7 @@ impl SessionManager {
                 };
                 if let Some(resume) = resume {
                     resumed = true;
+                    resumed_at = resume.resumed_at;
                     (Box::new(resume.proxy), Some(resume.remote_session_id))
                 } else {
                     // Remote: create proxy to agent.
@@ -1470,7 +1473,7 @@ impl SessionManager {
         };
 
         if resumed {
-            self.mark_resumed_session(&session_id);
+            self.mark_resumed_session(&session_id, resumed_at);
         }
 
         // Record the backend `session_id` → frontend `tab_id` identity bridge
@@ -2257,6 +2260,26 @@ impl SessionManager {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .available_types()
+    }
+
+    /// Re-read the settings schema of `type_id` from a fresh instance and
+    /// store it (#6991): the installed WSL distributions or local shells
+    /// change while the app runs. The schema is read outside the registry
+    /// lock, since it may run a program (`wsl.exe --list`); call this from a
+    /// blocking task. Returns `false` for an unknown type.
+    pub fn refresh_type_schema(&self, type_id: &str) -> bool {
+        let instance = {
+            let registry = self.registry.lock().unwrap_or_else(|e| e.into_inner());
+            match registry.create(type_id) {
+                Ok(instance) => instance,
+                Err(_) => return false,
+            }
+        };
+        let schema = instance.settings_schema();
+        self.registry
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .set_schema(type_id, schema)
     }
 
     /// Return the capabilities of an active session.

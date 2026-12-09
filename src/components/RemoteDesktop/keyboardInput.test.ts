@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   characterKeysym,
+  commandSendsControl,
   KeyTranslator,
   modifierProducedCharacter,
   type KeyEventLike,
@@ -164,5 +165,137 @@ describe("modifierProducedCharacter", () => {
 
   it("treats Linux AltGr characters as produced", () => {
     expect(modifierProducedCharacter(ev("Digit7", "{", { altGr: true }))).toBe(true);
+  });
+});
+
+describe("commandSendsControl (#6930)", () => {
+  it("maps ⌘ to Ctrl on macOS unless the Windows key was chosen", () => {
+    expect(commandSendsControl(undefined, true)).toBe(true);
+    expect(commandSendsControl("ctrl", true)).toBe(true);
+    expect(commandSendsControl("meta", true)).toBe(false);
+  });
+
+  it("never maps elsewhere, where Meta is the Windows key itself", () => {
+    expect(commandSendsControl(undefined, false)).toBe(false);
+    expect(commandSendsControl("ctrl", false)).toBe(false);
+  });
+});
+
+describe("KeyTranslator ⌘ → Ctrl (#6930)", () => {
+  const cmd = { metaKey: true };
+
+  it("sends ⌘C as Ctrl+C, typing the C at once (macOS drops its key-up)", () => {
+    const keys = new KeyTranslator({ commandSendsControl: true });
+    expect(keys.keyDown(ev("MetaLeft", "Meta", cmd))).toEqual([
+      { kind: "key", code: "ControlLeft", pressed: true },
+    ]);
+    expect(keys.keyDown(ev("KeyC", "c", cmd))).toEqual([
+      { kind: "key", code: "KeyC", pressed: true, keysym: 0x63 },
+      { kind: "key", code: "KeyC", pressed: false, keysym: 0x63 },
+    ]);
+    // A late key-up of C (if WebKit sends one) is not sent twice.
+    expect(keys.keyUp(ev("KeyC", "c"))).toEqual([]);
+    expect(keys.keyUp(ev("MetaLeft", "Meta"))).toEqual([
+      { kind: "key", code: "ControlLeft", pressed: false },
+    ]);
+    expect(keys.heldCount).toBe(0);
+  });
+
+  it("maps both ⌘ keys and the legacy OS codes", () => {
+    const keys = new KeyTranslator({ commandSendsControl: true });
+    for (const [code, ctrl] of [
+      ["MetaLeft", "ControlLeft"],
+      ["MetaRight", "ControlRight"],
+      ["OSLeft", "ControlLeft"],
+      ["OSRight", "ControlRight"],
+    ]) {
+      expect(tap(keys, ev(code, "Meta", cmd))).toEqual([
+        { kind: "key", code: ctrl, pressed: true },
+        { kind: "key", code: ctrl, pressed: false },
+      ]);
+    }
+  });
+
+  it("taps auto-repeated keys under ⌘ and keeps Shift a held modifier", () => {
+    const keys = new KeyTranslator({ commandSendsControl: true });
+    keys.keyDown(ev("MetaLeft", "Meta", cmd));
+    expect(keys.keyDown(ev("ShiftLeft", "Shift", cmd))).toEqual([
+      { kind: "key", code: "ShiftLeft", pressed: true },
+    ]);
+    const z = ev("KeyZ", "z", cmd);
+    expect(keys.keyDown(z)).toHaveLength(2);
+    expect(keys.keyDown(z)).toEqual([
+      { kind: "key", code: "KeyZ", pressed: true, keysym: 0x7a },
+      { kind: "key", code: "KeyZ", pressed: false, keysym: 0x7a },
+    ]);
+    expect(keys.heldCount).toBe(2);
+  });
+
+  it("a key pressed again without ⌘ is a normal held key", () => {
+    const keys = new KeyTranslator({ commandSendsControl: true });
+    keys.keyDown(ev("MetaLeft", "Meta", cmd));
+    keys.keyDown(ev("KeyA", "a", cmd));
+    keys.keyUp(ev("MetaLeft", "Meta"));
+    expect(keys.keyDown(ev("KeyA", "a"))).toEqual([
+      { kind: "key", code: "KeyA", pressed: true, keysym: 0x61 },
+    ]);
+    expect(keys.keyUp(ev("KeyA", "a"))).toEqual([
+      { kind: "key", code: "KeyA", pressed: false, keysym: 0x61 },
+    ]);
+  });
+
+  it("keeps ⌘ the Windows key with the mapping off", () => {
+    const keys = new KeyTranslator();
+    expect(keys.keyDown(ev("MetaLeft", "Meta", cmd))).toEqual([
+      { kind: "key", code: "MetaLeft", pressed: true },
+    ]);
+    expect(keys.keyDown(ev("KeyV", "v", cmd))).toEqual([
+      { kind: "key", code: "KeyV", pressed: true, keysym: 0x76 },
+    ]);
+    expect(keys.keyUp(ev("KeyV", "v"))).toEqual([
+      { kind: "key", code: "KeyV", pressed: false, keysym: 0x76 },
+    ]);
+    expect(keys.keyUp(ev("MetaLeft", "Meta"))).toEqual([
+      { kind: "key", code: "MetaLeft", pressed: false },
+    ]);
+  });
+
+  it("keeps ⌃ Control sending Ctrl", () => {
+    const keys = new KeyTranslator({ commandSendsControl: true });
+    expect(tap(keys, ev("ControlLeft", "Control", { ctrlKey: true }))).toEqual([
+      { kind: "key", code: "ControlLeft", pressed: true },
+      { kind: "key", code: "ControlLeft", pressed: false },
+    ]);
+  });
+
+  it("releases ⌘ as what its press sent when the setting changes mid-hold", () => {
+    const keys = new KeyTranslator({ commandSendsControl: true });
+    keys.keyDown(ev("MetaLeft", "Meta", cmd));
+    keys.commandSendsControl = false;
+    expect(keys.keyUp(ev("MetaLeft", "Meta"))).toEqual([
+      { kind: "key", code: "ControlLeft", pressed: false },
+    ]);
+  });
+
+  it("holds Ctrl until both ⌃ and ⌘ are up", () => {
+    const keys = new KeyTranslator({ commandSendsControl: true });
+    keys.keyDown(ev("ControlLeft", "Control", { ctrlKey: true }));
+    keys.keyDown(ev("MetaLeft", "Meta", { ctrlKey: true, metaKey: true }));
+    expect(keys.keyUp(ev("ControlLeft", "Control"))).toEqual([]);
+    expect(keys.keyUp(ev("MetaLeft", "Meta"))).toEqual([
+      { kind: "key", code: "ControlLeft", pressed: false },
+    ]);
+  });
+
+  it("releases a held mapped ⌘ as Ctrl on focus loss, once", () => {
+    const keys = new KeyTranslator({ commandSendsControl: true });
+    keys.keyDown(ev("ControlLeft", "Control", { ctrlKey: true }));
+    keys.keyDown(ev("MetaLeft", "Meta", { ctrlKey: true, metaKey: true }));
+    keys.keyDown(ev("MetaRight", "Meta", { ctrlKey: true, metaKey: true }));
+    expect(keys.releaseAll()).toEqual([
+      { kind: "key", code: "ControlLeft", pressed: false },
+      { kind: "key", code: "ControlRight", pressed: false },
+    ]);
+    expect(keys.heldCount).toBe(0);
   });
 });

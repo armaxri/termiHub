@@ -116,6 +116,23 @@ impl ConnectionTypeRegistry {
             .collect()
     }
 
+    /// Replace the settings schema of `type_id` (#6991). Returns `false` for
+    /// an unknown type.
+    ///
+    /// A schema is read once, at registration; one that lists what this
+    /// computer has (the installed WSL distributions, the local shells) is
+    /// stale after the user installs something. A caller re-reads it from a
+    /// fresh instance ([`create`](Self::create), then `settings_schema`) —
+    /// outside any lock, since that may run a program (`wsl.exe --list`) —
+    /// and stores it here.
+    pub fn set_schema(&mut self, type_id: &str, schema: SettingsSchema) -> bool {
+        let Some(entry) = self.factories.get_mut(type_id) else {
+            return false;
+        };
+        entry.info.schema = schema;
+        true
+    }
+
     /// Create a new connection instance by type ID.
     ///
     /// Returns an unconnected instance. Call
@@ -400,6 +417,18 @@ mod tests {
         assert_eq!(types[0].display_name, "SSH");
         assert_eq!(types[0].icon, "ssh-icon");
         assert_eq!(types[1].type_id, "serial");
+    }
+
+    /// #6991: a re-read schema replaces the one read at registration; an
+    /// unknown type reports `false`.
+    #[test]
+    fn set_schema_replaces_the_registered_schema() {
+        let mut registry = ConnectionTypeRegistry::new();
+        registry.register("wsl", "WSL", "wsl", mock_factory("wsl"));
+        assert_eq!(registry.available_types()[0].schema.groups.len(), 1);
+        assert!(registry.set_schema("wsl", SettingsSchema { groups: vec![] }));
+        assert!(registry.available_types()[0].schema.groups.is_empty());
+        assert!(!registry.set_schema("nope", SettingsSchema { groups: vec![] }));
     }
 
     #[test]

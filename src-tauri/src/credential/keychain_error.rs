@@ -77,6 +77,24 @@ pub(crate) fn is_access_denied(error: &KeyringError) -> bool {
     )
 }
 
+/// `OSStatus` codes meaning the keychain itself cannot be reached
+/// (`errSecNotAvailable`, `errSecNoSuchKeychain`, `errSecInvalidKeychain`).
+const UNAVAILABLE_STATUSES: [i32; 3] = [-25291, -25294, -25295];
+
+/// Whether the platform store could not be reached at all (#6964): no
+/// storage access (for example no Secret Service on Linux), or a macOS
+/// status saying no keychain is available. Never true for a missing item or
+/// an access denial.
+pub(crate) fn is_unavailable(error: &KeyringError) -> bool {
+    if is_access_denied(error) {
+        return false;
+    }
+    match error {
+        KeyringError::NoStorageAccess(_) => true,
+        _ => os_status(error).is_some_and(|code| UNAVAILABLE_STATUSES.contains(&code)),
+    }
+}
+
 /// Whether a write failed because an item for the account already exists
 /// that this build could not read, so it could not update it either.
 pub(crate) fn is_duplicate_item(error: &KeyringError) -> bool {
@@ -130,6 +148,25 @@ mod tests {
     fn never_describes_a_badly_encoded_value() {
         let e = KeyringError::BadEncoding(b"SECRET-\xff".to_vec());
         assert!(!describe(&e).contains("SECRET"));
+    }
+
+    #[test]
+    fn no_storage_access_is_unavailable() {
+        assert!(is_unavailable(&KeyringError::NoStorageAccess(
+            "no secret service".into()
+        )));
+        assert!(!is_unavailable(&KeyringError::NoEntry));
+        assert!(!is_unavailable(&KeyringError::PlatformFailure(
+            "boom".into()
+        )));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_missing_keychain_is_unavailable_and_a_denial_is_not() {
+        assert!(is_unavailable(&status_error(-25291)));
+        assert!(is_unavailable(&status_error(-25294)));
+        assert!(!is_unavailable(&status_error(ERR_SEC_AUTH_FAILED)));
     }
 
     #[test]

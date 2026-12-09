@@ -623,82 +623,162 @@ describe("ConnectionSettingsForm", () => {
     expect(queryAll("[data-testid^='form-group-']").length).toBe(0);
   });
 
-  it("shows credential saved hint for empty password fields when enabled", () => {
-    const schema: SettingsSchema = {
-      groups: [
-        {
-          key: "auth",
-          label: "Auth",
-          fields: [
-            {
-              key: "password",
-              label: "Password",
-              fieldType: { type: "password" },
-              required: false,
-            },
-          ],
-        },
-      ],
-    };
+  /** The connection's own saved secrets (#6965), with spies for the row actions. */
+  function ownSecrets(stored: string[], cleared: string[] = []) {
+    return { stored, cleared, onClear: vi.fn(), onUndo: vi.fn() };
+  }
+
+  const OWN_SECRET_SCHEMA: SettingsSchema = {
+    groups: [
+      {
+        key: "auth",
+        label: "Auth",
+        fields: [
+          {
+            key: "password",
+            label: "Password",
+            fieldType: { type: "password" },
+            required: false,
+          },
+          { key: "keyPath", label: "Key path", fieldType: { type: "text" }, required: false },
+          {
+            key: "sshPassword",
+            label: "SSH Password",
+            fieldType: { type: "password" },
+            required: false,
+          },
+          {
+            key: "savePassword",
+            label: "Save credentials",
+            fieldType: { type: "boolean" },
+            required: false,
+          },
+        ],
+      },
+    ],
+  };
+
+  it("shows the saved password with Clear under the empty password field (#6965)", () => {
+    const own = ownSecrets(["password"]);
     act(() => {
       root.render(
         <ConnectionSettingsForm
-          schema={schema}
-          settings={{}}
+          schema={OWN_SECRET_SCHEMA}
+          settings={{ savePassword: true }}
           onChange={vi.fn()}
-          credentialSavedHint={true}
+          storedConnectionSecrets={own}
         />
       );
     });
-    expect(query("field-password-credential-saved")).toBeTruthy();
+    expect(query("field-password-secret-saved")?.textContent).toBe(
+      "Password saved in credential store"
+    );
+    expect(query("field-keyPath-stored-secret")).toBeNull();
+    act(() => (query("field-password-secret-clear") as HTMLButtonElement).click());
+    expect(own.onClear).toHaveBeenCalledWith("password");
   });
 
-  it("keeps the password hint off other password fields, which show their own stored state (#4431)", () => {
-    const schema: SettingsSchema = {
-      groups: [
-        {
-          key: "auth",
-          label: "Auth",
-          fields: [
-            {
-              key: "password",
-              label: "Password",
-              fieldType: { type: "password" },
-              required: false,
-            },
-            {
-              key: "sshPassword",
-              label: "SSH Password",
-              fieldType: { type: "password" },
-              required: false,
-            },
-            { key: "pin", label: "PIN", fieldType: { type: "password" }, required: false },
-          ],
-        },
-      ],
-    };
+  it("shows a cleared saved password with Undo (#6965)", () => {
+    const own = ownSecrets(["password"], ["password"]);
     act(() => {
       root.render(
         <ConnectionSettingsForm
-          schema={schema}
-          settings={{}}
+          schema={OWN_SECRET_SCHEMA}
+          settings={{ savePassword: true }}
           onChange={vi.fn()}
-          credentialSavedHint={true}
-          storedFieldSecrets={{
-            stored: ["sshPassword"],
-            cleared: [],
-            onClear: vi.fn(),
-            onUndo: vi.fn(),
-          }}
+          storedConnectionSecrets={own}
         />
       );
     });
-    expect(query("field-password-credential-saved")).toBeTruthy();
+    expect(query("field-password-secret-cleared")?.textContent).toBe(
+      "Saved password will be removed on save"
+    );
+    act(() => (query("field-password-secret-undo") as HTMLButtonElement).click());
+    expect(own.onUndo).toHaveBeenCalledWith("password");
+  });
+
+  it("shows the saved key passphrase under the key path, even with a path set (#6965)", () => {
+    act(() => {
+      root.render(
+        <ConnectionSettingsForm
+          schema={OWN_SECRET_SCHEMA}
+          settings={{ keyPath: "~/.ssh/id_ed25519", savePassword: true }}
+          onChange={vi.fn()}
+          storedConnectionSecrets={ownSecrets(["keyPassphrase"])}
+        />
+      );
+    });
+    expect(query("field-keyPath-secret-saved")?.textContent).toBe(
+      "Key passphrase saved in credential store"
+    );
     expect(query("field-password-stored-secret")).toBeNull();
-    expect(query("field-sshPassword-credential-saved")).toBeNull();
-    expect(query("field-sshPassword-secret-saved")).toBeTruthy();
-    expect(query("field-pin-credential-saved")).toBeNull();
-    expect(query("field-pin-stored-secret")).toBeNull();
+  });
+
+  it("keeps the connection's own secrets apart from the other stored secrets (#4431, #6965)", () => {
+    act(() => {
+      root.render(
+        <ConnectionSettingsForm
+          schema={OWN_SECRET_SCHEMA}
+          settings={{}}
+          onChange={vi.fn()}
+          storedConnectionSecrets={ownSecrets(["password"])}
+          storedFieldSecrets={ownSecrets(["sshPassword", "password"])}
+        />
+      );
+    });
+    expect(query("field-password-secret-saved")?.textContent).toBe(
+      "Password saved in credential store"
+    );
+    expect(query("field-sshPassword-secret-saved")?.textContent).toBe("Saved in credential store");
+  });
+
+  it("hides the saved-password row once a new password is typed (#6965)", () => {
+    act(() => {
+      root.render(
+        <ConnectionSettingsForm
+          schema={OWN_SECRET_SCHEMA}
+          settings={{ password: "typed", savePassword: true }}
+          onChange={vi.fn()}
+          storedConnectionSecrets={ownSecrets(["password"])}
+        />
+      );
+    });
+    expect(query("field-password-stored-secret")).toBeNull();
+  });
+
+  it("says in place that unticking Save credentials removes the saved password, and Undo re-ticks (#6978)", async () => {
+    const onChange = vi.fn();
+    act(() => {
+      root.render(
+        <ConnectionSettingsForm
+          schema={OWN_SECRET_SCHEMA}
+          settings={{ savePassword: false }}
+          onChange={onChange}
+          storedConnectionSecrets={ownSecrets(["password"])}
+          savedWithSaveCredentials
+        />
+      );
+    });
+    expect(query("field-password-secret-cleared")?.textContent).toBe(
+      "Saved password will be removed on save"
+    );
+    await act(async () => (query("field-password-secret-undo") as HTMLButtonElement).click());
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ savePassword: true }));
+    expect(query("field-password-secret-saved")).toBeTruthy();
+  });
+
+  it("does not read an unticked box as a removal for a record saved without it (#6978)", () => {
+    act(() => {
+      root.render(
+        <ConnectionSettingsForm
+          schema={OWN_SECRET_SCHEMA}
+          settings={{ savePassword: false }}
+          onChange={vi.fn()}
+          storedConnectionSecrets={ownSecrets(["password"])}
+        />
+      );
+    });
+    expect(query("field-password-secret-saved")).toBeTruthy();
   });
 
   it("shows validation error for invalid port", async () => {
