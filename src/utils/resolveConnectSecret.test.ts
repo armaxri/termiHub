@@ -449,4 +449,40 @@ describe("resolveConnectSecret — telnet auto-login schema", () => {
       transport: "Telnet",
     });
   });
+  // #7075: a key generated in the editor connects with the passphrase it was
+  // given — no store read, no unlock, no prompt, never saved from here.
+  describe("knownKeyPassphrase (#7075)", () => {
+    it("uses the known passphrase for key auth without a lookup or prompt", async () => {
+      const r = await resolveConnectSecret({
+        schema: SCHEMA,
+        settings: KEY_SETTINGS,
+        connectionId: "c1",
+        requestPassword,
+        knownKeyPassphrase: "test-only-passphrase",
+      });
+      expect(r).toEqual({
+        status: "resolved",
+        passwordKey: "password",
+        secret: "test-only-passphrase",
+        source: "known",
+        credentialType: "key_passphrase",
+        shouldSave: false,
+      });
+      expect(mockedUnlock).not.toHaveBeenCalled();
+      expect(mockedResolve).not.toHaveBeenCalled();
+      expect(requestPassword).not.toHaveBeenCalled();
+    });
+
+    it("ignores it for password auth", async () => {
+      requestPassword.mockResolvedValue(null);
+      await resolveConnectSecret({
+        schema: SCHEMA,
+        settings: PASSWORD_SETTINGS,
+        connectionId: "c1",
+        requestPassword,
+        knownKeyPassphrase: "test-only-passphrase",
+      });
+      expect(mockedResolve).toHaveBeenCalled();
+    });
+  });
 });
