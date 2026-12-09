@@ -92,10 +92,10 @@ describe("ScheduleEditorDialog required fields (#7042)", () => {
     ]);
   });
 
-  it("marks the broadcast group and the days when those are shown", () => {
+  it("marks the broadcast group and the days when those are shown", async () => {
     render();
-    pick("schedule-editor-targets-kind", "Broadcast group");
-    pick("schedule-editor-rule-kind", "Weekly");
+    await pick("schedule-editor-targets-kind", "Broadcast group");
+    await pick("schedule-editor-rule-kind", "Weekly");
     expect(requiredLabels()).toContain("Broadcast group");
     expect(requiredLabels()).toContain("Days");
     expect(requiredLabels()).not.toContain("Connections");
