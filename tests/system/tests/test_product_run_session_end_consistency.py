@@ -17,7 +17,8 @@ says "Press Enter to restart / reconnect." and has one dismiss control (its x);
 the SSH chip greys while its session is down.
 
 The live grade uses no servers: a local shell prints a last line and exits
-with code 3, another exits with code 0. The SSH chip's grade
+with code 3, another exits with code 0, which since #6751 closes its tab and
+offers it back on the "Closed …" · Reopen toast. The SSH chip's grade
 (:func:`ssh_chip_problems`) is app-free here; the drop run's SSH fixture shows
 it on screen.
 
@@ -42,6 +43,7 @@ from termihub_harness import (
     unique_name,
 )
 from termihub_harness.product_run import ProductRunUi
+from termihub_harness.product_run.reopen_toast import closed_titles
 from termihub_harness.product_run.session_end_consistency import (
     end_notice_problems,
     exit_line_order_problems,
@@ -49,9 +51,11 @@ from termihub_harness.product_run.session_end_consistency import (
     restart_marker_problems,
     ssh_chip_problems,
 )
+from termihub_harness.product_run.session_end_strip import clean_exit_close_problems
 
 STRIP = "terminal-disconnect-overlay"
 RESTART = "terminal-disconnect-reconnect-btn"
+TOAST_REGION = "toast-region"
 DISMISS = "terminal-disconnect-dismiss-btn"
 LAST_LINE = "pr-last-line-before-exit"
 ICON_KINDS = ("exited", "ended", "user", "device", "link")
@@ -199,6 +203,48 @@ class TestProductRunSessionEndConsistency(
         self.wait(lambda: self.driver.exists(STRIP), timeout=30.0, what="the session-end strip")
         return tab
 
+    def _toast_items(self) -> list[dict[str, Any]]:
+        """The visible text and button items inside the toast stack."""
+        if not self.driver.exists(TOAST_REGION):
+            return []
+        items: list[dict[str, Any]] = []
+        for kind in ("text", "buttons"):
+            items += [
+                i
+                for i in self.driver.measure_element(TOAST_REGION, kind)["items"]
+                if i["visible"] and i["rect"]["width"] > 2 and i["rect"]["height"] > 2
+            ]
+        return items
+
+    def _grade_clean_exit_closes(self, name: str) -> None:
+        """Open local connection ``name``, type ``exit``, grade the close (#6751)."""
+        # An earlier step's "Closed …" toast would absorb this close (#6691).
+        self.start_without_tabs()
+        self.switch_to_connections_sidebar()
+        self.create_local_connection(name, connect=True)
+        tab = self.wait(lambda: self.find_tab(name), what="the local tab")["id"]
+        self.switch_to_tab(tab)
+        self.wait(lambda: self.driver.read_terminal(tab).strip(), what="the prompt")
+        self.run_command("exit")
+        self.wait(
+            lambda: self.find_tab(name) is None,
+            timeout=30.0,
+            what="the clean exit to close the tab",
+        )
+        items = self.wait(
+            lambda: self._toast_items() if closed_titles(self._toast_items()) else None,
+            timeout=5.0,
+            what="the 'Closed …' toast",
+        )
+        self.shot(label="exit-0-closed")
+        self.evidence(
+            f"tab closed; toast {[(i.get('text') or i.get('label')) for i in items]}"
+        )
+        problems = clean_exit_close_problems(
+            name=name, tab_open=self.find_tab(name) is not None, toast_items=items
+        )
+        assert not problems, problems
+
     def _icon_kind(self) -> Optional[str]:
         return next(
             (k for k in ICON_KINDS if self.driver.exists(f"terminal-disconnect-icon-{k}")), None
@@ -278,16 +324,13 @@ class TestProductRunSessionEndConsistency(
             assert not problems, problems
         self.close_all_tabs()
 
-    def test_20_local_exit_0_reads_the_same(self):
+    def test_20_local_exit_0_closes_the_tab(self):
         with self.step(
             "terminal.session-end-exit-0",
-            "A local shell that exits normally reads 'Process exited (code 0)', like any other "
-            "exit (#5955)",
-            expect="a strip with a process icon, 'Process exited (code 0)', 'Press Enter to "
-            "restart.', Restart and one x; no 'Session ended', no check icon; the tab shows a "
-            "grey stop sign",
+            "A local shell that exits normally closes its tab and offers it back on a "
+            "'Closed …' · Reopen toast, where any other exit keeps the tab (#6751, #7036)",
+            expect="the local tab gone from the tab strip, no 'Process exited' strip, and a "
+            "toast 'Closed “pr-end-consistency-0-…”' with a Reopen button",
         ):
-            tab = self._ended_local_tab(unique_name("pr-end-consistency-0"), "exit")
-            problems = self._grade_strip(tab, code=0)
-            assert not problems, problems
+            self._grade_clean_exit_closes(unique_name("pr-end-consistency-0"))
         self.close_all_tabs()

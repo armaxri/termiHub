@@ -67,7 +67,6 @@ CTX_DOWNLOAD = "context-file-download"
 CTX_COPY = "context-file-copy"
 RENAME_INPUT = "file-row-rename-input"
 UPLOAD = "file-browser-upload"
-PATH_EDIT = "file-browser-path-edit"
 PATH_INPUT = "file-browser-path-input"
 MORE_ACTIONS = "file-browser-more-actions"
 # Transfers in one place (#5625): the docked panel lists them, the sidebar only
@@ -298,8 +297,7 @@ class TestProductRunFiles(
             self.require("files.open")
             deep = self.remote.joinpath(*LONG_SEGMENTS)
             self.evidence(f"path length: {len(str(deep))} characters")
-            self.driver.click(PATH_EDIT)
-            self.wait(lambda: self.driver.exists(PATH_INPUT), what="the path field")
+            self.start_file_browser_path_edit()
             self.driver.type(PATH_INPUT, str(deep))
             self.driver.press_key("Enter", PATH_INPUT)
             path = self.wait_for_path_contains(LONG_SEGMENTS[-1])
@@ -322,8 +320,7 @@ class TestProductRunFiles(
             dest.mkdir(parents=True, exist_ok=True)
             self.switch_to_tab(self.ssh_tab)
             self.switch_to_files_sidebar()
-            self.driver.click(PATH_EDIT)
-            self.wait(lambda: self.driver.exists(PATH_INPUT), what="the path field")
+            self.start_file_browser_path_edit()
             self.driver.type(PATH_INPUT, str(self.remote))
             self.driver.press_key("Enter", PATH_INPUT)
             self.wait(lambda: self.file_browser_path().rstrip("/").endswith("pr-files"), what="the scratch folder")
