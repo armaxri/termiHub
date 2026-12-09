@@ -59,10 +59,23 @@ describe("panelMoveTargets", () => {
       split("r", "vertical", [leaf("b", ["2", "3"], "3"), leaf("c")]),
     ]);
     expect(panelMoveTargets(root, "a")).toEqual([
-      { panelId: "b", place: "Top right", activeTitle: "t-3" },
+      { panelId: "b", place: "Top right", activeTitle: "t-3", direction: "right" },
       { panelId: "c", place: "Bottom right", activeTitle: null },
     ]);
     expect(panelPlace(root, "a")).toBe("Left");
+  });
+
+  it("names the direction key that reaches each neighbour (#7173)", () => {
+    const root = split("v", "vertical", [
+      split("t", "horizontal", [leaf("a"), leaf("b"), leaf("c")]),
+      leaf("d"),
+    ]);
+    const directions = (from: string) =>
+      Object.fromEntries(panelMoveTargets(root, from).map((t) => [t.panelId, t.direction]));
+    // b's neighbours: a left, c right, d below.
+    expect(directions("b")).toEqual({ a: "left", c: "right", d: "down" });
+    // From a, c is two steps right: no single key reaches it.
+    expect(directions("a")).toEqual({ b: "right", c: undefined, d: "down" });
   });
 
   it("follows the split sizes", () => {

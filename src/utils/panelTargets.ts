@@ -7,7 +7,8 @@
  * the neighbour that takes its space instead of ending their sessions.
  */
 import type { LeafPanel, PanelNode } from "@/types/terminal";
-import { findLeaf, getAllLeaves } from "@/utils/panelTree";
+import type { FocusDirection } from "@/types/generated/FocusDirection";
+import { findAdjacentLeaf, findLeaf, getAllLeaves } from "@/utils/panelTree";
 
 /** A panel's box in the group's layout, as fractions (0–1) of the whole area. */
 export interface PanelRect {
@@ -24,7 +25,14 @@ export interface PanelMoveTarget {
   place: string;
   /** Title of the panel's active tab, `null` for an empty panel. */
   activeTitle: string | null;
+  /**
+   * The direction whose "Move tab to panel" key moves the tab here — the panel
+   * is its neighbour that way (#7173). Absent when no direction key reaches it.
+   */
+  direction?: FocusDirection;
 }
+
+const MOVE_DIRECTIONS: readonly FocusDirection[] = ["left", "right", "up", "down"];
 
 /** Each leaf's box, from the split directions and their sizes (equal when unset). */
 export function panelRects(root: PanelNode): Map<string, PanelRect> {
@@ -94,13 +102,22 @@ function placeNames(root: PanelNode): Map<string, string> {
 export function panelMoveTargets(root: PanelNode, fromPanelId: string): PanelMoveTarget[] {
   if (!findLeaf(root, fromPanelId)) return [];
   const names = placeNames(root);
+  const neighbours = new Map<string, FocusDirection>();
+  for (const dir of MOVE_DIRECTIONS) {
+    const leaf = findAdjacentLeaf(root, fromPanelId, dir);
+    if (leaf && !neighbours.has(leaf.id)) neighbours.set(leaf.id, dir);
+  }
   return getAllLeaves(root)
     .filter((leaf) => leaf.id !== fromPanelId)
-    .map((leaf) => ({
-      panelId: leaf.id,
-      place: names.get(leaf.id)!,
-      activeTitle: leaf.tabs.find((t) => t.id === leaf.activeTabId)?.title ?? null,
-    }));
+    .map((leaf) => {
+      const direction = neighbours.get(leaf.id);
+      return {
+        panelId: leaf.id,
+        place: names.get(leaf.id)!,
+        activeTitle: leaf.tabs.find((t) => t.id === leaf.activeTabId)?.title ?? null,
+        ...(direction ? { direction } : {}),
+      };
+    });
 }
 
 /** The place name of `panelId` ("Right", "Pane 2"), or `null` when it is not in `root`. */

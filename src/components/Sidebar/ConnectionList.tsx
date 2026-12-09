@@ -138,6 +138,7 @@ import {
   treeRowKeyShortcuts,
   type FocusTarget,
 } from "@/utils/treeRowKeys";
+import { localKeyShortcut } from "@/services/localKeys";
 import { folderDeleteMessage } from "./folderDeleteMessage";
 import {
   persistUndoableDeleteOptOut,
@@ -474,6 +475,7 @@ const TreeNode = memo(function TreeNode({
             </MenuItem>
             <MenuItem
               onSelect={() => folderRename.start(folder.id)}
+              shortcut={localKeyShortcut("treeRow", "rename")}
               data-testid="context-folder-rename"
             >
               <Pencil size={ICON_SIZE.sm} /> Rename
@@ -495,6 +497,7 @@ const TreeNode = memo(function TreeNode({
             <MenuItem
               danger
               onSelect={() => onDeleteFolder(folder.id)}
+              shortcut={localKeyShortcut("treeRow", "delete")}
               data-testid="context-folder-delete"
             >
               <Trash2 size={ICON_SIZE.sm} /> Delete folder
@@ -1010,7 +1013,11 @@ const ConnectionItem = memo(function ConnectionItem({
             </>
           )}
           {persistentCapable && !isPersistentTransitioning && <MenuSeparator />}
-          <MenuItem onSelect={() => onConnect(connection)} data-testid="context-connection-connect">
+          <MenuItem
+            onSelect={() => onConnect(connection)}
+            shortcut={localKeyShortcut("treeRow", "activate")}
+            data-testid="context-connection-connect"
+          >
             <Play size={ICON_SIZE.sm} /> Connect
           </MenuItem>
           {pluginIssue && (
@@ -1058,7 +1065,12 @@ const ConnectionItem = memo(function ConnectionItem({
               <Waypoints size={ICON_SIZE.sm} /> New tunnel…
             </MenuItem>
           )}
-          <MenuItem onSelect={() => onEdit(connection.id)} data-testid="context-connection-edit">
+          {/* F2 opens the connection's editor (#5181), so Edit carries it. */}
+          <MenuItem
+            onSelect={() => onEdit(connection.id)}
+            shortcut={localKeyShortcut("treeRow", "rename")}
+            data-testid="context-connection-edit"
+          >
             <Pencil size={ICON_SIZE.sm} /> Edit
           </MenuItem>
           {jumpHosts.length > 0 && (
@@ -1124,6 +1136,7 @@ const ConnectionItem = memo(function ConnectionItem({
           <MenuItem
             danger
             onSelect={() => onDelete(connection.id)}
+            shortcut={localKeyShortcut("treeRow", "delete")}
             data-testid="context-connection-delete"
           >
             <Trash2 size={ICON_SIZE.sm} />{" "}
