@@ -155,10 +155,36 @@ describe("AccessibilitySettings", () => {
 
     it("stores a typed zoom percentage as a factor and ignores partial entries", () => {
       const onChange = renderWith(defaultSettings);
+      act(() => zoomInput().focus());
       setValue(zoomInput(), "1");
       expect(onChange).not.toHaveBeenCalled();
       setValue(zoomInput(), "150");
+      act(() => zoomInput().blur());
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ interfaceZoom: 1.5 }));
+    });
+
+    it("shows an error for an out-of-range interface size instead of ignoring it (#7136)", () => {
+      const onChange = renderWith(defaultSettings);
+      act(() => zoomInput().focus());
+      setValue(zoomInput(), "500");
+      act(() =>
+        zoomInput().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+      );
+      const field = zoomInput().closest(".settings-form__field");
+      expect(field?.querySelector('[data-testid="settings-field-error"]')?.textContent).toBe(
+        "Enter a whole number from 50 to 300"
+      );
+      act(() => zoomInput().blur());
+      expect(onChange).not.toHaveBeenCalled();
+      expect(zoomInput().value).toBe("100");
+    });
+
+    it("accepts a whole percentage between the spinner's steps (#7136)", () => {
+      const onChange = renderWith(defaultSettings);
+      act(() => zoomInput().focus());
+      setValue(zoomInput(), "125");
+      act(() => zoomInput().blur());
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ interfaceZoom: 1.25 }));
     });
 
     it("shows Stronger terminal contrast on and locked under a high-contrast theme (#6636)", () => {

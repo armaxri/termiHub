@@ -6,6 +6,9 @@ import {
   sortEntries,
   filterEntries,
   filterHiddenEntries,
+  isHiddenEntry,
+  resolveShowHiddenFiles,
+  DEFAULT_SHOW_HIDDEN_FILES,
   findTypeAheadIndex,
   resolveSymlinkTarget,
   sortNeedsMenu,
@@ -149,6 +152,28 @@ describe("filterEntries", () => {
   });
 });
 
+describe("resolveShowHiddenFiles (#7145)", () => {
+  it("shows hidden entries when the preference was never saved", () => {
+    expect(DEFAULT_SHOW_HIDDEN_FILES).toBe(true);
+    expect(resolveShowHiddenFiles(undefined)).toBe(true);
+    expect(resolveShowHiddenFiles(null)).toBe(true);
+  });
+
+  it("respects an explicitly saved choice", () => {
+    expect(resolveShowHiddenFiles(false)).toBe(false);
+    expect(resolveShowHiddenFiles(true)).toBe(true);
+  });
+});
+
+describe("isHiddenEntry", () => {
+  it("marks dot-prefixed names only", () => {
+    expect(isHiddenEntry(entry(".conan", { isDirectory: true }))).toBe(true);
+    expect(isHiddenEntry(entry(".ssh"))).toBe(true);
+    expect(isHiddenEntry(entry("README.md"))).toBe(false);
+    expect(isHiddenEntry(entry("a.b"))).toBe(false);
+  });
+});
+
 describe("filterHiddenEntries", () => {
   const entries: FileEntry[] = [
     entry(".bashrc"),
@@ -157,7 +182,7 @@ describe("filterHiddenEntries", () => {
     entry("src", { isDirectory: true }),
   ];
 
-  it("hides dot-prefixed files and directories by default", () => {
+  it("hides dot-prefixed files and directories when switched off", () => {
     expect(filterHiddenEntries(entries, false).map((e) => e.name)).toEqual(["README.md", "src"]);
   });
 

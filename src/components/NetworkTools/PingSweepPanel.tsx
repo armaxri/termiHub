@@ -28,6 +28,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { insertSortedByHost } from "@/utils/hostSort";
 import { HostOrderField } from "./HostOrderField";
 import { useHostOrder } from "./useHostOrder";
+import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun } from "./networkToolTab";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -188,6 +189,8 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
   const copyText = () => resultsToText([`Ping sweep ${host}`, footer], displayedTable);
 
   // Record every finished sweep to the local history (PROD-032).
+  // The tab shows whether the run is going, done or failed (#7088).
+  useReportNetworkRunState(status);
   useRecordRunOnFinish("ping-sweep", status, () => ({
     params: {
       host,
