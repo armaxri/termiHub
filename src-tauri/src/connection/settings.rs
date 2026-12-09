@@ -1151,6 +1151,40 @@ fn merge_views(
     }
 }
 
+/// The theme a brand-new profile starts with (#7229): follow the OS light/dark
+/// setting.
+pub const FIRST_RUN_THEME: &str = "system";
+
+/// Files whose presence shows a profile was used before (#7229).
+///
+/// A profile with none of these and no `settings.json` is brand new. An older
+/// profile that never wrote `settings.json` still has its connections or last
+/// session, so it is not mistaken for a new one and keeps its dark look.
+const PROFILE_MARKER_FILES: [&str; 6] = [
+    "connections.json",
+    "workspaces.json",
+    "last-session.json",
+    "session-history.json",
+    "tunnels.json",
+    "named_credentials.json",
+];
+
+impl AppSettings {
+    /// The settings a brand-new profile starts with (#7229).
+    ///
+    /// Only the theme differs from [`AppSettings::default`]: a new profile
+    /// follows the OS (`"system"`). An existing profile whose `theme` is unset
+    /// keeps resolving that to Dark, so its look never changes on upgrade. The
+    /// first boot writes these settings, so the explicit `"system"` is the
+    /// first-run marker from then on.
+    pub fn first_run() -> Self {
+        Self {
+            theme: Some(FIRST_RUN_THEME.to_string()),
+            ..Self::default()
+        }
+    }
+}
+
 /// Handles reading/writing the settings JSON file.
 pub struct SettingsStorage {
     file_path: PathBuf,
@@ -1200,8 +1234,56 @@ impl SettingsStorage {
     /// only a genuinely unparseable file is backed up to `.bak` and reset.
     /// Partial field corruption is still absorbed by `#[serde(default)]`, and
     /// unknown keys round-trip through the `extra` catch-all (#2311 / PER-010).
+    ///
+    /// A brand-new profile ([`is_fresh_profile`](Self::is_fresh_profile))
+    /// loads [`AppSettings::first_run`]; nothing is written here.
     pub fn load_with_recovery(&self) -> Result<RecoveryResult<AppSettings>> {
+        if self.is_fresh_profile() {
+            return Ok(RecoveryResult {
+                data: AppSettings::first_run(),
+                warnings: Vec::new(),
+            });
+        }
         load_store_with_recovery::<AppSettings>(&self.file_path, FILE_NAME)
+    }
+
+    /// [`load_with_recovery`](Self::load_with_recovery) for the app's boot
+    /// (#7229): a brand-new profile's first-run settings are also saved, so the
+    /// explicit System theme survives later runs, when other files exist.
+    /// Best-effort: a failed save only logs.
+    pub fn load_at_boot(&self) -> Result<RecoveryResult<AppSettings>> {
+        let fresh = self.is_fresh_profile();
+        let result = self.load_with_recovery()?;
+        if fresh {
+            if let Err(e) = self.save(&result.data) {
+                tracing::warn!("Could not save the first-run settings: {e}");
+            }
+        }
+        Ok(result)
+    }
+
+    /// Whether this is a brand-new profile (#7229): no `settings.json` and none
+    /// of the [`PROFILE_MARKER_FILES`] next to it.
+    pub fn is_fresh_profile(&self) -> bool {
+        if self.file_path.exists() {
+            return false;
+        }
+        let Some(dir) = self.file_path.parent() else {
+            return false;
+        };
+        !PROFILE_MARKER_FILES
+            .iter()
+            .any(|name| dir.join(name).exists())
+    }
+
+    /// [`peek`](Self::peek), but a brand-new profile reads as
+    /// [`AppSettings::first_run`] (#7229). Used for the startup appearance,
+    /// which runs before boot has saved the first-run settings.
+    pub fn peek_or_first_run(&self) -> Option<AppSettings> {
+        if self.is_fresh_profile() {
+            return Some(AppSettings::first_run());
+        }
+        self.peek()
     }
 
     /// Read the settings **without any recovery side effects** (#4017).
@@ -1321,6 +1403,99 @@ mod tests {
         assert!(result.warnings.is_empty());
         assert_eq!(result.data.version, "5");
         assert!(result.data.power_monitoring_enabled);
+    }
+
+    /// #7229: a brand-new profile follows the OS theme.
+    #[test]
+    fn a_fresh_profile_starts_on_the_system_theme() {
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+
+        assert!(storage.is_fresh_profile());
+        let result = storage.load_with_recovery().unwrap();
+        assert_eq!(result.data.theme.as_deref(), Some("system"));
+        let mut expected = serde_json::to_value(AppSettings::default()).unwrap();
+        expected["theme"] = serde_json::json!("system");
+        assert_eq!(
+            serde_json::to_value(&result.data).unwrap(),
+            expected,
+            "only the theme differs from the defaults"
+        );
+        assert!(
+            !storage.file_path.exists(),
+            "a plain load must not write the file"
+        );
+        assert_eq!(
+            storage.peek_or_first_run().and_then(|s| s.theme).as_deref(),
+            Some("system")
+        );
+        assert!(storage.peek().is_none());
+    }
+
+    /// #7229: the first boot saves the System theme, so the profile keeps it
+    /// once other files exist.
+    #[test]
+    fn the_first_boot_records_the_system_theme() {
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+
+        let booted = storage.load_at_boot().unwrap();
+        assert_eq!(booted.data.theme.as_deref(), Some("system"));
+        assert!(storage.file_path.exists(), "the first boot saves the settings");
+
+        fs::write(dir.path().join("last-session.json"), "{}").unwrap();
+        assert!(!storage.is_fresh_profile());
+        let again = storage.load_at_boot().unwrap();
+        assert_eq!(again.data.theme.as_deref(), Some("system"));
+    }
+
+    /// #7229: an existing settings file with no theme keeps resolving to Dark
+    /// (an unset theme), and the boot does not add one.
+    #[test]
+    fn an_existing_profile_without_a_theme_is_unchanged() {
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let raw = r#"{"version":"5","externalConnectionFiles":[]}"#;
+        fs::write(&storage.file_path, raw).unwrap();
+
+        assert!(!storage.is_fresh_profile());
+        let result = storage.load_at_boot().unwrap();
+        assert_eq!(result.data.theme, None);
+        assert_eq!(storage.peek_or_first_run().unwrap().theme, None);
+        assert_eq!(fs::read_to_string(&storage.file_path).unwrap(), raw);
+    }
+
+    /// #7229: an older profile that never wrote `settings.json` but has other
+    /// data is not a new profile.
+    #[test]
+    fn a_used_profile_without_a_settings_file_is_not_fresh() {
+        for marker in PROFILE_MARKER_FILES {
+            let dir = TempDir::new().unwrap();
+            let storage = create_test_storage(&dir);
+            fs::write(dir.path().join(marker), "{}").unwrap();
+
+            assert!(!storage.is_fresh_profile(), "{marker} marks a used profile");
+            let result = storage.load_at_boot().unwrap();
+            assert_eq!(result.data.theme, None, "{marker}");
+            assert!(!storage.file_path.exists(), "{marker}: nothing written");
+        }
+    }
+
+    /// #7229: an explicit theme choice is kept as it is.
+    #[test]
+    fn an_explicit_theme_is_kept() {
+        for theme in ["dark", "light", "system", "solarized-light", "custom:x"] {
+            let dir = TempDir::new().unwrap();
+            let storage = create_test_storage(&dir);
+            let settings = AppSettings {
+                theme: Some(theme.to_string()),
+                ..AppSettings::default()
+            };
+            storage.save(&settings).unwrap();
+
+            let result = storage.load_at_boot().unwrap();
+            assert_eq!(result.data.theme.as_deref(), Some(theme));
+        }
     }
 
     #[test]
