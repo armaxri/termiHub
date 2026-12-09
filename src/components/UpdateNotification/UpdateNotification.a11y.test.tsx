@@ -43,7 +43,7 @@ const SECURITY: UpdateInfo = { ...STABLE, latestVersion: "2.0.1", isSecurity: tr
 let shell: HTMLDivElement;
 let container: HTMLDivElement;
 let root: Root;
-let dismiss: ReturnType<typeof vi.fn>;
+let dismiss: ReturnType<typeof vi.fn<() => void>>;
 
 const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const popup = () => byTestId("update-notification");
@@ -52,7 +52,7 @@ setupSettingsRegion();
 
 beforeEach(() => {
   vi.clearAllMocks();
-  dismiss = vi.fn(() => useAppStore.setState({ updateNotificationDismissed: true }));
+  dismiss = vi.fn<() => void>(() => useAppStore.setState({ updateNotificationDismissed: true }));
   useAppStore.setState({
     updateInfo: STABLE,
     updateNotificationDismissed: false,
