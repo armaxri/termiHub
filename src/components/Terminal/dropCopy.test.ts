@@ -205,10 +205,43 @@ describe("scrollback separators", () => {
         "— disconnected by you 09:05:07 —"
       );
     }
-    // A local process the user stopped still reads as a process exit.
+    // A local process the user ended reads like its "End session" item (#7077).
     expect(
       sessionEndSeparator({ transport: "other", exitCode: null, reason: "killed", at: AT })
-    ).toBe("[Process exited]");
+    ).toBe("— ended by you 09:05:07 —");
+  });
+
+  describe("the reconnect marker follows how the previous session ended (#7077)", () => {
+    const LINK = ["server", "timeout", "network", "device", "lost"] as const;
+    const USER = ["user", "ended", "shellEnded", "exited"] as const;
+    const LOST: Record<"ssh" | "agent" | "telnet", string> = {
+      ssh: "— reconnected 09:05:07 — new remote shell; running programs were lost",
+      agent: "— reconnected 09:05:07 — new remote shell; running programs were lost",
+      telnet: "— reconnected 09:05:07 — new telnet session; the remote state was not restored",
+    };
+
+    for (const transport of ["ssh", "agent", "telnet"] as const) {
+      for (const end of LINK) {
+        it(`${transport} after ${end}: running programs were lost`, () => {
+          expect(reconnectedMarker(AT, transport, end)).toBe(LOST[transport]);
+        });
+      }
+      for (const end of USER) {
+        it(`${transport} after ${end}: a plain new-session marker`, () => {
+          expect(reconnectedMarker(AT, transport, end)).toBe("— new session 09:05:07 —");
+        });
+      }
+      it(`${transport} with no known end keeps the lost-programs line`, () => {
+        expect(reconnectedMarker(AT, transport, undefined)).toBe(LOST[transport]);
+      });
+    }
+
+    for (const end of [...LINK, ...USER, undefined]) {
+      it(`serial after ${end ?? "unknown"} reads reconnected; local reads restarted`, () => {
+        expect(reconnectedMarker(AT, "serial", end)).toBe("— reconnected 09:05:07 —");
+        expect(reconnectedMarker(AT, "other", end)).toBe("— restarted 09:05:07 —");
+      });
+    }
   });
 
   it("says an agent session that was re-attached was resumed (#5953)", () => {

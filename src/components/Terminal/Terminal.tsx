@@ -78,7 +78,13 @@ import {
 import { resolveLineEnding } from "@/utils/lineEndings";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
-import { dropTransportOf, reconnectedMarker, sessionEndSeparator } from "./dropCopy";
+import {
+  type DisconnectCause,
+  disconnectCauseOf,
+  dropTransportOf,
+  reconnectedMarker,
+  sessionEndSeparator,
+} from "./dropCopy";
 import { closeTabAfterShellExit } from "@/utils/closeTabOnExit";
 import { connectOverlayIdentity } from "@/utils/connectStages";
 import { createTerminalScrollbar, type TerminalScrollbarController } from "./terminalScrollbar";
@@ -409,6 +415,9 @@ export function Terminal({
   const highlightEngineRef = useRef<SyntaxHighlightingEngine | null>(null);
   const commandMarksRef = useRef<CommandMarkTracker | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  // How the tab's last session ended (#7077), so the reconnect marker only says
+  // "running programs were lost" after a dropped link. Consumed by the marker.
+  const lastEndCauseRef = useRef<DisconnectCause | undefined>(undefined);
   // Serialized scrollback of the previous xterm instance, captured just before
   // it is disposed on a reconnect (retryCount bump re-runs the creation effect
   // and tears the instance down). Replayed into the fresh xterm so the
@@ -1038,9 +1047,15 @@ export function Terminal({
         const redriveReattached =
           plan.kind === "awaitBackendRedrive" && isBackendDrivenAgentReconnectTabId(tabId);
         if (isReconnect && !redriveReattached && !resumedAgentSession) {
-          xterm.writeln(
-            `\r\n\x1b[90m${reconnectedMarker(new Date(), dropTransportOf(connectOverlayIdentity(config)))}\x1b[0m`
+          const marker = reconnectedMarker(
+            new Date(),
+            dropTransportOf(connectOverlayIdentity(config)),
+            lastEndCauseRef.current
           );
+          xterm.writeln(`\r\n\x1b[90m${marker}\x1b[0m`);
+        }
+        if (isReconnect) {
+          lastEndCauseRef.current = undefined;
         }
 
         // Push the resolved line ending to the backend BEFORE wiring onData, so
@@ -1416,11 +1431,18 @@ export function Terminal({
             );
             // A dropped link is not a process exit (#5619): a serial unplug or a
             // network drop writes a timed "connection lost" line instead.
+            const transport = dropTransportOf(connectOverlayIdentity(config));
             const exitLabel = sessionEndSeparator({
-              transport: dropTransportOf(connectOverlayIdentity(config)),
+              transport,
               exitCode,
               reason,
               at: new Date(),
+              endCause,
+            });
+            // Remembered for the next reconnect's marker (#7077).
+            lastEndCauseRef.current = disconnectCauseOf({
+              transport,
+              exit: { code: exitCode, reason },
               endCause,
             });
             // Staged behind the output still waiting for its flush, so the exit
