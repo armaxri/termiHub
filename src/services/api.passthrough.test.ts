@@ -19,6 +19,8 @@ import {
   testConnectionCertDecision,
   // multi-window
   openWindow,
+  windowAtDropPoint,
+  moveWindowToDropPoint,
   claimSession,
   releaseSession,
   listSessionOwners,
@@ -176,6 +178,7 @@ describe("api pass-through wrappers (#2975)", () => {
       expect(mockedInvoke).toHaveBeenCalledWith("open_window", {
         handoff: null,
         restore: null,
+        dropPoint: null,
       });
       expect(result).toBe("window-2");
     });
@@ -187,7 +190,39 @@ describe("api pass-through wrappers (#2975)", () => {
 
       await openWindow(handoff, restore);
 
-      expect(mockedInvoke).toHaveBeenCalledWith("open_window", { handoff, restore });
+      expect(mockedInvoke).toHaveBeenCalledWith("open_window", {
+        handoff,
+        restore,
+        dropPoint: null,
+      });
+    });
+
+    it("openWindow forwards a tear-off drop point (#7059)", async () => {
+      mockedInvoke.mockResolvedValue("window-4");
+
+      await openWindow(undefined, undefined, { x: -40, y: 12 });
+
+      expect(mockedInvoke).toHaveBeenCalledWith("open_window", {
+        handoff: null,
+        restore: null,
+        dropPoint: { x: -40, y: 12 },
+      });
+    });
+
+    it("windowAtDropPoint asks for the window under the point (#7059)", async () => {
+      mockedInvoke.mockResolvedValue("win-2");
+
+      await expect(windowAtDropPoint({ x: 1500, y: 30 })).resolves.toBe("win-2");
+
+      expect(mockedInvoke).toHaveBeenCalledWith("window_at_drop_point", { x: 1500, y: 30 });
+    });
+
+    it("moveWindowToDropPoint moves this window to the point (#7059)", async () => {
+      mockedInvoke.mockResolvedValue(undefined);
+
+      await moveWindowToDropPoint({ x: -5, y: 900 });
+
+      expect(mockedInvoke).toHaveBeenCalledWith("move_window_to_drop_point", { x: -5, y: 900 });
     });
 
     it("claimSession returns the previous owner label", async () => {
