@@ -43,7 +43,10 @@ installs anything on its own.
 
 - **Where:** `api.github.com`.
   - Release builds read the latest termiHub release
-    (`api.github.com/repos/armaxri/termiHub/releases/latest`).
+    (`api.github.com/repos/armaxri/termiHub/releases/latest`). That is GitHub's "Latest
+    release": every normal termiHub release, the Public Beta releases included, becomes it
+    once its files are verified. Releases published as GitHub pre-releases (tags such as
+    `v0.2.0-rc.1`) never do, so termiHub never offers them as an update.
   - Development builds of the `develop` branch read the rolling `dev-develop-latest`
     pre-release (`api.github.com/repos/armaxri/termiHub/releases/tags/dev-develop-latest`)
     instead. Other development builds don't check at all.
