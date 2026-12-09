@@ -1,8 +1,11 @@
 [package]
 name = "termihub"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Terminal hub for local shells, SSH, serial, WSL, Docker and remote desktops"
+# The Linux .deb takes its Maintainer field from here (#7184): the project, not a person.
+authors = ["termiHub <https://github.com/armaxri/termiHub>"]
+homepage = "https://github.com/armaxri/termiHub"
+repository = "https://github.com/armaxri/termiHub"
 edition = "2021"
 rust-version.workspace = true
 # First-party workspace crate — never published to crates.io (the repo is MIT,

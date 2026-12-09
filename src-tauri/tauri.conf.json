@@ -65,6 +65,13 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "termiHub",
+    "copyright": "Copyright (c) 2026 the termiHub authors",
+    "homepage": "https://github.com/armaxri/termiHub",
+    "license": "MIT",
+    "category": "DeveloperTool",
+    "shortDescription": "Terminal hub for local shells, SSH, serial, WSL, Docker and remote desktops",
+    "longDescription": "termiHub manages many terminal connections in one window: local shells, SSH,\nserial ports, telnet, Docker containers, WSL distributions and remote desktops,\nwith split views, tabs, SSH tunnels and organized connection folders.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -74,11 +81,17 @@
     ],
     "linux": {
       "deb": {
+        "section": "devel",
+        "desktopTemplate": "packaging/linux/termihub.desktop.hbs",
+        "conflicts": ["termi-hub"],
+        "replaces": ["termi-hub"],
         "files": {
           "/usr/share/polkit-1/actions/com.termihub.app.policy": "packaging/linux/com.termihub.app.policy"
         }
       },
       "rpm": {
+        "desktopTemplate": "packaging/linux/termihub.desktop.hbs",
+        "obsoletes": ["termi-hub"],
         "files": {
           "/usr/share/polkit-1/actions/com.termihub.app.policy": "packaging/linux/com.termihub.app.policy"
         }
