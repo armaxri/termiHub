@@ -84,7 +84,8 @@ export function AboutSettings() {
       <div className="settings-panel__section">
         <BuildInfoBlock
           data-testid="about-build-info"
-          rowTestIds={{ version: "about-version", build: "about-git-hash" }}
+          versionTestId="about-version"
+          buildTestId="about-git-hash"
           copyTestId="about-copy-build-info"
         />
         <div className="about-settings__info-table about-settings__license">

@@ -90,6 +90,8 @@
 .diagnostics__row--button[aria-pressed="true"] {
   background: var(--bg-selected);
   border-color: var(--border-primary);
+  --text-secondary: var(--text-secondary-on-selection);
+  --text-muted: var(--text-muted-on-selection);
 }
 
 .diagnostics__row--button:focus-visible {

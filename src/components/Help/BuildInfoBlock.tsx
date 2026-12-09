@@ -10,10 +10,17 @@ import "./BuildInfoBlock.css";
 
 /** Props for {@link BuildInfoBlock}. */
 export interface BuildInfoBlockProps {
-  /** Test id of the block; its rows are `<id>-<key>` unless {@link rowTestIds} names them. */
+  /** Test id of the block; its rows are `<id>-<key>` unless a row test id names them. */
   "data-testid": string;
-  /** Test ids for single rows' values, kept stable for the system tests. */
-  rowTestIds?: Partial<Record<BuildInfoKey, string>>;
+  /**
+   * Test ids for single rows' values, kept stable for the system tests. They are
+   * flat string props (not a map) so the test-id catalog scanner sees them.
+   */
+  versionTestId?: string;
+  /** Test id of the build row's value. */
+  buildTestId?: string;
+  /** Test id of the build-date row's value. */
+  buildDateTestId?: string;
   /** Test id of the Copy button; `<id>-copy` by default. */
   copyTestId?: string;
 }
@@ -27,9 +34,16 @@ export interface BuildInfoBlockProps {
  */
 export function BuildInfoBlock({
   "data-testid": testId,
-  rowTestIds = {},
+  versionTestId,
+  buildTestId,
+  buildDateTestId,
   copyTestId,
 }: BuildInfoBlockProps) {
+  const rowTestIds: Partial<Record<BuildInfoKey, string>> = {
+    version: versionTestId,
+    build: buildTestId,
+    buildDate: buildDateTestId,
+  };
   const appInfo = useAppInfo();
   const platform = getPlatform();
   const rows = buildInfoRows(appInfo, platform);

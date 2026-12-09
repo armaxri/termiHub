@@ -119,11 +119,9 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
         <div className="settings-panel__section">
           <BuildInfoBlock
             data-testid="update-build-info"
-            rowTestIds={{
-              version: "update-current-version",
-              build: "update-build-hash",
-              buildDate: "update-build-date",
-            }}
+            versionTestId="update-current-version"
+            buildTestId="update-build-hash"
+            buildDateTestId="update-build-date"
             copyTestId="update-copy-build-info"
           />
           <div className="update-settings__info-table update-settings__latest">
