@@ -10,6 +10,7 @@ const toastMock = vi.hoisted(() => ({
   loading: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
+  failure: vi.fn(),
   info: vi.fn(),
 }));
 vi.mock("@/components/ui", () => ({ toast: toastMock }));
@@ -39,9 +40,17 @@ describe("agentSetupToast — one surface for a setup whose dialog closed (#6721
   });
 
   it.each([
-    ["error", "error", "Agent setup on box failed: why"],
-    ["failed", "error", "Agent setup on box failed: why"],
-    ["cancelled", "error", "Agent setup on box canceled: why"],
+    ["error", "Couldn't set up the agent on box"],
+    ["failed", "Couldn't set up the agent on box"],
+    ["cancelled", "Agent setup on box was canceled"],
+  ] as const)("resolves '%s' into one failure toast, the message as its reason", (step, title) => {
+    showBackgroundSetupToast("a", "box");
+    expect(settleBackgroundSetupToast("a", step, "why")).toBe(true);
+    expect(toastMock.failure).toHaveBeenCalledWith({ title, reason: "why", id: ID });
+    expect(toastMock.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["unknown", "info", "Agent setup on box: outcome unknown. why"],
     ["sent", "info", "Agent setup on box continues in its setup tab"],
   ] as const)("resolves '%s' into one %s toast", (step, kind, text) => {

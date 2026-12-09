@@ -268,7 +268,11 @@ export async function connectSavedConnection(
   const { plugins, pluginsLoaded } = useAppStore.getState();
   const pluginIssue = pluginsLoaded ? pluginConnectionIssue(connection.config.type, plugins) : null;
   if (pluginIssue) {
-    if (!unattended) toast.error(`Cannot connect to ${connection.name}: ${pluginIssue.message}`);
+    if (!unattended)
+      toast.failure({
+        title: `Couldn't connect to ${connection.name}`,
+        reason: pluginIssue.message,
+      });
     return { status: "refused", reason: pluginIssue.message };
   }
 

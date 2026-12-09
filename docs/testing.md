@@ -715,7 +715,12 @@ testing because earlier UI audits read the code but never rendered it).
 pnpm exec playwright install chromium   # once per machine
 pnpm test:visual                        # whole suite, about a minute locally
 VISUAL_STRICT=1 pnpm test:visual        # ignore the allowlist (see below)
+pnpm typecheck:visual                   # type-check the specs and harness
 ```
+
+The specs and harness have their own `tests/visual/tsconfig.json` (#7116), since the root
+one covers only `src/`. Frontend Code Quality and `scripts/ci-local.sh --quick` run
+`pnpm typecheck:visual` next to the root `tsc`.
 
 For a usability review of the Automations surfaces, `automationGallery.spec.ts` takes one named
 screenshot per surface and state, at 800x600 and 1280x800, in dark and light:

@@ -98,6 +98,7 @@ vi.mock("@/components/ui", () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
+    failure: vi.fn(),
     info: vi.fn(),
     loading: vi.fn(),
     promise: vi.fn(),
@@ -615,7 +616,7 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
     });
     expect(vi.mocked(toast.success)).toHaveBeenCalledTimes(1);
     expect(String(vi.mocked(toast.success).mock.calls[0][0])).toContain("file.txt");
-    expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
   });
 
   it("surfaces an error toast when a byte-based download fails", async () => {
@@ -625,8 +626,8 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
       await api.downloadFile("/remote/dir/file.txt", "file.txt");
     });
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
-    expect(vi.mocked(toast.error)).toHaveBeenCalledTimes(1);
-    expect(String(vi.mocked(toast.error).mock.calls[0][0])).toContain("permission denied");
+    expect(vi.mocked(toast.failure)).toHaveBeenCalledTimes(1);
+    expect(String(vi.mocked(toast.failure).mock.calls[0][0].reason)).toContain("permission denied");
   });
 
   it("makes openInVscode a no-op (VS Code remote open unavailable)", async () => {
@@ -652,7 +653,7 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
     );
     expect(vi.mocked(toast.success)).toHaveBeenCalledTimes(1);
     expect(String(vi.mocked(toast.success).mock.calls[0][0])).toContain("data.csv");
-    expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
   });
 
   it("surfaces an error toast when a byte-based upload fails", async () => {
@@ -662,8 +663,8 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
       await api.uploadFileFromPath("/local/data.csv");
     });
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
-    expect(vi.mocked(toast.error)).toHaveBeenCalledTimes(1);
-    expect(String(vi.mocked(toast.error).mock.calls[0][0])).toContain("disk full");
+    expect(vi.mocked(toast.failure)).toHaveBeenCalledTimes(1);
+    expect(String(vi.mocked(toast.failure).mock.calls[0][0].reason)).toContain("disk full");
   });
 
   // #2906: a byte-based paste has no dedicated channel, so the previous
@@ -701,7 +702,7 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
     );
     expect(vi.mocked(toast.success)).toHaveBeenCalledTimes(1);
     expect(String(vi.mocked(toast.success).mock.calls[0][0])).toContain("file.bin");
-    expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
   });
 
   it("surfaces an error toast when a byte-based paste fails", async () => {
@@ -732,8 +733,8 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
     });
 
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
-    expect(vi.mocked(toast.error)).toHaveBeenCalledTimes(1);
-    expect(String(vi.mocked(toast.error).mock.calls[0][0])).toContain("no such file");
+    expect(vi.mocked(toast.failure)).toHaveBeenCalledTimes(1);
+    expect(String(vi.mocked(toast.failure).mock.calls[0][0].reason)).toContain("no such file");
   });
 
   // #3458: a failed plain paste must resolve (never an unhandled rejection),
@@ -765,8 +766,8 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
       await expect(api.pasteEntry()).resolves.toBeUndefined();
     });
 
-    expect(vi.mocked(toast.error)).toHaveBeenCalledTimes(1);
-    expect(String(vi.mocked(toast.error).mock.calls[0][0])).toContain("permission denied");
+    expect(vi.mocked(toast.failure)).toHaveBeenCalledTimes(1);
+    expect(String(vi.mocked(toast.failure).mock.calls[0][0].reason)).toContain("permission denied");
     expect(currentFileBrowsersView().clipboard?.operation).toBe("cut");
   });
 
@@ -778,7 +779,12 @@ describe("useSessionFileSystem — byte-based transport (probe rejects)", () => 
     await act(async () => {
       await expect(api.uploadFile()).resolves.toBeUndefined();
     });
-    expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Upload failed: dialog unavailable");
+    expect(vi.mocked(toast.failure)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Couldn't upload",
+        reason: expect.objectContaining({ message: "dialog unavailable" }),
+      })
+    );
     expect(vi.mocked(sessionUploadLocalFile)).not.toHaveBeenCalled();
   });
 
@@ -1703,7 +1709,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
       });
       expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
       expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
-      expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+      expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
     });
 
     it("download: an early failure raises the error toast", async () => {
@@ -1712,9 +1718,13 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
       await act(async () => {
         await api.downloadFile("/remote/dir/file.txt", "file.txt");
       });
-      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Download failed: no such file", {
-        id: "toast-1",
-      });
+      expect(vi.mocked(toast.failure)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't download \u201cfile.txt\u201d",
+          reason: expect.objectContaining({ message: "no such file" }),
+          id: "toast-1",
+        })
+      );
     });
 
     it("download: a cancelled transfer stays quiet", async () => {
@@ -1727,7 +1737,7 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
         await api.downloadFile("/remote/dir/file.txt", "file.txt");
       });
       expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
-      expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+      expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
       expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
     });
 
@@ -1791,9 +1801,13 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
       await act(async () => {
         await api.uploadFile();
       });
-      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Upload failed: disk full", {
-        id: "toast-1",
-      });
+      expect(vi.mocked(toast.failure)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't upload \u201cdata.csv\u201d",
+          reason: expect.objectContaining({ message: "disk full" }),
+          id: "toast-1",
+        })
+      );
       expect(refreshSession).not.toHaveBeenCalled();
     });
 
@@ -1847,9 +1861,12 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
       await act(async () => {
         await api.downloadFile("/remote/dir/file.txt", "file.txt");
       });
-      expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
-        'Download "file.txt" failed: permission denied',
-        { id: "toast-1" }
+      expect(vi.mocked(toast.failure)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't download \u201cfile.txt\u201d",
+          reason: expect.objectContaining({ message: "permission denied" }),
+          id: "toast-1",
+        })
       );
     });
 
@@ -1870,6 +1887,25 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
       expect(refreshSession).toHaveBeenCalledTimes(1);
     });
 
+    it("upload button: Retry on the failure uploads again and then refreshes (#7098)", async () => {
+      await pickForUpload("/local/data.csv");
+      vi.mocked(sessionUploadLocalFile).mockRejectedValueOnce(new Error("read-only"));
+      const api = await mountHook(false);
+      await act(async () => {
+        await api.uploadFile();
+      });
+      expect(refreshSession).not.toHaveBeenCalled();
+      const { retry } = vi.mocked(toast.failure).mock.calls[0][0];
+      await act(async () => {
+        retry?.();
+      });
+      await vi.waitFor(() => expect(refreshSession).toHaveBeenCalledTimes(1));
+      expect(vi.mocked(sessionUploadLocalFile)).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(toast.success)).toHaveBeenCalledWith("Uploaded data.csv", {
+        id: "toast-1",
+      });
+    });
+
     it("upload button: a failure names the file and does not refresh", async () => {
       await pickForUpload("/local/data.csv");
       vi.mocked(sessionUploadLocalFile).mockRejectedValueOnce(new Error("read-only"));
@@ -1877,9 +1913,13 @@ describe("useSessionFileSystem — button + drop transfer contract (#3913)", () 
       await act(async () => {
         await api.uploadFile();
       });
-      expect(vi.mocked(toast.error)).toHaveBeenCalledWith('Upload "data.csv" failed: read-only', {
-        id: "toast-1",
-      });
+      expect(vi.mocked(toast.failure)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't upload \u201cdata.csv\u201d",
+          reason: expect.objectContaining({ message: "read-only" }),
+          id: "toast-1",
+        })
+      );
       expect(refreshSession).not.toHaveBeenCalled();
     });
 
@@ -2012,7 +2052,7 @@ describe("useSessionFileSystem — folder in a Download selection (#3944)", () =
     // The queued legs' event path owns the success toast.
     expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
-    expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
   });
 
   it("byte-based: writes every file of the folder locally with its own success toast", async () => {
@@ -2041,9 +2081,12 @@ describe("useSessionFileSystem — folder in a Download selection (#3944)", () =
     await act(async () => {
       await api.downloadFile("/remote/dir/sub", "sub", true);
     });
-    expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
-      'Download "sub" failed: permission denied',
-      { id: "toast-1" }
+    expect(vi.mocked(toast.failure)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Couldn't download \u201csub\u201d",
+        reason: expect.objectContaining({ message: "permission denied" }),
+        id: "toast-1",
+      })
     );
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
   });
@@ -2213,7 +2256,7 @@ describe("useSessionFileSystem — dropping a local folder (#3966)", () => {
     // The queued legs' event path owns the success toast.
     expect(vi.mocked(toast.dismiss)).toHaveBeenCalledWith("toast-1");
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
-    expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+    expect(vi.mocked(toast.failure)).not.toHaveBeenCalled();
     expect(refreshSession).toHaveBeenCalled();
   });
 
@@ -2245,9 +2288,12 @@ describe("useSessionFileSystem — dropping a local folder (#3966)", () => {
     await act(async () => {
       await api.uploadFileFromPath("/local/photos");
     });
-    expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
-      'Upload "photos" failed: permission denied',
-      { id: "toast-1" }
+    expect(vi.mocked(toast.failure)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Couldn't upload \u201cphotos\u201d",
+        reason: expect.objectContaining({ message: "permission denied" }),
+        id: "toast-1",
+      })
     );
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
     expect(vi.mocked(sessionUploadLocalFile)).not.toHaveBeenCalled();

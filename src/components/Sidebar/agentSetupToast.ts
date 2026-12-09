@@ -47,11 +47,12 @@ export function settleBackgroundSetupToast(
     case "error":
     case "failed":
       pending.delete(agentId);
-      toast.error(`Agent setup on ${agentName} failed: ${message}`, { id });
+      toast.failure({ title: `Couldn't set up the agent on ${agentName}`, reason: message, id });
       return true;
     case "cancelled":
       pending.delete(agentId);
-      toast.error(`Agent setup on ${agentName} canceled: ${message}`, { id });
+      // An outcome title (docs/copy-style.md): the setup stopped, it did not fail.
+      toast.failure({ title: `Agent setup on ${agentName} was canceled`, reason: message, id });
       return true;
     case "unknown":
       pending.delete(agentId);
