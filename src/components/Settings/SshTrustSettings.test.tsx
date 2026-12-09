@@ -3,7 +3,8 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { TooltipProvider } from "@/components/ui";
-import { SshTrustSettings } from "./SshTrustSettings";
+import { SshTrustSettings, SSH_TRUST_FILTER_THRESHOLD } from "./SshTrustSettings";
+import { formatCalendarDate } from "@/utils/formatters";
 
 vi.mock("@/utils/frontendLog", () => ({
   frontendLog: vi.fn(),
@@ -19,7 +20,11 @@ vi.mock("@/components/ui", async () => {
 
 const mockedInvoke = vi.mocked(invoke);
 
-type TrustList = { host: string; fingerprints: string[] }[];
+type TrustList = {
+  host: string;
+  fingerprints: string[];
+  keys?: { fingerprint: string; key_type: string | null; added_at: string | null }[];
+}[];
 
 /** Route the two SSH trust commands; default to an empty list. */
 function setup(list: TrustList = []) {
@@ -136,4 +141,85 @@ describe("SshTrustSettings", () => {
     await render({ visibleFields: new Set(["somethingElse"]) });
     expect(query("settings-ssh-trust")).toBeNull();
   });
+
+  it("explains that ~/.ssh/known_hosts is honoured and not edited (#6968)", async () => {
+    setup([]);
+    await render();
+    const note = query("ssh-trust-known-hosts-note")?.textContent ?? "";
+    expect(note).toContain("~/.ssh/known_hosts");
+    expect(note).toContain("does not edit that file");
+    expect(query("ssh-trust-empty")?.textContent).toContain("~/.ssh/known_hosts");
+  });
+
+  it("shows each key's type and the date it was trusted (#6968)", async () => {
+    const addedAt = "2026-12-08T10:00:00Z";
+    setup([
+      {
+        host: "server.example:22",
+        fingerprints: ["SHA256:AA/BB", "SHA256:CC/DD"],
+        keys: [
+          { fingerprint: "SHA256:AA/BB", key_type: "ssh-ed25519", added_at: addedAt },
+          { fingerprint: "SHA256:CC/DD", key_type: null, added_at: null },
+        ],
+      },
+    ]);
+    await render();
+    const details = container.querySelectorAll('[data-testid="ssh-trust-key-detail"]');
+    // A key remembered before details were recorded shows no detail line.
+    expect(details).toHaveLength(1);
+    expect(details[0].textContent).toBe(`ssh-ed25519 · trusted on ${formatCalendarDate(addedAt)}`);
+  });
+
+  it("renders a list from a backend without key details", async () => {
+    setup([{ host: "server.example:22", fingerprints: ["SHA256:AA/BB"] }]);
+    await render();
+    expect(container.textContent).toContain("SHA256:AA/BB");
+    expect(query("ssh-trust-key-detail")).toBeNull();
+  });
+
+  it("has no filter for a short list (#6968)", async () => {
+    setup([{ host: "server.example:22", fingerprints: ["SHA256:AA/BB"] }]);
+    await render();
+    expect(query("ssh-trust-filter")).toBeNull();
+  });
+
+  it("filters a long list by host and key type (#6968)", async () => {
+    const many: TrustList = Array.from({ length: SSH_TRUST_FILTER_THRESHOLD + 1 }, (_, i) => ({
+      host: `host${i}.example:22`,
+      fingerprints: [`SHA256:K${i}`],
+      keys: [
+        {
+          fingerprint: `SHA256:K${i}`,
+          key_type: i === 3 ? "ssh-rsa" : "ssh-ed25519",
+          added_at: null,
+        },
+      ],
+    }));
+    setup(many);
+    await render();
+    const input = container.querySelector<HTMLInputElement>('[data-testid="ssh-trust-filter"]');
+    expect(input).not.toBeNull();
+    expect(container.querySelectorAll('[data-testid="ssh-trust-host"]')).toHaveLength(many.length);
+
+    await type(input!, "host5");
+    expect(container.querySelectorAll('[data-testid="ssh-trust-host"]')).toHaveLength(1);
+    expect(container.textContent).toContain("host5.example:22");
+
+    await type(input!, "ssh-rsa");
+    expect(container.querySelectorAll('[data-testid="ssh-trust-host"]')).toHaveLength(1);
+    expect(container.textContent).toContain("host3.example:22");
+
+    await type(input!, "nowhere");
+    expect(container.querySelectorAll('[data-testid="ssh-trust-host"]')).toHaveLength(0);
+    expect(query("ssh-trust-no-match")).not.toBeNull();
+  });
 });
+
+/** Set a controlled input's value the way a user typing would. */
+async function type(input: HTMLInputElement, value: string) {
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}

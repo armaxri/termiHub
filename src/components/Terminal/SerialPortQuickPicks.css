@@ -1,0 +1,54 @@
+.serial-port-picks {
+  max-width: 520px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  text-align: left;
+}
+
+.serial-port-picks__heading {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs, var(--font-size-sm));
+  font-weight: var(--font-weight-semibold);
+}
+
+.serial-port-picks__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.serial-port-picks__row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-width: 0;
+}
+
+.serial-port-picks__name {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs, var(--font-size-sm));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.serial-port-picks__same {
+  color: var(--color-success);
+  font-size: var(--font-size-xs, var(--font-size-sm));
+  white-space: nowrap;
+}
+
+.serial-port-picks__save {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs, var(--font-size-sm));
+}

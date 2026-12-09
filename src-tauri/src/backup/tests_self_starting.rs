@@ -22,6 +22,7 @@ fn section(id: &str, field: &str, items: Value) -> BackupSection {
         id: id.into(),
         schema_version: spec(id).unwrap().current_version,
         data: doc(id, field, items),
+        details: None,
     }
 }
 
@@ -875,6 +876,7 @@ fn the_preview_finds_what_is_only_here_and_uses_a_changed_agent() {
                     id: "connections".into(),
                     schema_version: spec("connections").unwrap().current_version,
                     data: agents(host),
+                    details: None,
                 },
                 section("tunnels", "tunnels", json!([tunnel("t")])),
             ],

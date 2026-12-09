@@ -227,6 +227,7 @@ fn host_key(fingerprint: &str) -> HostKeyInfo {
         fingerprint: fingerprint.to_string(),
         known_hosts: KnownHostsStatus::Unknown,
         known_hosts_previous: Vec::new(),
+        role: None,
     }
 }
 

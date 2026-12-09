@@ -585,14 +585,3 @@ input.layout-size-input:focus {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--spacing-sm) var(--spacing-md);
 }
-
-.workspace-settings__env-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  align-items: start;
-  gap: var(--spacing-sm);
-}
-
-.workspace-settings__env-remove {
-  margin-top: var(--spacing-lg);
-}

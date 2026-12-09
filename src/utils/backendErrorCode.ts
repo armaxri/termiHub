@@ -122,6 +122,14 @@ export function isAuthFailure(error: unknown): boolean {
 }
 
 /**
+ * True when the typed backend code says the target does not exist (`not_found`):
+ * a missing serial port, container or program (#6956).
+ */
+export function isNotFoundFailure(error: unknown): boolean {
+  return parseBackendError(error).code === "not_found";
+}
+
+/**
  * True when the server rejected a user-typed one-time code after the saved
  * credential was accepted (#3376). Never a reason to discard that credential.
  */
