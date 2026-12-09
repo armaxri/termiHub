@@ -532,6 +532,38 @@ fn exit_app_gated<F: FnOnce()>(bridge_enabled: bool, do_exit: F) -> Result<(), S
     Ok(())
 }
 
+/// Move the **calling** window's outer top-left corner to `(x, y)` in physical
+/// screen pixels, on the system-test harness's request (#7064).
+///
+/// The tab tear-off grades lay two windows out side by side before a real OS
+/// drag, so the release point lies over the window they mean. Production has no
+/// such command (the frontend capability does not allow `setPosition`).
+///
+/// Test-bridge-only (SEC-005): compiled out of release builds with the rest of
+/// the test bridge, and refused unless the app was launched in test-bridge mode.
+#[cfg(feature = "test-bridge")]
+#[tauri::command]
+pub fn test_move_window(window: WebviewWindow, x: i32, y: i32) -> Result<(), String> {
+    move_window_gated(crate::utils::test_bridge::is_test_bridge_enabled(), || {
+        window
+            .set_position(tauri::PhysicalPosition::new(x, y))
+            .map_err(|e| e.to_string())
+    })
+}
+
+/// The gate for [`test_move_window`], split out so it is unit-testable without
+/// a running app: `do_move` is never called unless `bridge_enabled`.
+#[cfg(feature = "test-bridge")]
+fn move_window_gated<F: FnOnce() -> Result<(), String>>(
+    bridge_enabled: bool,
+    do_move: F,
+) -> Result<(), String> {
+    if !bridge_enabled {
+        return Err("test_move_window is a test-bridge-only hook".to_string());
+    }
+    do_move()
+}
+
 #[cfg(test)]
 #[path = "window_tests.rs"]
 mod window_tests;
@@ -547,6 +579,26 @@ mod test_exit_app_tests {
         let result = exit_app_gated(false, || called.set(true));
         assert!(result.is_err());
         assert!(!called.get());
+    }
+
+    #[test]
+    fn move_refuses_and_never_moves_when_the_bridge_is_off() {
+        let called = Cell::new(false);
+        let result = super::move_window_gated(false, || {
+            called.set(true);
+            Ok(())
+        });
+        assert!(result.is_err());
+        assert!(!called.get());
+    }
+
+    #[test]
+    fn move_runs_and_reports_its_error_when_the_bridge_is_on() {
+        assert_eq!(super::move_window_gated(true, || Ok(())), Ok(()));
+        assert_eq!(
+            super::move_window_gated(true, || Err("gone".to_string())),
+            Err("gone".to_string())
+        );
     }
 
     #[test]

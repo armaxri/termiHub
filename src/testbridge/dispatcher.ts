@@ -21,6 +21,7 @@ import type {
   TerminalKeyCommand,
   TerminalOutputTap,
   TerminalWebglFrame,
+  WindowGeometry,
 } from "./protocol";
 import { errorMessage } from "@/utils/errorMessage";
 import { isComposableControl, replayComposition } from "./composition";
@@ -199,6 +200,18 @@ export interface BridgeDeps {
    * fails with a clear "not available" error.
    */
   listWindows?: () => Promise<unknown>;
+  /**
+   * Read this window's outer/inner rect, scale factor and every monitor's work
+   * area in physical pixels (#7064). Optional — absent outside the harness, so
+   * the `windowGeometry` verb then fails with a clear "not available" error.
+   */
+  windowGeometry?: () => Promise<WindowGeometry>;
+  /**
+   * Move this window's outer top-left corner to physical `(x, y)` through the
+   * test-bridge-only `test_move_window` command (#7064). Optional — absent
+   * outside the harness, so the `moveWindow` verb then fails with "not available".
+   */
+  moveWindow?: (x: number, y: number) => Promise<void>;
   /**
    * Read the frontend's Istanbul coverage object (`window.__coverage__`, #3657),
    * or `undefined` when the build is not instrumented. Optional — absent, the
@@ -2084,6 +2097,28 @@ export async function dispatchCommand(
         return ok("listWindows", await deps.listWindows());
       } catch (error) {
         return fail("listWindows", errorMessage(error));
+      }
+    }
+
+    case "windowGeometry": {
+      if (!deps.windowGeometry) return fail("windowGeometry", "window geometry is not available");
+      try {
+        return ok("windowGeometry", await deps.windowGeometry());
+      } catch (error) {
+        return fail("windowGeometry", errorMessage(error));
+      }
+    }
+
+    case "moveWindow": {
+      if (!deps.moveWindow) return fail("moveWindow", "window move is not available");
+      if (!Number.isInteger(command.x) || !Number.isInteger(command.y)) {
+        return fail("moveWindow", "x and y must be integer physical pixels");
+      }
+      try {
+        await deps.moveWindow(command.x, command.y);
+        return ok("moveWindow");
+      } catch (error) {
+        return fail("moveWindow", errorMessage(error));
       }
     }
 

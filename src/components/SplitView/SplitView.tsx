@@ -1,6 +1,14 @@
 import { useState, useCallback, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { connectOverlayIdentity } from "@/utils/connectStages";
-import { Group, Panel, Separator } from "react-resizable-panels";
+import { Group, Panel, Separator, useGroupRef } from "react-resizable-panels";
+import {
+  EVEN_OUT_PANELS_EVENT,
+  PANEL_MIN_SIZE,
+  evenLayout,
+  evenNeighbours,
+  type EvenOutPanelsDetail,
+  type PanelLayout,
+} from "./evenPanels";
 import { createPortal } from "react-dom";
 import {
   DndContext,
@@ -773,6 +781,32 @@ function PanelNodeRenderer({ node, setActivePanel, activeDragTab }: PanelNodeRen
   // flips between leaf and split across renders keeps a stable hook order.
   const setPanelSizes = useAppStore((s) => s.setPanelSizes);
   const panePositions = usePanePositions();
+  const groupRef = useGroupRef();
+  const splitId = node.type === "split" ? node.id : null;
+
+  // Apply a new layout to this split's live group (#7062). The group reads its
+  // sizes only on mount, so evening out goes through its handle; the group then
+  // reports the settled layout to `onLayoutChanged`, which persists it.
+  const applyLayout = useCallback(
+    (even: (layout: PanelLayout) => PanelLayout | null): void => {
+      const group = groupRef.current;
+      if (!group) return;
+      const next = even(group.getLayout());
+      if (next) group.setLayout(next);
+    },
+    [groupRef]
+  );
+
+  // "Even out panels" (#7062): the command names the splits of the active group.
+  useEffect(() => {
+    if (!splitId) return;
+    const onEvenOut = (e: Event) => {
+      const ids = (e as CustomEvent<EvenOutPanelsDetail>).detail?.splitIds ?? [];
+      if (ids.includes(splitId)) applyLayout(evenLayout);
+    };
+    window.addEventListener(EVEN_OUT_PANELS_EVENT, onEvenOut);
+    return () => window.removeEventListener(EVEN_OUT_PANELS_EVENT, onEvenOut);
+  }, [splitId, applyLayout]);
 
   if (node.type === "leaf") {
     // Per-panel boundary (#2069): a render throw in one leaf is caught here and
@@ -809,13 +843,27 @@ function PanelNodeRenderer({ node, setActivePanel, activeDragTab }: PanelNodeRen
   };
 
   return (
-    <Group orientation={orientation} className="split-view" onLayoutChanged={handleLayoutChanged}>
+    <Group
+      orientation={orientation}
+      className="split-view"
+      groupRef={groupRef}
+      onLayoutChanged={handleLayoutChanged}
+    >
       {split.children.map((child, index) => (
         <SplitChild
           key={child.id}
           id={child.id}
           index={index}
+          orientation={orientation}
           defaultSize={split.sizes?.[index]}
+          onEvenOut={
+            index > 0
+              ? () =>
+                  applyLayout((layout) =>
+                    evenNeighbours(layout, split.children[index - 1].id, child.id)
+                  )
+              : undefined
+          }
           handleLabel={
             index > 0 ? separatorLabel(split.children[index - 1], child, panePositions) : ""
           }
@@ -834,13 +882,19 @@ function PanelNodeRenderer({ node, setActivePanel, activeDragTab }: PanelNodeRen
 function SplitChild({
   id,
   index,
+  orientation,
   defaultSize,
+  onEvenOut,
   handleLabel,
   children,
 }: {
   id: string;
   index: number;
+  /** The group's orientation; it picks the pixel minimum size (#7062). */
+  orientation: "horizontal" | "vertical";
   defaultSize?: number;
+  /** Evens out the two panels beside the handle before this child (#7062). */
+  onEvenOut?: () => void;
   /** The accessible name of the resize handle before this child (#6594). */
   handleLabel: string;
   children: React.ReactNode;
@@ -856,9 +910,15 @@ function SplitChild({
           className="split-view__resize-handle"
           data-testid={`split-view-resize-handle-${id}`}
           aria-label={handleLabel}
+          title="Drag to resize, double-click to even out"
+          // The library's own double-click resets a panel to its mount size;
+          // here it evens out the two panels beside the handle instead (#7062).
+          disableDoubleClick
+          onDoubleClick={onEvenOut}
         />
       )}
-      <Panel id={id} minSize={10} defaultSize={defaultSize}>
+      {/* A pixel floor (#7062): a percentage one shrinks with the window. */}
+      <Panel id={id} minSize={PANEL_MIN_SIZE[orientation]} defaultSize={defaultSize}>
         {children}
       </Panel>
     </>
@@ -929,11 +989,20 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
   // says where focus landed; a lone pane stays silent (#6594).
   const paneName = paneLabel(usePanePosition(panel.id));
   const isActivePane = useActivePanelId() === panel.id;
+  // With several panes the active one is framed and its tab strip tinted
+  // (#7062), so the pane the toolbar acts on shows at a glance.
+  const panelClass = [
+    "split-view__panel-content",
+    paneName && isActivePane ? "split-view__panel-content--active" : "",
+    panelBroadcastClass,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- a click anywhere in the pane only makes it the active one; keyboard users switch panes through its tabs or the pane shortcuts
     <div
-      className={`split-view__panel-content${panelBroadcastClass ? ` ${panelBroadcastClass}` : ""}`}
+      className={panelClass}
       // Overlay host (#4331): a tab's connection-state overlay may move focus to
       // its primary action from within this panel (tab bar, terminal), never
       // from another panel, the sidebar or a dialog.

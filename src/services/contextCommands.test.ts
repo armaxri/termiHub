@@ -16,6 +16,11 @@ import { useServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { getActiveTabGroupId } from "@/store/layoutSelectors";
 import { getAllLeaves } from "@/utils/panelTree";
+import {
+  EVEN_OUT_PANELS_EVENT,
+  splitIds,
+  type EvenOutPanelsDetail,
+} from "@/components/SplitView/evenPanels";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { layoutState } from "@/test/layoutState";
 import { type CommandMarkTracker, registerCommandMarkTracker } from "./commandMarks";
@@ -103,6 +108,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         "move-tab-to-panel-up",
         "move-tab-to-panel-down",
         "merge-panel",
+        // #7062
+        "even-out-panels",
         "increase-terminal-text",
         "decrease-terminal-text",
         "reset-terminal-text",
@@ -503,6 +510,28 @@ describe("close-panel (#5779)", () => {
     const leaves = getAllLeaves(layoutState().rootPanel);
     expect(leaves).toHaveLength(1);
     expect(leaves[0].id).not.toBe(rightPanelId);
+  });
+});
+
+describe("even-out-panels (#7062)", () => {
+  const cmd = CONTEXT_COMMANDS["even-out-panels"];
+
+  it("is unavailable with a single panel and asks for nothing", () => {
+    addActiveTab();
+    expect(cmd.isAvailable()).toBe(false);
+    expect(captureEvents(EVEN_OUT_PANELS_EVENT, cmd.run)).toHaveLength(0);
+  });
+
+  it("asks every split of the active group to even out its panels", () => {
+    addActiveTab("editor");
+    useAppStore.getState().splitPanel("horizontal");
+    useAppStore.getState().splitPanel("vertical");
+    expect(cmd.isAvailable()).toBe(true);
+    const events = captureEvents(EVEN_OUT_PANELS_EVENT, cmd.run);
+    expect(events).toHaveLength(1);
+    const detail = (events[0] as CustomEvent<EvenOutPanelsDetail>).detail;
+    expect(detail.splitIds).toEqual(splitIds(layoutState().rootPanel));
+    expect(detail.splitIds.length).toBeGreaterThanOrEqual(1);
   });
 });
 

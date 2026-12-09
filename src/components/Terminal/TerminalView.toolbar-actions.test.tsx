@@ -235,8 +235,32 @@ describe("TerminalView — split and close panel (#5172)", () => {
     seed(tree, "b");
     await renderView();
     expect(button("terminal-view-close-panel")!.getAttribute("aria-label")).toBe(
-      "Close panel (Alt+F10)"
+      "Close panel 2 of 2 (Alt+F10)"
     );
+  });
+
+  it("names the active panel in every layout icon's label when split (#7062)", async () => {
+    const tree: PanelNode = {
+      type: "split",
+      id: "s",
+      direction: "horizontal",
+      children: [
+        leaf("a", [tab("t1", "a")]),
+        {
+          type: "split",
+          id: "s2",
+          direction: "vertical",
+          children: [leaf("b", [tab("t2", "b")]), leaf("c", [tab("t3", "c")])],
+        },
+      ],
+    };
+    seed(tree, "b");
+    await renderView();
+    const label = (id: string) => button(id)!.getAttribute("aria-label")!;
+    expect(label("terminal-view-new-terminal")).toMatch(/^New terminal in panel 2 of 3\b/);
+    expect(label("terminal-view-split-horizontal")).toMatch(/^Split panel 2 of 3 right\b/);
+    expect(label("terminal-view-split-vertical")).toMatch(/^Split panel 2 of 3 down\b/);
+    expect(label("terminal-view-close-panel")).toMatch(/^Close panel 2 of 3\b/);
   });
 });
 
@@ -372,6 +396,7 @@ describe("TerminalView — toolbar layout icons and the … menu (#5559, #5756)"
     // Two panels: "Merge panels" leads the menu (#6750).
     expect(ids('[data-testid="terminal-view-more-menu"]')).toEqual([
       "terminal-view-merge-panel",
+      "terminal-view-even-out-panels",
       "terminal-view-broadcast",
       "terminal-view-toggle-logging",
       "terminal-view-record",

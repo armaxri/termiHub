@@ -603,6 +603,17 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
   },
   {
+    action: "even-out-panels",
+    label: "Even out panels",
+    category: "navigation",
+    // Gives every panel of each split the same size (#7062); double-clicking a
+    // divider does it for the two panels beside it. Ships unbound, like Merge
+    // panel; the palette and the "…" menu offer it.
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
     action: "focus-next-region",
     label: "Focus next region",
     category: "navigation",

@@ -1145,6 +1145,7 @@ export interface Commands {
     result: boolean;
   };
   test_exit_app: { args: undefined; result: unknown };
+  test_move_window: { args: { x: number; y: number }; result: unknown };
   test_sever_agent_transport: { args: { agentId: string }; result: boolean };
   transfer_cancel: { args: { transferId: string }; result: boolean };
   transfer_pause: { args: { transferId: string }; result: boolean };

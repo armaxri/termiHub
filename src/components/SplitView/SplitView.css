@@ -147,3 +147,27 @@
 .network-tool-slot--hidden {
   display: none;
 }
+
+/* The active pane of a split (#7062): with several panes, a frame around it and
+   a tinted tab strip mark the pane the toolbar, the sidebar and the shortcuts
+   act on. The frame is a shape cue, not just a colour change: inactive panes
+   have none. It sits above the pane's content and never takes a click. */
+.split-view__panel-content--active::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: var(--focus-ring-width) solid var(--tab-active-border);
+  pointer-events: none;
+  z-index: var(--z-sticky);
+}
+
+.split-view__panel-content--active .tab-bar {
+  background-color: var(--tab-bar-active-pane-bg);
+}
+
+/* Forced colours drop the theme tokens; keep the frame in the system highlight. */
+@media (forced-colors: active) {
+  .split-view__panel-content--active::after {
+    border-color: Highlight;
+  }
+}

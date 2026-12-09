@@ -920,6 +920,10 @@ pub fn run() -> anyhow::Result<()> {
             // LLVM-instrumented test build writes its coverage profile.
             #[cfg(feature = "test-bridge")]
             commands::window::test_exit_app,
+            // Test-bridge-only (SEC-005, #7064): lay windows out for the
+            // tear-off grades.
+            #[cfg(feature = "test-bridge")]
+            commands::window::test_move_window,
             // Test-bridge-only (SEC-005, #4122): fs access for a stubbed
             // native-dialog path, the grant a real dialog pick makes.
             #[cfg(feature = "test-bridge")]

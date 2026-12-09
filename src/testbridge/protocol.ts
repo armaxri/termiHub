@@ -843,6 +843,67 @@ export interface ListWindowsCommand {
   action: "listWindows";
 }
 
+/** A rectangle in physical screen pixels. */
+export interface ScreenRectPx {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** One monitor, as {@link WindowGeometry} reports it (physical pixels). */
+export interface MonitorGeometry {
+  /** The OS's name for the monitor, or `null`. */
+  name: string | null;
+  /** Physical pixels per logical pixel on this monitor. */
+  scaleFactor: number;
+  /** The whole monitor. */
+  bounds: ScreenRectPx;
+  /** The part windows may occupy (no menu bar, dock or taskbar). */
+  workArea: ScreenRectPx;
+}
+
+/** This window's geometry and every monitor, returned by `windowGeometry`. */
+export interface WindowGeometry {
+  /** This window's label (`main`, `win-1`, …). */
+  label: string;
+  /** Physical pixels per logical pixel for this window. */
+  scaleFactor: number;
+  /** The outer frame, title bar and borders included. */
+  outer: ScreenRectPx;
+  /** The content (webview) area. */
+  inner: ScreenRectPx;
+  monitors: MonitorGeometry[];
+}
+
+/**
+ * Read this window's outer and inner rect, its scale factor and every
+ * monitor's bounds and work area, all in physical screen pixels (#7064).
+ *
+ * The tab tear-off grades assert where a window opened or moved to (under the
+ * release point, fully on a monitor), which no DOM verb can see. Read-only.
+ * Resolves against an injected `windowGeometry` dep; fails with "not
+ * available" outside the harness.
+ */
+export interface WindowGeometryCommand {
+  action: "windowGeometry";
+}
+
+/**
+ * Move this window's outer top-left corner to `(x, y)` in physical screen
+ * pixels (#7064), so a grade can lay two windows out side by side before a real
+ * OS drag. Resolves against an injected `moveWindow` dep, which calls the
+ * test-bridge-only `test_move_window` command; outside the harness the verb
+ * fails with "not available".
+ */
+export interface MoveWindowCommand {
+  action: "moveWindow";
+  /** Outer left edge, physical screen pixels. */
+  x: number;
+  /** Outer top edge, physical screen pixels. */
+  y: number;
+}
+
 /**
  * Read one chunk of the frontend's Istanbul coverage (`window.__coverage__`) for
  * the harness's coverage collection (#3657).
@@ -1335,6 +1396,8 @@ export type BridgeCommand =
   | ReadSerialInputLinesCommand
   | CloseWindowCommand
   | ListWindowsCommand
+  | WindowGeometryCommand
+  | MoveWindowCommand
   | OsInputProbeCommand
   | ForceHoverCommand
   | ReadCoverageCommand

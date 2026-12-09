@@ -482,6 +482,12 @@ const en = {
   "statusBar.lock.unlocked": "Unlocked",
   "statusBar.lock.lockNow": "Unlocked, lock the credential store now",
   "statusBar.lock.unlock": "Locked, unlock the credential store",
+  // OS keychain indicator (#7074): working, and unreachable (needs attention, #6901).
+  "statusBar.keychain.label": "Keychain",
+  "statusBar.keychain.title": "Credentials are stored in the native OS credential store",
+  "statusBar.keychain.unavailable": "Keychain unavailable",
+  "statusBar.keychain.unavailableTitle":
+    "termiHub can't reach the OS Keychain, so saved passwords can't be read or saved. Click to open Settings ▸ Passwords.",
 
   // ── Unlock dialog raised by a connect (UnlockDialog, #5684) ──────────────
   // Names the connection waiting on the unlock; several waiting connects
@@ -1545,7 +1551,12 @@ const en = {
   "terminalToolbar.splitRight": "Split terminal right",
   "terminalToolbar.splitDown": "Split terminal down",
   "terminalToolbar.closePanel": "Close panel",
+  "terminalToolbar.closePanel.named": "Close panel {pane}",
+  "terminalToolbar.newTerminal.named": "New terminal in panel {pane}",
+  "terminalToolbar.splitRight.named": "Split panel {pane} right",
+  "terminalToolbar.splitDown.named": "Split panel {pane} down",
   "terminalToolbar.mergePanel": "Merge panels",
+  "terminalToolbar.evenOutPanels": "Even out panels",
   "terminalToolbar.toggleSidebar": "Toggle sidebar",
   "terminalToolbar.more": "More terminal actions",
   "terminalToolbar.broadcast.start": "Broadcast input…",

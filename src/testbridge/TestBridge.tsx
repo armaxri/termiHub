@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
-import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
+import { availableMonitors, getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import {
   setTerminalRegisterObserver,
   useTerminalRegistry,
@@ -21,6 +21,7 @@ import {
   readTerminalWebglFrame,
 } from "./terminalRender";
 import { readTerminalCells } from "./terminalCells";
+import { readWindowGeometry } from "./windowGeometry";
 import { ensureJsErrorCapture } from "./jsErrors";
 import { isTestBridgeEnabled, getTestBridgePort } from "./testMode";
 import { runBridgeWebSocketClient, type BridgeWebSocketClient } from "./wsClient";
@@ -250,6 +251,16 @@ export function TestBridge() {
       // The backend window registry (#1900): the authoritative set of native
       // windows, independent of which ones have a bridge socket open.
       listWindows: () => listWindows(),
+      // This window's frame and every monitor's work area, for the tear-off
+      // placement grades (#7064). Read-only.
+      windowGeometry: () => readWindowGeometry(getCurrentWindow(), availableMonitors),
+      // Lay a window out for the tear-off grades (#7064). Acts past the DOM, so
+      // re-check test mode here; the Tauri command also refuses unless the test
+      // bridge is enabled.
+      moveWindow: async (x, y) => {
+        if (!isTestBridgeEnabled()) throw new Error("test bridge is not enabled");
+        await invoke("test_move_window", { x, y });
+      },
       // Drive the projection substrate for the assertion harness (#2164) over the
       // real transport + ProjectionClient cache. Lazily created and page-scoped
       // so a remount never drops live subscriptions.

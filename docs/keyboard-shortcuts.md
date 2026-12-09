@@ -132,6 +132,7 @@ binding:
 | Split right / Split down | `Cmd+\` / `Cmd+Shift+\` | `Alt+Shift+\` / `Alt+Shift+-` |
 | Close panel              | `Cmd+Alt+W`             | `Alt+Shift+W`                 |
 | Merge panels             | unbound                 | unbound                       |
+| Even out panels          | unbound                 | unbound                       |
 | Toggle sidebar           | `Cmd+B`                 | `Ctrl+Shift+B`                |
 | Broadcast input…         | `Cmd+Shift+B`           | `Alt+Shift+B`                 |
 | Log session output       | unbound                 | unbound                       |
@@ -456,6 +457,19 @@ With two or more panels open, a tab moves into another panel without dragging:
 - **Merge panels** (in the toolbar's "…" menu and the command palette) moves
   every tab of the active panel into the panel next to it and removes the
   split. No session ends.
+
+## Seeing and sizing panels
+
+With two or more panels open, the active panel (the one the toolbar, the
+sidebar and the panel shortcuts act on) has a frame around it and a tinted tab
+strip. The toolbar's layout buttons name it: **Close panel 2 of 3**, **Split
+panel 2 of 3 right**.
+
+- Double-click a divider to give the two panels beside it the same size.
+- **Even out panels** (in the toolbar's "…" menu and the command palette) gives
+  every panel of each split the same size.
+- A panel can't be dragged narrower than 160 px or lower than 96 px, so its tab
+  strip and a few terminal rows stay usable.
 
 Closing a panel that holds sessions or unsaved editors asks first, and leads
 with **Merge into …**, which keeps them all. **Close and end N sessions** is the second choice. Only **Never** in **Ask before closing a live

@@ -14,6 +14,7 @@ import { TerminalTab } from "@/types/terminal";
 import { getAllLeaves } from "@/utils/panelTree";
 import { closePanelGuarded } from "@/utils/tabGroupCloseGuard";
 import { mergePanel } from "@/utils/panelMove";
+import { requestEvenOutPanels, splitIds } from "@/components/SplitView/evenPanels";
 import { Button, Tooltip, toast } from "@/components/ui";
 import { TerminalPortalProvider } from "./TerminalRegistry";
 import { TerminalCommandBridge } from "./TerminalCommandBridge";
@@ -39,7 +40,7 @@ import {
   OPEN_RUN_AUTOMATION_EVENT,
   TOGGLE_SESSION_LOGGING_EVENT,
 } from "@/services/contextCommands";
-import { t } from "@/i18n/catalog";
+import { t, tf, type MessageId } from "@/i18n/catalog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalView.css";
 
@@ -134,12 +135,35 @@ export function TerminalView() {
     t("terminalToolbar.toggleSidebar"),
     "toggle-sidebar"
   );
-  const newTerminalTitle = withActionAccelerator(t("terminalToolbar.newTerminal"), "new-terminal");
-  const splitRightTitle = withActionAccelerator(t("terminalToolbar.splitRight"), "split-right");
-  const splitDownTitle = withActionAccelerator(t("terminalToolbar.splitDown"), "split-down");
-  const closePanelTitle = withActionAccelerator(t("terminalToolbar.closePanel"), "close-panel");
-
   const allLeaves = getAllLeaves(rootPanel);
+
+  // In a split, the layout icons name the panel they act on, "Close panel 2 of
+  // 3" (#7062); with one panel they stay as short as before.
+  const activeIndex = allLeaves.findIndex((leaf) => leaf.id === activePanelId);
+  const activePane =
+    allLeaves.length > 1 && activeIndex >= 0 ? `${activeIndex + 1} of ${allLeaves.length}` : null;
+  const layoutTitle = (base: MessageId, named: MessageId, action: string): string =>
+    withActionAccelerator(activePane ? tf(named, { pane: activePane }) : t(base), action);
+  const newTerminalTitle = layoutTitle(
+    "terminalToolbar.newTerminal",
+    "terminalToolbar.newTerminal.named",
+    "new-terminal"
+  );
+  const splitRightTitle = layoutTitle(
+    "terminalToolbar.splitRight",
+    "terminalToolbar.splitRight.named",
+    "split-right"
+  );
+  const splitDownTitle = layoutTitle(
+    "terminalToolbar.splitDown",
+    "terminalToolbar.splitDown.named",
+    "split-down"
+  );
+  const closePanelTitle = layoutTitle(
+    "terminalToolbar.closePanel",
+    "terminalToolbar.closePanel.named",
+    "close-panel"
+  );
 
   // Keep the toggle's pressed state honest when the active terminal changes:
   // logging may have been started elsewhere (per-connection setting) or stopped
@@ -363,6 +387,9 @@ export function TerminalView() {
             <TerminalToolbarMore
               onMergePanel={
                 activePanelId && allLeaves.length > 1 ? () => mergePanel(activePanelId) : undefined
+              }
+              onEvenOutPanels={
+                allLeaves.length > 1 ? () => requestEvenOutPanels(splitIds(rootPanel)) : undefined
               }
               broadcastActive={broadcastActive}
               onToggleBroadcast={handleToggleBroadcast}

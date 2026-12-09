@@ -16,6 +16,7 @@ import {
   requestTabGroupCloseConfirm,
 } from "@/utils/tabGroupCloseGuard";
 import { mergePanel, moveTabToPanel, panelMergeTarget } from "@/utils/panelMove";
+import { requestEvenOutPanels, splitIds } from "@/components/SplitView/evenPanels";
 import { requestTabClose } from "@/utils/tabCloseFlow";
 import { isPinned } from "@/utils/pinnedTabs";
 import { settingsAskBeforeClose } from "@/utils/closeConfirm";
@@ -287,6 +288,16 @@ function closeActivePanel(): void {
 }
 
 /**
+ * Even out every split of the active tab group (#7062): each panel of a split
+ * gets the same share of it. The live split groups apply and persist it.
+ */
+function evenOutPanels(): void {
+  const root = getLayoutRenderTree();
+  if (getAllLeaves(root).length < 2) return;
+  requestEvenOutPanels(splitIds(root));
+}
+
+/**
  * Window event the terminal view listens for to toggle session output logging
  * of the active terminal (#5779). The logging state lives in the terminal view,
  * so the shortcut and the palette reach it through this event.
@@ -479,6 +490,11 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
       return !!panel && panelMergeTarget(panel.id) !== null;
     },
     run: mergeActivePanel,
+    unavailableReason: "Only one panel open",
+  },
+  "even-out-panels": {
+    isAvailable: canCloseActivePanel,
+    run: evenOutPanels,
     unavailableReason: "Only one panel open",
   },
   "clear-terminal": {
