@@ -29,9 +29,10 @@ const GITHUB_URL = REPO_URL;
 const LICENSE_URL = "https://github.com/armaxri/termiHub/blob/main/LICENSE";
 /**
  * The full privacy notice (`docs/privacy.md`); `PRIVACY.md` at the repo root links to it.
- * Kept a literal: `scripts/internal/check-privacy-notice.mjs` reads it.
+ * Kept a literal: `scripts/internal/check-privacy-notice.mjs` reads it. The
+ * first-run welcome's privacy line links here too (#7198).
  */
-const PRIVACY_URL = "https://github.com/armaxri/termiHub/blob/main/docs/privacy.md";
+export const PRIVACY_URL = "https://github.com/armaxri/termiHub/blob/main/docs/privacy.md";
 
 /** Settings page section showing app version, project links, and license info. */
 export function AboutSettings() {

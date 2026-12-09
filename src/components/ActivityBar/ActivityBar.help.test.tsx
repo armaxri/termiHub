@@ -80,6 +80,7 @@ describe("gear menu Help group (#6900)", () => {
     );
     expect(help).toEqual([
       "settings-menu-help-label",
+      "settings-menu-command-palette",
       "settings-menu-shortcuts",
       "settings-menu-docs",
       "settings-menu-release-notes",

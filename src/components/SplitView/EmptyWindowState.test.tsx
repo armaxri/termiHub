@@ -2,13 +2,21 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
-import type { SavedConnection } from "@/types/connection";
+import type { AppSettings, SavedConnection } from "@/types/connection";
 import type { SshConfigImportConnection } from "@/types/generated/SshConfigImportConnection";
 import { TooltipProvider } from "@/components/ui";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import {
+  clearOverrides,
+  getActionAccelerator,
+  setOverride,
+  unbindAction,
+} from "@/services/keybindings";
+import {
   DRAG_TAB_HINT,
   EmptyWindowState,
+  PALETTE_HINT,
+  PRIVACY_LINE,
   WELCOME_PURPOSE,
   WELCOME_TITLE,
 } from "./EmptyWindowState";
@@ -45,10 +53,29 @@ vi.mock("@/services/api", () => ({
   // What another tool left on this computer (#6578), set per test.
   discoverMobaxtermConfigs: vi.fn(() => Promise.resolve(mockMobaxterm)),
   importSshConfigConnections: vi.fn(() => Promise.resolve(mockSshHosts)),
-  discoverPuttySessions: vi.fn(() => Promise.resolve(0)),
+  discoverPuttySessions: vi.fn(() => Promise.resolve(mockPuttySessions)),
+}));
+
+// The welcome's privacy line follows Settings ▸ Updates (#7198): patch the
+// projected settings per test, on top of the real (default) document.
+let mockSettingsPatch: Partial<AppSettings> = {};
+vi.mock("@/store/useProjectedSettings", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/store/useProjectedSettings")>();
+  return {
+    useProjectedSettings: (): AppSettings => ({
+      ...actual.useProjectedSettings(),
+      ...mockSettingsPatch,
+    }),
+  };
+});
+
+const openHelpUrlSpy = vi.fn((_url: string) => Promise.resolve());
+vi.mock("@/services/helpActions", () => ({
+  openHelpUrl: (url: string) => openHelpUrlSpy(url),
 }));
 
 let mockMobaxterm: { path: string }[] = [];
+let mockPuttySessions = 0;
 let mockSshHosts: SshConfigImportConnection[] = [];
 
 /** One `Host` of a `~/.ssh/config`, as the backend resolves it. */
@@ -118,6 +145,9 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
     mockWindowCount = 1;
     mockMobaxterm = [];
     mockSshHosts = [];
+    mockPuttySessions = 0;
+    mockSettingsPatch = {};
+    openHelpUrlSpy.mockClear();
     useAppStore.setState(useAppStore.getInitialState());
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -131,7 +161,10 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
 
   const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const buttonLabels = () =>
-    Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
+    // The palette hint's key cap (#7199) is a button too; its own tests cover it.
+    Array.from(
+      container.querySelectorAll("button:not([data-testid='empty-window-palette-key'])")
+    ).map((b) => b.textContent?.trim());
 
   it("renders the empty-window call-to-action", () => {
     mockConnections = [fakeConnection("web")];
@@ -197,7 +230,8 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
         "Import 12 hosts from ~/.ssh/config…"
       );
       expect(q("empty-window-import-mobaxterm")).toBeNull();
-      expect(q("empty-window-import-other")).toBeNull();
+      // The general route stays beside what was found (#7198).
+      expect(q("empty-window-import-other")).not.toBeNull();
       expect(primaries()).toEqual(["New connection"]);
       expect(document.querySelector('[data-testid="bulk-ssh-cancel"]')).toBeNull();
       await act(async () => {
@@ -213,7 +247,7 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
       await renderSettled();
       expect(q("empty-window-import-mobaxterm")!.textContent).toBe("Import from MobaXterm…");
       expect(q("empty-window-import-ssh-config")).toBeNull();
-      expect(q("empty-window-import-other")).toBeNull();
+      expect(q("empty-window-import-other")).not.toBeNull();
       clickTestId(container, "empty-window-import-mobaxterm");
       expect(setMobaxtermImportOpen).toHaveBeenCalledWith(true);
     });
@@ -226,7 +260,64 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
       expect(q("empty-window-import-ssh-config")!.textContent).toBe(
         "Import 1 host from ~/.ssh/config…"
       );
-      expect(q("empty-window-import-other")).toBeNull();
+      expect(q("empty-window-import-other")).not.toBeNull();
+    });
+
+    it("offers saved PuTTY sessions first, and opens the PuTTY importer (#7198)", async () => {
+      const setPuttyImportOpen = vi.fn();
+      useAppStore.setState({ setPuttyImportOpen });
+      mockPuttySessions = 3;
+      mockMobaxterm = [{ path: "/tmp/MobaXterm.ini" }];
+      mockSshHosts = [sshHost("only")];
+      await renderSettled();
+      expect(q("empty-window-import-putty")!.textContent).toBe("Import 3 PuTTY sessions…");
+      const importIds = Array.from(q("empty-window-import")!.querySelectorAll("button")).map((b) =>
+        b.getAttribute("data-testid")
+      );
+      expect(importIds).toEqual([
+        "empty-window-import-putty",
+        "empty-window-import-mobaxterm",
+        "empty-window-import-ssh-config",
+        "empty-window-import-other",
+      ]);
+      expect(primaries()).toEqual(["New connection"]);
+      clickTestId(container, "empty-window-import-putty");
+      expect(setPuttyImportOpen).toHaveBeenCalledWith(true);
+    });
+
+    it("names one PuTTY session in the singular, and none when none is saved", async () => {
+      mockPuttySessions = 1;
+      await renderSettled();
+      expect(q("empty-window-import-putty")!.textContent).toBe("Import 1 PuTTY session…");
+      act(() => root.unmount());
+      root = createRoot(container);
+      mockPuttySessions = 0;
+      await renderSettled();
+      expect(q("empty-window-import-putty")).toBeNull();
+    });
+
+    it("says termiHub checks GitHub for updates, with Privacy and Change (#7198)", async () => {
+      const openSettingsTab = vi.fn();
+      useAppStore.setState({ openSettingsTab });
+      await renderSettled();
+      expect(q("empty-window-privacy")!.textContent).toContain(PRIVACY_LINE);
+      await act(async () => {
+        q("empty-window-privacy-link")!.click();
+      });
+      expect(openHelpUrlSpy).toHaveBeenCalledWith(
+        "https://github.com/armaxri/termiHub/blob/main/docs/privacy.md"
+      );
+      clickTestId(container, "empty-window-privacy-change");
+      expect(openSettingsTab).toHaveBeenCalledWith({ category: "updates" });
+      expect(q("empty-window-privacy-change")!.getAttribute("aria-label")).toBe(
+        "Change update checks"
+      );
+    });
+
+    it("leaves the privacy line out when automatic update checks are off", async () => {
+      mockSettingsPatch = { updates: { autoCheck: false } } as Partial<AppSettings>;
+      await renderSettled();
+      expect(q("empty-window-privacy")).toBeNull();
     });
 
     it("routes New connection to the new-connection editor", () => {
@@ -258,6 +349,8 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
       expect(container.textContent).not.toContain("Open connection…");
       expect(q("empty-window-new-connection")).toBeNull();
       expect(q("empty-window-restore")).toBeNull();
+      // The privacy line belongs to the first-run welcome only (#7198).
+      expect(q("empty-window-privacy")).toBeNull();
       expect(container.textContent).toContain("open one of your connections");
       expect(q("empty-window-recent")!.getAttribute("role")).toBe("group");
     });
@@ -340,6 +433,8 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
       expect(container.textContent).not.toContain("Move to window");
       expect(q("empty-window-restore")).toBeNull();
       expect(q("empty-window-new-connection")).toBeNull();
+      // The palette hint is the window's, not the panel's (#7199).
+      expect(q("empty-window-palette-hint")).toBeNull();
     });
 
     it("opens a new terminal in this panel", () => {
@@ -392,5 +487,49 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
     act(() => root.render(<EmptyWindowState />));
     expect(q("empty-panel-close")).toBeNull();
     expect(q("empty-panel-drag-hint")).toBeNull();
+  });
+
+  describe("command palette hint (#7199)", () => {
+    afterEach(() => clearOverrides());
+
+    it("names the palette's key on the 'This window is empty' variant", () => {
+      mockConnections = [fakeConnection("web")];
+      act(() => root.render(<EmptyWindowState />));
+      const hint = q("empty-window-palette-hint");
+      expect(hint).not.toBeNull();
+      expect(hint!.textContent).toBe(`${PALETTE_HINT} ${getActionAccelerator("command-palette")}`);
+    });
+
+    it("names the palette's key on the first-run welcome", async () => {
+      await act(async () => root.render(<EmptyWindowState />));
+      await act(async () => {});
+      expect(container.textContent).toContain(WELCOME_TITLE);
+      expect(q("empty-window-palette-hint")).not.toBeNull();
+    });
+
+    it("opens the palette when the key cap is clicked", () => {
+      act(() => root.render(<EmptyWindowState />));
+      expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+      clickTestId(container, "empty-window-palette-key");
+      expect(useAppStore.getState().commandPaletteOpen).toBe(true);
+    });
+
+    it("follows the user's rebinding", () => {
+      setOverride("command-palette", { key: "k", ctrl: true, alt: true });
+      act(() => root.render(<EmptyWindowState />));
+      const key = getActionAccelerator("command-palette")!;
+      expect(key).toMatch(/K/);
+      expect(q("empty-window-palette-key")!.textContent).toBe(key);
+      expect(q("empty-window-palette-key")!.getAttribute("aria-label")).toBe(
+        `Open the command palette (${key})`
+      );
+    });
+
+    it("is left out when the palette is unbound", () => {
+      unbindAction("command-palette");
+      expect(getActionAccelerator("command-palette")).toBeFalsy();
+      act(() => root.render(<EmptyWindowState />));
+      expect(q("empty-window-palette-hint")).toBeNull();
+    });
   });
 });

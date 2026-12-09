@@ -122,6 +122,7 @@ for (const viewport of [
           .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
         expect(ids.slice(ids.indexOf("settings-menu-help-label"))).toEqual([
           "settings-menu-help-label",
+          "settings-menu-command-palette",
           "settings-menu-shortcuts",
           "settings-menu-docs",
           "settings-menu-release-notes",

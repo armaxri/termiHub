@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Archive, FileDown, FileInput, FileSpreadsheet } from "lucide-react";
+import { Archive, FileDown, FileInput, FileSpreadsheet, Network } from "lucide-react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { BreakableToken, Button, toast } from "@/components/ui";
@@ -14,6 +14,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { BulkSshImportDialog } from "@/components/Sidebar/BulkSshImportDialog";
 import { FleetOnboardDialog } from "@/components/Sidebar/FleetOnboardDialog";
+import { isHostTemplate } from "@/services/fleetOnboard";
 import { INVENTORY_FORMAT_HINT, noHostsText, readFailureTitle } from "./importFileMessages";
 import "./CredentialVault.css";
 import "./ImportMigrationSettings.css";
@@ -22,6 +23,13 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { IMPORT_BETWEEN_INSTALLS_ANCHOR, IMPORT_FROM_TOOL_ANCHOR } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+
+/**
+ * Why "Onboard from a file…" is unavailable (#7198): onboarding copies the
+ * settings of a host-based connection, so it needs one before a file is picked.
+ */
+export const FLEET_NEEDS_TEMPLATE_HINT =
+  "Needs one SSH or Telnet connection to copy settings from. Create one first.";
 
 /**
  * Settings → Import & migration (#4850, #5195): the single home for one-time
@@ -35,9 +43,10 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  *   `MobaxtermImportHost`, through the store), PuTTY migration (the app-level
  *   `PuttyImportHost`, #6583), `~/.ssh/config` bulk import
  *   (`BulkSshImportDialog`, #1731) and CSV / inventory fleet onboarding
- *   (`FleetOnboardDialog`, #1961). A source found on this computer (saved PuTTY
- *   sessions, a MobaXterm configuration, hosts in `~/.ssh/config`) moves to the
- *   top with what was found, PuTTY first.
+ *   (`FleetOnboardDialog`, #1961; unavailable, with a "New connection"
+ *   button, until a host-based connection exists to copy, #7198). A source
+ *   found on this computer (saved PuTTY sessions, a MobaXterm configuration,
+ *   hosts in `~/.ssh/config`) moves to the top with what was found, PuTTY first.
  * - **Between termiHub installs**: JSON connection import / export (the
  *   app-level `ImportDialog` / `ExportDialog`), JSON automation import / export
  *   (`AutomationFileSettings`, #5818) and a link to Backup & restore.
@@ -54,7 +63,12 @@ export function ImportMigrationSettings() {
   const setExportDialogOpen = useAppStore((s) => s.setExportDialogOpen);
   const bulkAddConnections = useAppStore((s) => s.bulkAddConnections);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
+  const connectionTypes = useAppStore((s) => s.connectionTypes);
   const { folders, connections } = useProjectedConnections();
+  // Onboarding copies a host-based connection (#7198): without one, say so before
+  // a file is picked rather than after.
+  const hasFleetTemplate = connections.some((c) => isHostTemplate(c, connectionTypes));
 
   // Sources found on this computer go first (#6581); the hook is shared with
   // the empty start screen (#6578).
@@ -235,16 +249,38 @@ export function ImportMigrationSettings() {
       <p className="settings-panel__description" data-testid="import-migration-csv-format">
         {INVENTORY_FORMAT_HINT}
       </p>
+      {!hasFleetTemplate && (
+        <p
+          id="import-migration-csv-needs-template"
+          className="import-migration__hint"
+          data-testid="import-migration-csv-needs-template"
+        >
+          {FLEET_NEEDS_TEMPLATE_HINT}
+        </p>
+      )}
       <div className="credential-vault__actions">
         <Button
           variant="secondary"
           size="sm"
           icon={<FileSpreadsheet size={ICON_SIZE.sm} />}
           onClick={() => void handleImportCsv()}
+          disabled={!hasFleetTemplate}
+          aria-describedby={hasFleetTemplate ? undefined : "import-migration-csv-needs-template"}
           data-testid="import-migration-csv-btn"
         >
           Onboard from a file…
         </Button>
+        {!hasFleetTemplate && (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Network size={ICON_SIZE.sm} />}
+            onClick={() => openConnectionEditorTab("new")}
+            data-testid="import-migration-csv-new-connection"
+          >
+            New connection
+          </Button>
+        )}
       </div>
     </section>
   );
