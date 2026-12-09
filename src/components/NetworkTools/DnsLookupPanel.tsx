@@ -20,6 +20,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { NetworkPanelHeader } from "./NetworkPanelHeader";
 const RECORD_TYPES: DnsRecordType[] = [
   "A",
   "AAAA",
@@ -179,9 +180,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
 
   return (
     <form className="network-panel" data-testid="dns-lookup-panel">
-      <div className="network-panel__header">
-        <span className="network-panel__title">DNS lookup</span>
-      </div>
+      <NetworkPanelHeader title="DNS lookup" />
 
       <div className="network-panel__form">
         <Field

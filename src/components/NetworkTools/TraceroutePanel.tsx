@@ -31,6 +31,7 @@ import {
 } from "./tracerouteText";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { NetworkPanelHeader } from "./NetworkPanelHeader";
 interface TraceroutePanelProps {
   prefillHost?: string;
 }
@@ -144,9 +145,7 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
 
   return (
     <form className="network-panel" data-testid="traceroute-panel">
-      <div className="network-panel__header">
-        <span className="network-panel__title">Traceroute</span>
-      </div>
+      <NetworkPanelHeader title="Traceroute" />
 
       <div className="network-panel__form">
         <Field

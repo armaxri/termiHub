@@ -29,6 +29,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { formatLatencyMs } from "@/utils/formatters";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { NetworkPanelHeader } from "./NetworkPanelHeader";
 interface PingPanelProps {
   prefillHost?: string;
 }
@@ -259,9 +260,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
 
   return (
     <form className="network-panel" data-testid="ping-panel">
-      <div className="network-panel__header">
-        <span className="network-panel__title">Ping</span>
-      </div>
+      <NetworkPanelHeader title="Ping" />
 
       <div className="network-panel__form">
         <Field

@@ -39,6 +39,8 @@ import {
 } from "./portScanView";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { NetworkPanelHeader } from "./NetworkPanelHeader";
+import { NETWORK_TOOL_TAB_LABEL } from "@/utils/networkToolTabTitle";
 /** Probe count above which the scanner warns before starting. */
 const LARGE_SCAN_THRESHOLD = 1000;
 
@@ -108,7 +110,7 @@ function HostCell({ host, first, open }: { host: string; first: boolean; open: n
   );
 }
 
-/** Port Scanner diagnostic tab content. */
+/** Port check diagnostic tab content. */
 export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanelProps) {
   const [host, setHost] = useState(prefillHost ?? "");
   const reportRun = useReportNetworkRun();
@@ -318,9 +320,7 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
 
   return (
     <form className="network-panel" data-testid="port-scanner-panel">
-      <div className="network-panel__header">
-        <span className="network-panel__title">Port scanner</span>
-      </div>
+      <NetworkPanelHeader title={NETWORK_TOOL_TAB_LABEL["port-scanner"]} />
 
       <div className="network-panel__form">
         <Field

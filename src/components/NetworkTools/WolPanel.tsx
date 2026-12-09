@@ -28,6 +28,7 @@ import { tf } from "@/i18n/catalog";
 import { newId } from "@/services/transport/ids";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { NetworkPanelHeader } from "./NetworkPanelHeader";
 /** Wake-on-LAN diagnostic tab content. */
 export function WolPanel() {
   const [mac, setMac] = useState("");
@@ -160,9 +161,7 @@ export function WolPanel() {
 
   return (
     <form className="network-panel" data-testid="wol-panel">
-      <div className="network-panel__header">
-        <span className="network-panel__title">Wake-on-LAN</span>
-      </div>
+      <NetworkPanelHeader title="Wake-on-LAN" />
 
       <div className="network-panel__form">
         <Field
