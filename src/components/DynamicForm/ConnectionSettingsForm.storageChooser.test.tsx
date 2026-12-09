@@ -195,7 +195,7 @@ describe("ConnectionSettingsForm first-use storage chooser (#5187)", () => {
       const toggle = query("field-savePassword")!;
       expect(toggle.getAttribute("aria-checked")).toBe("true");
       const note = query("field-savePassword-storage-chosen")!;
-      expect(note.textContent).toBe("Passwords will be stored in the OS Keychain.");
+      expect(note.textContent).toBe("Passwords will be stored in the Secret Service keyring.");
       expect(toggle.getAttribute("aria-describedby")).toContain(note.id);
       expect(success).not.toHaveBeenCalled();
       success.mockRestore();

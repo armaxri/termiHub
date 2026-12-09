@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
+  credentialReadDetails,
   credentialReadNotice,
   credentialReadRefusal,
   isCredentialReadError,
@@ -33,16 +34,24 @@ describe("credential read errors (#6964)", () => {
     });
   });
 
-  it("names the OS reason and the next step for a denied keychain", () => {
+  it("names the store and the next step for a denied keychain, without the raw reason (#7183)", () => {
     expect(credentialReadNotice(denied)).toBe(
-      "termiHub couldn't read the saved password from the OS Keychain: access was denied (PlatformFailure, OSStatus -25293 errSecAuthFailed: denied). Allow access when the system asks, or enter the password to connect — ticking Save replaces the saved item."
+      "termiHub couldn't read the saved password from the Secret Service keyring: access was denied. Allow access when the system asks, or enter the password to connect — ticking Save replaces the saved item."
     );
+    expect(credentialReadNotice(denied)).not.toContain("OSStatus");
+  });
+
+  it("keeps the store's first reason line for the prompt's Details (#7183)", () => {
+    expect(credentialReadDetails(denied)).toBe(
+      "PlatformFailure, OSStatus -25293 errSecAuthFailed: denied"
+    );
+    expect(credentialReadDetails({ ...denied, reason: "  \n" })).toBe("");
   });
 
   it("words each kind for its store and secret", () => {
     const unavailable = { ...denied, kind: "unavailable" as const, reason: "NoStorageAccess" };
     expect(credentialReadNotice(unavailable, "key_passphrase")).toBe(
-      "termiHub couldn't reach the OS Keychain (NoStorageAccess), so the saved passphrase couldn't be read. Enter the passphrase to connect, or choose Master password in Settings ▸ Passwords."
+      "termiHub couldn't reach the Secret Service keyring, so the saved passphrase couldn't be read. Enter the passphrase to connect, or choose Master password in Settings ▸ Passwords."
     );
     const locked = { ...denied, kind: "locked" as const, store: "master_password" as const };
     expect(credentialReadNotice(locked)).toBe(
@@ -50,13 +59,26 @@ describe("credential read errors (#6964)", () => {
     );
     const failed = { ...denied, kind: "failed" as const, reason: "" };
     expect(credentialReadNotice(failed)).toBe(
-      "termiHub couldn't read the saved password from the OS Keychain. Enter the password to connect — ticking Save replaces the saved item."
+      "termiHub couldn't read the saved password from the Secret Service keyring. Enter the password to connect — ticking Save replaces the saved item."
     );
   });
 
   it("gives an unattended run the reason it was skipped", () => {
     expect(credentialReadRefusal({ ...denied, reason: "boom" })).toBe(
-      "the saved credential couldn't be read from the OS Keychain (boom)"
+      "the saved credential couldn't be read from the Secret Service keyring (boom)"
     );
+  });
+});
+
+describe("the system store named per platform (#7183)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "the macOS Keychain"],
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Windows Credential Manager"],
+    ["Mozilla/5.0 (X11; Linux x86_64)", "the Secret Service keyring"],
+  ])("with %s it names %s", (ua, store) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+    expect(credentialReadNotice(denied)).toContain(`from ${store}: access was denied.`);
   });
 });

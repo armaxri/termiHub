@@ -150,9 +150,10 @@ describe("Settings nav attention (#7141)", () => {
   it("marks Passwords while the keychain can't be reached", () => {
     expect(keychainAttention(keychainDown)).toEqual({
       tone: "notice",
-      label: "Keychain unavailable",
+      // jsdom is neither Windows nor a Mac: the Linux keyring (#7183).
+      label: "Keyring unavailable",
     });
-    expect(passwordsAttention(keychainDown)?.label).toBe("Keychain unavailable");
+    expect(passwordsAttention(keychainDown)?.label).toBe("Keyring unavailable");
     expect(keychainAttention({ mode: "os_keychain", status: "unlocked" })).toBeNull();
   });
 
@@ -176,7 +177,7 @@ describe("Settings nav attention (#7141)", () => {
         pluginUpdates: 2,
       })
     ).toEqual({
-      security: { tone: "notice", label: "Keychain unavailable" },
+      security: { tone: "notice", label: "Keyring unavailable" },
       updates: { tone: "error", label: "Security update available" },
       plugins: { tone: "notice", label: "2 updates available" },
     });

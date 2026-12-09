@@ -111,7 +111,7 @@ describe("connectSavedConnection — unattended refusals (#3527)", () => {
     expect(result).toEqual({
       status: "refused",
       reason:
-        "the saved credential couldn't be read from the OS Keychain (OSStatus -25293 errSecAuthFailed)",
+        "the saved credential couldn't be read from the Secret Service keyring (OSStatus -25293 errSecAuthFailed)",
     });
     expectNoPromptAndNoTab();
   });

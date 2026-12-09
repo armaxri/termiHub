@@ -83,16 +83,16 @@ describe("saved passwords copy", () => {
         "This cannot be undone."
     );
     expect(deleteAllPasswordsMessage("os_keychain", null)).toContain(
-      "Delete every saved password and passphrase from the OS Keychain?"
+      "Delete every saved password and passphrase from the Secret Service keyring?"
     );
     expect(deleteAllPasswordsMessage("os_keychain", 1)).toContain(
-      "1 saved password or passphrase from the OS Keychain?"
+      "1 saved password or passphrase from the Secret Service keyring?"
     );
   });
 
   it("says when the complete count found nothing", () => {
     expect(noSavedPasswordsMessage("os_keychain")).toBe(
-      "No saved passwords or passphrases were found in the OS Keychain."
+      "No saved passwords or passphrases were found in the Secret Service keyring."
     );
   });
 
@@ -106,10 +106,10 @@ describe("saved passwords copy", () => {
     );
     // The keychain's index count can miss older items (#6820): no number.
     expect(savedPasswordsHint({ mode: "os_keychain", status: "unlocked" }, 3)).toBe(
-      "Kept in the OS Keychain."
+      "Kept in the Secret Service keyring."
     );
     expect(savedPasswordsHint({ mode: "os_keychain", status: "unlocked" }, 0)).toBe(
-      "Kept in the OS Keychain."
+      "Kept in the Secret Service keyring."
     );
   });
 });

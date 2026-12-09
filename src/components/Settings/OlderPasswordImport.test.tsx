@@ -146,7 +146,7 @@ describe("OlderPasswordImport (#5860)", () => {
     await click("older-password-import-btn");
     expect(query("vault-import-title")?.textContent).toBe("Restore passwords from an older export");
     const dialog = query("vault-import-title")!.closest("[role='dialog']")!;
-    expect(dialog.textContent).toContain("OS Keychain");
+    expect(dialog.textContent).toContain("Secret Service keyring");
     expect(dialog.textContent?.toLowerCase()).not.toContain("vault");
   });
 

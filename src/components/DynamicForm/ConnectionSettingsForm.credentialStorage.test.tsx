@@ -149,7 +149,7 @@ describe("ConnectionSettingsForm credential storage modes (#5186)", () => {
     expect(query("field-savePassword")!.hasAttribute("disabled")).toBe(false);
     expect(query("field-savePassword-enable-storage")).toBeNull();
     const help = openHelp();
-    expect(help).toContain("keychain");
+    expect(help).toContain("Secret Service keyring");
     expect(help).not.toMatch(/master password/i);
   });
 

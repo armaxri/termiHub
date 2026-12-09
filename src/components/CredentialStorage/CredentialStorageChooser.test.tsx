@@ -131,7 +131,7 @@ describe("CredentialStorageChooser (#5187)", () => {
       query("credential-storage-chooser-option-master_password")?.getAttribute("aria-checked")
     ).toBe("false");
     expect(query("credential-storage-chooser-options")?.textContent).toContain(
-      "unlocked with your login"
+      "It may ask for its own password"
     );
     expect(query("credential-storage-chooser-options")?.textContent).toContain(
       "Backup & restore moves it to another computer."

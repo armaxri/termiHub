@@ -12,7 +12,7 @@ describe("switchConfirmCopy (#5629)", () => {
     expect(switchConfirmCopy("master_password", "none").text).toContain(
       "your master-password vault"
     );
-    expect(switchConfirmCopy("os_keychain", "none").text).toContain("the OS Keychain");
+    expect(switchConfirmCopy("os_keychain", "none").text).toContain("the Secret Service keyring");
   });
 
   it("names how many passwords a switch touches when the count is known (#5837)", () => {
@@ -20,7 +20,7 @@ describe("switchConfirmCopy (#5629)", () => {
       "deletes the 2 saved passwords in your master-password vault"
     );
     expect(switchConfirmCopy("master_password", "os_keychain", 1).title).toBe(
-      "Move 1 saved password to the OS Keychain?"
+      "Move 1 saved password to the Secret Service keyring?"
     );
     expect(switchConfirmCopy("os_keychain", "master_password", 4).title).toBe(
       "Move 4 saved passwords to a master-password vault"
@@ -120,7 +120,7 @@ describe("switchResultSummary (#5837)", () => {
     ];
     expect(texts).toEqual([
       "Stopped saving passwords. 1 saved password removed.",
-      "Moved 2 saved passwords to the OS Keychain. Your master-password vault is kept.",
+      "Moved 2 saved passwords to the Secret Service keyring. Your master-password vault is kept.",
       "Passwords are now saved in your master-password vault.",
     ]);
     for (const text of texts) expect(text).not.toMatch(/migrat|None|Switched to/);

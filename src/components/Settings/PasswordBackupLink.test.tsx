@@ -36,7 +36,7 @@ describe("PasswordBackupLink (#5860)", () => {
   it("names the OS Keychain, not a vault, and offers no second export", () => {
     render("os_keychain");
     const text = query("password-backup")!.textContent ?? "";
-    expect(text).toContain("OS Keychain");
+    expect(text).toContain("Secret Service keyring");
     expect(text.toLowerCase()).not.toContain("vault");
     expect(text).not.toMatch(/Export|Import/);
   });

@@ -356,7 +356,7 @@ describe("filterCredentialFields", () => {
         (f) => f.key === "savePassword"
       )?.helpText;
     expect(help("none")).toContain("Credential storage is off");
-    expect(help("os_keychain")).toContain("keychain");
+    expect(help("os_keychain")).toContain("Secret Service keyring");
     expect(help("os_keychain")).not.toMatch(/master password/i);
     expect(help("master_password")).toContain("master password");
   });
