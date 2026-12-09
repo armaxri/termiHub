@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { UpdateChip } from "@/components/StatusBar/updateChipState";
 import {
+  agentsBadge,
+  agentsChipCopy,
   appUpdateAttention,
   serviceLookLabels,
   servicesAttentionTone,
@@ -81,5 +83,59 @@ describe("the Services badge (#7091)", () => {
     expect(servicesBadge(mixed)?.tone).toBe("error");
     expect(servicesBadge(mixed)?.label).toBe("1 error, 1 not reachable, 1 waiting");
     expect(serviceLookLabels(mixed)).toEqual(["1 error", "1 not reachable", "1 waiting"]);
+  });
+});
+
+describe("agents that failed (#7128)", () => {
+  const counts = (connected: number, reconnecting = 0, failed = 0, updates = 0) => ({
+    connected,
+    reconnecting,
+    failed,
+    updates,
+  });
+
+  it("badges failed agents in red on Connections", () => {
+    expect(agentsBadge(0)).toBeNull();
+    expect(agentsBadge(1)).toEqual({ count: 1, tone: "error", label: "1 agent failed" });
+    expect(agentsBadge(2)?.label).toBe("2 agents failed");
+  });
+
+  it("has no chip without an agent to speak of", () => {
+    expect(agentsChipCopy(counts(0))).toBeNull();
+  });
+
+  it("keeps the connected-only words", () => {
+    expect(agentsChipCopy(counts(2))).toEqual({
+      text: "2 agents",
+      label: "2 agents connected — click to open Connections",
+      tone: null,
+    });
+    expect(agentsChipCopy(counts(1, 0, 0, 1))).toEqual({
+      text: "1 agent · 1 update",
+      label: "1 agent · 1 update available — click to open Connections",
+      tone: "notice",
+    });
+  });
+
+  it("stays when the only agent failed, in red", () => {
+    expect(agentsChipCopy(counts(0, 0, 1))).toEqual({
+      text: "1 agent failed",
+      label: "1 agent failed — click to open Connections",
+      tone: "error",
+    });
+  });
+
+  it("counts failed and reconnecting agents next to the connected ones", () => {
+    expect(agentsChipCopy(counts(1, 0, 1))).toEqual({
+      text: "1 agent · 1 failed",
+      label: "1 agent connected, 1 failed — click to open Connections",
+      tone: "error",
+    });
+    expect(agentsChipCopy(counts(2, 1, 0, 1))).toEqual({
+      text: "2 agents · 1 reconnecting · 1 update",
+      label: "2 agents connected, 1 reconnecting, 1 update available — click to open Connections",
+      tone: "notice",
+    });
+    expect(agentsChipCopy(counts(0, 2, 1))?.text).toBe("2 agents reconnecting · 1 failed");
   });
 });

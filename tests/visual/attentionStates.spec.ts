@@ -199,6 +199,10 @@ test("every attention mark uses the same dot, badge and words", async ({ page },
 
 test("an outdated agent's chip uses the amber dot, not an arrow", async ({ page }, testInfo) => {
   await boot(page);
+  // The build server whose connect failed connects again: only the update is left (#7128).
+  await page.evaluate(() =>
+    window.__visual.emit("agent-state-change", { session_id: "agent-down", state: "connecting" })
+  );
   const agents = page.locator("[data-testid=agent-updates-indicator]").first();
   await agents.waitFor({ state: "attached" });
   await expect(agents).toHaveText("1 agent · 1 update");
@@ -229,4 +233,63 @@ test("a reconnecting tunnel puts the amber dot on the Services chip", async ({
   // Reconnecting needs no action: no badge on the activity bar.
   await expect(page.locator("[data-testid=activity-bar-badge-services]")).toHaveCount(0);
   await shoot(page, page.locator("[data-testid=status-bar]"), "services-reconnecting", testInfo);
+});
+
+test("a failed agent keeps the agents chip, badges Connections and toasts off-screen (#7128)", async ({
+  page,
+}, testInfo) => {
+  await boot(page);
+  // The app starts on Connections: the build server that failed there was seen.
+  await expect(page.locator("[data-testid=activity-bar-badge-connections]")).toHaveCount(0);
+  await page.evaluate(() => {
+    const store = window.__visual.store.getState() as unknown as {
+      setSidebarView(view: string): void;
+    };
+    store.setSidebarView("services");
+  });
+  // The lab agent drops while Services shows, and its reconnect gives up.
+  await page.evaluate(async () => {
+    await window.__visual.emit("agent-state-change", {
+      session_id: "agent-lab",
+      state: "reconnecting",
+    });
+  });
+  const chip = page.locator("[data-testid=agent-updates-indicator]").first();
+  await expect(chip).toContainText("1 agent reconnecting · 1 failed");
+  await page.evaluate(async () => {
+    await window.__visual.emit("agent-state-change", {
+      session_id: "agent-lab",
+      state: "disconnected",
+      error: "Connection timed out after 3 attempts",
+    });
+  });
+
+  // The chip stays and says both failed, red.
+  await expect(chip).toHaveText("2 agents failed");
+  await expect(chip).toHaveAttribute("aria-label", "2 agents failed — click to open Connections");
+  await expect(page.locator("[data-testid=agent-updates-dot]").first()).toHaveClass(
+    /status-dot--error/
+  );
+  // Connections counts the one not seen yet, red.
+  const badge = page.locator("[data-testid=activity-bar-badge-connections]");
+  await expect(badge).toHaveText("1");
+  await expect(badge).toHaveAttribute("data-tone", "error");
+  await expect(page.locator("[data-testid=activity-bar-connections]")).toHaveAttribute(
+    "aria-label",
+    "Connections, 1 agent failed"
+  );
+  // One failure toast names it, with Show agent.
+  const toast = page.locator("[data-testid=agent-lost-toast]");
+  await expect(toast).toContainText("Lost the connection to “Raspberry Pi in the lab");
+  await expect(toast).toContainText("Connection timed out after 3 attempts");
+  await expect(page.locator("[data-testid=agent-lost-show]")).toHaveText("Show agent");
+  await shoot(page, page.locator("[data-testid=status-bar]"), "agents-failed-chip", testInfo);
+  await shoot(page, page.locator("[data-testid=activity-bar]"), "agents-failed-badge", testInfo);
+  await shoot(page, toast, "agent-lost-toast", testInfo);
+
+  // Show agent opens Connections at the agent, and the badge goes.
+  await page.locator("[data-testid=agent-lost-show]").click();
+  await expect(page.locator("[data-testid=agent-node-agent-lab]")).toBeVisible();
+  await expect(badge).toHaveCount(0);
+  await shoot(page, page.locator("[data-testid=sidebar]"), "agent-lost-shown", testInfo);
 });
