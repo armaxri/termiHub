@@ -7,10 +7,11 @@
  * the attached tabs follow. Any other session — ad hoc, or an orphan nobody
  * holds — is closed on the agent directly; the agent adopts an unattached
  * session first so it can end it. A session another desktop holds is left
- * alone by the agent, so it is taken over first: only after the user confirmed
- * that it ends there too.
+ * alone by the agent, so it must be taken over first. That takeover is not done
+ * here: only the confirmed stop in "Running sessions…" does it (#3395 — taking
+ * over is always an explicit, confirmed user action), then calls this.
  */
-import { closeAgentSession, takeOverAgentSession } from "@/services/api";
+import { closeAgentSession } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
 import type { PersistentSessionEntry } from "@/types/connection";
 
@@ -47,18 +48,19 @@ export async function stopAgentSession(
       return;
     }
   }
-  if (session.holder === "other") await takeOverAgentSession(agentId, session.sessionId);
   await closeAgentSession(agentId, session.sessionId);
 }
 
 /**
- * Stop every session in `sessions`, all at once. Resolves to the ones that
- * could not be stopped (empty when all ended).
+ * Stop every session in `sessions`, all at once, with `stop` (by default
+ * {@link stopAgentSession}). Resolves to the ones that could not be stopped
+ * (empty when all ended).
  */
 export async function stopAgentSessions<T extends StoppableAgentSession>(
   agentId: string,
-  sessions: readonly T[]
+  sessions: readonly T[],
+  stop: (session: T) => Promise<void> = (s) => stopAgentSession(agentId, s)
 ): Promise<T[]> {
-  const results = await Promise.allSettled(sessions.map((s) => stopAgentSession(agentId, s)));
+  const results = await Promise.allSettled(sessions.map((s) => stop(s)));
   return sessions.filter((_, i) => results[i].status === "rejected");
 }

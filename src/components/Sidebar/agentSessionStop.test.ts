@@ -55,11 +55,19 @@ describe("stopAgentSession (#7124)", () => {
     expect(takeOver).not.toHaveBeenCalled();
   });
 
-  it("takes over a session another desktop holds before closing it", async () => {
+  it("never takes over a session another desktop holds by itself (#3395)", async () => {
     await stopAgentSession("a1", { sessionId: "z", definitionId: "def-bg", holder: "other" });
     expect(stopPersistent).not.toHaveBeenCalled();
-    expect(takeOver).toHaveBeenCalledWith("a1", "z");
-    expect(takeOver.mock.invocationCallOrder[0]).toBeLessThan(close.mock.invocationCallOrder[0]);
+    expect(takeOver).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledWith("a1", "z");
+  });
+
+  it("stopAgentSessions stops each session with the given stop", async () => {
+    const stop = vi.fn(() => Promise.resolve());
+    const failed = await stopAgentSessions("a1", [{ sessionId: "p" }, { sessionId: "q" }], stop);
+    expect(failed).toEqual([]);
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(close).not.toHaveBeenCalled();
   });
 
   it("rejects when the agent refuses", async () => {

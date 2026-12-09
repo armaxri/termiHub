@@ -18,6 +18,7 @@ import {
 import type { NetworkToolRun, TracerouteHop } from "@/types/network";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { hopRowActions } from "@/utils/networkToolActions";
+import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
@@ -126,6 +127,8 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
   const copyText = () => resultsToText([`Traceroute ${ran.host || host}`, footer], hopsTable);
 
   // Record every finished run to the local history (PROD-032).
+  // The tab shows whether the run is going, done or failed (#7088).
+  useReportNetworkRunState(status);
   useRecordRunOnFinish("traceroute", status, () => ({
     params: { host, maxHops: maxHops === "" ? null : maxHops },
     summary: status === "completed" ? outcome : hopCount,

@@ -37,6 +37,10 @@ const KEPT_SITUATION =
 const ZOOMED = "ping-zoomed";
 const ZOOMED_SITUATION =
   "A ping's tab zoomed: the zoom shows the live run (host, graph, stats, Stop), not an empty copy.";
+const RUN_STATES = "ping-run-states";
+const RUN_STATES_SITUATION =
+  "Three ping tabs (#7088): db1 shown and pinging until stopped, gateway failed, nas finished " +
+  "while hidden. Each tab marks its run: running, failed, done.";
 const id = (testId: string) => `[data-testid="${testId}"]`;
 /** `testId` inside the shown tool tab; hidden tool tabs stay mounted (#6871). */
 const shown = (testId: string) =>
@@ -110,6 +114,7 @@ test.beforeAll(() => {
         [NAME, SITUATION],
         [KEPT, KEPT_SITUATION],
         [ZOOMED, ZOOMED_SITUATION],
+        [RUN_STATES, RUN_STATES_SITUATION],
       ].map(([name, situation]) => ({
         name,
         situation,
@@ -253,6 +258,82 @@ for (const viewport of WINDOWS) {
       await expect(page.locator(shown("ping-host"))).toHaveValue("db1.example.com");
       await expect(page.locator(shown("ping-stats"))).toContainText("Received: 4");
       await expect(page.locator(shown("ping-stop"))).toBeVisible();
+    });
+  }
+}
+
+/**
+ * #7088: a tool tab marks its run. An endless ping in a background tab ran
+ * unseen; now its tab shows a running mark, a failed run a failed mark and a
+ * run that finished while hidden a done mark until its tab is shown.
+ */
+for (const viewport of WINDOWS) {
+  const size = `${viewport.width}x${viewport.height}`;
+  for (const theme of THEMES) {
+    test(`ping tabs mark their runs at ${size}, ${theme} (#7088)`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await boot(page, theme);
+      const startPing = async (host: string, taskId: string, count?: number) => {
+        await page.evaluate((t) => {
+          window.__VISUAL_SCENARIO__!.answers!.network_ping_start = t;
+        }, taskId);
+        await page.locator(id("network-quick-action-ping")).click();
+        await page.locator(shown("ping-host")).fill(host);
+        if (count) await page.locator(shown("ping-count")).fill(String(count));
+        await page.locator(shown("ping-start")).click();
+        await page.locator(shown("ping-stop")).waitFor();
+      };
+      const tab = (host: string) => page.locator(TABS).filter({ hasText: host });
+      const mark = (host: string) => tab(host).locator(".tab__state-dot");
+
+      await startPing("db1.example.com", "task-1");
+      // An endless ping says so, with Stop beside it.
+      await expect(page.locator(shown("ping-running"))).toHaveText(
+        "Pinging db1.example.com until stopped…"
+      );
+      await expect(mark("db1")).toHaveClass(/tab__state-dot--connecting/u);
+
+      await startPing("gateway.lan", "task-2");
+      await page.evaluate(() =>
+        window.__visual.emit("network-ping-error", {
+          taskId: "task-2",
+          error: "Could not resolve host gateway.lan",
+        })
+      );
+      await expect(mark("gateway")).toHaveClass(/tab__state-dot--failed/u);
+
+      await startPing("nas.lan", "task-3", 4);
+      await tab("db1").click();
+      await page.evaluate(() =>
+        window.__visual.emit("network-ping-complete", {
+          taskId: "task-3",
+          canceled: false,
+          stats: {
+            sent: 4,
+            received: 4,
+            lossPercent: 0,
+            minMs: 1.2,
+            avgMs: 1.4,
+            maxMs: 1.7,
+            jitterMs: 0.2,
+          },
+        })
+      );
+      await expect(mark("nas")).toHaveClass(/tab__state-dot--finished/u);
+      await expect(mark("db1")).toHaveClass(/tab__state-dot--connecting/u);
+      expect(await tabTitles(page)).toEqual([
+        "Ping: db1.example.com, running",
+        "Ping: gateway.lan, failed",
+        "Ping: nas.lan, done",
+      ]);
+
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `${RUN_STATES}--${size}--${theme}.png`) });
+
+      // Seen, a finished run needs no mark; a failure keeps its own.
+      await tab("nas").click();
+      await expect(mark("nas")).toHaveCount(0);
+      await expect(mark("gateway")).toHaveClass(/tab__state-dot--failed/u);
     });
   }
 }

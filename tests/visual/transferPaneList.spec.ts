@@ -64,6 +64,17 @@ for (const theme of THEMES) {
     for (const id of ["filter", "toggle-hidden", "sort-name", "sort-modified", "sort-size"]) {
       await expect(page.locator(`[data-testid=transfer-pane-local-${id}]`), id).toBeVisible();
     }
+    // #7145: hidden entries are listed by default and read apart by a dimmed name.
+    for (const name of [".ssh", ".env"]) {
+      const hidden = page.locator(`[data-testid="transfer-pane-remote-row-${name}"]`);
+      await expect(hidden, `${name} is listed by default`).toBeVisible();
+      await expect(hidden.locator(".transfer-pane__name")).toHaveClass(
+        /transfer-pane__name--hidden/
+      );
+    }
+    await expect(
+      page.locator("[data-testid=transfer-pane-remote-row-logs] .transfer-pane__name")
+    ).not.toHaveClass(/transfer-pane__name--hidden/);
     const firstFile = page.locator('[data-testid="transfer-pane-local-row-capture-0000.pcap"]');
     await expect(firstFile.locator(".transfer-pane__modified")).not.toHaveText("");
     await expect(firstFile.locator(".transfer-pane__size")).not.toHaveText("");

@@ -237,6 +237,15 @@ describe("AgentRunningSessionsDialog (#3369)", () => {
       expect(mockedClose).toHaveBeenCalledWith("agent-1", "b");
     });
 
+    it("takes nothing over when the other-desktop confirm is cancelled (#3395)", async () => {
+      await renderDialog({ supported: true, sessions: [session("b", "other")] });
+      await click(q("running-session-stop-b"));
+      await click(q("running-session-stop-other-cancel"));
+      expect(mockedTakeOver).not.toHaveBeenCalled();
+      expect(mockedClose).not.toHaveBeenCalled();
+      expect(q("running-session-b")).not.toBeNull();
+    });
+
     it("keeps the row when the stop fails", async () => {
       mockedClose.mockRejectedValue(new Error("Session not found"));
       await renderDialog({ supported: true, sessions: [session("a", "none")] });

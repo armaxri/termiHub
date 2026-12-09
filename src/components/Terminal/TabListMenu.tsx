@@ -91,7 +91,8 @@ function tabFilterFields(title: string): ReadonlyArray<string> {
  * opens a list of every tab in the panel (icon, full title, connection state),
  * the current one ticked; picking one switches to it, and the strip scrolls it
  * into view. The N tabs not in view come first, under "N more", so the list
- * matches the button (#6410); the tabs in view follow. A long list (from
+ * matches the button (#6410); the tabs in view follow. Pinned tabs lead, under
+ * "Pinned", which counts those an over-full pinned group scrolls away (#7092). A long list (from
  * {@link TAB_LIST_FILTER_MIN_TABS} tabs) has a filter field.
  */
 export function TabListMenu({
@@ -122,13 +123,16 @@ export function TabListMenu({
     const q = filterable ? query.trim() : "";
     const shown = q ? tabs.filter((t) => itemMatchesQuery(titleOf(t), tabFilterFields, q)) : tabs;
     // Without ids (older callers) every tab is one group, as before.
-    if (!hiddenIds) return { pinned: [], hidden: [], inView: shown };
+    if (!hiddenIds) return { pinned: [], pinnedHidden: 0, hidden: [], inView: shown };
     const hidden = new Set(hiddenIds);
-    // Pinned tabs (#7060) lead the list, as they lead the strip; they never
-    // scroll away (#7073), so the rest is grouped by what is out of view.
+    // Pinned tabs (#7060) lead the list, as they lead the strip, all under
+    // "Pinned"; the heading counts those an over-full pinned group scrolls
+    // away (#7092). The rest is grouped by what is out of view.
+    const pinned = shown.filter(isPinned);
     const rest = shown.filter((t) => !isPinned(t));
     return {
-      pinned: shown.filter(isPinned),
+      pinned,
+      pinnedHidden: pinned.filter((t) => hidden.has(t.id)).length,
       hidden: rest.filter((t) => hidden.has(t.id)),
       inView: rest.filter((t) => !hidden.has(t.id)),
     };
@@ -225,7 +229,9 @@ export function TabListMenu({
         )}
         <MenuRadioGroup value={activeTabId ?? ""} onValueChange={handleValueChange}>
           {groups.pinned.length > 0 && (
-            <MenuLabel data-testid="tab-bar-more-pinned-label">Pinned</MenuLabel>
+            <MenuLabel data-testid="tab-bar-more-pinned-label">
+              {groups.pinnedHidden > 0 ? `Pinned (${groups.pinnedHidden} not in view)` : "Pinned"}
+            </MenuLabel>
           )}
           {groups.pinned.map(row)}
           {groups.pinned.length > 0 && groups.hidden.length + groups.inView.length > 0 && (
@@ -233,7 +239,10 @@ export function TabListMenu({
           )}
           {grouped && groups.hidden.length > 0 && (
             <MenuLabel data-testid="tab-bar-more-hidden-label">
-              {filtering ? `Matches not in view (${groups.hidden.length})` : `${hiddenCount} more`}
+              {filtering
+                ? `Matches not in view (${groups.hidden.length})`
+                : // The pinned ones out of view are counted under "Pinned" (#7092).
+                  `${hiddenCount - groups.pinnedHidden} more`}
             </MenuLabel>
           )}
           {groups.hidden.map(row)}

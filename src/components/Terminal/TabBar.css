@@ -24,6 +24,10 @@
    (`pinnedGroupCap`); beyond that they go icon-only
    (`--compact`), and if even that is too wide the group scrolls on its own. */
 .tab-bar__pinned {
+  /* Clip insets of the over-full group's edge tabs (#7092). `usePinnedTabGroup`
+     overrides these inline while the group overflows; 0 = no clip. */
+  --pinned-clip-left: 0px;
+  --pinned-clip-right: 0px;
   display: flex;
   /* Never squeezed by the scrolling tabs beside it: only its cap limits it. */
   flex: none;
@@ -31,6 +35,33 @@
   height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
+}
+
+/* An over-full pinned group (#7092) fades the edges with tabs out of view,
+   like the scroller's fades. The tab cut at an edge is clipped away
+   (`usePinnedTabGroup` writes the clip and its insets), so the fade sits just
+   inside the clip. A mask, not an overlay: the group itself scrolls. */
+.tab-bar__pinned--fade-start,
+.tab-bar__pinned--fade-end {
+  --pinned-fade-start: 0px;
+  --pinned-fade-end: 0px;
+  --pinned-mask: linear-gradient(
+    to right,
+    transparent var(--pinned-clip-left),
+    black calc(var(--pinned-clip-left) + var(--pinned-fade-start)),
+    black calc(100% - var(--pinned-clip-right) - var(--pinned-fade-end)),
+    transparent calc(100% - var(--pinned-clip-right))
+  );
+  -webkit-mask-image: var(--pinned-mask);
+  mask-image: var(--pinned-mask);
+}
+
+.tab-bar__pinned--fade-start {
+  --pinned-fade-start: var(--spacing-sm);
+}
+
+.tab-bar__pinned--fade-end {
+  --pinned-fade-end: var(--spacing-sm);
 }
 
 /* Icon-only pinned tabs: the title stays in the accessible name (visually

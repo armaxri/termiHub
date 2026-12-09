@@ -259,17 +259,41 @@ export function filterEntries(entries: FileEntry[], query: string): FileEntry[] 
 }
 
 /**
- * Filter out hidden (dot-prefixed) entries unless `showHidden` is true.
+ * Whether `entry` is a hidden entry: its name starts with a `.`.
  *
- * Hidden detection is name-based (a leading `.`), which covers POSIX dotfiles on
- * every backend. The Windows hidden ATTRIBUTE is not carried on {@link FileEntry}
- * today, so attribute-hidden files on Windows are not filtered — that is left as
- * a follow-up until the backends surface the attribute. Default (`showHidden`
- * false) matches the standard file-explorer default of hiding dotfiles.
+ * Hidden detection is name-based, which covers POSIX dotfiles on every backend.
+ * The Windows hidden ATTRIBUTE is not carried on {@link FileEntry} today, so
+ * attribute-hidden files on Windows are neither filtered nor dimmed; that is
+ * left as a follow-up until the backends surface the attribute.
+ */
+export function isHiddenEntry(entry: FileEntry): boolean {
+  return entry.name.startsWith(".");
+}
+
+/**
+ * Whether file lists show hidden entries when the user never chose (#7145).
+ * termiHub is an expert tool and people open `.ssh`, `.config` and the like
+ * on purpose, so hidden entries are shown and only dimmed.
+ */
+export const DEFAULT_SHOW_HIDDEN_FILES = true;
+
+/**
+ * The effective "Show hidden files" setting from the persisted
+ * `layout.showHiddenFiles`: unset means {@link DEFAULT_SHOW_HIDDEN_FILES}
+ * (shown), and an explicitly saved `false` still hides them (#7145).
+ */
+export function resolveShowHiddenFiles(saved: boolean | undefined | null): boolean {
+  return saved ?? DEFAULT_SHOW_HIDDEN_FILES;
+}
+
+/**
+ * Filter out hidden entries (see {@link isHiddenEntry}) unless `showHidden` is
+ * true. Callers resolve `showHidden` with {@link resolveShowHiddenFiles}, so it
+ * is true unless the user switched "Show hidden files" off.
  */
 export function filterHiddenEntries(entries: FileEntry[], showHidden: boolean): FileEntry[] {
   if (showHidden) return entries;
-  return entries.filter((e) => !e.name.startsWith("."));
+  return entries.filter((e) => !isHiddenEntry(e));
 }
 
 /**

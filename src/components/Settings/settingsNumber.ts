@@ -46,3 +46,51 @@ export function joinIds(...ids: (string | undefined)[]): string | undefined {
   const all = ids.flatMap((id) => (id ? id.split(/\s+/) : [])).filter(Boolean);
   return all.length > 0 ? Array.from(new Set(all)).join(" ") : undefined;
 }
+
+/** Bounds and granularity a typed numeric setting must satisfy (#7136). */
+export interface SettingNumberRules {
+  min?: number;
+  max?: number;
+  /**
+   * Granularity a value must match, counted from `min` (or 0). Defaults to 1,
+   * i.e. whole numbers; a fractional step such as `0.1` accepts its multiples.
+   */
+  step?: number;
+}
+
+/** Tolerance for the floating-point step check (`1.1 / 0.1` is not exact). */
+const STEP_EPSILON = 1e-9;
+
+/** The plain-language rule a value must follow, e.g. "Enter a whole number from 8 to 32". */
+export function settingNumberRule({ min, max, step }: SettingNumberRules): string {
+  const whole = step === undefined || Number.isInteger(step);
+  const fmt = (n: number) => formatSettingNumber(n, step);
+  let range = "";
+  if (min !== undefined && max !== undefined) range = ` from ${fmt(min)} to ${fmt(max)}`;
+  else if (min !== undefined) range = ` of at least ${fmt(min)}`;
+  else if (max !== undefined) range = ` of at most ${fmt(max)}`;
+  const unit = whole ? "a whole number" : "a number";
+  const granularity = step !== undefined && step !== 1 ? ` in steps of ${fmt(step)}` : "";
+  return `Enter ${unit}${range}${granularity}`;
+}
+
+/**
+ * Validate the text typed into a numeric setting (#7136). Returns `null` when
+ * `text` is a number inside the range that matches the step, otherwise the
+ * plain message from {@link settingNumberRule}. Empty text is not judged here:
+ * the caller treats it as "follow the default".
+ */
+export function settingNumberError(text: string, rules: SettingNumberRules): string | null {
+  const trimmed = text.trim();
+  const value = trimmed === "" ? NaN : Number(trimmed);
+  const { min, max, step } = rules;
+  const unit = step ?? 1;
+  const base = min ?? 0;
+  const ratio = (value - base) / unit;
+  const ok =
+    Number.isFinite(value) &&
+    (min === undefined || value >= min - STEP_EPSILON) &&
+    (max === undefined || value <= max + STEP_EPSILON) &&
+    Math.abs(ratio - Math.round(ratio)) <= STEP_EPSILON * Math.max(1, Math.abs(ratio));
+  return ok ? null : settingNumberRule(rules);
+}

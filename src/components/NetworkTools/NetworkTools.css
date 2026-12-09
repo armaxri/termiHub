@@ -807,3 +807,10 @@
 .port-scan__legend svg {
   color: var(--color-warning);
 }
+
+/* A running ping's line (#7088): spinner and what runs, until it stops. */
+.network-panel__running {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}

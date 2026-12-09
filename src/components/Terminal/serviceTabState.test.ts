@@ -71,3 +71,32 @@ describe("serviceTabState (#6777)", () => {
     expect(serviceTabLabel("Photos", shared)).toBe("Photos, file server, running");
   });
 });
+
+describe("serviceTabState, network tool tabs (#7088)", () => {
+  const toolTab = { id: "n1", contentType: "network-diagnostic" as const };
+  const maps: ServiceStateMaps = { tunnelStates: {}, serverStates: {} };
+
+  it.each([
+    ["running", "connecting", "Running"],
+    ["done", "finished", "Done"],
+    ["failed", "failed", "Failed"],
+  ] as const)("shows a %s run as %s, %s", (run, status, word) => {
+    expect(serviceTabState(toolTab, { ...maps, networkToolRunStates: { n1: run } })).toEqual({
+      status,
+      word,
+      kind: null,
+    });
+  });
+
+  it("shows nothing for a tool tab without a run", () => {
+    expect(serviceTabState(toolTab, maps)).toBeNull();
+    expect(
+      serviceTabState(toolTab, { ...maps, networkToolRunStates: { other: "running" } })
+    ).toBeNull();
+  });
+
+  it("names the run in the tab's accessible name, after the tool's title", () => {
+    const state = serviceTabState(toolTab, { ...maps, networkToolRunStates: { n1: "running" } })!;
+    expect(serviceTabLabel("Ping: db1", state)).toBe("Ping: db1, running");
+  });
+});
