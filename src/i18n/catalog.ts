@@ -1875,6 +1875,8 @@ const en = {
   "agent.delete.confirm": "Delete",
   "agent.delete.stopAndDelete": "Stop and delete",
   "agent.delete.stopFailed": "Couldn't stop what “{agent}” runs, so it was not deleted",
+  "settings.save.failed": "Couldn't save settings",
+  "settings.save.failed.named": "Couldn't save “{setting}”",
 } as const;
 
 /** A stable id naming one catalog message. */

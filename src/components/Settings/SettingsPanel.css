@@ -105,6 +105,12 @@
   animation: settings-panel-saved-in var(--transition-normal);
 }
 
+/* A failed save (#7135): the field was put back to its stored value. */
+.settings-panel__saved-mark--failed,
+.settings-panel__saved-ack--failed {
+  color: var(--color-error);
+}
+
 @keyframes settings-panel-saved-in {
   from {
     opacity: 0;
