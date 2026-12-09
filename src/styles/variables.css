@@ -68,6 +68,9 @@
   --tab-active-bg: #0f1117;
   --tab-border: #12151d;
   --tab-active-border: var(--accent-color);
+  /* The active pane's tab strip in a split (#7062): a light accent tint of the
+     strip, so text on it keeps its contrast in every theme. */
+  --tab-bar-active-pane-bg: color-mix(in srgb, var(--accent-color) 10%, var(--tab-bg));
   --tab-height: 35px;
   /* Tab sizing (#5557): tabs grow to fit their title up to the max and shrink
      toward the min only when the strip is full. 360px (#5980) fits an agent
