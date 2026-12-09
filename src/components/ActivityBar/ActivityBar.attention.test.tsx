@@ -11,6 +11,9 @@ import { useAppStore } from "@/store/appStore";
 import { usePluginUpdateStore } from "@/plugins/pluginUpdateStore";
 import { useMonitorDownAlerts } from "@/components/NetworkTools/monitorDownAlerts";
 import { useServicesSeen } from "@/components/ServicesSidebar/servicesAttention";
+import { useAgentFailures } from "@/components/Sidebar/agentAttention";
+import { seedAgentsRegion, setupAgentsRegion } from "@/test/agentsRegionTestHarness";
+import type { RemoteAgentDefinition } from "@/types/connection";
 import type { TunnelConfig } from "@/types/tunnel";
 import type { InstalledPlugin, PluginIndexEntryView } from "@/types/plugin";
 import type { UpdateInfo } from "@/types/connection";
@@ -61,6 +64,8 @@ const offer = (id: string) =>
     installedVersion: "1.0.0",
   }) as unknown as PluginIndexEntryView;
 
+setupAgentsRegion();
+
 let container: HTMLDivElement;
 let root: Root;
 
@@ -72,6 +77,7 @@ beforeEach(() => {
   usePluginUpdateStore.setState({ entries: {}, indexOffers: {} });
   useMonitorDownAlerts.setState({ downIds: [] });
   useServicesSeen.setState({ seen: [] });
+  useAgentFailures.setState({ dropped: [], seen: [] });
 });
 
 afterEach(() => {
@@ -248,5 +254,72 @@ describe("Services activity-bar badge (#7091)", () => {
     act(() => useAppStore.setState({ tunnelStates: states("error", "error", "connected") }));
     expect(badge()!.textContent).toBe("1");
     expect(button().getAttribute("aria-label")).toBe("Services, 1 error");
+  });
+});
+
+describe("Connections activity-bar badge (#7128)", () => {
+  const agent = (
+    id: string,
+    connectionState: RemoteAgentDefinition["connectionState"],
+    lastError?: string
+  ) => ({ id, name: id, connectionState, lastError }) as RemoteAgentDefinition;
+  const button = () => el("activity-bar-connections")!;
+  const badge = () => el("activity-bar-badge-connections");
+
+  beforeEach(() => {
+    useAppStore.setState({ sidebarView: "services", sidebarCollapsed: false });
+  });
+
+  it("has no badge for agents that are up or only not connected", () => {
+    seedAgentsRegion({
+      remoteAgents: [
+        agent("a", "connected"),
+        agent("b", "disconnected"),
+        agent("c", "reconnecting"),
+      ],
+    });
+    render();
+    expect(badge()).toBeNull();
+    expect(button().getAttribute("aria-label")).toBe("Connections");
+  });
+
+  it("counts agents whose connection failed, in red, and the name says them", () => {
+    seedAgentsRegion({
+      remoteAgents: [agent("a", "disconnected", "timed out"), agent("b", "disconnected")],
+    });
+    useAgentFailures.setState({ dropped: ["b"] });
+    render();
+    expect(badge()!.textContent).toBe("2");
+    expect(badge()!.dataset.tone).toBe("error");
+    expect(button().getAttribute("aria-label")).toBe("Connections, 2 agents failed");
+  });
+
+  it("goes when the agent connects again", () => {
+    seedAgentsRegion({ remoteAgents: [agent("a", "disconnected", "timed out")] });
+    render();
+    expect(badge()!.textContent).toBe("1");
+    act(() => seedAgentsRegion({ remoteAgents: [agent("a", "connected")] }));
+    expect(badge()).toBeNull();
+  });
+
+  it("goes once the Connections view showed it, and comes back for a new failure", () => {
+    seedAgentsRegion({
+      remoteAgents: [agent("a", "disconnected", "timed out"), agent("b", "connected")],
+    });
+    render();
+    expect(badge()).not.toBeNull();
+
+    act(() => useAppStore.setState({ sidebarView: "connections" }));
+    expect(badge()).toBeNull();
+    act(() => useAppStore.setState({ sidebarView: "services" }));
+    expect(badge()).toBeNull();
+
+    act(() =>
+      seedAgentsRegion({
+        remoteAgents: [agent("a", "disconnected", "timed out"), agent("b", "disconnected", "x")],
+      })
+    );
+    expect(badge()!.textContent).toBe("1");
+    expect(button().getAttribute("aria-label")).toBe("Connections, 1 agent failed");
   });
 });
