@@ -184,6 +184,7 @@ class AgentUi(HarnessMixin):
         auth_method: str = "password",
         agent_path: Optional[str] = None,
         description: Optional[str] = None,
+        key_path: Optional[str] = None,
     ) -> dict[str, Any]:
         """Create a remote-agent definition via the New Remote Agent editor.
 
@@ -192,6 +193,9 @@ class AgentUi(HarnessMixin):
         ``field-authMethod`` fields as SSH. Returns the saved agent. A non-None
         ``agent_path`` is then stored as its ``agentPath`` (:meth:`set_agent_path`).
         ``description`` fills the optional one-line description (#5770).
+        ``key_path`` fills the key file of a ``"key"`` agent; without it the
+        connect fails on the key ("The SSH key file can't be read", #7035)
+        before it reaches the agent.
         """
         self.open_agents_sidebar()
         self.driver.click(self.NEW_AGENT)
@@ -208,6 +212,10 @@ class AgentUi(HarnessMixin):
         current = self.driver.get_attribute("field-authMethod", "data-value")
         if auth_method and current != auth_method:
             self.driver.select("field-authMethod", auth_method)
+        if key_path is not None:
+            key_input = "field-keyPath-key-path-input"  # ConnectionsUi.KEY_PATH_INPUT
+            self.wait(lambda: self.driver.exists(key_input), what="the key path field")
+            self.driver.type(key_input, key_path)
         self.driver.click(self.EDITOR_SAVE)
         agent = self.require_agent(name)
         if agent_path is not None:
