@@ -6,15 +6,20 @@ import {
   ContextMenuTrigger,
   MenuItem,
   MenuSeparator,
+  toast,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore } from "@/store/appStore";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { localKeyShortcut } from "@/services/localKeys";
-import type { SavedConnection } from "@/types/connection";
+import type { RemoteAgentDefinition, SavedConnection } from "@/types/connection";
+import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
+import { listAgentConnections } from "@/services/api";
+import { connectionStateWord } from "@/utils/connectionStateCopy";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import {
   REMOVE_FROM_FAVORITES,
+  favoriteDetailsIconConfig,
   toggleAgentDefinitionFavorite,
   toggleConnectionFavorite,
   type FavoriteEntry,
@@ -38,27 +43,81 @@ export interface FavoritesGroupProps {
 /** What the group is for, said in its header's tooltip. */
 const FAVORITES_PURPOSE = "Your starred connections, pinned above the tree.";
 
-/** Open an agent's starred definition, connecting the agent first when needed. */
-async function openAgentFavorite(entry: Extract<FavoriteEntry, { kind: "agent" }>) {
+type AgentFavorite = Extract<FavoriteEntry, { kind: "agent" }>;
+
+/**
+ * The entry's definition, connecting its agent first when needed (#7237): a
+ * favorite listed while its agent is offline has only its kept look. `null`
+ * when the agent did not connect, or no longer has the definition (said in a
+ * toast; the star is dropped once the agent's definitions arrive).
+ */
+async function resolveAgentFavorite(entry: AgentFavorite): Promise<AgentDefinitionInfo | null> {
   const store = useAppStore.getState();
   const agentId = entry.agent.id;
   const connected = () =>
     currentAgentsView().remoteAgents.find((a) => a.id === agentId)?.connectionState === "connected";
   if (!connected()) {
     await store.connectRemoteAgent(agentId);
-    if (!connected()) return;
+    if (!connected()) return null;
   }
-  if (entry.definition.persistent) {
-    void store.startAndAttachAgentPersistentSession(agentId, entry.definition);
+  const known =
+    entry.definition ??
+    currentAgentsView().agentDefinitions[agentId]?.find((d) => d.id === entry.definitionId);
+  if (known) return known;
+  // Just connected: its definitions may still be on their way, so ask.
+  try {
+    const { connections } = await listAgentConnections(agentId);
+    const definition = connections.find((d) => d.id === entry.definitionId);
+    if (definition) return definition;
+  } catch {
+    // The connect's own refresh reports a failure to list.
+    return null;
+  }
+  toast.info(`${entry.details.name} is no longer saved on ${entry.agent.name}.`);
+  return null;
+}
+
+/** Open an agent's starred definition, connecting the agent first when needed. */
+async function openAgentFavorite(entry: AgentFavorite) {
+  const definition = await resolveAgentFavorite(entry);
+  if (!definition) return;
+  const store = useAppStore.getState();
+  if (definition.persistent) {
+    void store.startAndAttachAgentPersistentSession(entry.agent.id, definition);
   } else {
-    openAgentDefinition(agentId, entry.definition);
+    openAgentDefinition(entry.agent.id, definition);
+  }
+}
+
+/** Open the editor of an agent's starred definition, connecting the agent first. */
+async function editAgentFavorite(entry: AgentFavorite) {
+  const definition = await resolveAgentFavorite(entry);
+  if (!definition) return;
+  useAppStore.getState().openAgentDefinitionEditorTab(entry.agent.id, definition.id);
+}
+
+/**
+ * The state word an agent favorite shows after its agent's name while the
+ * agent is not connected (#7237), or `null` once it is.
+ */
+export function agentFavoriteStateWord(
+  connectionState: RemoteAgentDefinition["connectionState"]
+): string | null {
+  switch (connectionState) {
+    case "connected":
+      return null;
+    case "connecting":
+    case "reconnecting":
+      return connectionStateWord(connectionState);
+    default:
+      return connectionStateWord("notConnected");
   }
 }
 
 /** Star or unstar the entry's connection. */
 function unstar(entry: FavoriteEntry): void {
   if (entry.kind === "saved") void toggleConnectionFavorite(entry.connection.id);
-  else toggleAgentDefinitionFavorite(entry.agent.id, entry.definition.id);
+  else toggleAgentDefinitionFavorite(entry.agent.id, entry.definitionId);
 }
 
 /**
@@ -84,7 +143,7 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
   const edit = useCallback(
     (entry: FavoriteEntry) => {
       if (entry.kind === "saved") onEdit(entry.connection.id);
-      else useAppStore.getState().openAgentDefinitionEditorTab(entry.agent.id, entry.definition.id);
+      else void editAgentFavorite(entry);
     },
     [onEdit]
   );
@@ -145,20 +204,16 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
       {!collapsed && (
         <div className="connection-list__favorites-tree" role="tree" aria-label="Favorites">
           {entries.map((entry, index) => {
-            const name = entry.kind === "saved" ? entry.connection.name : entry.definition.name;
+            const name = entry.kind === "saved" ? entry.connection.name : entry.details.name;
             const config =
               entry.kind === "saved"
                 ? entry.connection.config
-                : {
-                    type: "remote-session",
-                    config: {
-                      sessionType: entry.definition.sessionType,
-                      shell: (entry.definition.config as Record<string, unknown>).shell as
-                        | string
-                        | undefined,
-                    },
-                  };
-            const look = entry.kind === "saved" ? entry.connection : entry.definition;
+                : favoriteDetailsIconConfig(entry.details);
+            const look = entry.kind === "saved" ? entry.connection : entry.details;
+            // An agent favorite while its agent is offline: muted, with the
+            // agent's state after its name (#7237).
+            const stateWord =
+              entry.kind === "agent" ? agentFavoriteStateWord(entry.agent.connectionState) : null;
             return (
               <ContextMenuRoot key={entry.key}>
                 <ContextMenuTrigger asChild>
@@ -170,6 +225,7 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
                     ariaLevel={1}
                     tabIndex={index === tabStop ? 0 : -1}
                     described={entry.kind === "agent"}
+                    unavailable={stateWord !== null}
                     title={`Double-click to connect: ${name}`}
                     testId={`favorite-item-${entry.key}`}
                     onClick={() => setActiveIndex(index)}
@@ -192,7 +248,9 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
                           className="connection-tree__description"
                           data-testid={`favorite-agent-${entry.key}`}
                         >
-                          {`On ${entry.agent.name}`}
+                          {stateWord === null
+                            ? `On ${entry.agent.name}`
+                            : `On ${entry.agent.name} · ${stateWord}`}
                         </span>
                       </span>
                     ) : (

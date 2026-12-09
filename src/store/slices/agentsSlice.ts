@@ -24,6 +24,7 @@ import {
   buildAgentConnectionMove,
   buildAgentFolderExpanded,
 } from "@/services/agentConnectionPayloads";
+import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
 import type { ConnectionCreateParams } from "@/types/generated/ConnectionCreateParams";
 import type { ConnectionUpdateParams } from "@/types/generated/ConnectionUpdateParams";
 import type { FolderUpdateParams } from "@/types/generated/FolderUpdateParams";
@@ -43,6 +44,7 @@ import { connectionVerb } from "@/utils/connectionStateCopy";
 import { tf } from "@/i18n/catalog";
 import { agentBookmarkScopePrefix } from "@/utils/fileBookmarkScope";
 import { clock } from "@/utils/clock";
+import { reconcileAgentFavorites } from "@/utils/agentFavoriteDetails";
 
 /**
  * Remote-agents domain slice (ARCH-001/FES-011, appStore god-module split via
@@ -236,6 +238,28 @@ function manualReconnectAction(
   };
 }
 
+/** The agent's reported definitions with `definition` saved or replaced in them. */
+function withDefinition(agentId: string, definition: AgentDefinitionInfo): AgentDefinitionInfo[] {
+  const known = currentAgentsView().agentDefinitions[agentId] ?? [];
+  return [...known.filter((d) => d.id !== definition.id), definition];
+}
+
+/**
+ * Bring the agent's starred connections in line with the definitions it
+ * reported (#7237): drop a starred one it no longer has and refresh the kept
+ * look of the rest, saving the agent only when something changed.
+ */
+function syncFavorites(
+  get: () => AppState,
+  agentId: string,
+  definitions: readonly AgentDefinitionInfo[]
+): void {
+  const agent = currentAgentsView().remoteAgents.find((a) => a.id === agentId);
+  if (!agent) return;
+  const patch = reconcileAgentFavorites(agent, definitions);
+  if (patch) get().updateRemoteAgent({ ...agent, ...patch });
+}
+
 export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (set, get) => ({
   agentUpdatesWaiting: {},
 
@@ -381,6 +405,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       config: agent.config,
       agentSettings: agent.agentSettings,
       favoriteConnections: agent.favoriteConnections ?? [],
+      favoriteConnectionDetails: agent.favoriteConnectionDetails ?? {},
     });
     persistAgent({
       id: agent.id,
@@ -389,6 +414,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       config: agent.config,
       agentSettings: agent.agentSettings,
       favoriteConnections: agent.favoriteConnections ?? [],
+      favoriteConnectionDetails: agent.favoriteConnectionDetails ?? {},
     }).catch((err) => {
       frontendLog("app_store", `Failed to persist new agent: ${errorMessage(err)}`);
       toast.failure({ title: `Couldn't save agent ${agent.name}`, reason: err });
@@ -398,10 +424,11 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
   updateRemoteAgent: (agent) => {
     // An update that does not carry the starred connections keeps the saved
     // ones (#7230); an explicit empty list clears them.
-    const favoriteConnections =
-      agent.favoriteConnections ??
-      currentAgentsView().remoteAgents.find((a) => a.id === agent.id)?.favoriteConnections ??
-      [];
+    const saved = currentAgentsView().remoteAgents.find((a) => a.id === agent.id);
+    const favoriteConnections = agent.favoriteConnections ?? saved?.favoriteConnections ?? [];
+    // The same for the starred definitions' last known look (#7237).
+    const favoriteConnectionDetails =
+      agent.favoriteConnectionDetails ?? saved?.favoriteConnectionDetails ?? {};
     // Optimistic edit in the region (#2409), then persist.
     mirrorAgentIntent("agent.update", {
       id: agent.id,
@@ -410,6 +437,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       config: agent.config,
       agentSettings: agent.agentSettings,
       favoriteConnections,
+      favoriteConnectionDetails,
     });
     persistAgent({
       id: agent.id,
@@ -418,6 +446,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       config: agent.config,
       agentSettings: agent.agentSettings,
       favoriteConnections,
+      favoriteConnectionDetails,
     }).catch((err) => {
       frontendLog("app_store", `Failed to persist agent update: ${errorMessage(err)}`);
       toast.failure({ title: `Couldn't save agent ${agent.name}`, reason: err });
@@ -639,6 +668,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
         definitions: connectionsData.connections,
         folders: connectionsData.folders,
       });
+      syncFavorites(get, agentId, connectionsData.connections);
     } catch (err) {
       frontendLog(
         "app_store",
@@ -657,6 +687,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       const saved = await saveAgentDefinition(agentId, definition);
       // Optimistically upsert the saved definition in the region (#2409).
       mirrorAgentIntent("agent.saveDefinition", { id: agentId, definition: saved });
+      syncFavorites(get, agentId, withDefinition(agentId, saved));
     } catch (err) {
       frontendLog(
         "app_store",
@@ -695,6 +726,11 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       await deleteAgentDefinition(agentId, definitionId);
       // Optimistically remove the definition from the region (#2409).
       mirrorAgentIntent("agent.deleteDefinition", { id: agentId, definitionId });
+      syncFavorites(
+        get,
+        agentId,
+        (currentAgentsView().agentDefinitions[agentId] ?? []).filter((d) => d.id !== definitionId)
+      );
     } catch (err) {
       frontendLog(
         "app_store",
@@ -709,6 +745,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       const updated = await apiUpdateAgentDefinition(agentId, params);
       // Optimistically replace the definition by id in the region (#2409).
       mirrorAgentIntent("agent.updateDefinition", { id: agentId, definition: updated });
+      syncFavorites(get, agentId, withDefinition(agentId, updated));
     } catch (err) {
       frontendLog(
         "app_store",

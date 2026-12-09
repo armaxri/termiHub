@@ -162,6 +162,7 @@ export const CONNECTION_STATE_SURFACES = [
   // Sidebar
   "components/Sidebar/AgentNode.tsx",
   "components/Sidebar/ConnectionPathDialog.tsx",
+  "components/Sidebar/FavoritesGroup.tsx",
   // Tabs and the terminal's overlays
   "components/Terminal/Tab.tsx",
   "components/Terminal/TerminalConnectionOverlay.tsx",

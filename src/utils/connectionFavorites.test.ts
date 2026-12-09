@@ -1,4 +1,8 @@
-/** Favorite connections (#7230): which rows the Favorites group lists, and the toggles. */
+/**
+ * Favorite connections (#7230): which rows the Favorites group lists, and the
+ * toggles. A starred agent connection keeps its look while the agent is offline
+ * (#7237).
+ */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { RemoteAgentDefinition, SavedConnection } from "@/types/connection";
 import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
@@ -6,6 +10,7 @@ import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo"
 const view = vi.hoisted(() => ({
   connections: [] as SavedConnection[],
   remoteAgents: [] as RemoteAgentDefinition[],
+  agentDefinitions: {} as Record<string, AgentDefinitionInfo[]>,
 }));
 const store = vi.hoisted(() => ({
   updateConnection: vi.fn(() => Promise.resolve("id")),
@@ -15,11 +20,15 @@ vi.mock("@/store/connectionsBridge", () => ({
   currentConnectionsView: () => ({ connections: view.connections, folders: [] }),
 }));
 vi.mock("@/store/agentsBridge", () => ({
-  currentAgentsView: () => ({ remoteAgents: view.remoteAgents }),
+  currentAgentsView: () => ({
+    remoteAgents: view.remoteAgents,
+    agentDefinitions: view.agentDefinitions,
+  }),
 }));
 vi.mock("@/store/appStore", () => ({ useAppStore: { getState: () => store } }));
 
 import {
+  agentFavoriteCandidates,
   favoriteEntries,
   favoriteToggleLabel,
   isAgentDefinitionFavorite,
@@ -111,15 +120,121 @@ describe("favorite toggles", () => {
 
   it("adds and removes an agent definition id on the saved agent", () => {
     view.remoteAgents = [agent("x", ["d1"])];
+    view.agentDefinitions = {};
     toggleAgentDefinitionFavorite("x", "d2");
     toggleAgentDefinitionFavorite("x", "d1");
     toggleAgentDefinitionFavorite("missing", "d1");
     expect(store.updateRemoteAgent.mock.calls).toEqual([
       [expect.objectContaining({ id: "x", favoriteConnections: ["d1", "d2"] })],
-      [expect.objectContaining({ id: "x", favoriteConnections: [] })],
+      [
+        expect.objectContaining({
+          id: "x",
+          favoriteConnections: [],
+          favoriteConnectionDetails: {},
+        }),
+      ],
     ]);
     expect(isAgentDefinitionFavorite(agent("x", ["d1"]), "d1")).toBe(true);
     expect(isAgentDefinitionFavorite(agent("x"), "d1")).toBe(false);
     expect(isAgentDefinitionFavorite(undefined, "d1")).toBe(false);
+  });
+});
+
+/** The look kept for `def(id)`. */
+const look = (id: string) => ({ name: `def ${id}`, sessionType: "shell" });
+
+function offlineAgent(id: string, starred: string[], kept: string[]): RemoteAgentDefinition {
+  return {
+    ...agent(id, starred),
+    connectionState: "disconnected",
+    favoriteConnectionDetails: Object.fromEntries(kept.map((k) => [k, look(k)])),
+  };
+}
+
+describe("favorites of an offline agent (#7237)", () => {
+  beforeEach(() => {
+    store.updateRemoteAgent.mockClear();
+  });
+
+  it("lists a starred definition from its kept look before the agent reports", () => {
+    const entries = favoriteEntries([], [offlineAgent("x", ["d2", "d1"], ["d1", "d2"])], {});
+    expect(entries).toEqual([
+      expect.objectContaining({
+        kind: "agent",
+        key: "agent:x:d2",
+        definitionId: "d2",
+        details: look("d2"),
+        definition: null,
+      }),
+      expect.objectContaining({ key: "agent:x:d1", definition: null }),
+    ]);
+  });
+
+  it("skips a starred id with no kept look", () => {
+    expect(favoriteEntries([], [offlineAgent("x", ["d1", "d2"], ["d2"])], {})).toEqual([
+      expect.objectContaining({ key: "agent:x:d2" }),
+    ]);
+  });
+
+  it("prefers what the agent reports over the kept look, once it has", () => {
+    const renamed = { ...def("d1"), name: "renamed", iconEmoji: "🔧" };
+    const entries = favoriteEntries([], [offlineAgent("x", ["d1", "gone"], ["d1", "gone"])], {
+      x: [renamed],
+    });
+    expect(entries).toEqual([
+      expect.objectContaining({
+        key: "agent:x:d1",
+        details: { name: "renamed", sessionType: "shell", iconEmoji: "🔧" },
+        definition: renamed,
+      }),
+    ]);
+  });
+
+  it("keeps the definition's look when it is starred", () => {
+    view.remoteAgents = [agent("x")];
+    view.agentDefinitions = {
+      x: [{ ...def("d1"), config: { shell: "zsh" }, icon: "server", iconColor: "teal" }],
+    };
+    toggleAgentDefinitionFavorite("x", "d1");
+    expect(store.updateRemoteAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        favoriteConnections: ["d1"],
+        favoriteConnectionDetails: {
+          d1: {
+            name: "def d1",
+            sessionType: "shell",
+            shell: "zsh",
+            icon: "server",
+            iconColor: "teal",
+          },
+        },
+      })
+    );
+  });
+
+  it("drops the kept look when it is unstarred", () => {
+    view.remoteAgents = [offlineAgent("x", ["d1", "d2"], ["d1", "d2"])];
+    view.agentDefinitions = {};
+    toggleAgentDefinitionFavorite("x", "d1");
+    expect(store.updateRemoteAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        favoriteConnections: ["d2"],
+        favoriteConnectionDetails: { d2: look("d2") },
+      })
+    );
+  });
+});
+
+describe("agentFavoriteCandidates (#7237)", () => {
+  it("offers every reported definition, and an offline agent's starred ones", () => {
+    const candidates = agentFavoriteCandidates(
+      [agent("x", ["d2"]), offlineAgent("y", ["d9", "d8"], ["d9"])],
+      { x: [def("d1"), def("d2")] }
+    );
+    expect(candidates.map((c) => [c.key, c.starred, c.agent.id, c.details.name])).toEqual([
+      ["agent:x:d1", false, "x", "def d1"],
+      ["agent:x:d2", true, "x", "def d2"],
+      ["agent:y:d9", true, "y", "def d9"],
+    ]);
   });
 });

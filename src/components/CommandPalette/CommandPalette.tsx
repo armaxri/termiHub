@@ -45,7 +45,8 @@ import { readConfigString } from "@/utils/connectionConfigFields";
 import { hostQueryConfig, parseHostQuery } from "@/utils/quickConnect";
 import { Modal, Input, EmptyState, Button } from "@/components/ui";
 import type { Automation } from "@/types/generated/Automation";
-import type { SavedConnection } from "@/types/connection";
+import type { FavoriteConnectionDetails, SavedConnection } from "@/types/connection";
+import { useProjectedAgents } from "@/store/useProjectedAgents";
 import "./CommandPalette.css";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -53,7 +54,10 @@ import { paletteRecents, rememberPaletteEntry } from "./paletteRecents";
 import {
   ADD_TO_FAVORITES,
   REMOVE_FROM_FAVORITES,
+  agentFavoriteCandidates,
+  favoriteDetailsIconConfig,
   favoriteToggleLabel,
+  toggleAgentDefinitionFavorite,
   toggleConnectionFavorite,
 } from "@/utils/connectionFavorites";
 import { paletteSettings, rankPaletteSettings } from "./paletteSettings";
@@ -106,6 +110,20 @@ type PaletteEntry =
       /** Host used as a secondary match key, if any. */
       host: string;
       connection: SavedConnection;
+    }
+  | {
+      /** A connection saved on a remote agent, in the "Toggle favorite…" picker (#7237). */
+      kind: "agent-favorite";
+      key: string;
+      /** The connection's name. */
+      label: string;
+      /** The agent it is saved on: shown on the row and a match key. */
+      agentName: string;
+      agentId: string;
+      definitionId: string;
+      /** Its look: from the agent, or kept while the agent is offline. */
+      details: FavoriteConnectionDetails;
+      starred: boolean;
     }
   | {
       kind: "automation";
@@ -333,6 +351,8 @@ function secondaryMatchKeys(entry: PaletteEntry): string | string[] {
   switch (entry.kind) {
     case "connection":
       return entry.host;
+    case "agent-favorite":
+      return entry.agentName;
     case "command":
     case "automation":
     case "broadcast":
@@ -420,6 +440,12 @@ export function CommandPalette(): React.ReactElement {
   const connectionTypes = useAppStore((s) => s.connectionTypes);
   const runAutomation = useAppStore((s) => s.runAutomation);
   const experimental = useExperimentalFeatures();
+  // Connections saved on remote agents, for "Toggle favorite…" (#7237).
+  const { remoteAgents, agentDefinitions } = useProjectedAgents();
+  const agentCandidates = useMemo(
+    () => (experimental ? agentFavoriteCandidates(remoteAgents, agentDefinitions) : []),
+    [experimental, remoteAgents, agentDefinitions]
+  );
   const localSwitches = useLocalProcessSwitches();
   // Where an automation would type (R-083): the active terminal tab's title.
   // "asks where" needs something to choose from (C-024).
@@ -477,16 +503,34 @@ export function CommandPalette(): React.ReactElement {
       }));
     }
     if (mode === "favorite") {
-      // Starred first, so the ones to remove are at hand (#7230).
-      return [...connections]
-        .sort((a, b) => Number(b.favorite === true) - Number(a.favorite === true))
-        .map((conn) => ({
-          kind: "connection",
-          key: `favorite:${conn.id}`,
-          label: conn.name,
-          host: readConfigString(conn.config, "host") ?? "",
-          connection: conn,
-        }));
+      // Saved connections, then those saved on remote agents with the agent's
+      // name (#7237); starred first, so the ones to remove are at hand (#7230).
+      const picks: { starred: boolean; entry: PaletteEntry }[] = [
+        ...connections.map((conn) => ({
+          starred: conn.favorite === true,
+          entry: {
+            kind: "connection" as const,
+            key: `favorite:${conn.id}`,
+            label: conn.name,
+            host: readConfigString(conn.config, "host") ?? "",
+            connection: conn,
+          },
+        })),
+        ...agentCandidates.map((candidate) => ({
+          starred: candidate.starred,
+          entry: {
+            kind: "agent-favorite" as const,
+            key: `favorite:${candidate.key}`,
+            label: candidate.details.name,
+            agentName: candidate.agent.name,
+            agentId: candidate.agent.id,
+            definitionId: candidate.definitionId,
+            details: candidate.details,
+            starred: candidate.starred,
+          },
+        })),
+      ];
+      return picks.sort((a, b) => Number(b.starred) - Number(a.starred)).map((pick) => pick.entry);
     }
     if (mode === "browse-files") {
       return browsableConnections.map((conn) => ({
@@ -527,7 +571,7 @@ export function CommandPalette(): React.ReactElement {
       key: "command:toggle-favorite",
       label: PICKERS.favorite.title,
       accelerator: null,
-      available: connections.length > 0,
+      available: connections.length > 0 || agentCandidates.length > 0,
       unavailableReason: "No saved connections",
       aliases: ["Favourite", "Star", "Unstar", ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES],
       icon: Star,
@@ -660,6 +704,7 @@ export function CommandPalette(): React.ReactElement {
     broadcast,
     getBroadcastTargetTabIds,
     connections,
+    agentCandidates,
     automations,
     experimental,
     workspaces,
@@ -727,6 +772,8 @@ export function CommandPalette(): React.ReactElement {
         requestLaunchWorkspace(entry.workspaceId);
       } else if (entry.kind === "setting") {
         openSettingsTab({ category: entry.category });
+      } else if (entry.kind === "agent-favorite") {
+        toggleAgentDefinitionFavorite(entry.agentId, entry.definitionId);
       } else if (mode === "favorite") {
         void toggleConnectionFavorite(entry.connection.id);
       } else if (mode === "browse-files") {
@@ -854,6 +901,14 @@ export function CommandPalette(): React.ReactElement {
             <LayoutGrid size={ICON_SIZE.md} />
           ) : entry.kind === "setting" ? (
             <Settings size={ICON_SIZE.md} />
+          ) : entry.kind === "agent-favorite" ? (
+            <ConnectionIcon
+              config={favoriteDetailsIconConfig(entry.details)}
+              customIcon={entry.details.icon}
+              iconColor={entry.details.iconColor}
+              iconEmoji={entry.details.iconEmoji}
+              size={ICON_SIZE.md}
+            />
           ) : (
             <ConnectionIcon
               config={entry.connection.config}
@@ -909,6 +964,8 @@ export function CommandPalette(): React.ReactElement {
             <PaletteTarget text={entry.page} />
             <span className="command-palette__type">Setting</span>
           </>
+        ) : entry.kind === "agent-favorite" ? (
+          <PaletteTarget text={`${favoriteToggleLabel(entry.starred)} · On ${entry.agentName}`} />
         ) : mode === "favorite" ? (
           <PaletteTarget text={favoriteToggleLabel(entry.connection.favorite === true)} />
         ) : (
