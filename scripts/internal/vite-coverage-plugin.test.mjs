@@ -6,7 +6,10 @@ import { transformWithEsbuild } from "vite";
 import {
   COVERAGE_ENV,
   coverageEnabled,
+  compactCoverageData,
   coveragePlugins,
+  hasMeasurableCode,
+  instrumenterOptions,
   istanbulPlugin,
   parserPluginsFor,
   shouldInstrument,
@@ -62,6 +65,18 @@ describe("istanbulPlugin", () => {
     expect(plugin.transform("export const a = 1;", at("src/a.test.ts"))).toBeNull();
   });
 
+  it("leaves modules with nothing to measure uninstrumented", () => {
+    const typesOnly = "export type A = { n: number };\nexport interface B { a: A }\n";
+    expect(plugin.transform(typesOnly, at("src/types/a.ts"))).toBeNull();
+    expect(plugin.transform("export const a = 1;\n", at("src/a.ts"))).not.toBeNull();
+  });
+
+  it("embeds the coverage map as JSON.parse, not an object literal (#7223)", () => {
+    const out = plugin.transform("export const f = (a: number) => (a ? 1 : 2);\n", at("src/f.ts"));
+    expect(out.code).toMatch(/var coverageData = JSON\.parse\("/);
+    expect(out.code).not.toContain("statementMap: {");
+  });
+
   it("instruments TSX without needing eval (CSP)", () => {
     const src = "export function A(p: { n: number }) {\n  return <b>{p.n}</b>;\n}\n";
     const out = plugin.transform(src, at("src/A.tsx"));
@@ -97,5 +112,117 @@ describe("istanbulPlugin", () => {
     expect(lcov).toContain("DA:8,1");
     expect(lcov).toContain("FNDA:1,pick");
     expect(lcov).toMatch(/BRDA:3,0,0,0\nBRDA:3,0,1,1/);
+  });
+});
+
+/** Instrument `src` the way the plugin does, but return the raw Istanbul output too. */
+function instrumentRaw(src, id) {
+  const instrumenter = instrumentLib.createInstrumenter(
+    instrumenterOptions(parserPluginsFor(id, instrumentLib.defaultOpts?.parserPlugins ?? []))
+  );
+  const code = instrumenter.instrumentSync(src, id);
+  return { code, fileCoverage: instrumenter.lastFileCoverage() };
+}
+
+/** Run instrumented TypeScript and return its JSON-serialized `__coverage__`. */
+async function runCoverage(code, id) {
+  const js = await transformWithEsbuild(code, id, { format: "cjs", loader: "ts" });
+  const scope = {};
+  new Function("globalThis", "exports", "module", js.code)(scope, {}, {});
+  return JSON.parse(JSON.stringify(scope.__coverage__));
+}
+
+describe("hasMeasurableCode", () => {
+  it("is true when the file has a statement, function or branch", () => {
+    const one = { 0: {} };
+    expect(hasMeasurableCode({ statementMap: one, fnMap: {}, branchMap: {} })).toBe(true);
+    expect(hasMeasurableCode({ statementMap: {}, fnMap: one, branchMap: {} })).toBe(true);
+    expect(hasMeasurableCode({ statementMap: {}, fnMap: {}, branchMap: one })).toBe(true);
+  });
+
+  it("is false for an empty or missing coverage map", () => {
+    expect(hasMeasurableCode({ statementMap: {}, fnMap: {}, branchMap: {} })).toBe(false);
+    expect(hasMeasurableCode({})).toBe(false);
+    expect(hasMeasurableCode(null)).toBe(false);
+    expect(hasMeasurableCode(undefined)).toBe(false);
+  });
+
+  it("is false for a type-only module and a re-export-only module", () => {
+    const types = instrumentRaw("export type A = number;\n", at("src/t.ts"));
+    expect(hasMeasurableCode(types.fileCoverage)).toBe(false);
+    const barrel = instrumentRaw('export { a } from "./a";\n', at("src/index.ts"));
+    expect(hasMeasurableCode(barrel.fileCoverage)).toBe(false);
+  });
+});
+
+describe("compactCoverageData", () => {
+  const id = at("src/branchy.tsx");
+  const src = [
+    "export function pick(a: number, b?: string) {",
+    "  const s = b ?? 'x';",
+    "  if (a > 1) return <i>{s}</i>;",
+    "  return a && s ? s.length : 0;",
+    "}",
+    "pick(2); pick(0, 'q');",
+    "",
+  ].join("\n");
+  const raw = instrumentRaw(src, id);
+  const compact = compactCoverageData(raw.code, raw.fileCoverage);
+
+  it("replaces the coverage-map literal with JSON.parse", () => {
+    expect(compact).not.toBe(raw.code);
+    expect(compact).toMatch(/var coverageData = JSON\.parse\("/);
+    expect(compact).not.toContain("statementMap: {");
+    expect(compact.length).toBeLessThan(raw.code.length);
+  });
+
+  it("keeps the line count and every line after the literal", () => {
+    const rawLines = raw.code.split("\n");
+    const compactLines = compact.split("\n");
+    expect(compactLines).toHaveLength(rawLines.length);
+    const tail = rawLines.findIndex((l) => l.includes("var coverage = global[gcv]"));
+    expect(compactLines.slice(tail)).toEqual(rawLines.slice(tail));
+  });
+
+  it("produces exactly the same runtime coverage as the literal", async () => {
+    const run = async (code) => {
+      const js = await transformWithEsbuild(code, id, {
+        format: "cjs",
+        loader: "tsx",
+        jsx: "transform",
+        jsxFactory: "h",
+      });
+      const scope = {};
+      new Function("globalThis", "exports", "module", "h", js.code)(scope, {}, {}, () => null);
+      return JSON.parse(JSON.stringify(scope.__coverage__));
+    };
+    const before = await run(raw.code);
+    const after = await run(compact);
+    expect(after).toEqual(before);
+    expect(Object.values(after[id].s).some((n) => n > 0)).toBe(true);
+    expect(after[id].hash).toMatch(/^[0-9a-f]{40}$/);
+    expect(after[id]._coverageSchema).toBeTruthy();
+  });
+
+  it("returns the code unchanged when the data does not match Istanbul's hash", () => {
+    const tampered = { ...raw.fileCoverage, path: "/somewhere/else.ts" };
+    expect(compactCoverageData(raw.code, tampered)).toBe(raw.code);
+  });
+
+  it("returns the code unchanged without coverage data or a literal", () => {
+    expect(compactCoverageData(raw.code, null)).toBe(raw.code);
+    expect(compactCoverageData("export const a = 1;\n", raw.fileCoverage)).toBe(
+      "export const a = 1;\n"
+    );
+  });
+
+  it("still yields the same lcov through the harness converter", async () => {
+    const tsId = at("src/plain.ts");
+    const plain = instrumentRaw("export const f = (n: number) => (n > 0 ? n : -n);\nf(1);\n", tsId);
+    const lcov = async (code) =>
+      toLcov(mergeCoverageMaps([await runCoverage(code, tsId)], ROOT).files);
+    expect(await lcov(compactCoverageData(plain.code, plain.fileCoverage))).toBe(
+      await lcov(plain.code)
+    );
   });
 });
