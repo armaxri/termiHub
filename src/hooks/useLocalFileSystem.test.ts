@@ -63,6 +63,7 @@ vi.mock("@/services/api", () => ({
 const toastMock = vi.hoisted(() => ({
   success: vi.fn(),
   error: vi.fn(),
+  failure: vi.fn(),
   info: vi.fn(),
   loading: vi.fn(() => "toast-id"),
   dismiss: vi.fn(),
@@ -691,9 +692,13 @@ describe("useLocalFileSystem — action wiring", () => {
       });
       // The first failure stops the paste.
       expect(vi.mocked(localRename)).toHaveBeenCalledTimes(1);
-      expect(toastMock.error).toHaveBeenCalledWith("Paste 2 items failed: Permission denied", {
-        id: "toast-id",
-      });
+      expect(toastMock.failure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't paste 2 items",
+          reason: "Permission denied",
+          id: "toast-id",
+        })
+      );
       expect(toastMock.success).not.toHaveBeenCalled();
       expect(currentFileBrowsersView().clipboard?.entries).toHaveLength(2);
     });
@@ -820,9 +825,31 @@ describe("useLocalFileSystem — action wiring", () => {
       await act(async () => {
         await expect(api.uploadFileFromPath("/elsewhere/big.iso")).resolves.toBeUndefined();
       });
-      expect(toastMock.error).toHaveBeenCalledWith('Copy "big.iso" failed: Disk full', {
-        id: "toast-id",
+      expect(toastMock.failure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't copy \u201cbig.iso\u201d",
+          reason: "Disk full",
+          id: "toast-id",
+        })
+      );
+    });
+
+    it("the failed copy's Retry copies the same file again (#7098)", async () => {
+      vi.mocked(localCopyStart).mockRejectedValueOnce("Disk full");
+      const api = await mountHook("/dest");
+      await act(async () => {
+        await api.uploadFileFromPath("/elsewhere/big.iso");
       });
+      const { retry } = toastMock.failure.mock.calls[0][0] as { retry?: () => void };
+      expect(retry).toBeTypeOf("function");
+      await act(async () => {
+        retry?.();
+      });
+      await vi.waitFor(() => expect(vi.mocked(localCopyStart)).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(localCopyStart).mock.calls[1].slice(0, 2)).toEqual([
+        "/elsewhere/big.iso",
+        "/dest/big.iso",
+      ]);
     });
 
     it("downloadFile reports a Save-as picker that fails to open", async () => {
@@ -831,7 +858,12 @@ describe("useLocalFileSystem — action wiring", () => {
       await act(async () => {
         await expect(api.downloadFile("/home/user/a.txt", "a.txt")).resolves.toBeUndefined();
       });
-      expect(toastMock.error).toHaveBeenCalledWith('Save "a.txt" failed: dialog unavailable');
+      expect(toastMock.failure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't save \u201ca.txt\u201d",
+          reason: expect.objectContaining({ message: "dialog unavailable" }),
+        })
+      );
       expect(vi.mocked(localCopyStart)).not.toHaveBeenCalled();
     });
   });
@@ -885,7 +917,7 @@ describe("useLocalFileSystem — action wiring", () => {
       // The queued leg's event path owns the success toast; the pending one is dismissed.
       expect(toastMock.loading).toHaveBeenCalledWith('Pasting "a.log"…');
       expect(toastMock.dismiss).toHaveBeenCalledWith("toast-id");
-      expect(toastMock.error).not.toHaveBeenCalled();
+      expect(toastMock.failure).not.toHaveBeenCalled();
       // A copy keeps the clipboard.
       expect(currentFileBrowsersView().clipboard?.entries[0].name).toBe("a.log");
     });
@@ -938,9 +970,13 @@ describe("useLocalFileSystem — action wiring", () => {
       await act(async () => {
         await expect(api.pasteEntry()).resolves.toBeUndefined();
       });
-      expect(toastMock.error).toHaveBeenCalledWith("Paste 2 items failed: Permission denied", {
-        id: "toast-id",
-      });
+      expect(toastMock.failure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't paste 2 items",
+          reason: expect.objectContaining({ message: "Permission denied" }),
+          id: "toast-id",
+        })
+      );
       expect(vi.mocked(sessionDownload)).toHaveBeenCalledTimes(1);
       expect(vi.mocked(sessionDeleteFile)).not.toHaveBeenCalled();
       expect(currentFileBrowsersView().clipboard?.entries).toHaveLength(2);

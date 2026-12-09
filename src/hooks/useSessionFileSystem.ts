@@ -61,21 +61,25 @@ const LEG_LABELS = {
  * with the feedback its transport needs. A queued leg defers its success toast
  * to the transfer-progress event path (`runTransfer`); a byte-based leg emits
  * no event, so it owns its loading → success / error toast (UX-017, #2906).
- * Resolves to whether the leg succeeded.
+ * Its failure toast offers Retry, which runs the leg again with the same
+ * feedback (#7098). Resolves to whether the leg succeeded.
  */
 function runButtonLeg(
   queued: boolean,
   verb: keyof typeof LEG_LABELS,
   fileName: string,
-  leg: () => Promise<unknown>
+  leg: () => Promise<unknown>,
+  onDone?: (ok: boolean) => void
 ): Promise<boolean> {
   const labels = LEG_LABELS[verb];
   const loading = `${labels.pending} ${fileName}…`;
-  if (queued) return runTransfer(verb, leg, { loading });
+  const retry = () => void runButtonLeg(queued, verb, fileName, leg, onDone).then(onDone);
+  if (queued) return runTransfer(`${verb} "${fileName}"`, leg, { loading, retry });
   return runBlockingTransfer(leg, {
     loading,
     success: `${labels.done} ${fileName}`,
     errorLabel: `${verb} "${fileName}"`,
+    retry,
   });
 }
 
@@ -276,11 +280,18 @@ export function useSessionFileSystem() {
       // paste (#3983), so a download cut short by a quit is listed and
       // resumable after a restart.
       const destPath = joinPath(targetDir, folderName);
-      await runMaybeTrackedTransfer(
-        label,
-        () => pasteRemoteFolderToLocal("copy", remote, remotePath, destPath),
-        { loading: `Downloading ${folderName}…`, success: `Downloaded ${folderName}` }
-      );
+      const download = async (): Promise<void> => {
+        await runMaybeTrackedTransfer(
+          label,
+          () => pasteRemoteFolderToLocal("copy", remote, remotePath, destPath),
+          {
+            loading: `Downloading ${folderName}…`,
+            success: `Downloaded ${folderName}`,
+            retry: () => void download(),
+          }
+        );
+      };
+      await download();
     },
     [transferQueueCapable]
   );
@@ -329,24 +340,38 @@ export function useSessionFileSystem() {
           `stat of ${localPath} failed, uploading as a single file: ${errorMessage(err)}`
         );
       }
+      // A Retry from the failure toast refreshes the listing too (#7098).
+      const refreshIfDone = (done: boolean) => {
+        if (done) refreshSession();
+      };
       let ok: boolean;
       if (entry?.isDirectory) {
         // Recorded in the interrupted-paste manifest like a local → session
         // paste (#3983), so an upload cut short by a quit is listed and
         // resumable after a restart.
         const destPath = joinPath(sessionCurrentPath, fileName);
-        ok = await runMaybeTrackedTransfer(
-          `Upload "${fileName}"`,
-          () => uploadLocalFolderToSession(remote, localPath, destPath),
-          { loading: `Uploading ${fileName}…`, success: `Uploaded ${fileName}` }
-        );
+        const upload = async (): Promise<boolean> =>
+          runMaybeTrackedTransfer(
+            `Upload "${fileName}"`,
+            () => uploadLocalFolderToSession(remote, localPath, destPath),
+            {
+              loading: `Uploading ${fileName}…`,
+              success: `Uploaded ${fileName}`,
+              retry: () => void upload().then(refreshIfDone),
+            }
+          );
+        ok = await upload();
       } else {
         const remotePath = joinPath(sessionCurrentPath, fileName);
-        ok = await runButtonLeg(transferQueueCapable, "Upload", fileName, () =>
-          uploadLocalFile(remote, localPath, remotePath)
+        ok = await runButtonLeg(
+          transferQueueCapable,
+          "Upload",
+          fileName,
+          () => uploadLocalFile(remote, localPath, remotePath),
+          refreshIfDone
         );
       }
-      if (ok) refreshSession();
+      refreshIfDone(ok);
     },
     [sessionFileBrowserId, sessionCurrentPath, refreshSession, transferQueueCapable]
   );

@@ -192,7 +192,7 @@ describe("appStore — moveFolder (#6839)", () => {
     await settle();
     expect(persistFolderMove).not.toHaveBeenCalled();
     expect(toastMock.error).toHaveBeenCalledWith(
-      "Cannot move “Prod”: A folder cannot be moved into itself or one of its subfolders"
+      "Couldn't move “Prod” — A folder cannot be moved into itself or one of its subfolders"
     );
     expect(folderIds()).toEqual(FOLDERS.map((x) => x.id));
     expect(toastMock.info).not.toHaveBeenCalled();

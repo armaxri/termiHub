@@ -138,7 +138,10 @@ describe("ConnectionList — missing-plugin marker", () => {
       connectBtn.click();
       await Promise.resolve();
     });
-    expect(errorSpy).toHaveBeenCalledWith("Cannot connect to kube: Plugin 'acme' is not installed");
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Couldn't connect to kube",
+      expect.objectContaining({ description: "Plugin 'acme' is not installed" })
+    );
     expect(addTab).not.toHaveBeenCalled();
     expect(vi.mocked(createTerminal)).not.toHaveBeenCalled();
   });

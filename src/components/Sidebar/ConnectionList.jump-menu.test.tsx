@@ -44,10 +44,13 @@ const mockedResolveCredential = vi.mocked(resolveCredential);
 const toastError = vi.fn();
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
+  const { failureTo } =
+    await vi.importActual<typeof import("@/test/toastFailure")>("@/test/toastFailure");
   return {
     ...actual,
     toast: {
       error: (...args: unknown[]) => toastError(...args),
+      failure: (f: Parameters<typeof failureTo>[1]) => failureTo(toastError, f),
       success: vi.fn(),
       info: vi.fn(),
       loading: vi.fn(() => "t"),
@@ -230,7 +233,9 @@ describe("ConnectionList — jump-host context menu", () => {
       await clickOpenJumpHost();
 
       expect(addTab).not.toHaveBeenCalled();
-      expect(toastError).toHaveBeenCalledWith(expect.stringContaining("ambiguous"));
+      expect(toastError).toHaveBeenCalledWith(
+        expect.stringMatching(/^Couldn't open jump host terminal — .*ambiguous/)
+      );
     });
   });
 });
