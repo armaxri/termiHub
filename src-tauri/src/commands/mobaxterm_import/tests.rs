@@ -746,3 +746,25 @@ fn existing_candidates_keeps_only_present_files() {
 fn discovery_is_empty_off_windows() {
     assert!(super::discovery::discover().is_empty());
 }
+
+/// An expanded key path that does not exist here is flagged (#7196); one that
+/// exists is not.
+#[test]
+fn preview_flags_an_expanded_key_path_that_is_not_on_this_computer() {
+    use crate::commands::import_local_paths::{annotate_missing_local, SystemProbe};
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::write(dir.path().join("here_key"), b"").expect("create key");
+    let env = PlaceholderEnv {
+        profile_dir: Some(dir.path().to_path_buf()),
+        ..env()
+    };
+    let ini = "[Bookmarks]\nSubRep=\n\
+        Here=#109#0%host.example.com%22%bob%%-1%-1%%%%%0%0%0%_ProfileDir_\\here_key%%-1%0%0%0%%1080%%0%0%1#MobaFont#0# #-1\n\
+        Gone=#109#0%host.example.com%22%bob%%-1%-1%%%%%0%0%0%_ProfileDir_\\gone_key%%-1%0%0%0%%1080%%0%0%1#MobaFont#0# #-1\n";
+    let mut sessions = preview_from_bytes(ini.as_bytes(), "/tmp/x.mxtsessions", &env).sessions;
+    annotate_missing_local(&mut sessions, &SystemProbe::default());
+    assert!(by_name(&sessions, "Here").missing_local.is_empty());
+    let gone = by_name(&sessions, "Gone");
+    assert_eq!(gone.missing_local.len(), 1);
+    assert_eq!(gone.missing_local[0].setting, "/keyPath");
+}

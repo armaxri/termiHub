@@ -40,6 +40,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::State;
 
+use super::import_local_paths::{annotate_missing_local, SystemProbe};
 use super::mobaxterm_import::trusted_hosts::{
     host_key_entries_from_raw, import_host_keys_from_raw, StoreTrust, TrustCheck,
 };
@@ -116,6 +117,7 @@ pub fn preview_source(
                 skip_reason,
                 terminal_options: None,
                 notes: mapped.notes,
+                missing_local: Vec::new(),
             }
         })
         .collect();
@@ -174,7 +176,10 @@ pub fn preview_putty_import(
 ) -> Result<PuttyImportPreview, TerminalError> {
     let (source, label) = read_source(path.as_deref()).map_err(TerminalError::InvalidParams)?;
     let trust = StoreTrust::new(verifier.trust_store());
-    Ok(preview_source(&source, &label, path.is_none(), &trust))
+    let mut preview = preview_source(&source, &label, path.is_none(), &trust);
+    // Sessions from a .reg export come from another computer (#7196).
+    annotate_missing_local(&mut preview.sessions, &SystemProbe::default());
+    Ok(preview)
 }
 
 /// Trust the PuTTY host keys the user opted in to (#6583), from the same source

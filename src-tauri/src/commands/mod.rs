@@ -12,6 +12,7 @@ pub mod diagnostics;
 pub mod embedded_servers;
 pub mod file_bookmarks;
 pub mod files;
+pub mod import_local_paths;
 pub mod inventory_import;
 pub mod local_process;
 pub mod local_process_interpreters;
