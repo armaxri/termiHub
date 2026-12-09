@@ -48,6 +48,7 @@ import { PaneNewFolderItem, PaneRowMenuItems } from "./PaneRowMenu";
 import { usePaneFileActions } from "./usePaneFileActions";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { getPlatform } from "@/utils/platform";
 
 /**
  * Fixed row height in px, matching `.transfer-pane__row`'s CSS height: the
@@ -435,6 +436,7 @@ export function TransferPane({
             label={`${title} path`}
             disabled={!!placeholder || !path}
             dropTargets={false}
+            localPlatform={side === "local" ? getPlatform() : undefined}
           />
         </div>
         <Tooltip content="Refresh" side="top">

@@ -7,6 +7,7 @@ import {
   type FileBrowserPathBarHandle,
 } from "./FileBrowserPathBar";
 import { TooltipProvider } from "@/components/ui";
+import type { Platform } from "@/utils/platform";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -22,7 +23,12 @@ function crumbsAll(): HTMLElement[] {
 
 const handle = createRef<FileBrowserPathBarHandle>();
 
-function render(currentPath: string, onNavigate = vi.fn(), disabled = false) {
+function render(
+  currentPath: string,
+  onNavigate = vi.fn(),
+  disabled = false,
+  localPlatform?: Platform
+) {
   act(() => {
     root.render(
       <TooltipProvider>
@@ -31,6 +37,7 @@ function render(currentPath: string, onNavigate = vi.fn(), disabled = false) {
           currentPath={currentPath}
           onNavigate={onNavigate}
           disabled={disabled}
+          localPlatform={localPlatform}
         />
       </TooltipProvider>
     );
@@ -227,6 +234,75 @@ describe("FileBrowserPathBar", () => {
     const input = query("file-browser-path-input") as HTMLInputElement;
     keyDown(input, "Enter");
     expect(onNavigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("FileBrowserPathBar — native Windows paths (#7186)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  function openEditor(): HTMLInputElement {
+    act(() => query("file-browser-path-edit")?.click());
+    return query("file-browser-path-input") as HTMLInputElement;
+  }
+
+  it("shows a local Windows path's tooltip with backslashes", () => {
+    render("C:/Users/me", vi.fn(), false, "windows");
+    expect(query("file-browser-current-path")?.getAttribute("title")).toBe("C:\\Users\\me");
+  });
+
+  it("shows a WSL share root and tooltip in native UNC form", () => {
+    render("//wsl$/Ubuntu/home", vi.fn(), false, "windows");
+    expect(query("file-browser-current-path")?.getAttribute("title")).toBe(
+      "\\\\wsl$\\Ubuntu\\home"
+    );
+    // The root crumb keeps its internal test id but reads natively.
+    expect(query("file-browser-crumb-//wsl$/Ubuntu")?.textContent).toBe("\\\\wsl$\\Ubuntu");
+  });
+
+  it("opens the editor on the native form of a local Windows path", () => {
+    render("C:/Users/me", vi.fn(), false, "windows");
+    const input = openEditor();
+    expect(input.value).toBe("C:\\Users\\me");
+    expect(input.getAttribute("title")).toBe("C:\\Users\\me");
+  });
+
+  it.each([
+    ["C:\\Windows\\System32", "C:/Windows/System32"],
+    ["C:/Windows/System32", "C:/Windows/System32"],
+    ["\\\\wsl$\\Ubuntu\\tmp", "//wsl$/Ubuntu/tmp"],
+  ])("accepts the typed path %s and navigates to %s", (typed, internal) => {
+    const onNavigate = render("C:/Users/me", vi.fn(), false, "windows");
+    const input = openEditor();
+    typeInto(input, typed);
+    keyDown(input, "Enter");
+    expect(onNavigate).toHaveBeenCalledWith(internal);
+  });
+
+  it("does not navigate when the native form is committed unchanged", () => {
+    const onNavigate = render("C:/Users/me", vi.fn(), false, "windows");
+    const input = openEditor();
+    keyDown(input, "Enter");
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it("shows and reads a remote path verbatim", () => {
+    const onNavigate = render("/home/me");
+    expect(query("file-browser-current-path")?.getAttribute("title")).toBe("/home/me");
+    const input = openEditor();
+    expect(input.value).toBe("/home/me");
+    typeInto(input, "/home/me/a\\b");
+    keyDown(input, "Enter");
+    expect(onNavigate).toHaveBeenCalledWith("/home/me/a\\b");
   });
 });
 
