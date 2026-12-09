@@ -509,3 +509,209 @@ fn retry_now_is_a_no_op_outside_a_waiting_window() {
     driver.retry_now("ghost");
     assert_eq!(scheduler.armed_delay("ghost"), None);
 }
+
+// ── Waiting for a serial device (#7111) ────────────────────────────────────
+
+/// A redrive double that plays the serial gate: `redrive` records the attempt,
+/// and `device_ready` answers from a switch the test flips (the fake port list).
+#[derive(Default)]
+struct DeviceRedrive {
+    present: std::sync::atomic::AtomicBool,
+    checks: AtomicUsize,
+    attempts: AtomicUsize,
+}
+
+impl ReconnectRedrive for DeviceRedrive {
+    fn redrive(&self, _tab_id: &str) {
+        self.attempts.fetch_add(1, Ordering::SeqCst);
+    }
+    fn device_ready(&self, _tab_id: &str) -> bool {
+        self.checks.fetch_add(1, Ordering::SeqCst);
+        self.present.load(Ordering::SeqCst)
+    }
+}
+
+/// The device-wait harness: store, scheduler, driver, redrive double and
+/// publish counter.
+type DeviceHarness = (
+    Arc<SessionLifecycleStore>,
+    Arc<ManualScheduler>,
+    Arc<ReconnectTimerDriver>,
+    Arc<DeviceRedrive>,
+    Arc<AtomicUsize>,
+);
+
+/// A driver with a [`DeviceRedrive`], plus a publish counter.
+fn harness_with_device() -> DeviceHarness {
+    let store = Arc::new(SessionLifecycleStore::new());
+    store.set_rand_for_test(Box::new(|| 0.0));
+    let scheduler = Arc::new(ManualScheduler::new());
+    let redrive = Arc::new(DeviceRedrive::default());
+    let publishes = Arc::new(AtomicUsize::new(0));
+    let counter = publishes.clone();
+    let driver = Arc::new(
+        ReconnectTimerDriver::new(
+            store.clone(),
+            scheduler.clone(),
+            Arc::new(move || {
+                counter.fetch_add(1, Ordering::SeqCst);
+            }),
+        )
+        .with_redrive(redrive.clone() as Arc<dyn ReconnectRedrive>),
+    );
+    (store, scheduler, driver, redrive, publishes)
+}
+
+const DEVICE: &str = "/dev/ttyUSB0";
+
+/// A dropped serial tab whose first attempt found no device: the loop waits
+/// for it.
+fn drop_and_find_no_device(store: &SessionLifecycleStore, driver: &Arc<ReconnectTimerDriver>) {
+    store.connect("s1");
+    store.connected("s1");
+    store.reconnect("s1");
+    driver.sync("s1");
+    driver.retry_now("s1");
+    // (the ManualScheduler holds the 0 ms retry; the caller fires it)
+}
+
+#[test]
+fn an_absent_device_is_polled_every_second_and_never_counted() {
+    use termihub_core::session::serial_reconnect::DEVICE_PRESENCE_POLL_MS;
+    let (store, scheduler, driver, redrive, publishes) = harness_with_device();
+    drop_and_find_no_device(&store, &driver);
+    scheduler.fire("s1");
+    assert_eq!(redrive.attempts.load(Ordering::SeqCst), 1);
+    assert_eq!(store.reconnect_state("s1").unwrap().attempt, 1);
+
+    // The gate found no device.
+    store.reconnect_waiting_for_device("s1", DEVICE, Some("not present".into()));
+    driver.sync("s1");
+    let s = store.get("s1").unwrap();
+    assert_eq!(s.status, SessionStatus::Reconnecting);
+    assert_eq!(s.reconnect.phase, ReconnectPhase::Waiting);
+    assert_eq!(
+        s.reconnect.attempt, 0,
+        "the attempt that found no device does not count"
+    );
+    assert_eq!(
+        s.reconnect.delay_ms, 0,
+        "no countdown while waiting for the device"
+    );
+    assert_eq!(s.waiting_for_device.as_deref(), Some(DEVICE));
+    assert_eq!(s.last_attempt_error.as_deref(), Some("not present"));
+    assert!(store.is_waiting_for_device("s1"));
+    assert_eq!(scheduler.armed_delay("s1"), Some(DEVICE_PRESENCE_POLL_MS));
+
+    // Ten minutes of checks, far past the 181 s give-up window: nothing is
+    // opened, nothing is counted, nothing is published, no give-up.
+    let published_before = publishes.load(Ordering::SeqCst);
+    for _ in 0..600 {
+        scheduler.fire("s1");
+        assert_eq!(scheduler.armed_delay("s1"), Some(DEVICE_PRESENCE_POLL_MS));
+    }
+    assert_eq!(redrive.checks.load(Ordering::SeqCst), 600);
+    assert_eq!(redrive.attempts.load(Ordering::SeqCst), 1);
+    assert_eq!(publishes.load(Ordering::SeqCst), published_before);
+    let s = store.get("s1").unwrap();
+    assert_eq!(s.status, SessionStatus::Reconnecting);
+    assert_eq!(s.reconnect.attempt, 0);
+
+    // Plugged back in: the next check runs the attempt at once.
+    redrive.present.store(true, Ordering::SeqCst);
+    scheduler.fire("s1");
+    assert_eq!(redrive.attempts.load(Ordering::SeqCst), 2);
+    let s = store.get("s1").unwrap();
+    assert_eq!(s.reconnect.phase, ReconnectPhase::Connecting);
+    assert_eq!(s.reconnect.attempt, 1);
+    assert_eq!(
+        s.waiting_for_device, None,
+        "the attempt runs: no longer waiting"
+    );
+    assert_eq!(scheduler.armed_delay("s1"), None);
+    store.connected("s1");
+    assert_eq!(store.get("s1").unwrap().status, SessionStatus::Connected);
+}
+
+#[test]
+fn only_real_open_errors_count_toward_the_give_up() {
+    let (store, scheduler, driver, _redrive, _publishes) = harness_with_device();
+    drop_and_find_no_device(&store, &driver);
+    let max = super::super::store::TERMINAL_RECONNECT_POLICY.max_attempts;
+    let mut failures = 0;
+    // Alternate: the device is absent (uncounted) between real open errors.
+    loop {
+        scheduler.fire("s1");
+        assert_eq!(
+            store.reconnect_state("s1").unwrap().phase,
+            ReconnectPhase::Connecting
+        );
+        store.reconnect_waiting_for_device("s1", DEVICE, None);
+        driver.sync("s1");
+        // Back again, but the OS refuses the open.
+        driver.retry_now("s1");
+        scheduler.fire("s1");
+        store.reconnect_failed("s1", Some("Permission denied".into()));
+        driver.sync("s1");
+        failures += 1;
+        let s = store.get("s1").unwrap();
+        assert_eq!(s.waiting_for_device, None, "an open error backs off");
+        if s.status == SessionStatus::Failed {
+            break;
+        }
+        assert_eq!(s.reconnect.attempt, failures);
+        assert!(
+            s.reconnect.delay_ms > 0,
+            "a real failure arms a backoff window"
+        );
+        assert!(failures < 50, "the loop must give up");
+    }
+    assert_eq!(
+        failures, max,
+        "exactly the policy's attempts, absent waits excluded"
+    );
+    assert_eq!(scheduler.armed_delay("s1"), None);
+}
+
+#[test]
+fn stop_ends_the_wait_for_the_device() {
+    let (store, scheduler, driver, redrive, _publishes) = harness_with_device();
+    drop_and_find_no_device(&store, &driver);
+    scheduler.fire("s1");
+    store.reconnect_waiting_for_device("s1", DEVICE, None);
+    driver.sync("s1");
+    assert!(scheduler.armed_delay("s1").is_some());
+
+    store.cancel_reconnect("s1");
+    driver.sync("s1");
+    assert_eq!(scheduler.armed_delay("s1"), None);
+    let s = store.get("s1").unwrap();
+    assert_eq!(s.status, SessionStatus::Disconnected);
+    assert_eq!(s.waiting_for_device, None);
+    // A late check (already in flight) does nothing.
+    redrive.present.store(true, Ordering::SeqCst);
+    driver.check_device("s1");
+    assert_eq!(redrive.attempts.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_device_wait_reaches_the_region_as_waiting_for_device() {
+    let store = SessionLifecycleStore::new();
+    store.connect("s1");
+    store.connected("s1");
+    store.reconnect("s1");
+    store.reconnect_attempt("s1");
+    store.reconnect_waiting_for_device("s1", DEVICE, Some("not present".into()));
+    let snap = store.snapshot();
+    assert_eq!(snap["sessions"]["s1"]["waitingForDevice"], json!(DEVICE));
+    assert_eq!(
+        snap["sessions"]["s1"]["reconnect"]["phase"],
+        json!("waiting")
+    );
+    // Not in flight: a stray fold is a no-op.
+    store.cancel_reconnect("s1");
+    store.reconnect_waiting_for_device("s1", DEVICE, None);
+    assert!(store.snapshot()["sessions"]["s1"]
+        .get("waitingForDevice")
+        .is_none());
+}

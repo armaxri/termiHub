@@ -8,7 +8,8 @@
 //! and its Stop works:
 //!
 //! - **waiting / connecting** → `Reconnecting`, with the agent's attempt and
-//!   backoff window as the entry's `reconnect` state. The tab is marked as
+//!   backoff window as the entry's `reconnect` state. A `waiting` step that
+//!   waits for an absent device (#7111) sets the entry's `waitingForDevice`. The tab is marked as
 //!   agent-driven, so the backend timer never arms a desktop redrive for it
 //!   ([`SessionLifecycleStore::agent_owns_reconnect`]). The live session's
 //!   re-attach id is kept: it is the same session.
@@ -77,6 +78,7 @@ impl SessionLifecycleStore {
                 attempt,
                 delay_ms,
                 reason,
+                waiting_for_device,
             } => fold_running(
                 &mut inner,
                 session_id,
@@ -86,6 +88,7 @@ impl SessionLifecycleStore {
                     delay_ms: *delay_ms,
                 },
                 reason.clone(),
+                waiting_for_device.clone(),
             ),
             SessionReconnectStatus::Connecting { attempt, reason } => fold_running(
                 &mut inner,
@@ -96,6 +99,7 @@ impl SessionLifecycleStore {
                     delay_ms: 0,
                 },
                 reason.clone(),
+                None,
             ),
             SessionReconnectStatus::Reconnected => {
                 if !in_agent_loop(&inner, session_id) {
@@ -109,6 +113,7 @@ impl SessionLifecycleStore {
                     entry.end_reason = None;
                     entry.error = None;
                     entry.reconnect_error = None;
+                    entry.waiting_for_device = None;
                 }
                 true
             }
@@ -153,6 +158,7 @@ fn fold_running(
     session_id: &str,
     reconnect: ReconnectState,
     reason: Option<String>,
+    waiting_for_device: Option<String>,
 ) -> bool {
     if !is_live(inner, session_id) {
         return false;
@@ -165,6 +171,9 @@ fn fold_running(
         entry.end_reason = None;
         entry.error = None;
         entry.reconnect_error = reason;
+        // The agent waits for an absent device (#7111): the strip says so
+        // instead of counting down.
+        entry.waiting_for_device = waiting_for_device;
         entry.exit = None;
         // The agent session lives on; its re-attach id stays valid.
     }
