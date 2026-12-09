@@ -23,7 +23,10 @@ fn rejects_what_is_not_one_public_key() {
     assert!(parse_public_key_line(&format!("{ED25519}\n{ED25519}")).is_err());
     let private = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----";
     let err = parse_public_key_line(private).unwrap_err();
-    assert!(err.contains("single line") || err.contains("private"), "{err}");
+    assert!(
+        err.contains("single line") || err.contains("private"),
+        "{err}"
+    );
     assert!(parse_public_key_line("-----BEGIN OPENSSH PRIVATE KEY-----").is_err());
 }
 

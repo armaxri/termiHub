@@ -106,8 +106,7 @@ pub fn parse_public_key_line(text: &str) -> Result<AuthorizedKeyLine, String> {
     if text.contains("PRIVATE KEY") {
         return Err("That is a private key; only a public key can be installed.".to_string());
     }
-    PublicKey::from_openssh(text)
-        .map_err(|e| format!("This is not an OpenSSH public key: {e}"))?;
+    PublicKey::from_openssh(text).map_err(|e| format!("This is not an OpenSSH public key: {e}"))?;
     let mut parts = text.split_whitespace();
     let key_type = parts.next().unwrap_or_default().to_string();
     let key_data = parts.next().unwrap_or_default().to_string();
@@ -200,9 +199,13 @@ pub async fn install_public_key(
             .await;
         return Ok(KeyInstallOutcome::NoPosixShell);
     }
-    let result =
-        ssh_exec_with_stdin_timeout(&session, INSTALL_SCRIPT, &install_stdin(&key), INSTALL_TIMEOUT)
-            .await;
+    let result = ssh_exec_with_stdin_timeout(
+        &session,
+        INSTALL_SCRIPT,
+        &install_stdin(&key),
+        INSTALL_TIMEOUT,
+    )
+    .await;
     let _ = session
         .disconnect(russh::Disconnect::ByApplication, "", "en")
         .await;
