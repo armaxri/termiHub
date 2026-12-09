@@ -56,3 +56,7 @@ pub(super) async fn forward_subscription(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "monitoring_push_tests.rs"]
+mod tests;
