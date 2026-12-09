@@ -318,7 +318,7 @@ pub(crate) fn usb_identity_from_sysfs(
 /// walk up from the tty's device to the first ancestor with `idVendor` and
 /// `idProduct`, and read its identity plus its `product` and `manufacturer`
 /// strings (#6932). `None` for a tty without a USB ancestor (a built-in UART).
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", all(test, unix)))]
 pub(crate) fn usb_details_from_sysfs(
     class_tty: &std::path::Path,
     tty: &str,
