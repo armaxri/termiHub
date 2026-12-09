@@ -25,6 +25,10 @@ name: Release Linux Smoke
 # purged and must leave no file behind while user data survives (#6276,
 # scripts/internal/release-smoke-deb-uninstall.sh).
 #
+# A second job (#7227) installs the x64 .rpm with dnf in a Fedora container,
+# checks its sidecars, package metadata (#7184) and headless --version, and
+# removes it again. A shared resolve-tag job feeds both.
+#
 # Two runner images (#7226): ubuntu-22.04 is the oldest supported system. Its
 # glibc 2.35 is the floor the release binaries are built against
 # (LINUX_GLIBC_FLOOR in scripts/internal/install-first-launch.mjs), so a build that
@@ -84,35 +88,16 @@ permissions:
   contents: read
 
 jobs:
-  linux-x64-install-smoke:
-    name: Linux x64 install + smoke (AppImage + .deb, ${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      # Both images always report: a 22.04-only failure (glibc floor) must not
-      # hide behind a cancelled 24.04 leg, or the other way round.
-      fail-fast: false
-      matrix:
-        os: [ubuntu-22.04, ubuntu-24.04]
-
-    env:
-      # webkit2gtk headless knobs — identical to system-integration.yml. They let
-      # the WebKitGTK webview render in software under Xvfb (no real GPU/display)
-      # and silence at-spi accessibility-bus warnings on a headless box.
-      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
-      WEBKIT_DISABLE_COMPOSITING_MODE: "1"
-      NO_AT_BRIDGE: "1"
-
-      # #2646: force fully-software GL (Mesa llvmpipe) for the WebKitGTK web
-      # process so it launches headless without a real GPU/DRI3 device — mirrors
-      # system-integration.yml. Needs libgl1-mesa-dri (installed below). The two
-      # WEBKIT_DEBUG/G_MESSAGES_DEBUG diagnostics surface the real cause in the
-      # smoke logs if a launch still fails.
-      LIBGL_ALWAYS_SOFTWARE: "1"
-      GALLIUM_DRIVER: "llvmpipe"
-      WEBKIT_DEBUG: "Process"
-      G_MESSAGES_DEBUG: "all"
-
+  # One tag resolution for both jobs: the Ubuntu install smoke and the Fedora
+  # .rpm smoke (#7227).
+  resolve-tag:
+    name: Resolve release tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      asset_version: ${{ steps.tag.outputs.asset_version }}
+      artifacts: ${{ steps.tag.outputs.artifacts }}
     steps:
       - name: Resolve release tag
         id: tag
@@ -154,6 +139,37 @@ jobs:
             echo "artifacts=$ARTIFACTS"
           } >> "$GITHUB_OUTPUT"
 
+  linux-x64-install-smoke:
+    name: Linux x64 install + smoke (AppImage + .deb, ${{ matrix.os }})
+    needs: resolve-tag
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      # Both images always report: a 22.04-only failure (glibc floor) must not
+      # hide behind a cancelled 24.04 leg, or the other way round.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+
+    env:
+      # webkit2gtk headless knobs — identical to system-integration.yml. They let
+      # the WebKitGTK webview render in software under Xvfb (no real GPU/display)
+      # and silence at-spi accessibility-bus warnings on a headless box.
+      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+      WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+      NO_AT_BRIDGE: "1"
+
+      # #2646: force fully-software GL (Mesa llvmpipe) for the WebKitGTK web
+      # process so it launches headless without a real GPU/DRI3 device — mirrors
+      # system-integration.yml. Needs libgl1-mesa-dri (installed below). The two
+      # WEBKIT_DEBUG/G_MESSAGES_DEBUG diagnostics surface the real cause in the
+      # smoke logs if a launch still fails.
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      GALLIUM_DRIVER: "llvmpipe"
+      WEBKIT_DEBUG: "Process"
+      G_MESSAGES_DEBUG: "all"
+
+    steps:
       - name: Checkout code
         # smoke-test.sh cd's to the git top-level, so a checkout must be present.
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -203,7 +219,7 @@ jobs:
 
       # Artifact mode (#6271): the dry run's own build-app output.
       - name: Download Linux x64 assets from the calling run (dry run)
-        if: steps.tag.outputs.artifacts == 'true'
+        if: needs.resolve-tag.outputs.artifacts == 'true'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: release-app-linux-x64
@@ -213,8 +229,8 @@ jobs:
         id: download
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.tag.outputs.tag }}
-          ARTIFACTS: ${{ steps.tag.outputs.artifacts }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          ARTIFACTS: ${{ needs.resolve-tag.outputs.artifacts }}
         run: |
           set -euo pipefail
           mkdir -p "$PWD/dist"
@@ -330,7 +346,7 @@ jobs:
         continue-on-error: true
         env:
           BIN: ${{ steps.appimage.outputs.bin }}
-          VERSION: ${{ steps.tag.outputs.version }}
+          VERSION: ${{ needs.resolve-tag.outputs.version }}
         run: |
           set -euo pipefail
           # Both launches of the single-instance check must share one session bus
@@ -353,7 +369,7 @@ jobs:
         continue-on-error: true
         env:
           BIN: ${{ steps.deb.outputs.bin }}
-          VERSION: ${{ steps.tag.outputs.version }}
+          VERSION: ${{ needs.resolve-tag.outputs.version }}
         run: |
           set -euo pipefail
           xvfb-run -a dbus-run-session -- ./scripts/internal/release-smoke-app-lifecycle.sh \
@@ -450,5 +466,170 @@ jobs:
             scenario-deb/
             deb-uninstall.log
             uninstall-deb/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The x64 .rpm (#7227), installed with dnf on Fedora. A container job: the
+  # hosted runners are all Ubuntu. dnf resolves the package's own Requires, so
+  # nothing else is preinstalled for the app; a library the .rpm fails to pull
+  # in shows as "not found" in ldd and fails the job. Then the bundled sidecars
+  # match the app's digests, the package metadata is termiHub's (#7184, with
+  # the real rpm tool), `--version` works headless (#2655, no display), and
+  # `dnf remove` leaves no packaged file behind. No GUI launch: WebKitGTK's
+  # bubblewrap sandbox needs user namespaces a container does not grant, and
+  # the Ubuntu legs above already launch the same binary.
+  linux-x64-rpm-install-smoke:
+    name: Linux x64 install smoke (.rpm, Fedora)
+    needs: resolve-tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A current Fedora release; bump it before it reaches end of life.
+    container:
+      image: fedora:44
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      # Before checkout, so actions/checkout finds git. perl and file are what
+      # the sidecar checks use; gh downloads the release assets.
+      - name: Install smoke tools
+        run: |
+          set -euo pipefail
+          dnf install -y --setopt=install_weak_deps=False \
+            git gh perl-interpreter file findutils
+          cat /etc/os-release
+
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      # Artifact mode (#6271): the dry run's own build-app output.
+      - name: Download Linux x64 assets from the calling run (dry run)
+        if: needs.resolve-tag.outputs.artifacts == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release-app-linux-x64
+          path: dist
+
+      - name: Download Linux x64 .rpm release asset
+        id: download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          ARTIFACTS: ${{ needs.resolve-tag.outputs.artifacts }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$PWD/dist"
+          if [ "$ARTIFACTS" = true ]; then
+            echo "Dry run: using the calling run's release-app-linux-x64 artifact"
+          else
+            gh release download "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern '*linux-x64.rpm' \
+              --dir "$PWD/dist"
+          fi
+          ls -la "$PWD/dist"
+          RPM="$(find "$PWD/dist" -name '*linux-x64.rpm' | head -n1)"
+          [ -n "$RPM" ] || { echo "::error::x64 .rpm asset not found for $TAG"; exit 1; }
+          echo "rpm=$RPM" >> "$GITHUB_OUTPUT"
+
+      - name: Install .rpm with dnf
+        id: rpm
+        env:
+          RPM: ${{ steps.download.outputs.rpm }}
+        run: |
+          set -euo pipefail
+          dnf install -y "$RPM" 2>&1 | tee rpm-install.log
+          rpm -q --requires termihub | tee rpm-requires.log
+          BIN="$(command -v termihub || true)"
+          [ -n "$BIN" ] || { echo "::error::termihub not on PATH after dnf install"; exit 1; }
+          file "$(readlink -f "$BIN")" | tee rpm-file.log
+          grep -q 'x86-64' rpm-file.log ||
+            { echo "::error::the .rpm's termihub is not an x86-64 binary"; exit 1; }
+          # Every shared library the app links must come from the .rpm's
+          # dependencies: nothing else was installed for it.
+          ldd "$BIN" | tee rpm-ldd.log
+          if grep -q 'not found' rpm-ldd.log; then
+            echo "::error::the .rpm does not pull in: $(grep 'not found' rpm-ldd.log | awk '{print $1}' | xargs)"
+            exit 1
+          fi
+          echo "bin=$BIN" >> "$GITHUB_OUTPUT"
+
+      # The plugin runner (#4202) and the RDP helper (#1762) ship next to
+      # termihub. They must match the digests the app embeds (the runner must
+      # also start), or the app would refuse them as tampered.
+      - name: Verify the bundled sidecars
+        env:
+          BIN: ${{ steps.rpm.outputs.bin }}
+        run: |
+          set -euo pipefail
+          app="$(readlink -f "$BIN")"
+          scripts/internal/verify-plugin-runner-bundle.sh "$app"
+          scripts/internal/verify-rdp-helper-bundle.sh "$app"
+
+      # Name, Summary and Description from the rpm database tool, and the
+      # installed launcher entry (#7184).
+      - name: Verify the package metadata
+        env:
+          RPM: ${{ steps.download.outputs.rpm }}
+        run: scripts/internal/verify-package-metadata.sh --rpm "$RPM" --root /
+
+      - name: Assert headless --version
+        env:
+          BIN: ${{ steps.rpm.outputs.bin }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          WANT_VERSION: ${{ needs.resolve-tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          # #2655: --version prints and exits 0 with no GUI/window/display.
+          timeout 60 "$BIN" --version 2>&1 | tee rpm-version.log
+          line="$(grep -E '^termiHub [0-9]+\.[0-9]+\.[0-9]+' rpm-version.log | head -n1 || true)"
+          if [ -z "$line" ]; then
+            echo "::error::termihub --version did not print an expected version line"
+            exit 1
+          fi
+          version="${line#termiHub }"
+          version="${version%% *}"
+          if [ "$version" != "$WANT_VERSION" ]; then
+            echo "::error::termihub reports $version, expected $WANT_VERSION ($TAG)"
+            exit 1
+          fi
+
+      # Last: every file the package installed is gone after dnf remove, and
+      # rpm forgets the package.
+      - name: Uninstall .rpm
+        run: |
+          set -euo pipefail
+          rpm -ql termihub | grep -v '^(contains no files)$' > rpm-files.log
+          [ -s rpm-files.log ] || { echo "::error::rpm -ql termihub listed no files"; exit 1; }
+          dnf remove -y termihub
+          if rpm -q termihub; then
+            echo "::error::rpm still knows termihub after dnf remove"
+            exit 1
+          fi
+          left=0
+          while IFS= read -r f; do
+            # Directories the package shared with others (e.g. /usr/bin) stay.
+            if [ -e "$f" ] && [ ! -d "$f" ]; then
+              echo "::error::left behind after dnf remove: $f"
+              left=1
+            fi
+          done < rpm-files.log
+          [ "$left" -eq 0 ]
+
+      - name: Upload smoke logs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-x64-rpm-install-smoke-logs
+          path: |
+            rpm-install.log
+            rpm-requires.log
+            rpm-file.log
+            rpm-ldd.log
+            rpm-version.log
+            rpm-files.log
           if-no-files-found: ignore
           retention-days: 14
