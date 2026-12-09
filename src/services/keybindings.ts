@@ -732,6 +732,33 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
     scope: "file-browser",
   },
+  // Back / Forward through the folders a file browser or transfer pane showed
+  // (#7101): Finder's Cmd+[ / Cmd+], Explorer's and Nautilus' Alt+Left /
+  // Alt+Right. On macOS, Safari's Cmd+Left / Cmd+Right also work, on any
+  // layout: a German keyboard has no plain "[" key. Scoped like the path
+  // editor, so they never reach a terminal and stay clear of Focus panel
+  // (Alt+Shift+Arrow, Cmd+Alt+Arrow), tab reordering (Mod+Shift+Arrow) and the
+  // tab-group keys (Cmd/Ctrl+Shift+[ / ]).
+  {
+    action: "file-browser-back",
+    label: "File browser: back",
+    category: "navigation",
+    macDefault: { key: "[", meta: true },
+    macAlternates: [{ key: "ArrowLeft", meta: true }],
+    winLinuxDefault: { key: "ArrowLeft", alt: true },
+    configurable: true,
+    scope: "file-browser",
+  },
+  {
+    action: "file-browser-forward",
+    label: "File browser: forward",
+    category: "navigation",
+    macDefault: { key: "]", meta: true },
+    macAlternates: [{ key: "ArrowRight", meta: true }],
+    winLinuxDefault: { key: "ArrowRight", alt: true },
+    configurable: true,
+    scope: "file-browser",
+  },
 
   // Remote desktop
   {

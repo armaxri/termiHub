@@ -33,6 +33,8 @@ import { useAppStore } from "@/store/appStore";
  *   `show-shortcuts` (#5194); the palette already lists "Keyboard Shortcuts".
  * - `edit-file-browser-path` — edits the path of the focused file browser or
  *   transfer pane (#5540); from the palette, focus sits in the palette dialog.
+ * - `file-browser-back` / `file-browser-forward` — Back / Forward of the
+ *   focused file browser or transfer pane (#7101), for the same reason.
  *
  * The clipboard actions (`copy` / `paste` / `select-all`) are surfaced through
  * `CONTEXT_COMMANDS`, which routes them to the focused terminal via the
@@ -47,6 +49,8 @@ const PALETTE_EXCLUDED_ACTIONS: ReadonlySet<string> = new Set([
   "focus-prev-region-anywhere",
   "show-shortcuts-outside-terminal",
   "edit-file-browser-path",
+  "file-browser-back",
+  "file-browser-forward",
 ]);
 
 describe("command palette action coverage", () => {
