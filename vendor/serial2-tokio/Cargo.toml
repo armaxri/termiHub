@@ -1,0 +1,53 @@
+[package]
+name = "serial2-tokio"
+version = "0.1.25"
+description = "cross platform serial ports for tokio based on the serial2 crate"
+repository = "https://github.com/de-vri-es/serial2-tokio-rs"
+documentation = "https://docs.rs/serial2-tokio"
+keywords = ["serial", "serial-port", "COM-port", "RS232", "tty"]
+categories = ["hardware-support", "network-programming", "os", "science::robotics", "asynchronous"]
+license = "BSD-2-Clause OR Apache-2.0"
+
+publish = ["crates-io"]
+edition = "2021"
+
+[features]
+# The "unix" feature enables Unix specific extensions.
+unix = ["serial2/unix"]
+
+# The "windows" features enables windows specific extensions.
+windows = ["serial2/windows"]
+
+# The "rs4xx" feature enables RS-485/RS-422 specific extensions on supported platforms.
+rs4xx = ["serial2/rs4xx"]
+
+# Add #[doc(cfg(...))] annotations to platform specific items for better documentation (requires nightly toolchain).
+doc-cfg = ["serial2/doc-cfg"]
+
+# Enable limited serde support for serial port configuration.
+serde = ["serial2/serde"]
+
+# Add stub implementation of all feature and platform specific items, to allow full documentation to build on all platforms.
+doc = ["tokio/io-util", "serial2/doc"]
+
+[dependencies]
+serial2 = "0.2.38"
+tokio = { version = "1.38.2", default-features = false, features = ["net"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.148"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Networking"] }
+
+[dev-dependencies]
+tokio = { version = "1.38.2", features = ["macros", "rt", "io-std", "io-util"] }
+serial2 = { version = "0.2.34", features = ["rs4xx"] }
+assert2 = "0.4.0"
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2.148"
+serial2-tokio = { path = ".", features = ["unix"] }
+
+[package.metadata.docs.rs]
+features = ["doc", "doc-cfg"]
