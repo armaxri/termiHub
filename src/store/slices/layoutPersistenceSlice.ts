@@ -448,6 +448,7 @@ export const createLayoutPersistenceSlice: StateCreator<
           // content map so it resolves from `tabContent` (#2539).
           tabContent: tabContentFromGroups(builtGroups),
           tabColors: { ...get().tabColors, ...outcome.tabColors },
+          tabTerminalOptions: { ...get().tabTerminalOptions, ...outcome.tabTerminalOptions },
         });
         announceSkippedRestoreTabs(outcome.skipped);
         // GAP G4 (#1146): register the placed tabs as a cohort so a single
@@ -695,6 +696,7 @@ export const createLayoutPersistenceSlice: StateCreator<
           // content map so it resolves from `tabContent` (#2539).
           tabContent: tabContentFromGroups(builtGroups),
           tabColors: { ...get().tabColors, ...outcome.tabColors },
+          tabTerminalOptions: { ...get().tabTerminalOptions, ...outcome.tabTerminalOptions },
         });
         announceSkippedRestoreTabs(outcome.skipped);
         // GAP G4 (#1146): register the placed tabs as a cohort so a single

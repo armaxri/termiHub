@@ -161,6 +161,43 @@ describe("appStore — multi-window re-parenting seam (#1900)", () => {
     });
   });
 
+  describe("a moved tab keeps its terminal options (#7132)", () => {
+    const options = {
+      logToFile: true,
+      syntaxHighlighting: { override: "always-on" as const, additionalRules: [] },
+      lineEnding: "crlf" as const,
+    };
+
+    it("carries the options in the hand-off record", async () => {
+      useAppStore.getState().addTab("server", "local", undefined, { terminalOptions: options });
+      const leaf = getAllLeaves(layoutState().rootPanel)[0];
+      const tabId = leaf.tabs[0].id;
+      useAppStore.getState().setTabSessionId(tabId, "sess-opts");
+
+      await useAppStore.getState().moveTabToWindow(tabId, leaf.id, { kind: "new" });
+
+      expect((openWindow.mock.calls[0][0] as TabHandoffRecord).tab.terminalOptions).toEqual(
+        options
+      );
+    });
+
+    it("seeds the options for the hydrated tab", () => {
+      useAppStore.getState().hydrateHandoffTab({
+        tab: {
+          sessionId: "sess-opts",
+          title: "moved",
+          connectionType: "local",
+          contentType: "terminal",
+          config: { type: "shell", config: {} },
+          terminalOptions: options,
+        },
+      });
+
+      const [moved] = getAllLeaves(layoutState().rootPanel).flatMap((l) => l.tabs);
+      expect(useAppStore.getState().tabTerminalOptions[moved.id]).toEqual(options);
+    });
+  });
+
   describe("a pinned tab moved to another window (#7060)", () => {
     it("carries the pin in the hand-off record", async () => {
       const { tabId, panelId } = seedLiveTab("sess-pin");

@@ -23,6 +23,7 @@ import {
   captureCurrentLayout,
   updateSplitSizes,
 } from "./workspaceLayout";
+import { emptyRestoreOutcome } from "./workspaceTabKinds";
 
 function tab(ref?: string): WorkspaceTabDef {
   return { connectionRef: ref };
@@ -1229,5 +1230,86 @@ describe("default titles of untitled workspace tabs (#5899)", () => {
     const captured = captureCurrentLayout(tree, []);
     const reopened = buildPanelTreeFromWorkspace(captured, [], "bash");
     expect(titlesOf(reopened)).toEqual(["zsh", "zsh 2"]);
+  });
+});
+
+describe("restored tabs take their connection's terminal options (#7132)", () => {
+  const highlighting = { override: "always-on" as const, additionalRules: [] };
+  const saved: SavedConnection[] = [
+    {
+      id: "logged",
+      name: "Logged",
+      folderId: null,
+      config: { type: "local", config: { shell: "bash" } },
+      terminalOptions: {
+        logToFile: true,
+        logTimestamps: true,
+        syntaxHighlighting: highlighting,
+        lineEnding: "crlf",
+        color: "#123456",
+      },
+    },
+    {
+      id: "plain",
+      name: "Plain",
+      folderId: null,
+      config: { type: "local", config: { shell: "zsh" } },
+    },
+  ];
+
+  function tabsOf(groups: TabGroup[]) {
+    const out: LeafPanel["tabs"] = [];
+    const walk = (node: PanelNode): void => {
+      if (node.type === "leaf") out.push(...node.tabs);
+      else node.children.forEach(walk);
+    };
+    groups.forEach((g) => walk(g.rootPanel));
+    return out;
+  }
+
+  it("records a saved connection's options for its restored tab", () => {
+    const outcome = emptyRestoreOutcome();
+    const groups = buildTabGroupsFromWorkspace(
+      [{ name: "Main", layout: leaf(tab("logged"), tab("plain")) }],
+      saved,
+      "bash",
+      undefined,
+      outcome
+    );
+    const [logged, plain] = tabsOf(groups);
+    expect(outcome.tabTerminalOptions[logged.id]).toEqual({
+      logToFile: true,
+      logTimestamps: true,
+      syntaxHighlighting: highlighting,
+      lineEnding: "crlf",
+    });
+    expect(outcome.tabTerminalOptions[plain.id]).toBeUndefined();
+  });
+
+  it("records an agent definition's options for its restored tab", () => {
+    const outcome = emptyRestoreOutcome();
+    const groups = buildTabGroupsFromWorkspace(
+      [{ name: "Main", layout: leaf({ agentRef: { agentId: "ag", definitionId: "d1" } }) }],
+      [],
+      "bash",
+      {
+        agents: [{ id: "ag", name: "Agent", connected: true }],
+        definitions: {
+          ag: [
+            {
+              id: "d1",
+              name: "Shell",
+              sessionType: "shell",
+              persistent: false,
+              config: {},
+              terminalOptions: { logToFile: true },
+            },
+          ],
+        },
+      },
+      outcome
+    );
+    const [restored] = tabsOf(groups);
+    expect(outcome.tabTerminalOptions[restored.id]).toEqual({ logToFile: true });
   });
 });

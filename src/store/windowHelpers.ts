@@ -6,7 +6,13 @@
  * them without pulling in the root store.
  */
 
-import type { EditorTabMeta, TerminalTab, TransferViewMeta } from "@/types/terminal";
+import type {
+  EditorTabMeta,
+  TerminalOptions,
+  TerminalTab,
+  TransferViewMeta,
+} from "@/types/terminal";
+import { hasTabTerminalOptions } from "@/utils/tabTerminalOptions";
 import type { TransferState } from "@/types/connection";
 import type { TabHandoffRecord, HandoffTab } from "@/types/window";
 import { MAIN_WINDOW_LABEL } from "@/types/window";
@@ -151,7 +157,7 @@ export function bestEffortOwnership(op: () => Promise<unknown>): void {
  * re-assigns it on hydrate — while `sessionId` anchors the re-attach to the same
  * live backend session.
  */
-function serializeHandoffTab(tab: TerminalTab): HandoffTab {
+function serializeHandoffTab(tab: TerminalTab, terminalOptions?: TerminalOptions): HandoffTab {
   return {
     sessionId: tab.sessionId,
     title: tab.title,
@@ -166,6 +172,7 @@ function serializeHandoffTab(tab: TerminalTab): HandoffTab {
     ...(tab.connectionId ? { connectionId: tab.connectionId } : {}),
     ...(tab.spawned ? { spawned: true } : {}),
     ...(tab.pinned ? { pinned: true } : {}),
+    ...(hasTabTerminalOptions(terminalOptions) ? { terminalOptions } : {}),
     ...(tab.workspaceAgentRef ? { workspaceAgentRef: tab.workspaceAgentRef } : {}),
     ...editorHandoffFields(tab),
     ...tabMetaHandoffFields(tab),
@@ -417,12 +424,15 @@ function tabTransferSessionIds(tab: TerminalTab): string[] {
  * status bar) is still per-window, so its session ids are released here and
  * re-folded from live events in the destination.
  */
-export function buildTransferAwareHandoff(tab: TerminalTab): {
+export function buildTransferAwareHandoff(
+  tab: TerminalTab,
+  terminalOptions?: TerminalOptions
+): {
   record: TabHandoffRecord;
   transferSessionIds: string[];
 } {
   const transferSessionIds = tabTransferSessionIds(tab);
-  const record: TabHandoffRecord = { tab: serializeHandoffTab(tab) };
+  const record: TabHandoffRecord = { tab: serializeHandoffTab(tab, terminalOptions) };
   return { record, transferSessionIds };
 }
 
