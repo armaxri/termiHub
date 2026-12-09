@@ -276,7 +276,7 @@ class TestRdpSession(_RdpSuite):
 
 @pytest.mark.usefixtures("rdp_fixtures")
 class TestRdpCertificatePrompt(_RdpSuite):
-    """RDP-UI-02: without "Ignore Certificate Errors" the fixture's self-signed
+    """RDP-UI-02: without "Ignore certificate errors" the fixture's self-signed
     certificate raises the trust prompt; accepting it once logs on."""
 
     def test_accepting_the_untrusted_certificate_connects(self):
