@@ -21,6 +21,7 @@ vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn(), frontendError: vi.
 vi.mock("@/services/api", () => ({
   getLogFilePath: vi.fn().mockResolvedValue("/tmp/termihub.log"),
   setFileLogLevel: vi.fn().mockResolvedValue(undefined),
+  listCrashReports: vi.fn().mockResolvedValue([]),
 }));
 
 const BASE: AppSettings = {
