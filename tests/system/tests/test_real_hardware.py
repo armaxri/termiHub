@@ -525,7 +525,9 @@ class TestRealHardware(
     def test_physical_serial_loopback_echo_unplug_and_auto_reconnect(self):
         """A real USB-serial adapter with TX↔RX bridged echoes what the app sends;
         unplugging it puts the tab into the auto-reconnect loop (on by default for
-        serial, #5390), replugging reopens the port, and Cancel stops a retry."""
+        serial, #5390), which waits for the device without a countdown or a
+        give-up (#7111), replugging reopens the port within a couple of seconds,
+        and Stop reconnecting ends the wait."""
         device = _serial_device()
         self.close_all_tabs()
         name = unique_name("serial-physical")
@@ -540,25 +542,29 @@ class TestRealHardware(
 
         self.manual_step(
             f"Unplug the adapter at {device} now. Keep it unplugged.",
-            "Within a few seconds the tab shows the reconnect strip with a countdown "
-            "and the app stays responsive (the harness checks both next).",
+            "Within a few seconds the tab shows the reconnect strip saying "
+            f"\"Waiting for {device.rsplit('/', 1)[-1]} — plug it in\", with no countdown "
+            "and no attempt count, and the app stays responsive (the harness checks "
+            "both next).",
         )
         self.wait(
-            lambda: self.terminal_session_status(tab["id"]) == "reconnecting",
+            lambda: self.terminal_session_lifecycle(tab["id"]).get("waitingForDevice") == device,
             timeout=30.0,
-            what="the serial tab to enter the auto-reconnect loop",
+            what="the serial tab to wait for its device",
         )
+        assert self.terminal_session_status(tab["id"]) == "reconnecting"
         assert self.driver.exists("terminal-auto-reconnect-countdown")
         assert isinstance(self.driver.get_state(), dict)
 
         self.manual_step(
-            f"Plug the same adapter back in (it should come back as {device}).",
-            "Within about 30 seconds the strip disappears and the tab is live again "
+            f"Plug the same adapter back in (it should come back as {device}). You "
+            "may wait longer than 3 minutes first: the tab keeps waiting.",
+            "Within about 2 seconds the strip disappears and the tab is live again "
             "(the harness checks the loopback echo next).",
         )
         self.wait(
             lambda: self.terminal_session_status(tab["id"]) == "connected",
-            timeout=60.0,
+            timeout=15.0,
             what="the serial port to be reopened",
         )
         marker = unique_name("SERIAL_BACK")
@@ -567,12 +573,13 @@ class TestRealHardware(
 
         self.manual_step(
             f"Unplug the adapter at {device} again and keep it unplugged.",
-            "The reconnect strip appears again; the harness then presses Cancel.",
+            "The reconnect strip appears again; the harness then presses Stop "
+            "reconnecting.",
         )
         self.wait(
-            lambda: self.terminal_session_status(tab["id"]) == "reconnecting",
+            lambda: self.terminal_session_lifecycle(tab["id"]).get("waitingForDevice") == device,
             timeout=30.0,
-            what="the serial tab to enter the auto-reconnect loop again",
+            what="the serial tab to wait for its device again",
         )
         self.driver.click("terminal-auto-reconnect-cancel-btn")
         self.wait(
@@ -760,16 +767,17 @@ class TestRealHardware(
 
         self.manual_step(
             f"On the agent host {spec.host}, unplug the adapter at {device} now and keep "
-            "it unplugged. The agent retries for about 3 minutes, so do the next two "
-            "steps without a long pause.",
-            "Within a few seconds the tab shows the reconnect strip with a countdown "
-            "and the reason (the harness checks both next).",
+            "it unplugged. The agent waits for it for as long as the tab is open "
+            "(#7111), so there is no hurry.",
+            "Within a few seconds the tab shows the reconnect strip saying it waits for "
+            "the device, and the reason (the harness checks both next).",
         )
         self.wait(
-            lambda: self.terminal_session_status(tab["id"]) == "reconnecting",
+            lambda: self.terminal_session_lifecycle(tab["id"]).get("waitingForDevice") == device,
             timeout=30.0,
-            what="the agent serial tab to enter the agent's reconnect loop",
+            what="the agent serial tab to wait for its device",
         )
+        assert self.terminal_session_status(tab["id"]) == "reconnecting"
         self.wait(
             lambda: self.driver.exists("terminal-auto-reconnect-countdown")
             and self.driver.exists("terminal-disconnect-trigger-error-box"),
@@ -805,12 +813,12 @@ class TestRealHardware(
         self.manual_step(
             f"Unplug the different adapter and plug the original back in (it should "
             f"come back as {device}).",
-            "Within about 30 seconds the strip disappears and the tab is live again "
+            "Within about 2 seconds the strip disappears and the tab is live again "
             "(the harness checks the session and the loopback echo next).",
         )
         self.wait(
             lambda: self.terminal_session_status(tab["id"]) == "connected",
-            timeout=60.0,
+            timeout=15.0,
             what="the agent to reopen the serial port",
         )
         assert self.terminal_session_lifecycle(tab["id"]).get("sessionId") == session_id, (
