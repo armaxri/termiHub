@@ -323,7 +323,11 @@ def test_reset_host_agent_stops_only_this_homes_agents_and_drops_their_state(tmp
     outside = tmp_path / "elsewhere" / "termihub-agent"
     for path in (inside, outside):
         path.parent.mkdir(parents=True)
-        shutil.copy(shutil.which("sleep"), path)
+        # A copied bash stands in for the agent: one native process with no
+        # children that blocks on stdin, and it does not care what it is called
+        # (a multicall coreutils `sleep`, uutils on Linux runners, refuses to run
+        # as "termihub-agent").
+        shutil.copy(shutil.which("bash"), path)
         if sys.platform == "darwin":
             # A copied system binary keeps Apple's signature and is killed at exec.
             subprocess.run(["codesign", "--force", "-s", "-", str(path)],
@@ -333,9 +337,11 @@ def test_reset_host_agent_stops_only_this_homes_agents_and_drops_their_state(tmp
     (state / "state.json").write_text('{"sessions": {"s": {}}}', encoding="utf-8")
     other = home / ".config" / "other-tool"
     other.mkdir(parents=True)
-    # argv[0] stays "sleep": a multicall coreutils (uutils on Linux runners)
-    # picks the tool by argv[0] and refuses "termihub-agent".
-    procs = [subprocess.Popen(["sleep", "60"], executable=str(p)) for p in (inside, outside)]
+    # `read` is a builtin, so the process stays the copied bash until stdin closes.
+    procs = [
+        subprocess.Popen([str(p), "-c", "read -r _"], stdin=subprocess.PIPE)
+        for p in (inside, outside)
+    ]
     try:
         # psutil reads the exe only once the exec has happened.
         deadline = time.monotonic() + 10.0
@@ -346,7 +352,7 @@ def test_reset_host_agent_stops_only_this_homes_agents_and_drops_their_state(tmp
                     break
             except (psutil.Error, OSError):
                 pass
-            assert procs[0].poll() is None, "the copied sleep exited at start"
+            assert procs[0].poll() is None, "the copied bash exited at start"
             time.sleep(0.05)
         stopped = reset_host_agent(home)
         assert procs[0].pid in stopped and procs[1].pid not in stopped
@@ -359,6 +365,7 @@ def test_reset_host_agent_stops_only_this_homes_agents_and_drops_their_state(tmp
             if proc.poll() is None:
                 proc.kill()
                 proc.wait(timeout=10)
+            proc.stdin.close()
 
 
 def test_fixture_exports_missing_the_port_are_refused():
