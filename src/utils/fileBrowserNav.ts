@@ -328,6 +328,32 @@ export function findTypeAheadIndex<T>(
   return -1;
 }
 
+/** How long (ms) a type-ahead buffer stays "hot" before the next keystroke resets it. */
+export const TYPE_AHEAD_RESET_MS = 700;
+
+/** A list's type-ahead buffer and when its last key was typed. */
+export interface TypeAheadState {
+  buffer: string;
+  ts: number;
+}
+
+/**
+ * Add `key` to a type-ahead buffer typed at `now`, starting a fresh buffer when
+ * the last key is older than {@link TYPE_AHEAD_RESET_MS}. Mutates and returns
+ * the new buffer, for {@link findTypeAheadIndex}.
+ */
+export function typeAheadAppend(state: TypeAheadState, key: string, now: number): string {
+  const fresh = now - state.ts > TYPE_AHEAD_RESET_MS;
+  state.buffer = fresh ? key : state.buffer + key;
+  state.ts = now;
+  return state.buffer;
+}
+
+/** Whether a type-ahead buffer is still being typed at `now` (Space then joins it). */
+export function typeAheadActive(state: TypeAheadState, now: number): boolean {
+  return state.buffer !== "" && now - state.ts <= TYPE_AHEAD_RESET_MS;
+}
+
 /** A clipboard or delete action the file list answers to from the keyboard (#6642). */
 export type FileListEditKey = "copy" | "cut" | "paste" | "delete";
 
