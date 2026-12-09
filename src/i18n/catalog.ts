@@ -759,6 +759,8 @@ const en = {
   "connection.state.notConnected": "Not connected",
   "connection.heading.connecting": "Connecting…",
   "connection.heading.reconnecting": "Reconnecting…",
+  // A reconnect whose cause is known names it first (#7125).
+  "connection.heading.reconnectingCause": "{cause} — reconnecting…",
   "connection.heading.failed": "Connection failed",
   "connection.heading.ended": "Session ended",
   // The verbs, one per state: Abort a connect, Retry a failed one, Stop
@@ -833,6 +835,17 @@ const en = {
   "serialLine.baudRate.dialogTitle": "Custom baud rate",
   "serialLine.baudRate.dialogConfirm": "Switch",
   "serialLine.marker.baudRate": "— baud rate {rate} {time} —",
+  // ── Serial local echo and line ending (#7110) ─────────────────────────
+  "serialLine.localEcho": "Local echo",
+  "serialLine.localEcho.hint": "Show what you type; leave off if the device echoes",
+  "serialLine.lineEnding.current": "Line ending: {ending}",
+  "serialLine.lineEnding.cr": "CR",
+  "serialLine.lineEnding.lf": "LF",
+  "serialLine.lineEnding.crlf": "CR+LF",
+  "serialLine.lineEnding.save": "Save the {ending} line ending to the connection",
+  "serialLine.lineEnding.saved": "Saved the {ending} line ending to the connection",
+  "serialLine.lineEnding.saveFailed": "Couldn't save the {ending} line ending to the connection",
+  "serialLine.marker.lineEnding": "— line ending {ending} {time} —",
   // ── Serial port list and "port not found" picks (#6932) ──────────────────
   "serialPort.found.none": "No serial ports found — plug in a device",
   "serialPort.found.one": "1 port found",
@@ -917,7 +930,7 @@ const en = {
     "Nothing below starts it. You can still run it, and schedules have their own switch.",
   "automation.triggers.toggleOff": "Turn off the triggers of {name}",
   "automation.triggers.toggleOn": "Turn on the triggers of {name}",
-  "automation.triggers.toggleFailed": "The triggers of “{name}” could not be changed",
+  "automation.triggers.toggleFailed": "Couldn't change the triggers of “{name}”",
   "automation.importedInPart": "Imported in part: left out {parts}.",
   "automation.importedCheck": "Check it",
   "automation.missingCallee": "Step {step} runs an automation that is not in your library.",
@@ -1024,10 +1037,57 @@ const en = {
     "Run it yourself, or take the Wait for you step out to let it start by itself.",
   "automationHistory.next.reconnect": "Connect the terminal again, then run it again.",
   "automationHistory.next.pattern":
-    "Check in the terminal what was printed, then correct the pattern or give it more time.",
+    "Look in the terminal at what was printed. If it was only slow, run it again; otherwise correct the text or give the step more time.",
   "automationHistory.next.allow":
     "Allow the program under Settings ▸ Local programs, or run the automation yourself and allow it when asked.",
-  "automationHistory.next.program": "The program itself failed. Run it by hand to see why",
+  "automationHistory.next.program":
+    "The program itself failed. Run it by hand to see why, then run the automation again.",
+
+  // ── Why a run failed, by its kind (#7158) ──────────────────────────────
+  "runFailure.outputTimeout": "Waited {time} for “{pattern}”, but it never appeared.",
+  "runFailure.outputTimeoutRegex":
+    "Waited {time} for text matching “{pattern}”, but none appeared.",
+  "runFailure.outputEnded": "Stopped waiting for “{pattern}” before it appeared.",
+  "runFailure.outputEnded.next":
+    "Run it again. If it stops again, look in the terminal at what was printed.",
+  "runFailure.invalidPattern": "“{pattern}” is not a valid regular expression.",
+  "runFailure.invalidPattern.next": "Correct the pattern in the Wait for output step.",
+  "runFailure.disconnected": "The terminal stopped accepting input.",
+  "runFailure.disconnectedTyped":
+    "The terminal stopped accepting input after {typed} of {total} parts were typed.",
+  "runFailure.waitTimedOut":
+    "Nobody pressed Continue within {minutes} minutes, so nothing more was typed.",
+  "runFailure.waitGone": "The terminal was closed or disconnected while the run waited for you.",
+  "runFailure.programRefused": "“{program}” was not allowed to run.",
+  "runFailure.programExit": "“{program}” ended with exit code {code}.",
+  "runFailure.programExitUnknown": "“{program}” ended with an error.",
+  "runFailure.programTimeout": "“{program}” ran too long and was stopped.",
+  "runFailure.programTimeout.next":
+    "Run it by hand to see why it takes so long, then run the automation again.",
+  "runFailure.programError": "“{program}” could not be run: {detail}",
+  "runFailure.programError.next":
+    "Check that the program is on this computer, then run the automation again.",
+  "runFailure.scriptUnconfirmed": "The script file “{path}” was not confirmed on this computer.",
+  "runFailure.scriptUnconfirmed.next": "Confirm it, or choose it again, in the Run script step.",
+  "runFailure.scriptUnreadable": "The script file “{path}” could not be read.",
+  "runFailure.scriptUnreadable.next":
+    "Check that the file is still there, or choose it again in the Run script step.",
+  "runFailure.missingAutomation": "The automation this step runs was deleted.",
+  "runFailure.missingAutomation.next": "Choose another one in the step.",
+  "runFailure.automationCycle": "Automations call each other in a circle: {chain}.",
+  "runFailure.automationCycle.next": "Take out one of the Run automation steps.",
+  "runFailure.tooDeep": "Automations call each other more than {limit} levels deep.",
+  "runFailure.tooDeep.next": "Call fewer automations from inside each other.",
+  "runFailure.loopLimit": "A loop ran {limit} times and its condition still held.",
+  "runFailure.loopLimit.next": "Check the loop's condition: it must stop holding at some point.",
+  "runFailure.nestingLimit": "Conditions and loops are nested more than {limit} levels deep.",
+  "runFailure.nestingLimit.next": "Put fewer steps inside each other.",
+  "runFailure.unknownStep": "A step ({kind}) is from a newer termiHub.",
+  "runFailure.unknownStep.next": "Update termiHub, or delete the step.",
+  "runFailure.unsupported": "A {step} step cannot run here: this run has no terminal.",
+  "runFailure.unsupported.next": "Take the step out, or run the automation in a terminal.",
+  "runFailure.nested": "In “{automation}”, step {step}: {reason}",
+  "runFailure.attempts": "It was tried {count} times.",
   "automationHistory.via.palette": "From the command palette",
   "automationHistory.via.onConnect": "When the connection opened",
   "automationHistory.via.onDisconnect": "When the connection closed",
@@ -1830,6 +1890,62 @@ const en = {
   "agent.shutdown.toast.background.one": "1 background session keeps running.",
   "agent.shutdown.toast.background.other": "{count} background sessions keep running.",
   "agent.shutdown.failed": "Couldn't shut down the agent on “{agent}”",
+  // Stopping background sessions from the agent's lists (#7124).
+  "agent.session.open": "Open in a tab",
+  "agent.session.stop": "Stop session…",
+  "agent.session.stopFailed": "Couldn't stop “{name}”",
+  "agent.sessions.stopFailed.one": "Couldn't stop 1 session on “{agent}”",
+  "agent.sessions.stopFailed.other": "Couldn't stop {count} sessions on “{agent}”",
+  "runningSessions.listFailed": "Couldn't list running sessions",
+  "runningSessions.retry": "Retry",
+  "runningSessions.stop": "Stop",
+  "runningSessions.stopAll": "Stop all…",
+  "runningSessions.stopOther.title": "Stop a session another termiHub uses?",
+  "runningSessions.stopOther.message":
+    "Another termiHub is using “{name}”. Stopping it ends it there too.",
+  "runningSessions.stopAll.title": "Stop all sessions on “{agent}”?",
+  "runningSessions.stopAll.message": "{count} sessions running on “{agent}” will end.",
+  "runningSessions.stopAll.others.one": "1 of them is used by another termiHub and ends there too.",
+  "runningSessions.stopAll.others.other":
+    "{count} of them are used by another termiHub and end there too.",
+  // Who holds a running session (#7127): "another termiHub", never "another
+  // desktop" or "another host" ("host" is the agent's machine).
+  "runningSessions.holder.self": "Open in this termiHub",
+  "runningSessions.holder.other": "Open in another termiHub",
+  "runningSessions.holder.none": "Unattached",
+  "runningSessions.takeOver.message":
+    "Another termiHub is using this session. Taking it over moves control here; the other termiHub can take it back.",
+  // Other termiHubs connected to the same agent during an update (#7127).
+  "agent.update.othersTold.one": "1 other termiHub was told. The agent reconnects on its own.",
+  "agent.update.othersTold.other":
+    "{count} other termiHubs were told. The agent reconnects on its own.",
+  "agent.update.othersConnected.one": "1 other termiHub is connected to this agent:",
+  "agent.update.othersConnected.other": "{count} other termiHubs are connected to this agent:",
+  "agent.update.othersNone": "No other termiHub is connected. The update starts right away.",
+  "agent.update.othersJoined.one":
+    "1 other termiHub connected since this opened. Check the list and confirm again.",
+  "agent.update.othersJoined.other":
+    "{count} other termiHubs connected since this opened. Check the list and confirm again.",
+  "agent.update.notifyOthers": "Tell other termiHubs and update",
+  "agent.update.byOther": "{agent} is being updated by another termiHub…",
+  "runningSessions.stopAll.confirm": "Stop all",
+  // Deleting an agent leaves what it runs on its host (#7124).
+  "agent.delete.title": "Delete agent “{agent}”?",
+  "agent.delete.connected": "Deleting it also disconnects it.",
+  "agent.delete.keeps":
+    "{what} keep running on {host}, and termiHub can no longer reach them. The agent stays installed there.",
+  "agent.delete.keeps.one":
+    "{what} keeps running on {host}, and termiHub can no longer reach it. The agent stays installed there.",
+  "agent.delete.keeps.unknown":
+    "Whatever it runs on {host} keeps running there, and the agent stays installed there.",
+  "agent.delete.keeps.nothing": "The agent stays installed on {host}.",
+  "agent.delete.stopFirst": "Stop and delete ends them first.",
+  "agent.delete.undo": "This cannot be undone.",
+  "agent.delete.confirm": "Delete",
+  "agent.delete.stopAndDelete": "Stop and delete",
+  "agent.delete.stopFailed": "Couldn't stop what “{agent}” runs, so it was not deleted",
+  "settings.save.failed": "Couldn't save settings",
+  "settings.save.failed.named": "Couldn't save “{setting}”",
 } as const;
 
 /** A stable id naming one catalog message. */

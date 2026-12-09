@@ -27,6 +27,13 @@ describe("agentFailureReason (#6160)", () => {
     expect(steps("[thub-code:already_connected] x")).toEqual(["force-reconnect", "details"]);
   });
 
+  // One noun for another app on the same agent (#7127).
+  it("calls another app on the same agent another termiHub", () => {
+    expect(reason("[thub-code:already_connected] x").text).toBe(
+      "Another termiHub is connected to this agent."
+    );
+  });
+
   // The SSH failures a terminal tab shows too use its heading's words, with
   // the same next steps as the tab (#6591).
   it("words the shared SSH failures as a terminal tab does, with its next steps", () => {

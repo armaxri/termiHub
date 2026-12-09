@@ -19,9 +19,6 @@ const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ALLOWED_DIRECT_CALLS: Record<string, number> = {
   // The implementation: updateSettingsWith resolves the document, then saves it.
   "store/slices/settingsSlice.ts": 2,
-  // The settings screen's debounced save of the whole edited document; field
-  // patches already go through updateSettingsWith.
-  "components/Settings/SettingsPanel.tsx": 1,
 };
 
 /**

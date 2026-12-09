@@ -323,11 +323,13 @@ export function runAutomation(
   const lookup = deps.resolveAutomation ?? (() => undefined);
   const cycle = findAutomationCycle(automation, lookup);
   if (cycle) {
+    const chain = describeAutomationCycle(cycle.path, deps);
     return failedHandle({
       status: "failed",
       stepsCompleted: 0,
       failedStepIndex: cycle.stepIndex,
-      error: `automation calls itself: ${describeAutomationCycle(cycle.path, deps)}`,
+      error: `automation calls itself: ${chain}`,
+      failure: { kind: "automationCycle", chain },
     });
   }
   const unknown = findUnknownStep(automation, lookup);
@@ -337,6 +339,7 @@ export function runAutomation(
       stepsCompleted: 0,
       failedStepIndex: unknown.stepIndex,
       error: unknownStepReason(automation, unknown),
+      failure: { kind: "blocked", reason: unknownStepReason(automation, unknown) },
     });
   }
   const missing = findStoppingMissingCallee(automation, lookup);
@@ -346,6 +349,7 @@ export function runAutomation(
       stepsCompleted: 0,
       failedStepIndex: missing.stepIndex,
       error: missingCalleeReason(automation, missing),
+      failure: { kind: "blocked", reason: missingCalleeReason(automation, missing) },
     });
   }
   return runWorkflow(automation.steps, deps, hooks, paramValues, {
@@ -431,6 +435,7 @@ export function runAutomationOnTargets<T>(
     status: "failed",
     stepsCompleted,
     error: errorMessage(err),
+    failure: { kind: "other", detail: errorMessage(err) },
   });
 
   const runTarget = async (target: T, index: number): Promise<WorkflowRunResult | undefined> => {

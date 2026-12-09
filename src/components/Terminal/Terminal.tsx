@@ -31,12 +31,12 @@ import { waitForUsableDimensions } from "./waitForUsableDimensions";
 import { afterReplay, NO_REPLAY } from "./scrollbackReplay";
 import { createHscrollProbe, syncHscrollBar, horizontalScrollElementWidth } from "./hscrollBar";
 import { abortableDelay } from "@/utils/abortableDelay";
+import { pushSessionLogging } from "./sessionAutoLogging";
 import { ConnectionConfig } from "@/types/terminal";
 import {
   createTerminal,
   cancelConnecting,
   setSessionLineEnding,
-  sessionLoggingStart,
   resizeTerminal,
   closeTerminal,
   detachPersistentTab,
@@ -76,6 +76,12 @@ import {
   discardSandboxSession,
 } from "@/plugins/sandbox/pluginSandboxHost";
 import { resolveLineEnding } from "@/utils/lineEndings";
+import {
+  echoLocalInput,
+  isSerialConfig,
+  registerLocalEchoTarget,
+  seedLocalEcho,
+} from "@/services/serialLocalEcho";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { findSerialPortHolderTab } from "@/store/tabQueries";
@@ -155,10 +161,10 @@ import { callWaiter } from "@/utils/callWaiter";
 import { errorMessage } from "@/utils/errorMessage";
 import {
   DEFAULT_FONT_SIZE,
-  DEFAULT_LINE_HEIGHT,
   DEFAULT_SCROLLBACK,
   DEFAULT_TERMINAL_FACE,
   terminalFontFamily,
+  terminalLineHeight,
 } from "./terminalDefaults";
 import { clock } from "@/utils/clock";
 import { readConfigString } from "@/utils/connectionConfigFields";
@@ -319,24 +325,6 @@ async function pushLineEnding(tabId: string, sessionId: string): Promise<void> {
       "terminal",
       `failed to set line ending for session ${sessionId}: ${errorMessage(e)}`
     );
-  }
-}
-
-/**
- * Auto-start per-session output logging when the connection opts in (#1960).
- *
- * Reads the per-connection `logToFile` / `logTimestamps` terminal options and,
- * when enabled, starts logging to the default `<connection>-<timestamp>.log`
- * location. Best-effort: a failure is logged but never blocks establishment,
- * and the toolbar toggle remains available regardless.
- */
-async function pushSessionLogging(tabId: string, sessionId: string): Promise<void> {
-  const options = useAppStore.getState().tabTerminalOptions[tabId];
-  if (!options?.logToFile) return;
-  try {
-    await sessionLoggingStart(sessionId, undefined, options.logTimestamps ?? false);
-  } catch (e) {
-    frontendLog("terminal", `failed to start session logging for ${sessionId}: ${errorMessage(e)}`);
   }
 }
 
@@ -1529,7 +1517,10 @@ export function Terminal({
               const targetSessionId = getSessionId(targetTabId);
               // Fire-and-forget, dispatched in parallel; line-ending
               // translation happens in the backend send_input choke point.
-              if (targetSessionId) void sendInputDetached(targetSessionId, data, "broadcast input");
+              if (!targetSessionId) continue;
+              void sendInputDetached(targetSessionId, data, "broadcast input");
+              // Each serial target with local echo shows what it was sent (#7110).
+              if (fromUser) echoLocalInput(targetTabId, data);
             }
             // Tap the input stream for recording (#1674) once, for the source's
             // keystrokes only. No-op unless this terminal is recorded.
@@ -1540,12 +1531,21 @@ export function Terminal({
             // xterm also emits focus reports and query replies here, which can
             // race a closing session (#5384): never leave them unhandled.
             void sendInputDetached(sessionIdRef.current, data, "typed input");
+            // Local echo of a serial tab (#7110): only keystrokes, never the
+            // terminal's own replies.
+            if (fromUser) echoLocalInput(tabId, data);
             // Tap the input stream for recording (#1674). Typed bytes flow to the
             // PTY here (a paste goes through pasteToTerminal), so this captures
             // input only. No-op unless this terminal is recorded.
             if (fromUser) store.recordInput(tabId, data, readPrompt);
           }
         };
+        // Local echo (#7110): start from the connection's setting, and let the
+        // send paths (typing here, paste in the registry) write to this screen.
+        seedLocalEcho(tabId, config);
+        const offLocalEcho = isSerialConfig(config)
+          ? registerLocalEchoTarget(tabId, (text) => xterm.write(text))
+          : null;
         const onDataDisposable = xterm.onData((data) => sendTyped(data, userInput.take()));
         takeTyped().forEach((data) => sendTyped(data));
 
@@ -1701,6 +1701,7 @@ export function Terminal({
           // acceptable and avoids awaiting the worker in a sync cleanup (#2136).
           discardSandboxSession(sessionId);
           onDataDisposable.dispose();
+          offLocalEcho?.();
           userInput.dispose();
           onResizeDisposable.dispose();
           offReclaimResize();
@@ -1876,7 +1877,7 @@ export function Terminal({
       theme: getXtermTheme(),
       fontFamily: terminalFontFamily(tabOpts?.fontFamily || appSettings.fontFamily),
       fontSize: baseFontSize,
-      lineHeight: tabOpts?.lineHeight ?? appSettings.lineHeight ?? DEFAULT_LINE_HEIGHT,
+      lineHeight: terminalLineHeight(tabOpts?.lineHeight ?? appSettings.lineHeight),
       scrollback: tabOpts?.scrollbackBuffer ?? appSettings.scrollbackBuffer ?? DEFAULT_SCROLLBACK,
       cursorBlink: tabOpts?.cursorBlink ?? appSettings.cursorBlink ?? DEFAULT_CURSOR_BLINK,
       cursorStyle: tabOpts?.cursorStyle ?? appSettings.cursorStyle ?? DEFAULT_CURSOR_STYLE,
@@ -2774,6 +2775,7 @@ export function Terminal({
   const theme = projectedSettings.theme;
   const fontFamily = projectedSettings.fontFamily;
   const fontSize = projectedSettings.fontSize;
+  const lineHeight = projectedSettings.lineHeight;
   const cursorBlink = projectedSettings.cursorBlink;
   const cursorStyle = projectedSettings.cursorStyle;
   const scrollbackBuffer = projectedSettings.scrollbackBuffer;
@@ -2791,6 +2793,8 @@ export function Terminal({
     xterm.options.theme = getXtermTheme();
     xterm.options.fontFamily = terminalFontFamily(tabTermOpts?.fontFamily || fontFamily);
     xterm.options.fontSize = tabTextSize ?? tabTermOpts?.fontSize ?? fontSize ?? DEFAULT_FONT_SIZE;
+    // Clamped: xterm's setter throws below 1 (#7137).
+    xterm.options.lineHeight = terminalLineHeight(tabTermOpts?.lineHeight ?? lineHeight);
     xterm.options.cursorBlink = tabTermOpts?.cursorBlink ?? cursorBlink ?? DEFAULT_CURSOR_BLINK;
     xterm.options.cursorStyle = tabTermOpts?.cursorStyle ?? cursorStyle ?? DEFAULT_CURSOR_STYLE;
     xterm.options.scrollback =
@@ -2823,6 +2827,7 @@ export function Terminal({
     theme,
     fontFamily,
     fontSize,
+    lineHeight,
     cursorBlink,
     cursorStyle,
     scrollbackBuffer,

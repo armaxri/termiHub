@@ -40,7 +40,8 @@ import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
 import { tabListLabel, usePanePosition } from "@/components/SplitView/paneA11y";
 import { panelMoveTargets } from "@/utils/panelTargets";
 import { moveTabToPanel } from "@/utils/panelMove";
-import { isPinned, pinnedCount } from "@/utils/pinnedTabs";
+import { isPinned, pinnedCount, tabsOutOfView } from "@/utils/pinnedTabs";
+import { openRunPicker } from "@/services/contextCommands";
 import "./TabBar.css";
 
 interface TabBarProps {
@@ -377,6 +378,11 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
       if (running?.stop.kind === "macro") cancelMacroPlaybackOnTab(tabId);
       else if (running?.stop.kind === "workflow") cancelWorkflowRun(running.stop.runId);
     },
+    // Aimed at this tab (#7159): it is made active, and the picker starts on it.
+    runAutomation: (tabId) => {
+      setActiveTab(tabId, panelId);
+      openRunPicker(undefined, tabId);
+    },
     focusOwningWindow: handleFocusOwningWindow,
   };
   const tabActions = useMemo<StripTabActions>(() => {
@@ -408,6 +414,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
       moveToPanel: call("moveToPanel"),
       stopRecording: call("stopRecording"),
       stopAutomation: call("stopAutomation"),
+      runAutomation: call("runAutomation"),
       focusOwningWindow: call("focusOwningWindow"),
     };
   }, []);
@@ -432,6 +439,12 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
     activeTabId,
     pinnedKey: pinnedTabs.map(({ tab, index }) => `${tab.id}\t${displayTitles[index]}`).join("\n"),
   });
+  // "N more" counts the pinned tabs an over-full pinned group scrolls away too (#7092).
+  const outOfView = tabsOutOfView(pinnedGroup.hiddenIds, overflow.hiddenIds);
+  const revealActive = () => {
+    pinnedGroup.revealActive();
+    overflow.revealActive();
+  };
 
   const renderTab = ({ tab, index }: { tab: TerminalTab; index: number }) => (
     <StripTab
@@ -473,7 +486,14 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
         >
           {pinnedTabs.length > 0 && (
             <div
-              className={`tab-bar__pinned scrollbar-hidden${pinnedGroup.compact ? " tab-bar__pinned--compact" : ""}`}
+              className={[
+                "tab-bar__pinned scrollbar-hidden",
+                pinnedGroup.compact && "tab-bar__pinned--compact",
+                pinnedGroup.hiddenStart && "tab-bar__pinned--fade-start",
+                pinnedGroup.hiddenEnd && "tab-bar__pinned--fade-end",
+              ]
+                .filter(Boolean)
+                .join(" ")}
               ref={pinnedGroupRef}
               data-testid="tab-bar-pinned"
             >
@@ -521,17 +541,17 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
           </div>
         </div>
       </SortableContext>
-      {overflow.overflowing && (
+      {(overflow.overflowing || pinnedGroup.overflowing) && (
         <TabListMenu
           tabs={tabs}
           activeTabId={activeTabId}
-          hiddenCount={overflow.hiddenCount}
-          hiddenIds={overflow.hiddenIds}
+          hiddenCount={outOfView.length}
+          hiddenIds={outOfView}
           titleOf={(tab) => getTabDisplayTitle(tab, allTabs)}
           statusOf={statusOf}
           statusLabelOf={statusLabelOf}
           onSelect={activateFromKeyboard}
-          onOpen={overflow.revealActive}
+          onOpen={revealActive}
         />
       )}
       <ColorPickerDialog

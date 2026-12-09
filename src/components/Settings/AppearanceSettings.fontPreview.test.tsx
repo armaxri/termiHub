@@ -76,6 +76,12 @@ describe("AppearanceSettings — font preview and warnings (#6525)", () => {
     expect(sample?.style.backgroundColor).toBe(probe.style.backgroundColor);
   });
 
+  it("previews a saved line height below 1 as the 1.0 the terminal draws (#7137)", () => {
+    render({ ...base, lineHeight: 0.8 });
+    const sample = q("appearance-font-preview")?.querySelector("pre");
+    expect(sample?.style.lineHeight).toBe("1");
+  });
+
   it("keeps the plain hint when the font is fine", () => {
     resolution = {
       requested: "Menlo",

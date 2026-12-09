@@ -2,7 +2,7 @@ import { StateCreator } from "zustand";
 
 import type { AppState } from "../appStore";
 import { omitKey } from "../layoutHelpers";
-import type { TerminalOptions } from "@/types/terminal";
+import type { LineEnding, TerminalOptions } from "@/types/terminal";
 
 /**
  * Per-tab runtime state slice (ARCH-001/FES-011, appStore god-module split via
@@ -28,6 +28,18 @@ export interface TabRuntimeSlice {
 
   // Per-tab terminal options (per-connection overrides)
   tabTerminalOptions: Record<string, TerminalOptions>;
+  /**
+   * Switch one tab's line ending (#7110, the serial menu's "Line ending"),
+   * over its connection's. The terminal pushes the change to the session.
+   */
+  setTabLineEnding: (tabId: string, lineEnding: LineEnding) => void;
+
+  /**
+   * Per-tab local echo of serial tabs (#7110): seeded from the connection's
+   * `localEcho` when the terminal connects, switched from the serial menu.
+   */
+  tabLocalEcho: Record<string, boolean>;
+  setTabLocalEcho: (tabId: string, on: boolean) => void;
 
   // Per-tab color
   tabColors: Record<string, string>;
@@ -48,6 +60,18 @@ export const createTabRuntimeSlice: StateCreator<AppState, [], [], TabRuntimeSli
 
   // Per-tab terminal options
   tabTerminalOptions: {},
+  setTabLineEnding: (tabId, lineEnding) =>
+    set((state) => ({
+      tabTerminalOptions: {
+        ...state.tabTerminalOptions,
+        [tabId]: { ...state.tabTerminalOptions[tabId], lineEnding },
+      },
+    })),
+
+  // Per-tab local echo (#7110)
+  tabLocalEcho: {},
+  setTabLocalEcho: (tabId, on) =>
+    set((state) => ({ tabLocalEcho: { ...state.tabLocalEcho, [tabId]: on } })),
 
   // Per-tab color
   tabColors: {},

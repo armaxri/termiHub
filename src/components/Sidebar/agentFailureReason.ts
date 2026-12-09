@@ -107,7 +107,7 @@ const BY_CATEGORY: Record<
     steps: ["update"],
   },
   "already-connected": {
-    text: () => "Another termiHub window or app is connected to this agent.",
+    text: () => "Another termiHub is connected to this agent.",
     steps: ["force-reconnect"],
   },
   unknown: null,

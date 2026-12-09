@@ -11,6 +11,8 @@ import {
   lineLeftAt,
   lineLeftNote,
 } from "./workflowRunToasts";
+import { describeFailedRun } from "@/components/AutomationSidebar/runFailureText";
+import { failedRunActions } from "./automationRunActions";
 import type { WorkflowRunResult } from "@/services/workflowRunner";
 
 import type { AppState } from "../appStore";
@@ -134,16 +136,19 @@ function terminalCount(n: number): string {
 
 /**
  * Show one toast summarising a fan-out run: success when every target
- * completed cleanly, an error naming the failed terminals when any failed, and
+ * completed cleanly, a failure naming the failed terminals when any failed, and
  * an info when the fan-out was cancelled or some steps/targets were tolerated or
- * skipped.
+ * skipped. A failure offers what a single run's does (#7164): **Run again…**
+ * when running it again can help every failed terminal, else **Edit**, and
+ * **History** beside either; `automationId` names the automation they open.
  */
 export function toastFanoutSummary(
   workflowName: string,
   outcomes: FanoutOutcome[],
   targetCount: number,
   skipped: number,
-  toastId: string
+  toastId: string,
+  automationId?: string
 ): void {
   const count = (status: WorkflowRunResult["status"]) =>
     outcomes.filter((o) => o.result.status === status).length;
@@ -160,10 +165,26 @@ export function toastFanoutSummary(
   const summary = parts.join(", ");
 
   if (failed.length > 0) {
-    const detail = failed.map((o) => `${o.title}: ${o.result.error ?? "failed"}`).join("; ");
-    toast.error(`Automation “${workflowName}” failed on ${terminalCount(failed.length)}`, {
+    // One wording of why and what next per terminal, shared with a single run (#7158).
+    const words = failed.map((o) => describeFailedRun(o.result));
+    // Terminals that failed for the same reason are named together, so the
+    // reason, which a failure toast cuts when long, says the most it can.
+    const byReason = new Map<string, string[]>();
+    failed.forEach((o, i) => {
+      const reason = words[i]?.reason ?? "Failed.";
+      byReason.set(reason, [...(byReason.get(reason) ?? []), o.title]);
+    });
+    const detail = [...byReason].map(([reason, titles]) => `${titles.join(", ")}: ${reason}`);
+    // What to do, each step once: terminals that failed alike say it once.
+    const next = [...new Set(words.flatMap((w) => (w?.next ? [w.next] : [])))].join(" ");
+    // Run again… only when nothing in the automation needs changing for any of them.
+    const again = words.every((w) => w?.retryable === true);
+    toast.failure({
+      title: `Couldn't run “${workflowName}” on ${terminalCount(failed.length)}`,
+      reason: [`${summary}.`, ...detail].join(" "),
+      next: next || undefined,
       id: toastId,
-      description: `${summary}. ${detail}`,
+      ...(automationId ? failedRunActions(automationId, again) : {}),
     });
     keepWorkflowRunFailure(toastId);
   } else if (cancelled) {

@@ -7,6 +7,7 @@ import type { RemoteAgentConfig } from "@/types/terminal";
 import * as api from "@/services/api";
 import { toast } from "@/components/ui/Toast";
 import { recordToastCalls } from "@/test/inlineStatusProbe";
+import { useAppStore } from "@/store/appStore";
 
 vi.mock("@/services/api", async () => {
   const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");
@@ -84,6 +85,7 @@ function baseProps() {
 
 describe("UpdateAgentDialog", () => {
   beforeEach(() => {
+    useAppStore.setState({ agentUpdatesWaiting: {} });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -119,7 +121,7 @@ describe("UpdateAgentDialog", () => {
     expect(document.querySelector('[data-testid="update-agent-other-hosts"]')).toBeNull();
     const confirm = document.querySelector('[data-testid="update-agent-confirm"]');
     expect(confirm?.textContent).toContain("Update");
-    expect(confirm?.textContent).not.toContain("Notify");
+    expect(confirm?.textContent).not.toContain("Tell other");
   });
 
   it("renders the other-hosts warning listing connected hosts when non-empty", () => {
@@ -128,6 +130,17 @@ describe("UpdateAgentDialog", () => {
     expect(warning).not.toBeNull();
     expect(warning?.textContent).toContain("staging-pc");
     expect(warning?.textContent).toContain("macbook-anne");
+  });
+
+  it("calls the other apps on the agent other termiHubs, never hosts (#7127)", () => {
+    render(<UpdateAgentDialog {...baseProps()} otherHosts={HOSTS} />);
+    const warning = document.querySelector('[data-testid="update-agent-other-hosts"]');
+    expect(warning?.textContent).toContain("2 other termiHubs are connected to this agent:");
+    expect(warning?.textContent).not.toMatch(/\bhosts?\b/);
+    render(<UpdateAgentDialog {...baseProps()} otherHosts={[]} />);
+    expect(document.body.textContent).toContain(
+      "No other termiHub is connected. The update starts right away."
+    );
   });
 
   it("says other hosts keep their sessions and are not cut off (#4037)", () => {
@@ -142,11 +155,11 @@ describe("UpdateAgentDialog", () => {
     expect(warning?.textContent).not.toMatch(/cut|disconnect notice/i);
   });
 
-  it("offers Notify others and update only when the coordinated strategy sends a notice", () => {
+  it("offers Tell other termiHubs and update only when the coordinated strategy sends a notice", () => {
     const coordinated = { ...CONFIG, updateStrategy: "coordinated" } as RemoteAgentConfig;
     render(<UpdateAgentDialog {...baseProps()} config={coordinated} otherHosts={HOSTS} />);
     const confirm = document.querySelector('[data-testid="update-agent-confirm"]');
-    expect(confirm?.textContent).toContain("Notify others and update");
+    expect(confirm?.textContent).toContain("Tell other termiHubs and update");
   });
 
   it("offers a plain Update with other hosts when no notice is sent (immediate strategy)", () => {
@@ -154,7 +167,7 @@ describe("UpdateAgentDialog", () => {
     render(<UpdateAgentDialog {...baseProps()} config={immediate} otherHosts={HOSTS} />);
     const confirm = document.querySelector('[data-testid="update-agent-confirm"]');
     expect(confirm?.textContent).toContain("Update");
-    expect(confirm?.textContent).not.toContain("Notify");
+    expect(confirm?.textContent).not.toContain("Tell other");
   });
 
   it("calls updateAgent (not force) when there are no other hosts", async () => {
@@ -260,8 +273,12 @@ describe("UpdateAgentDialog", () => {
     expect(props.onOpenChange).not.toHaveBeenCalledWith(false);
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(
-      expect.stringMatching(/^Couldn't .* — .*previous agent v0\.2\.1 was restored/)
+      expect.stringMatching(
+        /^Couldn't update the agent on prod-server-1 — The new version did not start; v0\.2\.1 is running again\./
+      )
     );
+    // Raised once, in its own words: never the Button's generic fallback.
+    expect(toast.error).toHaveBeenCalledTimes(1);
   });
 
   it("reports an installed-but-not-starting agent as a failure", async () => {
@@ -322,7 +339,9 @@ describe("UpdateAgentDialog", () => {
       const calls = recordToastCalls(vi.mocked(toast.success));
       await confirm();
       expect(document.querySelector('[data-testid="update-agent-dialog"]')).toBeNull();
-      expect(calls).toEqual([{ message: "Updating agent on prod-server-1…", inline: false }]);
+      expect(calls).toEqual([
+        { message: "Updated the agent on prod-server-1 to v0.3.0.", inline: false },
+      ]);
     });
 
     it("shows an applied coordinated update's result as a toast after the dialog closed", async () => {
@@ -334,17 +353,18 @@ describe("UpdateAgentDialog", () => {
         allAcked: true,
         remainingClients: [],
       });
-      const calls = recordToastCalls(vi.mocked(toast.success));
+      const calls = recordToastCalls(vi.mocked(toast.loading));
       await confirm();
-      expect(calls).toEqual([
-        {
-          message: "Updating agent on prod-server-1 — 2 other hosts notified. Reconnecting…",
-          inline: false,
-        },
-      ]);
+      // Progress, not success (#7126): it resolves once the agent is back.
+      expect(calls).toEqual([{ message: "Updating the agent on prod-server-1…", inline: false }]);
+      expect(vi.mocked(toast.loading).mock.calls[0][1]?.description).toContain(
+        "2 other termiHubs were told"
+      );
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(useAppStore.getState().agentUpdatesWaiting["agent-1"]?.phase).toBe("applying");
     });
 
-    it("shows a deferred coordinated update's result as a toast after the dialog closed", async () => {
+    it("keeps a deferred coordinated update visible on the agent instead of a toast", async () => {
       mockedUpdateAgent.mockResolvedValue({
         kind: "coordinated",
         applied: false,
@@ -353,16 +373,31 @@ describe("UpdateAgentDialog", () => {
         allAcked: false,
         remainingClients: ["id-2"],
       });
-      const calls = recordToastCalls(vi.mocked(toast.info));
       await confirm();
-      expect(calls).toEqual([
-        {
-          message:
-            "Update deferred on prod-server-1 — it will apply automatically when the last of " +
-            "3 active sessions disconnects.",
-          inline: false,
-        },
-      ]);
+      expect(toast.info).not.toHaveBeenCalled();
+      expect(useAppStore.getState().agentUpdatesWaiting["agent-1"]).toMatchObject({
+        phase: "waiting",
+        activeSessions: 3,
+      });
+    });
+
+    it.each([
+      ["update_signature_rejected", /^Couldn't verify the update — .*signature check/],
+      ["update_downgrade_refused", /^Couldn't update the agent on prod-server-1 — .*older version/],
+      ["update_unauthorized", /^Couldn't update the agent on prod-server-1 — .*isn't allowed/],
+    ])("words a %s refusal and keeps the dialog open (#7126)", async (code, pattern) => {
+      mockedUpdateAgent.mockRejectedValue({
+        code,
+        message: "Remote agent error: refused",
+        details: null,
+      });
+      await confirm();
+      expect(document.querySelector('[data-testid="update-agent-dialog"]')).not.toBeNull();
+      expect(toast.error).toHaveBeenCalledTimes(1);
+      expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(pattern));
+      expect(toast.error).not.toHaveBeenCalledWith(
+        expect.stringContaining("Couldn't complete that action")
+      );
     });
   });
 });

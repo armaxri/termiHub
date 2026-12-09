@@ -134,7 +134,9 @@ import {
   treeRowKeyShortcuts,
   type FocusTarget,
 } from "@/utils/treeRowKeys";
-import { agentFolderDeleteMessage, remoteAgentDeleteMessage } from "./agentDeleteMessages";
+import { agentFolderDeleteMessage } from "./agentDeleteMessages";
+import { ConfirmAgentDeleteDialog } from "./ConfirmAgentDeleteDialog";
+import { stopAgentSession } from "./agentSessionStop";
 import { InlineFolderInput, type InlineFolderCancelReason } from "./InlineFolderInput";
 import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
 import { folderRenameError } from "@/utils/folderRename";
@@ -154,7 +156,9 @@ import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { errorMessage } from "@/utils/errorMessage";
 import { toastConnectCanceled } from "@/utils/connectCanceledToast";
 import { t, tf } from "@/i18n/catalog";
-import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
+import { connectionStateWord, connectionVerb } from "@/utils/connectionStateCopy";
+import { useAgentReconnectCause } from "@/store/agentReconnectCause";
+import { agentReconnectingLine } from "./agentReconnectingLine";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
@@ -1296,7 +1300,6 @@ export function AgentNode({
   const connectRemoteAgent = useAppStore((s) => s.connectRemoteAgent);
   const disconnectRemoteAgent = useAppStore((s) => s.disconnectRemoteAgent);
   const shutdownRemoteAgent = useAppStore((s) => s.shutdownRemoteAgent);
-  const deleteRemoteAgent = useAppStore((s) => s.deleteRemoteAgent);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [pendingShutdown, setPendingShutdown] = useState<PendingAgentShutdown | null>(null);
   // Where focus goes once a keyboard-started delete removes this agent (#5181).
@@ -1327,8 +1330,14 @@ export function AgentNode({
 
   const [connecting, setConnecting] = useState(false);
   const [setupDialogOpen, setSetupDialogOpen] = useState(false);
+  // An agent too old to connect opens the same dialog as "Update agent" (#7127).
+  const [setupDialogMode, setSetupDialogMode] = useState<"setup" | "update">("setup");
+  const openSetupDialog = useCallback((mode: "setup" | "update" = "setup") => {
+    setSetupDialogMode(mode);
+    setSetupDialogOpen(true);
+  }, []);
   // Update dialog payload (#4038): the SSH config with its password resolved and
-  // the other hosts attached to the agent, captured when "Update Agent..." runs.
+  // the other hosts attached to the agent, captured when "Update agent…" runs.
   const [updateDialog, setUpdateDialog] = useState<{
     config: RemoteAgentConfig;
     otherHosts: ConnectedHost[];
@@ -1344,6 +1353,8 @@ export function AgentNode({
   const isReconnecting = agent.connectionState === "reconnecting";
   const isConnecting = agent.connectionState === "connecting";
   const isDisconnected = agent.connectionState === "disconnected";
+  // Why the link dropped, while the agent reconnects (#7125).
+  const reconnectCause = useAgentReconnectCause(agent.id);
   // Never-connected vs failed (#5621): adjust the local failure state while
   // rendering when the connection state changes (React's "adjusting state on a
   // prop change" pattern), so a drop is caught on the render that shows it.
@@ -1638,8 +1649,8 @@ export function AgentNode({
 
   const handleSetupFromError = useCallback(() => {
     setErrorDialogOpen(false);
-    setSetupDialogOpen(true);
-  }, []);
+    openSetupDialog(connectionError?.category === "agent-outdated" ? "update" : "setup");
+  }, [connectionError, openSetupDialog]);
 
   const handleForceReconnect = useCallback(async () => {
     // A reconnect follows at once, so the hosted tabs wait to resume their
@@ -1701,7 +1712,7 @@ export function AgentNode({
           return;
         case "setup":
         case "update":
-          setSetupDialogOpen(true);
+          openSetupDialog(step);
           return;
         case "force-reconnect":
           void handleForceReconnect();
@@ -1716,7 +1727,14 @@ export function AgentNode({
           setErrorDialogOpen(true);
       }
     },
-    [handleEditForFailure, handleConnect, handleForceReconnect, handleNetworkStep, failedError]
+    [
+      handleEditForFailure,
+      handleConnect,
+      handleForceReconnect,
+      handleNetworkStep,
+      failedError,
+      openSetupDialog,
+    ]
   );
 
   // Disconnect — drop the transport but leave persistent daemon-backed
@@ -1770,7 +1788,7 @@ export function AgentNode({
   // Open the Update dialog (#4038). The update re-uses the SSH config, so a
   // password agent resolves its password first (stored credential, else a
   // prompt), exactly like a connect. Then `agent.list_connections` (minus this
-  // desktop) tells the dialog whether to warn about other connected hosts.
+  // desktop) tells the dialog whether to warn about other connected termiHubs.
   const handleOpenUpdate = useCallback(async () => {
     const proceed = await ensureCredentialStoreUnlocked({
       authMethod: agent.config.authMethod,
@@ -1816,10 +1834,23 @@ export function AgentNode({
     try {
       await cancelConnectAgent(agent.id);
     } catch (err) {
-      frontendLog("agent_node", `Failed to cancel agent connect: ${errorMessage(err)}`);
-      toast.failure({ title: `Couldn't cancel`, reason: err });
+      frontendLog("agent_node", `Failed to abort agent connect: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't abort the connect to ${agent.name}`, reason: err });
     }
-  }, [agent.id, markUserEnded]);
+  }, [agent.id, agent.name, markUserEnded]);
+
+  // Stop a running reconnect (#7125): a Disconnect, which the backend lets
+  // supersede the reconnect loop. The row then reads Not connected, as after
+  // any Disconnect, and the agent's open tabs end.
+  const handleStopReconnecting = useCallback(async () => {
+    markUserEnded();
+    try {
+      await disconnectRemoteAgent(agent.id);
+    } catch (err) {
+      clearUserEnded();
+      toast.failure({ title: `Couldn't stop reconnecting to ${agent.name}`, reason: err });
+    }
+  }, [agent.id, agent.name, disconnectRemoteAgent, markUserEnded, clearUserEnded]);
 
   const handleNewShellSession = useCallback(() => {
     const defaultShell = agent.capabilities?.availableShells?.[0];
@@ -2009,16 +2040,40 @@ export function AgentNode({
   );
 
   // A persistent shell lives on the agent so that it survives, so Stop asks
-  // first (#5375). Holds the definition awaiting confirmation, or null.
-  const [pendingStop, setPendingStop] = useState<AgentDefinitionInfo | null>(null);
-  const handleStopPersistent = useCallback((_agentId: string, def: AgentDefinitionInfo) => {
-    setPendingStop(def);
-  }, []);
+  // first (#5375). Holds the stop awaiting confirmation, or null: a saved
+  // connection's background session, or a row of "Active sessions" (#7124).
+  const [pendingStop, setPendingStop] = useState<{ name: string; stop: () => void } | null>(null);
+  const handleStopPersistent = useCallback(
+    (_agentId: string, def: AgentDefinitionInfo) => {
+      setPendingStop({
+        name: def.name,
+        stop: () => void stopPersistentSession(`${agent.id}:${def.id}`),
+      });
+    },
+    [agent.id, stopPersistentSession]
+  );
+  // Stop a session listed under "Active sessions" (#7124): ad hoc and orphaned
+  // ones too, which have no saved connection to stop them from.
+  const handleStopActiveSession = useCallback(
+    (session: AgentSessionInfo, name: string) => {
+      const stop = (): void => {
+        stopAgentSession(agent.id, session).catch((err: unknown) => {
+          toast.failure({
+            title: tf("agent.session.stopFailed", { name }),
+            reason: err,
+            retry: stop,
+          });
+        });
+      };
+      setPendingStop({ name, stop });
+    },
+    [agent.id]
+  );
   const confirmStopPersistent = useCallback(() => {
-    const def = pendingStop;
+    const pending = pendingStop;
     setPendingStop(null);
-    if (def) void stopPersistentSession(`${agent.id}:${def.id}`);
-  }, [agent.id, pendingStop, stopPersistentSession]);
+    pending?.stop();
+  }, [pendingStop]);
 
   // Activate a row: folders toggle, sessions attach, definitions open — shared
   // by Enter (via the roving-nav handler) and Space (tree-specific handler).
@@ -2254,15 +2309,32 @@ export function AgentNode({
                 // Inline Abort so a stuck connect is abortable without opening the
                 // context menu (G1, #1235).
                 <div className="connection-list__group-actions connection-list__group-actions--inline">
-                  <Tooltip content="Abort connect" side="top">
+                  <Tooltip content={connectionVerb("abort")} side="top">
                     <Button
                       variant="ghost"
                       size="sm"
                       iconOnly
                       icon={<XCircle size={ICON_SIZE.md} />}
                       onClick={() => void handleCancelConnect()}
-                      aria-label="Abort connect"
+                      aria-label={connectionVerb("abort")}
                       data-testid={`agent-cancel-connect-${agent.id}`}
+                    />
+                  </Tooltip>
+                </div>
+              )}
+              {isReconnecting && (
+                // Inline Stop reconnecting (#7125): the verb the map gives a
+                // running reconnect, as terminal and remote-desktop tabs offer.
+                <div className="connection-list__group-actions connection-list__group-actions--inline">
+                  <Tooltip content={connectionVerb("stopReconnecting")} side="top">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      iconOnly
+                      icon={<XCircle size={ICON_SIZE.md} />}
+                      onClick={() => void handleStopReconnecting()}
+                      aria-label={connectionVerb("stopReconnecting")}
+                      data-testid={`agent-stop-reconnecting-${agent.id}`}
                     />
                   </Tooltip>
                 </div>
@@ -2336,7 +2408,7 @@ export function AgentNode({
                       size="sm"
                       iconOnly
                       icon={<Upload size={ICON_SIZE.sm} />}
-                      onClick={() => setSetupDialogOpen(true)}
+                      onClick={() => openSetupDialog()}
                       aria-label="Set up agent"
                       data-testid={`agent-setup-${agent.id}`}
                     />
@@ -2383,16 +2455,27 @@ export function AgentNode({
 
         <ContextMenuContent onCloseAutoFocus={newFolderMenu.onCloseAutoFocus}>
           {isConnecting ? (
-            // A connecting agent is no longer a dead-end: offer Cancel, which
-            // aborts the in-flight handshake (G1, #1235).
+            // A connecting agent is no longer a dead-end: offer Abort, which
+            // aborts the in-flight handshake (G1, #1235; one verb, #7125).
             <MenuItem
               onSelect={() => void handleCancelConnect()}
               data-testid="context-agent-cancel-connect"
             >
               <XCircle size={ICON_SIZE.sm} />
-              Cancel connect
+              {connectionVerb("abort")}
             </MenuItem>
-          ) : !isConnected && !isReconnecting ? (
+          ) : isReconnecting ? (
+            // A reconnecting agent refuses Shut down and Running sessions…, and
+            // its sessions cannot do anything until the link is back: offer only
+            // Stop reconnecting, besides Edit and Delete below (#7125).
+            <MenuItem
+              onSelect={() => void handleStopReconnecting()}
+              data-testid="context-agent-stop-reconnecting"
+            >
+              <XCircle size={ICON_SIZE.sm} />
+              {connectionVerb("stopReconnecting")}
+            </MenuItem>
+          ) : !isConnected ? (
             <>
               <MenuItem
                 onSelect={handleConnect}
@@ -2403,7 +2486,7 @@ export function AgentNode({
                 <Plug size={ICON_SIZE.sm} />
                 Connect
               </MenuItem>
-              <MenuItem onSelect={() => setSetupDialogOpen(true)} data-testid="context-agent-setup">
+              <MenuItem onSelect={() => openSetupDialog()} data-testid="context-agent-setup">
                 <Upload size={ICON_SIZE.sm} />
                 Set up agent…
               </MenuItem>
@@ -2436,7 +2519,7 @@ export function AgentNode({
                 <Terminal size={ICON_SIZE.sm} />
                 Running sessions…
               </MenuItem>
-              {isConnected && canUpdateAgent && (
+              {canUpdateAgent && (
                 <MenuItem
                   onSelect={() => void handleOpenUpdate()}
                   data-testid="context-agent-update"
@@ -2539,12 +2622,10 @@ export function AgentNode({
       )}
 
       {confirmingDelete && (
-        <ConfirmDeleteDialog
-          open
-          message={remoteAgentDeleteMessage(agent)}
-          onConfirm={() => {
+        <ConfirmAgentDeleteDialog
+          agent={agent}
+          onDeleted={() => {
             setConfirmingDelete(false);
-            deleteRemoteAgent(agent.id);
             if (deleteFocusRef.current) rescueFocusAfterRemoval(deleteFocusRef.current);
             deleteFocusRef.current = null;
           }}
@@ -2564,7 +2645,14 @@ export function AgentNode({
         onConfirm={confirmStopPersistent}
         onCancel={() => setPendingStop(null)}
       />
-      <AgentSetupDialog open={setupDialogOpen} onOpenChange={setSetupDialogOpen} agent={agent} />
+      <AgentSetupDialog
+        open={setupDialogOpen}
+        onOpenChange={setSetupDialogOpen}
+        agent={agent}
+        mode={setupDialogMode}
+        installedVersion={agentVersion ?? null}
+        availableVersion={desktopVersion ?? null}
+      />
       {updateDialog && desktopVersion && (
         <UpdateAgentDialog
           open
@@ -2622,7 +2710,9 @@ export function AgentNode({
                   style={{ paddingLeft: 24 }}
                 >
                   <RefreshCw size={ICON_SIZE.xs} />
-                  {connectionStateHeading("reconnecting")}
+                  <span data-testid={`agent-reconnecting-line-${agent.id}`}>
+                    {agentReconnectingLine(reconnectCause)}
+                  </span>
                 </div>
               )}
 
@@ -2635,54 +2725,77 @@ export function AgentNode({
                   </div>
                   {agentSessions.map((session) => {
                     const rowIndex = getNodeIndex(session.sessionId);
+                    const label = sessionLabels.get(session.sessionId) ?? session.title;
                     return (
-                      <TreeItemRow
-                        key={session.sessionId}
-                        buttonRef={getRowRef(rowIndex)}
-                        indentPx={32}
-                        ariaLevel={1}
-                        tabIndex={rowIndex === activeIndex ? 0 : -1}
-                        title={`${sessionLabels.get(session.sessionId) ?? session.title} (${session.status})`}
-                        onClick={
-                          openSessionTabs.has(session.sessionId)
-                            ? () => handleAttachSession(session)
-                            : undefined
-                        }
-                        onDoubleClick={() => handleAttachSession(session)}
-                        onKeyDown={(e) => handleTreeKeyDown(e, session.sessionId)}
-                        onFocus={() => handleRowFocus(rowIndex)}
-                      >
-                        <SessionTypeIcon type={session.type} />
-                        <TreeLabel
-                          testId={`agent-session-label-${session.sessionId}`}
-                          siblings={sessionNames}
-                        >
-                          {sessionLabels.get(session.sessionId) ?? session.title}
-                        </TreeLabel>
-                        {/* The session an open tab shows (#5960): an icon,
+                      <ContextMenuRoot key={session.sessionId}>
+                        <ContextMenuTrigger asChild>
+                          <TreeItemRow
+                            testId={`agent-session-${session.sessionId}`}
+                            buttonRef={getRowRef(rowIndex)}
+                            indentPx={32}
+                            ariaLevel={1}
+                            tabIndex={rowIndex === activeIndex ? 0 : -1}
+                            title={`${sessionLabels.get(session.sessionId) ?? session.title} (${session.status})`}
+                            onClick={
+                              openSessionTabs.has(session.sessionId)
+                                ? () => handleAttachSession(session)
+                                : undefined
+                            }
+                            onDoubleClick={() => handleAttachSession(session)}
+                            onKeyDown={(e) => handleTreeKeyDown(e, session.sessionId)}
+                            onFocus={() => handleRowFocus(rowIndex)}
+                          >
+                            <SessionTypeIcon type={session.type} />
+                            <TreeLabel
+                              testId={`agent-session-label-${session.sessionId}`}
+                              siblings={sessionNames}
+                            >
+                              {sessionLabels.get(session.sessionId) ?? session.title}
+                            </TreeLabel>
+                            {/* The session an open tab shows (#5960): an icon,
                             so the row keeps its name only. */}
-                        {openSessionTabs.has(session.sessionId) && (
-                          <span
-                            className="agent-node__open-marker"
-                            role="img"
-                            aria-label="Open in a tab"
-                            title="Open in a tab"
-                            data-testid={`agent-session-open-${session.sessionId}`}
-                          >
-                            <AppWindow size={ICON_SIZE.xs} aria-hidden="true" />
-                          </span>
-                        )}
-                        {/* Names, not settings (#5770): a running session is
+                            {openSessionTabs.has(session.sessionId) && (
+                              <span
+                                className="agent-node__open-marker"
+                                role="img"
+                                aria-label="Open in a tab"
+                                title="Open in a tab"
+                                data-testid={`agent-session-open-${session.sessionId}`}
+                              >
+                                <AppWindow size={ICON_SIZE.xs} aria-hidden="true" />
+                              </span>
+                            )}
+                            {/* Names, not settings (#5770): a running session is
                             routine; only an exited one gets a marker. */}
-                        {session.status !== "running" && (
-                          <span
-                            className="connection-tree__type"
-                            data-testid={`agent-session-status-${session.sessionId}`}
+                            {session.status !== "running" && (
+                              <span
+                                className="connection-tree__type"
+                                data-testid={`agent-session-status-${session.sessionId}`}
+                              >
+                                {agentSessionStatusLabel(session.status)}
+                              </span>
+                            )}
+                          </TreeItemRow>
+                        </ContextMenuTrigger>
+                        <ContextMenuContent>
+                          <MenuItem
+                            onSelect={() => handleAttachSession(session)}
+                            icon={<AppWindow size={ICON_SIZE.sm} />}
+                            data-testid={`context-agent-session-open-${session.sessionId}`}
                           >
-                            {agentSessionStatusLabel(session.status)}
-                          </span>
-                        )}
-                      </TreeItemRow>
+                            {t("agent.session.open")}
+                          </MenuItem>
+                          <MenuSeparator />
+                          <MenuItem
+                            danger
+                            onSelect={() => handleStopActiveSession(session, label)}
+                            icon={<Square size={ICON_SIZE.sm} />}
+                            data-testid={`context-agent-session-stop-${session.sessionId}`}
+                          >
+                            {t("agent.session.stop")}
+                          </MenuItem>
+                        </ContextMenuContent>
+                      </ContextMenuRoot>
                     );
                   })}
                 </>
@@ -2773,22 +2886,29 @@ export function AgentNode({
                 </p>
               )}
 
-              {/* Empty state: the action as a link, not a right-click hint (R-013, #5851). */}
+              {/* Empty state: the action as a link, not a right-click hint (R-013, #5851).
+                  A reconnecting agent cannot take a new connection yet, so it
+                  offers none (#7127). */}
               {!hasContent && !filter && (
                 <p
                   className="agent-node__hint"
                   style={{ paddingLeft: 32 }}
                   data-testid={`agent-empty-${agent.id}`}
                 >
-                  No connections yet.{" "}
-                  <button
-                    type="button"
-                    className="agent-node__link"
-                    onClick={() => handleNewConnection(null)}
-                    data-testid={`agent-empty-new-connection-${agent.id}`}
-                  >
-                    New connection
-                  </button>
+                  No connections yet.
+                  {!isReconnecting && (
+                    <>
+                      {" "}
+                      <button
+                        type="button"
+                        className="agent-node__link"
+                        onClick={() => handleNewConnection(null)}
+                        data-testid={`agent-empty-new-connection-${agent.id}`}
+                      >
+                        New connection
+                      </button>
+                    </>
+                  )}
                 </p>
               )}
             </>
@@ -2811,7 +2931,7 @@ export function AgentNode({
               <button
                 type="button"
                 className="agent-node__link"
-                onClick={() => setSetupDialogOpen(true)}
+                onClick={() => openSetupDialog()}
                 data-testid={`agent-empty-setup-${agent.id}`}
               >
                 Set up agent

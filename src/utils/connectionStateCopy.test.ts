@@ -8,6 +8,7 @@ import {
   connectionStateHeading,
   connectionStateWord,
   connectionVerb,
+  reconnectingHeadingWithCause,
   sessionEndedCause,
   graphicalConnectionState,
   verbForState,
@@ -176,6 +177,19 @@ describe("sessionEndedCause (#7113)", () => {
 
   it("prefers the reason the server or backend gave", () => {
     expect(sessionEndedCause("server", "The user logged off.")).toBe("The user logged off.");
+  });
+});
+
+describe("reconnectingHeadingWithCause (#7125)", () => {
+  it("is the plain heading without a cause", () => {
+    expect(reconnectingHeadingWithCause()).toBe("Reconnecting…");
+    expect(reconnectingHeadingWithCause("  ")).toBe("Reconnecting…");
+  });
+
+  it("names the cause first, without its closing period", () => {
+    expect(reconnectingHeadingWithCause("Connection refused.")).toBe(
+      "Connection refused — reconnecting…"
+    );
   });
 });
 

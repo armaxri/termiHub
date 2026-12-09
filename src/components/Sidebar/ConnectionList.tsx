@@ -130,6 +130,12 @@ import {
   findJumpHostDependents,
   findFileRouteDependents,
 } from "@/utils/jumpHost";
+import {
+  automationDependentsSentence,
+  connectAutomationsLine,
+  findAutomationDependents,
+  hasAutomationDependents,
+} from "@/utils/automationDependents";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import {
   captureNeighborFocus,
@@ -767,6 +773,8 @@ const ConnectionItem = memo(function ConnectionItem({
     [connection.config]
   );
   const filterHit = useFilterHit(connection, filterQuery);
+  // What runs when it connects (#7159): a string, so other rows don't re-render.
+  const connectLine = useAppStore((s) => connectAutomationsLine(s.automations, connection.id));
   const [showConnectionPath, setShowConnectionPath] = useState(false);
   // "Browse files" and "Open transfer view" (#7099): file-capable types only.
   const connectionTypes = useAppStore((s) => s.connectionTypes);
@@ -818,9 +826,10 @@ const ConnectionItem = memo(function ConnectionItem({
               unavailable={pluginIssue !== null}
               described={!!filterHit.subline}
               title={
-                pluginIssue
+                (pluginIssue
                   ? `${connection.name}: ${pluginIssue.message}`
-                  : `Double-click to connect: ${connection.name}`
+                  : `Double-click to connect: ${connection.name}`) +
+                (connectLine ? `\n${connectLine}` : "")
               }
               testId={`connection-item-${connection.id}`}
               dragAttributes={attributes}
@@ -1780,7 +1789,17 @@ export function ConnectionList() {
         message = `${message} ${lead} used as the file-transfer route by ${routeDependents.length} other connection(s): ${names}.`;
       }
 
-      const referenced = dependents.length > 0 || routeDependents.length > 0;
+      // Automations whose triggers name it and schedules that run on it stop
+      // once it is gone (#7159); read at delete time, so the rows don't re-render.
+      const { automations, schedules } = useAppStore.getState();
+      const automationDependents = findAutomationDependents(automations, schedules, targetIds);
+      const automationsReferenced = hasAutomationDependents(automationDependents);
+      if (automationsReferenced) {
+        message = `${message} ${automationDependentsSentence(automationDependents, bulk)}`;
+      }
+
+      const referenced =
+        dependents.length > 0 || routeDependents.length > 0 || automationsReferenced;
       // Only the plain single delete may skip the dialog or offer the opt-out.
       const optOutAllowed = !bulk && !referenced;
       if (optOutAllowed && !confirmUndoableDelete) {

@@ -20,12 +20,12 @@ const STATE_META: Record<
   "update-available": {
     Icon: ArrowUpCircle,
     label: "Update available",
-    describe: (v) => `Update available — agent v${v}, a newer version can be deployed`,
+    describe: (v) => `Update available — agent v${v}, a newer version is available`,
   },
   incompatible: {
     Icon: AlertTriangle,
-    label: "Incompatible",
-    describe: (v) => `Incompatible agent version (v${v}) — reinstall required`,
+    label: "Update required",
+    describe: (v) => `Agent v${v} does not work with this termiHub — update required`,
   },
   updating: {
     Icon: Loader2,

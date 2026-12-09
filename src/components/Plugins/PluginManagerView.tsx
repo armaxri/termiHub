@@ -33,6 +33,7 @@ import {
   hasAvailableUpdate,
   hasUpdateSource,
   usePluginUpdateStore,
+  type PluginUpdateEntry,
 } from "@/plugins/pluginUpdateStore";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -45,6 +46,70 @@ const pluginNameFields: ListFilterFields<InstalledPlugin> = (plugin) => [
   plugin.manifest.name,
   plugin.manifest.description,
 ];
+
+/**
+ * Whether the last update check of `plugin` failed (#7160): only for a plugin
+ * with its own update source, whose check has an entry of its own.
+ */
+function updateCheckFailed(
+  entries: Record<string, PluginUpdateEntry>,
+  plugin: InstalledPlugin
+): boolean {
+  return hasUpdateSource(plugin) && entries[plugin.manifest.id]?.phase === "error";
+}
+
+/** How many plugins a failed update check names before "and N more". */
+const LISTED_PLUGINS = 3;
+
+/** `“A”`, `“A” and “B”`, `“A”, “B” and “C”`, or `“A”, “B”, “C” and 2 more`. */
+function pluginNameList(plugins: readonly InstalledPlugin[]): string {
+  const names = plugins.map((p) => `“${p.manifest.name}”`);
+  if (names.length <= 1) return names.join("");
+  if (names.length <= LISTED_PLUGINS) {
+    return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  }
+  return `${names.slice(0, LISTED_PLUGINS).join(", ")} and ${names.length - LISTED_PLUGINS} more`;
+}
+
+/**
+ * "Check for updates" (PROD-051, #7160): checks every plugin, then reports what
+ * the rows cannot say on their own. Available updates show on their rows
+ * (#5859). Failed checks are reported even when updates were found: the toast
+ * names the plugins (the first three, then "and N more"), gives the reason
+ * when they share one and offers Retry. Each failed row also carries a red dot.
+ */
+async function checkAllPluginUpdates(): Promise<void> {
+  const { checkForUpdates } = usePluginUpdateStore.getState();
+  await checkForUpdates();
+  const { plugins } = useAppStore.getState();
+  const { entries, indexOffers, indexError } = usePluginUpdateStore.getState();
+  const retry = () => void checkAllPluginUpdates();
+  const failed = plugins.filter((p) => updateCheckFailed(entries, p));
+  // Failures are reported even when updates were found (#7160).
+  if (failed.length > 0) {
+    const reasons = new Set(
+      failed.map((p) => {
+        const entry = entries[p.manifest.id];
+        return entry?.phase === "error" ? entry.error : "";
+      })
+    );
+    toast.failure({
+      title: `Couldn't check ${pluginNameList(failed)} for updates`,
+      reason: reasons.size === 1 ? [...reasons][0] || undefined : undefined,
+      retry,
+      retryTestId: "plugin-check-updates-retry",
+      testId: "plugin-check-updates-failed",
+    });
+    return;
+  }
+  if (indexError !== null) {
+    toast.failure({ title: "Couldn't check the plugin index", reason: indexError, retry });
+    return;
+  }
+  if (plugins.some((p) => hasAvailableUpdate(entries, p, indexOffers))) return;
+  // toast-policy: explains-outcome — the check changed nothing, and this says so
+  toast.info("All plugins are up to date");
+}
 
 /**
  * The Plugins sidebar view (#1997): a search box, the installed-plugin list, and
@@ -70,7 +135,6 @@ export function PluginManagerView() {
   const updateEntries = usePluginUpdateStore((s) => s.entries);
   const indexOffers = usePluginUpdateStore((s) => s.indexOffers);
   const checkingAll = usePluginUpdateStore((s) => s.checkingAll);
-  const checkForUpdates = usePluginUpdateStore((s) => s.checkForUpdates);
 
   const { pickFile: handlePickFile, pending, setPending } = usePluginFileInstall();
 
@@ -78,26 +142,7 @@ export function PluginManagerView() {
   // plugin index.
   const updatable = plugins.length > 0;
 
-  const handleCheckUpdates = useCallback(async () => {
-    await checkForUpdates();
-    const { entries, indexOffers: offers, indexError } = usePluginUpdateStore.getState();
-    const available = plugins.filter((p) => hasAvailableUpdate(entries, p, offers)).length;
-    const failed = plugins.filter(
-      (p) => hasUpdateSource(p) && entries[p.manifest.id]?.phase === "error"
-    ).length;
-    // Available updates show on their plugins' rows (#5859).
-    if (available > 0) return;
-    if (failed > 0) {
-      toast.failure({
-        title: `Couldn't check ${failed} ${failed === 1 ? "plugin" : "plugins"} for updates`,
-      });
-    } else if (indexError !== null) {
-      toast.failure({ title: "Couldn't check the plugin index", reason: indexError });
-    } else {
-      // toast-policy: explains-outcome — the check changed nothing, and this says so
-      toast.info("All plugins are up to date");
-    }
-  }, [checkForUpdates, plugins]);
+  const handleCheckUpdates = useCallback(() => checkAllPluginUpdates(), []);
 
   const { query, setQuery, filtered } = useListFilter(plugins, pluginNameFields);
   const empty = plugins.length === 0;
@@ -264,6 +309,18 @@ export function PluginManagerView() {
                           testId={`plugin-update-badge-${manifest.id}`}
                         />
                       )}
+                      {updateCheckFailed(updateEntries, plugin) &&
+                        !hasAvailableUpdate(updateEntries, plugin, indexOffers) && (
+                          // A failed check is red, like every failure (#6901, #7160).
+                          <StatusDot
+                            tone="error"
+                            size="sm"
+                            className="plugin-row__update"
+                            label="Update check failed"
+                            title="Update check failed"
+                            testId={`plugin-update-failed-${manifest.id}`}
+                          />
+                        )}
                       {marker && (
                         <span
                           className={`plugin-row__marker${

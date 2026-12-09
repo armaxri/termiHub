@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AppSettings } from "@/types/connection";
 import { Select, Toggle } from "@/components/ui";
 import { DEFAULT_FONT_SIZE } from "@/components/Terminal/terminalDefaults";
@@ -111,6 +112,7 @@ export function AccessibilitySettings({
   const showMotion = show("reduceMotion") || show("a11yCursorBlink") || show("a11yCursorStyle");
   const showSize = show("interfaceZoom") || show("a11yTextSize");
   const showContrast = show("strongerTerminalContrast") || show("a11yTheme");
+  const [zoomError, setZoomError] = useState<string | undefined>();
 
   return (
     <>
@@ -199,6 +201,7 @@ export function AccessibilitySettings({
               label="Interface size"
               hint={`Zoom for the whole window. ${zoomShortcutText()}`}
               hintTestId="settings-interface-zoom-hint"
+              error={zoomError}
               labelAccessory={
                 <SettingDefaultMarker
                   isDefault={settings.interfaceZoom === undefined}
@@ -220,16 +223,18 @@ export function AccessibilitySettings({
                     : zoomToPercent(settings.interfaceZoom)
                 }
                 defaultValue={DEFAULT_ZOOM_PERCENT}
-                onChange={(percent) => {
-                  if (percent === undefined) {
-                    onChange({ ...settings, interfaceZoom: undefined });
-                    return;
-                  }
-                  // Ignore partial entries ("1" on the way to "150") so typing
-                  // does not zoom the window through every prefix.
-                  if (percent < MIN_ZOOM_PERCENT || percent > MAX_ZOOM_PERCENT) return;
-                  onChange({ ...settings, interfaceZoom: zoomToSetting(percentToZoom(percent)) });
-                }}
+                // The spinner moves by 10 %, but any whole percentage is valid.
+                validStep={1}
+                // Only in-range whole percentages arrive here (#7136); a partial
+                // "1" on the way to "150" shows an error instead of zooming.
+                onChange={(percent) =>
+                  onChange({
+                    ...settings,
+                    interfaceZoom:
+                      percent === undefined ? undefined : zoomToSetting(percentToZoom(percent)),
+                  })
+                }
+                onErrorChange={setZoomError}
                 data-testid="settings-interface-zoom"
               />
             </SettingsField>

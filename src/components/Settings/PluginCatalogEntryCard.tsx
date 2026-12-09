@@ -127,7 +127,7 @@ export function PluginCatalogEntryCard({
         {entry.native && (
           <span
             className="plugin-catalog__badge plugin-catalog__badge--warn"
-            title="Runs native code in a sandboxed plugin process. Needs “Enable native plugins” turned on in “Settings → Plugins” and a per-plugin trust acknowledgement."
+            title="Runs native code in a sandboxed plugin process. Needs “Enable native plugins” turned on in “Settings ▸ Plugins” and a per-plugin trust acknowledgement."
             data-testid={`plugin-catalog-native-${entry.id}`}
           >
             <Cpu size={ICON_SIZE.xs} aria-hidden="true" /> Native

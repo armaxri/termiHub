@@ -769,7 +769,7 @@ describe("appStore — workflow run slice (#1852)", () => {
         await useAppStore.getState().runWorkflow("w1");
         expect(invokeRunLocalProcess).not.toHaveBeenCalled();
         expect(toast.error).toHaveBeenCalledWith(
-          "Local process was not run",
+          expect.stringMatching(/^Couldn't start “.+”$/),
           expect.objectContaining({ description: LOCAL_PROCESS_REASON })
         );
       });
@@ -916,9 +916,13 @@ describe("appStore — workflow run slice (#1852)", () => {
         it("says when it could not be remembered, and still runs this time", async () => {
           confirmLocalProcess.mockRejectedValueOnce(new Error("disk full"));
           await answer("always");
-          expect(toast.error).toHaveBeenCalledWith("The command was not remembered", {
-            description: "disk full",
-          });
+          expect(toast.error).toHaveBeenCalledWith(
+            "Couldn't remember the command",
+            expect.objectContaining({
+              description:
+                "disk full. It runs this time; you are asked about it again the next time.",
+            })
+          );
           expect(invokeRunLocalProcess).toHaveBeenCalledTimes(1);
         });
 
@@ -1772,7 +1776,7 @@ describe("appStore — workflow run slice (#1852)", () => {
 
       expect(sends.map(([tabId]) => tabId)).toEqual(["tab-a", "tab-b"]);
       expect(toast.error).toHaveBeenCalledWith(
-        "Automation “Workflow w1” failed on 1 terminal",
+        "Couldn't run “Workflow w1” on 1 terminal",
         expect.objectContaining({ description: expect.stringContaining("web-1:") })
       );
     });

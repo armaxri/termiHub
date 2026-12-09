@@ -16,7 +16,9 @@ import {
   TerminalTab,
   TabGroup,
   AgentErrorMeta,
+  TerminalOptions,
 } from "@/types/terminal";
+import { hasTabTerminalOptions, tabTerminalOptionsFrom } from "@/utils/tabTerminalOptions";
 import { SavedConnection } from "@/types/connection";
 import { newId } from "@/services/transport/ids";
 import { agentShellTabTitle, numberedTabTitle, shellTabName } from "@/utils/defaultTabTitle";
@@ -41,6 +43,8 @@ export interface AgentContext {
       sessionType: string;
       persistent: boolean;
       config: Record<string, unknown>;
+      /** The definition's terminal options (#7132), seeded into its restored tab. */
+      terminalOptions?: TerminalOptions;
     }>
   >;
 }
@@ -356,6 +360,8 @@ type ResolvedTab =
       fromInlineConfig?: boolean;
       /** Resolved from a saved connection (`connectionRef`, #6065). */
       fromSavedConnection?: boolean;
+      /** The saved connection's or agent definition's terminal options (#7132). */
+      terminalOptions?: TerminalOptions;
       /**
        * Set when the def carries no title and the tab is a shell: the name the
        * tab is numbered under once the whole layout is built (#5899).
@@ -554,6 +560,10 @@ function buildLeafTabBody(
     ),
   };
   if (resolved.defaultTitleBase !== undefined) defaults.set(tab, resolved.defaultTitleBase);
+  // The connection's terminal options reach the restored tab as they do an
+  // opened one (#7132): font, line ending, log to file, syntax highlighting.
+  const tabOpts = tabTerminalOptionsFrom(resolved.terminalOptions);
+  if (hasTabTerminalOptions(tabOpts)) outcome.tabTerminalOptions[tabId] = tabOpts;
   return tab;
 }
 
@@ -630,6 +640,7 @@ function resolveTabConfig(
           title: tabDef.title ?? def.name,
           connectionType: "remote-session",
           workspaceAgentRef,
+          terminalOptions: def.terminalOptions,
         };
       }
       // Definition not found on connected agent — show error
@@ -676,6 +687,7 @@ function resolveTabConfig(
         title: tabDef.title ?? saved.name,
         connectionType: saved.config.type,
         fromSavedConnection: true,
+        terminalOptions: saved.terminalOptions,
       };
     }
   }

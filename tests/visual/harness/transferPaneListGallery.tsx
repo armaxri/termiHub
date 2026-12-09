@@ -59,12 +59,15 @@ const LOCAL: FileEntry[] = [
   ),
 ];
 const REMOTE_DIR = "/srv/app";
+// Hidden entries are listed by default, with a dimmed name (#7145).
 const REMOTE: FileEntry[] = [
+  folder(REMOTE_DIR, ".ssh"),
   folder(REMOTE_DIR, "incoming"),
   folder(REMOTE_DIR, "logs"),
   folder(REMOTE_DIR, "releases"),
   file(REMOTE_DIR, "README.md", 3),
   file(REMOTE_DIR, "deploy.sh", 11),
+  file(REMOTE_DIR, ".env", 5),
 ];
 
 const noopAsync = () => Promise.resolve();

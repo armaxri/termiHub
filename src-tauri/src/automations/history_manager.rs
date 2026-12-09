@@ -21,6 +21,10 @@ pub const MAX_TARGET_LABELS: usize = 10;
 /// Longest target label / error string kept, in characters.
 pub const MAX_TEXT_CHARS: usize = 200;
 
+/// Largest failure kind (as JSON) kept; a larger one is dropped and the
+/// record's `error` text stands in for it (#7158).
+pub const MAX_FAILURE_CHARS: usize = 2048;
+
 /// Central automation run-history manager.
 pub struct AutomationRunHistoryManager {
     store: Mutex<AutomationRunHistoryStore>,
@@ -137,6 +141,9 @@ fn bounded(mut run: AutomationRun) -> AutomationRun {
     run.automation_name = truncate(run.automation_name);
     run.target_label = run.target_label.map(truncate);
     run.error = run.error.map(truncate);
+    run.failure = run
+        .failure
+        .filter(|f| f.to_string().chars().count() <= MAX_FAILURE_CHARS);
     run.started_by_name = run.started_by_name.map(truncate);
     run
 }

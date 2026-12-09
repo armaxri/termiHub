@@ -33,6 +33,7 @@ vi.mock("@/services/api", async (importOriginal) => {
     ...actual,
     requestAgentDeferredUpdate: vi.fn(),
     requestAgentUpdate: vi.fn(),
+    cancelAgentDeferredUpdate: vi.fn(),
   };
 });
 
@@ -40,6 +41,8 @@ const toastMocks = vi.hoisted(() => ({
   success: vi.fn(),
   info: vi.fn(),
   error: vi.fn(),
+  loading: vi.fn(),
+  failure: vi.fn(),
 }));
 
 vi.mock("@/components/ui", async (importOriginal) => {
@@ -352,31 +355,50 @@ describe("AgentUpdateBanner", () => {
     expect(byTestId(bannerId)).toBeNull();
   });
 
-  it("applies immediately and shows success when applied=true", async () => {
+  it("applies immediately and shows progress that resolves later (#7126)", async () => {
     await render();
     await act(async () => {
       byTestId(applyId)?.click();
     });
     expect(mockedApi.requestAgentDeferredUpdate).toHaveBeenCalledWith(AGENT_ID);
-    expect(toastMocks.success).toHaveBeenCalledTimes(1);
-    // Banner hides once the update has been triggered.
+    // No success claimed for something still in progress.
+    expect(toastMocks.success).not.toHaveBeenCalled();
+    expect(toastMocks.loading).toHaveBeenCalledTimes(1);
+    expect(toastMocks.loading.mock.calls[0][0]).toBe(`Updating the agent on ${AGENT_NAME}…`);
+    expect(toastMocks.loading.mock.calls[0][1].id).toBe(`agent-update-progress-${AGENT_ID}`);
+    expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]).toEqual({
+      version: "0.2.0",
+      fromVersion: "0.1.0",
+      activeSessions: 0,
+      phase: "applying",
+    });
+    // The strip and marker step aside while the agent restarts.
     expect(byTestId(bannerId)).toBeNull();
   });
 
-  it("shows the deferred message when applied=false", async () => {
+  it("keeps a waiting update visible with Cancel when applied=false (#7126)", async () => {
     mockedApi.requestAgentDeferredUpdate.mockResolvedValue({ applied: false, activeSessions: 3 });
-    await render();
+    await render(3);
     await act(async () => {
       byTestId(applyId)?.click();
     });
-    expect(toastMocks.info).toHaveBeenCalledTimes(1);
-    expect(toastMocks.info.mock.calls[0][0]).toContain("3");
+    await act(async () => {
+      byTestId(`agent-update-confirm-${AGENT_ID}-confirm`)?.click();
+    });
+    // No vanishing toast: the strip turns into the waiting note in place.
+    expect(toastMocks.info).not.toHaveBeenCalled();
     expect(toastMocks.success).not.toHaveBeenCalled();
+    expect(byTestId(bannerId)?.getAttribute("data-state")).toBe("waiting");
+    expect(byTestId(`agent-update-banner-note-${AGENT_ID}`)?.textContent).toBe(
+      "Updates to v0.2.0 when the last session closes."
+    );
+    expect(byTestId(`agent-update-banner-cancel-${AGENT_ID}`)?.textContent).toBe("Cancel");
+    expect(useAppStore.getState().agentUpdatesDismissed[AGENT_ID]).not.toBe(true);
   });
 
-  it("treats a post-apply transport drop (flow-state verdict) as instructional, not an error", async () => {
+  it("treats a post-apply transport drop (flow-state verdict) as progress, not an error", async () => {
     // The apply RPC rejects because the transport died as the agent re-execs; the
-    // classifier confirms the agent's connection dropped → expected success. The
+    // classifier confirms the agent's connection dropped → expected. The
     // rejection message is deliberately non-English to prove the decision does not
     // depend on message text (I18N-008).
     const dropped = new Error("Verbindung getrennt");
@@ -387,8 +409,9 @@ describe("AgentUpdateBanner", () => {
       byTestId(applyId)?.click();
     });
     expect(mockedDisconnect.isExpectedApplyDisconnect).toHaveBeenCalledWith(AGENT_ID, dropped);
-    expect(toastMocks.info).toHaveBeenCalledTimes(1);
-    expect(useAppStore.getState().agentUpdatesDismissed[AGENT_ID]).toBe(true);
+    expect(toastMocks.loading).toHaveBeenCalledTimes(1);
+    expect(toastMocks.failure).not.toHaveBeenCalled();
+    expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]?.phase).toBe("applying");
   });
 
   it("does NOT swallow a real update failure as success when the connection stays up", async () => {
@@ -437,8 +460,8 @@ describe("AgentUpdateBanner", () => {
       await act(async () => {
         byTestId(applyId)?.click();
       });
-      expect(toastMocks.info).toHaveBeenCalledTimes(1);
-      expect(useAppStore.getState().agentUpdatesDismissed[AGENT_ID]).toBe(true);
+      expect(toastMocks.loading).toHaveBeenCalledTimes(1);
+      expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]?.phase).toBe("applying");
     });
 
     it("surfaces a structured agent-reported application error as a real failure", async () => {
@@ -497,9 +520,11 @@ describe("AgentUpdateBanner", () => {
       });
       expect(mockedApi.requestAgentUpdate).toHaveBeenCalledWith(AGENT_ID);
       expect(mockedApi.requestAgentDeferredUpdate).not.toHaveBeenCalled();
-      // The success notice mentions the hosts that were warned.
-      expect(toastMocks.success).toHaveBeenCalledTimes(1);
-      expect(toastMocks.success.mock.calls[0][0]).toContain("2");
+      // The progress notice mentions the hosts that were warned.
+      expect(toastMocks.loading).toHaveBeenCalledTimes(1);
+      expect(toastMocks.loading.mock.calls[0][1].description).toContain(
+        "2 other termiHubs were told"
+      );
     });
 
     it("shows the deferred message when the coordinated apply is deferred", async () => {
@@ -515,9 +540,117 @@ describe("AgentUpdateBanner", () => {
       await act(async () => {
         byTestId(applyId)?.click();
       });
-      expect(toastMocks.info).toHaveBeenCalledTimes(1);
-      expect(toastMocks.info.mock.calls[0][0]).toContain("4");
+      expect(toastMocks.info).not.toHaveBeenCalled();
       expect(toastMocks.success).not.toHaveBeenCalled();
+      expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]).toMatchObject({
+        phase: "waiting",
+        activeSessions: 4,
+      });
+    });
+  });
+
+  describe("failures and the waiting update (#7126)", () => {
+    const failures = [
+      ["update_signature_rejected", "signature", "Couldn't verify the update", false],
+      [
+        "update_downgrade_refused",
+        "downgrade",
+        `Couldn't update the agent on ${AGENT_NAME}`,
+        false,
+      ],
+      ["update_unauthorized", "unauthorized", `Couldn't update the agent on ${AGENT_NAME}`, false],
+      ["remote_error", "failed", `Couldn't update the agent on ${AGENT_NAME}`, true],
+    ] as const;
+
+    it.each(failures)(
+      "names a %s refusal in its own toast, never the generic one",
+      async (code, kind, title, retry) => {
+        mockedApi.requestAgentDeferredUpdate.mockRejectedValue({
+          code,
+          message: "Remote agent error: Update signature rejected: bad signature",
+          details: null,
+        });
+        await render();
+        await act(async () => {
+          byTestId(applyId)?.click();
+        });
+        expect(toastMocks.failure).toHaveBeenCalledTimes(1);
+        const raised = toastMocks.failure.mock.calls[0][0];
+        expect(raised.title).toBe(title);
+        expect(raised.title).not.toBe("Couldn't complete that action");
+        expect(raised.testId).toBe(`agent-update-error-${AGENT_ID}-${kind}`);
+        expect(raised.retry !== undefined).toBe(retry);
+        if (kind !== "failed") expect(raised.reason).not.toContain("Remote agent error");
+        // The offer stays, so the user can try again later.
+        expect(byTestId(bannerId)).not.toBeNull();
+        expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]).toBeUndefined();
+      }
+    );
+
+    function seedWaiting(activeSessions = 3): void {
+      useAppStore.setState({
+        agentUpdatesWaiting: {
+          [AGENT_ID]: { version: "0.2.0", fromVersion: "0.1.0", activeSessions, phase: "waiting" },
+        },
+      });
+    }
+
+    it("keeps the row marker on with the sessions it waits for", async () => {
+      seedWaiting();
+      await renderInNarrowSidebar();
+      const marker = byTestId(`agent-update-marker-${AGENT_ID}`);
+      expect(marker?.getAttribute("data-state")).toBe("waiting");
+      // The strip counts the live sessions (2) and keeps the marker current.
+      expect(marker?.getAttribute("aria-label")).toBe("Update waits for 2 sessions to close");
+    });
+
+    it("shows the waiting note even after the offer was put off", async () => {
+      seedWaiting();
+      useAppStore.setState({ agentUpdatesDismissed: { [AGENT_ID]: true } });
+      await render(3);
+      expect(byTestId(bannerId)?.getAttribute("data-state")).toBe("waiting");
+    });
+
+    it("cancels the wait and brings the offer back", async () => {
+      seedWaiting();
+      mockedApi.cancelAgentDeferredUpdate.mockResolvedValue(true);
+      await render(3);
+      await act(async () => {
+        byTestId(`agent-update-banner-cancel-${AGENT_ID}`)?.click();
+      });
+      expect(mockedApi.cancelAgentDeferredUpdate).toHaveBeenCalledWith(AGENT_ID);
+      expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]).toBeUndefined();
+      expect(byTestId(applyId)?.textContent).toBe("Update when sessions close");
+      expect(toastMocks.info).not.toHaveBeenCalled();
+    });
+
+    it("says so when the update already ran before the cancel", async () => {
+      seedWaiting();
+      mockedApi.cancelAgentDeferredUpdate.mockResolvedValue(false);
+      await render(3);
+      await act(async () => {
+        byTestId(`agent-update-banner-cancel-${AGENT_ID}`)?.click();
+      });
+      expect(toastMocks.info).toHaveBeenCalledWith(`The update on ${AGENT_NAME} already ran.`);
+    });
+
+    it("keeps the wait and says why when the cancel fails", async () => {
+      seedWaiting();
+      mockedApi.cancelAgentDeferredUpdate.mockRejectedValue(new Error("Method not found"));
+      await render(3);
+      await act(async () => {
+        byTestId(`agent-update-banner-cancel-${AGENT_ID}`)?.click();
+      });
+      expect(toastMocks.failure.mock.calls[0][0].title).toBe(
+        `Couldn't cancel the update on ${AGENT_NAME}`
+      );
+      expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]).toBeDefined();
+    });
+
+    it("uses no swap or disconnect jargon", async () => {
+      seedWaiting();
+      await render(3);
+      expect(byTestId(bannerId)?.textContent).not.toMatch(/swap|disconnect/i);
     });
   });
 });

@@ -19,6 +19,9 @@ const api = vi.hoisted(() => ({
   countSavedCredentials: vi.fn(),
   countAllSavedCredentials: vi.fn(),
   deleteAllSavedCredentials: vi.fn(() => Promise.resolve(5)),
+  getConfigDir: vi.fn(() => Promise.resolve("/home/me/.config/termihub")),
+  listConfigFiles: vi.fn(() => Promise.resolve([])),
+  localOpenFolder: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("@/services/api", () => api);
 

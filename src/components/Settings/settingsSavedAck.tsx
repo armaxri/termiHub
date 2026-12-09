@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { Check } from "lucide-react";
+import { AlertCircle, Check } from "lucide-react";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
@@ -10,17 +10,28 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  * {@link SettingsField} now tags its wrapper with {@link SETTINGS_FIELD_ATTR};
  * the panel remembers which field the user last interacted with and, once the
  * save lands, names it here so that field shows the tick beside its label.
+ * A save that failed shows "Not saved" there instead (#7135).
  */
 
 /** Wrapper attribute carrying a {@link SettingsField}'s id. */
 export const SETTINGS_FIELD_ATTR = "data-settings-field";
 
-/** The field currently acknowledging a save, or `null` for none. */
-export const SettingsSavedFieldContext = createContext<string | null>(null);
+/** How an auto-save ended: persisted, or failed and put back (#7135). */
+export type SettingsSaveStatus = "saved" | "failed";
 
-/** The id of the field showing the "Saved" tick right now, or `null`. */
-export function useSavedFieldId(): string | null {
-  return useContext(SettingsSavedFieldContext);
+/** The field acknowledging a save right now, and how the save ended. */
+export interface SettingsSaveAck {
+  fieldId: string;
+  status: SettingsSaveStatus;
+}
+
+/** The field currently acknowledging a save, or `null` for none. */
+export const SettingsSavedFieldContext = createContext<SettingsSaveAck | null>(null);
+
+/** How the save of the field `fieldId` ended, while it is acknowledged; else `null`. */
+export function useSaveStatusFor(fieldId: string): SettingsSaveStatus | null {
+  const ack = useContext(SettingsSavedFieldContext);
+  return ack?.fieldId === fieldId ? ack.status : null;
 }
 
 /**
@@ -49,6 +60,24 @@ export function SettingsSavedMark() {
     >
       <Check size={ICON_SIZE.xs} />
       Saved
+    </span>
+  );
+}
+
+/**
+ * The mark shown beside a field label when its save failed (#7135): the edit
+ * was put back to the stored value. Decorative, like {@link SettingsSavedMark}:
+ * the panel's live region announces the failure.
+ */
+export function SettingsNotSavedMark() {
+  return (
+    <span
+      className="settings-panel__saved-mark settings-panel__saved-mark--failed"
+      data-testid="settings-not-saved-mark"
+      aria-hidden="true"
+    >
+      <AlertCircle size={ICON_SIZE.xs} />
+      Not saved
     </span>
   );
 }

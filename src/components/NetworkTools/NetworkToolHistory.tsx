@@ -112,7 +112,7 @@ export function NetworkToolHistory({ tool, onRerun, rerunDisabled }: NetworkTool
         <>
           {!enabled && (
             <div className="network-panel__info" data-testid="network-history-disabled">
-              Run history is off — new runs are not recorded. Turn it on in Settings → Sessions.
+              Run history is off — new runs are not recorded. Turn it on in Settings ▸ Sessions.
             </div>
           )}
           {runs.length === 0 ? (

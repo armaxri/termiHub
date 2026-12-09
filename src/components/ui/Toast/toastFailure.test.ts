@@ -47,6 +47,21 @@ describe("toast.failure (#6903)", () => {
     expect(lastOpts().description).toBe("Wrong password");
   });
 
+  it("ends the reason as a sentence before the next step (#7164)", () => {
+    const next = "It runs this time; you are asked about it again the next time.";
+    toast.failure({ title: "Couldn't remember the command", reason: "disk full", next });
+    expect(lastOpts().description).toBe(`disk full. ${next}`);
+    for (const reason of ["Disk full.", "Disk full!", "Disk full?", "Disk full…"]) {
+      toast.failure({ title: "Couldn't save", reason, next });
+      expect(lastOpts().description).toBe(`${reason} ${next}`);
+    }
+    // Without a next step the reason is shown as it is.
+    toast.failure({ title: "Couldn't save", reason: "disk full" });
+    expect(lastOpts().description).toBe("disk full");
+    toast.failure({ title: "Couldn't save", next });
+    expect(lastOpts().description).toBe(next);
+  });
+
   it("shows no description without a reason", () => {
     toast.failure({ title: "Couldn't copy" });
     expect(lastOpts().description).toBeUndefined();

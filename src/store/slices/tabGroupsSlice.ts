@@ -540,7 +540,10 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       // transient `transfers` map so its rows follow ownership (#1951). The
       // Transfer Queue itself is region-authoritative and shared (#2229), so it
       // needs no carrying — the destination already sees the same rows.
-      const { record, transferSessionIds } = buildTransferAwareHandoff(tab);
+      const { record, transferSessionIds } = buildTransferAwareHandoff(
+        tab,
+        get().tabTerminalOptions[tab.id]
+      );
       const sessionId = tab.sessionId;
 
       // Mark the live session as moving so the source window's Terminal does NOT
@@ -730,6 +733,12 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
           releasedTransferSessions,
           // Track the hydrated tab's content in the by-id map (part of #2283).
           tabContent: setTabContentEntry(state.tabContent, newTab),
+          // The moved tab keeps its terminal options (#7132).
+          ...(h.terminalOptions
+            ? {
+                tabTerminalOptions: { ...state.tabTerminalOptions, [newTab.id]: h.terminalOptions },
+              }
+            : {}),
           // A moved editor with unsaved changes is dirty here from the first
           // frame, before its buffer has loaded, so closing this window right
           // away still prompts instead of discarding it (#4412).
@@ -798,6 +807,7 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
         // content map so it resolves from `tabContent` (#2539).
         tabContent: tabContentFromGroups(builtGroups),
         tabColors: { ...get().tabColors, ...outcome.tabColors },
+        tabTerminalOptions: { ...get().tabTerminalOptions, ...outcome.tabTerminalOptions },
       });
       announceSkippedRestoreTabs(outcome.skipped);
       const { pendingTabIds, preFailedCount } = collectRestoreCohort(builtGroups);

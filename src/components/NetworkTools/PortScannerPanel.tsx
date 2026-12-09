@@ -30,6 +30,7 @@ import { insertSortedByHost } from "@/utils/hostSort";
 import { HostOrderField } from "./HostOrderField";
 import { useHostOrder } from "./useHostOrder";
 import { serviceForPort } from "./wellKnownPorts";
+import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import {
   defaultPortScanShow,
@@ -292,6 +293,8 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
     resultsToText([`Port check ${host} · ports ${ports}`, footer], portScanResultsTable(displayed));
 
   // Record every finished scan to the local history (PROD-032).
+  // The tab shows whether the run is going, done or failed (#7088).
+  useReportNetworkRunState(status);
   useRecordRunOnFinish("port-scanner", status, () => ({
     params: {
       host,

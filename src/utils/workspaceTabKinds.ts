@@ -19,6 +19,7 @@ import type {
   ConnectionConfig,
   NetworkTool,
   TabContentType,
+  TerminalOptions,
   TerminalTab,
   TransferViewMeta,
 } from "@/types/terminal";
@@ -44,13 +45,18 @@ export interface SkippedRestoreTab {
 export interface RestoreBuildOutcome {
   /** Colors of the built tabs, by their new tab id. */
   tabColors: Record<string, string>;
+  /**
+   * Terminal options of the built tabs opened from a saved connection or agent
+   * definition, by their new tab id (#7132): the same ones `addTab` seeds.
+   */
+  tabTerminalOptions: Record<string, TerminalOptions>;
   /** Saved tabs that were not reopened. */
   skipped: SkippedRestoreTab[];
 }
 
 /** A fresh, empty {@link RestoreBuildOutcome}. */
 export function emptyRestoreOutcome(): RestoreBuildOutcome {
-  return { tabColors: {}, skipped: [] };
+  return { tabColors: {}, tabTerminalOptions: {}, skipped: [] };
 }
 
 /** Connection-backed kinds: saved like a terminal, connecting when shown. */

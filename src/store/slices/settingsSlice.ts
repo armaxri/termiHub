@@ -19,6 +19,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { readConfigBoolean } from "@/utils/connectionConfigFields";
 import { errorMessage } from "@/utils/errorMessage";
 import { toast } from "@/components/ui";
+import { t, tf } from "@/i18n/catalog";
 
 /**
  * Settings domain slice (ARCH-001/FES-011, appStore god-module split via #2881):
@@ -36,8 +37,31 @@ import { toast } from "@/components/ui";
  * so the public store shape and behavior are unchanged. Mirrors the
  * update-checker / credential-store / monitoring / etc. slices.
  */
+/**
+ * How a settings save reports a failure (#7135). Every save logs and toasts a
+ * failure; these options name the setting in the toast, add a Retry, and tell
+ * the caller so it can put its screen back to the stored value. The save never
+ * rejects, so a caller that does not pass them needs no error handling.
+ */
+export interface SettingsSaveOptions {
+  /**
+   * The setting's visible name, for the failure title ("Couldn't save “Auto-lock
+   * timeout”"). Without it the title says "settings".
+   */
+  setting?: string;
+  /** Save again. Adds a Retry button to the failure toast. */
+  retry?: () => void;
+  /** Called once the save has failed and been toasted. */
+  onFailed?: (err: unknown) => void;
+}
+
 export interface SettingsSlice {
-  updateSettings: (settings: AppSettings) => Promise<void>;
+  /**
+   * Persist a whole settings document. Resolves once the save has finished,
+   * whether or not it succeeded (a failure is logged, toasted and reported to
+   * `options.onFailed`); it never rejects.
+   */
+  updateSettings: (settings: AppSettings, options?: SettingsSaveOptions) => Promise<void>;
   /**
    * Save a change computed from the freshest settings document (#7034). The
    * updater runs only once every save already in flight has finished, against
@@ -67,8 +91,11 @@ export interface SettingsSlice {
   updateShellIntegration: (nextSi: ShellIntegrationSettings) => Promise<ShellIntegrationStatus>;
 }
 
-/** Options of {@link SettingsSlice.updateSettingsWith}. */
-export interface UpdateSettingsWithOptions {
+/**
+ * Options of {@link SettingsSlice.updateSettingsWith}: how the save reports a
+ * failure (#7135) and which document the updater builds on (#7143).
+ */
+export interface UpdateSettingsWithOptions extends SettingsSaveOptions {
   /**
    * The document the updater builds on: this window's freshest view (the
    * default) or the document the backend saved last (`"saved"`).
@@ -119,12 +146,14 @@ function noteSaved(doc: AppSettings): void {
 
 /**
  * Persist a whole settings document, reflect it into the region and run the
- * side effects of the fields it changed. A failure is logged and toasted.
+ * side effects of the fields it changed. A failure is logged and toasted, with
+ * the setting's name and a Retry when `options` give them (#7135).
  */
 async function saveSettingsDocument(
   newSettings: AppSettings,
   set: (partial: Partial<AppState>) => void,
-  get: () => AppState
+  get: () => AppState,
+  options: SettingsSaveOptions = {}
 ): Promise<void> {
   try {
     // The settings document is region-authoritative (#2404): read the
@@ -189,30 +218,44 @@ async function saveSettingsDocument(
     }
   } catch (err) {
     frontendLog("app_store", `Failed to save settings: ${errorMessage(err)}`);
-    toast.failure({ title: `Couldn't save settings`, reason: err, id: "save-settings-error" });
+    toast.failure({
+      title: options.setting
+        ? tf("settings.save.failed.named", { setting: options.setting })
+        : t("settings.save.failed"),
+      reason: err,
+      retry: options.retry,
+      retryTestId: options.retry ? "save-settings-retry" : undefined,
+      id: "save-settings-error",
+    });
+    options.onFailed?.(err);
   }
 }
 
 const buildSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> = (set, get) => ({
-  updateSettings: (newSettings) => {
-    const save = saveSettingsDocument(newSettings, set, get);
+  updateSettings: (newSettings, options) => {
+    const save = saveSettingsDocument(newSettings, set, get, options);
     inFlightSaves.add(save);
     void save.finally(() => inFlightSaves.delete(save));
     return save;
   },
 
   updateSettingsWith: (update, options) => {
-    const fromSaved = options?.base === "saved";
+    const { base, ...saveOptions } = options ?? {};
+    const fromSaved = base === "saved";
+    // Pass the save options on only when given, so the save call stays one argument.
+    const hasSaveOptions = Object.keys(saveOptions).length > 0;
+    const save = (doc: AppSettings) =>
+      hasSaveOptions ? get().updateSettings(doc, saveOptions) : get().updateSettings(doc);
     // Nothing in flight: save now, so an idle edit is as immediate as before.
     if (!fromSaved && inFlightSaves.size === 0) {
-      return get().updateSettings(update(currentSettingsView()));
+      return save(update(currentSettingsView()));
     }
     if (!fromSaved) lastSave = null;
     // After the saves in flight, build on the freshest document. The saved one
     // also holds what another window saved that this view has not received yet.
     const write = Promise.allSettled([...inFlightSaves])
       .then(() => (fromSaved ? savedSettingsDocument() : freshestSettings()))
-      .then((latest) => get().updateSettings(update(latest)));
+      .then((latest) => save(update(latest)));
     if (fromSaved) {
       // A later edit of this window waits for this write too.
       inFlightSaves.add(write);

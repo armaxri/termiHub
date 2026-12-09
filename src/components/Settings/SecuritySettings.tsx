@@ -1,6 +1,8 @@
 import { useState, useCallback, useEffect } from "react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
+import { currentSettingsView } from "@/store/settingsBridge";
+import { frontendLog } from "@/utils/frontendLog";
 import type { CredentialStorageMode } from "@/types/credential";
 import {
   countSavedCredentials,
@@ -81,6 +83,14 @@ const AUTO_LOCK_OPTIONS: AutoLockOption[] = [
   { value: 30, label: "30 minutes" },
   { value: 60, label: "1 hour" },
 ];
+
+/** The auto-lock field's label, also the setting's name in a failure toast. */
+const AUTO_LOCK_LABEL = "Auto-lock timeout";
+
+/** The store's timeout for an auto-lock setting: `0` ("Never") is no timeout. */
+function autoLockTimeoutMinutes(value: number): number | null {
+  return value === 0 ? null : value;
+}
 
 /** Auto-lock options as string-valued Select options, hoisted so they are not rebuilt each render. */
 const AUTO_LOCK_SELECT_OPTIONS = AUTO_LOCK_OPTIONS.map((opt) => ({
@@ -329,10 +339,38 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
     setChangingPassword(true);
   }, [credentialStoreStatus?.status, requestUnlock]);
 
+  /**
+   * Apply an auto-lock timeout, then store it (#7135). Applying first means a
+   * timeout the store rejects is never saved; a save that fails afterwards puts
+   * the live timeout back, so the running store matches what is stored and the
+   * select (which shows the stored value) stays honest. Either failure is
+   * toasted with a Retry.
+   */
   const handleAutoLockChange = useCallback(
-    (value: number) => {
-      updateSettingsWith((s) => ({ ...s, credentialAutoLockMinutes: value }));
-      setAutoLockTimeout(value === 0 ? null : value);
+    async (value: number): Promise<void> => {
+      const retry = () => void handleAutoLockChange(value);
+      const previous = currentSettingsView().credentialAutoLockMinutes ?? 15;
+      try {
+        await setAutoLockTimeout(autoLockTimeoutMinutes(value));
+      } catch (err) {
+        frontendLog("settings", `Failed to set the auto-lock timeout: ${errorMessage(err)}`);
+        toast.failure({
+          title: `Couldn't save “${AUTO_LOCK_LABEL}”`,
+          reason: err,
+          retry,
+          id: "save-settings-error",
+        });
+        return;
+      }
+      await updateSettingsWith((s) => ({ ...s, credentialAutoLockMinutes: value }), {
+        setting: AUTO_LOCK_LABEL,
+        retry,
+        onFailed: () => {
+          setAutoLockTimeout(autoLockTimeoutMinutes(previous)).catch((err: unknown) =>
+            frontendLog("settings", `Failed to restore the auto-lock timeout: ${errorMessage(err)}`)
+          );
+        },
+      });
     },
     [updateSettingsWith]
   );
@@ -496,13 +534,13 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
               <SettingsSectionHeading>Master password options</SettingsSectionHeading>
 
               <SettingsField
-                label="Auto-lock timeout"
+                label={AUTO_LOCK_LABEL}
                 hint="Lock the credential store after a period of inactivity."
               >
                 <Select
                   data-testid="auto-lock-timeout"
                   value={String(settings.credentialAutoLockMinutes ?? 15)}
-                  onChange={(value) => handleAutoLockChange(Number(value))}
+                  onChange={(value) => void handleAutoLockChange(Number(value))}
                   options={AUTO_LOCK_SELECT_OPTIONS}
                 />
               </SettingsField>

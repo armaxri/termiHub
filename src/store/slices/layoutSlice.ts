@@ -23,7 +23,6 @@ import {
   LeafPanel,
   ConnectionConfig,
   DropEdge,
-  TerminalOptions,
   TabGroup,
   SessionCloseConfirmRequest,
 } from "@/types/terminal";
@@ -69,6 +68,7 @@ import { prunedSessionState, prunedTabState, releaseTabFromSharedRegions } from 
 import { runsReplacedBy } from "./runningAutomations";
 import { tf } from "@/i18n/catalog";
 import { clampToPinGroup, isPinned, pinnedCount } from "@/utils/pinnedTabs";
+import { hasTabTerminalOptions, tabTerminalOptionsFrom } from "@/utils/tabTerminalOptions";
 
 /**
  * Core tabs/panel layout slice (ARCH-001/FES-011, appStore god-module split via
@@ -629,15 +629,11 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
           currentSettingsView().defaultHorizontalScrolling ??
           false;
         const tabColor = terminalOptions?.color;
-        // Store per-tab terminal options (excluding horizontalScrolling and color which are tracked separately)
-        const tabOpts: TerminalOptions = {};
-        if (terminalOptions?.fontFamily) tabOpts.fontFamily = terminalOptions.fontFamily;
-        if (terminalOptions?.fontSize != null) tabOpts.fontSize = terminalOptions.fontSize;
-        if (terminalOptions?.scrollbackBuffer != null)
-          tabOpts.scrollbackBuffer = terminalOptions.scrollbackBuffer;
-        if (terminalOptions?.cursorStyle) tabOpts.cursorStyle = terminalOptions.cursorStyle;
-        if (terminalOptions?.cursorBlink != null) tabOpts.cursorBlink = terminalOptions.cursorBlink;
-        const hasTabOpts = Object.keys(tabOpts).length > 0;
+        // Store every other per-tab terminal option the terminal reads: font,
+        // cursor, line ending (#7110), log to file (#1960) and the
+        // syntax-highlighting override (#7132).
+        const tabOpts = tabTerminalOptionsFrom(terminalOptions);
+        const hasTabOpts = hasTabTerminalOptions(tabOpts);
         return {
           rootPanel,
           activePanelId: targetPanelId,

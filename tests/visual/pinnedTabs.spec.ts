@@ -166,6 +166,44 @@ async function bootOverflow(page: Page, pinned: string[]): Promise<Record<string
   return ids;
 }
 
+/**
+ * The pinned group's visible span (its box less the whole-tab clip, #7092)
+ * and each pinned tab's span, in page pixels.
+ */
+async function pinnedSpans(page: Page) {
+  return page.locator("[data-testid=tab-bar-pinned]").evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const px = (name: string) => parseFloat(el.style.getPropertyValue(name)) || 0;
+    const view = {
+      left: box.left + px("--pinned-clip-left"),
+      right: box.right - px("--pinned-clip-right"),
+    };
+    const tabs = [...el.querySelectorAll('[role="tab"]')].map((t) => {
+      const r = t.getBoundingClientRect();
+      return { left: r.left, right: r.right };
+    });
+    return { view, tabs };
+  });
+}
+
+/** Every pinned tab is either wholly in the group's visible span or wholly out of it. */
+async function expectNoCutPinnedTab(page: Page): Promise<void> {
+  const { view, tabs } = await pinnedSpans(page);
+  for (const t of tabs) {
+    const inside = t.left >= view.left - 1 && t.right <= view.right + 1;
+    const outside = t.right <= view.left + 1 || t.left >= view.right - 1;
+    expect(inside || outside, `pinned tab ${t.left}-${t.right} in ${view.left}-${view.right}`).toBe(
+      true
+    );
+  }
+}
+
+/** How many pinned tabs are not wholly in the group's visible span. */
+async function pinnedOutOfView(page: Page): Promise<number> {
+  const { view, tabs } = await pinnedSpans(page);
+  return tabs.filter((t) => t.left < view.left - 1 || t.right > view.right + 1).length;
+}
+
 for (const [width, height] of [
   [1280, 800],
   [800, 600],
@@ -250,6 +288,65 @@ for (const [width, height] of [
       expect(last.x + last.width).toBeLessThanOrEqual(scroller.x + scroller.width + 1);
       await page.locator("[data-testid=tab-bar]").screenshot({
         path: join(SCREENS, "pinned-tabs", `overflow-compact--${width}x${height}.png`),
+      });
+    });
+
+    test("an over-full group shows no cut icon and counts its hidden tabs (#7092)", async ({
+      page,
+    }) => {
+      const pinned = [
+        "api",
+        "build",
+        "logs",
+        "jump",
+        "db-primary",
+        "db-replica",
+        "metrics",
+        "deploy",
+        "staging",
+        "scratch",
+        "monitoring",
+      ];
+      await bootOverflow(page, pinned);
+      const group = page.locator("[data-testid=tab-bar-pinned]");
+      await expect(group).toHaveClass(/tab-bar__pinned--compact/);
+      // Eleven icon-only pinned tabs fit at 1280x800, not at 800x600.
+      const overfull = await group.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+      expect(overfull).toBe(width === 800);
+      if (!overfull) return;
+
+      // A free scroll that stops mid-icon: the icons cut by either edge are
+      // clipped away until the group settles on an icon start.
+      await group.evaluate((el) => {
+        el.scrollLeft = 15;
+        el.dispatchEvent(new Event("scroll"));
+      });
+      await settle(page);
+      await expectNoCutPinnedTab(page);
+      await page.locator("[data-testid=tab-bar]").screenshot({
+        path: join(SCREENS, "pinned-tabs", `overfull-midscroll--${width}x${height}.png`),
+      });
+      await expect.poll(() => group.evaluate((el) => el.scrollLeft)).not.toBe(15);
+      await settle(page);
+      await expectNoCutPinnedTab(page);
+      await page.locator("[data-testid=tab-bar]").screenshot({
+        path: join(SCREENS, "pinned-tabs", `overfull--${width}x${height}.png`),
+      });
+
+      // "N more" counts the pinned tabs out of view, and the list counts
+      // them under "Pinned".
+      const hiddenPinned = await pinnedOutOfView(page);
+      expect(hiddenPinned).toBeGreaterThan(0);
+      const more = page.locator("[data-testid=tab-bar-more]");
+      const count = Number(await more.locator(".tab-bar__more-count").textContent());
+      expect(count).toBeGreaterThanOrEqual(hiddenPinned);
+      await more.click();
+      await expect(page.locator("[data-testid=tab-bar-more-pinned-label]")).toHaveText(
+        `Pinned (${hiddenPinned} not in view)`
+      );
+      await settle(page);
+      await page.screenshot({
+        path: join(SCREENS, "pinned-tabs", `overfull-list--${width}x${height}.png`),
       });
     });
   });

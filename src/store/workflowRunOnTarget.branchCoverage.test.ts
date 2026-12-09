@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
     success: vi.fn(),
     info: vi.fn(),
     error: vi.fn(),
+    // As the real one: an error toast with the reason and next step (#7158).
+    failure: vi.fn(),
     loading: vi.fn(),
     dismiss: vi.fn(),
   },
@@ -95,6 +97,7 @@ import { useAppStore, type AppState } from "./appStore";
 import type { Macro } from "@/types/macro";
 import type { Workflow, WorkflowStep } from "@/types/workflow";
 import { LOCAL_PROCESS_REASON } from "@/utils/localProcessGate";
+import { t } from "@/i18n/catalog";
 import type { Automation } from "@/types/generated/Automation";
 import type { WorkflowRunResult } from "@/services/workflowRunner";
 import { EDIT_AUTOMATION_EVENT, SHOW_AUTOMATION_RUNS_EVENT } from "./slices/automationRunActions";
@@ -146,6 +149,22 @@ function run(
 
 beforeEach(() => {
   for (const fn of Object.values(mocks.toast)) fn.mockReset();
+  mocks.toast.failure.mockImplementation(
+    (f: {
+      title: string;
+      reason?: string;
+      next?: string;
+      id?: string;
+      action?: unknown;
+      cancel?: unknown;
+    }) =>
+      mocks.toast.error(f.title, {
+        id: f.id,
+        description: [f.reason, f.next].filter(Boolean).join(" ") || undefined,
+        ...(f.action ? { action: f.action } : {}),
+        ...(f.cancel ? { cancel: f.cancel } : {}),
+      })
+  );
   mocks.outputListeners.length = 0;
   mocks.onTerminalOutput.mockReset().mockImplementation((cb) => {
     mocks.outputListeners.push(cb);
@@ -226,7 +245,7 @@ describe("runWorkflowOnTarget — wait-for-output (PROD-044)", () => {
     expect(result.status).toBe("failed");
     expect(mocks.toast.error).toHaveBeenCalledWith(
       expect.stringMatching(/^“slow” failed at step 1 \(/),
-      expect.objectContaining({ description: expect.stringMatching(/timed out/) })
+      expect.objectContaining({ description: expect.stringMatching(/never appeared/) })
     );
   });
 
@@ -405,7 +424,12 @@ describe("runWorkflowOnTarget — local-process authorization", () => {
     for (const off of [undefined, false]) {
       mocks.settings.experimentalFeaturesEnabled = off;
       const result = await run(workflow([{ kind: "send-command", command: "ls" }, lp]));
-      expect(result).toEqual({ status: "failed", stepsCompleted: 0, error: LOCAL_PROCESS_REASON });
+      expect(result).toEqual({
+        status: "failed",
+        stepsCompleted: 0,
+        error: LOCAL_PROCESS_REASON,
+        failure: { kind: "blocked", reason: LOCAL_PROCESS_REASON },
+      });
     }
     expect(mocks.injector).not.toHaveBeenCalled();
     // No history record and no projected run, so no tab badge.
@@ -438,6 +462,56 @@ describe("runWorkflowOnTarget — local-process authorization", () => {
       "workflow",
       'unattended run refused local program: "make" (/bin/make) is not an allowed program.'
     );
+  });
+});
+
+describe("runWorkflowOnTarget — refusal toasts (#7164)", () => {
+  const lp: WorkflowStep = { kind: "run-local-process", program: "make", args: ["test"] };
+
+  /** The first toast.failure call's argument (a refused step then fails the run too). */
+  function shown() {
+    expect(mocks.toast.failure).toHaveBeenCalled();
+    return mocks.toast.failure.mock.calls[0][0];
+  }
+
+  it("says an unattended run that waits for the user was not run, with Run again…", async () => {
+    const waits = workflow([
+      { kind: "wait-for-user", message: "Type your password" } as unknown as WorkflowStep,
+    ]);
+    await run(waits, { unattended: true });
+    const toast = shown();
+    expect(toast.title).toBe("Couldn't run “wf”");
+    expect(toast.reason).toMatch(/nobody is there/);
+    expect(toast.next).toBe(t("automationHistory.next.attended"));
+    expect(toast.id).toBe("automation-wait-refused-wf-wf");
+    expect(toast.action.testId).toBe("automation-failed-again");
+    expect(toast.cancel.testId).toBe("automation-failed-history");
+  });
+
+  it("says local programs are off in Settings, and what to turn on", async () => {
+    // Turned off once the run has started: the step asks again (#5988).
+    mocks.settings.workflowLocalProcessAllowlist = ["make"];
+    mocks.injector.mockImplementation(() => {
+      mocks.settings.workflowLocalProcessEnabled = false;
+      return true;
+    });
+    await run(workflow([{ kind: "send-command", command: "ls" }, lp]));
+    const toast = shown();
+    expect(toast.title).toBe("Couldn't start “make”");
+    expect(toast.reason).toBe("Local process execution is disabled.");
+    expect(toast.next).toMatch(/^Enable it in Settings ▸ Local programs/);
+  });
+
+  it("says a program refused because experimental features went off, with the reason", async () => {
+    mocks.settings.workflowLocalProcessAllowlist = ["make"];
+    mocks.injector.mockImplementation(() => {
+      mocks.settings.experimentalFeaturesEnabled = false;
+      return true;
+    });
+    await run(workflow([{ kind: "send-command", command: "ls" }, lp]));
+    const toast = shown();
+    expect(toast.title).toBe("Couldn't start “make”");
+    expect(toast.reason).toBe(LOCAL_PROCESS_REASON);
   });
 });
 
@@ -491,7 +565,7 @@ describe("toastRunOutcome", () => {
     );
     expect(mocks.toast.info).toHaveBeenCalledWith(
       "Ran automation “wf” with 2 tolerated step failures",
-      { id: "t", description: "Step 1: boom" }
+      { id: "t", description: "Step 1: Boom" }
     );
   });
 
@@ -499,7 +573,7 @@ describe("toastRunOutcome", () => {
     toastRunOutcome("wf", { status: "failed", stepsCompleted: 1, error: "nope" }, 3, "t");
     expect(mocks.toast.error).toHaveBeenCalledWith("“wf” failed at step 2", {
       id: "t",
-      description: "Step 1 was run. nope",
+      description: "Step 1 was run. Nope",
     });
   });
 
@@ -534,8 +608,8 @@ describe("toastRunOutcome", () => {
   });
 
   it.each([
-    [0, "nope"],
-    [2, "Steps 1 to 2 were run. nope"],
+    [0, "Nope"],
+    [2, "Steps 1 to 2 were run. Nope"],
   ])("says what ran before step %i failed (B-010)", (failedStepIndex, description) => {
     toastRunOutcome(
       "wf",

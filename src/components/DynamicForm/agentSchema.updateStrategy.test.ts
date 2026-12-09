@@ -28,6 +28,20 @@ describe("AGENT_SCHEMA update settings", () => {
     }
   });
 
+  it("says each strategy in outcome words, without deploy jargon or '&' (#7127)", () => {
+    if (updateStrategy?.fieldType.type !== "select") throw new Error("not a select");
+    expect(updateStrategy.fieldType.options.map((o) => o.label)).toEqual([
+      "Right away: the agent restarts, open tabs on it end",
+      "Tell other termiHubs first: they reconnect cleanly",
+    ]);
+    expect(updateStrategy.description).toBe("Windows agents always update right away.");
+    const words = [
+      ...updateStrategy.fieldType.options.map((o) => o.label),
+      updateStrategy.description ?? "",
+    ].join(" ");
+    expect(words).not.toMatch(/&|deploy|\bhosts?\b/i);
+  });
+
   it("does NOT expose the non-functional allowSelfUpdate toggle (WA-FE-002)", () => {
     expect(allowSelfUpdate).toBeUndefined();
   });

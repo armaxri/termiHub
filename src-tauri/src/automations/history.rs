@@ -92,6 +92,11 @@ pub struct AutomationRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub error: Option<String>,
+    /// For a failed run: why, as a typed failure kind the frontend words
+    /// (#7158). Opaque here: the frontend owns its shape and checks it on read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(type = "unknown", optional))]
+    pub failure: Option<serde_json::Value>,
     /// Step failures tolerated via `continueOnError`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -202,6 +207,7 @@ pub fn from_macro_run(run: &MacroRun, macro_ids: &HashMap<String, String>) -> Au
         total: run.total_steps,
         failed_step_index: None,
         error: run.error.clone(),
+        failure: None,
         continued_failures: None,
         tab_id: None,
         target_label: (run.target_labels.len() == 1).then(|| run.target_labels[0].clone()),
@@ -236,6 +242,7 @@ pub fn from_workflow_run(run: &WorkflowRun) -> AutomationRun {
         total: run.total,
         failed_step_index: run.failed_step_index,
         error: run.error.clone(),
+        failure: None,
         continued_failures: run.continued_failures,
         tab_id: run.tab_id.clone(),
         target_label: run.target_label.clone(),

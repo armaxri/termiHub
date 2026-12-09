@@ -6,7 +6,7 @@
  */
 import type { StatusTone } from "@/components/ui";
 import { stepKindLabel, stepSummary } from "@/components/AutomationEditor/stepText";
-import { t, tf, type MessageId } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { isMacroShaped } from "@/store/slices/automationViews";
 import type { AttemptSummary } from "@/components/Schedules/scheduleStatus";
 import type { Automation } from "@/types/generated/Automation";
@@ -16,6 +16,7 @@ import type { AutomationRunStatus } from "@/types/generated/AutomationRunStatus"
 import { formatDayTime, formatElapsed, formatTimeOfDay } from "@/utils/formatters";
 import { compareNames } from "@/utils/locale";
 import { typedProgress } from "@/utils/runProgress";
+import { describeFailedRun } from "./runFailureText";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 
 /** Who or what started a run; a schedule by its name (A-039). */
@@ -355,27 +356,24 @@ export function automationRunOutcome(run: AutomationRun, automation?: Automation
   return `${at}${what ? ` (${what})` : ""}${tolerated}`;
 }
 
-/** What each kind of failure asks for, by words of its stored reason. */
-const NEXT_STEPS: readonly [RegExp, MessageId][] = [
-  [/nobody pressed Continue/, "automationHistory.next.continue"],
-  [/nobody (is|was) there/, "automationHistory.next.attended"],
-  [
-    /no longer connected|stopped accepting input|closed or disconnected/,
-    "automationHistory.next.reconnect",
-  ],
-  [/wait-for-output timed out/, "automationHistory.next.pattern"],
-  [
-    /is not authorized|was not allowed to run|You did not allow|is not an allowed program/,
-    "automationHistory.next.allow",
-  ],
-  [/exited with code/, "automationHistory.next.program"],
-];
+/**
+ * Why a run ended, as a sentence, or `null` when it says nothing. A failed run
+ * is worded from its failure kind (#7158); one recorded before that, and a
+ * stopped run, by its stored text.
+ */
+export function whyRunEnded(
+  run: Pick<AutomationRun, "status" | "error" | "failure">
+): string | null {
+  if (run.status === "failed") return describeFailedRun(run)?.reason ?? null;
+  return run.error ? run.error[0].toUpperCase() + run.error.slice(1) : null;
+}
 
 /** What to do about a failed run, or `null` when its reason says it already. */
-export function nextStepAfter(run: Pick<AutomationRun, "status" | "error">): string | null {
-  if (run.status !== "failed" || !run.error) return null;
-  const found = NEXT_STEPS.find(([words]) => words.test(run.error ?? ""));
-  return found ? t(found[1]) : null;
+export function nextStepAfter(
+  run: Pick<AutomationRun, "status" | "error" | "failure">
+): string | null {
+  if (run.status !== "failed") return null;
+  return describeFailedRun(run)?.next ?? null;
 }
 
 /** What to do about a scheduled time at which nothing ran (B-033), or `null`. */

@@ -32,6 +32,8 @@ import {
   toggleRtsAction,
   useSerialLineStore,
 } from "@/services/serialLine";
+import { SERIAL_LINE_ENDINGS, switchLineEnding } from "@/services/serialLineEnding";
+import { toggleLocalEcho } from "@/services/serialLocalEcho";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
 import { resetTerminalTextSize, stepTerminalTextSize } from "@/services/terminalTextSize";
@@ -320,9 +322,21 @@ function runOrStopAutomation(): void {
   openRunPicker();
 }
 
+/** What the run picker opens on (#5779, #7159). */
+export interface OpenRunPickerDetail {
+  /** One automation to run; omitted = pick from all of them. */
+  automationId?: string;
+  /**
+   * Opened from this terminal tab's menu (#7159): the tab was made active, and
+   * the picker starts on "This terminal" rather than the last choice.
+   */
+  tabId?: string;
+}
+
 /** Open the run picker on one automation, or on all of them to pick from. */
-export function openRunPicker(automationId?: string): void {
-  window.dispatchEvent(new CustomEvent(OPEN_RUN_AUTOMATION_EVENT, { detail: { automationId } }));
+export function openRunPicker(automationId?: string, tabId?: string): void {
+  const detail: OpenRunPickerDetail = { automationId, tabId };
+  window.dispatchEvent(new CustomEvent(OPEN_RUN_AUTOMATION_EVENT, { detail }));
 }
 
 /**
@@ -436,6 +450,28 @@ const SERIAL_LINE_COMMANDS: Record<string, ContextCommand> = {
     run: () => void runOnActiveSerialTab(() => ({ kind: "pulseDtr", durationMs: DTR_PULSE_MS })),
     unavailableReason: NO_SERIAL,
   },
+  // Local echo and line ending (#7110), as the serial menu sets them.
+  "serial-toggle-local-echo": {
+    isAvailable: () => activeSerialTab() !== null,
+    run: () => {
+      const tab = activeSerialTab();
+      if (tab) toggleLocalEcho(tab.id);
+    },
+    unavailableReason: NO_SERIAL,
+  },
+  ...Object.fromEntries(
+    SERIAL_LINE_ENDINGS.map((ending): [string, ContextCommand] => [
+      `serial-line-ending-${ending}`,
+      {
+        isAvailable: () => activeSerialTab() !== null,
+        run: () => {
+          const tab = activeSerialTab();
+          if (tab) switchLineEnding(tab.id, ending);
+        },
+        unavailableReason: NO_SERIAL,
+      },
+    ])
+  ),
 };
 
 /**

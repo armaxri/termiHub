@@ -210,6 +210,15 @@ for (const win of CAPTURE_WINDOWS) {
         await restPointer(page);
         await CAPTURES.shoot(page, "list", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
         await expectLinkNameWhole(page);
+        // #7145: hidden entries are listed by default, with a dimmed name.
+        for (const name of [LISTING_NAMES.hiddenDir, LISTING_NAMES.hiddenFile]) {
+          await expect(page.locator(`${row(name)} .file-browser__name`)).toHaveClass(
+            /file-browser__name--hidden/
+          );
+        }
+        await expect(
+          page.locator(`${row(LISTING_NAMES.notes)} .file-browser__name`)
+        ).not.toHaveClass(/file-browser__name--hidden/);
 
         await page.locator(row(LISTING_NAMES.setuid)).click();
         await page.locator(row(LISTING_NAMES.report)).click({ modifiers: ["Shift"] });

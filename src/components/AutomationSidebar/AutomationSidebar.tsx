@@ -38,7 +38,6 @@ import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { t, tf } from "@/i18n/catalog";
 import type { Automation } from "@/types/generated/Automation";
 import { runBlockedReason } from "@/utils/runBlocked";
-import { errorMessage } from "@/utils/errorMessage";
 import { AUTOMATION_JUST_SAVED_MS, AutomationRow } from "./AutomationRow";
 import type { AutomationRowActions } from "./AutomationRowMenu";
 import { HistorySection } from "./HistorySection";
@@ -200,9 +199,7 @@ export function AutomationSidebar() {
       try {
         await setWorkflowTriggersEnabled(id, on);
       } catch (err) {
-        toast.error(tf("automation.triggers.toggleFailed", { name }), {
-          description: errorMessage(err),
-        });
+        toast.failure({ title: tf("automation.triggers.toggleFailed", { name }), reason: err });
       }
     },
     [automations, setWorkflowTriggersEnabled]

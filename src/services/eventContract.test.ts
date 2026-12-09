@@ -13,7 +13,9 @@
  * `code-quality` CI job. This suite parses every production `listen(..)` /
  * `once(..)` call (from `@tauri-apps/api/event`) under `src/`, plus every call of a
  * forwarding wrapper such as `useTauriListener("x", ..)` (#4590), and checks both
- * directions against that list.
+ * directions against that list. Window-to-window events the frontend emits
+ * itself are the one exception, listed in `FRONTEND_EMITTED` and checked against
+ * the frontend's own `emit(..)` calls instead (#7138).
  */
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
@@ -30,6 +32,25 @@ const SRC_ROOT = path.resolve(__dirname, "..");
  * reason. Keep it short: an event nothing listens to is dead traffic.
  */
 const EMITTED_WITHOUT_LISTENER: Record<string, string> = {};
+
+/**
+ * Window-to-window events: emitted by the frontend itself (`emit(..)` from
+ * `@tauri-apps/api/event`) and heard by every window, so the backend never
+ * emits them. Each entry names the reason. The suite checks that each one has
+ * a production `emit` and `listen` site and is not also a backend event, and
+ * that every production frontend `emit` is listed here.
+ */
+const FRONTEND_EMITTED: Record<string, string> = {
+  "settings-reset-applied":
+    "a settings reset in one window resets keybindings and layout live in every window (#7138)",
+};
+
+/**
+ * Frontend `emit(<param>, ..)` calls that forward a caller-supplied name, so
+ * they are no window-to-window event of their own: the test bridge injects
+ * backend events (`emitEvent`, #1520) and is inert outside test mode.
+ */
+const EMIT_FORWARDERS = ["src/testbridge/TestBridge.tsx|event"];
 
 /** Whether a frontend file is production code (tests / test setup excluded). */
 function isProductionFile(rel: string): boolean {
@@ -100,6 +121,64 @@ function collectStringConsts(sources: { sf: ts.SourceFile }[]): Map<string, Set<
   };
   for (const { sf } of sources) visit(sf);
   return consts;
+}
+
+/** The event name (first argument) of an `emit` / `listen` call, resolved where static. */
+function siteOf(
+  sf: ts.SourceFile,
+  rel: string,
+  call: ts.CallExpression,
+  consts: Map<string, Set<string>>
+): ListenSite {
+  const arg = call.arguments[0];
+  const line = sf.getLineAndCharacterOfPosition(call.getStart(sf)).line + 1;
+  let name: string | null = null;
+  if (arg && ts.isStringLiteralLike(arg)) name = arg.text;
+  else if (arg) name = tauriEventValue(arg);
+  if (name === null && arg && ts.isIdentifier(arg)) {
+    const values = consts.get(arg.text);
+    if (values?.size === 1) name = [...values][0];
+  }
+  return { where: `src/${rel}:${line}`, name, expr: arg ? arg.getText(sf) : "" };
+}
+
+/**
+ * Every frontend `emit` call imported from `@tauri-apps/api/event`. (`emitTo`
+ * is not used; it names the event second and would need its own handling.)
+ */
+function collectEmitSites(sources: Source[]): ListenSite[] {
+  const consts = collectStringConsts(sources);
+  const sites: ListenSite[] = [];
+  for (const { rel, sf } of sources) {
+    const names = new Set<string>();
+    for (const stmt of sf.statements) {
+      if (
+        ts.isImportDeclaration(stmt) &&
+        ts.isStringLiteral(stmt.moduleSpecifier) &&
+        stmt.moduleSpecifier.text === "@tauri-apps/api/event" &&
+        stmt.importClause?.namedBindings &&
+        ts.isNamedImports(stmt.importClause.namedBindings)
+      ) {
+        for (const el of stmt.importClause.namedBindings.elements) {
+          const imported = (el.propertyName ?? el.name).text;
+          if (imported === "emit") names.add(el.name.text);
+        }
+      }
+    }
+    if (names.size === 0) continue;
+    const visit = (node: ts.Node) => {
+      if (
+        ts.isCallExpression(node) &&
+        ts.isIdentifier(node.expression) &&
+        names.has(node.expression.text)
+      ) {
+        sites.push(siteOf(sf, rel, node, consts));
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
+  return sites;
 }
 
 /**
@@ -179,15 +258,7 @@ function collectListenSites(sources: Source[]): ScanResult {
         if (fwd) {
           forwardingSeen.add(`${fwd.file}|${fwd.expr}`);
         } else {
-          const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-          let name: string | null = null;
-          if (arg && ts.isStringLiteralLike(arg)) name = arg.text;
-          else if (arg) name = tauriEventValue(arg);
-          if (name === null && arg && ts.isIdentifier(arg)) {
-            const values = consts.get(arg.text);
-            if (values?.size === 1) name = [...values][0];
-          }
-          sites.push({ where: `src/${rel}:${line}`, name, expr: arg ? arg.getText(sf) : "" });
+          sites.push(siteOf(sf, rel, node, consts));
         }
       }
       ts.forEachChild(node, visit);
@@ -198,7 +269,9 @@ function collectListenSites(sources: Source[]): ScanResult {
 }
 
 const emitted = new Set<string>(eventsFixture.emitted);
-const { sites, forwardingSeen } = collectListenSites(parseSources());
+const sources = parseSources();
+const { sites, forwardingSeen } = collectListenSites(sources);
+const emitSites = collectEmitSites(sources);
 
 describe("Tauri event-name contract (TFE2-006, #4344)", () => {
   it("scans a realistic event surface", () => {
@@ -218,11 +291,35 @@ describe("Tauri event-name contract (TFE2-006, #4344)", () => {
     expect(missing).toEqual([]);
   });
 
-  it("every production listen() name is emitted by the backend", () => {
+  it("every production listen() name is emitted by the backend (or a window-to-window event)", () => {
     const missing = sites
-      .filter((s) => s.name !== null && !emitted.has(s.name))
+      .filter((s) => s.name !== null && !emitted.has(s.name) && !(s.name in FRONTEND_EMITTED))
       .map((s) => `${s.where}: ${s.name}`);
     expect(missing).toEqual([]);
+  });
+
+  it("every production frontend emit() is a listed window-to-window event", () => {
+    const unlisted = emitSites
+      .filter((s) => !EMIT_FORWARDERS.includes(`${s.where.replace(/:\d+$/, "")}|${s.expr}`))
+      .filter((s) => s.name === null || !(s.name in FRONTEND_EMITTED))
+      .map((s) => `${s.where}: ${s.name ?? s.expr}`);
+    expect(unlisted).toEqual([]);
+  });
+
+  it("has no stale EMIT_FORWARDERS entry", () => {
+    const seen = new Set(emitSites.map((s) => `${s.where.replace(/:\d+$/, "")}|${s.expr}`));
+    expect(EMIT_FORWARDERS.filter((f) => !seen.has(f))).toEqual([]);
+  });
+
+  it("every window-to-window event is emitted and listened for in src/, never by the backend", () => {
+    const emittedHere = new Set(emitSites.map((s) => s.name));
+    const listened = new Set(sites.map((s) => s.name));
+    const broken = Object.keys(FRONTEND_EMITTED).flatMap((name) => [
+      ...(emittedHere.has(name) ? [] : [`${name}: no production emit()`]),
+      ...(listened.has(name) ? [] : [`${name}: no production listen()`]),
+      ...(emitted.has(name) ? [`${name}: also emitted by the backend`] : []),
+    ]);
+    expect(broken).toEqual([]);
   });
 
   it("every backend-emitted event has a frontend listener (or an allowlisted reason)", () => {

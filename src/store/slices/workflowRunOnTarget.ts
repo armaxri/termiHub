@@ -82,6 +82,7 @@ import {
   setWorkflowOutputProcessResult,
 } from "../workflowRunBridge";
 import { failedRunActions } from "./automationRunActions";
+import { describeFailedRun } from "@/components/AutomationSidebar/runFailureText";
 import { automationForRun, recordAutomationRun } from "./automationStoreState";
 import { collectNestedRun, nestedRunRecord, workflowToAutomation } from "./automationViews";
 import type { LocalProcessAuthDecision, WorkflowRunOutputLine } from "./workflowsSlice";
@@ -190,11 +191,6 @@ function stepWhat(step: AutomationStep): string {
   return ` (${[stepKindLabel(step.kind), stepSummary(step)].filter(Boolean).join(": ")})`;
 }
 
-/** How the reason starts when the user did not allow a program. */
-function refusedStart(): string {
-  return t("automation.program.refused").split("{")[0];
-}
-
 /** "Step 1 was run." / "Steps 1 to 3 were run.": what a failed run did before (B-010). */
 function ranBefore(failedIndex: number, result: WorkflowRunResult): string {
   if (result.notStarted || failedIndex === 0) return "";
@@ -228,7 +224,10 @@ export function toastRunOutcome(
     toast.info(
       `Ran automation “${workflowName}” with ${tolerated.length} tolerated step failure` +
         (tolerated.length === 1 ? "" : "s"),
-      { id: toastId, description: `Step ${first.stepIndex + 1}: ${first.error}` }
+      {
+        id: toastId,
+        description: `Step ${first.stepIndex + 1}: ${describeFailedRun(first)?.reason ?? first.error}`,
+      }
     );
     keepWorkflowRunFailure(toastId);
   } else if (result.status === "cancelled") {
@@ -268,19 +267,19 @@ export function toastRunOutcome(
     const step = automation?.steps[index];
     // What the step is, so the user need not count in the editor (#6026).
     const what = step ? stepWhat(step) : "";
-    toast.error(
-      result.notStarted
+    // One wording of why and what next, shared with the History (#7158).
+    const words = describeFailedRun(result);
+    // Run again… when nothing in the automation needs changing; else its editor.
+    const actions = automation ? failedRunActions(automation.id, words?.retryable === true) : {};
+    toast.failure({
+      title: result.notStarted
         ? `“${workflowName}” was not run`
         : `“${workflowName}” failed at step ${index + 1}${what}`,
-      {
-        id: toastId,
-        description: [ranBefore(index, result), result.error].filter(Boolean).join(" "),
-        // Nothing is wrong with the automation when its program was refused (C-003).
-        ...(automation
-          ? failedRunActions(automation.id, result.error?.startsWith(refusedStart()) === true)
-          : {}),
-      }
-    );
+      reason: [ranBefore(index, result), words?.reason].filter(Boolean).join(" ") || undefined,
+      next: words?.next ?? undefined,
+      id: toastId,
+      ...actions,
+    });
     keepWorkflowRunFailure(toastId);
   }
 }
@@ -361,7 +360,12 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     const refusal = localProcessRefusal(get(), workflow);
     if (refusal) {
       frontendLog("workflow", `run of "${workflow.name}" refused: ${refusal}`);
-      return { status: "failed", stepsCompleted: 0, error: refusal };
+      return {
+        status: "failed",
+        stepsCompleted: 0,
+        error: refusal,
+        failure: { kind: "blocked", reason: refusal },
+      };
     }
     // Nobody is there to type what it waits for (#6025): not started, rather than
     // left standing at the prompt an earlier step opened. The History says so.
@@ -380,6 +384,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
       stepsCompleted: 0,
       total: workflow.steps.length,
       error: t("automation.wait.unattended"),
+      failure: { kind: "unattended" },
       tabId: targetTabId,
       targetLabel: targetLabel || undefined,
       origin: triggeredBy,
@@ -387,15 +392,21 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     recordAutomationRun(set, notRun, "workflow");
     frontendLog("workflow", `run of "${workflow.name}" refused: it waits for the user`);
     if (!fanout) {
-      toast.error(`Automation “${workflow.name}” was not run`, {
+      // Worded and offered as a single run's failure is (#7164).
+      const words = describeFailedRun(notRun);
+      toast.failure({
+        title: `Couldn't run “${workflow.name}”`,
+        reason: words?.reason,
+        next: words?.next ?? undefined,
         id: `automation-wait-refused-${workflowId}`,
-        description: t("automation.wait.unattended"),
+        ...failedRunActions(workflowId, words?.retryable === true),
       });
     }
     return {
       status: "failed",
       stepsCompleted: 0,
       error: t("automation.wait.unattended"),
+      failure: { kind: "unattended" },
       historyRunId: notRun.id,
     };
   };
@@ -442,9 +453,10 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     goesOn: boolean
   ): Promise<LocalProcessDecision> => {
     if (!currentSettingsView().workflowLocalProcessEnabled) {
-      toast.error("Local process execution is disabled", {
-        description:
-          "Enable it in Settings ▸ Local programs before this automation can run a local program.",
+      toast.failure({
+        title: `Couldn't start “${program}”`,
+        reason: "Local process execution is disabled.",
+        next: "Enable it in Settings ▸ Local programs before this automation can run a local program.",
       });
       return { ok: false };
     }
@@ -499,7 +511,11 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
         await confirmLocalProcess(program, args, callChain, path);
       } catch (err) {
         // It was allowed for this run; it is asked about again the next time.
-        toast.error("The command was not remembered", { description: errorMessage(err) });
+        toast.failure({
+          title: "Couldn't remember the command",
+          reason: err,
+          next: "It runs this time; you are asked about it again the next time.",
+        });
       }
     }
     if (decision === "always" && remember === "program") {
@@ -526,9 +542,10 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     // checks it once more.
     if (!experimentalFeaturesOn()) {
       frontendLog("workflow", `refused local program (experimental features are off): ${program}`);
-      toast.error("Local process was not run", {
+      toast.failure({
+        title: `Couldn't start “${program}”`,
+        reason: LOCAL_PROCESS_REASON,
         id: localProcessRefusalToastId(workflowId),
-        description: LOCAL_PROCESS_REASON,
       });
       return false;
     }
@@ -881,6 +898,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
           : result.status === "cancelled"
             ? stopReason
             : undefined,
+      failure: result.status === "failed" ? result.failure : undefined,
       continuedFailures: result.continuedFailures?.length || undefined,
       tabId: targetTabId,
       targetLabel: targetLabel || undefined,

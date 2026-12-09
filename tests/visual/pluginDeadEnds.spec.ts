@@ -1,0 +1,235 @@
+/**
+ * #7160: plugin flows that used to end on a dead end, for a usability review.
+ *
+ * - "Check for updates" with failed checks beside a found update: the failure
+ *   toast names the plugins and offers Retry, and each failed row carries a
+ *   red "Update check failed" dot beside the amber update dot.
+ * - Uninstall from the detail tab: the tab closes and a toast confirms it.
+ * - The plugin-exit strip of a plugin turned off after repeated crashes:
+ *   Re-enable… instead of a dead Restart session, with the reason.
+ *
+ * Each state is screenshotted in Dark and Light to `screens/plugin-dead-ends/`.
+ * The detail tab's missing-plugin card is caught by surfaces.spec.ts.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+
+import type { VisualScenario } from "./harness/mockBackend";
+import type { VisualHandle } from "./harness/visualHandle";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const THEMES = ["dark", "light"] as const;
+
+test.use({ viewport: { width: 1280, height: 800 } });
+
+/** An installed, active plugin that publishes its own updates. */
+function plugin(id: string, name: string) {
+  return {
+    manifest: {
+      id,
+      name,
+      version: "1.0.0",
+      author: "Visual",
+      description: `${name} for the visual check`,
+      license: "MIT",
+      apiVersion: "1.0",
+      platforms: ["linux", "macos", "windows"],
+      permissions: [],
+      extensions: {},
+      updateUrl: `https://plugins.example.com/${id}/update.json`,
+    },
+    state: "active",
+    installedAt: Date.parse("2026-10-01T12:00:00Z"),
+  };
+}
+
+const PLUGINS = [
+  plugin("kube-exec", "Kubernetes Exec"),
+  plugin("docker-exec", "Docker Exec"),
+  plugin("serial-tools", "Serial Tools"),
+  plugin("syslog", "Syslog Highlighter"),
+];
+
+/** `check_plugin_updates`: one update, two failed checks, one up to date. */
+const CHECK_RESULTS = [
+  {
+    pluginId: "kube-exec",
+    outcome: {
+      pluginId: "kube-exec",
+      installedVersion: "1.0.0",
+      latestVersion: "1.1.0",
+      status: "updateAvailable",
+      downloadUrl: "https://plugins.example.com/kube-exec.termihub-plugin",
+      sha256: "0".repeat(64),
+      minHostAbi: "1.0",
+    },
+  },
+  { pluginId: "docker-exec", error: "The update server answered 404 Not Found" },
+  { pluginId: "serial-tools", error: "The update server answered 404 Not Found" },
+  {
+    pluginId: "syslog",
+    outcome: {
+      pluginId: "syslog",
+      installedVersion: "1.0.0",
+      latestVersion: "1.0.0",
+      status: "upToDate",
+      downloadUrl: "https://plugins.example.com/syslog.termihub-plugin",
+      sha256: "0".repeat(64),
+      minHostAbi: "1.0",
+    },
+  },
+];
+
+const EMPTY_INDEX = {
+  url: "https://plugins.example.com/index.json",
+  isDefault: true,
+  signature: "verified",
+  entries: [],
+};
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+async function boot(page: Page, scenario: VisualScenario): Promise<void> {
+  await page.addInitScript((s) => {
+    window.__VISUAL_SCENARIO__ = s;
+  }, scenario);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await page.evaluate(async () => {
+    await window.__visual.store.getState().loadPlugins();
+  });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await settle(page);
+}
+
+async function showPlugins(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const state = window.__visual.store.getState() as unknown as {
+      sidebarView: string;
+      sidebarCollapsed: boolean;
+      setSidebarView(view: string): void;
+    };
+    if (state.sidebarView !== "plugins" || state.sidebarCollapsed) state.setSidebarView("plugins");
+  });
+  await page.locator("[data-testid=plugin-manager]").waitFor();
+}
+
+async function shoot(
+  page: Page,
+  target: Locator,
+  name: string,
+  testInfo: TestInfo,
+  themes: readonly string[] = THEMES
+): Promise<void> {
+  for (const theme of themes) {
+    await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+    await settle(page);
+    await expect(target).toBeVisible();
+    const file = join(SCREENS, "plugin-dead-ends", `${name}-${theme}.png`);
+    await target.screenshot({ path: file, animations: "disabled" });
+    await testInfo.attach(`plugin dead ends ${name} (${theme})`, {
+      path: file,
+      contentType: "image/png",
+    });
+  }
+}
+
+test("a failed update check names the plugins, offers Retry and marks their rows", async ({
+  page,
+}, testInfo) => {
+  await boot(page, {
+    answers: {
+      list_plugins: PLUGINS,
+      check_plugin_updates: CHECK_RESULTS,
+      fetch_plugin_index: EMPTY_INDEX,
+    },
+  });
+  await showPlugins(page);
+  await page.locator("[data-testid=plugin-check-updates]").click();
+
+  const toast = page.locator("[data-testid=plugin-check-updates-failed]");
+  await expect(toast).toContainText("Couldn't check “Docker Exec” and “Serial Tools” for updates");
+  await expect(toast).toContainText("The update server answered 404 Not Found");
+  await expect(page.locator("[data-testid=plugin-check-updates-retry]")).toBeVisible();
+
+  // The found update still shows; the failed rows carry the red dot.
+  await expect(page.locator("[data-testid=plugin-update-badge-kube-exec]")).toHaveClass(
+    /status-dot--notice/
+  );
+  for (const id of ["docker-exec", "serial-tools"]) {
+    const dot = page.locator(`[data-testid=plugin-update-failed-${id}]`);
+    await expect(dot).toHaveClass(/status-dot--error/);
+    await expect(dot).toHaveAttribute("aria-label", "Update check failed");
+  }
+  await expect(page.locator("[data-testid=plugin-update-failed-syslog]")).toHaveCount(0);
+  await expect(page.locator("[data-testid=plugin-update-failed-kube-exec]")).toHaveCount(0);
+
+  await shoot(page, page.locator("[data-testid=sidebar]"), "plugins-check-failed", testInfo);
+  await shoot(page, toast, "toast-check-failed", testInfo);
+});
+
+test("uninstall closes the detail tab and confirms with a toast", async ({ page }, testInfo) => {
+  await boot(page, { answers: { list_plugins: PLUGINS } });
+  await showPlugins(page);
+  await page.locator("[data-testid=plugin-row-docker-exec]").click();
+  const detail = page.locator("[data-testid=plugin-detail]");
+  await expect(detail).toContainText("Docker Exec");
+
+  // The mock's list_plugins answers the same list afterwards: only the tab
+  // and the toast are under test.
+  await detail.locator("[data-testid=plugin-action-uninstall]").click();
+  await page.locator("[data-testid=plugin-uninstall-confirm]").click();
+
+  await expect(page.locator("[data-testid=plugin-detail]")).toHaveCount(0);
+  await expect(page.locator("[data-testid=plugin-detail-missing]")).toHaveCount(0);
+  const toast = page.locator("[data-sonner-toast]", { hasText: "Uninstalled Docker Exec" });
+  await expect(toast).toBeVisible();
+  await shoot(page, toast, "toast-uninstalled", testInfo, ["dark"]);
+});
+
+for (const theme of THEMES) {
+  test(`an auto-disabled plugin's strip offers Re-enable… (${theme})`, async ({
+    page,
+  }, testInfo) => {
+    await page.goto(`/tests/visual/harness/plugin-exit.html?theme=${theme}`);
+    const strip = page.locator("[data-testid=terminal-plugin-exit]");
+    await expect(strip).toContainText(
+      "Disabled after 3 crashes. Re-enable it in Settings ▸ Plugins to use it again."
+    );
+    await expect(page.locator("[data-testid=terminal-plugin-exit-reenable-btn]")).toHaveText(
+      "Re-enable…"
+    );
+    await expect(page.locator("[data-testid=terminal-plugin-exit-restart-btn]")).toHaveCount(0);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const file = join(SCREENS, "plugin-dead-ends", `strip-auto-disabled-${theme}.png`);
+    await page.locator("[data-testid=plugin-exit-slot]").screenshot({ path: file });
+    await testInfo.attach(`plugin exit strip auto-disabled (${theme})`, {
+      path: file,
+      contentType: "image/png",
+    });
+
+    // A crash termiHub restarted from keeps Restart session.
+    await page.goto(`/tests/visual/harness/plugin-exit.html?theme=${theme}&state=restarted`);
+    await expect(page.locator("[data-testid=terminal-plugin-exit]")).toContainText(
+      "termiHub restarted the plugin (1 of 3)."
+    );
+    await expect(page.locator("[data-testid=terminal-plugin-exit-restart-btn]")).toBeEnabled();
+    await expect(page.locator("[data-testid=terminal-plugin-exit-reenable-btn]")).toHaveCount(0);
+  });
+}

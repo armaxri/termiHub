@@ -18,6 +18,7 @@ import {
   automationRunTargets,
   automationRunTone,
   nextStepAfter,
+  whyRunEnded,
   nextStepAfterGap,
   presentRowParts,
   runsOfAutomation,
@@ -118,17 +119,47 @@ describe("automation history format (#5818, slice 9)", () => {
   });
 
   it.each([
-    ["nobody pressed Continue within 5 minutes; nothing more was typed", /press Continue/],
-    ["it waits for somebody to type, and nobody was there", /Run it yourself/],
-    ["The terminal stopped accepting input", /Connect the terminal/],
-    ["wait-for-output timed out after 30000 ms", /pattern/],
-    ["local process “x” exited with code 2", /by hand/],
-    ["something else", null],
-  ])("says what to do after: %s", (error, next) => {
-    const text = nextStepAfter({ status: "failed", error });
+    [{ kind: "waitTimedOut", minutes: 5 }, /press Continue/],
+    [{ kind: "unattended" }, /Run it yourself/],
+    [{ kind: "disconnected" }, /Connect the terminal/],
+    [{ kind: "outputTimeout", pattern: "ok", isRegex: false, timeoutMs: 30_000 }, /more time/],
+    [{ kind: "programExit", program: "x", exitCode: 2 }, /by hand/],
+    [{ kind: "blocked", reason: "Step 2 is from a newer termiHub. Update termiHub." }, null],
+  ])("says what to do after a failure of kind %o (#7158)", (failure, next) => {
+    const text = nextStepAfter({ status: "failed", error: "raw", failure });
     if (next === null) expect(text).toBeNull();
     else expect(text).toMatch(next);
-    expect(nextStepAfter({ status: "completed", error })).toBeNull();
+    expect(nextStepAfter({ status: "completed", error: "raw", failure })).toBeNull();
+  });
+
+  it("words why from the kind, never from the runner's text (#7158)", () => {
+    const failure = {
+      kind: "outputTimeout",
+      pattern: "deployed",
+      isRegex: false,
+      timeoutMs: 60_000,
+    };
+    const why = whyRunEnded({
+      status: "failed",
+      error: 'wait-for-output timed out after 60000 ms waiting for text "deployed"',
+      failure,
+    });
+    expect(why).toBe("Waited 60 s for “deployed”, but it never appeared.");
+  });
+
+  it("still shows an old record that has only its text (#7158)", () => {
+    const old = { status: "failed", error: "wait-for-output timed out after 300 ms" } as const;
+    expect(whyRunEnded(old)).toBe("Wait-for-output timed out after 300 ms");
+    expect(nextStepAfter(old)).toBeNull();
+    // A stored kind this version does not know falls back to the text too.
+    expect(whyRunEnded({ ...old, failure: { kind: "fromTheFuture" } })).toBe(
+      "Wait-for-output timed out after 300 ms"
+    );
+    // A stopped run says what stopped it.
+    expect(whyRunEnded({ status: "cancelled", error: "stopped by “Deploy”" })).toBe(
+      "Stopped by “Deploy”"
+    );
+    expect(whyRunEnded({ status: "completed" })).toBeNull();
   });
 
   it("says what to do about a time at which nothing ran (B-033)", () => {

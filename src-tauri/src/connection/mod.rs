@@ -13,6 +13,7 @@ pub mod recovery;
 pub mod secret_fields;
 pub(crate) mod secret_migration;
 pub mod settings;
+pub mod settings_number;
 pub mod shell_integration;
 pub mod storage;
 pub mod tree;

@@ -24,6 +24,8 @@ import type {
   PluginInstallPendingConfirmation,
 } from "@/types/plugin";
 import { frontendLog } from "@/utils/frontendLog";
+import { getAllLeaves } from "@/utils/panelTree";
+import { getComposedLayout } from "@/store/layoutHelpers";
 
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
@@ -147,7 +149,11 @@ export interface PluginsSlice {
     trustPublisher: boolean,
     confirmations?: PluginInstallConfirmations
   ) => Promise<PluginInstallPendingConfirmation | null>;
-  /** Uninstall a plugin by id, then refresh the list. Toasts feedback; rejects on failure. */
+  /**
+   * Uninstall a plugin by id, then refresh the list. On success it closes the
+   * plugin's detail tab and confirms with a toast (#7160); on failure it toasts
+   * the reason and rejects.
+   */
   uninstallPlugin: (pluginId: string) => Promise<void>;
   /** Enable (activate) a plugin by id, then refresh the list. Toasts feedback; rejects on failure. */
   enablePlugin: (pluginId: string) => Promise<void>;
@@ -170,6 +176,20 @@ export interface PluginsSlice {
    * (#1997), or `null` when none is selected. Drives the sidebar row highlight.
    */
   selectedPluginId: string | null;
+}
+
+/**
+ * Close every detail tab that shows `pluginId` (#7160): after an uninstall it
+ * would only say "This plugin is no longer installed."
+ */
+function closePluginDetailTabs(get: () => AppState, pluginId: string): void {
+  for (const leaf of getAllLeaves(getComposedLayout(get()).rootPanel)) {
+    for (const tab of leaf.tabs) {
+      if (tab.contentType === "plugin-detail" && tab.pluginDetailMeta?.pluginId === pluginId) {
+        get().closeTab(tab.id, leaf.id);
+      }
+    }
+  }
 }
 
 export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = (set, get) => ({
@@ -261,6 +281,10 @@ export const createPluginsSlice: StateCreator<AppState, [], [], PluginsSlice> = 
       toast.failure({ title: `Couldn't uninstall ${name}`, reason: err, id: toastId });
       throw err;
     }
+    closePluginDetailTabs(get, pluginId);
+    if (get().selectedPluginId === pluginId) set({ selectedPluginId: null });
+    // toast-policy: explains-outcome — the detail tab that showed the plugin closes, so nothing on screen says it was removed (#7160)
+    toast.success(`Uninstalled ${name}`);
   },
 
   enablePlugin: async (pluginId) => {
