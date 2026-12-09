@@ -1,4 +1,4 @@
-import { CREDENTIAL_STORAGE_CHOICES } from "@/utils/credentialStorageCopy";
+import { credentialStorageChoices } from "@/utils/credentialStorageCopy";
 
 /** One rendered credential-storage card, as the user reads it. */
 interface StorageCardView {
@@ -25,7 +25,7 @@ export function readStorageCards(group: Element): StorageCardView[] {
 
 /** What every surface must show: the shared list, in its order. */
 export function expectedStorageCards(): StorageCardView[] {
-  return CREDENTIAL_STORAGE_CHOICES.map((c) => ({
+  return credentialStorageChoices().map((c) => ({
     label: c.label,
     icon: c.mode,
     badge: c.badge ?? null,

@@ -9,6 +9,7 @@
 
 import type { CredentialStorageMode } from "@/types/generated/CredentialStorageMode";
 import type { SettingsField } from "@/types/schema";
+import { credentialStoreName, type Platform } from "@/utils/platform";
 
 /** Settings key every connection type uses for "save my secret" (core `SAVE_PASSWORD_KEY`). */
 export const SAVE_PASSWORD_KEY = "savePassword";
@@ -19,11 +20,16 @@ export const CREDENTIAL_STORAGE_OFF_TEXT =
 
 /**
  * Help paragraph for the editor's save toggle before any storage choice exists
- * (#5187): turning it on asks where to keep passwords.
+ * (#5187): turning it on asks where to keep passwords. It recommends this
+ * platform's store by name (#7183).
  */
-export const CREDENTIAL_STORAGE_CHOOSE_TEXT =
-  "Turning this on asks once where termiHub should keep passwords — the OS Keychain " +
-  "is recommended. You can change it later under Settings ▸ Passwords.";
+export function credentialStorageChooseText(platform?: Platform): string {
+  return (
+    "Turning this on asks once where termiHub should keep passwords — " +
+    `${credentialStoreName(platform).place} is recommended. ` +
+    "You can change it later under Settings ▸ Passwords."
+  );
+}
 
 /**
  * Under a connect-time prompt's save box before any storage choice exists
@@ -63,16 +69,23 @@ export const ENABLE_CREDENTIAL_STORAGE_LABEL = "Enable credential storage…";
 export const SAVE_OFF_REMOVES_TEXT =
   "Turning this off removes the saved password or passphrase when you save.";
 
-const MODE_PARAGRAPH: Record<CredentialStorageMode, string> = {
-  none: CREDENTIAL_STORAGE_OFF_TEXT,
-  os_keychain:
-    "Credentials are stored in your operating system's keychain (macOS Keychain, " +
-    "Windows Credential Manager, or Linux Secret Service). The OS manages access, " +
-    "so there is nothing extra to unlock.",
-  master_password:
-    "The vault is protected by your master password using AES-256-GCM encryption. " +
-    "You will be asked for the master password once per session to unlock the vault.",
-};
+/** The save toggle's paragraph per mode; the system store named for `platform` (#7183). */
+function modeParagraph(mode: CredentialStorageMode, platform?: Platform): string {
+  switch (mode) {
+    case "none":
+      return CREDENTIAL_STORAGE_OFF_TEXT;
+    case "os_keychain":
+      return (
+        `Credentials are stored in ${credentialStoreName(platform).place}. ` +
+        "The operating system manages access to them."
+      );
+    case "master_password":
+      return (
+        "The vault is protected by your master password using AES-256-GCM encryption. " +
+        "You will be asked for the master password once per session to unlock the vault."
+      );
+  }
+}
 
 /**
  * The paragraph describing where saved credentials go for `mode`, or `null`
@@ -83,8 +96,8 @@ export function credentialStorageParagraph(
   mode: CredentialStorageMode | undefined,
   needsChoice = false
 ): string | null {
-  if (needsChoice) return CREDENTIAL_STORAGE_CHOOSE_TEXT;
-  return mode ? MODE_PARAGRAPH[mode] : null;
+  if (needsChoice) return credentialStorageChooseText();
+  return mode ? modeParagraph(mode) : null;
 }
 
 /**
@@ -160,10 +173,13 @@ export const CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL = "Not for this connection";
  * a store up from it (#5825). Shown inline instead of a toast: the result is
  * visible where the user acted (toast policy #5859).
  */
-export function credentialStorageChosenText(mode: CredentialStorageMode): string | null {
+export function credentialStorageChosenText(
+  mode: CredentialStorageMode,
+  platform?: Platform
+): string | null {
   switch (mode) {
     case "os_keychain":
-      return "Passwords will be stored in the OS Keychain.";
+      return `Passwords will be stored in ${credentialStoreName(platform).place}.`;
     case "master_password":
       return "Passwords will be stored in your master-password vault.";
     default:
@@ -175,21 +191,8 @@ export function credentialStorageChosenText(mode: CredentialStorageMode): string
 export const CREDENTIAL_STORAGE_CHANGE_LATER_TEXT =
   "You can change this any time under Settings ▸ Passwords ▸ Credential storage.";
 
-/**
- * The credential-storage options, OS Keychain first (recommended, pre-selected
- * in the chooser). The single list both the first-use chooser and Settings ▸
- * Passwords ▸ Credential storage render (#5553), so the user meets the same
- * order, names, descriptions and badge on both surfaces.
- */
-export const CREDENTIAL_STORAGE_CHOICES: CredentialStorageChoiceCopy[] = [
-  {
-    mode: "os_keychain",
-    label: "OS Keychain",
-    badge: "Recommended",
-    description:
-      "Managed by your operating system and unlocked with your login. " +
-      "Nothing extra to remember.",
-  },
+/** The options after the system store, the same on every platform. */
+const OTHER_CHOICES: CredentialStorageChoiceCopy[] = [
   {
     mode: "master_password",
     label: "Master password",
@@ -205,12 +208,34 @@ export const CREDENTIAL_STORAGE_CHOICES: CredentialStorageChoiceCopy[] = [
 ];
 
 /**
- * The storing options by their exact option labels ("OS Keychain or Master
+ * The credential-storage options, the system store first (recommended,
+ * pre-selected in the chooser). The single list both the first-use chooser and
+ * Settings ▸ Passwords ▸ Credential storage render (#5553), so the user meets
+ * the same order, names, descriptions and badge on both surfaces. The system
+ * store is named and described for `platform` (#7183): "macOS Keychain",
+ * "Windows Credential Manager" or "Secret Service keyring".
+ */
+export function credentialStorageChoices(platform?: Platform): CredentialStorageChoiceCopy[] {
+  const store = credentialStoreName(platform);
+  return [
+    {
+      mode: "os_keychain",
+      label: store.label,
+      badge: "Recommended",
+      description: store.description,
+    },
+    ...OTHER_CHOICES,
+  ];
+}
+
+/**
+ * The storing options by their exact option labels ("macOS Keychain or Master
  * password"), in chooser order, so text that points at them never drifts from
  * the cards (#5685).
  */
 function storingOptionLabels(): string {
-  return CREDENTIAL_STORAGE_CHOICES.filter((c) => c.mode !== "none")
+  return credentialStorageChoices()
+    .filter((c) => c.mode !== "none")
     .map((c) => c.label)
     .join(" or ");
 }
@@ -218,7 +243,7 @@ function storingOptionLabels(): string {
 /**
  * Settings ▸ Passwords line shown in place of a vault-dependent action while no
  * credential storage is chosen (#5685), e.g. "Passwords aren't saved —
- * choose OS Keychain or Master password above to use shared credentials."
+ * choose macOS Keychain or Master password above to use shared credentials."
  */
 export function credentialStorageOffText(purpose: string): string {
   // In the words of the option the user picked, "Don't save passwords" (#5860, G-011).

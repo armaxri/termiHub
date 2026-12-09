@@ -1,5 +1,6 @@
 import type { CredentialStorageMode, SwitchCredentialStoreResult } from "@/types/credential";
 import { t, tf } from "@/i18n/catalog";
+import { credentialStoreName } from "@/utils/platform";
 
 /**
  * How many passwords the current store holds, as the switch confirmation uses
@@ -26,11 +27,19 @@ export function savedPasswords(count: number): string {
   });
 }
 
-/** Where a storing mode keeps passwords: "the OS Keychain" / "your master-password vault". */
+/**
+ * Where a storing mode keeps passwords: this platform's store ("the macOS
+ * Keychain", "Windows Credential Manager", "the Secret Service keyring",
+ * #7183) or "your master-password vault".
+ */
 export function storagePlace(mode: CredentialStorageMode): string {
-  return t(
-    mode === "os_keychain" ? "credentialSwitch.place.keychain" : "credentialSwitch.place.vault"
-  );
+  return mode === "os_keychain" ? credentialStoreName().place : t("credentialSwitch.place.vault");
+}
+
+/** The `{store}` and `{storeLabel}` of the system store's messages on this platform (#7183). */
+function storeParams(): { store: string; storeLabel: string } {
+  const name = credentialStoreName();
+  return { store: name.place, storeLabel: name.label };
 }
 
 /**
@@ -91,21 +100,22 @@ export function switchConfirmCopy(
     };
   }
   if (to === "os_keychain") {
+    const store = storeParams();
     const move = from === "master_password" && count !== 0;
     if (!move) {
       return {
-        title: t("credentialSwitch.confirm.toKeychain.fresh.title"),
-        text: t("credentialSwitch.confirm.toKeychain.fresh.text"),
-        action: t("credentialSwitch.confirm.toKeychain.fresh.action"),
+        title: tf("credentialSwitch.confirm.toKeychain.fresh.title", store),
+        text: tf("credentialSwitch.confirm.toKeychain.fresh.text", store),
+        action: tf("credentialSwitch.confirm.toKeychain.fresh.action", store),
         destructive: false,
       };
     }
     return {
       title: counted
-        ? tf("credentialSwitch.confirm.toKeychain.move.title", { passwords })
-        : t("credentialSwitch.confirm.toKeychain.moveUncounted.title"),
-      text: t("credentialSwitch.confirm.toKeychain.move.text"),
-      action: t("credentialSwitch.confirm.toKeychain.move.action"),
+        ? tf("credentialSwitch.confirm.toKeychain.move.title", { ...store, passwords })
+        : tf("credentialSwitch.confirm.toKeychain.moveUncounted.title", store),
+      text: tf("credentialSwitch.confirm.toKeychain.move.text", store),
+      action: tf("credentialSwitch.confirm.toKeychain.move.action", store),
       destructive: false,
     };
   }
@@ -122,7 +132,7 @@ export function switchConfirmCopy(
     title: counted
       ? tf("credentialSwitch.confirm.toMaster.move.title", { passwords })
       : t("credentialSwitch.confirm.toMaster.moveUncounted.title"),
-    text: t("credentialSwitch.confirm.toMaster.move.text"),
+    text: tf("credentialSwitch.confirm.toMaster.move.text", storeParams()),
     action: t("credentialSwitch.confirm.toMaster.move.action"),
     destructive: false,
   };
@@ -218,17 +228,15 @@ export function switchResultSummary(view: SwitchResultView): string {
     case "success":
     default:
       if (migratedCount === 0 || previousMode === "none") {
-        return t(
-          toKeychain
-            ? "credentialSwitch.result.using.keychain"
-            : "credentialSwitch.result.using.vault"
-        );
+        return toKeychain
+          ? tf("credentialSwitch.result.using.keychain", storeParams())
+          : t("credentialSwitch.result.using.vault");
       }
       return tf(
         toKeychain
           ? "credentialSwitch.result.moved.toKeychain"
           : "credentialSwitch.result.moved.toVault",
-        { passwords: savedPasswords(migratedCount) }
+        { ...storeParams(), passwords: savedPasswords(migratedCount) }
       );
   }
 }

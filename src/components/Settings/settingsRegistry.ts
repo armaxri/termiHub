@@ -650,6 +650,12 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     keywords: [
       "credential",
       "keychain",
+      // The system store's names on Windows and Linux (#7183).
+      "credential manager",
+      "keyring",
+      "secret service",
+      "gnome keyring",
+      "kwallet",
       "master password",
       "security",
       "encryption",

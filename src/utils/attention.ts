@@ -26,7 +26,8 @@
  */
 import type { UpdateChip } from "@/components/StatusBar/updateChipState";
 import type { CredentialStoreStatusInfo } from "@/types/credential";
-import { t } from "@/i18n/catalog";
+import { tf } from "@/i18n/catalog";
+import { credentialStoreName } from "@/utils/platform";
 import { serviceCountLabel, type ServiceModel } from "@/utils/serviceModel";
 
 /** The two attention tones: offered or waiting (notice), failed (error). */
@@ -203,7 +204,11 @@ export function keychainAttention(
   status: CredentialStoreStatusInfo | null | undefined
 ): Attention | null {
   if (status?.mode !== "os_keychain" || status.status !== "unavailable") return null;
-  return { tone: "notice", label: t("statusBar.keychain.unavailable") };
+  // "Credential Manager unavailable" on Windows, "Keyring unavailable" on Linux (#7183).
+  return {
+    tone: "notice",
+    label: tf("statusBar.keychain.unavailable", { name: credentialStoreName().short }),
+  };
 }
 
 /**

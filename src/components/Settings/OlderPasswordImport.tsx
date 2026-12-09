@@ -4,7 +4,7 @@ import { useAppStore } from "@/store/appStore";
 import type { CredentialStorageMode } from "@/types/credential";
 import { Button } from "@/components/ui";
 import {
-  CREDENTIAL_STORAGE_CHOICES,
+  credentialStorageChoices,
   credentialRestoreStorageOffText,
   SET_UP_CREDENTIAL_STORAGE_LABEL,
 } from "@/utils/credentialStorageCopy";
@@ -36,7 +36,7 @@ export function useOlderPasswordImport() {
   const mode: CredentialStorageMode = credentialStoreStatus?.mode ?? "none";
   const status = credentialStoreStatus?.status;
   const reason = unavailableReason(mode, status);
-  const storeLabel = CREDENTIAL_STORAGE_CHOICES.find((c) => c.mode === mode)?.label ?? mode;
+  const storeLabel = credentialStorageChoices().find((c) => c.mode === mode)?.label ?? mode;
 
   const openImport = useCallback(async () => {
     if (mode === "master_password" && status === "locked" && !(await requestUnlock())) return;

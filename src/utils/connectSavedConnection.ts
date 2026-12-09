@@ -78,7 +78,11 @@ import {
   ensureCredentialStoreUnlockedForConnect,
 } from "@/utils/ensureCredentialStoreUnlocked";
 import { frontendLog } from "@/utils/frontendLog";
-import { credentialReadNotice, credentialReadRefusal } from "@/utils/credentialReadError";
+import {
+  credentialReadDetails,
+  credentialReadNotice,
+  credentialReadRefusal,
+} from "@/utils/credentialReadError";
 import { toastingSaveFailure } from "@/utils/credentialSaveFailure";
 import {
   holdTypedGraphicalSecret,
@@ -614,6 +618,11 @@ export async function connectSavedConnection(
     let rejectedCredentialNotice = resolution.readError
       ? credentialReadNotice(resolution.readError, resolution.credentialType)
       : "";
+    // Its technical reason goes behind the prompt's "Details" (#7183). A read
+    // error means nothing stored was used, so the notice is never replaced.
+    const readErrorDetails = resolution.readError
+      ? credentialReadDetails(resolution.readError)
+      : "";
     // The saved per-connection secret was rejected and kept (#5156).
     let savedRejected = false;
 
@@ -726,6 +735,7 @@ export async function connectSavedConnection(
       ...(savedRejected ? { savedRejected: true } : {}),
       // Titled after the real transport, never "SSH" for telnet (#5617).
       ...(transport ? { transport } : {}),
+      ...(readErrorDetails ? { noticeDetails: readErrorDetails } : {}),
     };
     if (authMethod === "password") {
       const host = readConfigString(connection.config, "host") ?? "";

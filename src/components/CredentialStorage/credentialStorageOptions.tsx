@@ -1,7 +1,7 @@
 import { KeyRound, LockKeyhole, ShieldOff, type LucideIcon } from "lucide-react";
 import type { RadioGroupOption } from "@/components/ui";
 import type { CredentialStorageMode } from "@/types/credential";
-import { CREDENTIAL_STORAGE_CHOICES } from "@/utils/credentialStorageCopy";
+import { credentialStorageChoices } from "@/utils/credentialStorageCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./CredentialStorageChooser.css";
 
@@ -17,7 +17,7 @@ export const CREDENTIAL_STORAGE_ICONS: Record<CredentialStorageMode, LucideIcon>
 
 /**
  * The credential-storage radio cards, built from the one shared option list
- * ({@link CREDENTIAL_STORAGE_CHOICES}). The first-use chooser and Settings ▸
+ * ({@link credentialStorageChoices}). The first-use chooser and Settings ▸
  * Passwords ▸ Credential storage both render these, so the two surfaces show
  * the same order, names, descriptions and Recommended badge (#5553). Only the
  * test ids differ per surface.
@@ -25,7 +25,7 @@ export const CREDENTIAL_STORAGE_ICONS: Record<CredentialStorageMode, LucideIcon>
 export function credentialStorageRadioOptions(
   testIdFor: (mode: CredentialStorageMode) => string
 ): RadioGroupOption[] {
-  return CREDENTIAL_STORAGE_CHOICES.map((option) => {
+  return credentialStorageChoices().map((option) => {
     const Icon = CREDENTIAL_STORAGE_ICONS[option.mode];
     return {
       value: option.mode,

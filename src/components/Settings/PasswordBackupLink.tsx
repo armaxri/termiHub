@@ -3,6 +3,7 @@ import { useAppStore } from "@/store/appStore";
 import type { CredentialStorageMode } from "@/types/credential";
 import { Button } from "@/components/ui";
 import { credentialStorageOffText } from "@/utils/credentialStorageCopy";
+import { credentialStoreName } from "@/utils/platform";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -13,7 +14,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 export function passwordBackupText(mode: CredentialStorageMode): string | null {
   const where =
     mode === "os_keychain"
-      ? "Passwords saved in the OS Keychain"
+      ? `Passwords saved in ${credentialStoreName().place}`
       : mode === "master_password"
         ? "Passwords in your master-password vault"
         : null;

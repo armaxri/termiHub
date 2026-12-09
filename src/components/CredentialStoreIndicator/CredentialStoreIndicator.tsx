@@ -6,7 +6,8 @@ import { lockPasswordsNow, openUnlockPasswords } from "@/utils/credentialLock";
 import { keychainAttention } from "@/utils/attention";
 import { openPasswordsSettings } from "@/utils/credentialSaveFailure";
 import "./CredentialStoreIndicator.css";
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
+import { credentialStoreName } from "@/utils/platform";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
@@ -16,10 +17,11 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  * "Locked"/"Unlocked" at normal contrast, outlined so it reads as a control;
  * a click opens the unlock dialog when locked and locks the store now when
  * unlocked. Toasts keep clear of the status bar (#5830), so none covers it.
- * For "os_keychain" mode it shows a static, non-interactive "Keychain"
- * indicator while the keychain works (the OS manages access, so there is no
- * in-app lock toggle). When the keychain can't be reached (#7074) it says
- * "Keychain unavailable" with the amber attention dot (#6901) and becomes a
+ * For "os_keychain" mode it shows a static, non-interactive indicator named
+ * for this platform's store — "Keychain", "Credential Manager" or "Keyring"
+ * (#7183) — while the store works (the OS manages access, so there is no
+ * in-app lock toggle). When the store can't be reached (#7074) it says
+ * "Keychain unavailable" (or that platform's name) with the amber attention dot (#6901) and becomes a
  * button that opens Settings ▸ Passwords, where the notice and "Use Master
  * password instead" are.
  * It is hidden for "none" mode.
@@ -36,9 +38,11 @@ export function CredentialStoreIndicator() {
   if (!status) return null;
 
   if (status.mode === "os_keychain") {
+    // Named for this platform: Keychain, Credential Manager, Keyring (#7183).
+    const store = credentialStoreName();
     const attention = keychainAttention(status);
     if (attention) {
-      const title = t("statusBar.keychain.unavailableTitle");
+      const title = tf("statusBar.keychain.unavailableTitle", { store: store.place });
       return (
         <button
           type="button"
@@ -64,13 +68,13 @@ export function CredentialStoreIndicator() {
     return (
       <span
         className="status-bar__item credential-indicator"
-        title={t("statusBar.keychain.title")}
+        title={tf("statusBar.keychain.title", { store: store.place })}
         data-state="available"
         data-testid="credential-store-indicator"
       >
         {/* The key glyph means saved credentials; no connection type uses it (#5850). */}
         <KeyRound size={ICON_SIZE.xs} data-icon="key-round" />
-        {t("statusBar.keychain.label")}
+        {tf("statusBar.keychain.label", { name: store.short })}
       </span>
     );
   }

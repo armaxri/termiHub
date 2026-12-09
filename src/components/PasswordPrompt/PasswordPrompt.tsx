@@ -71,6 +71,7 @@ export function PasswordPrompt() {
   const host = useAppStore((s) => s.passwordPromptHost);
   const username = useAppStore((s) => s.passwordPromptUsername);
   const notice = useAppStore((s) => s.passwordPromptNotice);
+  const noticeDetails = useAppStore((s) => s.passwordPromptNoticeDetails);
   const kind = useAppStore((s) => s.passwordPromptKind);
   const submitPassword = useAppStore((s) => s.submitPassword);
   const dismissPasswordPrompt = useAppStore((s) => s.dismissPasswordPrompt);
@@ -207,6 +208,16 @@ export function PasswordPrompt() {
           <p className="password-prompt__notice" role="alert" data-testid="password-prompt-notice">
             {notice}
           </p>
+        )}
+        {/* The store's technical reason stays out of the notice's sentence (#7183). */}
+        {notice && noticeDetails && (
+          <details
+            className="password-prompt__notice-details"
+            data-testid="password-prompt-notice-details"
+          >
+            <summary>{t("connection.details.show")}</summary>
+            <code className="password-prompt__notice-details-text">{noticeDetails}</code>
+          </details>
         )}
         <p
           className="password-prompt__description"
