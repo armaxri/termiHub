@@ -81,7 +81,7 @@ test("the start screen offers found PuTTY sessions, keeps the general link and s
     "empty-window-import-other"
   );
   await expect(page.locator("[data-testid=empty-window-privacy]")).toContainText(
-    "termiHub checks GitHub for updates. Nothing else is sent."
+    "termiHub checks GitHub for updates automatically."
   );
   await expect(page.locator("[data-testid=empty-window-privacy-link]")).toHaveText("Privacy");
   await expect(page.locator("[data-testid=empty-window-privacy-change]")).toHaveText("Change");

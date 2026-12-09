@@ -41,7 +41,7 @@ export const PALETTE_HINT = "Find any command with";
  * termiHub makes on its own, 5 seconds after start, so the welcome says so
  * before it happens.
  */
-export const PRIVACY_LINE = "termiHub checks GitHub for updates. Nothing else is sent.";
+export const PRIVACY_LINE = "termiHub checks GitHub for updates automatically.";
 
 /** Props of {@link EmptyWindowState}. */
 export interface EmptyWindowStateProps {
@@ -283,29 +283,31 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
             {welcome && autoCheckUpdates && (
               <p className="empty-window__hint" data-testid="empty-window-privacy">
                 {PRIVACY_LINE}{" "}
-                <Button
-                  variant="link"
-                  size="sm"
-                  aria-label="Privacy notice"
-                  onClick={() => {
-                    openHelpUrl(PRIVACY_URL).catch((err: unknown) => {
-                      toast.failure({ title: "Couldn't open the privacy notice", reason: err });
-                    });
-                  }}
-                  data-testid="empty-window-privacy-link"
-                >
-                  Privacy
-                </Button>
-                <span aria-hidden="true"> · </span>
-                <Button
-                  variant="link"
-                  size="sm"
-                  aria-label="Change update checks"
-                  onClick={() => openSettingsTab({ category: "updates" })}
-                  data-testid="empty-window-privacy-change"
-                >
-                  Change
-                </Button>
+                <span className="empty-window__privacy-links">
+                  <Button
+                    variant="link"
+                    size="sm"
+                    aria-label="Privacy notice"
+                    onClick={() => {
+                      openHelpUrl(PRIVACY_URL).catch((err: unknown) => {
+                        toast.failure({ title: "Couldn't open the privacy notice", reason: err });
+                      });
+                    }}
+                    data-testid="empty-window-privacy-link"
+                  >
+                    Privacy
+                  </Button>
+                  <span aria-hidden="true"> · </span>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    aria-label="Change update checks"
+                    onClick={() => openSettingsTab({ category: "updates" })}
+                    data-testid="empty-window-privacy-change"
+                  >
+                    Change
+                  </Button>
+                </span>
               </p>
             )}
           </div>

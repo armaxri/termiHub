@@ -82,6 +82,11 @@
   color: var(--text-secondary);
 }
 
+/* #7198: "Privacy · Change" wrap as one unit, never split across lines. */
+.empty-window__privacy-links {
+  white-space: nowrap;
+}
+
 /* #7199: the palette's key cap; a button, so clicking it opens the palette. */
 .empty-window__key {
   padding: 0;

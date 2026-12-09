@@ -735,7 +735,7 @@ for (const win of WINDOWS) {
       );
       // #7198: one muted line says what is sent before the first update check.
       await expect(page.locator("[data-testid=empty-window-privacy]")).toContainText(
-        "termiHub checks GitHub for updates. Nothing else is sent."
+        "termiHub checks GitHub for updates automatically."
       );
       await expect(page.locator("button.ui-btn--primary:visible")).toHaveText(["New connection"]);
       await expect(page.locator("[data-testid=connections-empty-import]")).toBeVisible();
