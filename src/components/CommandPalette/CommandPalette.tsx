@@ -277,6 +277,7 @@ const SERVICE_WORDS = [
 const COMMAND_ALIASES: Record<string, string[]> = {
   "show-services": SERVICE_WORDS,
   "stop-all-services": ["Stop all tunnels", "Stop all file servers"],
+  "quit-app": ["Exit termiHub", "Close all windows"],
   "lock-passwords": ["Lock credential store", "Lock master password", "Lock now"],
   "toggle-macro-recording": ["Record macro"],
   "play-macro": ["Play macro", "Run macro", "Run workflow"],

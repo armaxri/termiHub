@@ -38,6 +38,8 @@ import { toggleLocalEcho } from "@/services/serialLocalEcho";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
 import { resetTerminalTextSize, stepTerminalTextSize } from "@/services/terminalTextSize";
+import { quitApp } from "@/services/quitApp";
+import { isMac } from "@/utils/platform";
 import { canLockPasswords, isMasterPasswordStore, lockPasswordsNow } from "@/utils/credentialLock";
 
 /**
@@ -638,6 +640,8 @@ export const CONTEXT_COMMANDS: Record<string, ContextCommand> = {
     unavailableReason: "No automation is waiting",
   },
   "play-macro": { isAvailable: () => true, run: runOrStopAutomation },
+  // Windows/Linux (#7187): macOS quits from its app menu (Cmd+Q).
+  "quit-app": { isShown: () => !isMac(), isAvailable: () => true, run: quitApp },
   // The Services (#6028, slice 6).
   "show-services": { isAvailable: () => true, run: () => showSidebarView("services") },
   "stop-all-services": { isAvailable: () => true, run: stopAllServices },

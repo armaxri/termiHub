@@ -73,7 +73,11 @@ describe("gear menu Help group (#6900)", () => {
     const ids = [...document.querySelectorAll<HTMLElement>("[data-testid^='settings-menu-']")].map(
       (el) => el.dataset.testid
     );
-    const help = ids.slice(ids.indexOf("settings-menu-help-label"));
+    // The window items (#7187) follow the Help group after a separator.
+    const help = ids.slice(
+      ids.indexOf("settings-menu-help-label"),
+      ids.indexOf("settings-menu-about") + 1
+    );
     expect(help).toEqual([
       "settings-menu-help-label",
       "settings-menu-shortcuts",
