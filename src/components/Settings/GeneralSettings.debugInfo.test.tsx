@@ -14,6 +14,8 @@ import { GeneralSettings } from "./GeneralSettings";
 import { resetAppInfoCache } from "@/hooks/useAppInfo";
 import { TooltipProvider, toast } from "@/components/ui";
 import { writeText as pluginWriteText } from "@tauri-apps/plugin-clipboard-manager";
+import { redactDiagnosticText } from "@/services/api";
+import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
 
 vi.mock("@/utils/shell-detection", () => ({
   detectAvailableShells: vi.fn().mockResolvedValue([]),
@@ -27,6 +29,7 @@ vi.mock("@/utils/frontendLog", () => ({
 
 vi.mock("@/services/api", () => ({
   getLogFilePath: vi.fn().mockResolvedValue("/home/u/logs/termihub.log"),
+  redactDiagnosticText: vi.fn(),
   setFileLogLevel: vi.fn().mockResolvedValue(undefined),
   getCredentialStoreStatus: vi.fn().mockResolvedValue({ mode: "os_keychain", status: "unlocked" }),
   getAppInfo: vi.fn().mockResolvedValue({
@@ -49,6 +52,15 @@ let container: HTMLDivElement;
 let root: Root;
 let browserWriteText: ReturnType<typeof vi.fn>;
 const writeText = vi.mocked(pluginWriteText);
+const redact = vi.mocked(redactDiagnosticText);
+
+/**
+ * Stand-in for the backend redactor on a made-up machine whose home is
+ * `/home/u`: the real pass collapses the home directory to `~` (#7017).
+ */
+async function fakeBackendRedact(text: string): Promise<string> {
+  return text.split("/home/u").join("~");
+}
 
 async function flush(): Promise<void> {
   await act(async () => {
@@ -68,6 +80,7 @@ describe("GeneralSettings — copy debug info (OBS-008)", () => {
     // The copy goes through the Tauri clipboard plugin (#4327); navigator.clipboard
     // rejects on macOS/WKWebView when the window is not focused.
     writeText.mockReset().mockResolvedValue(undefined);
+    redact.mockReset().mockImplementation(fakeBackendRedact);
     browserWriteText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText: browserWriteText } });
   });
@@ -104,9 +117,52 @@ describe("GeneralSettings — copy debug info (OBS-008)", () => {
     expect(copied).toContain("0.1.0-dev");
     expect(copied).toContain("abc1234");
     expect(copied).toContain("develop");
-    expect(copied).toContain("/home/u/logs/termihub.log");
+    // The log file path goes through the backend redactor and comes out
+    // home-relative, so the OS username does not leave the app (#7017).
+    expect(redact).toHaveBeenCalledTimes(1);
+    expect(redact.mock.calls[0][0]).toContain("/home/u/logs/termihub.log");
+    expect(copied).toContain("~/logs/termihub.log");
+    expect(copied).not.toContain("/home/u");
     expect(copied).toContain("os_keychain (unlocked)");
     expect(browserWriteText).not.toHaveBeenCalled();
+  });
+
+  it("copies nothing when the backend redaction fails (#7017)", async () => {
+    const errorSpy = vi.spyOn(toast, "error");
+    redact.mockRejectedValue(new Error("redactor unavailable"));
+    act(() => {
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <GeneralSettings settings={BASE_SETTINGS} onChange={() => {}} />
+        </TooltipProvider>
+      );
+    });
+    await flush();
+
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>("[data-testid='settings-copy-debug-info']")!
+        .click();
+    });
+    await flush();
+
+    expect(writeText).not.toHaveBeenCalled();
+    expect(browserWriteText).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("redactor unavailable"));
+  });
+
+  it("says what is masked with the shared sentence", async () => {
+    act(() => {
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <GeneralSettings settings={BASE_SETTINGS} onChange={() => {}} />
+        </TooltipProvider>
+      );
+    });
+    await flush();
+
+    const hint = container.querySelector("[data-testid='settings-copy-debug-info-hint']");
+    expect(hint?.textContent).toContain(MASKED_IDENTIFIERS_NOTE);
   });
 
   it("reports a failed clipboard write with an error toast", async () => {

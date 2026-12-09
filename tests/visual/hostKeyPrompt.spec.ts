@@ -65,12 +65,12 @@ async function boot(page: Page, scenario: VisualScenario = {}): Promise<void> {
   await page.locator("[data-testid=sidebar]").waitFor();
 }
 
-async function sshPrompt(page: Page, changed: boolean): Promise<void> {
+async function sshPrompt(page: Page, changed: boolean, hop = false): Promise<void> {
   await page.evaluate(
-    ([isChanged, oldFp, newFp]) =>
+    ([isChanged, oldFp, newFp, isHop]) =>
       window.__visual.emit("ssh-host-key-prompt", {
         prompt_id: "visual-hostkey",
-        host: "prod.example",
+        host: isHop ? "bastion.example.com" : "prod.example",
         port: 22,
         key_type: "ssh-ed25519",
         fingerprint: newFp,
@@ -78,8 +78,10 @@ async function sshPrompt(page: Page, changed: boolean): Promise<void> {
         previous_keys: isChanged ? [{ key_type: "ssh-ed25519", fingerprint: oldFp }] : null,
         owner: null,
         connection_name: "prod",
+        // #6968: a jump host's prompt says it is for a hop.
+        ...(isHop ? { role: { kind: "jumpHost", index: 1, count: 2 } } : {}),
       }),
-    [changed, OLD_FP, NEW_FP] as const
+    [changed, OLD_FP, NEW_FP, hop] as const
   );
   await page.locator("[data-testid=ssh-hostkey-prompt]").waitFor();
   await settle(page);
@@ -210,6 +212,15 @@ for (const viewport of VIEWPORTS) {
       await expect(page.locator("[data-testid=ssh-hostkey-fingerprint-glyph]")).toBeVisible();
       await expectRejectApart(page, "ssh-hostkey", false);
       await shoot(page, "ssh-hostkey-prompt", "ssh-unknown", size);
+    });
+
+    test("a jump host's prompt says it is for a hop (#6968)", async ({ page }) => {
+      await boot(page);
+      await sshPrompt(page, false, true);
+      await expect(page.locator("[data-testid=ssh-hostkey-role]")).toHaveText("Jump host 1 of 2");
+      await expect(page.locator("[data-testid=ssh-hostkey-connection]")).toHaveText("prod");
+      await expectFullyVisible(page, "ssh-hostkey-prompt", "ssh-hostkey-fingerprint", NEW_FP);
+      await shoot(page, "ssh-hostkey-prompt", "ssh-unknown-jump-host", size);
     });
 
     test("a changed RDP certificate shows the old and the new fingerprint in full", async ({

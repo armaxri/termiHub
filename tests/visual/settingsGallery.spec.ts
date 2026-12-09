@@ -72,6 +72,65 @@ const BACKUP: VisualScenario = {
   },
 };
 
+/** A remembered key with its type and the date it was trusted (#6968). */
+const KEY = (fingerprint: string, keyType: string | null, addedAt: string | null) => ({
+  fingerprint,
+  key_type: keyType,
+  added_at: addedAt,
+});
+/** A remembered host whose keys carry details. */
+const HOST = (host: string, ...keys: ReturnType<typeof KEY>[]) => ({
+  host,
+  fingerprints: keys.map((k) => k.fingerprint),
+  keys,
+});
+/** Several remembered hosts: one with a rotated key, one from before details (#6968). */
+const TRUSTED_HOSTS = [
+  HOST(
+    "bastion.example.com:22",
+    KEY("SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8", "ssh-ed25519", "2026-03-14T09:12:00Z")
+  ),
+  HOST(
+    "build.example.com:22",
+    KEY(
+      "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU",
+      "ssh-ed25519",
+      "2026-11-02T16:40:00Z"
+    ),
+    KEY(
+      "SHA256:Qm9vdHN0cmFwIGtleSBvbmUgcnNhIGZhbGxiYWNrMDE",
+      "rsa-sha2-512",
+      "2025-07-21T08:05:00Z"
+    )
+  ),
+  HOST(
+    "db.internal:2222",
+    KEY(
+      "SHA256:ZGIuaW50ZXJuYWwgaG9zdCBrZXkgZWNkc2EgMjU2MDA",
+      "ecdsa-sha2-nistp256",
+      "2026-12-01T11:00:00Z"
+    )
+  ),
+  HOST(
+    "legacy.example.org:22",
+    KEY("SHA256:bGVnYWN5IGtleSB3aXRoIG5vIGRldGFpbHMgc3RvcmVkMDA", null, null)
+  ),
+];
+/** More hosts than the filter threshold, so the filter field shows (#6968). */
+const MANY_TRUSTED_HOSTS = [
+  ...TRUSTED_HOSTS,
+  ...["ci-runner-1", "ci-runner-2", "ci-runner-3", "web-1", "web-2", "web-3"].map((name, i) =>
+    HOST(
+      `${name}.example.com:22`,
+      KEY(
+        `SHA256:${name.replace(/-/g, "")}aG9zdCBrZXkgZm9yIHRoZSBmaWx0ZXIwMDAw${i}`,
+        "ssh-ed25519",
+        "2026-10-0" + (i + 1) + "T10:00:00Z"
+      )
+    )
+  ),
+];
+
 /** Every state, and what the user wants to do there. */
 const STATES = {
   "nav--general": "Find a setting by browsing: which group holds what?",
@@ -92,6 +151,9 @@ const STATES = {
   "security--trusted-hosts": "Forget a remembered SSH host key: where is the list? (#6677)",
   "security--saved-passwords":
     "Forget one connection's saved password: which connections have one? (#6965)",
+  "security--trusted-hosts-populated":
+    "Revoke the right key among several hosts: which key is which type, trusted when? (#6968)",
+  "security--trusted-hosts-filtered": "Find one host in a long list of trusted hosts (#6968)",
   "security--password-backup":
     "Back up the passwords saved in the OS Keychain: where does that happen?",
   "security--password-backup-off": "Passwords are not saved: is there anything to back up?",
@@ -304,6 +366,27 @@ for (const viewport of WINDOWS) {
         );
         await section.scrollIntoViewIfNeeded();
         await shot(page, "security--saved-passwords");
+      });
+
+      test("security, trusted hosts populated", async ({ page }) => {
+        await boot(page, theme, "trusted-hosts", { answers: { ssh_trust_list: TRUSTED_HOSTS } });
+        await expect(page.locator(id("ssh-trust-host"))).toHaveCount(TRUSTED_HOSTS.length);
+        await expect(page.locator(id("ssh-trust-known-hosts-note"))).toContainText(
+          "~/.ssh/known_hosts"
+        );
+        // Every key with recorded details shows them; the legacy key has none.
+        await expect(page.locator(id("ssh-trust-key-detail"))).toHaveCount(4);
+        await expect(page.locator(id("ssh-trust-filter"))).toHaveCount(0);
+        await shot(page, "security--trusted-hosts-populated");
+      });
+
+      test("security, trusted hosts filtered", async ({ page }) => {
+        await boot(page, theme, "trusted-hosts", {
+          answers: { ssh_trust_list: MANY_TRUSTED_HOSTS },
+        });
+        await page.locator(id("ssh-trust-filter")).fill("build");
+        await expect(page.locator(id("ssh-trust-host"))).toHaveCount(1);
+        await shot(page, "security--trusted-hosts-filtered");
       });
 
       test("security and data", async ({ page }) => {

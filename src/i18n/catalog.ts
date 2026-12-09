@@ -770,6 +770,16 @@ const en = {
   "serialLine.baudRate.dialogTitle": "Custom baud rate",
   "serialLine.baudRate.dialogConfirm": "Switch",
   "serialLine.marker.baudRate": "— baud rate {rate} {time} —",
+  // ── Serial port list and "port not found" picks (#6932) ──────────────────
+  "serialPort.found.none": "No serial ports found — plug in a device",
+  "serialPort.found.one": "1 port found",
+  "serialPort.found.many": "{count} ports found",
+  "serialPort.pick.heading": "Ports found now",
+  "serialPort.pick.use": "Use {port}",
+  "serialPort.pick.sameDevice": "Same device",
+  "serialPort.pick.save": "Save the chosen port to the connection",
+  "serialPort.pick.saved": "Saved {port} to the connection",
+  "serialPort.pick.saveFailed": "Couldn't save {port} to the connection",
   "drop.overlay.scrollbackKept": "Scrollback is kept.",
   // ── Why a session ended: one cause line everywhere (#5831) ──────────────
   "drop.cause.user": "You disconnected this session.",
