@@ -6,7 +6,9 @@
  * - the hover toolbar: keyboard released and captured, view-only, a
  *   two-monitor session, and the Files button in its warning and disabled
  *   states;
- * - Reconnecting (attempt n of N) and the two Session ended states;
+ * - Reconnecting (attempt n of N) and the Session ended states, and (#7112)
+ *   the whole window once a session ended, with the status bar's segment, and
+ *   a background desktop tab's mark while it reconnects and once it ended;
  * - the clipboard panel: empty, with a pending remote change, and with remote
  *   files and an image;
  * - the Files popover and the drop overlay;
@@ -59,6 +61,13 @@ const STATES = {
   reconnecting: "The connection dropped and termiHub retries: how far is it, can I stop it?",
   "session-ended": "The session dropped and no retry runs: what happened, what now?",
   "session-ended-by-server": "The remote signed me out: is it clear the server ended it?",
+  "session-ended-window": "The session ended: does the status bar stop claiming a live resolution?",
+  "background-reconnecting":
+    "A desktop in a background tab dropped and retries: can I tell from its tab?",
+  "background-session-ended":
+    "A desktop in a background tab ended: can I tell from its tab, without clicking through?",
+  "session-ended-by-user":
+    "I disconnected the remote desktop myself: is it clear I ended it, and can I reconnect?",
   "first-frame-wait": "Signed in, but no picture yet: is it still working, can I give up?",
   "first-frame-timed-out": "No picture after 20 s: what went wrong, what can I try?",
   "serial-tab": "A serial console is open: which port and settings, and is it connected?",
@@ -386,7 +395,7 @@ for (const win of CAPTURE_WINDOWS) {
         await shoot(page, "clipboard-files");
       });
 
-      test("Reconnecting and the two Session ended states", async ({ page }) => {
+      test("Reconnecting and the three Session ended states", async ({ page }) => {
         await openDesktop(page, theme, scenario({}, DESKTOP));
         await live(page);
         await restPointer(page);
@@ -402,13 +411,59 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("remote-desktop-overlay-error"))).toContainText(
           "Session ended"
         );
+        // #7113: the cause is a plain sentence and Reconnect is the focused primary.
+        await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
+          "The connection to desk.example was lost."
+        );
+        await expect(page.locator(id("remote-desktop-reconnect"))).toBeFocused();
         await shoot(page, "session-ended");
 
+        // One heading for every ended state; the cause line says who ended it.
         await state(page, { state: "serverClosed" });
-        await expect(page.locator(id("remote-desktop-overlay-error"))).toContainText(
+        await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
+          "The server closed the connection."
+        );
+        await expect(page.locator(id("remote-desktop-overlay-error"))).not.toContainText(
           "Session ended by the server"
         );
         await shoot(page, "session-ended-by-server");
+
+        await state(page, { state: "closed" });
+        await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
+          "You disconnected this session."
+        );
+        await shoot(page, "session-ended-by-user");
+      });
+
+      test("the status bar and a background tab follow the session's state (#7112)", async ({
+        page,
+      }) => {
+        await openDesktop(page, theme, scenario({}, DESKTOP));
+        await live(page);
+        await restPointer(page);
+        const segment = page.locator(id("status-bar-remote-desktop"));
+        await expect(segment).toContainText("1280×720");
+
+        await state(page, { state: "serverClosed" });
+        await expect(segment).toHaveText(`${HOST}:3389 · Session ended`);
+        await shoot(page, "session-ended-window", "body");
+
+        // Bring it back, then put another tab in front of it.
+        await state(page, { state: "active" });
+        await expect(segment).toContainText("1280×720");
+        await store(page, "openSettingsTab");
+        await expect(segment).toHaveCount(0);
+        const mark = page.locator("[role=tab]", { hasText: HOST }).locator(".tab__state-dot");
+
+        await state(page, { state: "reconnecting", reconnect_attempt: 2 });
+        await expect(mark).toHaveAttribute("aria-label", "Reconnecting");
+        await restPointer(page);
+        await shoot(page, "background-reconnecting", "body");
+
+        await state(page, { state: "disconnected" });
+        await expect(mark).toHaveAttribute("aria-label", "Session ended");
+        await restPointer(page);
+        await shoot(page, "background-session-ended", "body");
       });
 
       test("first-frame wait and its timeout", async ({ page }) => {

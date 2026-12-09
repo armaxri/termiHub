@@ -74,3 +74,26 @@ describe("appStore remote-desktop resolution", () => {
     expect(useAppStore.getState().remoteDesktopResolutions).toBe(before);
   });
 });
+
+/** Each remote-desktop tab's session state, keyed by tab id (#7112). */
+describe("appStore remote-desktop session state", () => {
+  beforeEach(() => {
+    useAppStore.setState({ remoteDesktopStates: {} });
+  });
+
+  it("records, keeps and clears a tab's state", () => {
+    useAppStore.getState().setRemoteDesktopState("t1", "active");
+    useAppStore.getState().setRemoteDesktopState("t2", "connecting");
+    const before = useAppStore.getState().remoteDesktopStates;
+    useAppStore.getState().setRemoteDesktopState("t1", "active");
+    expect(useAppStore.getState().remoteDesktopStates).toBe(before);
+
+    useAppStore.getState().setRemoteDesktopState("t1", "reconnecting");
+    useAppStore.getState().clearRemoteDesktopState("t2");
+    expect(useAppStore.getState().remoteDesktopStates).toEqual({ t1: "reconnecting" });
+
+    const after = useAppStore.getState().remoteDesktopStates;
+    useAppStore.getState().clearRemoteDesktopState("nope");
+    expect(useAppStore.getState().remoteDesktopStates).toBe(after);
+  });
+});

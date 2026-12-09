@@ -43,3 +43,15 @@ export function deriveLivePingStats(results: PingResult[]): PingStats | null {
 
   return { sent, received, lossPercent, minMs, avgMs, maxMs, jitterMs };
 }
+
+/**
+ * The running line of a ping (#7088). A ping without a count runs until it is
+ * stopped, so the line says so instead of letting an endless run look like any
+ * other: "Pinging db1 until stopped… (12 sent)".
+ */
+export function pingRunningText(host: string, count: number | null, sent: number): string {
+  if (count === null) {
+    return `Pinging ${host} until stopped…${sent > 0 ? ` (${sent} sent)` : ""}`;
+  }
+  return `Pinging ${host}… ${sent} of ${count}`;
+}

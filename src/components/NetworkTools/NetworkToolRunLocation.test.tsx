@@ -286,7 +286,7 @@ describe("NetworkToolRunLocation", () => {
     it("names the select after the tool's display name, never its id", () => {
       render(<NetworkToolRunLocation tool="port-scanner" />);
       expect(byTestId("network-runloc-port-scanner")?.getAttribute("aria-label")).toBe(
-        "Run Port scanner on"
+        "Run Port check on"
       );
       act(() => root.render(<NetworkToolRunLocation tool="dns-lookup" />));
       expect(byTestId("network-runloc-dns-lookup")?.getAttribute("aria-label")).toBe(

@@ -102,7 +102,7 @@ export function useServiceNextStep(
           return server ? undefined : startTunnel(id);
         case "openTerminal": {
           const connection = connections.find((c) => c.id === sshConnectionId);
-          return connection ? connect(connection) : undefined;
+          return connection ? connect(connection).then(() => undefined) : undefined;
         }
         case "letReach":
           // Only a file server for devices is there for others alone.

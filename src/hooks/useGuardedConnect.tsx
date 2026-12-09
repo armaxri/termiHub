@@ -7,10 +7,20 @@ import { useConnectSavedConnection } from "./useConnectSavedConnection";
 
 /** Return value of {@link useGuardedConnect}. */
 export interface UseGuardedConnect {
-  /** Connect a saved connection, asking first where the sidebar asks. */
-  connect: (connection: SavedConnection) => Promise<void>;
+  /**
+   * Connect a saved connection, asking first where the sidebar asks.
+   * `onOpened` gets the opened tab's id (#7099), also after the warning's
+   * "Connect anyway"; it is not called when the user backs out.
+   */
+  connect: (connection: SavedConnection, onOpened?: (tabId: string) => void) => Promise<void>;
   /** The pre-connect confirmation; render it once next to the trigger. */
   dialog: ReactElement;
+}
+
+/** A connect waiting on the insecure-FTP warning. */
+interface PendingConnect {
+  connection: SavedConnection;
+  onOpened?: (tabId: string) => void;
 }
 
 /**
@@ -23,27 +33,36 @@ export interface UseGuardedConnect {
 export function useGuardedConnect(): UseGuardedConnect {
   const updateConnection = useAppStore((s) => s.updateConnection);
   const { connect: performConnect } = useConnectSavedConnection();
-  const [pending, setPending] = useState<SavedConnection | null>(null);
+  const [pending, setPending] = useState<PendingConnect | null>(null);
   const [dontWarn, setDontWarn] = useState(false);
 
-  const connect = useCallback(
-    async (connection: SavedConnection) => {
-      if (shouldShowInsecureFtpWarning(connection.config)) {
-        setDontWarn(false);
-        setPending(connection);
-        return;
-      }
-      await performConnect(connection);
+  // Connect, then hand the opened tab on to whoever asked (#7099).
+  const connectThen = useCallback(
+    async (connection: SavedConnection, onOpened?: (tabId: string) => void) => {
+      const result = await performConnect(connection);
+      if (result?.status === "opened") onOpened?.(result.tabId);
     },
     [performConnect]
+  );
+
+  const connect = useCallback(
+    async (connection: SavedConnection, onOpened?: (tabId: string) => void) => {
+      if (shouldShowInsecureFtpWarning(connection.config)) {
+        setDontWarn(false);
+        setPending({ connection, onOpened });
+        return;
+      }
+      await connectThen(connection, onOpened);
+    },
+    [connectThen]
   );
 
   // "Connect anyway": optionally persist the per-connection suppression, then
   // connect. `updateConnection` strips any password before persisting.
   const handleConfirm = useCallback(() => {
-    const connection = pending;
     setPending(null);
-    if (!connection) return;
+    if (!pending) return;
+    const { connection, onOpened } = pending;
     if (dontWarn) {
       updateConnection({
         ...connection,
@@ -53,8 +72,8 @@ export function useGuardedConnect(): UseGuardedConnect {
         },
       });
     }
-    void performConnect(connection);
-  }, [pending, dontWarn, updateConnection, performConnect]);
+    void connectThen(connection, onOpened);
+  }, [pending, dontWarn, updateConnection, connectThen]);
 
   const dialog = (
     <ConfirmDialog

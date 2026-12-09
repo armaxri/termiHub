@@ -1,9 +1,9 @@
 /**
  * Tests for the two teardown intents on a connected agent row in the Open
  * Connections panel (#1277, follow-up to #1237). Each connected agent exposes
- * both Disconnect (detach transport, keep remote sessions) → disconnectRemoteAgent,
- * and Shutdown (stop remote sessions and disconnect) → shutdownRemoteAgent, which
- * toasts the detached-session count.
+ * both Disconnect (drop the link, background sessions keep running) →
+ * disconnectRemoteAgent, and Shut down agent… → the shared confirm (#7123), then
+ * shutdownRemoteAgent, whose toast says which background sessions keep running.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -42,7 +42,11 @@ vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {
     ...actual,
-    toast: { success: (m: string) => toastSuccess(m), error: (m: string) => toastError(m) },
+    toast: {
+      success: (...args: unknown[]) => toastSuccess(...args),
+      error: (m: string) => toastError(m),
+      failure: (f: { title: string }) => toastError(f.title),
+    },
   };
 });
 
@@ -82,7 +86,7 @@ async function confirmDialog(): Promise<void> {
 
 setupAgentsRegion();
 
-describe("OpenConnectionsModal — agent Disconnect / Shutdown intents", () => {
+describe("OpenConnectionsModal — agent Disconnect / Shut down agent intents", () => {
   let container: HTMLDivElement;
   let root: Root;
   const disconnectRemoteAgent = vi.fn((_id: string) => Promise.resolve());
@@ -125,7 +129,7 @@ describe("OpenConnectionsModal — agent Disconnect / Shutdown intents", () => {
     );
   }
 
-  it("exposes both Disconnect and Shutdown actions on a connected agent row", async () => {
+  it("exposes both Disconnect and Shut down agent actions on a connected agent row", async () => {
     await renderWithAgent(agent("a1", "build-box"));
     const row = agentRow();
     expect(row).toBeTruthy();
@@ -161,7 +165,50 @@ describe("OpenConnectionsModal — agent Disconnect / Shutdown intents", () => {
     expect(shutdownRemoteAgent).toHaveBeenCalledWith("a1");
   });
 
-  it("Shutdown invokes shutdownRemoteAgent and toasts the stopped-session count", async () => {
+  it("labels the actions with plain verbs (#7123)", async () => {
+    await renderWithAgent(agent("a1", "build-box"));
+    const row = agentRow();
+    expect(row?.querySelector('[data-testid="oc-agent-disconnect-a1"]')?.textContent).toBe(
+      "Disconnect"
+    );
+    const shutdown = row?.querySelector('[data-testid="oc-agent-shutdown-a1"]');
+    expect(shutdown?.textContent).toBe("Shut down agent…");
+    expect(shutdown?.getAttribute("aria-label")).toBe("Shut down the agent on “build-box”");
+  });
+
+  it("the confirm is the shared one and says background sessions keep running", async () => {
+    useAppStore.setState({
+      persistentSessions: {
+        "a1:def-1": {
+          connectionId: "a1:def-1",
+          sessionId: "s1",
+          state: "running",
+          attachedTabIds: [],
+        },
+      },
+    });
+    await renderWithAgent(agent("a1", "build-box"));
+    const btn = agentRow()?.querySelector(
+      '[data-testid="oc-agent-shutdown-a1"]'
+    ) as HTMLButtonElement;
+    await act(async () => btn.click());
+    const dialog = document.querySelector('[data-testid="oc-agent-shutdown-a1-confirm"]');
+    expect(dialog?.textContent).toContain("Shut down the agent on “build-box”?");
+    expect(dialog?.textContent).toContain(
+      "1 background session keeps running and reattaches when you connect again."
+    );
+    expect(dialog?.textContent).not.toContain("cannot be undone");
+
+    await confirmDialog();
+    await flush();
+    expect(shutdownRemoteAgent).toHaveBeenCalledWith("a1");
+    expect(toastSuccess).toHaveBeenCalledWith("Shut down the agent on “build-box”", {
+      description: "1 background session keeps running.",
+    });
+    expect(disconnectRemoteAgent).not.toHaveBeenCalled();
+  });
+
+  it("raises no toast when nothing keeps running (the row already reads Not connected)", async () => {
     shutdownRemoteAgent.mockResolvedValueOnce(3);
     await renderWithAgent(agent("a1", "build-box"));
     const btn = agentRow()?.querySelector(
@@ -171,12 +218,11 @@ describe("OpenConnectionsModal — agent Disconnect / Shutdown intents", () => {
     await confirmDialog();
     await flush();
     expect(shutdownRemoteAgent).toHaveBeenCalledWith("a1");
-    expect(toastSuccess).toHaveBeenCalledWith(expect.stringContaining("3 sessions"));
-    expect(disconnectRemoteAgent).not.toHaveBeenCalled();
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
-  it("Shutdown with a single detached session uses the singular form", async () => {
-    shutdownRemoteAgent.mockResolvedValueOnce(1);
+  it("a failed shutdown reports a failure naming the agent", async () => {
+    shutdownRemoteAgent.mockRejectedValueOnce(new Error("agent hung"));
     await renderWithAgent(agent("a1", "build-box"));
     const btn = agentRow()?.querySelector(
       '[data-testid="oc-agent-shutdown-a1"]'
@@ -184,19 +230,6 @@ describe("OpenConnectionsModal — agent Disconnect / Shutdown intents", () => {
     await act(async () => btn.click());
     await confirmDialog();
     await flush();
-    expect(toastSuccess).toHaveBeenCalledWith(expect.stringContaining("1 session"));
-    expect(toastSuccess).not.toHaveBeenCalledWith(expect.stringContaining("1 sessions"));
-  });
-
-  it("Shutdown with no detached sessions still reports success", async () => {
-    shutdownRemoteAgent.mockResolvedValueOnce(0);
-    await renderWithAgent(agent("a1", "build-box"));
-    const btn = agentRow()?.querySelector(
-      '[data-testid="oc-agent-shutdown-a1"]'
-    ) as HTMLButtonElement;
-    await act(async () => btn.click());
-    await confirmDialog();
-    await flush();
-    expect(toastSuccess).toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledWith("Couldn't shut down the agent on “build-box”");
   });
 });

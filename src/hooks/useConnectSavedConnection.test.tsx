@@ -370,7 +370,7 @@ describe("useConnectSavedConnection", () => {
       .mockResolvedValueOnce("session-2");
     const { connect } = await renderHook();
     const conn = makeSshConn("pw-transient", "password");
-    let first: Promise<void> | undefined;
+    let first: Promise<unknown> | undefined;
     await act(async () => {
       first = connect(conn);
       await Promise.resolve();
@@ -687,7 +687,7 @@ describe("useConnectSavedConnection", () => {
   // editor path's toast.info) instead of returning silently.
   it("toasts an acknowledgement when the password prompt is cancelled (UX-012)", async () => {
     const { connect } = await renderHook();
-    let connectPromise: Promise<void> | undefined;
+    let connectPromise: Promise<unknown> | undefined;
     await act(async () => {
       connectPromise = connect(makeSshConn("pw-cancel", "password"));
       await Promise.resolve();
@@ -827,7 +827,10 @@ describe("useConnectSavedConnection", () => {
       await act(async () => {
         await connect(pluginConn);
       });
-      expect(errorSpy).toHaveBeenCalledWith("Cannot connect to Kube: Plugin 'Acme' is disabled");
+      expect(errorSpy).toHaveBeenCalledWith(
+        "Couldn't connect to Kube",
+        expect.objectContaining({ description: "Plugin 'Acme' is disabled" })
+      );
       expect(addTabSpy).not.toHaveBeenCalled();
     });
 

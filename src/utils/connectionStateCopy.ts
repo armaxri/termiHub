@@ -12,6 +12,7 @@
  * a terminal with its failure screen.
  */
 import { t } from "@/i18n/catalog";
+import type { GraphicalSessionState } from "@/types/remoteDesktop";
 
 /** The states a connection or session can be in, as the user reads them. */
 export type ConnectionState =
@@ -82,6 +83,54 @@ export function verbForState(state: ConnectionState): ConnectionVerb | null {
 }
 
 /**
+ * A remote-desktop (RDP / VNC) session's state in the shared words (#7112), so
+ * its tab mark and status-bar segment read like a terminal's. Signing in is
+ * still connecting; a resize keeps the session up; every way a session that
+ * was up can stop (dropped, closed by the server, closed here) is "ended".
+ */
+export function graphicalConnectionState(
+  state: GraphicalSessionState
+): Exclude<ConnectionState, "notConnected"> {
+  switch (state) {
+    case "connecting":
+    case "authenticating":
+      return "connecting";
+    case "active":
+    case "resizing":
+      return "connected";
+    case "reconnecting":
+      return "reconnecting";
+    case "connectFailed":
+    case "authFailed":
+      return "failed";
+    case "disconnected":
+    case "serverClosed":
+    case "closed":
+      return "ended";
+  }
+}
+
+/** Who or what ended a session that was up (#7113). */
+export type SessionEndedBy = "user" | "server" | "lost";
+
+const ENDED_CAUSE_IDS = {
+  user: "drop.cause.user",
+  server: "drop.cause.server",
+  lost: "drop.cause.lost",
+} as const satisfies Record<SessionEndedBy, string>;
+
+/**
+ * The cause line under a "Session ended" heading (#7113): the one heading for
+ * every ended state, with the reason in the line below it. A reason the
+ * server or backend gave (such as "The user logged off.") wins; without one,
+ * the cause says who ended it.
+ */
+export function sessionEndedCause(by: SessionEndedBy, reason?: string | null): string {
+  const given = reason?.trim();
+  return given ? given : t(ENDED_CAUSE_IDS[by]);
+}
+
+/**
  * Words the app no longer uses for a state (#6159): a drop is "Reconnecting…"
  * while it is retried and "Session ended" after; an agent that went down reads
  * "Connection failed". `connectionStateCopy.test.ts` keeps them out of `src/`.
@@ -91,6 +140,7 @@ export const RETIRED_CONNECTION_STATE_WORDS = [
   "Connection lost — reconnecting…",
   "Disconnected",
   "Session disconnected",
+  "Session ended by the server",
 ] as const;
 
 /**
@@ -123,4 +173,6 @@ export const CONNECTION_STATE_SURFACES = [
   "utils/reconnectStatus.ts",
   "themes/colorTokens.ts",
   "components/Automations/RunTargetsDialog.tsx",
+  // The remote file editor's link badge (#7097)
+  "components/FileEditor/remoteEditorSafety.ts",
 ] as const;

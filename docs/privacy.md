@@ -122,7 +122,7 @@ open the connection or start the tool:
   with it (the `allowSelfUpdate` connection setting or the agent's `--allow-self-update` flag)
   asks `api.github.com/repos/armaxri/termiHub/releases/latest` once a day from the server it runs
   on, and downloads a newer agent from the GitHub releases.
-- **Network tools** (ping, traceroute, port scan, DNS lookup, HTTP monitor, Wake-on-LAN) contact
+- **Network tools** (ping, traceroute, port check, DNS lookup, HTTP monitor, Wake-on-LAN) contact
   the addresses you enter. An HTTP monitor polls its address at the interval you set until you
   stop it.
 - **Embedded servers** (HTTP, FTP, TFTP) accept connections on the address and port you choose,

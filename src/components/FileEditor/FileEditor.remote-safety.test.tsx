@@ -1,0 +1,492 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { act } from "react";
+import React from "react";
+import { createRoot, Root } from "react-dom/client";
+import { useAppStore } from "@/store/appStore";
+import { FileEditor } from "./FileEditor";
+import type { EditorTabMeta } from "@/types/terminal";
+import type { FileEntry } from "@/types/generated/FileEntry";
+import { fakeBackend, type FakeBackend } from "@/test/fakeBackend";
+import { __emitSessionViewForTest, type ProjectedSessionLifecycle } from "@/store/sessionBridge";
+import { save } from "@/services/nativeDialog";
+import { getLayoutTabGroups } from "@/store/layoutSelectors";
+
+vi.mock("@/services/nativeDialog", () => ({ open: vi.fn(), save: vi.fn() }));
+vi.mock("@/store/layoutSelectors", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/store/layoutSelectors")>("@/store/layoutSelectors");
+  return { ...actual, getLayoutTabGroups: vi.fn(actual.getLayoutTabGroups) };
+});
+
+// Remote tabs don't OS-watch, but FileEditor still imports onLocalFileChanged;
+// stub it so the module resolves (it is never invoked for remote tabs). Keep the
+// real base64 helpers — api.ts's session_read_file decode depends on them
+// (PERF-002).
+vi.mock("@/services/events", async () => {
+  const actual = await vi.importActual<typeof import("@/services/events")>("@/services/events");
+  return { ...actual, onLocalFileChanged: vi.fn(() => Promise.resolve(() => {})) };
+});
+
+// Functional Monaco mock: renders a textarea, calls onMount with a small fake
+// editor backed by a mutable model string, and reflects model.setValue back
+// into the textarea — so the reload path (which drives the model directly) is
+// observable end to end. Mirrors the sibling local external-change suite.
+let currentModelValue = "";
+vi.mock("@monaco-editor/react", () => {
+  const MockEditor = ({
+    defaultValue,
+    onChange,
+    onMount,
+  }: {
+    defaultValue?: string;
+    onChange?: (value: string | undefined) => void;
+    onMount?: (editor: unknown) => void;
+  }) => {
+    const ref = React.useRef<HTMLTextAreaElement | null>(null);
+    React.useEffect(() => {
+      currentModelValue = defaultValue ?? "";
+      const ta = ref.current;
+      const fakeModel = {
+        getValue: () => currentModelValue,
+        setValue: (v: string) => {
+          currentModelValue = v;
+          if (ta) ta.value = v;
+          onChange?.(v);
+        },
+        getOptions: () => ({ tabSize: 4, insertSpaces: true }),
+        getLanguageId: () => "plaintext",
+        getEOL: () => "\n",
+        updateOptions: () => {},
+        setEOL: () => {},
+      };
+      const fakeEditor = {
+        getModel: () => fakeModel,
+        getPosition: () => ({ lineNumber: 1, column: 1 }),
+        getDomNode: () => document.createElement("div"),
+        addAction: () => {},
+        onDidChangeCursorPosition: () => {},
+        saveViewState: () => ({}),
+        restoreViewState: () => {},
+        setValue: (v: string) => fakeModel.setValue(v),
+      };
+      onMount?.(fakeEditor);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return React.createElement("textarea", {
+      ref,
+      "data-testid": "mock-monaco",
+      defaultValue,
+      onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+        currentModelValue = e.target.value;
+        onChange?.(e.target.value);
+      },
+    });
+  };
+  return { default: MockEditor, loader: { config: vi.fn() } };
+});
+
+vi.mock("monaco-editor", () => ({
+  KeyMod: { CtrlCmd: 2048 },
+  KeyCode: { KeyS: 49 },
+  editor: {
+    setTheme: vi.fn(),
+    setModelLanguage: vi.fn(),
+    EndOfLineSequence: { LF: 0, CRLF: 1 },
+  },
+  languages: {
+    getLanguages: vi.fn(() => [{ id: "plaintext", aliases: ["Plain Text"] }]),
+    register: vi.fn(),
+    setMonarchTokensProvider: vi.fn(),
+    setLanguageConfiguration: vi.fn(),
+  },
+}));
+
+vi.mock("@/themes", () => ({
+  getCurrentTheme: () => ({ id: "dark" }),
+  onThemeChange: vi.fn(() => vi.fn()),
+}));
+
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
+/**
+ * #7097: a remote file's editor never loses the buffer and never writes over a
+ * change it did not see. It shows the session's state, offers Retry and a local
+ * copy when a save fails, Retry and Close tab when a load fails, and stats the
+ * file before every write.
+ */
+
+const TAB_ID = "tab-fe-safety-1";
+const OWNER_TAB = "term-owner-1";
+const META: EditorTabMeta = {
+  filePath: "/etc/app.conf",
+  isRemote: true,
+  sessionBrowser: { sessionId: "sess-1", connectionType: "ssh" },
+  sessionKey: `session:${OWNER_TAB}`,
+};
+const INITIAL = "key = 1\n";
+
+let diskContent = INITIAL;
+let statValue = { modified: "t0", size: INITIAL.length };
+let writeError: Error | null = null;
+let readError: Error | null = null;
+let backend: FakeBackend;
+let viewVersion = 1_000_000;
+
+function statEntry(): FileEntry {
+  return {
+    name: "app.conf",
+    path: META.filePath,
+    isDirectory: false,
+    permissions: null,
+    writable: null,
+    ...statValue,
+  };
+}
+
+function toB64(text: string): string {
+  return btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+}
+
+function fromB64(b64: string): string {
+  return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+}
+
+function installInvoke() {
+  backend = fakeBackend({
+    session_read_file: () => {
+      if (readError) throw readError;
+      return toB64(diskContent);
+    },
+    session_write_file: ({ data }) => {
+      if (writeError) throw writeError;
+      diskContent = fromB64(data as unknown as string);
+      statValue = { modified: `w${Date.now()}`, size: diskContent.length };
+    },
+    session_stat: () => statEntry(),
+    session_check_writable: () => "unknown",
+    session_has_exec_capability: () => false,
+    session_realpath: () => "/home/user",
+    local_write_file: () => undefined,
+  });
+}
+
+let container: HTMLDivElement;
+let root: Root;
+
+function render(meta: EditorTabMeta = META) {
+  act(() => {
+    root.render(<FileEditor tabId={TAB_ID} meta={meta} isVisible />);
+  });
+}
+
+async function flush() {
+  for (let i = 0; i < 4; i++) {
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  }
+}
+
+function query(testId: string): HTMLElement | null {
+  return container.querySelector(`[data-testid="${testId}"]`);
+}
+
+function editContent(value: string): void {
+  const ta = query("mock-monaco") as HTMLTextAreaElement;
+  const setter = Object.getOwnPropertyDescriptor(
+    window.HTMLTextAreaElement.prototype,
+    "value"
+  )!.set!;
+  act(() => {
+    setter.call(ta, value);
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+async function click(testId: string): Promise<void> {
+  await act(async () => {
+    (query(testId) as HTMLButtonElement).click();
+  });
+  await flush();
+}
+
+function writes(): string[] {
+  return backend.callsTo("session_write_file").map((a) => fromB64(a.data as unknown as string));
+}
+
+function lifecycle(status: ProjectedSessionLifecycle["status"], extra = {}) {
+  act(() => {
+    __emitSessionViewForTest(
+      {
+        sessions: {
+          [OWNER_TAB]: {
+            status,
+            reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+            ...extra,
+          } as ProjectedSessionLifecycle,
+        },
+      },
+      ++viewVersion
+    );
+  });
+}
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  useAppStore.setState({ ...useAppStore.getInitialState() });
+  currentModelValue = "";
+  diskContent = INITIAL;
+  statValue = { modified: "t0", size: INITIAL.length };
+  writeError = null;
+  readError = null;
+  // The window is NOT focused, so the 4-second poll never runs: only the
+  // pre-save check can see a remote change (#7097).
+  vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  installInvoke();
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  lifecycle("connected");
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+});
+
+describe("FileEditor — pre-save remote check (#7097)", () => {
+  it("shows the conflict banner instead of writing when the remote file changed", async () => {
+    render();
+    await flush();
+    editContent("key = 1\nmine\n");
+    await flush();
+
+    // Someone else saved inside the poll gap.
+    diskContent = "key = 1\ntheirs\n";
+    statValue = { modified: "t1", size: diskContent.length };
+
+    await click("file-editor-save");
+
+    expect(writes()).toEqual([]);
+    expect(query("file-editor-disk-changed-banner")).not.toBeNull();
+    expect(diskContent).toBe("key = 1\ntheirs\n");
+    // The buffer is kept and still unsaved.
+    expect(currentModelValue).toBe("key = 1\nmine\n");
+    expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBe(true);
+
+    // A second Save while the conflict is open still does not write.
+    await click("file-editor-save");
+    expect(writes()).toEqual([]);
+  });
+
+  it("writes over the remote change only after Keep my changes", async () => {
+    render();
+    await flush();
+    editContent("key = 1\nmine\n");
+    await flush();
+    diskContent = "key = 1\ntheirs\n";
+    statValue = { modified: "t1", size: diskContent.length };
+    await click("file-editor-save");
+    expect(writes()).toEqual([]);
+
+    await click("file-editor-disk-changed-keep");
+    await click("file-editor-save");
+
+    expect(writes()).toEqual(["key = 1\nmine\n"]);
+    expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBe(false);
+  });
+
+  it("writes when only the mtime moved and the text is the same", async () => {
+    render();
+    await flush();
+    editContent("key = 1\nmine\n");
+    await flush();
+    statValue = { modified: "t-touched", size: INITIAL.length };
+
+    await click("file-editor-save");
+
+    expect(writes()).toEqual(["key = 1\nmine\n"]);
+    expect(query("file-editor-disk-changed-banner")).toBeNull();
+  });
+
+  it("compares against the last save, so saving twice does not raise a conflict", async () => {
+    render();
+    await flush();
+    editContent("a\n");
+    await flush();
+    await click("file-editor-save");
+    editContent("a\nb\n");
+    await flush();
+    await click("file-editor-save");
+
+    expect(writes()).toEqual(["a\n", "a\nb\n"]);
+    expect(query("file-editor-disk-changed-banner")).toBeNull();
+  });
+});
+
+describe("FileEditor — save-error banner (#7097)", () => {
+  it("says Couldn't save with the plain cause and keeps the buffer", async () => {
+    writeError = new Error("channel closed");
+    render();
+    await flush();
+    editContent("key = 1\nunsaved work\n");
+    await flush();
+
+    await click("file-editor-save");
+
+    expect(query("file-editor-save-error-title")?.textContent).toBe("Couldn't save app.conf");
+    expect(query("file-editor-save-error-reason")?.textContent).toBe(
+      "The connection to the server was lost."
+    );
+    expect(query("file-editor-save-error")?.textContent).not.toMatch(/Save failed/);
+    expect(currentModelValue).toBe("key = 1\nunsaved work\n");
+    expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBe(true);
+  });
+
+  it("writes the buffer to a local file from Save a copy on this computer", async () => {
+    writeError = new Error("channel closed");
+    vi.mocked(save).mockResolvedValue("/Users/me/Desktop/app.conf");
+    render();
+    await flush();
+    editContent("key = 1\nunsaved work\n");
+    await flush();
+    await click("file-editor-save");
+
+    await click("file-editor-save-error-save-local");
+
+    expect(backend.callsTo("local_write_file")).toEqual([
+      expect.objectContaining({
+        path: "/Users/me/Desktop/app.conf",
+        content: "key = 1\nunsaved work\n",
+      }),
+    ]);
+    // A copy is not a save: the tab still holds unsaved edits.
+    expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBe(true);
+    expect(currentModelValue).toBe("key = 1\nunsaved work\n");
+  });
+
+  it("writes nothing when the local save dialog is cancelled", async () => {
+    writeError = new Error("disk quota exceeded");
+    vi.mocked(save).mockResolvedValue(null);
+    render();
+    await flush();
+    editContent("x\n");
+    await flush();
+    await click("file-editor-save");
+
+    expect(query("file-editor-save-error-reason")?.textContent).toBe("disk quota exceeded");
+    await click("file-editor-save-error-save-local");
+    expect(backend.callsTo("local_write_file")).toEqual([]);
+  });
+
+  it("Retry saves again and clears the banner once the write lands", async () => {
+    writeError = new Error("connection reset by peer");
+    render();
+    await flush();
+    editContent("x\n");
+    await flush();
+    await click("file-editor-save");
+    expect(query("file-editor-save-error")).not.toBeNull();
+
+    writeError = null;
+    await click("file-editor-save-error-retry");
+
+    // The failed attempt, then the retry that landed.
+    expect(writes()).toEqual(["x\n", "x\n"]);
+    expect(query("file-editor-save-error")).toBeNull();
+    expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBe(false);
+  });
+});
+
+describe("FileEditor — load error (#7097)", () => {
+  it("says Couldn't open with the reason, and Retry loads the file", async () => {
+    readError = new Error("no such file");
+    render();
+    await flush();
+
+    expect(query("file-editor-error-title")?.textContent).toBe("Couldn't open app.conf");
+    expect(query("file-editor-error-reason")?.textContent).toBe("no such file");
+    expect(container.textContent).not.toMatch(/Failed to load/);
+
+    readError = null;
+    await click("file-editor-error-retry");
+
+    expect(query("file-editor-error")).toBeNull();
+    expect(currentModelValue).toBe(INITIAL);
+  });
+
+  it("Close tab closes the tab from its panel", async () => {
+    readError = new Error("session not found");
+    const closeTab = vi.fn();
+    useAppStore.setState({ closeTab } as never);
+    vi.mocked(getLayoutTabGroups).mockReturnValue([
+      {
+        id: "group-1",
+        rootPanel: { type: "leaf", id: "panel-7", tabs: [{ id: TAB_ID }] },
+      },
+    ] as never);
+    render();
+    await flush();
+
+    expect(query("file-editor-error-reason")?.textContent).toBe(
+      "The connection to the server was lost."
+    );
+    await click("file-editor-error-close");
+    expect(closeTab).toHaveBeenCalledWith(TAB_ID, "panel-7");
+  });
+});
+
+describe("FileEditor — connection state (#7097)", () => {
+  it("shows Reconnecting…, holds Save and offers a local copy", async () => {
+    render();
+    await flush();
+    editContent("key = 1\nwork\n");
+    await flush();
+
+    lifecycle("reconnecting");
+    await flush();
+
+    expect(query("file-editor-link-badge")?.textContent).toBe("Reconnecting…");
+    expect(query("file-editor-link-banner")?.textContent).toMatch(/Your changes are kept/);
+    const saveBtn = query("file-editor-save") as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(true);
+    expect(saveBtn.title).toMatch(/connection is back/);
+    expect(query("file-editor-link-save-local")).not.toBeNull();
+  });
+
+  it("shows Connection failed and Session ended in the error tone", async () => {
+    render();
+    await flush();
+
+    lifecycle("failed", { error: "timed out" });
+    await flush();
+    expect(query("file-editor-link-badge")?.textContent).toBe("Connection failed");
+    expect(query("file-editor-link-badge")?.className).toMatch(/--error/);
+
+    lifecycle("sessionLost");
+    await flush();
+    expect(query("file-editor-link-badge")?.textContent).toBe("Session ended");
+    expect(query("file-editor-link-banner")?.textContent).toMatch(
+      /connection to the server was lost/
+    );
+
+    lifecycle("connected");
+    await flush();
+    expect(query("file-editor-link-badge")).toBeNull();
+    expect(query("file-editor-link-banner")).toBeNull();
+  });
+
+  it("shows nothing for a session with no lifecycle record", async () => {
+    render();
+    await flush();
+    expect(query("file-editor-link-badge")).toBeNull();
+    expect(query("file-editor-link-banner")).toBeNull();
+  });
+});

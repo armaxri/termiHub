@@ -3219,10 +3219,6 @@
                   {
                     "label": "TLS",
                     "value": "tls"
-                  },
-                  {
-                    "label": "Legacy RDP (insecure)",
-                    "value": "rdp"
                   }
                 ],
                 "type": "select"
@@ -3240,7 +3236,7 @@
                 "type": "boolean"
               },
               "key": "ignoreCertErrors",
-              "label": "Ignore Certificate Errors",
+              "label": "Ignore certificate errors",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false

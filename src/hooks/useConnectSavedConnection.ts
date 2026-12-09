@@ -1,14 +1,18 @@
 import { useCallback } from "react";
 import { SavedConnection } from "@/types/connection";
-import { connectSavedConnection } from "@/utils/connectSavedConnection";
+import {
+  connectSavedConnection,
+  type ConnectSavedConnectionResult,
+} from "@/utils/connectSavedConnection";
 
 /** Return value of {@link useConnectSavedConnection}. */
 export interface UseConnectSavedConnection {
   /**
    * Open a terminal tab for a saved connection, resolving credentials from the
    * credential store (and prompting when needed) exactly as the sidebar does.
+   * Resolves to how it ended, so a caller can act on the opened tab (#7099).
    */
-  connect: (connection: SavedConnection) => Promise<void>;
+  connect: (connection: SavedConnection) => Promise<ConnectSavedConnectionResult>;
 }
 
 /**
@@ -22,9 +26,10 @@ export interface UseConnectSavedConnection {
  * `PasswordPrompt` / `UnlockDialog` that this flow drives through the store.
  */
 export function useConnectSavedConnection(): UseConnectSavedConnection {
-  const connect = useCallback(async (connection: SavedConnection) => {
-    await connectSavedConnection(connection);
-  }, []);
+  const connect = useCallback(
+    (connection: SavedConnection) => connectSavedConnection(connection),
+    []
+  );
 
   return { connect };
 }

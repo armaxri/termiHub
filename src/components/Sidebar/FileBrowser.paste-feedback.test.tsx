@@ -30,11 +30,14 @@ const toastInfo = vi.fn();
 vi.mock("@/components/ui/Toast", async () => {
   const actual =
     await vi.importActual<typeof import("@/components/ui/Toast")>("@/components/ui/Toast");
+  const { failureTo } =
+    await vi.importActual<typeof import("@/test/toastFailure")>("@/test/toastFailure");
   return {
     ...actual,
     toast: {
       success: (...args: unknown[]) => toastSuccess(...args),
       error: (...args: unknown[]) => toastError(...args),
+      failure: (f: Parameters<typeof failureTo>[1]) => failureTo(toastError, f),
       info: (...args: unknown[]) => toastInfo(...args),
       loading: vi.fn(() => "toast-id"),
       dismiss: vi.fn(),
@@ -214,7 +217,7 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
     setClipboard("x.txt", "/src", "cut");
     await clickPaste();
     expect(toastError).toHaveBeenCalledWith(
-      'Paste "x.txt" failed: Permission denied (os error 13)',
+      "Couldn't paste \u201cx.txt\u201d — Permission denied (os error 13)",
       expect.objectContaining({ id: "toast-id" })
     );
     expect(toastSuccess).not.toHaveBeenCalled();
@@ -228,7 +231,7 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
     setClipboard("x.txt", "/src", "copy");
     await clickPaste();
     expect(toastError).toHaveBeenCalledWith(
-      'Paste "x.txt" failed: No space left on device',
+      "Couldn't paste \u201cx.txt\u201d — No space left on device",
       expect.anything()
     );
   });

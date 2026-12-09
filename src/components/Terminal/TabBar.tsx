@@ -15,7 +15,8 @@ import { resolveControllingWindow } from "@/utils/tabOwnership";
 import { frontendLog } from "@/utils/frontendLog";
 import { getAllLeaves } from "@/utils/panelTree";
 import { getTabDisplayTitle } from "@/utils/editorTabTitle";
-import { deriveTabStatus, type TabStatus } from "@/utils/tabStatus";
+import { deriveTabStatus, remoteDesktopTabStatus, type TabStatus } from "@/utils/tabStatus";
+import { connectionStateWord, graphicalConnectionState } from "@/utils/connectionStateCopy";
 import { runningAutomationOnTab } from "@/utils/automationTabBadge";
 import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
 import { tabHasLiveSession } from "@/utils/tabLiveSession";
@@ -29,6 +30,7 @@ import { StripTab, type StripTabActions } from "./StripTab";
 import { TabListMenu } from "./TabListMenu";
 import { serviceTabState, useServiceStateMaps } from "./serviceTabState";
 import { useTabStripOverflow } from "./useTabStripOverflow";
+import { usePinnedTabGroup } from "./usePinnedTabGroup";
 import { sessionEndNoticeForTab } from "./TerminalDisconnectOverlay";
 import { isProcessEnd } from "./dropCopy";
 import { ColorPickerDialog } from "./ColorPickerDialog";
@@ -38,7 +40,7 @@ import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
 import { tabListLabel, usePanePosition } from "@/components/SplitView/paneA11y";
 import { panelMoveTargets } from "@/utils/panelTargets";
 import { moveTabToPanel } from "@/utils/panelMove";
-import { isPinned, pinnedCount } from "@/utils/pinnedTabs";
+import { isPinned, pinnedCount, tabsOutOfView } from "@/utils/pinnedTabs";
 import "./TabBar.css";
 
 interface TabBarProps {
@@ -254,32 +256,43 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   // A saved tunnel's or file server's state (#6777, #6784), for the tab list.
   const serviceMaps = useServiceStateMaps();
 
-  // A terminal tab's connection status, or a service tab's state, shown by its
-  // tab and in the tab list.
+  // A remote-desktop tab's session state (#7112), reported by its pane.
+  const remoteDesktopStates = useAppStore((s) => s.remoteDesktopStates);
+
+  // A terminal tab's connection status, a remote-desktop tab's session state
+  // (#7112), or a service tab's state, shown by its tab and in the tab list.
   const statusOf = (tab: TerminalTab): TabStatus | undefined =>
-    tab.contentType === "terminal"
-      ? withSetupOutcome(
-          deriveTabStatus(
-            {
-              terminalConnecting,
-              terminalReconnectingTabs,
-              terminalSpawnErrors,
-              terminalDisconnectErrors,
-              terminalExitedTabs,
-              terminalSessionLost,
-              terminalEvicted,
-              terminalAwaitingFirstPrompt,
-              terminalProcessExited,
-            },
-            tab.id
-          ),
-          setupTabs[tab.id],
-          terminalEnds[tab.id]?.exit
-        )
-      : serviceTabState(tab, serviceMaps)?.status;
-  // A service tab's state in the service's own words ("Error"), not a terminal's.
-  const statusLabelOf = (tab: TerminalTab): string | undefined =>
-    serviceTabState(tab, serviceMaps)?.word;
+    tab.contentType === "remote-desktop"
+      ? remoteDesktopTabStatus(remoteDesktopStates[tab.id])
+      : tab.contentType === "terminal"
+        ? withSetupOutcome(
+            deriveTabStatus(
+              {
+                terminalConnecting,
+                terminalReconnectingTabs,
+                terminalSpawnErrors,
+                terminalDisconnectErrors,
+                terminalExitedTabs,
+                terminalSessionLost,
+                terminalEvicted,
+                terminalAwaitingFirstPrompt,
+                terminalProcessExited,
+              },
+              tab.id
+            ),
+            setupTabs[tab.id],
+            terminalEnds[tab.id]?.exit
+          )
+        : serviceTabState(tab, serviceMaps)?.status;
+  // A service tab's state in the service's own words ("Error"), not a terminal's;
+  // a remote desktop's in the shared words, so a reconnect reads "Reconnecting".
+  const statusLabelOf = (tab: TerminalTab): string | undefined => {
+    if (tab.contentType === "remote-desktop") {
+      const state = remoteDesktopStates[tab.id];
+      return state ? connectionStateWord(graphicalConnectionState(state)) : undefined;
+    }
+    return serviceTabState(tab, serviceMaps)?.word;
+  };
 
   // Overflow affordances (#6393): edge fades, the "N more" tab list, the
   // active tab kept in view, and a vertical wheel scrolling the strip.
@@ -400,99 +413,138 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   }, []);
   // One tab list per pane, each named for its pane when split (#6594).
   const tabListName = tabListLabel(usePanePosition(panelId));
-  // Pinned tabs come first in the strip (#7060).
+  // Pinned tabs come first in the strip (#7060), and stay put while the
+  // others scroll (#7073): they render left of the scroller, in the same
+  // tablist, so the tab order for the keyboard and screen readers is unchanged.
   const stripPinnedCount = pinnedCount(tabs);
+  const indexed = tabs.map((tab, index) => ({ tab, index }));
+  const pinnedTabs = indexed.filter(({ tab }) => isPinned(tab));
+  const scrollingTabs = indexed.filter(({ tab }) => !isPinned(tab));
   const overflow = useTabStripOverflow({
     scrollerRef,
     activeTabId,
-    tabsKey: tabs.map((t) => t.id).join("\n"),
+    tabsKey: tabs.map((t) => (isPinned(t) ? `${t.id}*` : t.id)).join("\n"),
   });
+  const pinnedGroupRef = useRef<HTMLDivElement>(null);
+  const pinnedGroup = usePinnedTabGroup({
+    groupRef: pinnedGroupRef,
+    stripRef: tabListRef,
+    activeTabId,
+    pinnedKey: pinnedTabs.map(({ tab, index }) => `${tab.id}\t${displayTitles[index]}`).join("\n"),
+  });
+  // "N more" counts the pinned tabs an over-full pinned group scrolls away too (#7092).
+  const outOfView = tabsOutOfView(pinnedGroup.hiddenIds, overflow.hiddenIds);
+  const revealActive = () => {
+    pinnedGroup.revealActive();
+    overflow.revealActive();
+  };
+
+  const renderTab = ({ tab, index }: { tab: TerminalTab; index: number }) => (
+    <StripTab
+      key={tab.id}
+      tab={tab}
+      actions={tabActions}
+      index={index}
+      count={tabs.length}
+      pinnedCount={stripPinnedCount}
+      liveSession={tabHasLiveSession(tab, { terminalExitedTabs, terminalSpawnErrors })}
+      horizontalScrolling={tabHorizontalScrolling[tab.id] ?? false}
+      isDirty={editorDirtyTabs[tab.id] ?? false}
+      tabColor={tabColors[tab.id]}
+      windows={windows}
+      currentWindowLabel={currentWindowLabel}
+      displayTitle={displayTitles[index]}
+      otherTitles={otherTitles[index]}
+      isBroadcast={broadcastActive && broadcastTargetTabIds.has(tab.id)}
+      isRecording={recordedTabId === tab.id}
+      runningAutomation={automationByTab.get(tab.id) ?? null}
+      controlledByWindow={controllerByTab.get(tab.id) ?? null}
+      status={statusOf(tab)}
+      statusLabel={tab.contentType === "remote-desktop" ? statusLabelOf(tab) : undefined}
+      moveTargets={moveTargets}
+    />
+  );
 
   return (
     <div className={`tab-bar${isFocused ? " tab-bar--focused" : ""}`} data-testid="tab-bar">
-      <div className="tab-bar__viewport">
+      <SortableContext items={tabs.map((t) => t.id)} strategy={horizontalListSortingStrategy}>
+        {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys */}
         <div
-          className="tab-bar__scroller scrollbar-hidden"
-          ref={scrollerRef}
-          // A full strip's whole tabs share its width (#6410). The whole-tab
-          // clip (#6403 review) is written by `useTabStripOverflow` itself, so
-          // scrolling re-renders nothing (#6586): never set `clipPath` here.
-          style={
-            (overflow.fill > 0
-              ? { "--tab-fill-width": `${overflow.fill}px` }
-              : {}) as React.CSSProperties
-          }
-          data-testid="tab-bar-scroller"
+          className="tab-bar__tablist"
+          role="tablist"
+          aria-label={tabListName}
+          aria-orientation="horizontal"
+          onKeyDown={handleTabsKeyDown}
+          ref={tabListRef}
         >
-          <SortableContext items={tabs.map((t) => t.id)} strategy={horizontalListSortingStrategy}>
-            {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys */}
+          {pinnedTabs.length > 0 && (
             <div
-              className="tab-bar__tabs"
-              role="tablist"
-              aria-label={tabListName}
-              aria-orientation="horizontal"
-              onKeyDown={handleTabsKeyDown}
-              ref={tabListRef}
+              className={[
+                "tab-bar__pinned scrollbar-hidden",
+                pinnedGroup.compact && "tab-bar__pinned--compact",
+                pinnedGroup.hiddenStart && "tab-bar__pinned--fade-start",
+                pinnedGroup.hiddenEnd && "tab-bar__pinned--fade-end",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              ref={pinnedGroupRef}
+              data-testid="tab-bar-pinned"
             >
-              {tabs.map((tab, index) => (
-                <StripTab
-                  key={tab.id}
-                  tab={tab}
-                  actions={tabActions}
-                  index={index}
-                  count={tabs.length}
-                  pinnedCount={stripPinnedCount}
-                  liveSession={tabHasLiveSession(tab, { terminalExitedTabs, terminalSpawnErrors })}
-                  horizontalScrolling={tabHorizontalScrolling[tab.id] ?? false}
-                  isDirty={editorDirtyTabs[tab.id] ?? false}
-                  tabColor={tabColors[tab.id]}
-                  windows={windows}
-                  currentWindowLabel={currentWindowLabel}
-                  displayTitle={displayTitles[index]}
-                  otherTitles={otherTitles[index]}
-                  isBroadcast={broadcastActive && broadcastTargetTabIds.has(tab.id)}
-                  isRecording={recordedTabId === tab.id}
-                  runningAutomation={automationByTab.get(tab.id) ?? null}
-                  controlledByWindow={controllerByTab.get(tab.id) ?? null}
-                  status={statusOf(tab)}
-                  moveTargets={moveTargets}
-                />
-              ))}
-              {/* After the last tab, inside the list: the tabs overflow the
-                  list's box, so only here does it extend the scroll range. */}
-              {overflow.spacer > 0 && (
-                <div
-                  className="tab-bar__end-spacer"
-                  style={{ width: overflow.spacer }}
-                  aria-hidden
-                  data-testid="tab-bar-end-spacer"
-                />
-              )}
+              {pinnedTabs.map(renderTab)}
             </div>
-          </SortableContext>
+          )}
+          <div className="tab-bar__viewport">
+            <div
+              className="tab-bar__scroller scrollbar-hidden"
+              ref={scrollerRef}
+              // A full strip's whole tabs share its width (#6410). The whole-tab
+              // clip (#6403 review) is written by `useTabStripOverflow` itself, so
+              // scrolling re-renders nothing (#6586): never set `clipPath` here.
+              style={
+                (overflow.fill > 0
+                  ? { "--tab-fill-width": `${overflow.fill}px` }
+                  : {}) as React.CSSProperties
+              }
+              data-testid="tab-bar-scroller"
+            >
+              <div className="tab-bar__tabs">
+                {scrollingTabs.map(renderTab)}
+                {/* After the last tab, inside the list: the tabs overflow the
+                    list's box, so only here does it extend the scroll range. */}
+                {overflow.spacer > 0 && (
+                  <div
+                    className="tab-bar__end-spacer"
+                    style={{ width: overflow.spacer }}
+                    aria-hidden
+                    data-testid="tab-bar-end-spacer"
+                  />
+                )}
+              </div>
+            </div>
+            <div
+              className={`tab-bar__fade tab-bar__fade--start${overflow.hiddenStart ? " tab-bar__fade--shown" : ""}`}
+              aria-hidden
+              data-testid="tab-bar-fade-start"
+            />
+            <div
+              className={`tab-bar__fade tab-bar__fade--end${overflow.hiddenEnd ? " tab-bar__fade--shown" : ""}`}
+              aria-hidden
+              data-testid="tab-bar-fade-end"
+            />
+          </div>
         </div>
-        <div
-          className={`tab-bar__fade tab-bar__fade--start${overflow.hiddenStart ? " tab-bar__fade--shown" : ""}`}
-          aria-hidden
-          data-testid="tab-bar-fade-start"
-        />
-        <div
-          className={`tab-bar__fade tab-bar__fade--end${overflow.hiddenEnd ? " tab-bar__fade--shown" : ""}`}
-          aria-hidden
-          data-testid="tab-bar-fade-end"
-        />
-      </div>
-      {overflow.overflowing && (
+      </SortableContext>
+      {(overflow.overflowing || pinnedGroup.overflowing) && (
         <TabListMenu
           tabs={tabs}
           activeTabId={activeTabId}
-          hiddenCount={overflow.hiddenCount}
-          hiddenIds={overflow.hiddenIds}
+          hiddenCount={outOfView.length}
+          hiddenIds={outOfView}
           titleOf={(tab) => getTabDisplayTitle(tab, allTabs)}
           statusOf={statusOf}
           statusLabelOf={statusLabelOf}
           onSelect={activateFromKeyboard}
-          onOpen={overflow.revealActive}
+          onOpen={revealActive}
         />
       )}
       <ColorPickerDialog

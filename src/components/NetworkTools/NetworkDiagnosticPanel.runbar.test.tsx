@@ -1,6 +1,7 @@
 /**
  * The tab-level "Run on" is shown only for a tool it applies to: an HTTP monitor
- * chooses its machine per monitor, so its tab has none (F-009).
+ * chooses its machine per monitor, so its tab has none (F-009). Where it shows,
+ * it sits right below the tool's heading, never above it (#7089).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -13,6 +14,7 @@ vi.mock("./NetworkToolRunLocation", () => ({
 }));
 vi.mock("./HttpMonitorPanel", () => ({ HttpMonitorPanel: () => <div /> }));
 vi.mock("./PingPanel", () => ({ PingPanel: () => <div /> }));
+vi.mock("./DnsLookupPanel", () => ({ DnsLookupPanel: () => <div /> }));
 
 let container: HTMLDivElement;
 let root: Root;
@@ -37,11 +39,19 @@ describe("the tab-level Run on", () => {
   it("is not on an HTTP monitor tab", () => {
     render("http-monitor");
     expect(container.querySelector('[data-testid="runbar-http-monitor"]')).toBeNull();
-    expect(container.querySelector(".network-diagnostic__runbar")).toBeNull();
+    expect(container.querySelector(".network-panel__runbar")).toBeNull();
   });
 
-  it("is on a tool that runs as a whole", () => {
-    render("ping");
-    expect(container.querySelector('[data-testid="runbar-ping"]')).not.toBeNull();
-  });
+  it.each(["port-scanner", "traceroute", "ping-sweep"])(
+    "sits right below %s's heading",
+    async (tool) => {
+      render(tool);
+      await act(async () => {});
+      const header = container.querySelector(".network-panel__header");
+      const runbar = container.querySelector(".network-panel__runbar");
+      expect(header).not.toBeNull();
+      expect(runbar?.querySelector(`[data-testid="runbar-${tool}"]`)).not.toBeNull();
+      expect(header?.nextElementSibling).toBe(runbar);
+    }
+  );
 });

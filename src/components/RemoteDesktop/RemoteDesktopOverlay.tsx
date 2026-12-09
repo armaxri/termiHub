@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from "react";
-import { AlertCircle, Power, Ban, Monitor, ShieldCheck, X } from "lucide-react";
+import { AlertCircle, Power, Ban, Monitor, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { Button, ContentOverlay } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
 import { connectTypeLabel } from "@/utils/connectStages";
@@ -27,7 +27,11 @@ import {
   restingConnectPhase,
 } from "@/components/Terminal/ConnectFailure";
 import { graphicalStages } from "./graphicalStages";
-import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
+import {
+  connectionStateHeading,
+  connectionVerb,
+  sessionEndedCause,
+} from "@/utils/connectionStateCopy";
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -59,6 +63,11 @@ interface RemoteDesktopOverlayProps {
   onEditConnection?: () => void;
   /** Typed category of a failed connect (#5377). */
   errorKind?: ConnectionErrorKind;
+  /**
+   * An RDP connection's Security setting, so a refused security negotiation
+   * says what to set instead (#7108).
+   */
+  securityMode?: string;
   /** The user aborted the connect or reconnect (#5377). */
   aborted?: boolean;
   /**
@@ -75,15 +84,21 @@ interface RemoteDesktopOverlayProps {
   isActive?: boolean;
 }
 
-/** The resting-state heading for a dropped or closed session. */
-function restingHeading(state: GraphicalSessionState): string {
+/**
+ * The cause line of a dropped or closed session (#7113). Every ended state has
+ * the one heading, "Session ended" (#6159); this line says what ended it: the
+ * server's or backend's reason when given, else the server, the user's own
+ * Disconnect, or a lost connection.
+ */
+function restingCause(state: GraphicalSessionState, message: string | null): string {
   switch (state) {
     case "serverClosed":
-      return "Session ended by the server";
+      return sessionEndedCause("server", message);
+    case "closed":
+      // A non-aborted close is the toolbar's Disconnect.
+      return sessionEndedCause("user", message);
     default:
-      // A drop with no retry running and a plain close both end the session
-      // (#6159): the one wording, whatever ended it.
-      return connectionStateHeading("ended");
+      return sessionEndedCause("lost", message);
   }
 }
 
@@ -115,6 +130,7 @@ export function RemoteDesktopOverlay({
   onCloseTab,
   onEditConnection,
   errorKind = "other",
+  securityMode,
   aborted = false,
   credentialReentry,
   isActive = false,
@@ -204,7 +220,10 @@ export function RemoteDesktopOverlay({
     const phase = restingConnectPhase(state === "closed", kind);
     const heading = restingConnectHeading(phase, kind, family);
     const error = phase === "aborted" ? ABORTED_CONNECT_MESSAGE : (message ?? "");
-    const hint = phase === "aborted" ? null : connectionErrorHint(family, kind, getPlatform());
+    const hint =
+      phase === "aborted"
+        ? null
+        : connectionErrorHint(family, kind, getPlatform(), { securityMode });
     // A rejected sign-in says its reason once, in the hint (#6481); like a
     // network failure's OS detail (#5183), the server's own words go behind
     // "Details". So do the TLS library's words, the RDP helper's path and
@@ -254,15 +273,6 @@ export function RemoteDesktopOverlay({
                   {t("connection.action.reviewCertificate")}
                 </Button>
               )}
-              {/* A host that is not there is pinged or looked up (#6833);
-                  a tunnelled host is the gateway's to reach. */}
-              {!via && (
-                <NetworkStepButton
-                  errorKind={kind}
-                  host={host}
-                  testId="remote-desktop-network-step"
-                />
-              )}
               <ConnectFailureActions
                 // No Retry beside Review certificate, nor for a missing or
                 // damaged helper a retry can never fix (#6590).
@@ -272,6 +282,18 @@ export function RemoteDesktopOverlay({
                 onEdit={canEdit ? onEditConnection : undefined}
                 onClose={onCloseTab}
                 retrySecondary={reentry !== null}
+                // A host that is not there is pinged or looked up (#6833),
+                // after Retry so Enter retries (#7113); a tunnelled host is
+                // the gateway's to reach.
+                afterRetry={
+                  via ? undefined : (
+                    <NetworkStepButton
+                      errorKind={kind}
+                      host={host}
+                      testId="remote-desktop-network-step"
+                    />
+                  )
+                }
                 testIds={{
                   retry: "remote-desktop-retry",
                   edit: "remote-desktop-edit",
@@ -292,7 +314,8 @@ export function RemoteDesktopOverlay({
   // Resting states of a session that was up: dropped (no retry running),
   // server closed, closed.
   const closed = state === "serverClosed" || state === "closed";
-  const heading = restingHeading(state);
+  const heading = connectionStateHeading("ended");
+  const cause = restingCause(state, message);
   return (
     <div className="rd-overlay" data-testid="remote-desktop-overlay-error">
       <ContentOverlay
@@ -310,18 +333,21 @@ export function RemoteDesktopOverlay({
         // Failures the user must act on interrupt; an intentional close
         // (server logoff, closed) is a polite state change (#4514).
         announce={closed ? "polite" : "assertive"}
-        announcement={[`${heading}.`, message].filter(Boolean).join(" ")}
-        describedBy={message ? messageId : undefined}
+        announcement={`${heading}. ${cause}`}
+        describedBy={messageId}
         autoFocusPrimaryAction={isActive}
         actions={
           <>
+            {/* Reconnect is what an ended session most likely wants: the
+                primary, focused action (#7113). */}
             <Button
-              variant="secondary"
+              variant="primary"
               size="sm"
+              icon={<RefreshCw size={ICON_SIZE.sm} />}
               onClick={onReconnect}
               data-testid="remote-desktop-reconnect"
             >
-              Reconnect
+              {connectionVerb("reconnect")}
             </Button>
             <Button
               variant="ghost"
@@ -335,11 +361,10 @@ export function RemoteDesktopOverlay({
           </>
         }
       >
-        {message && (
-          <div id={messageId} className="rd-overlay__sub rd-overlay__error">
-            {message}
-          </div>
-        )}
+        {/* A plain sentence, in body text: the cause, not a raw error dump. */}
+        <div id={messageId} className="rd-overlay__sub" data-testid="remote-desktop-ended-cause">
+          {cause}
+        </div>
       </ContentOverlay>
     </div>
   );

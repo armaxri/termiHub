@@ -1,9 +1,11 @@
 /**
  * #6833: network tools start from a host the app already knows. A saved SSH
  * connection's context menu has a "Network tools" submenu (Ping, Traceroute,
- * Port check); Port check opens the port scanner titled after the host and
- * prefilled with its host and port. A port scan's open port 22 leads to a new
- * SSH connection from the row's menu. Screenshots and `index.json` land in
+ * DNS lookup, Port check, #7089); Port check opens the port check titled after
+ * the host and prefilled with its host and port. A port check's open port 22
+ * leads to a new SSH connection from the row's menu. The connection's menu also
+ * offers New tunnel… (#7089), and the command palette finds each tool by name
+ * (#7089). Screenshots and `index.json` land in
  * screens/network-tools-from-connections/ for review.
  */
 
@@ -40,13 +42,22 @@ const CONNECTION = {
 const STATES = {
   "connection-menu":
     "A saved SSH connection's context menu with the Network tools submenu open: " +
-    "Ping, Traceroute, Port check.",
+    "Ping, Traceroute, DNS lookup, Port check.",
   "port-check-prefilled":
-    "Port check chosen from that submenu: the port scanner tab is titled after the host " +
-    "and starts with the connection's host and port filled in.",
+    "Port check chosen from that submenu: the Port check tab is titled after the host, " +
+    "its heading reads Port check with Run on right below it, and it starts with the " +
+    "connection's host and port filled in.",
   "result-row-menu":
-    "A finished port scan with the menu of the open port 22 row: scan the port again, " +
-    "ping the host, or start a new SSH connection to it.",
+    "A finished port check with the menu of the open port 22 row: copy its address or row, " +
+    "check the port again, ping the host, or start a new SSH connection to it.",
+  "connection-menu-new-tunnel":
+    "A saved SSH connection's context menu: New tunnel… sits below the Network tools submenu.",
+  "new-tunnel-from-connection":
+    "New tunnel… chosen from that menu: the tunnel editor opens with this connection chosen.",
+  "palette-network-tools":
+    "The command palette searched for 'ping': Ping host… and Ping sweep… open those tools.",
+  "palette-port-check":
+    "The command palette searched for 'scan ports': the port tool is found as Port check….",
 } as const;
 type State = keyof typeof STATES;
 const id = (testId: string) => `[data-testid="${testId}"]`;
@@ -126,15 +137,21 @@ for (const viewport of WINDOWS) {
         const items = page.locator(
           `${id("context-connection-network-tools-submenu")} [role="menuitem"]`
         );
-        await expect(items).toHaveText(["Ping", "Traceroute", "Port check"]);
+        await expect(items).toHaveText(["Ping", "Traceroute", "DNS lookup", "Port check"]);
         await shot(page, "connection-menu");
 
         await page.locator(id("context-connection-port-check")).click();
         await expect(page.locator(shown("port-scanner-host"))).toHaveValue(HOST);
         await expect(page.locator(shown("port-scanner-ports"))).toHaveValue("2222");
         await expect(page.locator('[data-testid=tab-bar] [role="tab"]').last()).toContainText(
-          `Port scan: ${HOST}`
+          `Port check: ${HOST}`
         );
+        // One name, and Run on right below the heading (#7089).
+        const panel = page.locator(shown("port-scanner-panel"));
+        await expect(panel.locator(".network-panel__title")).toHaveText("Port check");
+        await expect(
+          panel.locator(".network-panel__header + .network-panel__runbar")
+        ).toBeVisible();
         await shot(page, "port-check-prefilled");
 
         // Scan two ports; 22 answers.
@@ -165,8 +182,11 @@ for (const viewport of WINDOWS) {
 
         await page.locator(id("row-actions-port-scanner-result-0")).click();
         const menu = page.locator(id("row-menu-port-scanner-result"));
+        // The row's copy entries come first (#7087), then where it leads.
         await expect(menu.locator('[role="menuitem"]')).toHaveText([
-          "Scan this port again",
+          "Copy address",
+          "Copy row",
+          "Check this port again",
           "Ping this host",
           "New SSH connection to this host",
         ]);
@@ -177,6 +197,46 @@ for (const viewport of WINDOWS) {
         await expect(page.locator('[data-testid=tab-bar] [role="tab"]').last()).toContainText(
           "New SSH connection"
         );
+      });
+
+      test("an SSH connection opens a new tunnel through it (#7089)", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id(`connection-item-${CONNECTION.id}`)).click({ button: "right" });
+        const item = page.locator(id("context-connection-new-tunnel"));
+        await expect(item).toHaveText("New tunnel…");
+        await shot(page, "connection-menu-new-tunnel");
+
+        await item.click();
+        await expect(page.locator(id("tunnel-editor-ssh-connection"))).toContainText(
+          CONNECTION.name
+        );
+        await shot(page, "new-tunnel-from-connection");
+      });
+
+      test("the command palette finds each network tool (#7089)", async ({ page }) => {
+        await boot(page, theme);
+        await page.evaluate(() =>
+          (
+            window.__visual.store.getState() as unknown as Record<string, (open: boolean) => void>
+          ).setCommandPaletteOpen(true)
+        );
+        const input = page.locator(id("command-palette-input"));
+        await input.fill("ping");
+        await expect(
+          page.locator(id("command-palette-item-command:network-tool-ping"))
+        ).toBeVisible();
+        await expect(
+          page.locator(id("command-palette-item-command:network-tool-ping-sweep"))
+        ).toBeVisible();
+        await shot(page, "palette-network-tools");
+
+        await input.fill("scan ports");
+        const port = page.locator(id("command-palette-item-command:network-tool-port-scanner"));
+        await expect(port).toContainText("Port check…");
+        await shot(page, "palette-port-check");
+
+        await input.press("Enter");
+        await expect(page.locator(shown("port-scanner-panel"))).toBeVisible();
       });
     });
   }

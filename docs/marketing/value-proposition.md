@@ -50,7 +50,7 @@ workflow-level layer around them:
 - **Files where the shell is.** A built-in SFTP/local file browser and a Monaco-powered
   editor let you browse, upload, download, and edit remote files inline — no second tool.
 - **Built-in tunnels and diagnostics.** Local / remote / dynamic (SOCKS) SSH port
-  forwarding, plus ping, traceroute, port scanner, DNS lookup, HTTP monitor,
+  forwarding, plus ping, traceroute, port check, DNS lookup, HTTP monitor,
   and Wake-on-LAN — without shelling out.
 - **Layout that scales.** Horizontal/vertical splits, drag-and-drop tabs between panels,
   tear-out windows, saved workspaces, session auto-restore, and broadcast input across a

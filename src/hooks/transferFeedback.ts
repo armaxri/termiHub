@@ -20,6 +20,15 @@ function transferErrorMessage(error: unknown): string {
 }
 
 /**
+ * The action a transfer `label` names, for a "Couldn't …" failure title
+ * (#7098): `Download "a.txt"` → `download “a.txt”`, `Upload` → `upload`.
+ */
+export function failedAction(label: string): string {
+  const action = label.charAt(0).toLowerCase() + label.slice(1);
+  return action.replace(/"([^"]*)"/g, "\u201c$1\u201d");
+}
+
+/**
  * Seed a `queued` Transfer Queue row from the id a transfer start command
  * returns — the panel then opens without waiting for a `transfer-progress`
  * event, which can be dropped/delayed under memory pressure (#1632). The row is
@@ -68,15 +77,17 @@ export function seedTransferQueueRow(seed: {
  *
  * An **early** failure that never produced a transfer event (invalid session,
  * permission error thrown before the transfer starts, a copy temp-file paste leg
- * that fails synchronously) is still surfaced here via `toast.error`, since no
- * `transfer-progress` event will cover it. The rejection is always swallowed so
- * callers never produce an unhandled rejection. Returns whether the transfer
- * succeeded.
+ * that fails synchronously) is still surfaced here via `toast.failure`, since no
+ * `transfer-progress` event will cover it. Its toast reads "Couldn't <label>"
+ * with the error as the reason, and offers Retry when the caller passes
+ * `messages.retry` (#7098): nothing was sent, so trying again is safe. The
+ * rejection is always swallowed so callers never produce an unhandled
+ * rejection. Returns whether the transfer succeeded.
  */
 export async function runTransfer(
   label: string,
   action: () => Promise<unknown>,
-  messages: { loading: string }
+  messages: { loading: string; retry?: () => void }
 ): Promise<boolean> {
   const toastId = toast.loading(messages.loading);
   try {
@@ -91,9 +102,13 @@ export async function runTransfer(
       toast.dismiss(toastId);
       return false;
     }
-    const message = transferErrorMessage(error);
-    frontendLog("sftp_transfer", `${label} failed: ${message}`);
-    toast.error(`${label} failed: ${message}`, { id: toastId });
+    frontendLog("sftp_transfer", `${label} failed: ${transferErrorMessage(error)}`);
+    toast.failure({
+      title: `Couldn't ${failedAction(label)}`,
+      reason: error,
+      retry: messages.retry,
+      id: toastId,
+    });
     return false;
   }
 }
@@ -113,9 +128,8 @@ export async function pickPathOrReport(
     if (Array.isArray(picked)) return picked[0] ?? null;
     return picked;
   } catch (error) {
-    const message = transferErrorMessage(error);
-    frontendLog("file_transfer", `${label}: file picker failed: ${message}`);
-    toast.error(`${label} failed: ${message}`);
+    frontendLog("file_transfer", `${label}: file picker failed: ${transferErrorMessage(error)}`);
+    toast.failure({ title: `Couldn't ${failedAction(label)}`, reason: error });
     return null;
   }
 }
@@ -134,9 +148,8 @@ export async function pickPathsOrReport(
     if (picked === null) return [];
     return Array.isArray(picked) ? picked : [picked];
   } catch (error) {
-    const message = transferErrorMessage(error);
-    frontendLog("file_transfer", `${label}: file picker failed: ${message}`);
-    toast.error(`${label} failed: ${message}`);
+    frontendLog("file_transfer", `${label}: file picker failed: ${transferErrorMessage(error)}`);
+    toast.failure({ title: `Couldn't ${failedAction(label)}`, reason: error });
     return [];
   }
 }
@@ -152,12 +165,13 @@ export async function pickPathsOrReport(
  * `loading → success/error` lifecycle itself, because no `transfer-progress`
  * event will ever cover a blocking round-trip — so deferring would leave the
  * action silent on success. The single toast updates in place as the action
- * settles. The rejection is always swallowed so callers never produce an
- * unhandled rejection. Returns whether the transfer succeeded.
+ * settles; a failure reads "Couldn't <errorLabel>", with Retry when the caller
+ * passes `messages.retry` (#7098). The rejection is always swallowed so callers
+ * never produce an unhandled rejection. Returns whether the transfer succeeded.
  */
 export async function runBlockingTransfer(
   action: () => Promise<unknown>,
-  messages: { loading: string; success: string; errorLabel: string }
+  messages: { loading: string; success: string; errorLabel: string; retry?: () => void }
 ): Promise<boolean> {
   const toastId = toast.loading(messages.loading);
   try {
@@ -166,9 +180,13 @@ export async function runBlockingTransfer(
     toast.success(messages.success, { id: toastId });
     return true;
   } catch (error) {
-    const message = transferErrorMessage(error);
-    frontendLog("file_transfer", `${messages.errorLabel} failed: ${message}`);
-    toast.error(`${messages.errorLabel} failed: ${message}`, { id: toastId });
+    frontendLog("file_transfer", `${messages.errorLabel} failed: ${transferErrorMessage(error)}`);
+    toast.failure({
+      title: `Couldn't ${failedAction(messages.errorLabel)}`,
+      reason: error,
+      retry: messages.retry,
+      id: toastId,
+    });
     return false;
   }
 }
@@ -187,14 +205,16 @@ export async function runBlockingTransfer(
  *
  * Errors mirror {@link runTransfer}: a {@link TransferTerminalError} was already
  * surfaced (or intentionally suppressed on cancel) by the event path, so it only
- * dismisses the pending toast; any other error is surfaced here via `toast.error`.
- * The rejection is always swallowed so callers never produce an unhandled
+ * dismisses the pending toast; any other error is surfaced here as "Couldn't
+ * <label>", with Retry when the caller passes `messages.retry` (#7098). A caller
+ * that copies several entries in turn passes none: retrying one entry would not
+ * finish the rest. The rejection is always swallowed so callers never produce an unhandled
  * rejection. Returns whether the transfer succeeded.
  */
 export async function runMaybeTrackedTransfer(
   label: string,
   action: () => Promise<boolean>,
-  messages: { loading: string; success: string }
+  messages: { loading: string; success: string; retry?: () => void }
 ): Promise<boolean> {
   const toastId = toast.loading(messages.loading);
   try {
@@ -215,9 +235,13 @@ export async function runMaybeTrackedTransfer(
       toast.dismiss(toastId);
       return false;
     }
-    const message = transferErrorMessage(error);
-    frontendLog("file_transfer", `${label} failed: ${message}`);
-    toast.error(`${label} failed: ${message}`, { id: toastId });
+    frontendLog("file_transfer", `${label} failed: ${transferErrorMessage(error)}`);
+    toast.failure({
+      title: `Couldn't ${failedAction(label)}`,
+      reason: error,
+      retry: messages.retry,
+      id: toastId,
+    });
     return false;
   }
 }

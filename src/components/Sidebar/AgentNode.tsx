@@ -119,7 +119,13 @@ import { sessionBoundDefinition, type OpenableAgentSession } from "@/utils/sessi
 import { ConnectionErrorDialog } from "./ConnectionErrorDialog";
 import { AgentMoreMenu } from "./AgentMoreMenu";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
+import { AgentDefFileMenuItems } from "./AgentDefFileMenuItems";
 import { ConfirmStopSessionDialog } from "./ConfirmStopSessionDialog";
+import {
+  ConfirmAgentShutdownDialog,
+  type PendingAgentShutdown,
+} from "./ConfirmAgentShutdownDialog";
+import { readAgentShutdownImpact, toastAgentShutdown } from "./agentShutdown";
 import {
   agentTreeScope,
   captureNeighborFocus,
@@ -147,7 +153,7 @@ import type { MatchRange } from "@/utils/textHighlight";
 import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { errorMessage } from "@/utils/errorMessage";
 import { toastConnectCanceled } from "@/utils/connectCanceledToast";
-import { tf } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -448,7 +454,8 @@ interface AgentConnectionItemProps extends AgentItemNavProps {
    * reads its data, so a selection change does not re-render every row (#6623).
    */
   dragSelection: (defId: string) => string[];
-  onOpen: (def: AgentDefinitionInfo) => void;
+  /** Open the definition; `onOpened` gets the new tab (#7099). */
+  onOpen: (def: AgentDefinitionInfo, onOpened?: (tabId: string) => void) => void;
   onEdit: (def: AgentDefinitionInfo) => void;
   onDuplicate: (def: AgentDefinitionInfo) => void;
   /** Open a network tool on the connection's host, run on this agent (#6878). */
@@ -756,6 +763,7 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
             </MenuSubContent>
           </MenuSub>
         )}
+        <AgentDefFileMenuItems agentId={agentId} definition={definition} onOpen={onOpen} />
         <MenuItem onSelect={() => onEdit(definition)} data-testid="context-agent-def-edit">
           <Pencil size={ICON_SIZE.sm} />
           Edit
@@ -864,7 +872,7 @@ interface AgentFolderNodeProps extends AgentTreeNavProps {
   depth: number;
   selectedDefIds: Set<string>;
   dragSelection: (defId: string) => string[];
-  onOpenDefinition: (def: AgentDefinitionInfo) => void;
+  onOpenDefinition: (def: AgentDefinitionInfo, onOpened?: (tabId: string) => void) => void;
   onNewConnection: (folderId: string | null) => void;
   onEditDefinition: (def: AgentDefinitionInfo) => void;
   onDuplicateDefinition: (def: AgentDefinitionInfo) => void;
@@ -1290,6 +1298,7 @@ export function AgentNode({
   const shutdownRemoteAgent = useAppStore((s) => s.shutdownRemoteAgent);
   const deleteRemoteAgent = useAppStore((s) => s.deleteRemoteAgent);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [pendingShutdown, setPendingShutdown] = useState<PendingAgentShutdown | null>(null);
   // Where focus goes once a keyboard-started delete removes this agent (#5181).
   const deleteFocusRef = useRef<FocusTarget | null>(null);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
@@ -1710,7 +1719,7 @@ export function AgentNode({
     [handleEditForFailure, handleConnect, handleForceReconnect, handleNetworkStep, failedError]
   );
 
-  // Disconnect (detach) — drop the transport but leave persistent daemon-backed
+  // Disconnect — drop the transport but leave persistent daemon-backed
   // remote sessions running so they re-list on the next connect (G9, #1237).
   // The store action rejects on failure without toasting (#5278): report it
   // once here and re-throw, so the header Button (`errorToast={false}`) lands
@@ -1734,32 +1743,29 @@ export function AgentNode({
     });
   }, [handleDisconnect]);
 
-  // Shutdown (stop remote) — stop the remote sessions and disconnect, reporting
-  // how many sessions the agent detached/killed as a success toast (G9, #1237).
-  // Returns the promise so the async Button surfaces pending/error feedback.
-  const handleShutdown = useCallback(async () => {
-    markUserEnded();
-    let detached: number;
-    try {
-      detached = await shutdownRemoteAgent(agent.id);
-    } catch (err) {
-      clearUserEnded();
-      throw err;
-    }
-    // toast-policy: off-screen — the agent's sessions stop, most of them not open in a tab
-    toast.success(
-      detached > 0
-        ? `Agent shut down — ${detached} session${detached === 1 ? "" : "s"} stopped`
-        : "Agent shut down"
-    );
-  }, [agent.id, shutdownRemoteAgent, markUserEnded, clearUserEnded]);
+  // Shut down agent (#7123): ask first, with the counts of what really happens
+  // (open tabs end, tunnels and services stop, background sessions keep
+  // running), then report what kept running. Same confirm as Open connections.
+  const requestShutdown = useCallback(() => {
+    setPendingShutdown({ agentName: agent.name, impact: readAgentShutdownImpact(agent.id) });
+  }, [agent.id, agent.name]);
 
-  // The "…" and context menus have no error state: report a failed shutdown here.
-  const handleShutdownFromMenu = useCallback(() => {
-    handleShutdown().catch((err: unknown) => {
-      toast.failure({ title: `Couldn't shut down agent`, reason: err });
-    });
-  }, [handleShutdown]);
+  const confirmShutdown = useCallback(() => {
+    const pending = pendingShutdown;
+    setPendingShutdown(null);
+    if (!pending) return;
+    markUserEnded();
+    shutdownRemoteAgent(agent.id).then(
+      () => toastAgentShutdown(pending),
+      (err: unknown) => {
+        clearUserEnded();
+        toast.failure({
+          title: tf("agent.shutdown.failed", { agent: pending.agentName }),
+          reason: err,
+        });
+      }
+    );
+  }, [agent.id, pendingShutdown, shutdownRemoteAgent, markUserEnded, clearUserEnded]);
 
   // Open the Update dialog (#4038). The update re-uses the SSH config, so a
   // password agent resolves its password first (stored credential, else a
@@ -1874,7 +1880,7 @@ export function AgentNode({
   );
 
   const handleOpenDefinition = useCallback(
-    function openDefinition(def: AgentDefinitionInfo): void {
+    function openDefinition(def: AgentDefinitionInfo, onOpened?: (tabId: string) => void): void {
       if (isAgentTunnelledGraphicalType(def.sessionType)) {
         // VNC/RDP under an agent runs on this computer and tunnels through the
         // agent's port forwarding (#3241) — a remote-desktop tab, not a session.
@@ -1909,7 +1915,7 @@ export function AgentNode({
         });
         return;
       }
-      addTab(
+      const tabId = addTab(
         def.name,
         "remote-session",
         {
@@ -1927,6 +1933,7 @@ export function AgentNode({
         },
         { terminalOptions: def.terminalOptions }
       );
+      onOpened?.(tabId);
     },
     [agent.id, addTab, requestPassword]
   );
@@ -2365,7 +2372,7 @@ export function AgentNode({
                     onRunningSessions={() => setRunningSessionsOpen(true)}
                     onUpdate={() => void handleOpenUpdate()}
                     onDisconnect={handleDisconnectFromMenu}
-                    onShutdown={handleShutdownFromMenu}
+                    onShutdown={requestShutdown}
                     onCloseAutoFocus={newFolderMenu.onCloseAutoFocus}
                   />
                 </div>
@@ -2403,13 +2410,20 @@ export function AgentNode({
             </>
           ) : (
             <>
-              <MenuItem onSelect={handleDisconnectFromMenu} data-testid="context-agent-disconnect">
-                <Unplug size={ICON_SIZE.sm} />
-                Disconnect (detach)
+              <MenuItem
+                onSelect={handleDisconnectFromMenu}
+                icon={<Unplug size={ICON_SIZE.sm} />}
+                description={t("agent.disconnect.description")}
+                data-testid="context-agent-disconnect"
+              >
+                {t("agent.disconnect.label")}
               </MenuItem>
-              <MenuItem onSelect={handleShutdownFromMenu} data-testid="context-agent-shutdown">
-                <Power size={ICON_SIZE.sm} />
-                Shutdown (stop remote)
+              <MenuItem
+                onSelect={requestShutdown}
+                icon={<Power size={ICON_SIZE.sm} />}
+                data-testid="context-agent-shutdown"
+              >
+                {t("agent.shutdown.label")}
               </MenuItem>
               <MenuItem onSelect={handleRefresh} data-testid="context-agent-refresh">
                 <RefreshCw size={ICON_SIZE.sm} />
@@ -2540,6 +2554,11 @@ export function AgentNode({
           }}
         />
       )}
+      <ConfirmAgentShutdownDialog
+        pending={pendingShutdown}
+        onConfirm={confirmShutdown}
+        onCancel={() => setPendingShutdown(null)}
+      />
       <ConfirmStopSessionDialog
         name={pendingStop?.name ?? null}
         onConfirm={confirmStopPersistent}

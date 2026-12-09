@@ -8,6 +8,8 @@ import {
   connectionStateHeading,
   connectionStateWord,
   connectionVerb,
+  sessionEndedCause,
+  graphicalConnectionState,
   verbForState,
   type ConnectionState,
 } from "./connectionStateCopy";
@@ -162,5 +164,34 @@ describe("every surface uses the map", () => {
     }
     expect(guide).toMatch(/## Glossary/);
     expect(guide).toMatch(/## Connection states/);
+  });
+});
+
+describe("sessionEndedCause (#7113)", () => {
+  it("says who ended the session when no reason was given", () => {
+    expect(sessionEndedCause("server")).toBe("The server closed the connection.");
+    expect(sessionEndedCause("user", null)).toBe("You disconnected this session.");
+    expect(sessionEndedCause("lost", "  ")).toBe("The connection was lost.");
+  });
+
+  it("prefers the reason the server or backend gave", () => {
+    expect(sessionEndedCause("server", "The user logged off.")).toBe("The user logged off.");
+  });
+});
+
+describe("graphicalConnectionState (#7112)", () => {
+  it.each([
+    ["connecting", "connecting"],
+    ["authenticating", "connecting"],
+    ["active", "connected"],
+    ["resizing", "connected"],
+    ["reconnecting", "reconnecting"],
+    ["connectFailed", "failed"],
+    ["authFailed", "failed"],
+    ["disconnected", "ended"],
+    ["serverClosed", "ended"],
+    ["closed", "ended"],
+  ] as const)("reads a remote desktop's %s as %s", (state, shared) => {
+    expect(graphicalConnectionState(state)).toBe(shared);
   });
 });

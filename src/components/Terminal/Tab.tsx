@@ -39,6 +39,7 @@ import { isPinned } from "@/utils/pinnedTabs";
 import { networkToolIcon } from "@/components/NetworkTools/networkToolIcon";
 import { TabStatus } from "@/utils/tabStatus";
 import { TabConnectionIcon } from "./TabConnectionIcon";
+import { endSessionMenuLabel, isLocalProcessTab } from "./dropCopy";
 import {
   Tooltip,
   ContextMenuContent,
@@ -186,6 +187,12 @@ interface TabProps {
   /** Per-tab connection status; drives the status dot. `undefined` hides the dot. */
   status?: TabStatus;
   /**
+   * The status in words, for the dot's name and tooltip, when the mark's own
+   * word does not say it: a reconnecting remote desktop reads "Reconnecting"
+   * under the connecting mark (#7112). Defaults to the mark's word.
+   */
+  statusLabel?: string;
+  /**
    * Whether this tab participates in the active broadcast session (#1957). When
    * true a Radio badge is shown next to the title, visible even while the tab is
    * inactive so participation is always at a glance.
@@ -279,6 +286,7 @@ export function Tab({
   onSetColor,
   onDisconnect,
   status,
+  statusLabel: statusLabelProp,
   isBroadcast,
   isRecording,
   onStopRecording,
@@ -344,7 +352,8 @@ export function Tab({
   // with the terminal tabs' marks, and says it in its accessible name.
   const serviceState = useServiceTabState(tab);
   const shownStatus = status ?? serviceState?.status;
-  const statusLabel = shownStatus && (serviceState?.word ?? STATUS_LABELS[shownStatus]);
+  const statusLabel =
+    shownStatus && (statusLabelProp ?? serviceState?.word ?? STATUS_LABELS[shownStatus]);
   const pinned = isPinned(tab);
   const tabLabel = serviceState
     ? serviceTabLabel(shownTitle, serviceState) +
@@ -463,7 +472,7 @@ export function Tab({
         })()}
       {shownStatus === "connecting" && reducedMotion && (
         <span className="tab__state-label" aria-hidden data-testid={`tab-state-label-${tab.id}`}>
-          {serviceState?.word ?? connectionStateHeading("connecting")}
+          {statusLabelProp ?? serviceState?.word ?? connectionStateHeading("connecting")}
         </span>
       )}
       <TabTitle
@@ -615,7 +624,13 @@ export function Tab({
           <>
             <MenuSeparator />
             <MenuItem onSelect={() => onDisconnect()} data-testid="tab-context-disconnect">
-              <Unplug size={ICON_SIZE.sm} /> Disconnect
+              {/* A local shell is ended, not disconnected (#7077). */}
+              {isLocalProcessTab(tab.config) ? (
+                <CircleStop size={ICON_SIZE.sm} />
+              ) : (
+                <Unplug size={ICON_SIZE.sm} />
+              )}{" "}
+              {endSessionMenuLabel(tab.config)}
             </MenuItem>
           </>
         )}

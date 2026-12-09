@@ -87,7 +87,7 @@ describe("DiagnosticResultsTable — row actions (#6833)", () => {
       (el) => el.textContent
     );
     expect(items).toEqual([
-      "Scan this port again",
+      "Check this port again",
       "Ping this host",
       "New SSH connection to this host",
     ]);

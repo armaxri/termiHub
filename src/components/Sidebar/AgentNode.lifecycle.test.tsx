@@ -2,11 +2,11 @@
  * Tests for agent lifecycle stage 3 (#1237, G9): the connected agent header
  * surfaces two distinct intents.
  *
- *  - **Disconnect (detach)** → `disconnect_agent`: drops the transport, leaves
+ *  - **Disconnect** → `disconnect_agent`: drops the transport, leaves
  *    persistent daemon-backed remote sessions running (they re-list on the next
  *    connect). Must NOT call `shutdown_agent`.
- *  - **Shutdown (stop remote)** → `shutdown_agent`: stops remote sessions and
- *    disconnects, surfacing the returned `detached_sessions` count as a toast.
+ *  - **Shut down agent…** → asks first (#7123), then `shutdown_agent`: stops
+ *    the agent; background sessions keep running, which the toast says.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ToastFailure } from "@/components/ui/Toast/toast";
@@ -134,7 +134,7 @@ async function flush(): Promise<void> {
 
 setupAgentsRegion();
 
-describe("AgentNode — disconnect (detach) vs shutdown (stop remote) (#1237, G9)", () => {
+describe("AgentNode — Disconnect vs Shut down agent (#1237, G9, #7123)", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -159,7 +159,7 @@ describe("AgentNode — disconnect (detach) vs shutdown (stop remote) (#1237, G9
     });
   }
 
-  it("exposes a Disconnect (detach) control that routes to disconnect_agent only", async () => {
+  it("exposes a Disconnect control that routes to disconnect_agent only", async () => {
     render();
 
     await openAgentMoreMenu(AGENT_ID);
@@ -203,28 +203,126 @@ describe("AgentNode — disconnect (detach) vs shutdown (stop remote) (#1237, G9
     expect(agent?.connectionState).toBe("connected");
   });
 
-  it("exposes a Shutdown (stop remote) control that routes to shutdown_agent and toasts the detached count", async () => {
-    render();
-
-    await openAgentMoreMenu(AGENT_ID);
-    const btn = document.querySelector(
-      `[data-testid="agent-shutdown-${AGENT_ID}"]`
-    ) as HTMLButtonElement | null;
-    expect(btn).not.toBeNull();
-
+  /** Click a menu entry (by test id) and let the handlers settle. */
+  async function clickEntry(testId: string): Promise<void> {
+    const el = document.querySelector(`[data-testid="${testId}"]`) as HTMLElement | null;
+    expect(el).not.toBeNull();
     act(() => {
-      btn!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      el!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     await flush();
+  }
+
+  function dialog(): HTMLElement | null {
+    return document.querySelector('[data-testid="confirm-agent-shutdown-dialog"]');
+  }
+
+  it("labels the menu entries with plain verbs, no parentheses (#7123)", async () => {
+    render();
+    await openAgentMoreMenu(AGENT_ID);
+    const disconnect = document.querySelector(`[data-testid="agent-disconnect-${AGENT_ID}"]`);
+    const shutdown = document.querySelector(`[data-testid="agent-shutdown-${AGENT_ID}"]`);
+    expect(disconnect?.textContent).toBe("DisconnectBackground sessions keep running.");
+    expect(shutdown?.textContent).toBe("Shut down agent…");
+  });
+
+  it("Shut down agent from the … menu asks first and runs nothing on Cancel (#7123)", async () => {
+    render();
+    await openAgentMoreMenu(AGENT_ID);
+    await clickEntry(`agent-shutdown-${AGENT_ID}`);
+
+    expect(shutdownAgentMock).not.toHaveBeenCalled();
+    expect(dialog()?.textContent).toContain("Shut down the agent on “Test Agent”?");
+
+    await clickEntry("confirm-dialog-cancel");
+    expect(dialog()).toBeNull();
+    expect(shutdownAgentMock).not.toHaveBeenCalled();
+  });
+
+  it("Shut down agent from the context menu asks first too (#7123)", async () => {
+    render();
+    const header = document.querySelector(
+      `[data-testid="agent-header-${AGENT_ID}"]`
+    ) as HTMLElement;
+    await act(async () => {
+      header.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="context-agent-shutdown"]')?.textContent).toBe(
+      "Shut down agent…"
+    );
+    await clickEntry("context-agent-shutdown");
+
+    expect(shutdownAgentMock).not.toHaveBeenCalled();
+    expect(dialog()).not.toBeNull();
+    await clickEntry("confirm-dialog-confirm");
+    await flush();
+    expect(shutdownAgentMock).toHaveBeenCalledWith(AGENT_ID);
+  });
+
+  it("the confirm states that background sessions keep running, then the toast says so", async () => {
+    useAppStore.setState({
+      persistentSessions: {
+        [`${AGENT_ID}:def-1`]: {
+          connectionId: `${AGENT_ID}:def-1`,
+          sessionId: "s1",
+          state: "running",
+          attachedTabIds: [],
+        },
+        [`${AGENT_ID}:def-2`]: {
+          connectionId: `${AGENT_ID}:def-2`,
+          sessionId: "s2",
+          state: "running",
+          attachedTabIds: [],
+        },
+      },
+    });
+    render();
+    await openAgentMoreMenu(AGENT_ID);
+    await clickEntry(`agent-shutdown-${AGENT_ID}`);
+    expect(dialog()?.textContent).toContain(
+      "2 background sessions keep running and reattach when you connect again."
+    );
+    expect(dialog()?.textContent).not.toContain("stops all remote sessions");
+
+    await clickEntry("confirm-dialog-confirm");
     await flush();
 
     expect(shutdownAgentMock).toHaveBeenCalledTimes(1);
     expect(shutdownAgentMock).toHaveBeenCalledWith(AGENT_ID);
-    // Detach path must not run for a shutdown.
     expect(disconnectAgentMock).not.toHaveBeenCalled();
-    // The returned detached_sessions count (3) is surfaced as a success toast.
+    // Truthful: names the agent and what kept running, never "stopped".
     expect(toastSuccess).toHaveBeenCalledTimes(1);
-    expect(String(toastSuccess.mock.calls[0][0])).toContain("3");
+    expect(toastSuccess).toHaveBeenCalledWith("Shut down the agent on “Test Agent”", {
+      description: "2 background sessions keep running.",
+    });
+  });
+
+  it("raises no toast when no background session keeps running", async () => {
+    render();
+    await openAgentMoreMenu(AGENT_ID);
+    await clickEntry(`agent-shutdown-${AGENT_ID}`);
+    await clickEntry("confirm-dialog-confirm");
+    await flush();
+
+    expect(shutdownAgentMock).toHaveBeenCalledTimes(1);
+    expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("a failed shutdown reports one failure naming the agent", async () => {
+    shutdownAgentMock.mockRejectedValueOnce(new Error("agent hung"));
+    render();
+    await openAgentMoreMenu(AGENT_ID);
+    await clickEntry(`agent-shutdown-${AGENT_ID}`);
+    await clickEntry("confirm-dialog-confirm");
+    await flush();
+    await flush();
+
+    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(toastError).toHaveBeenCalledWith(
+      "Couldn't shut down the agent on “Test Agent” — agent hung"
+    );
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 });
 

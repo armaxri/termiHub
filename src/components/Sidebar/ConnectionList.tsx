@@ -3,6 +3,7 @@ import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { FOLDER_DRAG_TYPE, TreeDragSourceProvider, useTreeDragSource } from "./treeDragSource";
 import { FolderMoveMenuItems, type FolderMoveActions } from "./FolderMoveMenuItems";
+import { ConnectionFileMenuItems } from "./ConnectionFileMenuItems";
 import {
   folderMoveTargetsFor,
   folderNeighbourPlacement,
@@ -45,12 +46,20 @@ import {
   Folder,
   Palette,
   ArrowDownAZ,
+  Waypoints,
 } from "lucide-react";
 import { connectionCountsByFolder } from "@/utils/connectionTreeTools";
 import { EmptyFolderHint } from "./EmptyFolderHint";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
+import {
+  browseFilesOf,
+  connectionFileActions,
+  openTabOfConnection,
+  openTransferViewOf,
+} from "@/utils/connectionFileActions";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { SavedConnection, ConnectionFolder } from "@/types/connection";
 import { type AgentDefinitionInfo } from "@/services/api";
@@ -104,6 +113,7 @@ import { connectionConfigFields } from "@/utils/connectionConfigFields";
 import {
   CONNECTION_NETWORK_TOOLS,
   connectionNetworkTarget,
+  connectionOffersNewTunnel,
   connectionToolPrefill,
 } from "@/utils/networkToolActions";
 import type { NetworkTool } from "@/types/terminal";
@@ -271,7 +281,8 @@ interface TreeNodeProps extends TreeNavProps {
   buckets: TreeBuckets;
   /** Toggle a folder; `subtree` (Alt+click) sets its whole subtree the same way (#6842). */
   onToggle: (folderId: string, subtree?: boolean) => void;
-  onConnect: (connection: SavedConnection) => void;
+  /** Connect; `onOpened` gets the opened tab (#7099). */
+  onConnect: (connection: SavedConnection, onOpened?: (tabId: string) => void) => void;
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
   onDuplicate: (connectionId: string) => void;
@@ -593,7 +604,8 @@ interface ConnectionItemProps extends Pick<
    * actions that apply to the whole selection.
    */
   bulkCount: number;
-  onConnect: (connection: SavedConnection) => void;
+  /** Connect; `onOpened` gets the opened tab (#7099). */
+  onConnect: (connection: SavedConnection, onOpened?: (tabId: string) => void) => void;
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
   onDuplicate: (connectionId: string) => void;
@@ -734,6 +746,7 @@ const ConnectionItem = memo(function ConnectionItem({
   const pluginsLoaded = useAppStore((s) => s.pluginsLoaded);
   const selectPlugin = useAppStore((s) => s.selectPlugin);
   const setSidebarView = useAppStore((s) => s.setSidebarView);
+  const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
   const pluginIssue = useMemo(
     () => (pluginsLoaded ? pluginConnectionIssue(connection.config.type, plugins) : null),
     [pluginsLoaded, plugins, connection.config.type]
@@ -755,6 +768,23 @@ const ConnectionItem = memo(function ConnectionItem({
   );
   const filterHit = useFilterHit(connection, filterQuery);
   const [showConnectionPath, setShowConnectionPath] = useState(false);
+  // "Browse files" and "Open transfer view" (#7099): file-capable types only.
+  const connectionTypes = useAppStore((s) => s.connectionTypes);
+  const globalFileBrowserEnabled = useProjectedSettings().fileBrowserEnabled;
+  const fileActions = useMemo(
+    () =>
+      connectionFileActions(
+        connection.config.type,
+        connection.config,
+        connectionTypes,
+        globalFileBrowserEnabled
+      ),
+    [connection.config, connectionTypes, globalFileBrowserEnabled]
+  );
+  const openConnectionTab = useCallback(
+    (then: (tabId: string) => void) => onConnect(connection, then),
+    [onConnect, connection]
+  );
 
   return (
     <>
@@ -991,6 +1021,16 @@ const ConnectionItem = memo(function ConnectionItem({
                 : `Install plugin '${pluginIssue.pluginId}'…`}
             </MenuItem>
           )}
+          <ConnectionFileMenuItems
+            actions={fileActions}
+            onBrowseFiles={() =>
+              browseFilesOf(openTabOfConnection(connection.id), openConnectionTab)
+            }
+            onOpenTransferView={() =>
+              openTransferViewOf(openTabOfConnection(connection.id), openConnectionTab)
+            }
+            testIdPrefix="context-connection"
+          />
           {networkTarget && (
             <MenuSub>
               <MenuSubTrigger data-testid="context-connection-network-tools">
@@ -1009,6 +1049,15 @@ const ConnectionItem = memo(function ConnectionItem({
               </MenuSubContent>
             </MenuSub>
           )}
+          {/* A tunnel through this server, without Edit ▸ SSH tunnels (#7089). */}
+          {connectionOffersNewTunnel(connection.config.type) && (
+            <MenuItem
+              onSelect={() => openTunnelEditorTab(null, { sshConnectionId: connection.id })}
+              data-testid="context-connection-new-tunnel"
+            >
+              <Waypoints size={ICON_SIZE.sm} /> New tunnel…
+            </MenuItem>
+          )}
           <MenuItem onSelect={() => onEdit(connection.id)} data-testid="context-connection-edit">
             <Pencil size={ICON_SIZE.sm} /> Edit
           </MenuItem>
@@ -1025,7 +1074,10 @@ const ConnectionItem = memo(function ConnectionItem({
                   );
                   if (!gateway) return;
                   if ("error" in gateway) {
-                    toast.error(`Cannot open jump host terminal: ${gateway.error}`);
+                    toast.failure({
+                      title: "Couldn't open jump host terminal",
+                      reason: gateway.error,
+                    });
                     return;
                   }
                   onConnect(gateway.connection);
@@ -2545,7 +2597,8 @@ interface RootDropZoneProps extends TreeNavProps {
   connections: SavedConnection[];
   /** Toggle a folder; `subtree` (Alt+click) sets its whole subtree the same way (#6842). */
   onToggle: (folderId: string, subtree?: boolean) => void;
-  onConnect: (connection: SavedConnection) => void;
+  /** Connect; `onOpened` gets the opened tab (#7099). */
+  onConnect: (connection: SavedConnection, onOpened?: (tabId: string) => void) => void;
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
   onDuplicate: (connectionId: string) => void;

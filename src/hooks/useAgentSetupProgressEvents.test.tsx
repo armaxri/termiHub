@@ -26,6 +26,7 @@ vi.mock("@/services/events", () => ({
 const toastMock = vi.hoisted(() => ({
   success: vi.fn(),
   error: vi.fn(),
+  failure: vi.fn(),
   info: vi.fn(),
   loading: vi.fn(),
 }));
@@ -57,7 +58,7 @@ describe("useAgentSetupProgressEvents (#5906)", () => {
 
   it.each([
     ["installed", "success", "Agent installed on box"],
-    ["failed", "error", "Agent setup on box failed: why"],
+    ["failed", "failure", { title: "Couldn't set up the agent on box", reason: "why" }],
     ["unknown", "info", "Agent setup on box: outcome unknown. why"],
   ] as const)("announces a Windows setup's '%s' (#5992)", async (step, kind, text) => {
     vi.clearAllMocks();

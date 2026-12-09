@@ -17,20 +17,18 @@
 }
 
 .network-diagnostic > .network-panel {
-  /* Override the standalone panel's `height: 100%` so it flexes below the
-     run-location bar instead of overflowing it. */
+  /* Fill the tab below nothing else: the run bar sits inside the panel. */
   flex: 1 1 auto;
   min-height: 0;
   height: auto;
 }
 
-.network-diagnostic__runbar {
+/* The tab's "Run on" bar, right below the panel's heading (#7089). */
+.network-panel__runbar {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);
-  padding: var(--spacing-sm) var(--spacing-lg);
-  border-bottom: 1px solid var(--border-secondary);
 }
 
 /* "Run on" run-location control: the choice and its scope on one line, the
@@ -317,6 +315,24 @@
 
 .network-panel__table tr:hover td {
   background-color: var(--bg-hover);
+}
+
+/* Results read like text (#7087): the app turns selection off on <body>, so
+   cells, footers and stats turn it back on for drag-select and Cmd/Ctrl+C.
+   The row's actions button stays unselectable. */
+.network-panel__table tbody td,
+.network-panel__table-footer,
+.network-panel__stats,
+.network-run-detail__meta dd {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.network-panel__table tbody .network-panel__row-actions {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
 }
 
 /* A result row's "More actions" button (#6833): a narrow trailing column. */
@@ -790,4 +806,11 @@
 
 .port-scan__legend svg {
   color: var(--color-warning);
+}
+
+/* A running ping's line (#7088): spinner and what runs, until it stops. */
+.network-panel__running {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
 }

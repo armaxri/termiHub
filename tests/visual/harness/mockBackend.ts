@@ -76,8 +76,6 @@ export interface VisualScenario {
    * on agent folders and its highlight (#6848).
    */
   agentFilterTree?: boolean;
-  /** Saved definitions on each agent, by agent id (#6945). */
-  agentDefinitions?: Record<string, unknown[]>;
   /** The lab agent is connected and too old to read the access log of (#3453). */
   oldAgent?: boolean;
   /** The lab agent is connected and one minor version behind the desktop (#6901). */
@@ -204,8 +202,8 @@ export interface VisualScenario {
   /** Seed root connections (#5008) and folders (#5020) with icon colours and emoji. */
   iconStyles?: boolean;
   /**
-   * Connections saved on agents, by agent id (#6878): each listed agent shows
-   * expanded with these definitions.
+   * Connections saved on agents, by agent id (#6878, #6945): each listed agent
+   * shows expanded with these definitions.
    */
   agentDefinitions?: Record<string, unknown[]>;
   /**
@@ -848,7 +846,6 @@ const CHOICE_HELP_TYPES = [
                   option("auto", "Auto (recommended)"),
                   option("nla", "NLA (CredSSP)"),
                   option("tls", "TLS"),
-                  option("rdp", "Legacy RDP (insecure)"),
                 ],
               },
               required: false,
@@ -1394,6 +1391,37 @@ function workflowRunFrame(frameVersion: number) {
   };
 }
 
+/**
+ * The agent status the page folded (#7128): the `agent-state-change` handler
+ * dispatches `agent.status`, and the mock folds it into the agents region as
+ * the backend's store does, so a spec that emits the event sees the row, the
+ * status-bar chip and the Connections badge follow.
+ */
+const agentStatus = {
+  channels: [] as { onmessage?: (frame: unknown) => void }[],
+  folds: new Map<string, { state: string; error?: string }>(),
+};
+
+function foldAgents(view: unknown): unknown {
+  if (agentStatus.folds.size === 0 || !view || typeof view !== "object") return view;
+  const { agents } = view as { agents?: Record<string, unknown>[] };
+  if (!agents) return view;
+  return {
+    ...view,
+    agents: agents.map((agent) => {
+      const fold = agentStatus.folds.get(String(agent.id));
+      if (!fold) return agent;
+      const lastError =
+        fold.state === "disconnected"
+          ? (fold.error ?? agent.lastError)
+          : fold.state === "reconnecting"
+            ? agent.lastError
+            : undefined;
+      return { ...agent, connectionState: fold.state, lastError };
+    }),
+  };
+}
+
 function subscribeWorkflowRuns(region: string, channel: unknown, frameVersion: number) {
   workflowRuns.region = region;
   if (channel) workflowRuns.channels.push(channel as { onmessage?: (frame: unknown) => void });
@@ -1445,7 +1473,16 @@ export function handleCommand(cmd: string, args: Args): unknown {
       if (region.startsWith("workflow-run@")) {
         return subscribeWorkflowRuns(region, args?.channel, ++version);
       }
-      return { kind: "snapshot", region, version: ++version, view: regionView(region, populated) };
+      if (region === "agents" && args?.channel) {
+        agentStatus.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
+      }
+      const view = regionView(region, populated);
+      return {
+        kind: "snapshot",
+        region,
+        version: ++version,
+        view: region === "agents" ? foldAgents(view) : view,
+      };
     }
     case "projection_resync":
       // A persist's catch-up adopts the region the mock folded it into (#6841).
@@ -1497,6 +1534,29 @@ export function handleCommand(cmd: string, args: Args): unknown {
           intentId: intent.intentId ?? "",
           status: "accepted",
           produced: [{ region: "session-lifecycle", version: 1_000_000 + version++ }],
+        };
+      }
+      if (intentKind === "agent.status") {
+        const { payload } = args?.intent as {
+          payload?: { id?: string; state?: string; error?: string };
+        };
+        agentStatus.folds.set(String(payload?.id), {
+          state: String(payload?.state),
+          ...(payload?.error ? { error: payload.error } : {}),
+        });
+        const frame = {
+          kind: "snapshot" as const,
+          region: "agents",
+          version: ++version,
+          view: foldAgents(regionView("agents", populated)),
+        };
+        setTimeout(() => {
+          for (const channel of agentStatus.channels) channel.onmessage?.(frame);
+        });
+        return {
+          intentId: intent.intentId ?? "",
+          status: "applied",
+          produced: [{ region: "agents", version: frame.version }],
         };
       }
       if (intentKind?.startsWith("workflow.")) {

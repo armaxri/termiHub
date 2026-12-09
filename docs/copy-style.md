@@ -154,7 +154,10 @@ a stack of toasts, and screen readers announce the short title first, then the r
 
 Titles that already name the outcome ("Connection failed", "Upload interrupted") are fine; the rule
 is about the action toasts. `src/components/ui/Toast/errorToastCopy.test.ts` fails on a new error
-toast title that starts "Failed to" or "Could not" or carries the raw error. The toasts written
+toast title that starts "Failed to" or "Could not" or carries the raw error. A raw error is any
+interpolated error-ish value (`${err}`, `${message}`, `${err.message}`, `${lastError}`, `${reason}`)
+and any `: ${…}` tail that ends the title, whatever the value is called
+([#7098](https://github.com/armaxri/termiHub/issues/7098)). The toasts written
 before the rule are counted per file in `src/components/ui/Toast/errorToastBaseline.json`; the
 counts must match exactly, so the list only shrinks. After fixing toasts, lower the file's count
 (or remove the entry) in the same commit.
@@ -210,8 +213,9 @@ Services view's New menu).
 | **Background session** | A session that lives on a remote agent and keeps running when its tab closes or termiHub quits          | persistent session, detached session     |
 | **Workspace**          | A saved, named layout of tabs, splits and connections, opened from the Workspaces view                  | tab group (for a saved layout)           |
 | **Tab group**          | A set of tabs and splits in the open window, with its own chip above the tab bar                        | workspace (for a set in the open window) |
-| **Stop**               | Ends something that runs: a process, a background session, a tunnel, a file server, a reconnect         | kill, terminate, end (as a button)       |
+| **Stop**               | Ends something that runs: a process, a background session, a tunnel, a file server, a reconnect         | kill, terminate, end (but End session)   |
 | **Disconnect**         | Closes the link to a connection or a remote agent. Background sessions on the agent keep running        | stop (for a link), close connection      |
+| **End session**        | Ends a local, WSL or Docker shell from its tab menu. **Restart** starts it again                        | disconnect (for a local shell)           |
 | **Delete**             | Destroys a saved item: a connection, a tunnel, a file server. See [Delete vs Remove](#delete-vs-remove) | remove (for destroying)                  |
 
 ## Connection states
@@ -239,6 +243,10 @@ words live in one map, `src/utils/connectionStateCopy.ts`, which reads them from
   ended it ("The connection was lost.", "The server closed the connection."). **Reconnect** starts
   a new session. A local process that exits is not a session ending: it reads "Process exited" and
   offers **Restart**.
+- **How it ended picks the scrollback marker** (#7077). A reconnect after a dropped link says what
+  was lost ("— reconnected 10:42 — new remote shell; running programs were lost"); after the user
+  ended the session (`exit`, Disconnect) it reads "— new session 10:42 —". A local shell the user
+  ended reads "— ended by you 10:42 —" and "You ended this session.", never "Disconnect".
 - **Reconnecting…** may name its cause first when it is known: "Connection timed out —
   reconnecting…", "Device disconnected — reconnecting…".
 - **A serial device that is unplugged** is waited for, not counted down (#7111): under "Device
@@ -491,16 +499,23 @@ The product run grades this in `tests/system/tests/test_product_run_rows_names.p
 - **Activity-bar count badge:** items inside that view need action. Plugins shows the number of
   plugin updates (amber). Network tools shows the monitors that went down (red). Services shows
   the services that need a look: red when one has an error, amber when they are only not
-  reachable or waiting. The button's accessible name says the count ("Plugins, 1 update
-  available", "Services, 3 errors"). A badge for what failed goes when the item recovers or the
-  user opens it: Network tools when the monitor is opened, Services when the view shows it.
+  reachable or waiting. Connections shows the remote agents whose connection failed (red): a
+  reconnect that gave up or a drop, never one that is only not connected or not installed. The
+  button's accessible name says the count ("Plugins, 1 update available", "Services, 3 errors",
+  "Connections, 1 agent failed"). A badge for what failed goes when the item recovers or the
+  user opens it: Network tools when the monitor is opened, Services and Connections when the
+  view shows it.
 - **Gear dot:** an app-level step is pending. That means an app update is available, downloading
   or ready to restart. The gear menu's **Updates** item repeats the dot. The gear's name then says
   it ("Settings, update available"), so hiding the status bar never hides an update.
 - **Status-bar chips:** the same dot sits after the chip's text, and the chip's accessible name
   says the count. App update: amber, or red for a security update. Plugins: "3 plugins · 1 update".
-  Agents: "2 agents · 1 update". Services: red for an error, amber for not reachable, waiting or
-  reconnecting.
+  Agents: "2 agents · 1 update"; the chip stays while an agent failed or reconnects ("1 agent ·
+  1 failed" red, "1 agent reconnecting" amber), and a click reveals that agent (#7128). Services:
+  red for an error, amber for not reachable, waiting or reconnecting.
+- **A lost agent off-screen** toasts once: "Lost the connection to “Build Box”", with the reason
+  and **Show agent**, only when the Connections view does not show. A user Disconnect or
+  Shutdown never toasts.
 - **Sidebar rows:** a plugin with an update carries the same amber dot, named "Update available".
 - **Command palette:** while a plugin update waits, "Review 1 plugin update" opens the Plugins view.
 - A skipped app update has no dot. It is the user's choice, not something that waits.

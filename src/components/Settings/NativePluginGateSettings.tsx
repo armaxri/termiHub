@@ -136,7 +136,7 @@ export function NativePluginGateSettings() {
             "native_plugin_gate",
             `trust for ${plugin.manifest.id} refused (${err.code}); re-fetching`
           );
-          toast.error(`${plugin.manifest.name} was not trusted: ${err.message}`);
+          toast.failure({ title: `Couldn't ${verb} ${plugin.manifest.name}`, reason: err.message });
           await Promise.all([loadPlugins(), load()]);
           return;
         }
