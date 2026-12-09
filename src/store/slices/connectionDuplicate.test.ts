@@ -41,6 +41,7 @@ function conn(id: string, folderId: string | null = null): SavedConnection {
     folderId,
     config: { type: "ssh", config: { host: "h", username: "u", savePassword: true } },
     lastUsedAt: 1_764_547_200_000,
+    favorite: true,
   };
 }
 
@@ -83,6 +84,7 @@ describe("duplicating connections (#6841)", () => {
     expect(originalSource).toBe("/team.json");
     expect(copy.config.config.password).toBeUndefined();
     expect(copy.lastUsedAt).toBeUndefined();
+    expect(copy.favorite).toBeUndefined();
     expect(copy.id).not.toBe("web01");
   });
 

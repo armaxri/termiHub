@@ -1220,6 +1220,8 @@ let connectionsChanged = false;
 const savedFolders = new Map<string, ConnectionFolder>();
 /** Same-parent `move_folder` calls (#6842: sort by name), in order. */
 const folderMoves: { folderId: string; parentId: string | null; index: number | null }[] = [];
+/** Saved edits of listed connections (#7230: starring), by id. */
+const savedConnections = new Map<string, ConnectionRow>();
 /** The order `reorder_connections` last set (#6842), or `null`. */
 let connectionOrder: string[] | null = null;
 
@@ -1287,7 +1289,7 @@ function regionView(region: string, populated: boolean): unknown {
       ] as ConnectionFolder[]),
       connections: withConnectionOrder(
         withDuplicates([...wire.connections, LONG_CONNECTION, ...extra] as ConnectionRow[])
-      ),
+      ).map((c) => savedConnections.get(c.id) ?? c),
     };
   }
   if (region === "agents") {
@@ -1547,6 +1549,19 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return null;
     case "duplicate_connection":
       return duplicateConnection(args, populated);
+    case "save_connection": {
+      // An edit of a listed connection lands in the region, like the backend's
+      // fold (#7230: starring from a row). Anything else stays unhandled.
+      const saved = args?.connection as ConnectionRow | undefined;
+      const view = regionView("connections", populated) as { connections?: ConnectionRow[] };
+      if (saved && view.connections?.some((c) => c.id === saved.id)) {
+        savedConnections.set(saved.id, saved);
+        connectionsChanged = true;
+        return saved.id;
+      }
+      (window.__VISUAL_UNHANDLED__ ??= []).push(cmd);
+      return null;
+    }
     case "save_folder": {
       const folder = args?.folder as ConnectionFolder;
       savedFolders.set(folder.id, folder);
