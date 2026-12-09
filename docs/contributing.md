@@ -1306,7 +1306,8 @@ termiHub builds for ARM64 Linux, covering Raspberry Pi 3 (64-bit OS), Pi 4, Pi 5
 
 **Prerequisites:**
 
-- 64-bit OS (Raspberry Pi OS Bookworm or newer recommended)
+- 64-bit OS whose glibc is new enough for the release packages (Raspberry Pi OS Trixie or newer;
+  Bookworm's is too old — see [README → System requirements](../README.md#system-requirements))
 - At least 2GB RAM (4GB+ recommended)
 
 Verify your architecture:
@@ -1318,23 +1319,21 @@ uname -m
 
 **Installing from Release:**
 
-Using .deb Package (Recommended):
+Using the .deb package (recommended). Install it with `apt`, not `dpkg -i`, so its
+dependencies are installed too:
 
 ```bash
 wget https://github.com/armaxri/termiHub/releases/latest/download/termiHub-X.X.X-linux-arm64.deb
-sudo dpkg -i termiHub-X.X.X-linux-arm64.deb
-sudo apt-get install -f   # fix dependencies if needed
+sudo apt install ./termiHub-X.X.X-linux-arm64.deb
 ```
 
-Using AppImage:
+Using the .rpm package:
 
 ```bash
-wget https://github.com/armaxri/termiHub/releases/latest/download/termiHub-X.X.X-linux-arm64.AppImage
-chmod +x termiHub-X.X.X-linux-arm64.AppImage
-./termiHub-X.X.X-linux-arm64.AppImage
+sudo dnf install ./termiHub-X.X.X-linux-arm64.rpm
 ```
 
-If the AppImage won't run, install FUSE: `sudo apt-get install fuse libfuse2`
+No AppImage is built for ARM64 (linuxdeploy is x86_64-only).
 
 **Runtime dependencies:**
 

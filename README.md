@@ -22,7 +22,16 @@ termiHub provides a VS Code-like interface for managing multiple terminal connec
 
 Download the latest release for your platform from the [GitHub Releases page](https://github.com/armaxri/termiHub/releases). Release assets follow the naming pattern `termiHub-<version>-<platform>.<ext>` (for example, `termiHub-0.1.0-macos-arm64.dmg`).
 
-> **Beta note:** termiHub has no Apple Developer ID and no Windows Authenticode certificate, so the binaries are not signed by Apple or a Windows certificate authority. macOS Gatekeeper and Windows SmartScreen will warn on first launch — the per-platform steps below explain how to proceed.
+> **Beta note:** termiHub has no Apple Developer ID and no Windows Authenticode certificate, so the binaries are not signed by Apple or a Windows certificate authority. macOS Gatekeeper, and on Windows the browser's download check and SmartScreen, will warn once — the per-platform steps below explain how to proceed.
+
+### System requirements
+
+<!-- system-requirements:begin -->
+
+- **Windows:** Windows 10 version 1809 or later, or Windows 11, on x64. termiHub needs the Microsoft Edge WebView2 Runtime, which Windows 11 and current Windows 10 already have; if it is missing, the installer downloads it (this needs an internet connection).
+- **macOS:** macOS 11 (Big Sur) or later on Apple Silicon. The Intel build declares macOS 10.13 as its minimum, but only current macOS releases are tested.
+- **Linux:** 64-bit (x64 or ARM64) with glibc 2.39 or newer, that is Ubuntu 24.04, Debian 13, Fedora 40, Raspberry Pi OS (64-bit) Trixie or newer, and WebKitGTK 4.1 (the `.deb` and `.rpm` pull it in). On older systems such as Ubuntu 22.04, Debian 12 and Raspberry Pi OS Bookworm termiHub does not start: the loader reports that `GLIBC_2.39` is not found. 32-bit Raspberry Pi OS is not supported. The AppImage also needs FUSE 2 (see the Linux install steps).
+<!-- system-requirements:end -->
 
 ### macOS (Apple Silicon & Intel)
 
@@ -43,9 +52,15 @@ Download the latest release for your platform from the [GitHub Releases page](ht
 ### Windows x64
 
 1. Download `termiHub-0.1.0-windows-x64.msi`.
-2. Run the installer and follow the prompts. No Visual C++ Redistributable is
+2. Because the installer is not signed with a Windows code-signing certificate, the browser and Windows warn about it once:
+
+   <!-- windows-first-launch:begin -->
+   - **Browser download warning:** Edge or Chrome may hold the new, unsigned installer back as "not commonly downloaded". In Edge, open **Downloads**, point at the file, click **…** → **Keep** → **Show more** → **Keep anyway**. In Chrome, open the download list and choose **Keep** (or **Download unverified file**).
+   - **SmartScreen:** if Windows shows "Windows protected your PC" when you start the installer, click **More info** → **Run anyway**.
+   <!-- windows-first-launch:end -->
+
+3. Run the installer and follow the prompts. No Visual C++ Redistributable is
    needed: the runtime is linked into the app.
-3. SmartScreen may warn about an unrecognized app. Click **More info → Run anyway** to continue.
 
 ### Linux x64
 
@@ -58,20 +73,24 @@ chmod +x termiHub-0.1.0-linux-x64.AppImage
 ./termiHub-0.1.0-linux-x64.AppImage
 ```
 
-**Debian package (`.deb`)** — download `termiHub-0.1.0-linux-x64.deb`, then:
+The AppImage needs FUSE 2, which Ubuntu 22.04 and newer do not install by default. If it stops with "AppImages require FUSE to run", install it with `sudo apt install libfuse2t64` (Ubuntu 24.04 and newer) or `sudo apt install libfuse2` (older releases). Without FUSE, start it with `./termiHub-0.1.0-linux-x64.AppImage --appimage-extract-and-run`.
+
+**Debian package (`.deb`)** — download `termiHub-0.1.0-linux-x64.deb`, then install it with `apt` (not `dpkg -i`, which does not install the dependencies such as WebKitGTK 4.1):
 
 ```bash
-sudo dpkg -i termiHub-0.1.0-linux-x64.deb
+sudo apt install ./termiHub-0.1.0-linux-x64.deb
 ```
 
 ### Linux ARM64 (Raspberry Pi)
 
 AppImage is not built for ARM64, so use the Debian package or the RPM package.
 
-**Debian package (`.deb`)** — download `termiHub-0.1.0-linux-arm64.deb`, then:
+Use a 64-bit Raspberry Pi OS (Trixie or newer, see [System requirements](#system-requirements)).
+
+**Debian package (`.deb`)** — download `termiHub-0.1.0-linux-arm64.deb`, then install it with `apt`, which also installs its dependencies:
 
 ```bash
-sudo dpkg -i termiHub-0.1.0-linux-arm64.deb
+sudo apt install ./termiHub-0.1.0-linux-arm64.deb
 ```
 
 **RPM package (`.rpm`)** — download `termiHub-0.1.0-linux-arm64.rpm`, then:
@@ -79,6 +98,16 @@ sudo dpkg -i termiHub-0.1.0-linux-arm64.deb
 ```bash
 sudo dnf install ./termiHub-0.1.0-linux-arm64.rpm
 ```
+
+### Uninstalling
+
+- **Windows:** open **Settings → Apps → Installed apps**, find **termiHub**, then **⋯ → Uninstall**.
+- **macOS:** quit termiHub and move **termiHub** from **Applications** to the Trash.
+- **Linux `.deb`:** `sudo apt remove termi-hub` (the package name; `dpkg -l | grep -i termi` shows it).
+- **Linux `.rpm`:** `sudo dnf remove termi-hub`.
+- **Linux AppImage:** delete the `.AppImage` file.
+
+Uninstalling removes the program but keeps your connections, settings and logs, so a reinstall picks up where you left off. To remove those too, delete the folders listed in the privacy notice under [Deleting it all](docs/privacy.md#deleting-it-all) (in portable mode, the `data/` folder next to the program).
 
 ### Verifying a download
 
@@ -99,8 +128,9 @@ See [Verifying release artifacts](docs/contributing.md#verifying-release-artifac
 
 ### Known limitations (beta)
 
-- **No Developer ID / Authenticode signature** — macOS shows a Gatekeeper prompt (System Settings → Privacy & Security → Open Anyway) and Windows shows a SmartScreen warning (More info → Run anyway); see the per-platform steps above.
+- **No Developer ID / Authenticode signature** — macOS shows a Gatekeeper prompt (System Settings → Privacy & Security → Open Anyway) and Windows shows a browser download warning (Keep) and a SmartScreen warning (More info → Run anyway); see the per-platform steps above.
 - **No silent auto-update** — termiHub never installs an update on its own. Where a release carries the signed in-app updater (Windows MSI, macOS app, Linux AppImage), **Settings → Updates → Download and install** downloads the new version and verifies its signature, and **Restart to update** installs it; other installs (`.deb`/`.rpm`, portable copies) take new versions from the [Releases page](https://github.com/armaxri/termiHub/releases). It does **check for updates** on startup (see the privacy note below).
+- **Linux needs a recent glibc** — older distributions such as Ubuntu 22.04 or Debian 12 cannot run the Linux builds; see [System requirements](#system-requirements) for the exact floor.
 - **Serial port support** requires platform-specific drivers — see [Serial Port Setup](#serial-port-setup).
 - **Telnet connections are unencrypted** by protocol design; avoid them over untrusted networks.
 

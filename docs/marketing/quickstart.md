@@ -17,8 +17,8 @@ pattern `termiHub-<version>-<platform>.<ext>` (for example,
 
 > **Beta note:** v0.1.0 binaries are **unsigned**. On macOS 15 and later, approve the first
 > launch in **System Settings → Privacy & Security → Open Anyway** (macOS 14 and earlier:
-> right-click the app → **Open** → **Open**). On Windows, click **More info → Run anyway** if
-> SmartScreen warns. See the README's Installation section for the full per-platform steps.
+> right-click the app → **Open** → **Open**). On Windows, choose **Keep** if the browser holds
+> the download back, and click **More info → Run anyway** if SmartScreen warns. See the README's Installation section for the full per-platform steps.
 
 ### Option B — run from source (for contributors)
 
