@@ -928,7 +928,7 @@ const en = {
     "Nothing below starts it. You can still run it, and schedules have their own switch.",
   "automation.triggers.toggleOff": "Turn off the triggers of {name}",
   "automation.triggers.toggleOn": "Turn on the triggers of {name}",
-  "automation.triggers.toggleFailed": "The triggers of “{name}” could not be changed",
+  "automation.triggers.toggleFailed": "Couldn't change the triggers of “{name}”",
   "automation.importedInPart": "Imported in part: left out {parts}.",
   "automation.importedCheck": "Check it",
   "automation.missingCallee": "Step {step} runs an automation that is not in your library.",
@@ -1035,10 +1035,57 @@ const en = {
     "Run it yourself, or take the Wait for you step out to let it start by itself.",
   "automationHistory.next.reconnect": "Connect the terminal again, then run it again.",
   "automationHistory.next.pattern":
-    "Check in the terminal what was printed, then correct the pattern or give it more time.",
+    "Look in the terminal at what was printed. If it was only slow, run it again; otherwise correct the text or give the step more time.",
   "automationHistory.next.allow":
     "Allow the program under Settings ▸ Local programs, or run the automation yourself and allow it when asked.",
-  "automationHistory.next.program": "The program itself failed. Run it by hand to see why",
+  "automationHistory.next.program":
+    "The program itself failed. Run it by hand to see why, then run the automation again.",
+
+  // ── Why a run failed, by its kind (#7158) ──────────────────────────────
+  "runFailure.outputTimeout": "Waited {time} for “{pattern}”, but it never appeared.",
+  "runFailure.outputTimeoutRegex":
+    "Waited {time} for text matching “{pattern}”, but none appeared.",
+  "runFailure.outputEnded": "Stopped waiting for “{pattern}” before it appeared.",
+  "runFailure.outputEnded.next":
+    "Run it again. If it stops again, look in the terminal at what was printed.",
+  "runFailure.invalidPattern": "“{pattern}” is not a valid regular expression.",
+  "runFailure.invalidPattern.next": "Correct the pattern in the Wait for output step.",
+  "runFailure.disconnected": "The terminal stopped accepting input.",
+  "runFailure.disconnectedTyped":
+    "The terminal stopped accepting input after {typed} of {total} parts were typed.",
+  "runFailure.waitTimedOut":
+    "Nobody pressed Continue within {minutes} minutes, so nothing more was typed.",
+  "runFailure.waitGone": "The terminal was closed or disconnected while the run waited for you.",
+  "runFailure.programRefused": "“{program}” was not allowed to run.",
+  "runFailure.programExit": "“{program}” ended with exit code {code}.",
+  "runFailure.programExitUnknown": "“{program}” ended with an error.",
+  "runFailure.programTimeout": "“{program}” ran too long and was stopped.",
+  "runFailure.programTimeout.next":
+    "Run it by hand to see why it takes so long, then run the automation again.",
+  "runFailure.programError": "“{program}” could not be run: {detail}",
+  "runFailure.programError.next":
+    "Check that the program is on this computer, then run the automation again.",
+  "runFailure.scriptUnconfirmed": "The script file “{path}” was not confirmed on this computer.",
+  "runFailure.scriptUnconfirmed.next": "Confirm it, or choose it again, in the Run script step.",
+  "runFailure.scriptUnreadable": "The script file “{path}” could not be read.",
+  "runFailure.scriptUnreadable.next":
+    "Check that the file is still there, or choose it again in the Run script step.",
+  "runFailure.missingAutomation": "The automation this step runs was deleted.",
+  "runFailure.missingAutomation.next": "Choose another one in the step.",
+  "runFailure.automationCycle": "Automations call each other in a circle: {chain}.",
+  "runFailure.automationCycle.next": "Take out one of the Run automation steps.",
+  "runFailure.tooDeep": "Automations call each other more than {limit} levels deep.",
+  "runFailure.tooDeep.next": "Call fewer automations from inside each other.",
+  "runFailure.loopLimit": "A loop ran {limit} times and its condition still held.",
+  "runFailure.loopLimit.next": "Check the loop's condition: it must stop holding at some point.",
+  "runFailure.nestingLimit": "Conditions and loops are nested more than {limit} levels deep.",
+  "runFailure.nestingLimit.next": "Put fewer steps inside each other.",
+  "runFailure.unknownStep": "A step ({kind}) is from a newer termiHub.",
+  "runFailure.unknownStep.next": "Update termiHub, or delete the step.",
+  "runFailure.unsupported": "A {step} step cannot run here: this run has no terminal.",
+  "runFailure.unsupported.next": "Take the step out, or run the automation in a terminal.",
+  "runFailure.nested": "In “{automation}”, step {step}: {reason}",
+  "runFailure.attempts": "It was tried {count} times.",
   "automationHistory.via.palette": "From the command palette",
   "automationHistory.via.onConnect": "When the connection opened",
   "automationHistory.via.onDisconnect": "When the connection closed",
