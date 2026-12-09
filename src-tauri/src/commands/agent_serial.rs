@@ -23,6 +23,7 @@ use tracing::trace;
 use termihub_core::protocol::methods::{
     HostAddressesResult, SerialListPortsResult, HOST_ADDRESSES, SERIAL_LIST_PORTS,
 };
+use termihub_core::session::serial_port_info::SerialPortInfo;
 
 use crate::terminal::agent_manager::AgentRpcClient;
 use crate::utils::errors::TerminalError;
@@ -43,6 +44,15 @@ pub struct AgentSerialPortsResult {
     pub supported: bool,
     /// The agent host's serial ports in natural order (empty when unsupported).
     pub ports: Vec<String>,
+    /// The ports to offer, with the device behind each (agent protocol
+    /// 0.52.0, #6932). Absent from an older agent: the field shows `ports` as
+    /// bare paths.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        test,
+        ts(optional, type = "Array<import(\"./SerialPortInfo\").SerialPortInfo>")
+    )]
+    pub details: Option<Vec<SerialPortInfo>>,
 }
 
 /// Ask an agent for its serial ports through `send` (one JSON-RPC request) and
@@ -61,11 +71,13 @@ pub fn list_agent_serial_ports_via(
             Ok(AgentSerialPortsResult {
                 supported: true,
                 ports: parsed.ports,
+                details: parsed.details,
             })
         }
         Err(TerminalError::AgentUnsupported(_)) => Ok(AgentSerialPortsResult {
             supported: false,
             ports: Vec::new(),
+            details: None,
         }),
         Err(e) => Err(e),
     }
@@ -184,8 +196,26 @@ mod tests {
             AgentSerialPortsResult {
                 supported: true,
                 ports: vec!["/dev/ttyUSB0".into(), "/dev/ttyUSB1".into()],
+                details: None,
             }
         );
+    }
+
+    /// A 0.52.0 agent's `details` (#6932) reach the frontend as sent.
+    #[test]
+    fn an_agents_port_details_are_passed_through() {
+        let result = list_agent_serial_ports_via(|_, _| {
+            Ok(json!({
+                "ports": ["/dev/ttyUSB0"],
+                "details": [{ "path": "/dev/ttyUSB0", "description": "FT232R USB UART",
+                              "vendorId": "0403", "productId": "6001" }]
+            }))
+        })
+        .expect("ok");
+        let details = result.details.expect("details");
+        assert_eq!(details.len(), 1);
+        assert_eq!(details[0].description.as_deref(), Some("FT232R USB UART"));
+        assert_eq!(details[0].vendor_id.as_deref(), Some("0403"));
     }
 
     #[test]
@@ -238,6 +268,7 @@ mod tests {
             AgentSerialPortsResult {
                 supported: false,
                 ports: Vec::new(),
+                details: None,
             }
         );
     }
@@ -263,6 +294,7 @@ mod tests {
         let v = serde_json::to_value(AgentSerialPortsResult {
             supported: true,
             ports: vec!["COM3".into()],
+            details: None,
         })
         .unwrap();
         assert_eq!(v, json!({ "supported": true, "ports": ["COM3"] }));

@@ -472,6 +472,24 @@
   min-width: 0;
 }
 
+/* The fingerprint with its key type and trusted-on date below it (#6968). */
+.settings-panel__trust-key {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+}
+
+.settings-panel__trust-key-detail {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.settings-panel__trust-filter {
+  margin-bottom: var(--spacing-sm);
+}
+
 /* Left-truncate long paths (shows the end of the path instead of the beginning). */
 .settings-panel__file-path--rtl {
   direction: rtl;

@@ -1032,6 +1032,7 @@ mod tests {
         InputEvent::Key {
             code: "KeyA".to_string(),
             pressed: true,
+            keysym: None,
         }
     }
 
