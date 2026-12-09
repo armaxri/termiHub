@@ -20,8 +20,9 @@
 // NODE_OPTIONS cannot raise this: a --max-old-space-size on the command line
 // wins over the one in NODE_OPTIONS.
 import { spawnSync } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
+import { isMainModule } from "./is-main-module.mjs";
 import { coverageEnabled } from "./vite-coverage-plugin.mjs";
 
 /** Heap limit (MB) for a normal production build. */
@@ -46,6 +47,6 @@ function main() {
   process.exit(result.status ?? 1);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (isMainModule(import.meta.url)) {
   main();
 }
