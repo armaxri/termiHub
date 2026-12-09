@@ -9,6 +9,8 @@ import {
   credentialStorageOffText,
   credentialStorageParagraph,
   modeAwareSaveHelpText,
+  PORTABLE_SYSTEM_STORE_NOTE,
+  recommendedCredentialStorageMode,
   SAVE_OFF_REMOVES_TEXT,
   withModeAwareSaveHelp,
 } from "./credentialStorageCopy";
@@ -93,6 +95,38 @@ describe("first-use storage chooser copy (#5187)", () => {
       expect(choice.description[0]).toBe(choice.description[0].toUpperCase());
       expect(choice.description.endsWith(".")).toBe(true);
     }
+  });
+});
+
+describe("portable copy recommends Master password (#7200)", () => {
+  it("recommends the system store on an installed copy, Master password on a portable one", () => {
+    expect(recommendedCredentialStorageMode()).toBe("os_keychain");
+    expect(recommendedCredentialStorageMode(false)).toBe("os_keychain");
+    expect(recommendedCredentialStorageMode(true)).toBe("master_password");
+  });
+
+  it("keeps the order, moves the badge and notes the system store stays behind", () => {
+    const installed = credentialStorageChoices("macos");
+    const portable = credentialStorageChoices("macos", true);
+    expect(portable.map((c) => c.mode)).toEqual(installed.map((c) => c.mode));
+    expect(portable.filter((c) => c.badge).map((c) => c.mode)).toEqual(["master_password"]);
+    expect(installed.filter((c) => c.badge).map((c) => c.mode)).toEqual(["os_keychain"]);
+    expect(portable.find((c) => c.mode === "os_keychain")?.note).toBe(PORTABLE_SYSTEM_STORE_NOTE);
+    expect(installed.some((c) => c.note)).toBe(false);
+    // Labels and descriptions stay the same; only the badge and the note change.
+    expect(portable.map((c) => c.label)).toEqual(installed.map((c) => c.label));
+  });
+
+  it("the editor's first-save help recommends Master password on a portable copy", () => {
+    const text = credentialStorageChooseText("windows", true);
+    expect(text).toContain("Master password is recommended for a portable copy");
+    expect(text).not.toContain("Credential Manager");
+    expect(credentialStorageChooseText("windows")).toContain(
+      "Windows Credential Manager is recommended"
+    );
+    expect(modeAwareSaveHelpText(BASE, "none", true, true)).toContain(
+      "Master password is recommended for a portable copy"
+    );
   });
 });
 

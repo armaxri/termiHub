@@ -8,7 +8,10 @@ import type { CredentialStorageMode, CredentialStoreStatusInfo } from "@/types/c
 import { CredentialStorageChooser } from "./CredentialStorageChooser";
 import { expectedStorageCards, readStorageCards } from "@/test/credentialStorageCards";
 import { pressRadioArrow } from "@/test/radioKeyboard";
-import { MASTER_PASSWORD_NOT_RECOVERABLE_TEXT } from "@/utils/credentialStorageCopy";
+import {
+  MASTER_PASSWORD_NOT_RECOVERABLE_TEXT,
+  PORTABLE_SYSTEM_STORE_NOTE,
+} from "@/utils/credentialStorageCopy";
 
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
@@ -139,6 +142,68 @@ describe("CredentialStorageChooser (#5187)", () => {
     expect(query("credential-storage-chooser-change-later")?.textContent).toContain(
       "Settings ▸ Passwords"
     );
+  });
+
+  it("keeps the installed default: system store badged, no portable note (#7200)", async () => {
+    await openChooser();
+
+    expect(query("credential-storage-chooser-option-os_keychain-badge")?.textContent).toBe(
+      "Recommended"
+    );
+    expect(query("credential-storage-chooser-option-master_password-badge")).toBeNull();
+    expect(query("credential-storage-chooser-option-os_keychain-note")).toBeNull();
+  });
+
+  describe("portable mode (#7200)", () => {
+    beforeEach(() => {
+      act(() => {
+        useAppStore.setState({ isPortableMode: true });
+      });
+    });
+
+    it("pre-selects and recommends Master password", async () => {
+      await openChooser();
+
+      expect(
+        query("credential-storage-chooser-option-master_password")?.getAttribute("aria-checked")
+      ).toBe("true");
+      expect(
+        query("credential-storage-chooser-option-os_keychain")?.getAttribute("aria-checked")
+      ).toBe("false");
+      expect(query("credential-storage-chooser-option-master_password-badge")?.textContent).toBe(
+        "Recommended"
+      );
+      expect(query("credential-storage-chooser-option-os_keychain-badge")).toBeNull();
+    });
+
+    it("says under the system store that it stays on this computer", async () => {
+      await openChooser();
+
+      const note = query("credential-storage-chooser-option-os_keychain-note");
+      expect(note?.textContent).toContain(PORTABLE_SYSTEM_STORE_NOTE);
+      expect(query("credential-storage-chooser-option-master_password-note")).toBeNull();
+      // Part of the card's accessible description, so a screen reader hears it.
+      const card = query("credential-storage-chooser-option-os_keychain")!;
+      const descId = card.getAttribute("aria-describedby")!.split(" ")[0];
+      expect(document.getElementById(descId)?.textContent).toContain(PORTABLE_SYSTEM_STORE_NOTE);
+    });
+
+    it("Continue goes on to the vault step, not a system-store switch", async () => {
+      await openChooser();
+      await click("credential-storage-chooser-continue");
+
+      expect(query("credential-storage-chooser-master-password-setup")).not.toBeNull();
+      expect(calls("switch_credential_store")).toHaveLength(0);
+    });
+
+    it("still lets the user pick the system store", async () => {
+      const { outcome } = await openChooser();
+      await click("credential-storage-chooser-option-os_keychain");
+      await click("credential-storage-chooser-continue");
+
+      expect(calls("switch_credential_store")[0]?.[1]).toMatchObject({ newMode: "os_keychain" });
+      expect(outcome()).toBe("os_keychain");
+    });
   });
 
   it("switches to the OS keychain on Continue and settles with it", async () => {

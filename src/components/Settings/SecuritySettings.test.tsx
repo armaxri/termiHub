@@ -196,6 +196,70 @@ describe("SecuritySettings", () => {
     expect(query("os-keychain-unavailable")).toBeNull();
   });
 
+  describe("portable copy on the system store (#7200)", () => {
+    it("warns that passwords stay on this computer and offers Master password", async () => {
+      useAppStore.setState({
+        isPortableMode: true,
+        credentialStoreStatus: { mode: "os_keychain", status: "unlocked" },
+      });
+
+      await render();
+
+      const notice = query("portable-system-store-notice");
+      expect(notice?.textContent).toContain(
+        "its passwords are in the Secret Service keyring, so they stay on this computer"
+      );
+      expect(notice?.textContent).not.toMatch(/OS keychain/i);
+      // The card says it too, and Master password carries the badge.
+      expect(query("storage-mode-os-keychain-note")).not.toBeNull();
+      expect(query("storage-mode-master-password-badge")?.textContent).toBe("Recommended");
+      expect(query("storage-mode-os-keychain-badge")).toBeNull();
+
+      await act(async () => {
+        (query("portable-system-store-use-master-password") as HTMLButtonElement).click();
+      });
+      // The master-password setup opens in its place, the same switch as elsewhere.
+      expect(query("master-password-setup")).not.toBeNull();
+      expect(query("portable-system-store-notice")).toBeNull();
+    });
+
+    it("shows no warning once the store is Master password", async () => {
+      useAppStore.setState({
+        isPortableMode: true,
+        credentialStoreStatus: { mode: "master_password", status: "unlocked" },
+      });
+
+      await render();
+
+      expect(query("portable-system-store-notice")).toBeNull();
+    });
+
+    it("leaves the unreachable-store notice alone, without a second warning", async () => {
+      useAppStore.setState({
+        isPortableMode: true,
+        credentialStoreStatus: { mode: "os_keychain", status: "unavailable" },
+      });
+
+      await render();
+
+      expect(query("os-keychain-unavailable")).not.toBeNull();
+      expect(query("portable-system-store-notice")).toBeNull();
+    });
+
+    it("shows no warning on an installed copy", async () => {
+      useAppStore.setState({
+        isPortableMode: false,
+        credentialStoreStatus: { mode: "os_keychain", status: "unlocked" },
+      });
+
+      await render();
+
+      expect(query("portable-system-store-notice")).toBeNull();
+      expect(query("storage-mode-os-keychain-note")).toBeNull();
+      expect(query("storage-mode-os-keychain-badge")?.textContent).toBe("Recommended");
+    });
+  });
+
   it("hides auto-lock dropdown when mode is not master_password", async () => {
     useAppStore.setState({
       credentialStoreStatus: { mode: "none", status: "unlocked" },
