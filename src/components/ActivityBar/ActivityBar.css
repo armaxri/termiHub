@@ -71,6 +71,17 @@
   border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
 }
 
+/* Forced colors repaint a background-filled bar in the window colour, so the
+   active view had no marker (#7176). The bar keeps the system highlight, a
+   pixel wider; it is positioned, so the column's layout does not change. */
+@media (forced-colors: active) {
+  .activity-bar__indicator {
+    forced-color-adjust: none;
+    width: 3px;
+    background-color: Highlight;
+  }
+}
+
 /* A count that needs attention on the icon, e.g. monitors down (#6829). */
 .activity-bar__badge {
   position: absolute;

@@ -291,6 +291,20 @@
   border-top-color: var(--text-muted);
 }
 
+/* Forced colors turn every tab's background and border the same system colour,
+   so the active tab lost both cues (#7176). Its top border, already 2px and
+   transparent on the other tabs, takes the system highlight (the text colour in
+   a group without focus), so the strip's layout does not change. */
+@media (forced-colors: active) {
+  .tab--active {
+    border-top-color: Highlight;
+  }
+
+  .tab-bar:not(.tab-bar--focused) .tab--active {
+    border-top-color: CanvasText;
+  }
+}
+
 .tab__icon {
   flex-shrink: 0;
 }
