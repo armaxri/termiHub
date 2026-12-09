@@ -71,6 +71,7 @@ export function ScheduleEditorHost() {
     [existingId]
   );
   const scheduleId = existing?.id ?? editor?.draftId ?? "";
+  const fromEditor = editor?.fromAutomationEditor !== undefined;
 
   const handleSave = useCallback(
     async (next: ScheduleInput, { switchOn }: { switchOn: boolean }) => {
@@ -128,8 +129,13 @@ export function ScheduleEditorHost() {
           if (!open) closeScheduleEditor();
         }}
         onSave={handleSave}
-        onEditAutomation={(automation) => openAutomationEditor(automation, false)}
+        // From the automation editor it is open in that editor's place (#7044):
+        // Back returns to it, so there is no second way to open it.
+        onEditAutomation={
+          fromEditor ? undefined : (automation) => openAutomationEditor(automation, false)
+        }
         startAtConnections={editor?.startAtConnections}
+        backLabel={fromEditor ? "Back to the automation" : undefined}
       />
       <ScheduleSwitchOn
         schedule={schedules.find((s) => s.id === switchOnId) ?? null}

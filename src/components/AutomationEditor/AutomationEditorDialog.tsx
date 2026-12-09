@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { describeLeftOut } from "@/services/automationFileIo";
 import { flushSync } from "react-dom";
 import { Button, CutName, Field, Input, LiveRegion, Modal, ModalClose } from "@/components/ui";
@@ -169,6 +169,28 @@ export function AutomationEditorDialog({
   const localSwitches = useLocalProcessSwitches();
   const aside = useAutomationEditor((s) => s.aside);
   const setAside = useAutomationEditor((s) => s.setAside);
+  // A schedule editor opened from "When it runs" takes this dialog's place
+  // (#7044): one dialog at a time. This one hides with its draft and comes
+  // back where it was left, the focus on the control that opened it.
+  const scheduleOpener = useAppStore(
+    (s) => s.scheduleEditor?.fromAutomationEditor?.openerTestId ?? null
+  );
+  const [backFrom, setBackFrom] = useState<string | null>(null);
+  if (scheduleOpener !== null && backFrom !== scheduleOpener) setBackFrom(scheduleOpener);
+  // Only the return from the schedule editor starts there.
+  if ((aside || recordingHere) && backFrom !== null) setBackFrom(null);
+  // Read when the Modal's focus scope mounts, not before: the dialog body is
+  // portalled in a later pass, so the control does not exist at render time. A
+  // linked schedule that is gone falls back to Add trigger.
+  const backRef = useMemo<RefObject<HTMLElement | null>>(() => {
+    const find = (testId: string) =>
+      document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+    return {
+      get current() {
+        return backFrom === null ? null : (find(backFrom) ?? find("automation-editor-add-trigger"));
+      },
+    };
+  }, [backFrom]);
   const takeForEditor = useAppStore((s) => s.takeForEditor);
   const [recorded, setRecorded] = useState<{ take: RecordedTake; uids: string[] } | null>(null);
   const [wentRecording, setWentRecording] = useState(false);
@@ -390,13 +412,14 @@ export function AutomationEditorDialog({
   );
 
   // Not rendered while recording, rather than closed: the focus is free at once.
-  if (recordingHere || aside) return null;
+  if (recordingHere || aside || scheduleOpener !== null) return null;
 
   return (
     <Modal
       open
-      // Back from a recording, start where it was asked for.
-      initialFocusRef={wentRecording ? recordRef : undefined}
+      // Back from a schedule editor, start at what opened it (#7044); back
+      // from a recording, where it was asked for.
+      initialFocusRef={backFrom !== null ? backRef : wentRecording ? recordRef : undefined}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
