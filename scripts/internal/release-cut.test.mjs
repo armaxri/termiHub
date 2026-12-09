@@ -211,6 +211,8 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       const r = run(["--help"]);
       expect(r.status).toBe(0);
       expect(r.stdout).toContain("Usage: scripts/internal/release-cut.sh <prepare|gate|watch>");
+      // The whole header comment, through its last line.
+      expect(r.stdout).toContain("RELEASE_CUT_DATE (CHANGELOG date, default today).");
     });
 
     it("no arguments exits 2, a bad version or option exits 1", () => {
@@ -356,6 +358,53 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.status).toBe(1);
       expect(r.stderr).toContain("1 docs/changes fragment(s) are not consolidated");
     });
+
+    it("refuses when docs/changes/README.md is gone, with a clear message (#7216)", () => {
+      git(["rm", "--quiet", "docs/changes/README.md"]);
+      git(["commit", "--quiet", "-m", "chore: drop fragments"]);
+      git(["push", "--quiet", "origin", "develop"]);
+      const r = run(["prepare", "1.2.3"]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("docs/changes/README.md is missing on develop (#7216)");
+      expect(r.stderr).toContain("git checkout origin/main -- docs/changes/README.md");
+      expect(r.stderr).toContain("nothing was changed");
+      expect(r.calls).toEqual([]);
+      expect(remoteHead("chore/release-1.2.3")).toBe("");
+    });
+
+    // The cleanup command documented in docs/contributing.md -> Finalize Changelog.
+    const documentedCleanup = () => {
+      const doc = readFileSync(path.join(ROOT, "docs/contributing.md"), "utf8");
+      const section = doc.slice(doc.indexOf("### Finalize Changelog"));
+      const line = section.split("\n").find((l) => /^\s*git rm\b/.test(l));
+      expect(line, "no git rm line in Finalize Changelog").toBeTruthy();
+      return line.trim();
+    };
+
+    const shells = ["bash", "sh", "zsh"].filter((sh) => spawnSync(sh, ["-c", "true"]).status === 0);
+
+    it.each(shells)(
+      "the documented fragment cleanup keeps the README under %s and prepare passes (#7216)",
+      (sh) => {
+        write("docs/changes/top-level.md", "- a\n");
+        write("docs/changes/feature/1-x.md", "- x\n");
+        write("docs/changes/fix/deep/2-y.md", "- y\n");
+        git(["add", "-A"]);
+        git(["commit", "--quiet", "-m", "docs: fragments"]);
+        const cleanup = spawnSync(sh, ["-c", documentedCleanup()], {
+          cwd: work,
+          env: gitEnv,
+          encoding: "utf8",
+        });
+        expect(cleanup.status, cleanup.stderr).toBe(0);
+        git(["commit", "--quiet", "-m", "chore: consolidate fragments"]);
+        expect(git(["ls-files", "docs/changes"])).toBe("docs/changes/README.md");
+        git(["push", "--quiet", "origin", "develop"]);
+        const r = run(["prepare", "1.2.3", "--dry-run"]);
+        expect(r.status, r.out).toBe(0);
+        expect(r.stdout).toContain("preflight passed");
+      }
+    );
 
     it("refuses when the version sources disagree", () => {
       const r = run(["prepare", "1.2.3"], { VERSIONS_EXIT: "1" });

@@ -1741,8 +1741,13 @@ the _net_ user-facing change, not the development path:
 4. **Delete the consumed fragments** so `docs/changes/` holds only `README.md`:
 
    ```bash
-   git rm docs/changes/**/*.md   # leaves docs/changes/README.md
+   git rm -r -q -- "docs/changes" ":(exclude)docs/changes/README.md"
    ```
+
+   The quoted pathspecs reach git unexpanded in every shell (bash, zsh, fish, PowerShell),
+   so the README survives. Do not use a `docs/changes/**/*.md` glob: zsh expands it to
+   include `docs/changes/README.md`. `release-cut.sh prepare` refuses a develop without
+   the README.
 
    `./scripts/release-check.sh` warns if any unconsolidated fragments remain.
 

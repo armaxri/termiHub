@@ -6,7 +6,8 @@
 #
 #   prepare <X.Y.Z>  On a clean develop that equals origin/develop, check that
 #                    origin/main is an ancestor (#6273), that no docs/changes
-#                    fragment is left (#6272), that every version source is X.Y.Z
+#                    fragment is left (#6272) while docs/changes/README.md is still
+#                    there (#7216), that every version source is X.Y.Z
 #                    (release-check.sh --versions-only) and that CHANGELOG.md has a
 #                    "## [X.Y.Z]" section. Then date that heading, cut
 #                    chore/release-X.Y.Z, commit "chore: release vX.Y.Z", push it,
@@ -43,7 +44,7 @@ POLL="${RELEASE_CUT_POLL:-60}"
 TIMEOUT="${RELEASE_CUT_TIMEOUT:-21600}"
 
 usage() {
-  sed -n '3,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 die() {
@@ -120,9 +121,19 @@ cmd_prepare() {
       "fix: merge origin/main back into develop with a merge commit (a PR into develop)"
   fi
 
+  # The README is the only explanation of the fragment workflow; a careless
+  # cleanup (a zsh-expanded `git rm docs/changes/**/*.md`, #7216) deletes it too.
+  if ! git cat-file -e HEAD:docs/changes/README.md 2>/dev/null; then
+    preflight_fail "docs/changes/README.md is missing on develop (#7216)" \
+      "the fragment cleanup must delete only the fragments, never the README" \
+      "fix: git checkout origin/main -- docs/changes/README.md, commit it on develop"
+  fi
+
   local fragments
-  fragments="$(find docs/changes -type f -name '*.md' ! -path docs/changes/README.md \
-    2>/dev/null | wc -l | tr -d ' ')"
+  # `|| true`: with the README gone docs/changes may not exist at all, and a failing
+  # find under pipefail would end the script before the preflight summary.
+  fragments="$({ find docs/changes -type f -name '*.md' ! -path docs/changes/README.md \
+    2>/dev/null || true; } | wc -l | tr -d ' ')"
   if [ "$fragments" -ne 0 ]; then
     preflight_fail "${fragments} docs/changes fragment(s) are not consolidated (#6272)" \
       "fix: curate them into CHANGELOG.md [${VERSION}] and git rm them on develop" \
