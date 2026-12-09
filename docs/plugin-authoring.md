@@ -1221,8 +1221,8 @@ whose index entry is strictly newer **and** installable on this computer
 (compatible ABI, a package for this platform, no toolchain mismatch) shows the
 same update badge, and its detail panel says "Update available (plugin index)".
 Its **Download & install…** runs the verified index download and opens the
-normal install dialog. Opening **Settings → Plugins → Browse plugins** and
-loading the index records the same offers.
+normal install dialog. Clicking **Settings → Plugins → Add a plugin → Browse…**
+to load the index records the same offers.
 
 **Which source wins.** Each source only ever offers a strictly newer, compatible
 version. When a plugin has both an `updateUrl` and an index entry and both offer
@@ -1237,7 +1237,8 @@ update the JSON document. Keep `updateUrl` stable across versions.
 
 ### Getting listed in the plugin index
 
-termiHub's **Browse plugins** view reads a curated JSON index. The default index
+termiHub's plugin browser (**Settings → Plugins → Add a plugin → Browse…**)
+reads a curated JSON index. The default index
 is [`plugins/index.json`](../plugins/index.json) in this repository, served from
 the stable `main` branch; it starts empty. To get a plugin listed, open a pull
 request against `develop` that adds one entry to `plugins`:
@@ -1291,8 +1292,8 @@ the shipped `plugins/index.json`).
 
 What users see and what termiHub guarantees:
 
-- Nothing is fetched until the user clicks **Load plugin index**, **Check for
-  updates**, or turns on the daily update check. Each entry
+- Nothing is fetched until the user clicks **Browse…** (Settings → Plugins →
+  Add a plugin), **Check for updates**, or turns on the daily update check. Each entry
   shows its ABI, platform and toolchain compatibility with the user's
   termiHub, and whether it is installed or has an update.
 - **Install** downloads the package in the backend (HTTPS only, at most 3

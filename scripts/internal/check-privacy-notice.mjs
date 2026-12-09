@@ -13,7 +13,11 @@
 //     docs/privacy.md, or its source constant can no longer be found;
 //  4. a production Rust file outside HTTP_CLIENT_FILES starts using `reqwest`,
 //     so a new outbound connection cannot land without someone reviewing the
-//     notice.
+//     notice;
+//  5. a control the notice or README's "What phones home" paragraph names in
+//     bold (a button, toggle or `Settings → …` path) is not a string literal in
+//     the app's source under src/, so the docs cannot point users at a control
+//     that was renamed or removed (#7213).
 //
 // Usage: node scripts/internal/check-privacy-notice.mjs [--root <repo-dir>]
 
@@ -98,6 +102,19 @@ const RUST_ROOTS = [
   "plugin-runner/src",
   "rdp-sidecar/src",
 ];
+
+/** README.md: only its "What phones home" paragraph is checked for labels. */
+export const README_FILE = "README.md";
+const README_PARAGRAPH_START = "> **What phones home:**";
+
+/**
+ * Bold text in the checked docs that is emphasis, not a control label. Bold
+ * lead-ins ending in `:` or `.` (e.g. "**Where:**") are skipped automatically.
+ */
+export const NOT_CONTROLS = new Set(["only on your computer"]);
+
+/** Separator between the steps of a `Settings → Updates → …` path. */
+const PATH_SEPARATOR = "→";
 
 /**
  * GitHub's heading anchor for a Markdown heading text.
@@ -275,6 +292,99 @@ export function checkHttpClients(root) {
 }
 
 /**
+ * Control labels a Markdown text names in bold: every bold span outside code,
+ * minus lead-ins ending in `:` or `.` and NOT_CONTROLS. A `Settings → A → B`
+ * path yields each of its steps.
+ *
+ * @param {string} text
+ * @returns {string[]} unique labels, in order of appearance.
+ */
+export function controlLabels(text) {
+  const prose = text.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+  const labels = new Set();
+  for (const m of prose.matchAll(/\*\*([^*]+?)\*\*/g)) {
+    const span = m[1].replace(/\s+/g, " ").trim();
+    if (/[:.]$/.test(span) || NOT_CONTROLS.has(span)) continue;
+    for (const step of span.split(PATH_SEPARATOR)) {
+      if (step.trim() !== "") labels.add(step.trim());
+    }
+  }
+  return [...labels];
+}
+
+/**
+ * README's "What phones home" paragraph (one blockquote line), or "".
+ *
+ * @param {string} readme
+ * @returns {string}
+ */
+export function phonesHomeParagraph(readme) {
+  return readme.split(/\r?\n/).find((line) => line.startsWith(README_PARAGRAPH_START)) ?? "";
+}
+
+/** Recursively list production `.ts`/`.tsx` files under `dir` (repo-relative). */
+function sourceFiles(root, dir) {
+  const abs = path.join(root, dir);
+  if (!existsSync(abs)) return [];
+  const out = [];
+  for (const entry of readdirSync(abs, { withFileTypes: true })) {
+    const rel = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) out.push(...sourceFiles(root, rel));
+    else if (/\.tsx?$/.test(entry.name) && !/\.(test|spec)\.tsx?$/.test(entry.name)) {
+      out.push(rel);
+    }
+  }
+  return out;
+}
+
+/**
+ * Whether `label` is a whole string literal or JSX text in `source`: quoted
+ * ("…", '…', `…`) or standing alone between `>` and `<`.
+ *
+ * @param {string} source - concatenated app source.
+ * @param {string} label
+ * @returns {boolean}
+ */
+export function isLiteral(source, label) {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(["'\`]|>\\s*)${escaped}(["'\`]|\\s*<)`).test(source);
+}
+
+/**
+ * Check that every control label docs/privacy.md and README's "What phones
+ * home" paragraph name in bold exists in the app's source under src/.
+ *
+ * @param {string} root - repository root.
+ * @returns {string[]} problems.
+ */
+export function checkControlLabels(root) {
+  const source = sourceFiles(root, "src")
+    .map((file) => readFileSync(path.join(root, file), "utf8"))
+    .join("\n");
+  const docs = [[NOTICE_FILE, readFileSync(path.join(root, NOTICE_FILE), "utf8")]];
+  const readmePath = path.join(root, README_FILE);
+  if (existsSync(readmePath)) {
+    const paragraph = phonesHomeParagraph(readFileSync(readmePath, "utf8"));
+    if (paragraph === "") {
+      return [`${README_FILE}: no "What phones home" paragraph`];
+    }
+    docs.push([`${README_FILE} ("What phones home")`, paragraph]);
+  }
+  const problems = [];
+  for (const [file, text] of docs) {
+    for (const label of controlLabels(text)) {
+      if (!isLiteral(source, label)) {
+        problems.push(
+          `${file}: "${label}" is not a label in src/; use the app's current wording, ` +
+            "or add it to NOT_CONTROLS in check-privacy-notice.mjs if it is not a control"
+        );
+      }
+    }
+  }
+  return problems;
+}
+
+/**
  * Run every check.
  *
  * @param {string} root - repository root.
@@ -290,6 +400,7 @@ export function checkRepo(root) {
     ...checkAboutLink(root),
     ...checkEndpoints(root, notice),
     ...checkHttpClients(root),
+    ...checkControlLabels(root),
   ];
 }
 
@@ -304,6 +415,6 @@ if (isMainModule(import.meta.url)) {
     process.exit(1);
   }
   console.log(
-    `${SUMMARY_FILE} and ${NOTICE_FILE} links resolve and the notice names every endpoint.`
+    `${SUMMARY_FILE} and ${NOTICE_FILE} links resolve, the notice names every endpoint, and every control it names exists.`
   );
 }

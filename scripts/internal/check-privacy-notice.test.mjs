@@ -6,13 +6,17 @@ import path from "path";
 import {
   ENDPOINTS,
   checkAboutLink,
+  checkControlLabels,
   checkEndpoints,
   checkHttpClients,
   checkLinks,
   checkRepo,
+  controlLabels,
   endpointText,
   headingAnchors,
+  isLiteral,
   linkTargets,
+  phonesHomeParagraph,
   slugify,
 } from "./check-privacy-notice.mjs";
 
@@ -124,6 +128,81 @@ describe("checkHttpClients", () => {
     const problems = checkHttpClients(root);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatch(/^src-tauri\/src\/new_feed\.rs uses reqwest/);
+  });
+});
+
+describe("controlLabels", () => {
+  it("splits Settings paths into steps and skips lead-ins, code and NOT_CONTROLS", () => {
+    const text =
+      "- **Where:** x. Turn off **Settings → Updates → Check for updates automatically**, " +
+      "click **Check now**. **Diagnostics bundle.** `**Not code**` **only on your computer**";
+    expect(controlLabels(text)).toEqual([
+      "Settings",
+      "Updates",
+      "Check for updates automatically",
+      "Check now",
+    ]);
+  });
+  it("joins a label wrapped across lines", () => {
+    expect(controlLabels("**Check for plugin updates\n  automatically**")).toEqual([
+      "Check for plugin updates automatically",
+    ]);
+  });
+});
+
+describe("isLiteral", () => {
+  const source = `const a = "Browse…";\n<h2>Add a plugin</h2>\n<Button>\n  Check now\n</Button>`;
+  it("finds quoted strings and JSX text", () => {
+    expect(isLiteral(source, "Browse…")).toBe(true);
+    expect(isLiteral(source, "Add a plugin")).toBe(true);
+    expect(isLiteral(source, "Check now")).toBe(true);
+  });
+  it("rejects labels that only appear inside longer text", () => {
+    expect(isLiteral(source, "Browse")).toBe(false);
+    expect(isLiteral(source, "a plugin")).toBe(false);
+  });
+});
+
+describe("phonesHomeParagraph", () => {
+  it("returns the blockquote line", () => {
+    expect(phonesHomeParagraph("# x\n\n> **What phones home:** y\n\nz")).toBe(
+      "> **What phones home:** y"
+    );
+    expect(phonesHomeParagraph("# x")).toBe("");
+  });
+});
+
+describe("checkControlLabels", () => {
+  const src = {
+    "src/Settings.tsx": `<h2>Add a plugin</h2><Button>{loaded ? "Refresh" : "Browse…"}</Button>
+const c = ["Settings", "Plugins", "Updates", "Check for updates automatically"];`,
+    "src/Settings.test.tsx": `const stale = "Load plugin index";`,
+  };
+  it("accepts labels that exist in src/", () => {
+    const root = repo({
+      ...src,
+      "docs/privacy.md": "Click **Settings → Plugins → Add a plugin → Browse…** or **Refresh**.",
+      "README.md":
+        "> **What phones home:** turn off **Settings → Updates → Check for updates automatically**.",
+    });
+    expect(checkControlLabels(root)).toEqual([]);
+  });
+  it("flags a stale label in the notice and the README paragraph (#7213)", () => {
+    const root = repo({
+      ...src,
+      "docs/privacy.md": "Click **Load plugin index**.",
+      "README.md":
+        "**Old label** outside the paragraph is ignored.\n\n" +
+        "> **What phones home:** **Settings → Updates → Auto-check for updates**.",
+    });
+    const problems = checkControlLabels(root);
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toMatch(/docs\/privacy\.md: "Load plugin index"/);
+    expect(problems[1]).toMatch(/README\.md .*"Auto-check for updates"/);
+  });
+  it("flags a README without the paragraph", () => {
+    const root = repo({ ...src, "docs/privacy.md": "", "README.md": "# termiHub" });
+    expect(checkControlLabels(root)).toEqual(['README.md: no "What phones home" paragraph']);
   });
 });
 
