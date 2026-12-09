@@ -851,8 +851,9 @@ class AgentUi(HarnessMixin):
 
         Fires the ``requestAgentDeferredUpdate`` desktop command against the live
         agent's ``agent.request_deferred_update`` RPC. On a *busy* agent the RPC
-        defers (``applied: false``) and the handler dismisses the banner; the
-        caller waits on that dismissal (or on :meth:`agent_update_dismissed`).
+        defers (``applied: false``) and the strip turns into the one-line waiting
+        note with Cancel (#7126); the caller waits on that with
+        :meth:`wait_agent_update_waiting`.
         """
         self.driver.click(f"{self.UPDATE_BANNER_APPLY}-{agent_id}")
         confirm = f"{self.UPDATE_CONFIRM}-{agent_id}-confirm"
@@ -865,14 +866,44 @@ class AgentUi(HarnessMixin):
                 return
             time.sleep(0.1)
 
+    def agent_update_waiting(self, agent_id: str) -> Optional[dict[str, Any]]:
+        """The store's ``agentUpdatesWaiting[agent_id]`` record, if any (#7126).
+
+        Set only once the agent answered an update request: ``phase`` is
+        ``"waiting"`` when the RPC deferred (``applied: false``) and
+        ``"applying"`` when the agent restarts into it now. An errored request
+        sets nothing, so a ``waiting`` record is the deferred branch's proof.
+        """
+        value = self.driver.get_state("agentUpdatesWaiting")
+        if not isinstance(value, dict):
+            return None
+        entry = value.get(agent_id)
+        return entry if isinstance(entry, dict) else None
+
+    def wait_agent_update_waiting(self, agent_id: str, *, timeout: float = 20.0) -> str:
+        """Wait for a deferred update's waiting note (#7126); return its text.
+
+        The strip stays up after a deferred request, as a one-line note ("Updates
+        to vX when the last session closes.") with Cancel instead of the apply
+        button. Waits for the store record and the rendered note together.
+        """
+        note = f"{self.UPDATE_BANNER_NOTE}-{agent_id}"
+        self.wait(
+            lambda: (self.agent_update_waiting(agent_id) or {}).get("phase") == "waiting"
+            and self.driver.exists(note),
+            what=f"the waiting note of agent {agent_id}'s deferred update",
+            timeout=timeout,
+        )
+        return self.driver.get_text(note)
+
     def agent_update_dismissed(self, agent_id: str) -> bool:
         """Whether the banner for ``agent_id`` is flagged dismissed in the store.
 
-        Reads ``agentUpdatesDismissed[agent_id]``. A *deferred* Apply Now sets this
-        (the staged update still stands — it lands on the last disconnect — so only
-        the banner is suppressed), whereas an Apply Now that *errored* leaves it
-        false and the banner up. It therefore distinguishes the deferred success
-        from a failure without reading the toast (which carries no ``data-testid``).
+        Reads ``agentUpdatesDismissed[agent_id]``, which the strip's "Later" sets.
+        A fresh announcement clears it, so a still-dismissed agent after a
+        reconnect proves nothing new was announced. (A deferred Apply Now no
+        longer dismisses: it leaves the waiting note, see
+        :meth:`wait_agent_update_waiting`.)
         """
         value = self.driver.get_state("agentUpdatesDismissed")
         return bool(value.get(agent_id)) if isinstance(value, dict) else False

@@ -523,7 +523,8 @@ class TestTransferQueuePanel(TransferQueueReads, SystemTest):
         entry = self.wait_for_row_state("failed")
 
         assert entry["error"] == "connection reset"
-        assert self.driver.get_text(ROW_STATUS) == "failed (2/3)"
+        # Copy since #7100: "failed (n/m)" read like a part count.
+        assert self.driver.get_text(ROW_STATUS) == "failed after 2 tries"
         assert self.driver.exists(RETRY)
         assert self.driver.exists(REMOVE)
         assert not self.driver.exists(PAUSE)
