@@ -7,9 +7,16 @@
  * share root `//server/share` (`\\server\share`). Results always use `/`, which
  * both the Rust backend's `std::path` on Windows and every remote backend accept.
  *
+ * The one exception is what the user sees or copies: {@link toDisplayPath}
+ * turns a local Windows path back into native backslashes (`C:\Users`,
+ * `\\wsl$\Ubuntu`) at those edges, and {@link fromDisplayPath} reads either
+ * form back (#7186).
+ *
  * Deliberately not `@tauri-apps/api/path`: that is async, applies the local OS's
  * rules, and cannot handle remote POSIX paths shown in a Windows client.
  */
+
+import type { Platform } from "./platform";
 
 /** Matches a UNC share root (`//server/share`), after separator normalization. */
 const UNC_ROOT = /^\/\/[^/]+\/[^/]+$/;
@@ -78,4 +85,45 @@ export function parentDir(path: string): string {
 export function joinPath(dir: string, name: string): string {
   const base = normalizeDirPath(dir);
   return base.endsWith("/") ? `${base}${name}` : `${base}/${name}`;
+}
+
+/** A Windows drive path (`C:`, `C:/…`, `C:\…`) or UNC path (`//srv/…`, `\\srv\…`). */
+const WINDOWS_ABSOLUTE = /^(?:[A-Za-z]:(?:[/\\]|$)|[/\\]{2}[^/\\])/;
+
+/**
+ * Which machine a path belongs to: the one termiHub runs on, or a remote
+ * session's (SFTP, agent, …), whose paths are POSIX whatever the client is.
+ */
+export type PathSide = "local" | "remote";
+
+/**
+ * How a path is shown or copied to the user (#7186). Internally every path
+ * uses `/` (see the module comment); on Windows that reads `C:/Users/me` and
+ * `//wsl$/Ubuntu`, which `cmd.exe` and many Windows dialogs reject. So a
+ * **local** drive or UNC path on Windows gets native backslashes (`C:\Users\me`,
+ * `\\wsl$\Ubuntu`, a bare `C:` becomes `C:\`). Remote paths, POSIX paths and
+ * every path on macOS / Linux pass through unchanged.
+ *
+ * Display only: never store, compare or send the result to the backend.
+ */
+export function toDisplayPath(path: string, platform: Platform, side: PathSide = "local"): string {
+  if (platform !== "windows" || side !== "local" || !WINDOWS_ABSOLUTE.test(path)) return path;
+  const native = path.replace(/\//g, "\\");
+  return /^[A-Za-z]:$/.test(native) ? `${native}\\` : native;
+}
+
+/**
+ * Read a path the user typed or pasted back into the internal `/` form
+ * (#7186): the inverse of {@link toDisplayPath}. A local drive or UNC path on
+ * Windows accepts either separator (`C:\Users` and `C:/Users` both give
+ * `C:/Users`). Anything else is returned unchanged, so a remote name that
+ * legitimately contains a backslash is kept.
+ */
+export function fromDisplayPath(
+  input: string,
+  platform: Platform,
+  side: PathSide = "local"
+): string {
+  if (platform !== "windows" || side !== "local" || !WINDOWS_ABSOLUTE.test(input)) return input;
+  return input.replace(/\\/g, "/");
 }
