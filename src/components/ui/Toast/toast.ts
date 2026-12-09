@@ -105,12 +105,19 @@ export interface ToastFailure {
    */
   reason?: unknown;
   /**
+   * What to do about it, as a sentence shown after the reason. It is never cut,
+   * unlike the reason (#7158).
+   */
+  next?: string;
+  /**
    * Run the action again. Adds a "Retry" button; pass it only when trying
    * again is safe (stop, pause, resume, save, reload, connect).
    */
   retry?: () => void;
   /** Another recovery button ("Show", "Open settings"). Ignored with `retry`. */
   action?: ToastAction;
+  /** A secondary button beside the recovery one ("History"). */
+  cancel?: ToastAction;
   /** Test id of the Retry button, so a system test can press it. */
   retryTestId?: string;
   /** Explicit id, to replace a loading toast or an earlier failure in place. */
@@ -692,13 +699,19 @@ export const toast: ToastApi = {
     return id;
   },
 
-  failure({ title, reason, retry, action, retryTestId, id, testId }) {
+  failure({ title, reason, next, retry, action, cancel, retryTestId, id, testId }) {
     const { description, full } = failureReason(reason);
     if (full !== undefined) frontendError("toast", `${title}: ${full}`);
     const recovery: ToastAction | undefined = retry
       ? { label: "Retry", onClick: retry, testId: retryTestId }
       : action;
-    return toast.error(title, { description, action: recovery, id, testId });
+    return toast.error(title, {
+      description: [description, next].filter(Boolean).join(" ") || undefined,
+      action: recovery,
+      cancel,
+      id,
+      testId,
+    });
   },
 
   info(message, opts) {
