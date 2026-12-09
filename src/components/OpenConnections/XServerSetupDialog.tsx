@@ -88,7 +88,7 @@ export function XServerSetupDialog({ open, onOpenChange, onProvisioned }: XServe
     } catch (e) {
       const msg = errorMessage(e);
       frontendLog("x_server_setup", `dependency install failed: ${msg}`);
-      toast.error(msg);
+      toast.failure({ title: `Couldn't install ${dep}`, reason: e });
       throw e; // return the Button to idle without a success flash
     }
   };

@@ -131,10 +131,14 @@ describe("RemoteDesktopClipboardImage", () => {
     await click("remote-desktop-clipboard-send-image");
     expect(hoisted.send).toHaveBeenCalledWith("rd-1");
     expect(hoisted.toastError).toHaveBeenCalledTimes(1);
-    expect(hoisted.toastError.mock.calls[0][0]).toBe(capMessage);
+    // A literal title naming the action, with the cap message as the reason (#7012).
+    expect(hoisted.toastError.mock.calls[0][0]).toBe("Couldn't send the image");
     // Routed through ui/toast (#4333), so the error persists until dismissed
     // instead of sonner's default auto-dismiss.
-    expect(hoisted.toastError.mock.calls[0][1]).toMatchObject({ duration: Infinity });
+    expect(hoisted.toastError.mock.calls[0][1]).toMatchObject({
+      description: capMessage,
+      duration: Infinity,
+    });
     expect(hoisted.toastSuccess).not.toHaveBeenCalled();
     expect(hoisted.toastInfo).not.toHaveBeenCalled();
     // The button returns to idle so the user can retry with a smaller image.

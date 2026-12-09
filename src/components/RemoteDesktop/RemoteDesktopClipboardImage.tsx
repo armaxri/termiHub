@@ -53,7 +53,14 @@ export function RemoteDesktopClipboardImage({
   }, [sessionId]);
 
   const handleCopy = useCallback(async () => {
-    const info = await remoteDesktopCopyClipboardImage(sessionId);
+    let info: ClipboardImageInfo | null;
+    try {
+      info = await remoteDesktopCopyClipboardImage(sessionId);
+    } catch (err) {
+      frontendLog("remote_desktop", `copy_clipboard_image failed: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't copy the image", reason: err });
+      return;
+    }
     if (info) {
       // toast-policy: no-in-place-surface — the image is on the local clipboard
       toast.success(`Image copied to clipboard (${formatDimensions(info)})`);
@@ -64,7 +71,15 @@ export function RemoteDesktopClipboardImage({
   }, [sessionId]);
 
   const handleSend = useCallback(async () => {
-    const info = await remoteDesktopSendClipboardImage(sessionId);
+    let info: ClipboardImageInfo | null;
+    try {
+      info = await remoteDesktopSendClipboardImage(sessionId);
+    } catch (err) {
+      // e.g. the local image is over the 32 MiB cap (#4088): the reason says so.
+      frontendLog("remote_desktop", `send_clipboard_image failed: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't send the image", reason: err });
+      return;
+    }
     if (info) {
       // toast-policy: no-in-place-surface — the image is on the remote clipboard
       toast.success(`Image sent to remote (${formatDimensions(info)})`);

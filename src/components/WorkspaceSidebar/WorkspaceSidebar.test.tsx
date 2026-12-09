@@ -391,8 +391,12 @@ describe("WorkspaceSidebar", () => {
     expect(toastSuccess).not.toHaveBeenCalled();
     // … and each dangling-ref warning is surfaced, naming workspace + connection.
     expect(toastError).toHaveBeenCalledTimes(2);
-    expect(toastError).toHaveBeenNthCalledWith(1, warnings[0]);
-    expect(toastError).toHaveBeenNthCalledWith(2, warnings[1]);
+    expect(toastError).toHaveBeenNthCalledWith(1, "Imported workspace needs attention", {
+      description: warnings[0],
+    });
+    expect(toastError).toHaveBeenNthCalledWith(2, "Imported workspace needs attention", {
+      description: warnings[1],
+    });
   });
 
   it("flags imported commands and connections as untrusted in a persistent notice (#4434)", async () => {
@@ -511,9 +515,9 @@ describe("WorkspaceSidebar", () => {
 
     expect(fsWriteTextFile).toHaveBeenCalledWith("/tmp/out.json", "{}");
     expect(toastSuccess).toHaveBeenCalledTimes(1);
-    expect(toastError).toHaveBeenCalledWith(
-      'Workspace "Team": connection "Web" exists in two files'
-    );
+    expect(toastError).toHaveBeenCalledWith("Exported workspace needs attention", {
+      description: 'Workspace "Team": connection "Web" exists in two files',
+    });
   });
 
   it("shows no export warnings when the export file dialog is cancelled", async () => {

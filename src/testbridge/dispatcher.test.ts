@@ -168,10 +168,26 @@ describe("dispatchCommand", () => {
     });
 
     it("fails for a missing element", async () => {
-      const { deps } = setup(`<div></div>`);
+      const { deps } = setup(`<div></div>`, { actionTimeoutMs: 60 });
       const res = await dispatchCommand({ action: "scrollIntoView", testId: "ghost" }, deps);
       expect(res.ok).toBe(false);
       expect(res.error).toContain("ghost");
+    });
+
+    it("waits for an element that mounts after the command arrives (#6353)", async () => {
+      // A harness that saw a new row in a store region asks before React has
+      // committed it — the nightly reran on `persistent-start-<id>` for this.
+      const { deps, container } = setup(`<div></div>`, { actionTimeoutMs: 1000 });
+      const scroll = vi.fn();
+      setTimeout(() => {
+        const button = document.createElement("button");
+        button.dataset.testid = "late";
+        button.scrollIntoView = scroll;
+        container.appendChild(button);
+      }, 50);
+      const res = await dispatchCommand({ action: "scrollIntoView", testId: "late" }, deps);
+      expect(res).toEqual({ ok: true, action: "scrollIntoView" });
+      expect(scroll).toHaveBeenCalledOnce();
     });
   });
 

@@ -136,7 +136,7 @@ describe("useFileMoveTransfer", () => {
     await act(async () => {
       await api.requestTransfer([d], "/home/u/docs/sub", "move");
     });
-    expect(toast.error).toHaveBeenCalledWith('Cannot move "docs" into itself');
+    expect(toast.error).toHaveBeenCalledWith(`Couldn't move "docs" into itself`);
     expect(localListDir).not.toHaveBeenCalled();
     expect(pasteEntry).not.toHaveBeenCalled();
   });
@@ -147,7 +147,7 @@ describe("useFileMoveTransfer", () => {
     await act(async () => {
       await api.requestTransfer([entry("/pub/a.txt")], dest.path, "move", dest);
     });
-    expect(toast.error).toHaveBeenCalledWith('"locked" is read-only');
+    expect(toast.error).toHaveBeenCalledWith(`Couldn't move into "locked": it is read-only`);
     expect(pasteEntry).not.toHaveBeenCalled();
   });
 
@@ -277,7 +277,7 @@ describe("useFileMoveTransfer", () => {
       await act(async () => {
         await api.requestPaste("/srv/app/sub");
       });
-      expect(toast.error).toHaveBeenCalledWith('Cannot move "app" into itself');
+      expect(toast.error).toHaveBeenCalledWith(`Couldn't move "app" into itself`);
       expect(sessionListFiles).not.toHaveBeenCalled();
       expect(pasteEntry).not.toHaveBeenCalled();
     });

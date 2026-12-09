@@ -10,28 +10,35 @@ import {
   retryInterruptedFolderPaste,
 } from "./sessionFolderPaste";
 
-/** The notice text for an interrupted paste. */
-function interruptedPasteMessage(paste: InterruptedFolderPaste): {
-  title: string;
-  description: string;
-} {
-  const verb = paste.operation === "cut" ? "Moving" : "Pasting";
-  return {
-    title: `${verb} “${folderName(paste.source.path)}” did not finish`,
-    description:
-      `Some files may not have been copied to ${endpointLabel(paste.destination)}` +
-      ` (${paste.destination.path}). Retry copies only the missing files.`,
-  };
+/** The notice detail for an interrupted paste. */
+function interruptedPasteDescription(paste: InterruptedFolderPaste): string {
+  return (
+    `Some files may not have been copied to ${endpointLabel(paste.destination)}` +
+    ` (${paste.destination.path}). Retry copies only the missing files.`
+  );
+}
+
+/**
+ * Show the notice for an interrupted paste. Its title names the outcome; it is
+ * written out here so the error toast guard can read it (#7012).
+ */
+function showNotice(paste: InterruptedFolderPaste, description: string): void {
+  const name = folderName(paste.source.path);
+  toast.error(
+    paste.operation === "cut"
+      ? `Moving “${name}” did not finish`
+      : `Pasting “${name}” did not finish`,
+    {
+      id: `folder-paste-${paste.id}`,
+      description,
+      action: { label: "Retry", onClick: () => void retryFromNotice(paste) },
+    }
+  );
 }
 
 /** Show the persistent notice for one interrupted paste, with a Retry action. */
 function showInterruptedPasteNotice(paste: InterruptedFolderPaste): void {
-  const { title, description } = interruptedPasteMessage(paste);
-  toast.error(title, {
-    id: `folder-paste-${paste.id}`,
-    description,
-    action: { label: "Retry", onClick: () => void retryFromNotice(paste) },
-  });
+  showNotice(paste, interruptedPasteDescription(paste));
 }
 
 /**
@@ -53,12 +60,7 @@ export async function retryFromNotice(paste: InterruptedFolderPaste): Promise<vo
         ? err.message
         : `Retry failed: ${errorMessage(err)}`;
     frontendLog("folder_paste", `Retry of ${paste.source.path} failed: ${errorMessage(err)}`);
-    const { title } = interruptedPasteMessage(paste);
-    toast.error(title, {
-      id: `folder-paste-${paste.id}`,
-      description: reason,
-      action: { label: "Retry", onClick: () => void retryFromNotice(paste) },
-    });
+    showNotice(paste, reason);
   }
 }
 
