@@ -140,6 +140,8 @@ const DISPATCH: Record<string, Effect> = {
 const NOT_DISPATCHED: Record<string, string> = {
   [RELEASE_CHORD_ACTION]: "modifier-only chord read directly by the remote-desktop canvas",
   "edit-file-browser-path": "matched by the focused file browser / transfer pane (#5540)",
+  "file-browser-back": "matched by the focused file browser / transfer pane (#7101)",
+  "file-browser-forward": "matched by the focused file browser / transfer pane (#7101)",
 };
 
 /**
