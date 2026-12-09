@@ -33,6 +33,7 @@ import { t } from "@/i18n/catalog";
 import { formatElapsed } from "@/utils/formatters";
 import { CredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
 import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
+import { CopyPublicKeyAction } from "./CopyPublicKeyAction";
 import { SerialPortQuickPicks } from "./SerialPortQuickPicks";
 import { NetworkStepButton } from "./NetworkStepButton";
 import { failureStepRunLocation } from "@/utils/networkToolActions";
@@ -258,7 +259,10 @@ export function TerminalConnectionOverlay({
   // function of (backend family, failure kind) (#2088, I18N-009).
   const platform = getPlatform();
   const backendFamily = backendFamilyFromSessionType(sessionType);
+  // What the tab signs in with: a key gets its own hint and Copy public key (#7075).
+  const reentryTarget = useCredentialReentryTarget(tabId);
   const hintContext = {
+    authMethod: reentryTarget?.authMethod,
     keyPath,
     containerName,
     containerRuntime,
@@ -278,7 +282,7 @@ export function TerminalConnectionOverlay({
   // The default shell cannot start: its fix is in Settings (#6757).
   const showOpenSettings = !viaAgent && shellFixInSettings(backendFamily, errorKind, hintContext);
   // Whether "Update credentials" shows after a rejected sign-in (#6485).
-  const canReenter = useCredentialReentryTarget(tabId) !== null;
+  const canReenter = reentryTarget !== null;
   const hintCopyTestId =
     errorKind === "agent-auth"
       ? "terminal-connection-agent-copy-btn"
@@ -453,6 +457,12 @@ export function TerminalConnectionOverlay({
   // credentials" is the primary, focused action and Retry, which would send
   // the same ones again, is secondary (#6485).
   const reentryPrimary = authFailure && canReenter;
+  // A key on this computer that the server rejected: offer its public key
+  // (#7075). An agent-hosted key lives on the agent's host.
+  const copyKeyPath =
+    authFailure && reentryTarget?.authMethod === "key" && !reentryTarget.agentHosted
+      ? reentryTarget.keyPath
+      : "";
   const hostKeyRejected = phase === "failed" && errorKind === "host-key-rejected";
   const selfExplaining = phase === "failed" && isSelfExplainingErrorKind(errorKind);
   const showSteps = failedAt !== undefined || steps.length === 1;
@@ -599,10 +609,20 @@ export function TerminalConnectionOverlay({
         }
       >
         <ConnectFailureHint hint={hint} copyTestId={hintCopyTestId} />
+        {copyKeyPath !== "" && (
+          <CopyPublicKeyAction keyPath={copyKeyPath} testIdPrefix="terminal-connection" />
+        )}
         {/* The server rejected the sign-in (typed `auth_failed` kind): offer
             to enter new credentials inline and reconnect (#3089), as the
             primary action (#6485). */}
-        {errorKind === "auth" && <CredentialReentry tabId={tabId} primary={reentryPrimary} />}
+        {errorKind === "auth" && (
+          // Copy public key shows once, beside the hint, not again in the form.
+          <CredentialReentry
+            tabId={tabId}
+            primary={reentryPrimary}
+            copyPublicKey={copyKeyPath === ""}
+          />
+        )}
         {serialPortMissing && (
           <SerialPortQuickPicks
             tabId={tabId}

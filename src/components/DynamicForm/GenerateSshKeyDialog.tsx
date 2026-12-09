@@ -8,6 +8,7 @@ import { generateSshKey, sshKeygenDefaults, type GeneratedSshKey } from "@/servi
 import { ratePassphrase } from "@/utils/passphraseStrength";
 import { errorMessage } from "@/utils/errorMessage";
 import { withLoggedFallback } from "@/utils/loggedFallback";
+import { generatedPassphraseNote, useKeyPassphraseHandoff } from "./generatedKeyPassphrase";
 import "@/components/Settings/CredentialVault.css";
 import "./SshKeyActions.css";
 
@@ -28,7 +29,8 @@ function fileName(path: string): string {
  * "Generate new key…" (#6967): writes an Ed25519 keypair in OpenSSH format,
  * optionally protected by a passphrase. The backend refuses to overwrite an
  * existing file. On success the Key path field is filled and the dialog shows
- * the public key with a "Copy public key" button.
+ * the public key with a "Copy public key" button. A passphrase goes to the
+ * connection form around it, which says whether it is saved (#7075).
  */
 export function GenerateSshKeyDialog({
   open,
@@ -42,6 +44,9 @@ export function GenerateSshKeyDialog({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GeneratedSshKey | null>(null);
   const [copyStatus, setCopyStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  // The new key has a passphrase; the value itself is handed off, not kept.
+  const [hasPassphrase, setHasPassphrase] = useState(false);
+  const handoff = useKeyPassphraseHandoff();
 
   // Fresh defaults each time the dialog opens; nothing typed is kept.
   useEffect(() => {
@@ -51,6 +56,7 @@ export function GenerateSshKeyDialog({
     setError(null);
     setResult(null);
     setCopyStatus(null);
+    setHasPassphrase(false);
     let cancelled = false;
     void withLoggedFallback(sshKeygenDefaults(), null, "ssh_keygen", "read key defaults").then(
       (d) => {
@@ -80,8 +86,13 @@ export function GenerateSshKeyDialog({
       });
       setPassphrase("");
       setConfirm("");
+      setHasPassphrase(passphrase !== "");
       setResult(key);
       onGenerated(key.privateKeyPath);
+      // The form uses it for this connection instead of asking again (#7075).
+      if (passphrase !== "") {
+        handoff?.onGenerated({ keyPath: key.privateKeyPath, passphrase });
+      }
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -204,6 +215,26 @@ export function GenerateSshKeyDialog({
         Add the public key to the server&apos;s ~/.ssh/authorized_keys, or paste it into GitHub or
         your cloud console.
       </p>
+      {hasPassphrase && handoff && (
+        <div className="ssh-key-actions" data-testid="generate-ssh-key-passphrase-outcome">
+          <InlineStatus
+            kind={handoff.saveCredentials ? "success" : "info"}
+            message={generatedPassphraseNote(handoff.saveCredentials)}
+            testId="generate-ssh-key-passphrase-note"
+          />
+          {!handoff.saveCredentials && handoff.turnOnSaveCredentials && (
+            // The opt-in: ticks the connection's "Save credentials" (#6963).
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handoff.turnOnSaveCredentials}
+              data-testid="generate-ssh-key-save-passphrase"
+            >
+              Save it with this connection
+            </Button>
+          )}
+        </div>
+      )}
       {copyStatus && (
         <InlineStatus
           kind={copyStatus.ok ? "success" : "error"}
