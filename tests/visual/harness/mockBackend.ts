@@ -1562,7 +1562,10 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "load_last_session":
     case "get_default_shell":
       return null;
+    // Recording returns the whole history; `null` left it unset and crashed an
+    // empty split panel's recent-connections list (#7062).
     case "get_session_history":
+    case "record_session":
     case "get_agent_crash_notices":
     case "folder_paste_take_interrupted":
     case "get_recovery_warnings":
