@@ -239,6 +239,16 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       { id: "open", keys: ["Enter"], action: "Open the folder" },
       { id: "up", keys: ["Backspace"], action: "Go up one folder" },
       { id: "copy", keys: ["F5"], action: "Copy the selection to the other pane" },
+      {
+        id: "switch-pane",
+        keys: ["ArrowLeft", "ArrowRight"],
+        action: "Move to the left / right pane's list; each pane keeps its cursor",
+      },
+      {
+        id: "type-ahead",
+        keys: ["A–Z", "0–9"],
+        action: "Type a name to jump to the next row that starts with it",
+      },
       { id: "rename", keys: ["F2"], action: "Rename the row" },
       {
         id: "delete",
