@@ -40,6 +40,7 @@ export interface StripTabActions {
   moveToPanel: (tabId: string, panelId: string) => void;
   stopRecording: () => void;
   stopAutomation: (tabId: string) => void;
+  runAutomation: (tabId: string) => void;
   focusOwningWindow: (label: string) => void;
 }
 
@@ -140,6 +141,7 @@ export const StripTab = memo(function StripTab({
       onMoveToPanel={(panelId) => actions.moveToPanel(id, panelId)}
       onStopRecording={actions.stopRecording}
       onStopAutomation={() => actions.stopAutomation(id)}
+      onRunAutomation={() => actions.runAutomation(id)}
       onFocusOwningWindow={actions.focusOwningWindow}
     />
   );

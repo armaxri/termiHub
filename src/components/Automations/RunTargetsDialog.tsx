@@ -52,6 +52,11 @@ export interface RunTargetsDialogProps {
   automationLabel?: string;
   /** Shown instead of the form when there is nothing to run. */
   emptyText: string;
+  /**
+   * Start on "This terminal" instead of the last choice: the picker was opened
+   * from a terminal tab's menu, so it runs there (#7159).
+   */
+  startOnActive?: boolean;
   /** Called when the dialog should open/close. */
   onOpenChange: (open: boolean) => void;
   /**
@@ -129,14 +134,15 @@ export function RunTargetsDialog({
   automations,
   automationLabel = "Automation",
   emptyText,
+  startOnActive = false,
   onOpenChange,
   onRun,
 }: RunTargetsDialogProps) {
   const options = useRunTargets();
   // Read at open time only: sessions connecting or the library reloading must
   // not reset what the user is choosing.
-  const atOpen = useRef({ options, automations });
-  atOpen.current = { options, automations };
+  const atOpen = useRef({ options, automations, startOnActive });
+  atOpen.current = { options, automations, startOnActive };
   const [automationId, setAutomationId] = useState<string | undefined>(undefined);
   const [choice, setChoice] = useState<RunTargetChoice>(() =>
     initialRunTargetChoice(rememberedRunTargetChoice(), options)
@@ -150,7 +156,10 @@ export function RunTargetsDialog({
   useEffect(() => {
     if (!open) return;
     setAutomationId(atOpen.current.automations[0]?.id);
-    setChoice(initialRunTargetChoice(rememberedRunTargetChoice(), atOpen.current.options));
+    const remembered = initialRunTargetChoice(rememberedRunTargetChoice(), atOpen.current.options);
+    setChoice(
+      atOpen.current.startOnActive ? { kind: "active", parallel: remembered.parallel } : remembered
+    );
     setConfirmIds(null);
   }, [open]);
 

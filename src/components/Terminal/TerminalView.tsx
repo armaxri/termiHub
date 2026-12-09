@@ -38,6 +38,7 @@ import { frontendWarn } from "@/utils/frontendLog";
 import { withActionAccelerator } from "@/services/keybindings";
 import {
   OPEN_RUN_AUTOMATION_EVENT,
+  type OpenRunPickerDetail,
   TOGGLE_SESSION_LOGGING_EVENT,
 } from "@/services/contextCommands";
 import { t, tf, type MessageId } from "@/i18n/catalog";
@@ -103,7 +104,7 @@ export function TerminalView() {
   const runAutomation = useAppStore((s) => s.runAutomation);
   const cancelMacroPlayback = useAppStore((s) => s.cancelMacroPlayback);
   // Open for one automation (the palette, without a terminal) or to pick one.
-  const [runDialog, setRunDialog] = useState<{ automationId?: string } | null>(null);
+  const [runDialog, setRunDialog] = useState<OpenRunPickerDetail | null>(null);
   const runItems = useMemo(
     () =>
       automations
@@ -239,7 +240,7 @@ export function TerminalView() {
   useEffect(() => {
     const onToggleLogging = () => void toggleLoggingRef.current();
     const onOpenPlayback = (e: Event) =>
-      setRunDialog((e as CustomEvent<{ automationId?: string } | null>).detail ?? {});
+      setRunDialog((e as CustomEvent<OpenRunPickerDetail | null>).detail ?? {});
     window.addEventListener(TOGGLE_SESSION_LOGGING_EVENT, onToggleLogging);
     window.addEventListener(OPEN_RUN_AUTOMATION_EVENT, onOpenPlayback);
     return () => {
@@ -420,6 +421,7 @@ export function TerminalView() {
       <RunTargetsDialog
         open={runDialog !== null}
         automations={runItems}
+        startOnActive={runDialog?.tabId !== undefined}
         emptyText="No automations yet. Record what you type in a terminal first."
         onOpenChange={(open) => {
           if (!open) setRunDialog(null);

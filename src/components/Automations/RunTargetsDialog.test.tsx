@@ -99,7 +99,8 @@ function pressEnter(testId: string) {
 function render(
   onRun = vi.fn(),
   automations: RunPickerAutomation[] = [deploy],
-  open = true
+  open = true,
+  startOnActive = false
 ): typeof onRun {
   act(() => {
     root.render(
@@ -108,6 +109,7 @@ function render(
         automations={automations}
         automationLabel="Macro"
         emptyText="No macros saved yet."
+        startOnActive={startOnActive}
         onOpenChange={() => {}}
         onRun={onRun}
       />
@@ -273,6 +275,20 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
     render(onRun, [deploy], false);
     render(onRun, [deploy], true);
     expect(q("run-targets-target-all").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("opened from a tab's menu, starts on this terminal over the last choice (#7159)", () => {
+    seedTabs([term("a", "s-a"), term("b", "s-b")]);
+    const onRun = render();
+    click("run-targets-target-all");
+    click("run-targets-run");
+    click("run-targets-run");
+
+    render(onRun, [deploy], false);
+    render(onRun, [deploy], true, true);
+    expect(q("run-targets-target-active").getAttribute("aria-checked")).toBe("true");
+    click("run-targets-run");
+    expect(onRun).toHaveBeenLastCalledWith("m1", ["a"], { parallel: true });
   });
 
   it("one Enter on Run opens the confirmation and never passes it", () => {

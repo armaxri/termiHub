@@ -41,6 +41,7 @@ import { tabListLabel, usePanePosition } from "@/components/SplitView/paneA11y";
 import { panelMoveTargets } from "@/utils/panelTargets";
 import { moveTabToPanel } from "@/utils/panelMove";
 import { isPinned, pinnedCount, tabsOutOfView } from "@/utils/pinnedTabs";
+import { openRunPicker } from "@/services/contextCommands";
 import "./TabBar.css";
 
 interface TabBarProps {
@@ -377,6 +378,11 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
       if (running?.stop.kind === "macro") cancelMacroPlaybackOnTab(tabId);
       else if (running?.stop.kind === "workflow") cancelWorkflowRun(running.stop.runId);
     },
+    // Aimed at this tab (#7159): it is made active, and the picker starts on it.
+    runAutomation: (tabId) => {
+      setActiveTab(tabId, panelId);
+      openRunPicker(undefined, tabId);
+    },
     focusOwningWindow: handleFocusOwningWindow,
   };
   const tabActions = useMemo<StripTabActions>(() => {
@@ -408,6 +414,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
       moveToPanel: call("moveToPanel"),
       stopRecording: call("stopRecording"),
       stopAutomation: call("stopAutomation"),
+      runAutomation: call("runAutomation"),
       focusOwningWindow: call("focusOwningWindow"),
     };
   }, []);

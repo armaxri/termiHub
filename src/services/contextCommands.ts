@@ -322,9 +322,21 @@ function runOrStopAutomation(): void {
   openRunPicker();
 }
 
+/** What the run picker opens on (#5779, #7159). */
+export interface OpenRunPickerDetail {
+  /** One automation to run; omitted = pick from all of them. */
+  automationId?: string;
+  /**
+   * Opened from this terminal tab's menu (#7159): the tab was made active, and
+   * the picker starts on "This terminal" rather than the last choice.
+   */
+  tabId?: string;
+}
+
 /** Open the run picker on one automation, or on all of them to pick from. */
-export function openRunPicker(automationId?: string): void {
-  window.dispatchEvent(new CustomEvent(OPEN_RUN_AUTOMATION_EVENT, { detail: { automationId } }));
+export function openRunPicker(automationId?: string, tabId?: string): void {
+  const detail: OpenRunPickerDetail = { automationId, tabId };
+  window.dispatchEvent(new CustomEvent(OPEN_RUN_AUTOMATION_EVENT, { detail }));
 }
 
 /**
