@@ -347,6 +347,28 @@ describe("PluginDetailPanel (#1997)", () => {
     expect(container.querySelector('[data-testid="plugin-detail-missing"]')).not.toBeNull();
   });
 
+  it("offers Show plugins on the missing card, without folding an open Plugins view (#7160)", () => {
+    const setSidebarView = vi.fn();
+    useAppStore.setState({
+      plugins: [],
+      setSidebarView,
+      sidebarView: "connections",
+      sidebarCollapsed: false,
+    });
+    render("gone");
+    const show = container.querySelector<HTMLButtonElement>(
+      '[data-testid="plugin-detail-missing-show-plugins"]'
+    )!;
+    expect(show.textContent).toBe("Show plugins");
+    act(() => show.click());
+    expect(setSidebarView).toHaveBeenCalledWith("plugins");
+
+    setSidebarView.mockReset();
+    useAppStore.setState({ sidebarView: "plugins", sidebarCollapsed: false });
+    act(() => show.click());
+    expect(setSidebarView).not.toHaveBeenCalled();
+  });
+
   it("confirms before uninstalling and dispatches on confirm", async () => {
     const uninstallPlugin = vi.fn(() => Promise.resolve());
     useAppStore.setState({ plugins: [plugin("active")], uninstallPlugin });
@@ -366,6 +388,28 @@ describe("PluginDetailPanel (#1997)", () => {
       await Promise.resolve();
     });
     expect(uninstallPlugin).toHaveBeenCalledWith("k8s");
+    // The confirm closes at once, so the success toast never lands in its
+    // status line as the tab closes (#7160).
+    expect(document.querySelector('[data-testid="plugin-uninstall-confirm"]')).toBeNull();
+  });
+
+  it("swallows a failed uninstall after the confirm closed: the store toasts it (#7160)", async () => {
+    const uninstallPlugin = vi.fn(() => Promise.reject(new Error("in use")));
+    useAppStore.setState({ plugins: [plugin("active")], uninstallPlugin });
+    render();
+    act(() =>
+      container
+        .querySelector('[data-testid="plugin-action-uninstall"]')!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    );
+    await act(async () => {
+      document
+        .querySelector('[data-testid="plugin-uninstall-confirm"]')!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(uninstallPlugin).toHaveBeenCalledWith("k8s");
+    expect(document.querySelector('[data-testid="plugin-uninstall-confirm"]')).toBeNull();
   });
 
   it("shows the reason and Uninstall for a plugin whose manifest no longer validates (#4392)", async () => {

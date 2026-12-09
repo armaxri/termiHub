@@ -1,5 +1,5 @@
 import { useCallback, useId } from "react";
-import { MonitorX, RotateCcw } from "lucide-react";
+import { MonitorX, RotateCcw, Settings2 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { getComposedLayout } from "@/store/layoutHelpers";
 import type { PluginSessionExit } from "@/store/sessionBridge";
@@ -7,6 +7,7 @@ import { usePluginSandbox } from "@/store/usePluginSandbox";
 import { findLeafByTab } from "@/utils/panelTree";
 import { Button, ContentOverlay } from "@/components/ui";
 import { DisconnectStrip } from "./DisconnectStrip";
+import { nativePluginTrustAnchor } from "@/components/Settings/settingsAnchors";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalDisconnectOverlay.css";
 
@@ -44,6 +45,10 @@ function capitalize(text: string): string {
  * Plugin types have no auto-reconnect (PLG-004), so the user decides:
  * **Restart session** or **Close tab**.
  *
+ * A plugin that termiHub turned off after repeated crashes cannot restart, so
+ * the strip offers **Re-enable…** instead (#7160): it opens Settings ▸ Plugins
+ * at that plugin's row, where its Re-enable button is, and the text says why.
+ *
  * It is the session-end strip of #5908 (#5916): a full-width strip at the top
  * of the slot that pushes the terminal down below it, so the scrollback stays
  * fully visible; only the strip is a toast keep-clear zone.
@@ -57,12 +62,17 @@ export function TerminalPluginExitOverlay({
   const reconnectTerminal = useAppStore((s) => s.reconnectTerminal);
   const dismissTerminalDisconnect = useAppStore((s) => s.dismissTerminalDisconnect);
   const closeTab = useAppStore((s) => s.closeTab);
+  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const sandbox = usePluginSandbox();
   const process = sandbox.plugins[exit.pluginId]?.process;
 
   const handleRestart = useCallback(() => {
     reconnectTerminal(tabId);
   }, [tabId, reconnectTerminal]);
+
+  const handleReenable = useCallback(() => {
+    openSettingsTab({ category: "plugins", section: nativePluginTrustAnchor(exit.pluginId) });
+  }, [exit.pluginId, openSettingsTab]);
 
   const handleDismiss = useCallback(() => {
     dismissTerminalDisconnect(tabId);
@@ -73,9 +83,10 @@ export function TerminalPluginExitOverlay({
     if (leaf) closeTab(tabId, leaf.id);
   }, [tabId, closeTab]);
 
+  const autoDisabled = process?.autoDisabled;
   let restartNote = "";
-  if (process?.autoDisabled) {
-    restartNote = ` ${process.autoDisabled}: re-enable it in Settings → Plugins to use it again.`;
+  if (autoDisabled) {
+    restartNote = ` ${autoDisabled}. Re-enable it in Settings ▸ Plugins to use it again.`;
   } else if (process && process.crashes > 0) {
     restartNote = ` termiHub restarted the plugin (${process.crashes} of ${process.maxRestarts}).`;
   }
@@ -108,16 +119,27 @@ export function TerminalPluginExitOverlay({
         autoFocusPrimaryAction={isActive}
         actions={
           <>
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<RotateCcw size={ICON_SIZE.sm} />}
-              onClick={handleRestart}
-              disabled={process?.autoDisabled !== undefined}
-              data-testid="terminal-plugin-exit-restart-btn"
-            >
-              Restart session
-            </Button>
+            {autoDisabled ? (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Settings2 size={ICON_SIZE.sm} />}
+                onClick={handleReenable}
+                data-testid="terminal-plugin-exit-reenable-btn"
+              >
+                Re-enable…
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<RotateCcw size={ICON_SIZE.sm} />}
+                onClick={handleRestart}
+                data-testid="terminal-plugin-exit-restart-btn"
+              >
+                Restart session
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="sm"

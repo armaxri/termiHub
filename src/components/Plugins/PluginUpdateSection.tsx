@@ -170,7 +170,7 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
           data-testid="plugin-update-idle"
         >
           {hasOwnSource ? "This plugin publishes updates." : "Listed in the plugin index."} termiHub
-          only checks when you ask (or when periodic checks are turned on in Settings → Plugins) and
+          only checks when you ask (or when periodic checks are turned on in Settings ▸ Plugins) and
           never installs without your confirmation.
         </p>
       )}

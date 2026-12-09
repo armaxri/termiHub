@@ -408,18 +408,48 @@ describe("appStore — plugins (#1993)", () => {
     expect(apiListPlugins).not.toHaveBeenCalled();
   });
 
-  it("uninstallPlugin removes and refreshes without a success toast", async () => {
+  it("uninstallPlugin removes, refreshes and confirms with a toast (#7160)", async () => {
     useAppStore.setState({ plugins: [makePlugin("gone", "active")] });
     vi.mocked(apiListPlugins).mockResolvedValueOnce([]);
 
     await useAppStore.getState().uninstallPlugin("gone");
 
     expect(apiUninstallPlugin).toHaveBeenCalledWith("gone");
-    // The plugin list shows the change; no success toast (#5859).
-    expect(toastSuccess).not.toHaveBeenCalled();
+    // The detail tab closes, so a toast says the plugin went (#7160).
+    expect(toastSuccess).toHaveBeenCalledWith("Uninstalled Plugin gone");
     expect(toastLoading).toHaveBeenCalledWith(expect.stringContaining("Plugin gone"));
     expect(useAppStore.getState().plugins).toEqual([]);
     expect(useAppStore.getState().pluginBackendTypes).toEqual([]);
+  });
+
+  it("uninstallPlugin closes the plugin's detail tab and clears the selection (#7160)", async () => {
+    useAppStore.setState({ plugins: [makePlugin("gone", "active"), makePlugin("kept", "active")] });
+    useAppStore.getState().selectPlugin("gone");
+    const detailTabs = () => {
+      const root = layoutState().rootPanel;
+      const tabs = root && "tabs" in root ? root.tabs : [];
+      return tabs.filter((t) => t.contentType === "plugin-detail");
+    };
+    expect(detailTabs()).toHaveLength(1);
+    vi.mocked(apiListPlugins).mockResolvedValueOnce([makePlugin("kept", "active")]);
+
+    await useAppStore.getState().uninstallPlugin("gone");
+
+    expect(detailTabs()).toHaveLength(0);
+    expect(useAppStore.getState().selectedPluginId).toBeNull();
+  });
+
+  it("uninstallPlugin leaves a detail tab showing another plugin open (#7160)", async () => {
+    useAppStore.setState({ plugins: [makePlugin("gone", "active"), makePlugin("kept", "active")] });
+    useAppStore.getState().selectPlugin("kept");
+    vi.mocked(apiListPlugins).mockResolvedValueOnce([makePlugin("kept", "active")]);
+
+    await useAppStore.getState().uninstallPlugin("gone");
+
+    const root = layoutState().rootPanel;
+    const tabs = root && "tabs" in root ? root.tabs : [];
+    expect(tabs.filter((t) => t.contentType === "plugin-detail")).toHaveLength(1);
+    expect(useAppStore.getState().selectedPluginId).toBe("kept");
   });
 
   it("uninstallPlugin toasts an error and rethrows on failure (TFE-006)", async () => {

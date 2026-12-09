@@ -551,6 +551,93 @@ describe("PluginManagerView (#1997)", () => {
       expect(container.querySelector('[data-testid="plugin-update-badge-a"]')).not.toBeNull();
       expect(container.querySelector('[data-testid="plugin-update-badge-b"]')).toBeNull();
     });
+
+    function checked(id: string, version: string) {
+      return {
+        pluginId: id,
+        outcome: {
+          pluginId: id,
+          installedVersion: version,
+          latestVersion: "9.0.0",
+          status: "updateAvailable",
+          downloadUrl: `https://example.com/${id}.termihub-plugin`,
+          sha256: "0".repeat(64),
+          minHostAbi: "1.0",
+        },
+      };
+    }
+
+    async function clickCheck() {
+      await act(async () => {
+        container
+          .querySelector<HTMLButtonElement>('[data-testid="plugin-check-updates"]')!
+          .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      await flush();
+      await flush();
+    }
+
+    it("names the failed plugins and offers Retry, even when an update was found (#7160)", async () => {
+      const failure = vi.spyOn(toast, "failure");
+      useAppStore.setState({
+        plugins: [updatable("a", "1.0.0"), updatable("b", "2.0.0"), updatable("c", "3.0.0")],
+      });
+      checkUpdatesMock.mockResolvedValue([
+        checked("a", "1.0.0"),
+        { pluginId: "b", error: "server returned 404" },
+        { pluginId: "c", error: "server returned 404" },
+      ]);
+      render();
+
+      await clickCheck();
+
+      expect(container.querySelector('[data-testid="plugin-update-badge-a"]')).not.toBeNull();
+      expect(failure).toHaveBeenCalledTimes(1);
+      const call = failure.mock.calls[0][0];
+      expect(call.title).toBe("Couldn't check “b” and “c” for updates");
+      expect(call.reason).toBe("server returned 404");
+      expect(call.retry).toBeTypeOf("function");
+
+      // A failed row carries a red dot; the others do not.
+      const failedDot = container.querySelector<HTMLElement>(
+        '[data-testid="plugin-update-failed-b"]'
+      )!;
+      expect(failedDot.getAttribute("aria-label")).toBe("Update check failed");
+      expect(container.querySelector('[data-testid="plugin-update-failed-c"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="plugin-update-failed-a"]')).toBeNull();
+
+      // Retry checks again; a clean check clears the row marks.
+      checkUpdatesMock.mockResolvedValue([
+        checked("a", "1.0.0"),
+        checked("b", "2.0.0"),
+        checked("c", "3.0.0"),
+      ]);
+      await act(async () => {
+        call.retry!();
+      });
+      await flush();
+      await flush();
+      expect(checkUpdatesMock).toHaveBeenCalledTimes(2);
+      expect(container.querySelector('[data-testid="plugin-update-failed-b"]')).toBeNull();
+      failure.mockRestore();
+    });
+
+    it("names the first three failed plugins, then how many more, without a mixed reason (#7160)", async () => {
+      const failure = vi.spyOn(toast, "failure");
+      const ids = ["a", "b", "c", "d", "e"];
+      useAppStore.setState({ plugins: ids.map((id) => updatable(id, "1.0.0")) });
+      checkUpdatesMock.mockResolvedValue(
+        ids.map((id, i) => ({ pluginId: id, error: i === 0 ? "timed out" : "server returned 500" }))
+      );
+      render();
+
+      await clickCheck();
+
+      const call = failure.mock.calls[0][0];
+      expect(call.title).toBe("Couldn't check “a”, “b”, “c” and 2 more for updates");
+      expect(call.reason).toBeUndefined();
+      failure.mockRestore();
+    });
   });
 
   it("labels the row's state dot and type icon for hover and screen readers (#5931)", () => {
