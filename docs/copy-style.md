@@ -517,6 +517,8 @@ The product run grades this in `tests/system/tests/test_product_run_rows_names.p
   and **Show agent**, only when the Connections view does not show. A user Disconnect or
   Shutdown never toasts.
 - **Sidebar rows:** a plugin with an update carries the same amber dot, named "Update available".
+  A plugin whose update check failed carries a red dot, named "Update check failed", until a
+  check succeeds; the failure toast names the plugins and offers Retry (#7160).
 - **Command palette:** while a plugin update waits, "Review 1 plugin update" opens the Plugins view.
 - A skipped app update has no dot. It is the user's choice, not something that waits.
 
