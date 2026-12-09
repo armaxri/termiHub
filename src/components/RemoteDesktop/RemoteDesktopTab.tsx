@@ -341,6 +341,11 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   const protocol = useAppStore(
     (s) => activeTreeTabs(s).find((t) => t.id === tabId)?.config.type ?? "rdp"
   );
+  // An RDP connection's Security setting: a refused security negotiation says
+  // what to set instead (#7108).
+  const securityMode = useAppStore((s) =>
+    readConfigString(activeTreeTabs(s).find((t) => t.id === tabId)?.config, "securityMode")
+  );
   // The SSH gateway of a tunnelled session, for the connect stages (#5626).
   const via = useAppStore((s) =>
     sshTunnelVia(activeTreeTabs(s).find((t) => t.id === tabId)?.config)
@@ -578,6 +583,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           onCancelConnect={session.cancelConnect}
           onReconnect={session.reconnect}
           errorKind={session.errorKind}
+          securityMode={securityMode}
           aborted={session.aborted}
           {...failureActions}
           isActive={isVisible}

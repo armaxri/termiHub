@@ -76,15 +76,19 @@ describe("RemoteDesktopOverlay resting-state announcement (#4514)", () => {
   });
 
   it.each([
-    ["serverClosed", "Session ended by the server."],
-    ["closed", "Session ended."],
-  ] as const)("announces %s politely", (state, spoken) => {
+    ["serverClosed", "Session ended. The server closed the connection."],
+    ["closed", "Session ended. You disconnected this session."],
+  ] as const)("announces %s politely, with its cause (#7113)", (state, spoken) => {
     render(state, null);
     const region = liveRegion();
     expect(region.getAttribute("role")).toBe("status");
     expect(region.textContent).toBe(spoken);
     const body = container.querySelector(".ui-content-overlay") as HTMLElement;
-    expect(body.getAttribute("aria-describedby")).toBeNull();
+    const describedBy = body.getAttribute("aria-describedby");
+    expect(describedBy).not.toBeNull();
+    expect(document.getElementById(describedBy as string)?.textContent).toBe(
+      spoken.replace("Session ended. ", "")
+    );
   });
 
   it("focuses Retry in the active tab only", () => {

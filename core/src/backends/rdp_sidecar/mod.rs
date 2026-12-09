@@ -490,7 +490,9 @@ impl SidecarShared {
 /// protocol failure [`SessionError::ProtocolError`] (#4509), a refused /
 /// unreachable / unresolvable host the matching typed [`ConnectFailureKind`]
 /// (#5380), a rejected certificate or failed TLS upgrade its typed kind
-/// (#6590), and anything else a connect failure.
+/// (#6590), a refused security negotiation the typed
+/// [`ConnectFailureKind::SecurityUnsupported`] (#7108), and anything else a
+/// connect failure.
 fn failure_to_session_error(kind: SidecarFailureKind, message: &str) -> SessionError {
     match kind {
         SidecarFailureKind::Auth => SessionError::AuthFailed,
@@ -518,6 +520,11 @@ fn failure_to_session_error(kind: SidecarFailureKind, message: &str) -> SessionE
             SessionError::classified(ConnectFailureKind::HostKeyUntrusted, message)
         }
         SidecarFailureKind::Tls => SessionError::classified(ConnectFailureKind::TlsFailed, message),
+        // The server refused the offered security protocols (#7108), as a VNC
+        // server offering no usable security type does (#6590).
+        SidecarFailureKind::SecurityUnsupported => {
+            SessionError::classified(ConnectFailureKind::SecurityUnsupported, message)
+        }
     }
 }
 
@@ -2179,6 +2186,11 @@ mod tests {
                 SidecarFailureKind::Tls,
                 ConnectFailureKind::TlsFailed,
                 "RDP TLS upgrade failed: received fatal alert: HandshakeFailure",
+            ),
+            (
+                SidecarFailureKind::SecurityUnsupported,
+                ConnectFailureKind::SecurityUnsupported,
+                "negotiation failure: server requires Enhanced RDP Security with CredSSP",
             ),
         ] {
             let (fatal, _) = fatal_after(vec![SidecarMessage::Failure {

@@ -14,6 +14,7 @@ import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateC
 import type { SessionEndCause } from "@/types/generated/SessionEndCause";
 import type { TerminalExitInfo } from "@/types/terminal";
 import { serialDeviceName } from "@/utils/serialDeviceName";
+import { connectOverlayIdentity } from "@/utils/connectStages";
 
 /** What kind of link a dropped session ran over. */
 export type DropTransport = "serial" | "ssh" | "telnet" | "agent" | "other";
@@ -40,6 +41,20 @@ export function dropTransportOf(identity: DropIdentity | undefined): DropTranspo
     default:
       return "other";
   }
+}
+
+/**
+ * Whether a terminal tab runs a local process (local, WSL or Docker shell)
+ * rather than a session over a link (#7077). Its tab menu offers "End session",
+ * not "Disconnect": there is no connection to close.
+ */
+export function isLocalProcessTab(config: { type: string; config?: unknown }): boolean {
+  return dropTransportOf(connectOverlayIdentity(config)) === "other";
+}
+
+/** The tab menu item that ends a terminal tab's session (#7077). */
+export function endSessionMenuLabel(config: { type: string; config?: unknown }): string {
+  return isLocalProcessTab(config) ? t("drop.menu.endSession") : t("drop.menu.disconnect");
 }
 
 /**
@@ -109,15 +124,17 @@ export function disconnectCauseOf(input: DisconnectCauseInput): DisconnectCause 
 /**
  * The one cause line every disconnect notice shows (#5831): the strip, the
  * overlay and the view-mode banner all say why the session ended the same way.
- * `device` is the serial port path, when known (its short name is shown).
+ * `device` is the serial port path, when known (its short name is shown). A
+ * local process the user ended was not disconnected (#7077): it reads "You
+ * ended this session.", like its tab menu's "End session".
  */
 export function disconnectCauseLine(
   cause: DisconnectCause,
-  details: { code?: number | null; device?: string } = {}
+  details: { code?: number | null; device?: string; transport?: DropTransport } = {}
 ): string {
   switch (cause) {
     case "user":
-      return t("drop.cause.user");
+      return details.transport === "other" ? t("drop.cause.userLocal") : t("drop.cause.user");
     case "ended":
       return details.code === null || details.code === undefined
         ? t("drop.cause.ended")
@@ -198,7 +215,8 @@ export function formatClock(at: Date): string {
  * session's end cause (#5732; a lost agent link never carries one); a serial
  * device on an agent that is gone for good (`device_gone`, #5783) reads as
  * "device disconnected" like a direct serial tab; a link the user ended reads
- * "— disconnected by you hh:mm:ss —" (#5959); any real
+ * "— disconnected by you hh:mm:ss —" (#5959), and a local process the user
+ * ended "— ended by you hh:mm:ss —" (#7077); any real
  * process exit keeps "[Process exited…]".
  */
 export function sessionEndSeparator(input: {
@@ -211,8 +229,10 @@ export function sessionEndSeparator(input: {
 }): string {
   const { transport, exitCode, reason, at, endCause } = input;
   // The user ended a link (a tab or agent Disconnect): nothing was lost (#5959).
-  if (reason === "killed" && exitCode === null && transport !== "other") {
-    return tf("drop.separator.user", { time: formatClock(at) });
+  if (reason === "killed" && exitCode === null) {
+    // A local process the user ended has no link to disconnect (#7077).
+    const key = transport === "other" ? "drop.separator.userLocal" : "drop.separator.user";
+    return tf(key, { time: formatClock(at) });
   }
   // The shell ended, with no status termiHub can trust (#5995).
   if (endCause === "shell_exited" && exitCode === null) return "[Process exited]";
@@ -236,15 +256,27 @@ export function sessionEndSeparator(input: {
  * telnet a new telnet session and any other session starts afresh, so running
  * programs are gone; a serial device is reopened and keeps the plain marker. A
  * local process was restarted, not reconnected (#5955): its marker says so.
+ *
+ * `previousEnd` is how the session before the reconnect ended (#7077). Only a
+ * dropped link (or an end nothing is known about) lost running programs; when
+ * the user ended it — `exit`, a logout, a Disconnect — or its process exited,
+ * nothing was running, so the marker just says a new session starts.
  */
-export function reconnectedMarker(at: Date, transport: DropTransport = "other"): string {
+export function reconnectedMarker(
+  at: Date,
+  transport: DropTransport = "other",
+  previousEnd?: DisconnectCause
+): string {
   const time = formatClock(at);
   if (transport === "serial") return tf("drop.separator.reconnected", { time });
+  if (transport === "other") return tf("drop.separator.restarted", { time });
+  if (previousEnd !== undefined && !isLinkDrop(previousEnd)) {
+    return tf("drop.separator.newSession", { time });
+  }
   if (transport === "telnet") return tf("drop.separator.reconnectedTelnet", { time });
   if (transport === "ssh" || transport === "agent") {
     return tf("drop.separator.reconnectedShell", { time });
   }
-  if (transport === "other") return tf("drop.separator.restarted", { time });
   return tf("drop.separator.reconnectedSession", { time });
 }
 
@@ -297,7 +329,7 @@ export function sessionEndNoticeFor(
 ): SessionEndNotice {
   const { transport, code, device } = details;
   const local = transport === "other";
-  const line = disconnectCauseLine(cause ?? "lost", { code, device });
+  const line = disconnectCauseLine(cause ?? "lost", { code, device, transport });
   // A local process that ended on its own reads one way whatever its code
   // (#5955): "Process exited (code 0)" like "Process exited (code 3)".
   if (local && (cause === "exited" || cause === "ended")) {

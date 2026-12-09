@@ -210,8 +210,9 @@ Services view's New menu).
 | **Background session** | A session that lives on a remote agent and keeps running when its tab closes or termiHub quits          | persistent session, detached session     |
 | **Workspace**          | A saved, named layout of tabs, splits and connections, opened from the Workspaces view                  | tab group (for a saved layout)           |
 | **Tab group**          | A set of tabs and splits in the open window, with its own chip above the tab bar                        | workspace (for a set in the open window) |
-| **Stop**               | Ends something that runs: a process, a background session, a tunnel, a file server, a reconnect         | kill, terminate, end (as a button)       |
+| **Stop**               | Ends something that runs: a process, a background session, a tunnel, a file server, a reconnect         | kill, terminate, end (but End session)   |
 | **Disconnect**         | Closes the link to a connection or a remote agent. Background sessions on the agent keep running        | stop (for a link), close connection      |
+| **End session**        | Ends a local, WSL or Docker shell from its tab menu. **Restart** starts it again                        | disconnect (for a local shell)           |
 | **Delete**             | Destroys a saved item: a connection, a tunnel, a file server. See [Delete vs Remove](#delete-vs-remove) | remove (for destroying)                  |
 
 ## Connection states
@@ -239,6 +240,10 @@ words live in one map, `src/utils/connectionStateCopy.ts`, which reads them from
   ended it ("The connection was lost.", "The server closed the connection."). **Reconnect** starts
   a new session. A local process that exits is not a session ending: it reads "Process exited" and
   offers **Restart**.
+- **How it ended picks the scrollback marker** (#7077). A reconnect after a dropped link says what
+  was lost ("— reconnected 10:42 — new remote shell; running programs were lost"); after the user
+  ended the session (`exit`, Disconnect) it reads "— new session 10:42 —". A local shell the user
+  ended reads "— ended by you 10:42 —" and "You ended this session.", never "Disconnect".
 - **Reconnecting…** may name its cause first when it is known: "Connection timed out —
   reconnecting…", "Device disconnected — reconnecting…".
 - **A serial device that is unplugged** is waited for, not counted down (#7111): under "Device

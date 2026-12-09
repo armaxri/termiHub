@@ -379,3 +379,106 @@ export function resolveSymlinkTarget(entry: FileEntry): string {
   if (isAbsolute) return normalizePosixPath(target);
   return normalizePosixPath(`${parentDir(entry.path)}/${target}`);
 }
+
+/** How many folders a browser's Back list keeps (#7101). */
+export const NAV_HISTORY_LIMIT = 50;
+
+/**
+ * The Back/Forward history of one file browser or transfer pane (#7101): the
+ * folders left behind (most recent last) and the folders Back stepped away
+ * from (most recent last). It lives in memory only, per browser and session.
+ */
+export interface NavHistory {
+  back: readonly string[];
+  forward: readonly string[];
+}
+
+/** A history with nowhere to go. */
+export const EMPTY_NAV_HISTORY: NavHistory = Object.freeze({
+  back: Object.freeze([]) as readonly string[],
+  forward: Object.freeze([]) as readonly string[],
+});
+
+/**
+ * Record that the user left `from` for `to` (a folder row, a breadcrumb, the
+ * path bar, a bookmark, Up). `from` joins the Back list (bounded by
+ * {@link NAV_HISTORY_LIMIT}) and the Forward list is cleared, like a browser.
+ * Staying put (`from === to`) or leaving an unknown folder changes nothing.
+ * Pass `to` as `null` when the target is not known up front: the move then
+ * always counts.
+ */
+export function pushNavHistory(history: NavHistory, from: string, to: string | null): NavHistory {
+  if (!from || from === to) return history;
+  const back =
+    history.back[history.back.length - 1] === from ? history.back : [...history.back, from];
+  return {
+    back: back.length > NAV_HISTORY_LIMIT ? back.slice(back.length - NAV_HISTORY_LIMIT) : back,
+    forward: [],
+  };
+}
+
+/**
+ * The folder Back (or Forward) would open from `current`, or `null` when
+ * there is none. Entries equal to `current` are skipped: a navigation that
+ * failed, or a terminal-follow that landed on a remembered folder, must not
+ * make the button a no-op.
+ */
+export function navHistoryTarget(
+  history: NavHistory,
+  current: string,
+  direction: "back" | "forward"
+): string | null {
+  const list = direction === "back" ? history.back : history.forward;
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i] !== current) return list[i];
+  }
+  return null;
+}
+
+/**
+ * Step Back or Forward from `current`: the folder to open and the history
+ * after the step (`current` moves onto the opposite list), or `null` when
+ * there is nowhere to go.
+ */
+export function stepNavHistory(
+  history: NavHistory,
+  current: string,
+  direction: "back" | "forward"
+): { target: string; history: NavHistory } | null {
+  const from = direction === "back" ? [...history.back] : [...history.forward];
+  const to = direction === "back" ? [...history.forward] : [...history.back];
+  let target: string | undefined;
+  while (from.length > 0) {
+    const candidate = from.pop()!;
+    if (candidate !== current) {
+      target = candidate;
+      break;
+    }
+  }
+  if (target === undefined) return null;
+  if (current && to[to.length - 1] !== current) to.push(current);
+  const bounded = to.length > NAV_HISTORY_LIMIT ? to.slice(to.length - NAV_HISTORY_LIMIT) : to;
+  return {
+    target,
+    history:
+      direction === "back" ? { back: from, forward: bounded } : { back: bounded, forward: from },
+  };
+}
+
+/** The name a Back/Forward tooltip gives a folder: its last path segment. */
+export function navHistoryFolderName(path: string): string {
+  const crumbs = splitPathSegments(path);
+  return crumbs.length > 0 ? crumbs[crumbs.length - 1].label : path;
+}
+
+/**
+ * The tooltip and accessible name of a Back or Forward button (#7101): it
+ * names the folder it opens ("Back to config"), or says there is none.
+ */
+export function navHistoryLabel(direction: "back" | "forward", target: string | null): string {
+  const verb = direction === "back" ? "Back" : "Forward";
+  if (target === null) {
+    return direction === "back" ? "Back (no previous folder)" : "Forward (no next folder)";
+  }
+  return `${verb} to ${navHistoryFolderName(target)}`;
+}

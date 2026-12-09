@@ -88,8 +88,23 @@
   font-size: var(--font-size-sm);
 }
 
-.file-editor__error {
+/* #7097: the icon carries the error tone; the title and reason stay readable. */
+.file-editor__error > svg {
   color: var(--color-error);
+}
+
+.file-editor__error-title {
+  color: var(--text-primary);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.file-editor__error-reason {
+  margin: 0;
+  max-width: 60ch;
+  padding: 0 var(--spacing-md);
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 /* Dismissible save-failure banner (does not replace the editor). */
@@ -107,6 +122,63 @@
 }
 
 .file-editor__save-error-text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-xs);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.file-editor__save-error-title {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The banners' buttons wrap together under the text in a narrow panel (#7097). */
+.file-editor__banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-xs);
+}
+
+.file-editor__save-error {
+  flex-wrap: wrap;
+}
+
+/* Connection state of a remote tab (#7097), in the attention tones. */
+.file-editor__link-badge--notice {
+  color: var(--color-notice);
+  border-color: var(--color-notice);
+}
+
+.file-editor__link-badge--error {
+  color: var(--color-error);
+  border-color: var(--color-error);
+}
+
+.file-editor__link-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.file-editor__link-banner--reconnecting {
+  background-color: color-mix(in srgb, var(--color-notice) 12%, var(--bg-secondary));
+  border-bottom: 1px solid var(--color-notice);
+}
+
+.file-editor__link-banner--down {
+  background-color: var(--color-error-bg);
+  border-bottom: 1px solid var(--color-error);
+}
+
+.file-editor__link-banner-text {
   flex: 1;
   min-width: 0;
 }

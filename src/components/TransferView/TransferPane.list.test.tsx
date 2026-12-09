@@ -52,6 +52,10 @@ function makeListing(entries: FileEntry[]): PaneListing {
     navigate: vi.fn(() => Promise.resolve()),
     refresh: vi.fn(() => Promise.resolve()),
     up: vi.fn(() => Promise.resolve()),
+    backTarget: null,
+    forwardTarget: null,
+    back: vi.fn(() => Promise.resolve()),
+    forward: vi.fn(() => Promise.resolve()),
     ops: {
       list: vi.fn(() => Promise.resolve([])),
       mkdir: vi.fn(() => Promise.resolve()),

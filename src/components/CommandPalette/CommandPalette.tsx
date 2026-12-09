@@ -435,7 +435,7 @@ export function CommandPalette(): React.ReactElement {
       accelerator: cmd.accelerator,
       available: cmd.available,
       unavailableReason: cmd.unavailableReason,
-      aliases: [...(COMMAND_ALIASES[cmd.id] ?? []), cmd.label],
+      aliases: [...(COMMAND_ALIASES[cmd.id] ?? []), ...(cmd.aliases ?? []), cmd.label],
       icon: cmd.icon,
       run: cmd.run,
     }));

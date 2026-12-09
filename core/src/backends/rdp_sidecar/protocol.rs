@@ -264,6 +264,13 @@ pub enum SidecarFailureKind {
     /// handshake broke off or the two sides could not agree on TLS. Appended
     /// for wire compatibility.
     Tls,
+    /// The server refused the security protocols the connection's Security
+    /// setting offered (#7108): its X.224 Negotiation Failure (for example
+    /// `HYBRID_REQUIRED_BY_SERVER` when only TLS was offered, or
+    /// `SSL_NOT_ALLOWED_BY_SERVER` from a server that only does Standard RDP
+    /// Security). The message carries the server's failure code. Appended for
+    /// wire compatibility.
+    SecurityUnsupported,
 }
 
 /// Serialize `msg` and write it as one length-prefixed MessagePack frame.
@@ -538,6 +545,9 @@ mod tests {
             SidecarFailureKind::Refused,
             SidecarFailureKind::Unreachable,
             SidecarFailureKind::Dns,
+            SidecarFailureKind::CertificateRejected,
+            SidecarFailureKind::Tls,
+            SidecarFailureKind::SecurityUnsupported,
         ] {
             let msg = SidecarMessage::Failure {
                 kind,
