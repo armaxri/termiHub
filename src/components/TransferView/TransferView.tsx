@@ -9,6 +9,8 @@ import { sessionSupportsTransferQueue } from "@/services/api";
 import { copyBetweenPanes, type PaneCopyRequest, type PaneSide } from "@/services/paneTransfer";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
+import { currentConnectionsView } from "@/store/connectionsBridge";
+import { useGuardedConnect } from "@/hooks/useGuardedConnect";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
 import type { FileEntry } from "@/types/connection";
 import type { TransferViewMeta } from "@/types/terminal";
@@ -19,11 +21,14 @@ import { transferRemoteOptions } from "@/utils/transferViewRemotes";
 import { TransferPane } from "./TransferPane";
 import { paneCollisionDetection, type PaneDragData, type PaneDropData } from "./paneDnd";
 import { usePaneListing } from "./usePaneListing";
+import { useRestoredTransferRemote } from "./useRestoredTransferRemote";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TransferView.css";
 
 /** Props for {@link TransferView}. */
 export interface TransferViewProps {
+  /** The view's own tab, so a chosen remote is recorded for saving (#7071). */
+  tabId?: string;
   meta: TransferViewMeta;
   isVisible: boolean;
 }
@@ -66,10 +71,11 @@ const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 4 } };
  * Copies run through the transfer queue (progress, pause, cancel, retry shown
  * below the panes) and refresh the destination when they finish.
  */
-export function TransferView({ meta, isVisible }: TransferViewProps) {
+export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   const tabContent = useAppStore((s) => s.tabContent);
   const connectionTypes = useAppStore((s) => s.connectionTypes);
   const removeTransfer = useAppStore((s) => s.removeTransfer);
+  const setTransferViewRemote = useAppStore((s) => s.setTransferViewRemote);
   const { remoteAgents } = useProjectedAgents();
   const { queue } = useProjectedTransfers();
   const { handlePause, handleResume, handleCancel, handleRetry } = useTransferControls();
@@ -80,6 +86,27 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
   );
   const [remoteTabId, setRemoteTabId] = useState<string | null>(meta.remoteTabId);
   const remote = options.find((o) => o.tabId === remoteTabId) ?? null;
+  // Pair with a remote, and record it so the pairing is saved by its saved
+  // connection (#7071).
+  const chooseRemote = useCallback(
+    (next: string | null) => {
+      setRemoteTabId(next);
+      if (tabId) setTransferViewRemote(tabId, next);
+    },
+    [tabId, setTransferViewRemote]
+  );
+  // A restored view waits for its saved connection and pairs with a connected
+  // session of it once one is up (#7071); it never opens a connection itself.
+  const waitingFor = !remote && meta.remoteConnectionId ? meta.remoteConnectionId : null;
+  const pairWith = useRestoredTransferRemote(waitingFor, options, tabContent);
+  useEffect(() => {
+    if (pairWith) chooseRemote(pairWith);
+  }, [pairWith, chooseRemote]);
+  const waitingConnection = waitingFor
+    ? currentConnectionsView().connections.find((c) => c.id === waitingFor)
+    : undefined;
+  // The sidebar's guarded connect, so the insecure-FTP warning still shows.
+  const { connect, dialog: connectDialog } = useGuardedConnect();
   const sessionId = remote?.sessionId ?? null;
   // The remote pane's bookmarks are the remote tab's list — the same scope the
   // sidebar file browser uses for that tab (#3562).
@@ -174,7 +201,7 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
   const remotePicker = (
     <Select
       value={remote ? remote.tabId : undefined}
-      onChange={setRemoteTabId}
+      onChange={chooseRemote}
       options={options.map((o) => ({ value: o.tabId, label: o.title }))}
       placeholder={options.length > 0 ? "Choose a connection" : "No remote connection open"}
       disabled={options.length === 0}
@@ -243,13 +270,29 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
             headerControls={remotePicker}
             bookmarkScope={remoteBookmarkScope}
             placeholder={
-              connected ? undefined : (
+              connected ? undefined : waitingFor ? (
+                <span data-testid="transfer-view-waiting-remote">
+                  {`Waiting for ${waitingConnection?.name ?? "its connection"} to connect.`}
+                </span>
+              ) : (
                 <span data-testid="transfer-view-no-remote">
                   {options.length > 0
                     ? "Choose a remote connection to browse."
                     : "Open an SSH, SFTP, FTP, Docker or agent connection to browse it here."}
                 </span>
               )
+            }
+            placeholderAction={
+              !connected && waitingConnection ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => void connect(waitingConnection)}
+                  data-testid="transfer-view-connect-remote"
+                >
+                  Connect
+                </Button>
+              ) : undefined
             }
           />
         </div>
@@ -298,6 +341,7 @@ export function TransferView({ meta, isVisible }: TransferViewProps) {
         onCancel={() => setPending(null)}
         testIdBase="transfer-view-replace"
       />
+      {connectDialog}
     </div>
   );
 }
