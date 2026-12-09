@@ -148,6 +148,8 @@ The Python `Driver` addresses windows by label:
 | `driver.wait_until_closed()`                 | Block until this window's socket closes (the window was destroyed)                              |
 | `driver.close_window()`                      | The `closeWindow` verb — close this window through the OS close path                            |
 | `driver.list_windows()`                      | The `listWindows` verb — the backend window registry                                            |
+| `driver.window_geometry()`                   | The `windowGeometry` verb — this window's frame and every monitor's work area (physical px)     |
+| `driver.move_window(x, y)`                   | The `moveWindow` verb — move this window's frame to physical `(x, y)` (test-bridge-only)        |
 | `driver.read_coverage_chunk(offset)`         | The `readCoverage` verb — one chunk of this window's coverage (coverage builds)                 |
 | `driver.exit_app()`                          | The `exitApp` verb — quit the app normally so coverage profiles are written                     |
 | `driver.stub_native_dialog(kind, path=None)` | The `stubNativeDialog` verb — answer the next native open/save dialog with `path` (or a cancel) |
@@ -258,6 +260,8 @@ unmount.
 | `readSerialInputLines`     | Read a serial session's DSR / CTS / CD / RI lines (see below)  |
 | `closeWindow`              | Close this window through the OS close path (see below)        |
 | `listWindows`              | Read the backend window registry (`[{ label, tabCount? }]`)    |
+| `windowGeometry`           | Read this window's frame and the monitors (see below)          |
+| `moveWindow`               | Test-only: move this window to a screen position (see below)   |
 | `osInputProbe`             | Read the OS key/pointer events the webview got (`isTrusted`)   |
 | `forceHover`               | Test-only: paint an element's `:hover` rules (no OS pointer)   |
 | `readCoverage`             | Read a chunk of `window.__coverage__` (coverage builds only)   |
@@ -813,6 +817,24 @@ A native window's close has no DOM control, so the close-with-live-tabs decision
 Like `emitEvent`, `closeWindow` acts past the DOM, so the live `TestBridge`
 re-checks `isTestBridgeEnabled()` at the call site. Unit tests inject stubs via
 the `closeWindow` / `listWindows` deps.
+
+### Window geometry (`windowGeometry`) and moving a window (`moveWindow`)
+
+The tab tear-off grades (#7064) assert where a window opened or moved to, which
+no DOM verb can see.
+
+- `{ action: "windowGeometry" }` returns this window's `outer` frame (title bar
+  included) and `inner` webview rect, its `scaleFactor`, and every monitor's
+  `bounds` and `workArea` (no menu bar, dock or taskbar), all in physical screen
+  pixels. Read-only; it uses the window getters the default capability already
+  allows.
+- `{ action: "moveWindow", x, y }` moves this window's outer top-left corner to
+  the integer physical position `(x, y)` through the test-bridge-only
+  `test_move_window` command (SEC-005: compiled out of release builds, refused
+  outside test-bridge mode). The production capability does not allow
+  `setPosition`, so nothing else can move a window.
+
+Unit tests inject stubs via the `windowGeometry` / `moveWindow` deps.
 
 ### Stubbing native file dialogs (`stubNativeDialog`)
 

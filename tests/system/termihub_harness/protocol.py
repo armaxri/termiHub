@@ -56,6 +56,8 @@ BRIDGE_ACTIONS: frozenset[str] = frozenset(
         "getValue",
         "inspectTerminal",
         "listWindows",
+        "moveWindow",
+        "windowGeometry",
         "loseTerminalWebglContext",
         "measureTerminal",
         "osInputProbe",

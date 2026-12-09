@@ -332,6 +332,22 @@ def dispatcher_like(
             return {"ok": True, "action": "closeWindow"}
         if action == "listWindows":
             return {"ok": True, "action": "listWindows", "value": [{"label": "main"}]}
+        if action == "windowGeometry":
+            rect = {"x": 0, "y": 0, "width": 1280, "height": 800}
+            monitor = {"name": "fake", "scaleFactor": 1, "bounds": rect, "workArea": rect}
+            return {
+                "ok": True,
+                "action": "windowGeometry",
+                "value": {
+                    "label": "main",
+                    "scaleFactor": 1,
+                    "outer": rect,
+                    "inner": rect,
+                    "monitors": [monitor],
+                },
+            }
+        if action == "moveWindow":
+            return {"ok": True, "action": "moveWindow"}
         if action == "osInputProbe":
             return {
                 "ok": True,

@@ -627,6 +627,76 @@ describe("dispatchCommand", () => {
     });
   });
 
+  describe("windowGeometry (#7064)", () => {
+    it("returns the injected window geometry", async () => {
+      const geometry = {
+        label: "win-1",
+        scaleFactor: 2,
+        outer: { x: 10, y: 20, width: 1600, height: 1256 },
+        inner: { x: 10, y: 76, width: 1600, height: 1200 },
+        monitors: [],
+      };
+      const windowGeometry = vi.fn(async () => geometry);
+      const { deps } = setup(`<div></div>`, { windowGeometry });
+
+      const res = await dispatchCommand({ action: "windowGeometry" }, deps);
+
+      expect(res).toEqual({ ok: true, action: "windowGeometry", value: geometry });
+    });
+
+    it("fails cleanly when the dep is not wired (outside the harness)", async () => {
+      const { deps } = setup(`<div></div>`);
+
+      const res = await dispatchCommand({ action: "windowGeometry" }, deps);
+
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("not available");
+    });
+  });
+
+  describe("moveWindow (#7064)", () => {
+    it("moves the window through the injected dep", async () => {
+      const moveWindow = vi.fn(async () => {});
+      const { deps } = setup(`<div></div>`, { moveWindow });
+
+      const res = await dispatchCommand({ action: "moveWindow", x: -40, y: 300 }, deps);
+
+      expect(res).toEqual({ ok: true, action: "moveWindow" });
+      expect(moveWindow).toHaveBeenCalledWith(-40, 300);
+    });
+
+    it("refuses a fractional position without moving", async () => {
+      const moveWindow = vi.fn(async () => {});
+      const { deps } = setup(`<div></div>`, { moveWindow });
+
+      const res = await dispatchCommand({ action: "moveWindow", x: 1.5, y: 0 }, deps);
+
+      expect(res.ok).toBe(false);
+      expect(moveWindow).not.toHaveBeenCalled();
+    });
+
+    it("fails cleanly when the dep is not wired (outside the harness)", async () => {
+      const { deps } = setup(`<div></div>`);
+
+      const res = await dispatchCommand({ action: "moveWindow", x: 0, y: 0 }, deps);
+
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("not available");
+    });
+
+    it("fails with the dep's error when the move is refused", async () => {
+      const moveWindow = vi.fn(async () => {
+        throw new Error("test bridge is not enabled");
+      });
+      const { deps } = setup(`<div></div>`, { moveWindow });
+
+      const res = await dispatchCommand({ action: "moveWindow", x: 0, y: 0 }, deps);
+
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("test bridge is not enabled");
+    });
+  });
+
   describe("listWindows (#3720)", () => {
     it("returns the backend window registry", async () => {
       const windows = [{ label: "main", tabCount: 1 }, { label: "win-1" }];
