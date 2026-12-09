@@ -16,6 +16,7 @@ import { TerminalTab } from "@/types/terminal";
 import { installSessionLifecycleHarness } from "@/test/sessionLifecycleRegionTestHarness";
 import { setWorkflowRunViewForTest } from "@/store/workflowRunBridge";
 import { flushAsync } from "@/test/flushAsync";
+import { OPEN_RUN_AUTOMATION_EVENT } from "@/services/contextCommands";
 
 vi.mock("@dnd-kit/sortable", () => ({
   SortableContext: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -191,5 +192,31 @@ describe("TabBar — running-automation badge (#5818)", () => {
     await render();
     expect(badge("a")?.className).toBe("tab__automation-badge");
     expect(container.querySelector('[data-testid="tab-broadcast-badge-a"]')).toBeNull();
+  });
+});
+
+describe("TabBar — Run automation… in a terminal tab's menu (#7159)", () => {
+  it("makes that tab active and opens the run picker aimed at it", async () => {
+    const setActiveTab = vi.fn();
+    useAppStore.setState({ setActiveTab });
+    const opened = vi.fn();
+    const listener = (e: Event) => opened((e as CustomEvent).detail);
+    window.addEventListener(OPEN_RUN_AUTOMATION_EVENT, listener);
+    try {
+      await render();
+      const tab = container.querySelector('[data-testid="tab-b"]')!;
+      act(() => {
+        tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+      });
+      const item = document.querySelector<HTMLElement>(
+        '[data-testid="tab-context-run-automation"]'
+      )!;
+      expect(item.textContent).toContain("Run automation…");
+      act(() => item.click());
+      expect(setActiveTab).toHaveBeenCalledWith("b", "left");
+      expect(opened).toHaveBeenCalledWith({ automationId: undefined, tabId: "b" });
+    } finally {
+      window.removeEventListener(OPEN_RUN_AUTOMATION_EVENT, listener);
+    }
   });
 });

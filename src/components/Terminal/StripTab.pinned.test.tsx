@@ -63,6 +63,7 @@ function makeActions(): StripTabActions {
     moveToPanel: fn(),
     stopRecording: fn(),
     stopAutomation: fn(),
+    runAutomation: fn(),
     focusOwningWindow: fn(),
   };
 }

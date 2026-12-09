@@ -122,6 +122,7 @@ import { useStoredFieldSecrets } from "./useStoredFieldSecrets";
 import { useStoredConnectionSecrets } from "./useStoredConnectionSecrets";
 import { useGeneratedKeyPassphrase } from "./useGeneratedKeyPassphrase";
 import { ConnectionPortForwardingSection } from "./ConnectionPortForwardingSection";
+import { ConnectionAutomationsLine } from "./ConnectionAutomationsLine";
 import { SshConnectionImportDialog } from "./SshConnectionImportDialog";
 import { validateProxyJump } from "@/utils/validateProxyJump";
 import { sshJumpHostOptions } from "@/utils/jumpHost";
@@ -2210,6 +2211,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             must be reachable from the agent host.
           </p>
         )}
+        {existingConnection && <ConnectionAutomationsLine connectionId={existingConnection.id} />}
         {!isAnyAgentMode && enabledExternalFiles.length > 0 && (
           <Controller
             name="sourceFile"

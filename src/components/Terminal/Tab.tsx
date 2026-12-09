@@ -29,6 +29,7 @@ import {
   CheckCircle2,
   CircleHelp,
   CircleStop,
+  Play,
   LayoutGrid,
   Pin,
   ServerCrash,
@@ -211,6 +212,8 @@ interface TabProps {
   onStopRecording?: () => void;
   /** Stop the running automation on this tab (the badge and the context menu). */
   onStopAutomation?: () => void;
+  /** Open the run picker aimed at this terminal (#7159); terminal tabs only. */
+  onRunAutomation?: () => void;
   /**
    * The window that currently controls this tab's session, when it is a
    * *different* window than the one rendering the tab (#2872, follow-up to
@@ -292,6 +295,7 @@ export function Tab({
   onStopRecording,
   runningAutomation,
   onStopAutomation,
+  onRunAutomation,
   controlledByWindow,
   onFocusOwningWindow,
   displayTitle,
@@ -601,6 +605,7 @@ export function Tab({
     !!onPin ||
     (isRecording && !!onStopRecording) ||
     (!!runningAutomation && !!onStopAutomation) ||
+    (isTerminalTab && !!onRunAutomation) ||
     (isTerminalTab && !!onDisconnect);
 
   // One menu for every tab kind (#7061): the shared tab-management section
@@ -618,6 +623,12 @@ export function Tab({
         {runningAutomation && onStopAutomation && (
           <MenuItem onSelect={() => onStopAutomation()} data-testid="tab-context-stop-automation">
             <CircleStop size={ICON_SIZE.sm} /> Stop automation
+          </MenuItem>
+        )}
+        {/* Run into this terminal without making it active first (#7159). */}
+        {isTerminalTab && !runningAutomation && onRunAutomation && (
+          <MenuItem onSelect={() => onRunAutomation()} data-testid="tab-context-run-automation">
+            <Play size={ICON_SIZE.sm} /> Run automation…
           </MenuItem>
         )}
         {isTerminalTab && onDisconnect && (

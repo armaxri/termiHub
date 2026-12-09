@@ -12,6 +12,7 @@ import { StripTab, type StripTabActions } from "./StripTab";
 import { canMoveTabToWindow, tabMenuCapabilities } from "./tabMenuCapabilities";
 import { TooltipProvider } from "@/components/ui";
 import type { TerminalTab, TabContentType } from "@/types/terminal";
+import type { RunningAutomationInfo } from "@/utils/automationTabBadge";
 
 vi.mock("@dnd-kit/sortable", () => ({
   useSortable: () => ({
@@ -66,6 +67,7 @@ const TERMINAL_ONLY_ITEMS = [
   "tab-context-copy",
   "tab-context-clear",
   "tab-context-horizontal-scroll",
+  "tab-context-run-automation",
 ];
 
 function makeTab(kind: TabContentType, extra: Partial<TerminalTab>): TerminalTab {
@@ -108,6 +110,7 @@ function makeActions(): StripTabActions {
     moveToPanel: fn(),
     stopRecording: fn(),
     stopAutomation: fn(),
+    runAutomation: fn(),
     focusOwningWindow: fn(),
   };
 }
@@ -115,7 +118,11 @@ function makeActions(): StripTabActions {
 let root: Root | null = null;
 
 /** A middle tab of three, so every move and bulk-close item applies. */
-function renderStripTab(tab: TerminalTab, actions: StripTabActions) {
+function renderStripTab(
+  tab: TerminalTab,
+  actions: StripTabActions,
+  runningAutomation: RunningAutomationInfo | null = null
+) {
   root = createRoot(document.body.appendChild(document.createElement("div")));
   act(() => {
     root!.render(
@@ -135,7 +142,7 @@ function renderStripTab(tab: TerminalTab, actions: StripTabActions) {
           otherTitles=""
           isBroadcast={false}
           isRecording={false}
-          runningAutomation={null}
+          runningAutomation={runningAutomation}
           controlledByWindow={null}
           moveTargets={[]}
         />
@@ -217,6 +224,31 @@ describe("tab menu per tab kind (#7061)", () => {
     // The rest of the shared section stays.
     expect(q("tab-context-rename")).not.toBeNull();
     expect(q("tab-context-close-others")).not.toBeNull();
+  });
+});
+
+describe("Run automation… on a terminal tab (#7159)", () => {
+  it("opens the run picker for that tab", () => {
+    const actions = makeActions();
+    renderStripTab(makeTab("terminal", { sessionId: "sess-1" }), actions);
+    openMenu();
+    expect(q("tab-context-run-automation")!.textContent).toContain("Run automation…");
+    click("tab-context-run-automation");
+    expect(actions.runAutomation).toHaveBeenCalledWith("t1");
+  });
+
+  it("offers Stop instead while an automation runs there", () => {
+    const running: RunningAutomationInfo = {
+      name: "Deploy",
+      progress: "1/3",
+      progressText: "step 1 of 3",
+      waiting: false,
+      stop: { kind: "macro" },
+    };
+    renderStripTab(makeTab("terminal", { sessionId: "sess-1" }), makeActions(), running);
+    openMenu();
+    expect(q("tab-context-run-automation")).toBeNull();
+    expect(q("tab-context-stop-automation")).not.toBeNull();
   });
 });
 
