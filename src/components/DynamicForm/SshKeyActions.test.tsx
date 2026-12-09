@@ -6,11 +6,14 @@ import { TooltipProvider } from "@/components/ui";
 import { byTestId } from "@/test/dirtyDismiss";
 import { flushAsync } from "@/test/flushAsync";
 import { SshKeyActions } from "./SshKeyActions";
+import { SshKeyInstallContext, type SshKeyInstallTarget } from "./sshKeyInstall";
 
 const api = vi.hoisted(() => ({
   readSshPublicKey: vi.fn(),
   sshKeygenDefaults: vi.fn(),
   generateSshKey: vi.fn(),
+  installSshPublicKey: vi.fn(),
+  cancelConnecting: vi.fn(),
 }));
 vi.mock("@/services/api", () => api);
 
@@ -19,15 +22,21 @@ let container: HTMLDivElement;
 let root: Root;
 let onKeyPathChange: ReturnType<typeof vi.fn<(path: string) => void>>;
 
-function render(keyPath: string) {
+function render(keyPath: string, installTarget: SshKeyInstallTarget | null = null) {
   act(() => {
     root.render(
       <TooltipProvider delayDuration={0}>
-        <SshKeyActions keyPath={keyPath} onKeyPathChange={onKeyPathChange} testIdPrefix={P} />
+        <SshKeyInstallContext.Provider value={installTarget}>
+          <SshKeyActions keyPath={keyPath} onKeyPathChange={onKeyPathChange} testIdPrefix={P} />
+        </SshKeyInstallContext.Provider>
       </TooltipProvider>
     );
   });
 }
+
+const TARGET: SshKeyInstallTarget = {
+  settings: { host: "h", username: "ci", authMethod: "key" },
+};
 
 async function click(testId: string) {
   await act(async () => {
@@ -102,5 +111,40 @@ describe("SshKeyActions (#6967)", () => {
     expect(byTestId("generate-ssh-key-title")).not.toBeNull();
     await click("generate-ssh-key-submit");
     expect(onKeyPathChange).toHaveBeenCalledWith("/k/id_new");
+  });
+
+  it("offers Install on server only inside an SSH connection form (#7076)", () => {
+    render("/k/a");
+    expect(byTestId(`${P}-key-path-install`)).toBeNull();
+    render("", TARGET);
+    expect((byTestId(`${P}-key-path-install`) as HTMLButtonElement).disabled).toBe(true);
+    render("/k/a", TARGET);
+    expect((byTestId(`${P}-key-path-install`) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("opens the install dialog for the chosen key (#7076)", async () => {
+    render("/k/a", TARGET);
+    await click(`${P}-key-path-install`);
+    expect(byTestId("install-ssh-key-title")).not.toBeNull();
+    expect(byTestId("install-ssh-key-target")!.textContent).toContain("/k/a");
+  });
+
+  it("goes from a generated key straight to Install on server (#7076)", async () => {
+    render("", TARGET);
+    await click(`${P}-key-path-generate`);
+    await click("generate-ssh-key-submit");
+    expect(byTestId("generate-ssh-key-next")!.textContent).toContain("Install on server");
+    render("/k/id_new", TARGET);
+    await click("generate-ssh-key-install");
+    expect(byTestId("generate-ssh-key-title")).toBeNull();
+    expect(byTestId("install-ssh-key-target")!.textContent).toContain("/k/id_new");
+  });
+
+  it("keeps the generated key's manual hint without a server (#7076)", async () => {
+    render("");
+    await click(`${P}-key-path-generate`);
+    await click("generate-ssh-key-submit");
+    expect(byTestId("generate-ssh-key-install")).toBeNull();
+    expect(byTestId("generate-ssh-key-next")!.textContent).toContain("authorized_keys");
   });
 });

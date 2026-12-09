@@ -178,7 +178,8 @@ export function TerminalDisconnectOverlay({
   // The error text is part of each failure overlay's accessible description.
   const errorTextId = useId();
   // Whether "Update credentials" shows after a rejected sign-in (#6485).
-  const canReenter = useCredentialReentryTarget(tabId) !== null;
+  const reentryTarget = useCredentialReentryTarget(tabId);
+  const canReenter = reentryTarget !== null;
 
   // A user-started reconnect returns focus to the terminal once the session is
   // back, unless the user has moved focus elsewhere meanwhile (#4513).
@@ -272,7 +273,10 @@ export function TerminalDisconnectOverlay({
     const authHint = isAuthFailed
       ? connectionErrorHint(
           backendFamilyFromSessionType(connectionIdentityForTabId(tabId)?.sessionType ?? ""),
-          "auth"
+          "auth",
+          undefined,
+          // A rejected key gets its own hint (#7075).
+          { authMethod: reentryTarget?.authMethod }
         )
       : null;
     // After a rejected sign-in the fix is new credentials, so "Update

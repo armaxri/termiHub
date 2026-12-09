@@ -105,6 +105,11 @@ pub struct WorkspaceTabDef {
     /// terminal tab.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    /// The tab was attached to a background session (#7081): one on a remote
+    /// agent that kept running when termiHub quit, so reopening the tab
+    /// reattaches to it. Saved only when true; older files never carry it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub background_session: bool,
     /// Every other stored field (color, editor path, …), carried through a
     /// partial restore untouched so the frontend gets back what it saved.
     #[serde(flatten, default)]
@@ -297,6 +302,11 @@ pub struct RestoreTabInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub unreachable_reason: Option<String>,
+    /// The tab reattaches to a background session that kept running (#7081),
+    /// so the dialog marks it "Keeps in background". Only present when true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub reattaches: bool,
 }
 
 /// Summary of a stored last session for the restore dialog.
@@ -447,10 +457,15 @@ fn resolve_tab_config<'a>(
 /// Derive the reachability [`RestoreTabTarget`] for a stored tab.
 fn derive_tab_target(tab: &WorkspaceTabDef, connections: &[SavedConnection]) -> RestoreTabTarget {
     // An editor, network tool or transfer view opens no connection (#7057).
-    if matches!(
-        tab.kind.as_deref(),
-        Some("editor") | Some("network-tool") | Some("transfer-view")
-    ) {
+    // A remote file's editor waits for its saved connection (#7070), so it is
+    // probed like that connection.
+    let remote_editor = tab.kind.as_deref() == Some("editor") && tab.connection_ref.is_some();
+    if !remote_editor
+        && matches!(
+            tab.kind.as_deref(),
+            Some("editor") | Some("network-tool") | Some("transfer-view")
+        )
+    {
         return RestoreTabTarget {
             kind: TargetKind::Local,
             host: None,
@@ -536,6 +551,7 @@ pub fn summarize_last_session(
                     target: Some(derive_tab_target(tab, connections)),
                     reachability: None,
                     unreachable_reason: None,
+                    reattaches: tab.background_session,
                 });
             }
         }

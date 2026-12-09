@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy } from "lucide-react";
+import { Copy, ServerCog } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { Modal, Button, Field, Input, InlineStatus, Textarea } from "@/components/ui";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
@@ -8,6 +8,7 @@ import { generateSshKey, sshKeygenDefaults, type GeneratedSshKey } from "@/servi
 import { ratePassphrase } from "@/utils/passphraseStrength";
 import { errorMessage } from "@/utils/errorMessage";
 import { withLoggedFallback } from "@/utils/loggedFallback";
+import { generatedPassphraseNote, useKeyPassphraseHandoff } from "./generatedKeyPassphrase";
 import "@/components/Settings/CredentialVault.css";
 import "./SshKeyActions.css";
 
@@ -17,6 +18,11 @@ export interface GenerateSshKeyDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Called with the new private key's path as soon as it is written. */
   onGenerated: (privateKeyPath: string) => void;
+  /**
+   * Opens "Install on server…" for the new key (#7076). Absent where no
+   * server is known (outside an SSH connection form).
+   */
+  onInstall?: () => void;
 }
 
 /** The file name at the end of a path, for the "saved next to it" hint. */
@@ -28,12 +34,14 @@ function fileName(path: string): string {
  * "Generate new key…" (#6967): writes an Ed25519 keypair in OpenSSH format,
  * optionally protected by a passphrase. The backend refuses to overwrite an
  * existing file. On success the Key path field is filled and the dialog shows
- * the public key with a "Copy public key" button.
+ * the public key with a "Copy public key" button. A passphrase goes to the
+ * connection form around it, which says whether it is saved (#7075).
  */
 export function GenerateSshKeyDialog({
   open,
   onOpenChange,
   onGenerated,
+  onInstall,
 }: GenerateSshKeyDialogProps) {
   const [path, setPath] = useState("");
   const [comment, setComment] = useState("");
@@ -42,6 +50,9 @@ export function GenerateSshKeyDialog({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GeneratedSshKey | null>(null);
   const [copyStatus, setCopyStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  // The new key has a passphrase; the value itself is handed off, not kept.
+  const [hasPassphrase, setHasPassphrase] = useState(false);
+  const handoff = useKeyPassphraseHandoff();
 
   // Fresh defaults each time the dialog opens; nothing typed is kept.
   useEffect(() => {
@@ -51,6 +62,7 @@ export function GenerateSshKeyDialog({
     setError(null);
     setResult(null);
     setCopyStatus(null);
+    setHasPassphrase(false);
     let cancelled = false;
     void withLoggedFallback(sshKeygenDefaults(), null, "ssh_keygen", "read key defaults").then(
       (d) => {
@@ -80,8 +92,13 @@ export function GenerateSshKeyDialog({
       });
       setPassphrase("");
       setConfirm("");
+      setHasPassphrase(passphrase !== "");
       setResult(key);
       onGenerated(key.privateKeyPath);
+      // The form uses it for this connection instead of asking again (#7075).
+      if (passphrase !== "") {
+        handoff?.onGenerated({ keyPath: key.privateKeyPath, passphrase });
+      }
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -200,10 +217,31 @@ export function GenerateSshKeyDialog({
           data-testid="generate-ssh-key-public"
         />
       </Field>
-      <p className="credential-vault__note">
-        Add the public key to the server&apos;s ~/.ssh/authorized_keys, or paste it into GitHub or
-        your cloud console.
+      <p className="credential-vault__note" data-testid="generate-ssh-key-next">
+        {onInstall
+          ? "Install on server adds the public key to the server's ~/.ssh/authorized_keys. For GitHub or a cloud console, copy it and paste it there."
+          : "Add the public key to the server's ~/.ssh/authorized_keys, or paste it into GitHub or your cloud console."}
       </p>
+      {hasPassphrase && handoff && (
+        <div className="ssh-key-actions" data-testid="generate-ssh-key-passphrase-outcome">
+          <InlineStatus
+            kind={handoff.saveCredentials ? "success" : "info"}
+            message={generatedPassphraseNote(handoff.saveCredentials)}
+            testId="generate-ssh-key-passphrase-note"
+          />
+          {!handoff.saveCredentials && handoff.turnOnSaveCredentials && (
+            // The opt-in: ticks the connection's "Save credentials" (#6963).
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handoff.turnOnSaveCredentials}
+              data-testid="generate-ssh-key-save-passphrase"
+            >
+              Save it with this connection
+            </Button>
+          )}
+        </div>
+      )}
       {copyStatus && (
         <InlineStatus
           kind={copyStatus.ok ? "success" : "error"}
@@ -232,6 +270,17 @@ export function GenerateSshKeyDialog({
             >
               Copy public key
             </Button>
+            {onInstall && (
+              <Button
+                key="install"
+                variant="secondary"
+                icon={<ServerCog size={ICON_SIZE.sm} aria-hidden="true" />}
+                onClick={onInstall}
+                data-testid="generate-ssh-key-install"
+              >
+                Install on server…
+              </Button>
+            )}
             <Button
               key="close"
               variant="primary"

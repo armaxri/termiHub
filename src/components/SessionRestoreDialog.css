@@ -1,4 +1,4 @@
-/* Tab list shown inside the "Restore previous session?" dialog. */
+/* Tab list shown inside the "Reopen your last tabs?" dialog. */
 
 .session-restore__tabs {
   list-style: none;
@@ -44,8 +44,32 @@
   letter-spacing: var(--letter-spacing-ui);
 }
 
+/* A tab that reattaches to a background session (#7081): the quit dialog's
+   "Keeps in background" pill (.close-window-decision__pill--detach). */
+.session-restore__tab-background {
+  flex: 0 0 auto;
+  display: inline-flex;
+  gap: var(--spacing-xs);
+  align-items: center;
+  padding: var(--spacing-xxs) var(--spacing-sm);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+  /* #5740: the tint keeps the status cue, the label uses --text-primary for AA. */
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--color-success) 16%, transparent);
+}
+
 .session-restore__tab-type {
   flex-shrink: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
+}
+
+/* What reopening means, said once under the list (#7078). */
+.session-restore__note {
+  margin: var(--spacing-md) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
 }

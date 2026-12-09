@@ -739,6 +739,14 @@ pub struct SessionManager {
 /// Removes a `connect_id` from the [`SessionManager::connecting`] map when the
 /// connect attempt finishes (success, failure, or cancellation) — RAII so the
 /// entry is cleared even when the connect returns early via `?`.
+/// A connect registered by [`SessionManager::connecting_scope`]: its
+/// cancellation token, cleared from the in-flight map on drop.
+pub(crate) struct ConnectingScope {
+    /// Fires when [`SessionManager::cancel_connecting`] is called for the id.
+    pub token: Option<CancellationToken>,
+    _guard: Option<ConnectingGuard>,
+}
+
 struct ConnectingGuard {
     map: Arc<StdMutex<HashMap<String, CancellationToken>>>,
     id: String,
@@ -1063,6 +1071,30 @@ impl SessionManager {
                 true
             }
             None => false,
+        }
+    }
+
+    /// Register `connect_id` as a connect in flight, so [`Self::cancel_connecting`]
+    /// can abort it; the entry goes away when the returned scope is dropped.
+    /// `None` gives a scope with no token. Used by one-off connects outside a
+    /// session, such as "Install on server…" (#7076).
+    pub(crate) fn connecting_scope(&self, connect_id: Option<&str>) -> ConnectingScope {
+        let Some(cid) = connect_id else {
+            return ConnectingScope {
+                token: None,
+                _guard: None,
+            };
+        };
+        let token = CancellationToken::new();
+        if let Ok(mut map) = self.connecting.lock() {
+            map.insert(cid.to_string(), token.clone());
+        }
+        ConnectingScope {
+            token: Some(token),
+            _guard: Some(ConnectingGuard {
+                map: self.connecting.clone(),
+                id: cid.to_string(),
+            }),
         }
     }
 

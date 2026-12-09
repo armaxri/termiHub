@@ -266,6 +266,51 @@ fn summarize_derives_an_agent_target() {
 }
 
 #[test]
+fn summarize_marks_only_background_sessions_as_reattaching() {
+    let agent = |definition_id: &str, background_session: bool| WorkspaceTabDef {
+        agent_ref: Some(AgentRef {
+            agent_id: "a1".to_string(),
+            definition_id: definition_id.to_string(),
+        }),
+        background_session,
+        ..Default::default()
+    };
+    let session = one_group_session(leaf(vec![agent("d1", true), agent("d2", false)]));
+    let tabs = summarize_last_session(&session, &[]).tabs;
+    assert!(tabs[0].reattaches);
+    assert!(!tabs[1].reattaches);
+    // Saved and reported only when true.
+    let json = serde_json::to_value(&tabs[1]).expect("serialize tab info");
+    assert!(json.get("reattaches").is_none());
+}
+
+#[test]
+fn background_session_flag_is_flat_and_optional() {
+    // An older file has no flag and loads unchanged.
+    let old: WorkspaceTabDef =
+        serde_json::from_value(json!({ "agentRef": { "agentId": "a1", "definitionId": "d1" } }))
+            .expect("old tab");
+    assert!(!old.background_session);
+    assert!(old.extra.is_empty());
+    assert!(serde_json::to_value(&old)
+        .expect("serialize")
+        .get("backgroundSession")
+        .is_none());
+
+    let new: WorkspaceTabDef = serde_json::from_value(json!({
+        "agentRef": { "agentId": "a1", "definitionId": "d1" },
+        "backgroundSession": true
+    }))
+    .expect("new tab");
+    assert!(new.background_session);
+    assert!(new.extra.is_empty());
+    assert_eq!(
+        serde_json::to_value(&new).expect("serialize")["backgroundSession"],
+        json!(true)
+    );
+}
+
+#[test]
 fn summarize_reports_zero_tabs_for_empty_session() {
     let session = one_group_session(leaf(vec![]));
     let prompt = summarize_last_session(&session, &[]);
@@ -647,4 +692,34 @@ fn an_old_session_has_no_new_fields() {
         serde_json::to_value(&old).unwrap()["tabGroups"][0],
         json!({ "name": "G", "layout": { "type": "leaf", "tabs": [{ "title": "t" }] } })
     );
+}
+
+#[test]
+fn a_remote_editor_is_probed_like_its_connection() {
+    // #7070: a remote file's editor reopens once its saved connection is up.
+    let connections = vec![SavedConnection {
+        id: "c1".to_string(),
+        config: ConnectionConfig {
+            type_: "ssh".to_string(),
+            config: json!({ "host": "10.0.0.5", "port": 22 }),
+        },
+    }];
+    let tab: WorkspaceTabDef = serde_json::from_value(json!({
+        "kind": "editor",
+        "title": "app.conf",
+        "connectionRef": "c1",
+        "editor": { "filePath": "/etc/app.conf", "remote": true }
+    }))
+    .unwrap();
+    let session = one_group_session(leaf(vec![tab]));
+    let prompt = summarize_last_session(&session, &connections);
+    assert_eq!(prompt.tabs[0].type_label, "Editor");
+    assert_eq!(
+        prompt.tabs[0].target.as_ref().and_then(|t| t.host.clone()),
+        Some("10.0.0.5".to_string())
+    );
+    // The reference and the path survive a partial restore untouched.
+    let json = serde_json::to_value(&session.tab_groups[0].layout).unwrap();
+    assert_eq!(json["tabs"][0]["connectionRef"], "c1");
+    assert_eq!(json["tabs"][0]["editor"]["filePath"], "/etc/app.conf");
 }

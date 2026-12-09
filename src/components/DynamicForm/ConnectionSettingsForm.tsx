@@ -20,6 +20,12 @@ import {
 } from "./storedSecrets";
 import type { StoredSecretState } from "./DynamicField";
 import { SAVE_PASSWORD_KEY } from "@/utils/credentialStorageCopy";
+import {
+  KeyPassphraseHandoffContext,
+  type GeneratedKeyPassphrase,
+  type KeyPassphraseHandoff,
+} from "./generatedKeyPassphrase";
+import { SshKeyInstallContext, type SshKeyInstallTarget } from "./sshKeyInstall";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
@@ -176,6 +182,18 @@ interface ConnectionSettingsFormProps {
    * shell's variables override workspace variables of the same name (#6995).
    */
   fieldNote?: { key: string; text: string };
+  /**
+   * Receives the passphrase a key made with "Generate new key…" was given
+   * (#7075), so the editor can use it instead of asking for it again. Omitted:
+   * the passphrase is not handed over.
+   */
+  onGeneratedKeyPassphrase?: (key: GeneratedKeyPassphrase) => void;
+  /**
+   * Offers "Install on server…" next to Key path (#7076) for the server this
+   * form describes; `connectionName` is named in an unknown-host prompt.
+   * Omitted: no install is offered (agent connections, other types).
+   */
+  sshKeyInstall?: { connectionName?: string };
 }
 
 /**
@@ -208,6 +226,8 @@ export function ConnectionSettingsForm({
   emptySelectNotice,
   showAllErrors = false,
   fieldNote,
+  onGeneratedKeyPassphrase,
+  sshKeyInstall,
 }: ConnectionSettingsFormProps) {
   const zodSchema = useMemo(() => settingsSchemaToZod(schema), [schema]);
 
@@ -457,6 +477,38 @@ export function ConnectionSettingsForm({
     (credentialStorageOff || credentialStorageChoose) === true &&
     schema.groups.some((g) => g.fields.some((f) => f.key === PASSWORD_KEY && isShown(f)));
 
+  // A generated key's passphrase goes to the editor (#7075). "Save
+  // credentials" decides whether it is saved (#6963); the Generate dialog may
+  // tick it (the opt-in) only while a store is set up and the box is shown.
+  const saveCredentials = watchedValues?.[SAVE_PASSWORD_KEY] === true;
+  const saveBoxShown = schema.groups.some((g) =>
+    g.fields.some((f) => f.key === SAVE_PASSWORD_KEY && isShown(f))
+  );
+  const canTurnOnSave = saveBoxShown && !credentialStorageOff && !credentialStorageChoose;
+  const keyPassphraseHandoff = useMemo((): KeyPassphraseHandoff | null => {
+    if (!onGeneratedKeyPassphrase) return null;
+    return {
+      saveCredentials,
+      turnOnSaveCredentials: canTurnOnSave ? retick : undefined,
+      onGenerated: onGeneratedKeyPassphrase,
+    };
+  }, [onGeneratedKeyPassphrase, saveCredentials, canTurnOnSave, retick]);
+
+  // "Install on server…" (#7076) installs for the server these values name,
+  // and may switch the connection to key auth afterwards.
+  const usesKeyAuth = watchedValues?.authMethod === "key";
+  const installConnectionName = sshKeyInstall?.connectionName;
+  const keyInstallTarget = useMemo((): SshKeyInstallTarget | null => {
+    if (!sshKeyInstall) return null;
+    return {
+      settings: watchedValues ?? {},
+      connectionName: installConnectionName,
+      switchToKeyAuth: usesKeyAuth
+        ? undefined
+        : () => setValue("authMethod", "key", { shouldDirty: true, shouldValidate: true }),
+    };
+  }, [sshKeyInstall, watchedValues, installConnectionName, usesKeyAuth, setValue]);
+
   // Where the lead note goes (#6321): with the first shown field that expands
   // `${VAR}`. When that field leads its group, the note is the group's header
   // description; otherwise it sits inside that field under its hint (#6342), so it
@@ -482,122 +534,130 @@ export function ConnectionSettingsForm({
   // Already "shown" when no note may go anywhere, so no group takes it.
   let leadNoteShown = !leadNoteField && schemaMarksExpansion;
   return (
-    <div data-testid="connection-settings-form" {...revealProps}>
-      {schema.groups.map((group) => {
-        const visibleFields = group.fields.filter(isShown);
-        if (visibleFields.length === 0) return null;
-        const isLeadGroup = leadNoteField
-          ? leadNoteField.groupKey === group.key && leadNoteField.fieldKey === undefined
-          : !leadNoteShown;
-        leadNoteShown = true;
-        return (
-          <FormGroupSection
-            key={group.key}
-            group={group}
-            description={isLeadGroup ? leadNote : undefined}
-          >
-            {visibleFields.map((field) => (
-              <React.Fragment key={field.key}>
-                {
-                  // Display-only notice fields carry no value, so they render
-                  // standalone rather than through a react-hook-form Controller.
-                  // Their message may name live values as `{{fieldKey}}` (#4198).
-                  emptySelectNotice?.key === field.key &&
-                  field.fieldType.type === "select" &&
-                  field.fieldType.options.length === 0 ? (
-                    <React.Fragment key={field.key}>{emptySelectNotice.node}</React.Fragment>
-                  ) : field.fieldType.type === "notice" ? (
-                    <DynamicField
-                      key={field.key}
-                      field={
-                        field.description
-                          ? {
-                              ...field,
-                              description: interpolateSettings(field.description, visibilityValues),
-                            }
-                          : field
-                      }
-                      value={undefined}
-                      onChange={() => {}}
-                    />
-                  ) : (
-                    <Controller
-                      key={field.key}
-                      name={field.key}
-                      control={control}
-                      render={({ field: rhfField }) => (
+    <KeyPassphraseHandoffContext.Provider value={keyPassphraseHandoff}>
+      <SshKeyInstallContext.Provider value={keyInstallTarget}>
+        <div data-testid="connection-settings-form" {...revealProps}>
+          {schema.groups.map((group) => {
+            const visibleFields = group.fields.filter(isShown);
+            if (visibleFields.length === 0) return null;
+            const isLeadGroup = leadNoteField
+              ? leadNoteField.groupKey === group.key && leadNoteField.fieldKey === undefined
+              : !leadNoteShown;
+            leadNoteShown = true;
+            return (
+              <FormGroupSection
+                key={group.key}
+                group={group}
+                description={isLeadGroup ? leadNote : undefined}
+              >
+                {visibleFields.map((field) => (
+                  <React.Fragment key={field.key}>
+                    {
+                      // Display-only notice fields carry no value, so they render
+                      // standalone rather than through a react-hook-form Controller.
+                      // Their message may name live values as `{{fieldKey}}` (#4198).
+                      emptySelectNotice?.key === field.key &&
+                      field.fieldType.type === "select" &&
+                      field.fieldType.options.length === 0 ? (
+                        <React.Fragment key={field.key}>{emptySelectNotice.node}</React.Fragment>
+                      ) : field.fieldType.type === "notice" ? (
                         <DynamicField
-                          field={field}
-                          value={rhfField.value}
-                          onChange={(value: unknown) => {
-                            rhfField.onChange(value);
-                            syncDisplayPort(field.key, value);
-                          }}
-                          onBlur={() => handleFieldBlur(field.key, rhfField.value)}
-                          labelAction={
-                            labelAction?.key === field.key ? labelAction.node : undefined
-                          }
-                          extraHint={fieldExtraHint(
-                            leadNoteField?.groupKey === group.key &&
-                              leadNoteField.fieldKey === field.key
-                              ? leadNote
-                              : undefined,
-                            fieldNote?.key === field.key ? fieldNote.text : undefined,
-                            field.key
-                          )}
-                          error={
-                            revealedKeys.has(field.key) ? validity.errors[field.key] : undefined
-                          }
-                          credentialStorageOff={
-                            credentialStorageOff && field.key === SAVE_PASSWORD_KEY
-                          }
-                          credentialStorageChoose={
-                            credentialStorageChoose && field.key === SAVE_PASSWORD_KEY
-                          }
-                          passwordNotSaved={passwordNotSaved && field.key === PASSWORD_KEY}
-                          hideStorageOffNote={passwordNotSaved}
-                          storedSecret={storedSecretFor(
-                            field,
-                            rhfField.value,
-                            storedFieldSecrets,
-                            connectionSecrets
-                          )}
-                          availablePorts={availablePorts}
-                          serialPortAgentId={serialPortAgentId}
-                          containerContext={
-                            field.fieldType.type === "dockerContainer"
+                          key={field.key}
+                          field={
+                            field.description
                               ? {
-                                  runtime: visibilityValues.runtime as string | undefined,
-                                  listingEnabled:
-                                    containerListingAgentId !== undefined || localContainerListing,
-                                  agentId: containerListingAgentId,
-                                }
-                              : undefined
-                          }
-                          savedConnectionContext={
-                            field.fieldType.type === "savedConnection"
-                              ? {
-                                  connections: savedConnections,
-                                  folders: connectionFolders,
-                                  matchHost: matchHostOf(
-                                    field.fieldType.matchHostField,
+                                  ...field,
+                                  description: interpolateSettings(
+                                    field.description,
                                     visibilityValues
                                   ),
                                 }
-                              : undefined
+                              : field
                           }
+                          value={undefined}
+                          onChange={() => {}}
                         />
-                      )}
-                    />
-                  )
-                }
-                {afterField?.key === field.key && afterField.node}
-              </React.Fragment>
-            ))}
-          </FormGroupSection>
-        );
-      })}
-    </div>
+                      ) : (
+                        <Controller
+                          key={field.key}
+                          name={field.key}
+                          control={control}
+                          render={({ field: rhfField }) => (
+                            <DynamicField
+                              field={field}
+                              value={rhfField.value}
+                              onChange={(value: unknown) => {
+                                rhfField.onChange(value);
+                                syncDisplayPort(field.key, value);
+                              }}
+                              onBlur={() => handleFieldBlur(field.key, rhfField.value)}
+                              labelAction={
+                                labelAction?.key === field.key ? labelAction.node : undefined
+                              }
+                              extraHint={fieldExtraHint(
+                                leadNoteField?.groupKey === group.key &&
+                                  leadNoteField.fieldKey === field.key
+                                  ? leadNote
+                                  : undefined,
+                                fieldNote?.key === field.key ? fieldNote.text : undefined,
+                                field.key
+                              )}
+                              error={
+                                revealedKeys.has(field.key) ? validity.errors[field.key] : undefined
+                              }
+                              credentialStorageOff={
+                                credentialStorageOff && field.key === SAVE_PASSWORD_KEY
+                              }
+                              credentialStorageChoose={
+                                credentialStorageChoose && field.key === SAVE_PASSWORD_KEY
+                              }
+                              passwordNotSaved={passwordNotSaved && field.key === PASSWORD_KEY}
+                              hideStorageOffNote={passwordNotSaved}
+                              storedSecret={storedSecretFor(
+                                field,
+                                rhfField.value,
+                                storedFieldSecrets,
+                                connectionSecrets
+                              )}
+                              availablePorts={availablePorts}
+                              serialPortAgentId={serialPortAgentId}
+                              containerContext={
+                                field.fieldType.type === "dockerContainer"
+                                  ? {
+                                      runtime: visibilityValues.runtime as string | undefined,
+                                      listingEnabled:
+                                        containerListingAgentId !== undefined ||
+                                        localContainerListing,
+                                      agentId: containerListingAgentId,
+                                    }
+                                  : undefined
+                              }
+                              savedConnectionContext={
+                                field.fieldType.type === "savedConnection"
+                                  ? {
+                                      connections: savedConnections,
+                                      folders: connectionFolders,
+                                      matchHost: matchHostOf(
+                                        field.fieldType.matchHostField,
+                                        visibilityValues
+                                      ),
+                                    }
+                                  : undefined
+                              }
+                            />
+                          )}
+                        />
+                      )
+                    }
+                    {afterField?.key === field.key && afterField.node}
+                  </React.Fragment>
+                ))}
+              </FormGroupSection>
+            );
+          })}
+        </div>
+      </SshKeyInstallContext.Provider>
+    </KeyPassphraseHandoffContext.Provider>
   );
 }
 

@@ -33,7 +33,8 @@ const STATES = {
   "key-actions": "Set up key auth: can I copy a key's public half or make a new key from here?",
   "copied-public": "Copy the picked key's public half: is it clear it is on the clipboard?",
   "generate-form": "Make a new key with a passphrase: where it goes, how strong, what comment.",
-  "generate-done": "The key is made: which file, its public key, and how to copy it.",
+  "generate-done":
+    "The key is made: which file, its public key, how to copy it, and that its passphrase is not saved.",
 } as const;
 type State = keyof typeof STATES;
 
@@ -102,6 +103,11 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(id("generate-ssh-key-submit")).click();
         await expect(page.locator(id("generate-ssh-key-public"))).toHaveValue(PUBLIC_KEY);
         await restPointer(page);
+        // The passphrase goes to the connection; this schema has no Save
+        // credentials box, so it is not saved and no opt-in shows (#7075).
+        const note = page.locator(id("generate-ssh-key-passphrase-note"));
+        await expect(note).toContainText("not saved");
+        await expect(page.locator(id("generate-ssh-key-save-passphrase"))).toHaveCount(0);
         await CAPTURES.shoot(page, "generate-done", win, theme, DIALOG);
 
         await page.locator(id("generate-ssh-key-done")).click();

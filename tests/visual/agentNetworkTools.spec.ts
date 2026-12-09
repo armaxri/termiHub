@@ -46,8 +46,9 @@ const STATES = {
     "Ping chosen from that submenu: the ping tab is titled after the host, prefilled " +
     "with it, and runs on the lab agent, marked 'This tab only'.",
   "agent-offline":
-    "A ping tab that runs on an agent which is not connected: the run bar says so " +
-    "and offers Connect agent.",
+    "A ping tab that runs on an agent which is not connected: 'Run on' with the " +
+    "picker and its 'This tab only' tag on one line; below it, on a line of its own, " +
+    "the status '<agent> is offline.' with Connect agent (#7090).",
 } as const;
 type State = keyof typeof STATES;
 const id = (testId: string) => `[data-testid="${testId}"]`;
@@ -146,8 +147,15 @@ for (const viewport of WINDOWS) {
               agentId: "agent-edge",
             });
         }, HOST);
-        await expect(page.locator(shown("network-runloc-offline-ping"))).toContainText(
-          "is not connected"
+        const offline = page.locator(shown("network-runloc-offline-ping"));
+        await expect(offline.locator('[role="status"]')).toHaveText(/ is offline\.$/);
+        await expect(offline).not.toContainText("This tab only");
+        await expect(page.locator(shown("network-runloc-tab-only-ping"))).toHaveText(
+          "This tab only"
+        );
+        await expect(page.locator(shown("network-runloc-ping"))).toHaveAttribute(
+          "aria-label",
+          "Run Ping on"
         );
         await expect(page.locator(shown("network-runloc-connect-ping"))).toHaveText(
           "Connect agent"

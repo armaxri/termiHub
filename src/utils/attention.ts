@@ -13,13 +13,15 @@
  * Where each shows (written down in `docs/copy-style.md`, "Needs attention"):
  *
  * - an **activity-bar count badge**: items inside that view need action
- *   (Plugins: updates, notice; Network tools: monitors down, error);
+ *   (Plugins: updates, notice; Network tools: monitors down, error; Services:
+ *   services that need a look, error when one failed, notice otherwise);
  * - a **gear dot**: an app-level step is pending (app update available,
  *   downloading or ready to restart); the gear menu's "Updates" item repeats it;
  * - a **status-bar chip** carries a `StatusDot` of the same tone, and its
  *   accessible name says the count.
  */
 import type { UpdateChip } from "@/components/StatusBar/updateChipState";
+import { serviceCountLabel, type ServiceModel } from "@/utils/serviceModel";
 
 /** The two attention tones: offered or waiting (notice), failed (error). */
 export type AttentionTone = "notice" | "error";
@@ -32,13 +34,46 @@ export interface Attention {
 }
 
 /**
- * The Services chip's dot for the health of the services that need a look
- * (#6901): red when one has an error, amber when one is not reachable or
- * waits, none otherwise.
+ * The Services dot for the health of the services that need a look or
+ * reconnect (#6901, #7091): red when one has an error, amber when one is not
+ * reachable, waits or reconnects, none otherwise.
  */
 export function servicesAttentionTone(healths: readonly string[]): AttentionTone | null {
   if (healths.includes("error")) return "error";
   return healths.length > 0 ? "notice" : null;
+}
+
+/** What needs a look, in the order the Services list counts it. */
+const SERVICE_LOOKS = ["error", "notKnown", "waiting"] as const;
+
+/**
+ * Each kind of what needs a look by the word its rows and the list's counts
+ * use, the most urgent first: ["1 error", "2 not reachable"] (#6217).
+ */
+export function serviceLookLabels(
+  models: readonly Pick<ServiceModel, "health" | "state">[]
+): string[] {
+  return SERVICE_LOOKS.filter((id) => models.some((model) => model.health === id)).map((id) =>
+    serviceCountLabel(id, models)
+  );
+}
+
+/** A count badge: how many, its tone, and what the button's name adds. */
+export interface CountAttention extends Attention {
+  count: number;
+}
+
+/**
+ * The Services activity-bar badge for the services that need a look (#7091):
+ * their number, red when one failed and amber otherwise, and the words the
+ * button's name adds ("1 error, 2 not reachable"). `null` when none does.
+ */
+export function servicesBadge(
+  models: readonly Pick<ServiceModel, "health" | "state">[]
+): CountAttention | null {
+  const tone = servicesAttentionTone(models.map((model) => model.health));
+  if (!tone) return null;
+  return { count: models.length, tone, label: serviceLookLabels(models).join(", ") };
 }
 
 /** "1 update" / "3 updates". */

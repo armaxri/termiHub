@@ -90,6 +90,38 @@ pub struct GeneratedSshKey {
     pub fingerprint: String,
 }
 
+/// What "Install on server…" did (#7076); mirrors the core
+/// `KeyInstallOutcome`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SshKeyInstallOutcome {
+    /// The key was appended to `~/.ssh/authorized_keys`.
+    Installed,
+    /// The same key was already there; nothing changed.
+    AlreadyInstalled,
+    /// The server has no POSIX shell (e.g. Win32-OpenSSH) to run the install.
+    NoPosixShell,
+    /// The install ran but failed; `reason` says why.
+    Failed {
+        /// A one-line, user-facing reason.
+        reason: String,
+    },
+}
+
+impl From<termihub_core::backends::ssh::install_key::KeyInstallOutcome> for SshKeyInstallOutcome {
+    fn from(outcome: termihub_core::backends::ssh::install_key::KeyInstallOutcome) -> Self {
+        use termihub_core::backends::ssh::install_key::KeyInstallOutcome as Core;
+        match outcome {
+            Core::Installed => Self::Installed,
+            Core::AlreadyInstalled => Self::AlreadyInstalled,
+            Core::NoPosixShell => Self::NoPosixShell,
+            Core::Failed { reason } => Self::Failed { reason },
+        }
+    }
+}
+
 /// The `.pub` path next to a private key: `<path>.pub`.
 pub fn public_key_path(private_key: &Path) -> PathBuf {
     let mut name = private_key.as_os_str().to_owned();
