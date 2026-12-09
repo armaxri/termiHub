@@ -60,6 +60,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::{info, warn};
 
+use super::store_name::system_store_name;
 use super::types::{CredentialKey, CredentialStoreStatus, CredentialType, StorageMode};
 use super::CredentialStore;
 use crate::connection::config::{SavedConnection, SavedRemoteAgent};
@@ -283,9 +284,11 @@ fn ensure_writable(
 ) -> Result<(), NamedCredentialError> {
     if *mode == StorageMode::None {
         return Err(NamedCredentialError::StoreUnavailable {
-            message: "Credential storage is turned off. Choose OS Keychain or Master password \
-                      in Settings ▸ Passwords to use shared credentials."
-                .to_string(),
+            message: format!(
+                "Credential storage is turned off. Choose {} or Master password in Settings \
+                 ▸ Passwords to use shared credentials.",
+                system_store_name().label
+            ),
         });
     }
     match store.status() {
@@ -295,9 +298,11 @@ fn ensure_writable(
         }),
         CredentialStoreStatus::Unavailable if *mode == StorageMode::OsKeychain => {
             Err(NamedCredentialError::StoreUnavailable {
-                message: "termiHub can't reach the OS Keychain. Try again once it is \
-                          available, or choose Master password in Settings ▸ Passwords."
-                    .to_string(),
+                message: format!(
+                    "termiHub can't reach {}. Try again once it is available, or choose \
+                     Master password in Settings ▸ Passwords.",
+                    system_store_name().place
+                ),
             })
         }
         CredentialStoreStatus::Unavailable => Err(NamedCredentialError::StoreUnavailable {
