@@ -130,6 +130,10 @@ async function arriveInDestination(
   destinationSaved: SettingsWithSecret
 ): Promise<string> {
   act(() => root.unmount());
+  // The source panel's unmount flush finishes before the destination window
+  // comes up, so its region write cannot land on top of the destination's
+  // document (both "windows" share one region in this test).
+  await settle();
   root = createRoot(container);
   const tabId = hydrateInDestination(record, "panel-dst");
   seedSettings(destinationSaved);
