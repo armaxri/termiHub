@@ -482,6 +482,12 @@ const en = {
   "statusBar.lock.unlocked": "Unlocked",
   "statusBar.lock.lockNow": "Unlocked, lock the credential store now",
   "statusBar.lock.unlock": "Locked, unlock the credential store",
+  // OS keychain indicator (#7074): working, and unreachable (needs attention, #6901).
+  "statusBar.keychain.label": "Keychain",
+  "statusBar.keychain.title": "Credentials are stored in the native OS credential store",
+  "statusBar.keychain.unavailable": "Keychain unavailable",
+  "statusBar.keychain.unavailableTitle":
+    "termiHub can't reach the OS Keychain, so saved passwords can't be read or saved. Click to open Settings ▸ Passwords.",
 
   // ── Unlock dialog raised by a connect (UnlockDialog, #5684) ──────────────
   // Names the connection waiting on the unlock; several waiting connects
