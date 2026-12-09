@@ -31,6 +31,8 @@ from termihub_harness.product_run.activity_bar_headers import (
     NEW_MENU,
     NEW_MENU_ROWS,
     SAVED_TOGGLE,
+    TREE_MENU,
+    TREE_MENU_LABEL,
     activity_bar_problems,
     empty_line_problems,
     header_problems,
@@ -96,6 +98,18 @@ def test_grade_unnamed_untagged_or_duplicate_items_fail():
 
 def test_grade_one_new_menu_header_passes():
     assert header_problems(SHIPPED_HEADER) == []
+
+
+def test_grade_the_tree_menu_may_sit_beside_new():
+    # #6842: the "…" tree menu (Collapse all, Expand all, Sort) coexists with New.
+    tree = {"testId": TREE_MENU, "label": TREE_MENU_LABEL, "text": ""}
+    assert header_problems([SHIPPED_HEADER[0], tree, SHIPPED_HEADER[1]]) == []
+    # Unnamed, it is a bare icon.
+    bare = {**tree, "label": None}
+    problems = header_problems([SHIPPED_HEADER[0], bare, SHIPPED_HEADER[1]])
+    assert any("tree menu is named None" in p for p in problems)
+    # It does not stand in for the New menu.
+    assert any("want only" in p for p in header_problems([SHIPPED_HEADER[0], tree]))
 
 
 def test_grade_three_bare_icons_fail():
@@ -187,13 +201,16 @@ class TestProductRunActivityBarSidebarHeaders(
         with self.step(
             "sidebar.saved.new-menu",
             "The Saved header carries one 'New' menu listing New connection, New folder "
-            "and Import connections…",
-            expect="#5848 (R-022): right of 'Saved' a '+ New ▾' button; opened, it lists "
-            "'New connection', 'New folder' and 'Import connections…'",
+            "and Import connections…, beside the '…' tree menu",
+            expect="#5848 (R-022): right of 'Saved' a '…' (More tree actions, #6842) and a "
+            "'+ New ▾' button; opened, New lists 'New connection', 'New folder' and "
+            "'Import connections…'",
         ):
             self._show_connections()
             buttons = self._visible_buttons(SAVED_HEADER)
-            self.evidence(f"header buttons {[(b['testId'], b['text']) for b in buttons]}")
+            self.evidence(
+                f"header buttons {[(b['testId'], b['text'], b.get('label')) for b in buttons]}"
+            )
             problems = header_problems(buttons)
             rows: dict[str, Optional[str]] = {}
             self.driver.click(NEW_MENU)

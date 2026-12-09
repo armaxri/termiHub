@@ -4,8 +4,8 @@ The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` (R-133) found the Plugins sidebar row with an unlabelled
 sliders icon and a green dot with no meaning given, and the status bar's plugin
-item reading ``1 · 1``. Now the dot names its state (Enabled, Disabled, Error)
-and the type icon names the plugin's type (a protocol parser shows the binary
+item reading ``1 · 1``. Now the dot names its state (Enabled, Disabled, Error,
+or Not running while the plugin waits for a switch or trust, #6922) and the type icon names the plugin's type (a protocol parser shows the binary
 icon, not the sliders that read as settings), each in a tooltip and as its
 accessible name. The status bar item reads "1 plugin" and its tooltip adds the
 enabled count and that a click opens the plugin list.
@@ -47,6 +47,8 @@ def test_grade_labelled_row_passes():
     assert _row() == []
     assert _row(dot="Disabled", icon="Terminal backend") == []
     assert _row(dot="Error", icon="Plugin") == []
+    # #6922: a plugin waiting for a switch or trust reads "Not running".
+    assert _row(dot="Not running") == []
 
 
 def test_grade_unlabelled_dot_fails():
@@ -129,9 +131,10 @@ class TestProductRunPluginRows(ProductRunUi, PluginsUi, SettingsUi, SidebarUi, S
             "plugin-rows.labels",
             "The plugin row's dot and type icon name what they mean on hover and to a "
             "screen reader",
-            expect="the Plugins sidebar: 'Sandbox Probe' with a green dot and a binary (0/1) "
-            "icon, not sliders; hovering the dot shows 'Enabled', hovering the icon shows "
-            "'Protocol parser' (#5931)",
+            expect="the Plugins sidebar: 'Sandbox Probe' with a status dot and a binary (0/1) "
+            "icon, not sliders; hovering the dot names its state ('Enabled', or 'Not running' "
+            "while native plugins are off, #6922), hovering the icon shows 'Protocol parser' "
+            "(#5931)",
         ):
             self.seed_sandbox_plugin()
             self.wait(lambda: self.sandbox_plugin_state() is not None, what="the seeded plugin")
