@@ -48,6 +48,7 @@ export type LocalKeyContextId =
   | "fileList"
   | "transferList"
   | "terminalSearch"
+  | "settings"
   | "workspaceGroupTab";
 
 /** Shift+F10 or the Menu key: open the focused item's context menu. */
@@ -256,6 +257,21 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       { id: "next", keys: ["Enter"], action: "Go to the next match" },
       { id: "previous", keys: ["Shift+Enter"], action: "Go to the previous match" },
       { id: "close", keys: ["Escape"], action: "Close the search bar" },
+    ],
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    docsSection: "Settings search keys",
+    keys: [
+      // Bound by the Settings panel itself, so a terminal keeps its own find
+      // key (find-in-terminal is Cmd+F on macOS) (#7174).
+      {
+        id: "focus-search",
+        keys: ["Mod+F"],
+        action: "Focus the settings search and select its text",
+      },
+      { id: "clear", keys: ["Escape"], action: "In the search field: clear the search" },
     ],
   },
   {

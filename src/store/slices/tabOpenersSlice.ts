@@ -138,6 +138,15 @@ export interface TabOpenersSlice {
    */
   pendingSettingsSearch: string | null;
 
+  /**
+   * Whether the Settings panel should put focus in its search field when it
+   * next reads this (#7174). Set by {@link openSettingsTab} for an open that
+   * names no category, plugin or section (the shortcut, the palette, a search
+   * from the palette); a deep link focuses its own target instead. Cleared by
+   * the panel after it applies.
+   */
+  pendingSettingsFocusSearch: boolean;
+
   openLogViewerTab: () => void;
 
   /**
@@ -349,6 +358,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
 
     pendingSettingsSearch: null,
 
+    pendingSettingsFocusSearch: false,
+
     openSettingsTab: (target) =>
       setAndReseed((state) => {
         // Deep-link target (#2000): a null category leaves the panel's current
@@ -358,6 +369,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           pendingSettingsPluginId: target?.pluginId ?? null,
           pendingSettingsSection: target?.section ?? null,
           pendingSettingsSearch: target?.search ?? null,
+          // No deep link: the search is where the user goes next (#7174).
+          pendingSettingsFocusSearch: !target?.category && !target?.pluginId && !target?.section,
         };
         const allLeaves = getAllLeaves(state.rootPanel);
 

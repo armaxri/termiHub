@@ -114,6 +114,14 @@ import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./SettingsPanel.css";
 import { clock } from "@/utils/clock";
+import { isMac } from "@/utils/platform";
+import { announce } from "@/services/announcer";
+import {
+  SETTINGS_SEARCH_ANNOUNCE_DELAY_MS,
+  SETTINGS_SEARCH_ANNOUNCE_KEY,
+  isSettingsFindKey,
+  settingsSearchAnnouncement,
+} from "./settingsSearchA11y";
 
 /**
  * The Editor settings category (file types, language packages, custom grammars)
@@ -206,12 +214,17 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const pendingSettingsPluginId = useAppStore((s) => s.pendingSettingsPluginId);
   const pendingSettingsSection = useAppStore((s) => s.pendingSettingsSection);
   const pendingSettingsSearch = useAppStore((s) => s.pendingSettingsSearch);
+  const pendingSettingsFocusSearch = useAppStore((s) => s.pendingSettingsFocusSearch);
 
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>("general");
   const [focusPluginId, setFocusPluginId] = useState<string | null>(null);
   // A `data-settings-anchor` to scroll to once its category has rendered (#6476).
   const [focusSection, setFocusSection] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  // Set when Settings was opened without a deep link: the search takes focus
+  // once the panel shows (#7174).
+  const [focusSearchRequested, setFocusSearchRequested] = useState(false);
   // A shortcut search to fill in on the Keyboard page, set by a shortcut
   // result of the Settings search (#7139) and cleared once the page applied it.
   const [shortcutQueryRequest, setShortcutQueryRequest] = useState<{ text: string } | null>(null);
@@ -449,7 +462,8 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       !pendingSettingsCategory &&
       !pendingSettingsPluginId &&
       !pendingSettingsSection &&
-      pendingSettingsSearch === null
+      pendingSettingsSearch === null &&
+      !pendingSettingsFocusSearch
     ) {
       return;
     }
@@ -466,18 +480,49 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     }
     // A search from elsewhere (the command palette, #6675) fills the box.
     if (pendingSettingsSearch !== null) setSearchQuery(pendingSettingsSearch);
+    // No deep link (Cmd/Ctrl+, or the palette): focus the search (#7174).
+    if (pendingSettingsFocusSearch) setFocusSearchRequested(true);
     useAppStore.setState({
       pendingSettingsCategory: null,
       pendingSettingsPluginId: null,
       pendingSettingsSection: null,
       pendingSettingsSearch: null,
+      pendingSettingsFocusSearch: false,
     });
   }, [
     pendingSettingsCategory,
     pendingSettingsPluginId,
     pendingSettingsSection,
     pendingSettingsSearch,
+    pendingSettingsFocusSearch,
   ]);
+
+  // Put focus in the search once the panel shows (a hidden panel cannot take it).
+  useEffect(() => {
+    if (!focusSearchRequested || !isVisible) return;
+    searchInputRef.current?.focus({ preventScroll: true });
+    setFocusSearchRequested(false);
+  }, [focusSearchRequested, isVisible]);
+
+  // Cmd/Ctrl+F anywhere in Settings focuses and selects the search (#7174).
+  // Bound here, not as a global shortcut, so a terminal keeps its own find key;
+  // the shortcut recorder captures keys before they reach this handler.
+  useEffect(() => {
+    const panel = containerRef.current;
+    if (!panel) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !isSettingsFindKey(e, isMac())) return;
+      const input = searchInputRef.current;
+      if (!input) return;
+      e.preventDefault();
+      // Keep the global shortcut handler (window) from also seeing the key.
+      e.stopPropagation();
+      input.focus();
+      input.select();
+    };
+    panel.addEventListener("keydown", onKeyDown);
+    return () => panel.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Scroll a deep-linked section into view once its category has rendered
   // (#6476: the Plugins view's "Browse plugins…" lands on Browse plugins).
@@ -675,6 +720,23 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     return new Set(matched.map((s) => s.id));
   }, [isSearchActive, searchQuery, experimental]);
 
+  // Announce how many settings and shortcuts match once typing rests (#7174):
+  // the results replace the page silently otherwise.
+  const matchedSettingsCount = visibleFields?.size ?? 0;
+  useEffect(() => {
+    if (!isVisible || !isSearchActive) return;
+    const message = settingsSearchAnnouncement(
+      searchQuery,
+      matchedSettingsCount,
+      shortcutResults.length
+    );
+    const timer = clock.setTimeout(
+      () => announce(message, "polite", { key: SETTINGS_SEARCH_ANNOUNCE_KEY }),
+      SETTINGS_SEARCH_ANNOUNCE_DELAY_MS
+    );
+    return () => clock.clearTimeout(timer);
+  }, [isVisible, isSearchActive, searchQuery, matchedSettingsCount, shortcutResults.length]);
+
   /**
    * Every settings section, keyed by its category. This single table drives both
    * the category view (`visibleFields` undefined → the whole section) and search
@@ -845,7 +907,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       className={`settings-panel ${isVisible ? "" : "settings-panel--hidden"}`}
       data-testid="settings-panel"
     >
-      <SettingsSearch query={searchQuery} onQueryChange={setSearchQuery} />
+      <SettingsSearch ref={searchInputRef} query={searchQuery} onQueryChange={setSearchQuery} />
       <div
         className={`settings-panel__body ${isCompact ? "settings-panel__body--compact" : ""}`}
         data-testid="settings-panel-body"

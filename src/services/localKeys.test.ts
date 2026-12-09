@@ -27,6 +27,7 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/Terminal/Tab.tsx": ["tab"],
   "components/Terminal/StripTab.tsx": ["tab"],
   "components/Terminal/TabGroupChips.tsx": ["tabGroupChip"],
+  "components/Settings/SettingsSearch.tsx": ["settings"],
   "components/Terminal/TerminalSearchBar.tsx": ["terminalSearch"],
   "components/TransferView/TransferView.tsx": ["transferList"],
   "components/TransferView/TransferPane.tsx": ["transferList"],

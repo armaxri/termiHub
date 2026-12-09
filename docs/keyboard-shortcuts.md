@@ -582,6 +582,22 @@ In the terminal's search bar:
 | <kbd>Shift</kbd>+<kbd>Enter</kbd> | Go to the previous match |
 | <kbd>Esc</kbd>                    | Close the search bar     |
 
+## Settings search keys
+
+Opening Settings with its shortcut (<kbd>Cmd</kbd>+<kbd>,</kbd> /
+<kbd>Ctrl</kbd>+<kbd>,</kbd>) or from the command palette puts focus in its
+search field. A link to one setting or section focuses that instead. Anywhere
+in Settings:
+
+| Key                                         | Action                                        |
+| ------------------------------------------- | --------------------------------------------- |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>F</kbd> | Focus the settings search and select its text |
+| <kbd>Esc</kbd>                              | In the search field: clear the search         |
+
+The key belongs to Settings, so a focused terminal keeps <kbd>Cmd</kbd>+<kbd>F</kbd>
+for its own find. While you type, a screen reader hears how many settings and
+shortcuts match.
+
 ## Workspace editor keys
 
 The group tabs in the workspace editor answer to:
