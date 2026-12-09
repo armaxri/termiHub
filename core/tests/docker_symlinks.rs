@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use bollard::exec::{CreateExecOptions, StartExecOptions, StartExecResults};
 use futures_util::StreamExt;
 use support::container::{docker_missing, runtime_client, CleanupGuard};
+use support::test_images::{ensure_image, ALPINE_3};
 use termihub_core::backends::docker::Docker;
 use termihub_core::connection::ConnectionType;
 use termihub_core::files::FileEntry;
@@ -56,10 +57,15 @@ async fn docker_list_dir_reports_symlink_metadata() {
         docker_missing("no reachable container daemon (Docker symlink listing, #4006)");
         return;
     };
+    // Pre-pull through the ECR Public mirror with retry + backoff (#7210).
+    if let Err(e) = ensure_image(&client, ALPINE_3).await {
+        docker_missing(&format!("{e} (Docker symlink listing, #4006)"));
+        return;
+    }
     let mut cleanup = CleanupGuard::default();
 
     let settings = serde_json::json!({
-        "image": "alpine:3",
+        "image": ALPINE_3,
         "shell": "/bin/sh",
         "removeOnExit": true,
     });

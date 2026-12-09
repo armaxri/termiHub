@@ -16,7 +16,8 @@
 //!   `runtime: podman` session. The same lane starts a rootless Podman API
 //!   socket on the ubuntu runner and sets `TERMIHUB_REQUIRE_PODMAN=1`.
 //!
-//! Each pulls the small `alpine` image on first run and skips gracefully when
+//! Each pulls the small `alpine:3` image (through the ECR Public mirror, #7210)
+//! on first run and skips gracefully when
 //! its runtime is unreachable and not required, so it is safe locally and in
 //! the per-PR gate. Only compiled with `--features docker`, keeping it out of
 //! the default unit path.
@@ -42,6 +43,7 @@ use std::time::{Duration, Instant};
 use bollard::container::{InspectContainerOptions, ListContainersOptions};
 use support::container::{runtime_client_for, runtime_required, CleanupGuard};
 use support::fixture_env::require_reported;
+use support::test_images::{ensure_image, ALPINE_3};
 use termihub_core::backends::docker::Docker;
 use termihub_core::config::ContainerRuntime;
 use termihub_core::connection::ConnectionType;
@@ -113,6 +115,18 @@ async fn assert_directory_mount_spawn(runtime: ContainerRuntime, require_env: &s
         return;
     };
 
+    // Pre-pull through the ECR Public mirror with retry + backoff (#7210), so a
+    // registry rate limit is reported clearly instead of as a connect failure.
+    if let Err(e) = ensure_image(&client, ALPINE_3).await {
+        require_reported(
+            false,
+            required,
+            format_args!("{label}: {e}"),
+            format_args!("{require_env} is set but the {label} image pull failed: {e}"),
+        );
+        return;
+    }
+
     // Everything registered here is removed on drop — also when an assertion
     // below panics — so a failing run never leaks a container or directory.
     let mut cleanup = CleanupGuard::for_runtime(runtime.clone());
@@ -129,7 +143,7 @@ async fn assert_directory_mount_spawn(runtime: ContainerRuntime, require_env: &s
     // The exact settings shape the spawn path builds: single writable bind at
     // /workspace, working directory = mount, stopped-not-removed on close.
     let settings = serde_json::json!({
-        "image": "alpine:3",
+        "image": ALPINE_3,
         "shell": "/bin/sh",
         "runtime": runtime,
         "workingDirectory": "/workspace",

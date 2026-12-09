@@ -22,6 +22,10 @@ use std::time::Duration;
 // logic.
 #[path = "../../src/test_fixtures.rs"]
 pub mod fixture_env;
+// Test images routed past Docker Hub's anonymous pull limit, and retried
+// pulls (#7210).
+#[path = "../../src/test_images.rs"]
+pub mod test_images;
 
 // SSH-only imports: the SSH helpers below need the `ssh` feature (and its
 // optional `russh` dependency). Gating them keeps this shared module compilable

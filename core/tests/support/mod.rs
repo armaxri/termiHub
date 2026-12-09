@@ -19,3 +19,7 @@ pub mod container;
 #[path = "../../src/test_fixtures.rs"]
 pub mod fixture_env;
 pub mod golden;
+// Test images routed past Docker Hub's anonymous pull limit, and retried
+// pulls (#7210); included by path like `fixture_env`.
+#[path = "../../src/test_images.rs"]
+pub mod test_images;

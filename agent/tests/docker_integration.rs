@@ -20,6 +20,7 @@ use std::process::{Child, Command};
 use std::time::Duration;
 
 use termihub_core::test_fixtures;
+use termihub_core::test_images::ALPINE_LATEST;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 
@@ -162,10 +163,22 @@ fn docker_available() -> bool {
 /// none, skip — or panic under `TERMIHUB_REQUIRE_DOCKER`, which the nightly
 /// agent-Docker lane sets so the suite cannot go green by skipping (#4338).
 fn docker_ready() -> bool {
-    test_fixtures::require(
+    if !test_fixtures::require(
         docker_available(),
         test_fixtures::REQUIRE_DOCKER_ENV,
         "Docker not available (`docker info` failed)",
+        DOCKER_HINT,
+    ) {
+        return false;
+    }
+    // Pre-pull through the ECR Public mirror with retry + backoff (#7210), so
+    // the daemon's container create never pulls from a throttled registry and
+    // a pull failure is reported with the registry and rate limit named.
+    let pulled = common::pull_test_image(ALPINE_LATEST);
+    test_fixtures::require(
+        pulled.is_ok(),
+        test_fixtures::REQUIRE_DOCKER_ENV,
+        &pulled.err().unwrap_or_default(),
         DOCKER_HINT,
     )
 }
@@ -330,7 +343,7 @@ async fn test_docker_session_basic() {
     }
 
     let (_dir, socket_path) = temp_socket_path("docker-basic");
-    let _daemon = spawn_docker_daemon("docker-basic", &socket_path, "alpine:latest");
+    let _daemon = spawn_docker_daemon("docker-basic", &socket_path, ALPINE_LATEST);
 
     assert!(
         wait_for_socket(&socket_path, Duration::from_secs(30)).await,
@@ -373,7 +386,7 @@ async fn test_docker_session_recovery() {
     // Phase 1: Create initial session, send data, then kill daemon.
     let (_dir, socket_path) = temp_socket_path("docker-recovery");
     {
-        let mut daemon = spawn_docker_daemon("docker-recovery", &socket_path, "alpine:latest");
+        let mut daemon = spawn_docker_daemon("docker-recovery", &socket_path, ALPINE_LATEST);
 
         assert!(
             wait_for_socket(&socket_path, Duration::from_secs(30)).await,
@@ -405,7 +418,7 @@ async fn test_docker_session_recovery() {
 
     // Phase 2: Spawn a new daemon (creates a new container).
     let (_dir2, socket_path2) = temp_socket_path("docker-recovery2");
-    let _daemon2 = spawn_docker_daemon("docker-recovery2", &socket_path2, "alpine:latest");
+    let _daemon2 = spawn_docker_daemon("docker-recovery2", &socket_path2, ALPINE_LATEST);
 
     assert!(
         wait_for_socket(&socket_path2, Duration::from_secs(30)).await,
@@ -436,7 +449,7 @@ async fn test_docker_resize() {
     }
 
     let (_dir, socket_path) = temp_socket_path("docker-resize");
-    let _daemon = spawn_docker_daemon("docker-resize", &socket_path, "alpine:latest");
+    let _daemon = spawn_docker_daemon("docker-resize", &socket_path, ALPINE_LATEST);
 
     assert!(
         wait_for_socket(&socket_path, Duration::from_secs(30)).await,
@@ -471,7 +484,7 @@ async fn test_docker_kill() {
     }
 
     let (_dir, socket_path) = temp_socket_path("docker-kill");
-    let mut daemon = spawn_docker_daemon("docker-kill", &socket_path, "alpine:latest");
+    let mut daemon = spawn_docker_daemon("docker-kill", &socket_path, ALPINE_LATEST);
 
     assert!(
         wait_for_socket(&socket_path, Duration::from_secs(30)).await,
@@ -707,7 +720,7 @@ async fn test_docker_session_monitoring_proc_container_uses_proc() {
     if !docker_ready() {
         return;
     }
-    let Some(container) = start_container("proc", "alpine:latest", &["sleep", "300"]) else {
+    let Some(container) = start_container("proc", ALPINE_LATEST, &["sleep", "300"]) else {
         test_fixtures::missing(
             test_fixtures::REQUIRE_DOCKER_ENV,
             "could not start an alpine container",
@@ -805,7 +818,7 @@ async fn test_docker_session_browses_inside_the_container() {
         "-c",
         "echo inside > /tmp/marker-3242 && sleep 300",
     ];
-    let Some(container) = start_container("files", "alpine:latest", &args) else {
+    let Some(container) = start_container("files", ALPINE_LATEST, &args) else {
         test_fixtures::missing(
             test_fixtures::REQUIRE_DOCKER_ENV,
             "could not start an alpine container",
