@@ -24,10 +24,11 @@ import {
   isValidModifierOnlyCombo,
   releaseBindingFrom,
   onOverridesReplaced,
+  modKeyAccelerator,
 } from "@/services/keybindings";
 import {
-  MODIFIER_ONLY_RECORDING_INSTRUCTIONS,
-  MODIFIER_ONLY_REJECTION_TEXT,
+  modifierOnlyRecordingInstructions,
+  modifierOnlyRejectionText,
 } from "./modifierOnlyRecorder";
 import {
   deadKeyRejectionText,
@@ -294,7 +295,7 @@ export function KeyboardSettings({
     setRecordingAction(binding.action);
     setNotice(null);
     const instructions = binding.modifierOnly
-      ? MODIFIER_ONLY_RECORDING_INSTRUCTIONS
+      ? modifierOnlyRecordingInstructions()
       : RECORDING_INSTRUCTIONS;
     setAnnouncement(`Recording shortcut for ${binding.label}. ${instructions}`);
   }, []);
@@ -313,7 +314,7 @@ export function KeyboardSettings({
       const text =
         reason === "dead-key"
           ? deadKeyRejectionText(binding.label)
-          : `${MODIFIER_ONLY_REJECTION_TEXT[reason]} ${binding.label} shortcut unchanged.`;
+          : `${modifierOnlyRejectionText(reason)} ${binding.label} shortcut unchanged.`;
       showNotice(binding, { text });
     },
     [showNotice]
@@ -436,7 +437,7 @@ export function KeyboardSettings({
         </SettingsField>
         <SettingsField
           label="Let editor tabs handle their own editing shortcuts"
-          hint="When on, shortcuts like Find (Cmd/Ctrl+F), Replace, and Select All go to the focused editor or input instead of the global app while an editor tab is active."
+          hint={`When on, shortcuts like Find (${modKeyAccelerator("F")}), Replace, and Select All go to the focused editor or input instead of the global app while an editor tab is active.`}
         >
           <Toggle
             checked={editorDelegationEnabled}

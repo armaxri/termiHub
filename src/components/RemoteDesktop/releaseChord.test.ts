@@ -41,7 +41,8 @@ describe("releaseChord (#4328, #4524)", () => {
     expect(isReleaseChord(mods({ ctrlKey: true, metaKey: true }))).toBe(true);
     expect(isReleaseChord(mods({ ctrlKey: true, altKey: true, shiftKey: true }))).toBe(false);
     expect(releaseChordLabel(true)).toBe("Cmd+Ctrl");
-    expect(releaseChordLabel(false)).toBe("Ctrl+Cmd");
+    // The meta key is Win on Windows and Super on Linux (#7188).
+    expect(releaseChordLabel(false)).toMatch(/^Ctrl\+(Win|Super)$/);
   });
 
   it("falls back to the default when the override is unbound", () => {
