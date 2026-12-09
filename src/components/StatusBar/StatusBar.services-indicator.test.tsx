@@ -113,6 +113,9 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     const item = indicator();
     expect(item?.textContent).toBe("1 reconnecting");
     expect(item?.getAttribute("aria-label")).toMatch(/^Shop database.* — click to open Services$/);
+    // Down for now: the amber dot, as its row carries (#7091).
+    const dot = container.querySelector('[data-testid="services-indicator-dot"]');
+    expect(dot?.classList.contains("status-dot--notice")).toBe(true);
   });
 
   it("counts tunnels, too (#6063)", async () => {

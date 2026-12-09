@@ -10,6 +10,8 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { usePluginUpdateStore } from "@/plugins/pluginUpdateStore";
 import { useMonitorDownAlerts } from "@/components/NetworkTools/monitorDownAlerts";
+import { useServicesSeen } from "@/components/ServicesSidebar/servicesAttention";
+import type { TunnelConfig } from "@/types/tunnel";
 import type { InstalledPlugin, PluginIndexEntryView } from "@/types/plugin";
 import type { UpdateInfo } from "@/types/connection";
 import { withTooltip } from "@/test/tooltip";
@@ -69,6 +71,7 @@ beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState());
   usePluginUpdateStore.setState({ entries: {}, indexOffers: {} });
   useMonitorDownAlerts.setState({ downIds: [] });
+  useServicesSeen.setState({ seen: [] });
 });
 
 afterEach(() => {
@@ -168,5 +171,82 @@ describe("activity bar attention (#6901)", () => {
     expect(el("activity-bar-settings")!.getAttribute("aria-label")).toBe(
       "Settings, security update available"
     );
+  });
+});
+
+describe("Services activity-bar badge (#7091)", () => {
+  const STATS = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
+  const tunnel = (id: string): TunnelConfig => ({
+    id,
+    name: id,
+    sshConnectionId: "conn",
+    tunnelType: { type: "dynamic", config: { localHost: "127.0.0.1", localPort: 1080 } },
+    autoStart: false,
+    reconnectOnDisconnect: false,
+  });
+  const states = (...statuses: string[]) =>
+    Object.fromEntries(statuses.map((status, i) => [`t${i}`, { status, stats: STATS }])) as never;
+  const button = () => el("activity-bar-services")!;
+  const badge = () => el("activity-bar-badge-services");
+
+  beforeEach(() => {
+    useAppStore.setState({
+      sidebarView: "connections",
+      tunnels: ["t0", "t1", "t2"].map(tunnel),
+      tunnelStates: states("connected", "connected", "connected"),
+    });
+  });
+
+  it("has no badge while every service runs", () => {
+    render();
+    expect(badge()).toBeNull();
+    expect(button().getAttribute("aria-label")).toBe("Services");
+  });
+
+  it("counts failed tunnels in red, and the name says them", () => {
+    useAppStore.setState({ tunnelStates: states("error", "error", "error") });
+    render();
+    expect(badge()!.textContent).toBe("3");
+    expect(badge()!.dataset.tone).toBe("error");
+    expect(badge()!.getAttribute("aria-hidden")).toBe("true");
+    expect(button().getAttribute("aria-label")).toBe("Services, 3 errors");
+  });
+
+  it("is amber for what is not reachable, and has none for a reconnect", () => {
+    useAppStore.setState({ tunnelStates: states("notReachable", "connected", "connected") });
+    render();
+    expect(badge()!.dataset.tone).toBe("notice");
+    expect(button().getAttribute("aria-label")).toBe("Services, 1 not reachable");
+
+    act(() => useAppStore.setState({ tunnelStates: states("reconnecting", "connected") }));
+    expect(badge()).toBeNull();
+  });
+
+  it("goes when the failure is resolved", () => {
+    useAppStore.setState({ tunnelStates: states("error", "connected", "connected") });
+    render();
+    expect(badge()!.textContent).toBe("1");
+    act(() =>
+      useAppStore.setState({ tunnelStates: states("connected", "connected", "connected") })
+    );
+    expect(badge()).toBeNull();
+    expect(button().getAttribute("aria-label")).toBe("Services");
+  });
+
+  it("goes once the Services view showed it, and comes back for a new failure", () => {
+    useAppStore.setState({ tunnelStates: states("error", "connected", "connected") });
+    render();
+    expect(badge()).not.toBeNull();
+
+    // Opening the view acknowledges what it shows.
+    act(() => useAppStore.setState({ sidebarView: "services", sidebarCollapsed: false }));
+    expect(badge()).toBeNull();
+    act(() => useAppStore.setState({ sidebarView: "connections" }));
+    expect(badge()).toBeNull();
+
+    // A second tunnel fails while the view is closed: only it is counted.
+    act(() => useAppStore.setState({ tunnelStates: states("error", "error", "connected") }));
+    expect(badge()!.textContent).toBe("1");
+    expect(button().getAttribute("aria-label")).toBe("Services, 1 error");
   });
 });
