@@ -416,6 +416,43 @@ async fn run_serial_writer<W: SerialByteWriter>(
     }
 }
 
+/// Settings key of the serial "Local echo" switch (#7110).
+pub const LOCAL_ECHO_KEY: &str = "localEcho";
+
+/// The serial "Local echo" switch (#7110): **off by default**.
+///
+/// The backend never reads it: the terminal applies it client-side, writing
+/// what the user types or pastes to the screen as it is sent. It is in the
+/// schema so the connection editor (desktop and agent-hosted serial) offers
+/// it and the saved connection carries it.
+fn local_echo_field() -> SettingsField {
+    SettingsField {
+        key: LOCAL_ECHO_KEY.to_string(),
+        label: "Local echo".to_string(),
+        description: Some("Show what you type for devices that do not echo it".to_string()),
+        help_text: Some(
+            concat!(
+                "Off by default. Turn it on for a device that does not send back what it ",
+                "receives (AT-command modems, many bootloaders and microcontroller command ",
+                "parsers): termiHub then writes typed and pasted text to the terminal as it ",
+                "is sent, and Enter starts a new line.\n\n",
+                "Leave it off for a device that echoes, such as a Linux login console or a ",
+                "shell: with both on, every character shows twice. Switch it for the open ",
+                "tab with Local echo in the tab's serial menu, next to Line ending (CR, LF ",
+                "or CR+LF), which changes what Enter sends.",
+            )
+            .to_string(),
+        ),
+        field_type: FieldType::Boolean,
+        required: false,
+        default: Some(serde_json::json!(false)),
+        placeholder: None,
+        supports_env_expansion: false,
+        supports_tilde_expansion: false,
+        visible_when: None,
+    }
+}
+
 /// The serial "Auto-reconnect" switch (#5390): **on by default**, like Tera
 /// Term's COM-port auto-reconnect.
 fn auto_reconnect_field() -> SettingsField {
@@ -560,6 +597,7 @@ impl ConnectionType for Serial {
                         supports_tilde_expansion: false,
                         visible_when: None,
                     },
+                    local_echo_field(),
                     auto_reconnect_field(),
                 ],
             }],
@@ -788,7 +826,46 @@ mod tests {
         assert!(keys.contains(&"parity"));
         assert!(keys.contains(&"flowControl"));
         assert!(keys.contains(&"autoReconnect"));
-        assert_eq!(keys.len(), 7);
+        assert!(keys.contains(&"localEcho"));
+        assert_eq!(keys.len(), 8);
+    }
+
+    #[test]
+    fn schema_local_echo_is_off_by_default() {
+        // #7110: a device that echoes must not show every character twice, so
+        // local echo is opt-in, and its help says when to leave it off.
+        let schema = Serial::new().settings_schema();
+        let field = schema.groups[0]
+            .fields
+            .iter()
+            .find(|f| f.key == LOCAL_ECHO_KEY)
+            .expect("localEcho field");
+        assert!(matches!(field.field_type, FieldType::Boolean));
+        assert_eq!(field.default, Some(serde_json::json!(false)));
+        assert!(!field.required);
+        let help = field.help_text.as_deref().expect("localEcho help");
+        assert!(
+            help.contains("twice"),
+            "help warns about double echo: {help}"
+        );
+        assert!(
+            help.contains("Line ending"),
+            "help names the line ending switch: {help}"
+        );
+    }
+
+    #[test]
+    fn connect_config_accepts_local_echo() {
+        // The backend ignores the client-side flag; a saved connection that
+        // carries it still parses into the serial configuration.
+        let config: SerialConfig = serde_json::from_value(serde_json::json!({
+            "port": "/dev/ttyUSB0",
+            "baudRate": "115200",
+            "localEcho": true,
+        }))
+        .expect("a localEcho flag must not break the serial config");
+        assert_eq!(config.port, "/dev/ttyUSB0");
+        assert_eq!(config.baud_rate, 115200);
     }
 
     #[test]

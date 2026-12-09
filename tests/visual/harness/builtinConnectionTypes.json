@@ -342,6 +342,19 @@
               "supportsTildeExpansion": false
             },
             {
+              "default": false,
+              "description": "Show what you type for devices that do not echo it",
+              "fieldType": {
+                "type": "boolean"
+              },
+              "helpText": "Off by default. Turn it on for a device that does not send back what it receives (AT-command modems, many bootloaders and microcontroller command parsers): termiHub then writes typed and pasted text to the terminal as it is sent, and Enter starts a new line.\n\nLeave it off for a device that echoes, such as a Linux login console or a shell: with both on, every character shows twice. Switch it for the open tab with Local echo in the tab's serial menu, next to Line ending (CR, LF or CR+LF), which changes what Enter sends.",
+              "key": "localEcho",
+              "label": "Local echo",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
               "default": true,
               "description": "Reopen the port when the device comes back",
               "fieldType": {
