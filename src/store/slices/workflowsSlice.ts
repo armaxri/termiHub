@@ -451,7 +451,7 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
     results.forEach((result, index) => {
       if (result) outcomes.push({ title: targets[index].title, result });
     });
-    toastFanoutSummary(workflow.name, outcomes, targets.length, skipped, toastId);
+    toastFanoutSummary(workflow.name, outcomes, targets.length, skipped, toastId, workflow.id);
   },
 
   cancelWorkflowRun: (runId, reason) => {

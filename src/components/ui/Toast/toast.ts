@@ -126,6 +126,11 @@ export interface ToastFailure {
   testId?: string;
 }
 
+/** `text` ending in sentence punctuation, so a next step can follow it (#7164). */
+function endSentence(text: string): string {
+  return /[.!?…]$/.test(text) ? text : `${text}.`;
+}
+
 /** The success/error messages a loading toast resolves into. */
 export interface ToastPromiseMessages<T> {
   /** Message shown while the promise is pending. */
@@ -706,7 +711,10 @@ export const toast: ToastApi = {
       ? { label: "Retry", onClick: retry, testId: retryTestId }
       : action;
     return toast.error(title, {
-      description: [description, next].filter(Boolean).join(" ") || undefined,
+      description:
+        [description && next ? endSentence(description) : description, next]
+          .filter(Boolean)
+          .join(" ") || undefined,
       action: recovery,
       cancel,
       id,
