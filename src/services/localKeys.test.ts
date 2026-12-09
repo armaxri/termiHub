@@ -6,6 +6,7 @@ import {
   formatLocalKeys,
   localKeyAriaTokens,
   localKeyContext,
+  localKeyShortcut,
   localKeysMarkdownRows,
   type LocalKeyContextId,
 } from "./localKeys";
@@ -162,5 +163,20 @@ describe("local keys table (#6597)", () => {
         );
       }
     }
+  });
+});
+
+describe("localKeyShortcut (#7173)", () => {
+  it("formats a widget key for the menu, per platform", () => {
+    expect(localKeyShortcut("treeRow", "rename", 0, false)).toBe("F2");
+    expect(localKeyShortcut("treeRow", "delete", 0, true)).toBe("Delete");
+    expect(localKeyShortcut("treeRow", "activate", 0, false)).toBe("Enter");
+    expect(localKeyShortcut("tab", "reorder", 0, true)).toBe("Cmd+Shift+←");
+    expect(localKeyShortcut("tab", "reorder", 1, false)).toBe("Ctrl+Shift+→");
+  });
+
+  it("throws on a key the table does not list", () => {
+    expect(() => localKeyShortcut("treeRow", "nope")).toThrow(/treeRow\.nope/);
+    expect(() => localKeyShortcut("tab", "reorder", 5)).toThrow();
   });
 });

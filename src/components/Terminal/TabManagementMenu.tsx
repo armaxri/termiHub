@@ -18,6 +18,8 @@ import type { WindowInfo } from "@/types/window";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
 import { buildWindowPickerEntries, hasOtherWindows, tabCountHint } from "@/utils/windowPicker";
 import { keepsPinnedHint } from "@/utils/pinnedTabs";
+import { getActionAccelerator } from "@/services/keybindings";
+import { localKeyShortcut } from "@/services/localKeys";
 
 /**
  * The tab-management actions every tab kind's context menu offers (#7061):
@@ -31,6 +33,11 @@ import { keepsPinnedHint } from "@/utils/pinnedTabs";
  * placed by the caller between {@link TabManagementTop} and the move, colour
  * and close sections. New tab-wide actions (like pinning, #7060) are added
  * here so every kind gets them at once.
+ *
+ * Items that have a key show it in the menu's shortcut slot (#7173), the way
+ * the terminal menu does: a rebindable action shows its live binding (and
+ * nothing once it is unbound), and a key of the focused tab (Move left/right)
+ * comes from the widget-keys table in `services/localKeys.ts`.
  */
 export interface TabManagementActions {
   /** Rename the tab; omitted where the kind cannot be renamed. */
@@ -88,7 +95,11 @@ export function TabManagementTop({
         </MenuItem>
       )}
       {onPin && (
-        <MenuItem onSelect={() => onPin()} data-testid="tab-context-pin">
+        <MenuItem
+          onSelect={() => onPin()}
+          shortcut={getActionAccelerator("toggle-pin-tab")}
+          data-testid="tab-context-pin"
+        >
           {pinned ? (
             <>
               <PinOff size={ICON_SIZE.sm} /> Unpin tab
@@ -137,6 +148,7 @@ export function TabManagementMove({
       <MenuItem
         disabled={!onMoveLeft}
         onSelect={() => onMoveLeft?.()}
+        shortcut={localKeyShortcut("tab", "reorder", 0)}
         data-testid="tab-context-move-left"
       >
         <ArrowLeft size={ICON_SIZE.sm} /> Move left
@@ -144,6 +156,7 @@ export function TabManagementMove({
       <MenuItem
         disabled={!onMoveRight}
         onSelect={() => onMoveRight?.()}
+        shortcut={localKeyShortcut("tab", "reorder", 1)}
         data-testid="tab-context-move-right"
       >
         <ArrowRight size={ICON_SIZE.sm} /> Move right
@@ -163,6 +176,11 @@ export function TabManagementMove({
               <MenuItem
                 key={target.panelId}
                 onSelect={() => onMoveToPanel(target.panelId)}
+                shortcut={
+                  target.direction
+                    ? getActionAccelerator(`move-tab-to-panel-${target.direction}`)
+                    : null
+                }
                 data-testid={`tab-context-move-panel-${target.panelId}`}
               >
                 <LayoutGrid size={ICON_SIZE.sm} /> {target.place}
@@ -173,7 +191,11 @@ export function TabManagementMove({
         </MenuSub>
       )}
       {onMoveToNewWindow && (
-        <MenuItem onSelect={() => onMoveToNewWindow()} data-testid="tab-context-move-new-window">
+        <MenuItem
+          onSelect={() => onMoveToNewWindow()}
+          shortcut={getActionAccelerator("move-tab-to-new-window")}
+          data-testid="tab-context-move-new-window"
+        >
           <ExternalLink size={ICON_SIZE.sm} /> Move to new window
         </MenuItem>
       )}
@@ -185,6 +207,7 @@ export function TabManagementMove({
           <MenuSubContent data-testid="tab-context-move-window-submenu">
             <MenuItem
               onSelect={() => onMoveToNewWindow()}
+              shortcut={getActionAccelerator("move-tab-to-new-window")}
               data-testid="tab-context-move-window-new"
             >
               <Plus size={ICON_SIZE.sm} /> New window
@@ -249,7 +272,11 @@ export function TabManagementClose({
 >) {
   return (
     <>
-      <MenuItem onSelect={() => onClose()} data-testid="tab-context-close">
+      <MenuItem
+        onSelect={() => onClose()}
+        shortcut={getActionAccelerator("close-tab")}
+        data-testid="tab-context-close"
+      >
         <X size={ICON_SIZE.sm} /> Close tab
       </MenuItem>
       {onCloseOthers && (

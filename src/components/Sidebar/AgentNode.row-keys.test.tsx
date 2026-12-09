@@ -199,6 +199,34 @@ describe("AgentNode — row action keys (#5181)", () => {
       expect(q("context-agent-delete")).not.toBeNull();
     });
 
+    it("the menu items show their row keys (#7173)", async () => {
+      const shortcut = (testId: string) =>
+        q(testId)!.querySelector(".ui-menu__shortcut")?.textContent ?? undefined;
+      await render();
+      await openWith(defRow("d1"), "F10", { shiftKey: true });
+      expect(shortcut("context-agent-def-edit")).toBe("F2");
+      expect(shortcut("context-agent-def-delete")).toBe("Delete");
+      expect(shortcut("context-agent-def-duplicate")).toBeUndefined();
+    });
+
+    it("the folder menu shows its row keys (#7173)", async () => {
+      const shortcut = (testId: string) =>
+        q(testId)!.querySelector(".ui-menu__shortcut")?.textContent ?? undefined;
+      await render();
+      await openWith(folderRow(), "ContextMenu");
+      expect(shortcut("context-agent-folder-rename")).toBe("F2");
+      expect(shortcut("context-agent-folder-delete")).toBe("Delete");
+    });
+
+    it("the agent menu shows its row keys (#7173)", async () => {
+      const shortcut = (testId: string) =>
+        q(testId)!.querySelector(".ui-menu__shortcut")?.textContent ?? undefined;
+      await render();
+      await openWith(headerToggle(), "F10", { shiftKey: true });
+      expect(shortcut("context-agent-edit")).toBe("F2");
+      expect(shortcut("context-agent-delete")).toBe("Delete");
+    });
+
     it("Escape returns focus to the row", async () => {
       await render();
       const row = defRow("d1");

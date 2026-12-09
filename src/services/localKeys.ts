@@ -363,3 +363,23 @@ export function localKeyAriaTokens(context: LocalKeyContext): Set<string> {
   }
   return tokens;
 }
+
+/**
+ * The key a context-menu item shows for an action a focused widget also does
+ * by key (#7173): the first key the table lists for `keyId` in `contextId`,
+ * as the running platform types it — `F2`, `Delete`, `Enter`, `Cmd+Shift+←`.
+ * Menus use this, not a hand-written string, so the hint and the widget's
+ * keys stay one table. Throws on an unknown key, so a renamed entry fails its
+ * test instead of silently dropping the hint.
+ */
+export function localKeyShortcut(
+  contextId: LocalKeyContextId,
+  keyId: string,
+  index = 0,
+  mac: boolean = isMac()
+): string {
+  const key = localKeyContext(contextId).keys.find((k) => k.id === keyId);
+  const combo = key?.keys[index];
+  if (!combo) throw new Error(`Unknown local key: ${contextId}.${keyId}[${index}]`);
+  return formatLocalKeys([combo], mac)[0];
+}

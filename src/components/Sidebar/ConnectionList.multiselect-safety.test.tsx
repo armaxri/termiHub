@@ -179,7 +179,10 @@ describe("ConnectionList — safe multi-select (#6838)", () => {
   it("menu names the count and hides one-row items in a multi-selection", async () => {
     await render([conn("a"), conn("b"), conn("c"), conn("d")]);
     openMenu("a");
-    expect(q("context-connection-delete").textContent?.trim()).toBe("Delete");
+    // The label alone, without the Delete key hint beside it (#7173).
+    const deleteItem = q("context-connection-delete").cloneNode(true) as HTMLElement;
+    deleteItem.querySelector(".ui-menu__shortcut")?.remove();
+    expect(deleteItem.textContent?.trim()).toBe("Delete");
     expect(q("context-connection-duplicate")).not.toBeNull();
     expect(q("context-connection-move-up")).not.toBeNull();
     act(() => {
