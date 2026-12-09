@@ -133,7 +133,9 @@ import {
   treeRowKeyShortcuts,
   type FocusTarget,
 } from "@/utils/treeRowKeys";
-import { agentFolderDeleteMessage, remoteAgentDeleteMessage } from "./agentDeleteMessages";
+import { agentFolderDeleteMessage } from "./agentDeleteMessages";
+import { ConfirmAgentDeleteDialog } from "./ConfirmAgentDeleteDialog";
+import { stopAgentSession } from "./agentSessionStop";
 import { InlineFolderInput, type InlineFolderCancelReason } from "./InlineFolderInput";
 import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
 import { folderRenameError } from "@/utils/folderRename";
@@ -1293,7 +1295,6 @@ export function AgentNode({
   const connectRemoteAgent = useAppStore((s) => s.connectRemoteAgent);
   const disconnectRemoteAgent = useAppStore((s) => s.disconnectRemoteAgent);
   const shutdownRemoteAgent = useAppStore((s) => s.shutdownRemoteAgent);
-  const deleteRemoteAgent = useAppStore((s) => s.deleteRemoteAgent);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [pendingShutdown, setPendingShutdown] = useState<PendingAgentShutdown | null>(null);
   // Where focus goes once a keyboard-started delete removes this agent (#5181).
@@ -2005,16 +2006,40 @@ export function AgentNode({
   );
 
   // A persistent shell lives on the agent so that it survives, so Stop asks
-  // first (#5375). Holds the definition awaiting confirmation, or null.
-  const [pendingStop, setPendingStop] = useState<AgentDefinitionInfo | null>(null);
-  const handleStopPersistent = useCallback((_agentId: string, def: AgentDefinitionInfo) => {
-    setPendingStop(def);
-  }, []);
+  // first (#5375). Holds the stop awaiting confirmation, or null: a saved
+  // connection's background session, or a row of "Active sessions" (#7124).
+  const [pendingStop, setPendingStop] = useState<{ name: string; stop: () => void } | null>(null);
+  const handleStopPersistent = useCallback(
+    (_agentId: string, def: AgentDefinitionInfo) => {
+      setPendingStop({
+        name: def.name,
+        stop: () => void stopPersistentSession(`${agent.id}:${def.id}`),
+      });
+    },
+    [agent.id, stopPersistentSession]
+  );
+  // Stop a session listed under "Active sessions" (#7124): ad hoc and orphaned
+  // ones too, which have no saved connection to stop them from.
+  const handleStopActiveSession = useCallback(
+    (session: AgentSessionInfo, name: string) => {
+      const stop = (): void => {
+        stopAgentSession(agent.id, session).catch((err: unknown) => {
+          toast.failure({
+            title: tf("agent.session.stopFailed", { name }),
+            reason: err,
+            retry: stop,
+          });
+        });
+      };
+      setPendingStop({ name, stop });
+    },
+    [agent.id]
+  );
   const confirmStopPersistent = useCallback(() => {
-    const def = pendingStop;
+    const pending = pendingStop;
     setPendingStop(null);
-    if (def) void stopPersistentSession(`${agent.id}:${def.id}`);
-  }, [agent.id, pendingStop, stopPersistentSession]);
+    pending?.stop();
+  }, [pendingStop]);
 
   // Activate a row: folders toggle, sessions attach, definitions open — shared
   // by Enter (via the roving-nav handler) and Space (tree-specific handler).
@@ -2535,12 +2560,10 @@ export function AgentNode({
       )}
 
       {confirmingDelete && (
-        <ConfirmDeleteDialog
-          open
-          message={remoteAgentDeleteMessage(agent)}
-          onConfirm={() => {
+        <ConfirmAgentDeleteDialog
+          agent={agent}
+          onDeleted={() => {
             setConfirmingDelete(false);
-            deleteRemoteAgent(agent.id);
             if (deleteFocusRef.current) rescueFocusAfterRemoval(deleteFocusRef.current);
             deleteFocusRef.current = null;
           }}
@@ -2631,54 +2654,77 @@ export function AgentNode({
                   </div>
                   {agentSessions.map((session) => {
                     const rowIndex = getNodeIndex(session.sessionId);
+                    const label = sessionLabels.get(session.sessionId) ?? session.title;
                     return (
-                      <TreeItemRow
-                        key={session.sessionId}
-                        buttonRef={getRowRef(rowIndex)}
-                        indentPx={32}
-                        ariaLevel={1}
-                        tabIndex={rowIndex === activeIndex ? 0 : -1}
-                        title={`${sessionLabels.get(session.sessionId) ?? session.title} (${session.status})`}
-                        onClick={
-                          openSessionTabs.has(session.sessionId)
-                            ? () => handleAttachSession(session)
-                            : undefined
-                        }
-                        onDoubleClick={() => handleAttachSession(session)}
-                        onKeyDown={(e) => handleTreeKeyDown(e, session.sessionId)}
-                        onFocus={() => handleRowFocus(rowIndex)}
-                      >
-                        <SessionTypeIcon type={session.type} />
-                        <TreeLabel
-                          testId={`agent-session-label-${session.sessionId}`}
-                          siblings={sessionNames}
-                        >
-                          {sessionLabels.get(session.sessionId) ?? session.title}
-                        </TreeLabel>
-                        {/* The session an open tab shows (#5960): an icon,
+                      <ContextMenuRoot key={session.sessionId}>
+                        <ContextMenuTrigger asChild>
+                          <TreeItemRow
+                            testId={`agent-session-${session.sessionId}`}
+                            buttonRef={getRowRef(rowIndex)}
+                            indentPx={32}
+                            ariaLevel={1}
+                            tabIndex={rowIndex === activeIndex ? 0 : -1}
+                            title={`${sessionLabels.get(session.sessionId) ?? session.title} (${session.status})`}
+                            onClick={
+                              openSessionTabs.has(session.sessionId)
+                                ? () => handleAttachSession(session)
+                                : undefined
+                            }
+                            onDoubleClick={() => handleAttachSession(session)}
+                            onKeyDown={(e) => handleTreeKeyDown(e, session.sessionId)}
+                            onFocus={() => handleRowFocus(rowIndex)}
+                          >
+                            <SessionTypeIcon type={session.type} />
+                            <TreeLabel
+                              testId={`agent-session-label-${session.sessionId}`}
+                              siblings={sessionNames}
+                            >
+                              {sessionLabels.get(session.sessionId) ?? session.title}
+                            </TreeLabel>
+                            {/* The session an open tab shows (#5960): an icon,
                             so the row keeps its name only. */}
-                        {openSessionTabs.has(session.sessionId) && (
-                          <span
-                            className="agent-node__open-marker"
-                            role="img"
-                            aria-label="Open in a tab"
-                            title="Open in a tab"
-                            data-testid={`agent-session-open-${session.sessionId}`}
-                          >
-                            <AppWindow size={ICON_SIZE.xs} aria-hidden="true" />
-                          </span>
-                        )}
-                        {/* Names, not settings (#5770): a running session is
+                            {openSessionTabs.has(session.sessionId) && (
+                              <span
+                                className="agent-node__open-marker"
+                                role="img"
+                                aria-label="Open in a tab"
+                                title="Open in a tab"
+                                data-testid={`agent-session-open-${session.sessionId}`}
+                              >
+                                <AppWindow size={ICON_SIZE.xs} aria-hidden="true" />
+                              </span>
+                            )}
+                            {/* Names, not settings (#5770): a running session is
                             routine; only an exited one gets a marker. */}
-                        {session.status !== "running" && (
-                          <span
-                            className="connection-tree__type"
-                            data-testid={`agent-session-status-${session.sessionId}`}
+                            {session.status !== "running" && (
+                              <span
+                                className="connection-tree__type"
+                                data-testid={`agent-session-status-${session.sessionId}`}
+                              >
+                                {agentSessionStatusLabel(session.status)}
+                              </span>
+                            )}
+                          </TreeItemRow>
+                        </ContextMenuTrigger>
+                        <ContextMenuContent>
+                          <MenuItem
+                            onSelect={() => handleAttachSession(session)}
+                            icon={<AppWindow size={ICON_SIZE.sm} />}
+                            data-testid={`context-agent-session-open-${session.sessionId}`}
                           >
-                            {agentSessionStatusLabel(session.status)}
-                          </span>
-                        )}
-                      </TreeItemRow>
+                            {t("agent.session.open")}
+                          </MenuItem>
+                          <MenuSeparator />
+                          <MenuItem
+                            danger
+                            onSelect={() => handleStopActiveSession(session, label)}
+                            icon={<Square size={ICON_SIZE.sm} />}
+                            data-testid={`context-agent-session-stop-${session.sessionId}`}
+                          >
+                            {t("agent.session.stop")}
+                          </MenuItem>
+                        </ContextMenuContent>
+                      </ContextMenuRoot>
                     );
                   })}
                 </>

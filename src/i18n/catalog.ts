@@ -1813,6 +1813,40 @@ const en = {
   "agent.shutdown.toast.background.one": "1 background session keeps running.",
   "agent.shutdown.toast.background.other": "{count} background sessions keep running.",
   "agent.shutdown.failed": "Couldn't shut down the agent on “{agent}”",
+  // Stopping background sessions from the agent's lists (#7124).
+  "agent.session.open": "Open in a tab",
+  "agent.session.stop": "Stop session…",
+  "agent.session.stopFailed": "Couldn't stop “{name}”",
+  "agent.sessions.stopFailed.one": "Couldn't stop 1 session on “{agent}”",
+  "agent.sessions.stopFailed.other": "Couldn't stop {count} sessions on “{agent}”",
+  "runningSessions.listFailed": "Couldn't list running sessions",
+  "runningSessions.retry": "Retry",
+  "runningSessions.stop": "Stop",
+  "runningSessions.stopAll": "Stop all…",
+  "runningSessions.stopOther.title": "Stop a session another desktop uses?",
+  "runningSessions.stopOther.message":
+    "Another desktop is using “{name}”. Stopping it ends it there too.",
+  "runningSessions.stopAll.title": "Stop all sessions on “{agent}”?",
+  "runningSessions.stopAll.message": "{count} sessions running on “{agent}” will end.",
+  "runningSessions.stopAll.others.one": "1 of them is used by another desktop and ends there too.",
+  "runningSessions.stopAll.others.other":
+    "{count} of them are used by another desktop and end there too.",
+  "runningSessions.stopAll.confirm": "Stop all",
+  // Deleting an agent leaves what it runs on its host (#7124).
+  "agent.delete.title": "Delete agent “{agent}”?",
+  "agent.delete.connected": "Deleting it also disconnects it.",
+  "agent.delete.keeps":
+    "{what} keep running on {host}, and termiHub can no longer reach them. The agent stays installed there.",
+  "agent.delete.keeps.one":
+    "{what} keeps running on {host}, and termiHub can no longer reach it. The agent stays installed there.",
+  "agent.delete.keeps.unknown":
+    "Whatever it runs on {host} keeps running there, and the agent stays installed there.",
+  "agent.delete.keeps.nothing": "The agent stays installed on {host}.",
+  "agent.delete.stopFirst": "Stop and delete ends them first.",
+  "agent.delete.undo": "This cannot be undone.",
+  "agent.delete.confirm": "Delete",
+  "agent.delete.stopAndDelete": "Stop and delete",
+  "agent.delete.stopFailed": "Couldn't stop what “{agent}” runs, so it was not deleted",
 } as const;
 
 /** A stable id naming one catalog message. */
