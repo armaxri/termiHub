@@ -73,3 +73,38 @@ export function bulkCloseCounts(
 export function keepsPinnedHint(keepsPinned: number): string | null {
   return keepsPinned > 0 ? `keeps ${keepsPinned} pinned` : null;
 }
+
+/**
+ * The share of the strip the pinned tabs may take before they go icon-only
+ * (#7073): the rest is left to the scrolling unpinned tabs.
+ */
+export const PINNED_STRIP_SHARE = 0.5;
+
+/**
+ * Whether the pinned tabs, which need `fullWidth` pixels with their titles,
+ * show icon-only in a strip `stripWidth` wide (#7073). Pinned tabs stay at the
+ * start of the strip and do not scroll with the rest; when they would take
+ * more than {@link PINNED_STRIP_SHARE} of it, they drop their titles. If even
+ * that is too wide, the pinned group scrolls on its own.
+ */
+export function pinnedGroupCompact(fullWidth: number, stripWidth: number): boolean {
+  if (stripWidth <= 0 || fullWidth <= 0) return false;
+  // Half a pixel of slack: sub-pixel layout must not flip the group.
+  return fullWidth > stripWidth * PINNED_STRIP_SHARE + 0.5;
+}
+
+/**
+ * The scroll offset that shows a pinned tab spanning `left`–`right` (in the
+ * pinned group's scroll content) whole, moving as little as possible (#7073).
+ */
+export function pinnedScrollLeftToReveal(
+  view: { scrollLeft: number; clientWidth: number },
+  tab: { left: number; right: number }
+): number {
+  if (tab.left < view.scrollLeft) return Math.max(0, tab.left);
+  if (tab.right > view.scrollLeft + view.clientWidth) {
+    // A tab wider than the group shows its start.
+    return Math.max(0, Math.min(tab.left, tab.right - view.clientWidth));
+  }
+  return view.scrollLeft;
+}
