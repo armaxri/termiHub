@@ -14,6 +14,7 @@ import {
   hasAgentDisconnectIntent,
 } from "@/store/agentDisconnectIntent";
 import { announceAgentTransition } from "@/store/statusAnnouncements";
+import { noteAgentFailure } from "@/components/Sidebar/agentAttention";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { currentSessionView, type ProjectedSessionStatus } from "@/store/sessionBridge";
 import { listAgentSessions as apiListAgentSessions } from "@/services/api";
@@ -445,14 +446,16 @@ export async function handleAgentStateChange(
   const nextState = state as RemoteAgentDefinition["connectionState"];
   const agent = currentAgentsView().remoteAgents.find((a) => a.id === agentId);
   // Read before the state write and the intent consume below (#6595).
-  announceAgentTransition({
+  const transition = {
     agentId,
     name: agent?.name ?? "Agent",
     previous: agent?.connectionState,
     next: nextState,
     userEnd: reason === "user" || reason === "shutdown" || hasAgentDisconnectIntent(agentId),
     updatePending: agentId in store.agentUpdatePending,
-  });
+  };
+  announceAgentTransition(transition);
+  noteAgentFailure({ ...transition, error });
   store.setAgentConnectionState(agentId, nextState, error);
   const agentTerminalTabs = agentTerminalTabsOf(agentId, getAllTabs());
 

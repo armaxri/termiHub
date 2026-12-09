@@ -51,7 +51,8 @@ import { CredentialStoreIndicator } from "@/components/CredentialStoreIndicator"
 import { TransferQueueIndicator } from "@/components/TransferQueue";
 import { pluginsIndicatorCopy } from "@/components/Plugins/pluginPresentation";
 import { usePluginUpdateCount } from "@/plugins/usePluginUpdateCount";
-import { serviceLookLabels, servicesAttentionTone, updateCount } from "@/utils/attention";
+import { agentsChipCopy, serviceLookLabels, servicesAttentionTone } from "@/utils/attention";
+import { showRemoteAgent, useFailedAgents } from "@/components/Sidebar/agentAttention";
 import {
   Tooltip,
   Spinner,
@@ -627,43 +628,45 @@ function PersistentSessionsIndicator() {
 }
 
 /**
- * Connected-agent summary in the status bar (#1347). Shows `N agents` and, when
- * any connected agent's version is older than the desktop's, `· M updates
- * available`. Clicking opens the Connections sidebar. Renders nothing when no
- * agent is connected.
+ * Agent summary in the status bar (#1347). Shows `N agents` and, when any
+ * connected agent's version is older than the desktop's, `· M updates`. It also
+ * counts the agents that reconnect and those whose connection failed, and stays
+ * while there is one (#7128): "2 agents · 1 failed" with the red dot, "1 agent
+ * reconnecting" with the amber one. Clicking opens Connections and reveals the
+ * first agent that failed or reconnects. Renders nothing with no such agent.
  */
 function AgentUpdatesIndicator() {
   const { remoteAgents } = useProjectedAgents();
   const setSidebarView = useAppStore((s) => s.setSidebarView);
   const desktopVersion = useDesktopVersion();
+  const failed = useFailedAgents();
 
   const { connectedCount, updatesAvailable } = summarizeAgentUpdates(remoteAgents, desktopVersion);
-  if (connectedCount === 0) return null;
-
-  const agentLabel = `${connectedCount} agent${connectedCount !== 1 ? "s" : ""}`;
-  const summary =
-    updatesAvailable > 0
-      ? `${agentLabel} · ${updatesAvailable} update${updatesAvailable !== 1 ? "s" : ""} available — click to open Connections`
-      : `${agentLabel} connected — click to open Connections`;
+  const reconnecting = remoteAgents.filter((a) => a.connectionState === "reconnecting");
+  const copy = agentsChipCopy({
+    connected: connectedCount,
+    reconnecting: reconnecting.length,
+    failed: failed.length,
+    updates: updatesAvailable,
+  });
+  if (!copy) return null;
+  const lookAt = failed[0] ?? reconnecting[0];
 
   return (
-    <Tooltip content={summary} side="top">
+    <Tooltip content={copy.label} side="top">
       <button
         className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
-        aria-label={summary}
+        aria-label={copy.label}
         data-testid="agent-updates-indicator"
-        onClick={() => setSidebarView("connections")}
+        data-status-warning={failed.length > 0 ? "true" : undefined}
+        onClick={() => (lookAt ? showRemoteAgent(lookAt.id) : setSidebarView("connections"))}
       >
         <HardDrive size={ICON_SIZE.xs} />
-        {/* The count in words and the amber dot every update uses (#6901). */}
-        <StatusBarCount
-          text={
-            updatesAvailable > 0 ? `${agentLabel} · ${updateCount(updatesAvailable)}` : agentLabel
-          }
-        />
-        {updatesAvailable > 0 && (
+        {/* The count in words and the dot every attention mark uses (#6901). */}
+        <StatusBarCount text={copy.text} />
+        {copy.tone && (
           <StatusDot
-            tone="notice"
+            tone={copy.tone}
             size="sm"
             className="status-bar__attention-dot"
             testId="agent-updates-dot"

@@ -1533,6 +1533,9 @@ const en = {
   "workspace.activeMarker": "Active",
   "agent.tooltip.address": "{user}@{host}:{port}",
   "agent.tooltip.version": "Agent version {version}",
+  // An agent lost while the Connections view did not show it (#7128).
+  "agent.lost.title": "Lost the connection to “{name}”",
+  "agent.lost.show": "Show agent",
   "recent.marker.pinned": "Pinned",
   "recent.tooltip.lastUsed": "Last used {when}",
   "recent.tooltip.uses": "Used {count} times",
