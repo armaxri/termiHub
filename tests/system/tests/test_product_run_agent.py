@@ -217,11 +217,11 @@ class TestProductRunAgent(
     def test_06_setup_tab_finished(self):
         with self.step(
             "agent.setup.tab-finished",
-            "The setup tab says the agent was installed and offers Close tab, in a strip "
-            "above the output (#5865)",
+            "The setup tab says the agent was installed and offers Connect and Close tab, "
+            "in a strip above the output (#5865, #7249)",
             expect="the setup tab with a strip across its top: a green check, 'Agent installed', "
-            "'Connect \"<agent>\" from the sidebar.', Close tab; the install output "
-            "('Agent v… installed at …') fully readable below the strip",
+            "'\"<agent>\" is ready to connect.', Connect (primary) and Close tab; "
+            "the install output ('Agent v… installed at …') fully readable below the strip",
         ):
             self.require("agent.deploy")
             tab_id = self.tab_id_of(f"Setup: {self.name}")

@@ -22,7 +22,7 @@ import { revealAgentRow, useConnectAgent } from "./useConnectAgent";
 
 let container: HTMLDivElement;
 let root: Root;
-let connect: (agentId: string) => Promise<void>;
+let connect: (agentId: string) => Promise<boolean>;
 
 function Probe() {
   connect = useConnectAgent();
@@ -51,6 +51,20 @@ describe("useConnectAgent (#6591)", () => {
       reason: "Timed out connecting to edge.example.",
       action: { label: "Show agent", onClick: expect.any(Function) },
     });
+  });
+
+  it("says whether the agent connected (#7249)", async () => {
+    connectMock.mockResolvedValueOnce(true);
+    await expect(connect("agent-1")).resolves.toBe(true);
+    connectMock.mockResolvedValueOnce(false);
+    await expect(connect("agent-1")).resolves.toBe(false);
+    connectMock.mockRejectedValueOnce("[thub-code:timeout] timed out");
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await connect("agent-1");
+    });
+    expect(result).toBe(false);
+    await expect(connect("unknown-agent")).resolves.toBe(false);
   });
 
   it("keeps an unknown code's own message (an older agent)", async () => {
