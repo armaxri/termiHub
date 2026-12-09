@@ -45,8 +45,8 @@ const STATES = {
     "Port check chosen from that submenu: the port scanner tab is titled after the host " +
     "and starts with the connection's host and port filled in.",
   "result-row-menu":
-    "A finished port scan with the menu of the open port 22 row: scan the port again, " +
-    "ping the host, or start a new SSH connection to it.",
+    "A finished port scan with the menu of the open port 22 row: copy its address or row, " +
+    "scan the port again, ping the host, or start a new SSH connection to it.",
 } as const;
 type State = keyof typeof STATES;
 const id = (testId: string) => `[data-testid="${testId}"]`;
@@ -165,7 +165,10 @@ for (const viewport of WINDOWS) {
 
         await page.locator(id("row-actions-port-scanner-result-0")).click();
         const menu = page.locator(id("row-menu-port-scanner-result"));
+        // The row's copy entries come first (#7087), then where it leads.
         await expect(menu.locator('[role="menuitem"]')).toHaveText([
+          "Copy address",
+          "Copy row",
           "Scan this port again",
           "Ping this host",
           "New SSH connection to this host",

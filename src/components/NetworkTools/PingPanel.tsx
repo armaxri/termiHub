@@ -5,6 +5,8 @@ import { Button, Field, Input, NumberInput } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, pingResultsTable, pingResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
+import { CopyResultsButton } from "./CopyResultsButton";
+import { pingStatsLines, resultsToText } from "./copyResults";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
@@ -251,6 +253,9 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   // completion the backend's authoritative closing stats take over.
   const liveStats = status === "running" ? deriveLivePingStats(results) : null;
   const displayStats = stats ?? liveStats;
+  const statsLines = displayStats ? pingStatsLines(displayStats) : null;
+  const copyText = () =>
+    resultsToText([`Ping ${host}`, ...(statsLines ?? [])], pingResultsTable(results));
 
   return (
     <form className="network-panel" data-testid="ping-panel">
@@ -315,6 +320,11 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
           >
             Export
           </Button>
+          <CopyResultsButton
+            getText={copyText}
+            disabled={results.length === 0}
+            data-testid="ping-copy"
+          />
           {status === "running" ? (
             <Button
               variant="danger"
@@ -363,17 +373,10 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
         </div>
       )}
 
-      {displayStats && (
+      {statsLines && (
         <div className="network-panel__stats" data-testid="ping-stats">
-          <span>
-            Sent: {displayStats.sent} · Received: {displayStats.received} · Loss:{" "}
-            {displayStats.lossPercent.toFixed(1)}%
-          </span>
-          <span>
-            RTT: min={formatLatencyMs(displayStats.minMs)} avg={formatLatencyMs(displayStats.avgMs)}{" "}
-            max={formatLatencyMs(displayStats.maxMs)} jitter=
-            {formatLatencyMs(displayStats.jitterMs)}
-          </span>
+          <span>{statsLines[0]}</span>
+          <span>{statsLines[1]}</span>
         </div>
       )}
       {status === "running" && !displayStats && (
