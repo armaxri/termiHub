@@ -9,6 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui";
 import { clearOverrides, setOverride } from "@/services/keybindings";
 import { TerminalToolbarMore, type TerminalToolbarMoreProps } from "./TerminalToolbarMore";
+import { useAppStore } from "@/store/appStore";
 
 const serialApi = vi.hoisted(() => ({
   getSerialLineState: vi.fn(() =>
@@ -246,5 +247,36 @@ describe("serial section (#6753)", () => {
     expect(q("terminal-view-serial-pulse-dtr")!.textContent).toContain("Pulse DTR");
     expect(q("terminal-view-serial-dtr")!.getAttribute("aria-checked")).toBe("false");
     expect(q("terminal-view-serial-rts")!.getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("serial local echo and line ending (#7110)", () => {
+  beforeEach(() => {
+    useAppStore.setState({ tabLocalEcho: {}, tabTerminalOptions: {} });
+  });
+
+  it("shows Local echo unticked by default and flips it for the tab", async () => {
+    render(props({ serialTab: { id: "t1", sessionId: "s1" } }));
+    await openMenu();
+    const row = q("terminal-view-serial-local-echo")!;
+    expect(row.textContent).toContain("Local echo");
+    expect(row.getAttribute("aria-checked")).toBe("false");
+
+    act(() => row.click());
+    expect(useAppStore.getState().tabLocalEcho.t1).toBe(true);
+  });
+
+  it("ticks Local echo when the tab has it on", async () => {
+    useAppStore.setState({ tabLocalEcho: { t1: true } });
+    render(props({ serialTab: { id: "t1", sessionId: "s1" } }));
+    await openMenu();
+    expect(q("terminal-view-serial-local-echo")!.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("names the ending Enter sends in the Line ending row", async () => {
+    useAppStore.setState({ tabTerminalOptions: { t1: { lineEnding: "crlf" } } });
+    render(props({ serialTab: { id: "t1", sessionId: "s1" } }));
+    await openMenu();
+    expect(q("terminal-view-serial-line-ending")!.textContent).toContain("Line ending: CR+LF");
   });
 });
