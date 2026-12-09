@@ -3,7 +3,12 @@ import { LineEnding } from "@/types/terminal";
 import { DEFAULT_LINE_ENDING, LINE_ENDING_OPTIONS } from "@/utils/lineEndings";
 import { Button, Select, Toggle } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
-import { DEFAULT_SCROLLBACK } from "@/components/Terminal/terminalDefaults";
+import { useState } from "react";
+import {
+  DEFAULT_SCROLLBACK,
+  MAX_SCROLLBACK,
+  MIN_SCROLLBACK,
+} from "@/components/Terminal/terminalDefaults";
 import { DefaultNumberInput, formatSettingNumber, isAtDefault } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import type { SelectOption } from "@/components/ui";
@@ -47,6 +52,7 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const show = (field: string) => !visibleFields || visibleFields.has(field);
   const platform = getPlatform();
+  const [scrollbackError, setScrollbackError] = useState<string | undefined>();
 
   return (
     <>
@@ -85,7 +91,8 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         {show("scrollbackBuffer") && (
           <SettingsField
             label="Scrollback buffer"
-            hint="Lines kept in the terminal scrollback (100–1000000)."
+            hint={`Lines kept in the terminal scrollback (${MIN_SCROLLBACK}–${MAX_SCROLLBACK}).`}
+            error={scrollbackError}
             help="Larger values use more memory: roughly 1–2 MB per 10000 lines of typical output."
             helpTestId="settings-scrollback-buffer-help"
             hintTestId="settings-scrollback-buffer-hint"
@@ -100,12 +107,13 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             }
           >
             <DefaultNumberInput
-              min={100}
-              max={1000000}
+              min={MIN_SCROLLBACK}
+              max={MAX_SCROLLBACK}
               unit="lines"
               value={settings.scrollbackBuffer}
               defaultValue={DEFAULT_SCROLLBACK}
               onChange={(v) => onChange({ ...settings, scrollbackBuffer: v })}
+              onErrorChange={setScrollbackError}
               data-testid="settings-scrollback-buffer"
             />
           </SettingsField>
