@@ -149,7 +149,22 @@ export interface TabHandoffRecord {
  * addressed by its label. The command/menu UI that picks the target is #1901;
  * the foundation only provides the store action and the seam.
  */
-export type MoveWindowTarget = { kind: "new" } | { kind: "existing"; label: string };
+/**
+ * A point in this window's viewport (CSS pixels): where a dragged tab was
+ * released (#7059). The backend turns it into screen coordinates.
+ */
+export interface ClientPoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * Where "Move to window" sends a tab. A new window opens under `at` when it
+ * is given (a tab torn off at that point, #7059), otherwise where the OS puts it.
+ */
+export type MoveWindowTarget =
+  | { kind: "new"; at?: ClientPoint }
+  | { kind: "existing"; label: string };
 
 /**
  * One window's captured layout slice, reported to the backend aggregation

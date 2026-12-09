@@ -119,6 +119,8 @@ import {
   type PointerHit,
 } from "./resolveTabDrop";
 import { createDwellTimer, GROUP_DWELL_MS } from "./dwellTimer";
+import { tearOffTab } from "./tearOffTab";
+import { liveTearOffOps } from "./liveTearOffOps";
 import "./SplitView.css";
 
 /**
@@ -272,7 +274,6 @@ export function SplitView() {
   const moveTabToGroup = useAppStore((s) => s.moveTabToGroup);
   const moveTabToGroupPanel = useAppStore((s) => s.moveTabToGroupPanel);
   const setActiveTabGroup = useAppStore((s) => s.setActiveTabGroup);
-  const moveTabToWindow = useAppStore((s) => s.moveTabToWindow);
   const setDraggingTabId = useAppStore((s) => s.setDraggingTabId);
   const zoomedTabId = useAppStore((s) => s.zoomedTabId);
   // An agent-hosted serial tab's rows appear once its levels are known (#6761).
@@ -434,7 +435,7 @@ export function SplitView() {
         splitPanelWithTab,
         moveTab,
         reorderTabs,
-        moveTabToWindow,
+        tearOffTab: (id, panelId, point) => tearOffTab(id, panelId, point, liveTearOffOps()),
         moveTabToGroupPanel,
       });
     },
@@ -449,7 +450,6 @@ export function SplitView() {
       moveTab,
       splitPanelWithTab,
       moveTabToGroup,
-      moveTabToWindow,
       setDraggingTabId,
     ]
   );

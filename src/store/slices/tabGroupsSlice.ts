@@ -554,7 +554,8 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
       // Hand the tab off to the destination window (create it, or queue + nudge).
       try {
         if (target.kind === "new") {
-          await openWindow(record);
+          // A torn-off tab opens its window under the release point (#7059).
+          await openWindow(record, undefined, target.at);
         } else {
           await sendHandoffToWindow(target.label, record);
         }

@@ -180,7 +180,7 @@ import type { Writability } from "@/types/generated/Writability";
 import type { XServerStatusReport } from "@/types/generated/XServerStatusReport";
 import type { JsonValue } from "@/types/plugin";
 import type { RemoteDesktopInput } from "@/types/remoteDesktop";
-import type { TabHandoffRecord, WindowRestorePayload } from "@/types/window";
+import type { ClientPoint, TabHandoffRecord, WindowRestorePayload } from "@/types/window";
 import type { XServerConsentDecision } from "@/types/xserver";
 import type { RestoreLastSessionMode } from "@/utils/restoreMode";
 
@@ -600,6 +600,7 @@ export interface Commands {
     args: { folderId: string; parentId: null | string; index: null | number };
     result: string;
   };
+  move_window_to_drop_point: { args: { x: number; y: number }; result: unknown };
   network_dns_lookup: {
     args: {
       hostname: string;
@@ -690,7 +691,11 @@ export interface Commands {
   network_wol_devices_list: { args: undefined; result: Array<WolDevice> };
   network_wol_send: { args: { mac: string; broadcast: string; port: number }; result: unknown };
   open_window: {
-    args: { handoff: null | TabHandoffRecord; restore: null | WindowRestorePayload };
+    args: {
+      handoff: null | TabHandoffRecord;
+      restore: null | WindowRestorePayload;
+      dropPoint: null | ClientPoint;
+    };
     result: string;
   };
   preview_backup_restore: {
@@ -1174,6 +1179,7 @@ export interface Commands {
   vscode_open_local: { args: { path: string }; result: unknown };
   watch_local_dir: { args: { watchId: string; path: string }; result: unknown };
   watch_local_file: { args: { watchId: string; path: string }; result: unknown };
+  window_at_drop_point: { args: { x: number; y: number }; result: null | string };
   x_server_connect_consent_reply: {
     args: { id: string; decision: XServerConsentDecision };
     result: boolean;

@@ -15,9 +15,12 @@
  * the pressed mouse's move/up events to the window that received the press on
  * macOS, Windows and Linux, so the release point arrives with coordinates
  * outside the viewport.
+ *
+ * Placement (#7059): the tear-off carries the release point, so the tab can
+ * join the termiHub window under it, or open its new window under the pointer
+ * (see `tearOffTab.ts`).
  */
 import type { DropEdge, PanelNode } from "@/types/terminal";
-import type { MoveWindowTarget } from "@/types/window";
 import { getAllLeaves } from "@/utils/panelTree";
 
 /** What an element under the drop point is, for drops outside every droppable. */
@@ -83,7 +86,7 @@ export type TabDropAction =
   | { kind: "split"; targetPanelId: string; edge: DropEdge }
   | { kind: "move"; toPanelId: string; index: number }
   | { kind: "reorder"; panelId: string; oldIndex: number; newIndex: number }
-  | { kind: "tearOff" }
+  | { kind: "tearOff"; dropPoint: Point }
   | {
       kind: "moveToGroupPanel";
       fromGroupId: string;
@@ -164,7 +167,7 @@ export function resolveTabDrop(input: TabDropInput): TabDropAction {
   // Checked first because the drag overlay's rect can still intersect a
   // droppable near the window edge (dnd-kit's rect-intersection collision),
   // which would otherwise turn a tear-off into an edge split.
-  if (dropPoint && isOutsideViewport(dropPoint, viewport)) return { kind: "tearOff" };
+  if (dropPoint && isOutsideViewport(dropPoint, viewport)) return { kind: "tearOff", dropPoint };
 
   const { dragGroupId, activeGroupId } = input;
   if (dragGroupId && activeGroupId && dragGroupId !== activeGroupId) {
@@ -229,7 +232,8 @@ export interface TabDropOps {
   ) => void;
   moveTab: (tabId: string, fromPanelId: string, toPanelId: string, index: number) => void;
   reorderTabs: (panelId: string, oldIndex: number, newIndex: number) => void;
-  moveTabToWindow: (tabId: string, fromPanelId: string, target: MoveWindowTarget) => Promise<void>;
+  /** Tear the tab off at `dropPoint` (#4916, #7059); see `tearOffTab.ts`. */
+  tearOffTab: (tabId: string, fromPanelId: string, dropPoint: Point) => Promise<void>;
   moveTabToGroupPanel: (
     tabId: string,
     fromGroupId: string,
@@ -264,9 +268,9 @@ export function dispatchTabDrop(
       ops.reorderTabs(action.panelId, action.oldIndex, action.newIndex);
       break;
     case "tearOff":
-      // The same hand-off as the tab context menu's "Move to new window": the
-      // live session is marked moving and adopted by the new window.
-      void ops.moveTabToWindow(tabId, fromPanelId, { kind: "new" });
+      // Into the window under the release point, or a new window there; both
+      // use the "Move to window" hand-off, so the live session moves with it.
+      void ops.tearOffTab(tabId, fromPanelId, action.dropPoint);
       break;
     case "moveToGroupPanel":
       ops.moveTabToGroupPanel(
