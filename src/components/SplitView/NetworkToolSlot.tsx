@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+
+import { useNetworkToolRunStates } from "@/components/NetworkTools/networkToolRunState";
 
 import { networkToolElement } from "./networkToolElements";
 
@@ -17,6 +19,12 @@ interface NetworkToolSlotProps {
  */
 export function NetworkToolSlot({ tabId, isVisible }: NetworkToolSlotProps) {
   const slotRef = useRef<HTMLDivElement>(null);
+  // A finished run's tab mark is for a run that ended unseen (#7088): once the
+  // tab is shown, its result is in view and the mark goes.
+  const finished = useNetworkToolRunStates((s) => s.states[tabId] === "done");
+  useEffect(() => {
+    if (isVisible && finished) useNetworkToolRunStates.getState().markSeen(tabId);
+  }, [tabId, isVisible, finished]);
 
   useLayoutEffect(() => {
     const slot = slotRef.current;
