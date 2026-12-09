@@ -12,6 +12,7 @@ import {
   Zap,
   FolderOpen,
   Star,
+  Pencil,
   type LucideIcon,
 } from "lucide-react";
 import { collectLiveTabs, getActiveTab, useAppStore } from "@/store/appStore";
@@ -57,6 +58,7 @@ import {
   toggleConnectionFavorite,
 } from "@/utils/connectionFavorites";
 import { paletteSettings, rankPaletteSettings } from "./paletteSettings";
+import { bulkEditLabel, useBulkEditRequest } from "@/components/Sidebar/bulkEditRequest";
 import type { SettingsCategory } from "@/components/Settings/settingsRegistry";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -454,6 +456,9 @@ export function CommandPalette(): React.ReactElement {
     [connections, connectionTypes, fileBrowserEnabled]
   );
 
+  const bulkSelection = useBulkEditRequest((s) => s.selection);
+  const openBulkEdit = useBulkEditRequest((s) => s.open);
+
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<PaletteMode>("root");
   // What was picked lately (#6478), kept in settings and shared by every window
@@ -533,6 +538,21 @@ export function CommandPalette(): React.ReactElement {
       icon: Star,
       picker: "favorite",
       run: () => {},
+    });
+    // "Edit N connections…" for the tree's multi-selection (#7231).
+    commandEntries.push({
+      kind: "command",
+      key: "command:bulk-edit-connections",
+      label:
+        bulkSelection.length > 1
+          ? bulkEditLabel(bulkSelection.length)
+          : "Edit selected connections…",
+      accelerator: null,
+      available: bulkSelection.length > 1,
+      unavailableReason: "Select two or more connections in the tree",
+      aliases: ["Bulk edit", "Edit several connections", "Username", "Jump host", "Icon color"],
+      icon: Pencil,
+      run: () => openBulkEdit(bulkSelection),
     });
     const serviceEntries: PaletteEntry[] = [
       // Start and stop each service from here (#6028, slice 6).
@@ -668,6 +688,8 @@ export function CommandPalette(): React.ReactElement {
     activePanelId,
     recordLabel,
     serviceModels,
+    bulkSelection,
+    openBulkEdit,
   ]);
 
   // Ranked results. An empty root query lists every entry in labelled parts,

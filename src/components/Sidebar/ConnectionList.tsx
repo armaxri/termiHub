@@ -78,6 +78,8 @@ import {
 } from "@/components/ui";
 import { ConnectionIcon, FolderIcon } from "@/utils/connectionIcons";
 import { FolderAppearanceDialog } from "./FolderAppearanceDialog";
+import { BulkEditConnectionsDialog } from "./BulkEditConnectionsDialog";
+import { bulkEditLabel, useBulkEditRequest } from "./bulkEditRequest";
 import { Button, Tooltip, SearchInput, EmptyState, SidebarEmptyState } from "@/components/ui";
 import { ConnectionsEmptyState } from "./ConnectionsEmptyState";
 import { REMOTE_AGENTS_PURPOSE } from "./remoteAgentsCopy";
@@ -1088,13 +1090,26 @@ const ConnectionItem = memo(function ConnectionItem({
             </MenuItem>
           )}
           {/* F2 opens the connection's editor (#5181), so Edit carries it. */}
-          <MenuItem
-            onSelect={() => onEdit(connection.id)}
-            shortcut={localKeyShortcut("treeRow", "rename")}
-            data-testid="context-connection-edit"
-          >
-            <Pencil size={ICON_SIZE.sm} /> Edit
-          </MenuItem>
+          {/* On a multi-selection, Edit changes their shared fields at once (#7231). */}
+          {bulkCount > 0 ? (
+            <MenuItem
+              onSelect={() => {
+                const request = useBulkEditRequest.getState();
+                request.open(request.selection);
+              }}
+              data-testid="context-connection-bulk-edit"
+            >
+              <Pencil size={ICON_SIZE.sm} /> {bulkEditLabel(bulkCount)}
+            </MenuItem>
+          ) : (
+            <MenuItem
+              onSelect={() => onEdit(connection.id)}
+              shortcut={localKeyShortcut("treeRow", "rename")}
+              data-testid="context-connection-edit"
+            >
+              <Pencil size={ICON_SIZE.sm} /> Edit
+            </MenuItem>
+          )}
           <MenuItem
             onSelect={() => void toggleConnectionFavorite(connection.id)}
             data-testid="context-connection-favorite"
@@ -1405,6 +1420,17 @@ export function ConnectionList() {
     },
     [selectedConnectionIds, flatVisibleConnectionIds]
   );
+
+  // The multi-selection, for the palette's "Edit N connections…" (#7231).
+  const publishBulkSelection = useBulkEditRequest((s) => s.publishSelection);
+  useEffect(() => {
+    publishBulkSelection(
+      selectedConnectionIds.size > 1
+        ? flatVisibleConnectionIds.filter((id) => selectedConnectionIds.has(id))
+        : []
+    );
+  }, [selectedConnectionIds, flatVisibleConnectionIds, publishBulkSelection]);
+  useEffect(() => () => publishBulkSelection([]), [publishBulkSelection]);
 
   // The selected row follows the focused tab's saved connection (#5642).
   const isKnownConnection = useCallback(
@@ -2629,6 +2655,7 @@ export function ConnectionList() {
         dontAskAgain={deleteConfirm?.undoable ? folderOptOut.dontAskAgain : undefined}
       />
       {insecureFtpDialog}
+      <BulkEditConnectionsDialog />
       <FolderAppearanceDialog
         folder={folders.find((f) => f.id === appearanceFolderId) ?? null}
         onOpenChange={(open) => {
