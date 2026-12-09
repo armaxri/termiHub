@@ -263,23 +263,59 @@ describe("connectionTree — bulkAddConnections guard + toasts", () => {
     );
   });
 
-  it("toasts an import error (Error.message) when a persist rejects", async () => {
+  it("reports a partial import as one result: how many of how many, and which failed (#7197)", async () => {
     vi.mocked(persistConnection).mockRejectedValueOnce(new Error("dup"));
     useAppStore
       .getState()
-      .bulkAddConnections([makeConnection({ id: "a" }), makeConnection({ id: "b" })]);
+      .bulkAddConnections([
+        makeConnection({ id: "a", name: "web1" }),
+        makeConnection({ id: "b", name: "db" }),
+      ]);
     await flush();
+    expect(toastMock.error).toHaveBeenCalledTimes(1);
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't import connections")
+      "Imported 1 of 2 connections into Connections — 1 couldn't be saved: web1 (dup)"
     );
+    // No success toast contradicts it.
+    expect(toastMock.success).not.toHaveBeenCalled();
   });
 
-  it("stringifies a non-Error import rejection (String(err) branch)", async () => {
+  it("keeps Show and Undo for the saved connections of a partial import (#7197)", async () => {
+    vi.mocked(persistConnection).mockRejectedValueOnce(new Error("dup"));
+    useAppStore
+      .getState()
+      .bulkAddConnections([
+        makeConnection({ id: "a", name: "web1" }),
+        makeConnection({ id: "b", name: "db" }),
+      ]);
+    await flush();
+    const failure = toastMock.failure.mock.calls[0][0];
+    expect(failure.cancel?.label).toBe("Show");
+    expect(failure.action?.label).toBe("Undo");
+    expect(failure.testId).toBe("connection-import-result-toast");
+  });
+
+  it("names the one connection of a failed import, with the reason (#7197)", async () => {
     vi.mocked(persistConnection).mockRejectedValueOnce("dup-str");
-    useAppStore.getState().bulkAddConnections([makeConnection({ id: "a" })]);
+    useAppStore.getState().bulkAddConnections([makeConnection({ id: "a", name: "web1" })]);
+    await flush();
+    expect(toastMock.error).toHaveBeenCalledWith("Couldn't import “web1” — dup-str");
+    expect(toastMock.success).not.toHaveBeenCalled();
+  });
+
+  it("counts and names every connection of an import where none was saved (#7197)", async () => {
+    vi.mocked(persistConnection)
+      .mockRejectedValueOnce(new Error("read-only"))
+      .mockRejectedValueOnce(new Error("read-only"));
+    useAppStore
+      .getState()
+      .bulkAddConnections([
+        makeConnection({ id: "a", name: "web1" }),
+        makeConnection({ id: "b", name: "db" }),
+      ]);
     await flush();
     expect(toastMock.error).toHaveBeenCalledWith(
-      expect.stringContaining("Couldn't import connections")
+      "Couldn't import 2 connections — web1, db (read-only)"
     );
   });
 });

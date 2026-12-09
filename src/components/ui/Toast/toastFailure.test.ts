@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
 
 // Mock sonner so tests exercise the wrapper's behavior, not real DOM toasts.
 const error = vi.fn((_message: unknown, _opts?: unknown) => "sonner-id");
@@ -109,6 +111,33 @@ describe("toast.failure (#6903)", () => {
       "toast",
       "Couldn't run: exit 1\nstack line 1\nstack line 2"
     );
+  });
+
+  it("lists details behind a Details disclosure under the reason (#7197)", () => {
+    toast.failure({
+      title: "Couldn't import 4 host keys",
+      reason: "k1, k2, k3 and 1 more",
+      details: ["k1: invalid", "k2: conflict", "k3: invalid", "k4: invalid"],
+      testId: "keys",
+    });
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    act(() => root.render(lastOpts().description as ReactNode));
+    expect(host.textContent).toContain("k1, k2, k3 and 1 more");
+    const details = host.querySelector('details[data-testid="keys-details"]');
+    expect(details?.querySelector("summary")?.textContent).toBe("Details");
+    expect([...(details?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
+      "k1: invalid",
+      "k2: conflict",
+      "k3: invalid",
+      "k4: invalid",
+    ]);
+    act(() => root.unmount());
+  });
+
+  it("keeps a plain string description without details", () => {
+    toast.failure({ title: "Couldn't run", reason: "exit 1", details: [] });
+    expect(lastOpts().description).toBe("exit 1");
   });
 
   it("does not log a reason that fits", () => {

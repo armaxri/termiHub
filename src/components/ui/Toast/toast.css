@@ -200,6 +200,34 @@
 }
 
 /*
+ * A list too long for the description line (#7197): every item behind a
+ * native "Details" disclosure, one per line, scrolling when it is long.
+ */
+.th-toast__details {
+  margin-top: var(--spacing-xs);
+}
+.th-toast__details summary {
+  cursor: pointer;
+  color: var(--text-primary);
+}
+.th-toast__details ul {
+  margin: var(--spacing-xs) 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: var(--menu-list-max-height);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.th-toast__details li + li {
+  margin-top: var(--spacing-xs);
+}
+/* The one-line compact toast keeps the summary; the list waits for the full stack. */
+:root.th-toast-docked .th-toast__details,
+:root.th-toast-pinned .th-toast__details {
+  display: none;
+}
+
+/*
  * sonner renders the close button as the toast's first child; the grid places
  * it in the last column of the first row — the top-right corner, clear of the
  * icon, message, and action button. Sizing/hover/focus mirror the shared modal

@@ -1962,6 +1962,23 @@ const en = {
   "agent.delete.stopFailed": "Couldn't stop what “{agent}” runs, so it was not deleted",
   "settings.save.failed": "Couldn't save settings",
   "settings.save.failed.named": "Couldn't save “{setting}”",
+  // ── Failure toasts that list what failed (#7197) ─────────────────────────
+  // The disclosure under the description that lists each item and its reason.
+  "toast.details": "Details",
+  // The names shown in the description before the rest go behind Details.
+  "failureList.more": "{names} and {count} more",
+  // A connection import where some connections were saved and some were not:
+  // the title says what did happen, because its Show and Undo act on that.
+  "import.connections.partial.title": "Imported {saved} of {total} connections into {destination}",
+  "import.connections.partial.reason": "{count} couldn't be saved: {list}",
+  "import.connections.failed.title": "Couldn't import {count} connections",
+  "import.connections.failed.title.one": "Couldn't import “{name}”",
+  // Trusting the SSH host keys of a PuTTY or MobaXterm import (#4852, #6583).
+  "import.hostKeys.trusted": "Trusted {count} SSH host keys from {source}.",
+  "import.hostKeys.trusted.one": "Trusted 1 SSH host key from {source}.",
+  "import.hostKeys.skipped": "Couldn't import {count} host keys",
+  "import.hostKeys.skipped.one": "Couldn't import 1 host key",
+  "import.hostKeys.failed": "Couldn't import the {source} host keys",
 } as const;
 
 /** A stable id naming one catalog message. */

@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, FileSearch, FolderOpen } from "lucide-react";
-import { Button, EmptyState, Modal, Select, Spinner, toast } from "@/components/ui";
+import { Button, EmptyState, Modal, Select, Spinner } from "@/components/ui";
 import type {
   ConnectionFolder,
-  HostKeyImportResult,
   MobaxtermHostKey,
   MobaxtermSession,
   SavedConnection,
@@ -27,6 +26,7 @@ import { MobaxtermSessionList } from "./MobaxtermSessionList";
 import { useImportSessionSelection } from "./useImportSessionSelection";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
+import { reportHostKeyImportFailed, reportHostKeys } from "./hostKeyImportReport";
 import "../Sidebar/BulkSshImportDialog.css";
 import "./MobaxtermImportDialog.css";
 
@@ -67,18 +67,6 @@ function describeError(err: unknown): string {
   if (typeof err === "string") return err;
   if (err instanceof Error) return err.message;
   return "Unknown error";
-}
-
-/** Surface the outcome of the host-key import. */
-function reportHostKeys(result: HostKeyImportResult) {
-  const n = result.imported;
-  // toast-policy: off-screen — the trusted host keys are not listed here
-  if (n > 0) toast.success(`Trusted ${n} SSH host ${n === 1 ? "key" : "keys"} from PuTTY.`);
-  if (result.skipped.length > 0) {
-    toast.error(`${result.skipped.length} host keys were not imported.`, {
-      description: result.skipped.join("\n"),
-    });
-  }
 }
 
 /**
@@ -207,9 +195,9 @@ export function PuttyImportDialog({
       const selections = newHostKeys.map((k) => ({ id: k.id, fingerprint: k.fingerprint ?? "" }));
       try {
         const result = await importPuttyHostKeys(source.path, selections);
-        afterClose(() => reportHostKeys(result));
+        afterClose(() => reportHostKeys(result, "PuTTY"));
       } catch (err) {
-        toast.failure({ title: "Couldn't import the PuTTY host keys", reason: describeError(err) });
+        afterClose(() => reportHostKeyImportFailed(err, "PuTTY"));
       }
     }
     onOpenChange(false);

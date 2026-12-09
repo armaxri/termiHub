@@ -19,6 +19,8 @@ import {
   removeFolder as removeFolderFold,
 } from "@/store/connectionsOverlay";
 import type { ConnectionFolder } from "@/types/connection";
+import { tf } from "@/i18n/catalog";
+import { failureListText, type NamedFailure } from "@/utils/failureList";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { revealConnectionRow } from "@/utils/revealConnectionRow";
@@ -80,25 +82,71 @@ export interface ImportResultToast {
   destination: string;
   onShow: () => void;
   onUndo: () => void;
+  /** The connections that could not be saved (#7197); none on a full success. */
+  failures?: readonly NamedFailure[];
 }
 
-/** Raise the import result with its Show and Undo buttons. */
-export function showImportResultToast({ count, destination, onShow, onUndo }: ImportResultToast) {
+/** An Undo handler that acts once, however often it is pressed. */
+function once(onUndo: () => void): () => void {
   let undone = false;
+  return () => {
+    if (undone) return;
+    undone = true;
+    onUndo();
+  };
+}
+
+/**
+ * Raise the import result with its Show and Undo buttons. When some
+ * connections could not be saved (#7197) it is one failure toast instead:
+ * "Imported 9 of 12 connections into Work", which of the rest failed and why,
+ * and the same Show and Undo for the 9 that were saved.
+ */
+export function showImportResultToast({
+  count,
+  destination,
+  onShow,
+  onUndo,
+  failures = [],
+}: ImportResultToast) {
+  const show = { label: "Show", onClick: onShow, testId: "connection-import-result-show" };
+  const undo = { label: "Undo", onClick: once(onUndo), testId: "connection-import-result-undo" };
+  if (failures.length > 0) {
+    const { list, details } = failureListText(failures);
+    toast.failure({
+      title: tf("import.connections.partial.title", {
+        saved: count,
+        total: count + failures.length,
+        destination,
+      }),
+      reason: tf("import.connections.partial.reason", { count: failures.length, list }),
+      details,
+      cancel: show,
+      action: undo,
+      testId: "connection-import-result-toast",
+    });
+    return;
+  }
   // toast-policy: off-screen — the import runs from Settings, off the connection tree; it offers Undo
   toast.success(importResultMessage(count, destination), {
     duration: UNDO_WINDOW_MS,
     testId: "connection-import-result-toast",
-    cancel: { label: "Show", onClick: onShow, testId: "connection-import-result-show" },
-    action: {
-      label: "Undo",
-      testId: "connection-import-result-undo",
-      onClick: () => {
-        if (undone) return;
-        undone = true;
-        onUndo();
-      },
-    },
+    cancel: show,
+    action: undo,
+  });
+}
+
+/** Report an import where no connection could be saved (#7197): which, and why. */
+export function showImportFailedToast(failures: readonly NamedFailure[]): void {
+  const { list, details } = failureListText(failures);
+  toast.failure({
+    title:
+      failures.length === 1
+        ? tf("import.connections.failed.title.one", { name: failures[0].name })
+        : tf("import.connections.failed.title", { count: failures.length }),
+    reason: failures.length === 1 ? failures[0].reason : list,
+    details,
+    testId: "connection-import-failed-toast",
   });
 }
 

@@ -142,6 +142,11 @@ export interface VisualScenario {
   duplicateSecrets?: "copied" | "none" | "notCopied";
   /** Reject these commands with these errors, as the backend does on a failure (#6479). */
   rejects?: Record<string, unknown>;
+  /**
+   * Reject `save_connection` for the connections of these names with these
+   * errors, so an import goes through only in part (#7197).
+   */
+  rejectSaves?: Record<string, unknown>;
   /** Never answer these commands, to hold a panel in its loading state (#6502). */
   pending?: string[];
   /** The allowed programs (#6057). */
@@ -1501,6 +1506,10 @@ export function handleCommand(cmd: string, args: Args): unknown {
   if (scenario.answers && cmd in scenario.answers) return scenario.answers[cmd];
   // mockIPC awaits this, so a throw rejects the command.
   if (scenario.rejects && cmd in scenario.rejects) throw scenario.rejects[cmd];
+  if (cmd === "save_connection" && scenario.rejectSaves) {
+    const name = (args?.connection as { name?: string } | undefined)?.name ?? "";
+    if (name in scenario.rejectSaves) throw scenario.rejectSaves[name];
+  }
   if (scenario.pending?.includes(cmd)) return new Promise(() => {});
 
   switch (cmd) {
