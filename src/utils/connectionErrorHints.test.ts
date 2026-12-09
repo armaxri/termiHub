@@ -511,6 +511,27 @@ describe("remote-desktop certificate, TLS, helper and security failures (#6590)"
     expect(hintText("vnc", "security-unsupported")).toMatch(/VNC password authentication/);
     expect(hintText("rdp", "security-unsupported")).not.toMatch(/VNC/);
   });
+
+  // A refused RDP security negotiation says what to set instead, by the
+  // Security setting the server refused (#7108).
+  it.each([
+    ["nla", /doesn't accept Network Level Authentication.*Set Security to Auto or TLS/],
+    ["tls", /requires Network Level Authentication.*Set Security to Auto or NLA/],
+    ["auto", /accepts neither TLS nor NLA.*allow TLS or NLA/],
+    [undefined, /accepts neither TLS nor NLA/],
+  ])("points a refused RDP negotiation under %s at the Security setting", (mode, hint) => {
+    const text = connectionErrorHint("rdp", "security-unsupported", "linux", {
+      securityMode: mode,
+    })?.text;
+    expect(text).toMatch(hint);
+    expect(text).not.toMatch(/VNC/);
+  });
+
+  it("opens the RDP Security setting for a refused negotiation", () => {
+    expect(editFieldsForFailure("security-unsupported", "rdp")).toEqual(["securityMode"]);
+    expect(editFieldsForFailure("security-unsupported", "vnc")).toEqual(["host"]);
+    expect(isEditableErrorKind("security-unsupported")).toBe(true);
+  });
 });
 
 describe("editFieldsForFailure (#6589)", () => {

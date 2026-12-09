@@ -46,13 +46,20 @@ pub fn normalize_ftp_connect_timeout(settings: &mut Value) -> bool {
     true
 }
 
-/// Apply every **type-scoped** legacy-key rename to a connection's settings
-/// bag, in place. Currently that is FTP's `timeoutSecs` → `connectTimeoutSecs`;
-/// every other type id (including plugin types) is left untouched.
+/// Apply every **type-scoped** legacy-key rename or legacy value to a
+/// connection's settings bag, in place: FTP's `timeoutSecs` →
+/// `connectTimeoutSecs`, and RDP's removed `securityMode: "rdp"` → `"auto"`
+/// (#7108). Every other type id (including plugin types) is left untouched.
 ///
 /// Returns `true` when the bag was changed.
 pub fn normalize_connection_settings(type_id: &str, settings: &mut Value) -> bool {
-    type_id == FTP_TYPE_ID && normalize_ftp_connect_timeout(settings)
+    match type_id {
+        FTP_TYPE_ID => normalize_ftp_connect_timeout(settings),
+        super::rdp_security::RDP_TYPE_ID => {
+            super::rdp_security::normalize_rdp_security_mode(settings)
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -108,10 +115,28 @@ mod tests {
         assert_eq!(ftp, json!({ "connectTimeoutSecs": 45 }));
 
         // A plugin (or any other) type's own `timeoutSecs` must never be touched.
+        let mut rdp = json!({ "timeoutSecs": 45 });
+        assert!(!normalize_connection_settings("rdp", &mut rdp));
         for type_id in ["plugin:acme:thing", "ssh", "telnet", "http", "sftp"] {
             let mut other = json!({ "timeoutSecs": 45 });
             assert!(!normalize_connection_settings(type_id, &mut other));
             assert_eq!(other, json!({ "timeoutSecs": 45 }), "{type_id}");
         }
+    }
+
+    /// The removed legacy RDP security value is migrated to Auto (#7108), and
+    /// only on an RDP connection.
+    #[test]
+    fn connection_settings_migrate_legacy_rdp_security() {
+        let mut rdp = json!({ "securityMode": "rdp" });
+        assert!(normalize_connection_settings("rdp", &mut rdp));
+        assert_eq!(rdp, json!({ "securityMode": "auto" }));
+
+        let mut other = json!({ "securityMode": "rdp" });
+        assert!(!normalize_connection_settings(
+            "plugin:acme:thing",
+            &mut other
+        ));
+        assert_eq!(other, json!({ "securityMode": "rdp" }));
     }
 }
