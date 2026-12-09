@@ -920,7 +920,7 @@ describe("appStore — workflow run slice (#1852)", () => {
             "Couldn't remember the command",
             expect.objectContaining({
               description:
-                "disk full It runs this time; you are asked about it again the next time.",
+                "disk full. It runs this time; you are asked about it again the next time.",
             })
           );
           expect(invokeRunLocalProcess).toHaveBeenCalledTimes(1);
