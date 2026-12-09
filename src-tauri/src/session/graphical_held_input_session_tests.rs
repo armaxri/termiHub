@@ -11,6 +11,7 @@ fn key(code: &str, pressed: bool) -> InputEvent {
     InputEvent::Key {
         code: code.to_string(),
         pressed,
+        keysym: None,
     }
 }
 

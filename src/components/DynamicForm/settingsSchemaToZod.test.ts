@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { settingsSchemaToZod } from "./settingsSchemaToZod";
+import { ENV_ROWS_INVALID, settingsSchemaToZod } from "./settingsSchemaToZod";
 import type { FieldType, SettingsField, SettingsSchema } from "@/types/schema";
 
 function makeSchema(fields: SettingsSchema["groups"][0]["fields"]): SettingsSchema {
@@ -190,6 +190,48 @@ describe("settingsSchemaToZod", () => {
       expect(zod.safeParse({ env: [{ key: "A", value: "1" }] }).success).toBe(true);
       expect(zod.safeParse({ env: [] }).success).toBe(true);
       expect(zod.safeParse({}).success).toBe(true);
+    });
+
+    // #6995: the workspace editor's name rules block Save.
+    it.each([
+      ["a name with a space", [{ key: "MY VAR", value: "1" }]],
+      ["a name with =", [{ key: "A=B", value: "1" }]],
+      ["a leading digit", [{ key: "1X", value: "1" }]],
+      ["a value without a name", [{ key: "", value: "1" }]],
+      [
+        "a duplicate name",
+        [
+          { key: "A", value: "1" },
+          { key: "A", value: "2" },
+        ],
+      ],
+    ])("rejects %s, on the row's key", (_, rows) => {
+      const zod = settingsSchemaToZod(
+        makeSchema([
+          { key: "env", label: "Env", fieldType: { type: "keyValueList" }, required: false },
+        ])
+      );
+      const result = zod.safeParse({ env: rows });
+      expect(result.success).toBe(false);
+      const issue = result.error?.issues[0];
+      expect(issue?.path).toEqual(["env", rows.length - 1, "key"]);
+      expect(issue?.message).toBe(ENV_ROWS_INVALID);
+    });
+
+    it("accepts a fully blank row (it is dropped on save)", () => {
+      const zod = settingsSchemaToZod(
+        makeSchema([
+          { key: "env", label: "Env", fieldType: { type: "keyValueList" }, required: false },
+        ])
+      );
+      expect(
+        zod.safeParse({
+          env: [
+            { key: "A", value: "1" },
+            { key: "", value: "" },
+          ],
+        }).success
+      ).toBe(true);
     });
   });
 

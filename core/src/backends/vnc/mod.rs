@@ -91,6 +91,9 @@ struct VncShared {
     /// Remote-resolution negotiation (ExtendedDesktopSize, #3463), touched by
     /// the driver (layout events) and [`GraphicalBackend::resize`].
     desktop: StdMutex<DesktopSize>,
+    /// The keysym each held key was pressed with, so its release sends the
+    /// same keysym even when the layout character changed in between (#6929).
+    held_keys: StdMutex<keymap::HeldKeysyms>,
 }
 
 impl VncShared {
@@ -267,8 +270,18 @@ impl Vnc {
             return Ok(());
         }
         match event {
-            InputEvent::Key { code, pressed } => {
-                if let Some(keysym) = keymap::code_to_keysym(&code) {
+            InputEvent::Key {
+                code,
+                pressed,
+                keysym,
+            } => {
+                let keysym = rt
+                    .shared
+                    .held_keys
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .resolve(&code, pressed, keysym);
+                if let Some(keysym) = keysym {
                     rt.client
                         .input(X11Event::KeyEvent(ClientKeyEvent {
                             keycode: keysym,
@@ -843,6 +856,7 @@ impl ConnectionType for Vnc {
             pixels,
             failure: StdMutex::new(None),
             desktop: StdMutex::new(cfg.desktop_size()),
+            held_keys: StdMutex::default(),
         });
         let cancel = CancellationToken::new();
         let (frame_tx, frame_rx) = mpsc::channel(CHANNEL_DEPTH);
@@ -1285,6 +1299,7 @@ mod tests {
                 width: 1280,
                 height: 720,
             })),
+            held_keys: StdMutex::default(),
             ..Arc::into_inner(test_shared()).unwrap()
         };
         let layout = VncEvent::DesktopLayout(vnc::ExtendedDesktopSize {
@@ -1330,6 +1345,7 @@ mod tests {
             pixels: PixelConverter::new(format).unwrap(),
             failure: StdMutex::new(None),
             desktop: StdMutex::new(DesktopSize::new(desktop_size::ResolutionMode::Server)),
+            held_keys: StdMutex::default(),
         })
     }
 
@@ -1772,7 +1788,8 @@ mod tests {
         assert!(v
             .send_input(InputEvent::Key {
                 code: "KeyA".to_string(),
-                pressed: true
+                pressed: true,
+                keysym: None
             })
             .await
             .is_err());

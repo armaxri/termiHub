@@ -8,6 +8,7 @@ use serial2_tokio::SerialPort;
 
 use crate::config::SerialConfig;
 use crate::errors::{ConnectFailureKind, SessionError};
+use crate::session::serial_port_info::{hide_macos_duplicate_ports, SerialPortInfo};
 
 /// Pre-parsed serial port configuration.
 ///
@@ -456,6 +457,69 @@ fn list_serial_ports_with_dev_and_prefixes(
         .map(|p| p.to_string_lossy().into_owned())
         .collect();
     combine_serial_ports(crate_ports, dev_dir, extra_prefixes)
+}
+
+/// List the serial ports a user picks from, with the device behind each
+/// (#6932), using all built-in prefixes.
+///
+/// The same enumeration as [`list_serial_ports`], narrowed by
+/// [`visible_serial_ports`] (one `cu.*` entry per macOS device, no Bluetooth
+/// or debug consoles) and described by
+/// [`platform_port_details`](super::serial_reconnect::platform_port_details).
+/// It only reads; no port is opened.
+pub fn list_serial_port_infos() -> Vec<SerialPortInfo> {
+    describe_serial_ports(visible_serial_ports(list_serial_ports()))
+}
+
+/// [`list_serial_port_infos`] with a caller-supplied set of Linux `/dev`
+/// prefixes (see [`list_serial_ports_with_enabled_prefixes`]).
+pub fn list_serial_port_infos_with_enabled_prefixes(
+    enabled_prefixes: &[&str],
+) -> Vec<SerialPortInfo> {
+    describe_serial_ports(visible_serial_ports(
+        list_serial_ports_with_enabled_prefixes(enabled_prefixes),
+    ))
+}
+
+/// The ports worth offering out of an enumeration: on macOS one `cu.*` entry
+/// per device, without Bluetooth-Incoming-Port and debug consoles
+/// ([`hide_macos_duplicate_ports`]); elsewhere every port. A hidden port still
+/// opens when its path is typed.
+pub fn visible_serial_ports(ports: Vec<String>) -> Vec<String> {
+    if cfg!(target_os = "macos") {
+        hide_macos_duplicate_ports(ports)
+    } else {
+        ports
+    }
+}
+
+/// Attach the platform's device details to each port, keeping the order.
+pub fn describe_serial_ports(ports: Vec<String>) -> Vec<SerialPortInfo> {
+    let details = super::serial_reconnect::platform_port_details(&ports);
+    ports
+        .into_iter()
+        .zip(details)
+        .map(|(path, d)| port_info(path, d))
+        .collect()
+}
+
+/// One port's [`SerialPortInfo`] from its platform details.
+fn port_info(
+    path: String,
+    details: super::serial_reconnect::SerialDeviceDetails,
+) -> SerialPortInfo {
+    let (vendor_id, product_id, serial_number) = match details.identity {
+        Some(id) => (Some(id.vendor_id), Some(id.product_id), id.serial_number),
+        None => (None, None, None),
+    };
+    SerialPortInfo {
+        path,
+        description: details.description,
+        manufacturer: details.manufacturer,
+        vendor_id,
+        product_id,
+        serial_number,
+    }
 }
 
 /// Combine `serial2`'s enumeration (`crate_ports`) with the Linux `dev_dir` scan.

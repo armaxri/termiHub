@@ -20,7 +20,11 @@ import type { UnlockWaiter } from "@/store/slices/credentialStoreSlice";
 export interface UnlockGateOptions {
   /** The connection's auth method (`"password"`, `"key"`, `"agent"`, …). */
   authMethod: string;
-  /** Whether the connection persists its secret (only meaningful for key auth). */
+  /**
+   * The connection's "Save credentials" box (#6963). A stored password or
+   * passphrase is read only when it is on. Omitted means the caller reads a
+   * stored password without a box (e.g. a remote-desktop password lookup).
+   */
   savePassword?: boolean;
   /**
    * A shared named credential the connection references (#3557). Key auth
@@ -67,11 +71,11 @@ function unlockWaiter(opts: UnlockGateOptions): UnlockWaiter | undefined {
 /**
  * Whether the given auth method resolves a secret from the credential store.
  *
- * - `password` auth always reads a stored password.
+ * - `password` auth reads a stored password unless `savePassword` is `false`.
  * - `key` auth only reads a stored passphrase when `savePassword` is set.
- * - `key` auth with a shared named credential reference always reads it.
+ * - Password or key auth with a shared named credential reference always reads it.
  * - Stored schema field secrets (`fieldSecrets`) always need the store.
- * - Everything else (agent auth, key without savePassword) needs no stored secret.
+ * - Everything else (agent auth, Save box off) needs no stored secret.
  */
 function needsStoredCredential({
   authMethod,
@@ -79,10 +83,11 @@ function needsStoredCredential({
   credentialRef,
   fieldSecrets,
 }: UnlockGateOptions): boolean {
+  const shared = Boolean(credentialRef?.trim());
   return (
     Boolean(fieldSecrets) ||
-    authMethod === "password" ||
-    (authMethod === "key" && (Boolean(savePassword) || Boolean(credentialRef?.trim())))
+    (authMethod === "password" && (savePassword !== false || shared)) ||
+    (authMethod === "key" && (Boolean(savePassword) || shared))
   );
 }
 
