@@ -251,6 +251,13 @@ export interface TransferViewMeta {
   localPath?: string;
   /** The directory the remote pane starts in (defaults to the home directory). */
   remotePath?: string;
+  /**
+   * The saved connection of the remote pane's session (#7071), so a restart can
+   * pair the view again by reference. A restored view has no
+   * {@link remoteTabId} yet: it pairs with a connected session of this
+   * connection once one is up.
+   */
+  remoteConnectionId?: string;
 }
 
 export interface NetworkDiagnosticMeta {
