@@ -666,8 +666,13 @@ jobs:
             extra_config: '--config src-tauri/tauri.conpty.conf.json'
 
           # Linux x64
+          # Built on ubuntu-22.04, not ubuntu-latest (#7226): the binaries link
+          # against the build runner's glibc, and 22.04's glibc 2.35 is the floor
+          # that lets them run on Ubuntu 22.04, Debian 12 and Raspberry Pi OS
+          # Bookworm. LINUX_GLIBC_FLOOR in scripts/internal/install-first-launch.mjs
+          # states it; change both together.
           - platform: 'linux-x64'
-            os: ubuntu-latest
+            os: ubuntu-22.04
             rust_target: 'x86_64-unknown-linux-gnu'
             file_ext: '.AppImage'
             bundle_path: 'appimage'
@@ -675,11 +680,12 @@ jobs:
             profile_strip: 'none'
 
           # Linux ARM64 (Raspberry Pi)
-          # Uses native ARM64 runner — no cross-compilation needed.
+          # Uses native ARM64 runner — no cross-compilation needed. ubuntu-22.04-arm
+          # for the same glibc floor as linux-x64 (#7226).
           # AppImage is not supported on ARM64 (linuxdeploy is x86_64-only),
           # so we build .deb and .rpm only.
           - platform: 'linux-arm64'
-            os: ubuntu-24.04-arm
+            os: ubuntu-22.04-arm
             rust_target: 'aarch64-unknown-linux-gnu'
             file_ext: '.deb'
             bundle_path: 'deb'
@@ -713,7 +719,10 @@ jobs:
         with:
           # Reader/writer split (#3328, #5328): restore everywhere, save only on develop/main.
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
-          key: release-${{ matrix.platform }}
+          # The runner image is in the key (#7226): the Linux legs moved to
+          # ubuntu-22.04, and a 24.04 cache's glibc 2.39 build scripts and
+          # proc-macros would not run there.
+          key: release-${{ matrix.platform }}-${{ matrix.os }}
 
       - name: Make apt retry downloads
         if: startsWith(matrix.os, 'ubuntu')
@@ -1222,7 +1231,10 @@ jobs:
         with:
           # Reader/writer split (#3328, #5328): restore everywhere, save only on develop/main.
           save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
-          key: release-${{ matrix.platform }}
+          # The runner image is in the key (#7226): the Linux legs moved to
+          # ubuntu-22.04, and a 24.04 cache's glibc 2.39 build scripts and
+          # proc-macros would not run there.
+          key: release-${{ matrix.platform }}-${{ matrix.os }}
 
       - name: Install frontend dependencies
         # --ignore-scripts (CI2-007, #4360): no dependency lifecycle script runs

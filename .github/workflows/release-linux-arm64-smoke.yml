@@ -4,8 +4,9 @@ name: Release Linux arm64 Smoke
 # the x64 smoke (#478/#2651, release-linux-smoke.yml). After the "Release"
 # workflow finishes publishing a tag's artifacts, this downloads the
 # just-published Linux arm64 .deb and .rpm and checks them on the native
-# ubuntu-24.04-arm hosted runner (the same aarch64 runner release.yml uses to
-# BUILD the linux-arm64 bundles):
+# ubuntu-22.04-arm hosted runner (the same aarch64 runner release.yml uses to
+# BUILD the linux-arm64 bundles, glibc 2.35 like Raspberry Pi OS Bookworm's
+# 2.36, #7226) and on ubuntu-24.04-arm (the current LTS):
 #
 #   * .deb: installed with apt; the bundled sidecars match the app's digests;
 #     `--version` works headless (no display, #2655); and, since #4934, the
@@ -68,9 +69,14 @@ permissions:
 
 jobs:
   linux-arm64-install-smoke:
-    name: Linux arm64 install + GUI smoke (.deb + .rpm)
-    runs-on: ubuntu-24.04-arm
+    name: Linux arm64 install + GUI smoke (.deb + .rpm, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      # Both images always report (#7226): the 22.04 leg grades the glibc floor.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04-arm, ubuntu-24.04-arm]
 
     env:
       # webkit2gtk headless knobs, identical to release-linux-smoke.yml and
@@ -362,6 +368,7 @@ jobs:
           DEB_LIFECYCLE: ${{ steps.lifecycle_deb.outcome }}
           DEB_SCENARIO: ${{ steps.scenario_deb.outcome }}
           DEB_UNINSTALL: ${{ steps.uninstall_deb.outcome }}
+          RUNNER_IMAGE: ${{ matrix.os }}
         run: |
           set -euo pipefail
           echo ".deb GUI smoke outcome:     $DEB_SMOKE"
@@ -369,7 +376,7 @@ jobs:
           echo ".deb real-input outcome:    $DEB_SCENARIO"
           echo ".deb uninstall outcome:     $DEB_UNINSTALL"
           {
-            echo "### Linux arm64 install-smoke"
+            echo "### Linux arm64 install-smoke ($RUNNER_IMAGE)"
             echo ""
             echo "- .deb GUI launch smoke: \`$DEB_SMOKE\`"
             echo "- .deb app log + single instance: \`$DEB_LIFECYCLE\`"
@@ -378,7 +385,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           for outcome in "$DEB_SMOKE" "$DEB_LIFECYCLE" "$DEB_SCENARIO" "$DEB_UNINSTALL"; do
             if [ "$outcome" != "success" ]; then
-              echo "::error::Linux arm64 install-smoke failed"
+              echo "::error::Linux arm64 install-smoke failed on $RUNNER_IMAGE"
               exit 1
             fi
           done
@@ -387,7 +394,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: linux-arm64-install-smoke-logs
+          name: linux-arm64-install-smoke-logs-${{ matrix.os }}
           path: |
             arm64-version.log
             arm64-rpm-version.log
