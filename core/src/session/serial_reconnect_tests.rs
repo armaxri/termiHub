@@ -578,5 +578,5 @@ fn only_reopen_opens_and_every_other_answer_waits() {
         assert!(waiting.waiting_reason("/dev/ttyUSB0").is_some());
     }
     // Checked every second: short enough to notice a replug at once.
-    assert!(DEVICE_PRESENCE_POLL_MS <= 1_000);
+    assert_eq!(DEVICE_PRESENCE_POLL_MS, 1_000);
 }
