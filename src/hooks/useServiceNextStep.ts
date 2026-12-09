@@ -83,7 +83,9 @@ export function useServiceNextStep(
             ? told("start", name, listenOn(id, step.port), { kind, id })
             : listenOn(id, step.port);
         case "connectAgent":
-          return agentId === undefined ? undefined : connectAgent(agentId);
+          if (agentId === undefined) return;
+          // Whether it connected shows on the agent's row; the step needs no answer.
+          return connectAgent(agentId).then(() => undefined);
         case "unlock":
           return setUnlockDialogOpen(true);
         case "checkAgain":

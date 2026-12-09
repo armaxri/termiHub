@@ -4,11 +4,15 @@ import {
   Ban,
   CheckCircle2,
   CircleHelp,
+  Plug,
   SquareTerminal,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { useProjectedAgents } from "@/store/useProjectedAgents";
+import { revealAgentRow, useConnectAgent } from "@/hooks/useConnectAgent";
+import { connectionVerb } from "@/utils/connectionStateCopy";
 import { getComposedLayout } from "@/store/layoutHelpers";
 import { useAgentSetupStatus, type AgentSetupTab } from "@/store/agentSetupStatus";
 import { findLeafByTab } from "@/utils/panelTree";
@@ -151,11 +155,21 @@ const ICONS: Record<AgentSetupTabNotice["kind"], LucideIcon> = {
 
 const SCROLLBACK_KEPT = t("drop.overlay.scrollbackKept");
 
-/** The strip's line under the heading. */
-function subheadingFor(notice: AgentSetupTabNotice, agentName: string): string {
+/**
+ * The strip's line under the heading. An installed agent's next step is the
+ * strip's own Connect (#7249), so the line no longer sends the user to the
+ * sidebar; an agent already up needs no connect.
+ */
+function subheadingFor(
+  notice: AgentSetupTabNotice,
+  agentName: string,
+  agentConnected: boolean
+): string {
   switch (notice.kind) {
     case "installed":
-      return `Connect "${agentName}" from the sidebar. ${SCROLLBACK_KEPT}`;
+      return agentConnected
+        ? `"${agentName}" is connected. ${SCROLLBACK_KEPT}`
+        : `"${agentName}" is ready to connect. ${SCROLLBACK_KEPT}`;
     case "failed":
       return `The output below says what went wrong. ${SCROLLBACK_KEPT}`;
     case "cancelled":
@@ -173,16 +187,19 @@ interface AgentSetupTabStripProps {
   notice: AgentSetupTabNotice;
   /** Whether the tab's session ended (its shell is gone). */
   exited: boolean;
-  /** Whether this tab is the visible one: only then is focus moved to Close tab. */
+  /** Whether this tab is the visible one: only then is focus moved to the primary action. */
   isActive?: boolean;
 }
 
 /**
  * The finished state of an agent setup tab (#5865): the session-end strip of
  * #5908 at the top of the pane, saying whether the agent was installed, the
- * setup failed or was cancelled, with **Close tab**. The tab is never closed
- * on its own, not even on success: the output says which version went where,
- * and a tab vanishing under the user is a surprise. The strip is the pane's
+ * setup failed or was cancelled, with **Close tab**. An installed agent that
+ * is not connected yet offers **Connect** as the primary action (#7249): it
+ * connects the agent like its row's Connect, and once it connected closes the
+ * setup tab and shows the agent's row. The tab is never closed on its own,
+ * not even on success: the output says which version went where, and a tab
+ * vanishing under the user is a surprise. The strip is the pane's
  * only toast keep-clear zone. Dismissing it ("x") leaves the scrollback (or
  * the live shell) in view.
  */
@@ -200,6 +217,18 @@ export function AgentSetupTabStrip({
   const closeTab = useAppStore((s) => s.closeTab);
   const agentId = tab?.agentId;
   const agentName = tab?.agentName ?? "";
+  const connectAgent = useConnectAgent();
+  const { remoteAgents } = useProjectedAgents();
+  const agent = agentId ? remoteAgents.find((a) => a.id === agentId) : undefined;
+  const agentConnected = agent?.connectionState === "connected";
+  // Connect only for an installed agent that still exists and is not up (or
+  // coming up) already.
+  const offerConnect =
+    notice.kind === "installed" &&
+    agent !== undefined &&
+    agent.connectionState !== "connected" &&
+    agent.connectionState !== "connecting" &&
+    agent.connectionState !== "reconnecting";
 
   // A script that failed must not leave the agent row reading as freshly
   // installed: drop its phase (the backend's "ended" does too, #5518).
@@ -211,6 +240,16 @@ export function AgentSetupTabStrip({
     const leaf = findLeafByTab(getComposedLayout(useAppStore.getState()).rootPanel, tabId);
     if (leaf) closeTab(tabId, leaf.id);
   }, [tabId, closeTab]);
+
+  // The same connect as the agent's Connect elsewhere: it asks for what it
+  // needs and toasts a failure. Only a connect that succeeded closes the tab,
+  // so a failed one keeps the setup output in view.
+  const handleConnect = useCallback(async () => {
+    if (!agentId) return;
+    if (!(await connectAgent(agentId))) return;
+    handleClose();
+    revealAgentRow(agentId);
+  }, [agentId, connectAgent, handleClose]);
 
   const handleDismiss = useCallback(() => {
     dismissSetupTab(tabId);
@@ -241,7 +280,7 @@ export function AgentSetupTabStrip({
           />
         }
         heading={heading}
-        subheading={subheadingFor(notice, agentName)}
+        subheading={subheadingFor(notice, agentName, agentConnected)}
         announce={notice.kind === "failed" ? "assertive" : "polite"}
         announcement={reason ? `${heading}. ${reason}` : undefined}
         describedBy={reason ? reasonId : undefined}
@@ -249,15 +288,29 @@ export function AgentSetupTabStrip({
         // focus: the user may be typing in it.
         autoFocusPrimaryAction={isActive && exited}
         actions={
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<X size={ICON_SIZE.sm} />}
-            onClick={handleClose}
-            data-testid="agent-setup-tab-close-btn"
-          >
-            Close tab
-          </Button>
+          <>
+            {offerConnect && (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Plug size={ICON_SIZE.sm} />}
+                onClick={handleConnect}
+                data-primary-action
+                data-testid="agent-setup-tab-connect-btn"
+              >
+                {connectionVerb("connect")}
+              </Button>
+            )}
+            <Button
+              variant={offerConnect ? "secondary" : "primary"}
+              size="sm"
+              icon={<X size={ICON_SIZE.sm} />}
+              onClick={handleClose}
+              data-testid="agent-setup-tab-close-btn"
+            >
+              Close tab
+            </Button>
+          </>
         }
       >
         {reason && (

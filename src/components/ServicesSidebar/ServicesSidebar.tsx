@@ -378,7 +378,9 @@ export function ServicesSidebar() {
                       <AgentHeader
                         key={key}
                         row={row}
-                        onConnect={() => connectAgent(row.agentId)}
+                        onConnect={async () => {
+                          await connectAgent(row.agentId);
+                        }}
                         onKeepAll={keepAll}
                         rowRef={ref}
                         rowProps={item}

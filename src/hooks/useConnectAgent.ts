@@ -37,17 +37,19 @@ export function revealAgentRow(agentId: string): void {
  * "Connect agent" away from the agent's own row (#6063): asks for what it needs
  * and says why it failed, in the row's words, with Show agent to go to the row
  * and its next steps (#6591). What waits for the agent goes on by itself.
+ * Resolves `true` once the agent connected, `false` when it did not (the user
+ * declined a prompt, or the connect failed and toasted) (#7249).
  */
-export function useConnectAgent(): (agentId: string) => Promise<void> {
+export function useConnectAgent(): (agentId: string) => Promise<boolean> {
   const { remoteAgents } = useProjectedAgents();
   const requestPassword = useAppStore((s) => s.requestPassword);
   const connectRemoteAgent = useAppStore((s) => s.connectRemoteAgent);
   return useCallback(
     async (agentId) => {
       const agent = remoteAgents.find((a) => a.id === agentId);
-      if (!agent) return;
+      if (!agent) return false;
       try {
-        await connectAgentWithCredentials(agent, { requestPassword, connectRemoteAgent });
+        return await connectAgentWithCredentials(agent, { requestPassword, connectRemoteAgent });
       } catch (err) {
         // The agent's own row is in another sidebar view: Show agent goes there.
         // toast-policy: no-in-place-surface
@@ -56,6 +58,7 @@ export function useConnectAgent(): (agentId: string) => Promise<void> {
           reason: agentFailureReason(classifyAgentError(err), agent.config.host).text,
           action: { label: "Show agent", onClick: () => revealAgentRow(agent.id) },
         });
+        return false;
       }
     },
     [remoteAgents, requestPassword, connectRemoteAgent]
