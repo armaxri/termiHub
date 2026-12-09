@@ -181,6 +181,30 @@ describe("ContentOverlay", () => {
       expect(document.activeElement).toBe(container.querySelector("[data-testid='primary']"));
     });
 
+    it("falls back to the next enabled action when the first one is disabled", () => {
+      act(() =>
+        root.render(
+          <ContentOverlay
+            icon={<span />}
+            heading="Connection failed"
+            announce="assertive"
+            autoFocusPrimaryAction
+            actions={
+              <>
+                <button type="button" data-testid="primary" disabled>
+                  Retry
+                </button>
+                <button type="button" data-testid="secondary">
+                  Close tab
+                </button>
+              </>
+            }
+          />
+        )
+      );
+      expect(document.activeElement).toBe(container.querySelector("[data-testid='secondary']"));
+    });
+
     it("leaves focus alone when autoFocusPrimaryAction is not set", () => {
       renderFocusable(false);
       expect(document.activeElement).toBe(document.body);

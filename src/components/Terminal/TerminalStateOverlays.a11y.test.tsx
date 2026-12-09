@@ -161,7 +161,10 @@ describe("TerminalPluginExitOverlay announcement (#4514)", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("falls back to Close tab when restarting is disabled", async () => {
+  // Once termiHub disabled the plugin after repeated crashes, Restart is gone
+  // and Re-enable… is the primary next step (#7160), so it takes focus — not
+  // Close tab. (Skipping a disabled first action is ContentOverlay's rule.)
+  it("focuses Re-enable… when termiHub disabled the plugin after crashes", async () => {
     mockSandbox = {
       plugins: {
         acme: {
@@ -182,7 +185,8 @@ describe("TerminalPluginExitOverlay announcement (#4514)", () => {
     await renderUi(
       <TerminalPluginExitOverlay tabId={TAB} exit={pluginExit("crashed", "boom")} isActive />
     );
-    expect(document.activeElement).toBe(byTestId("terminal-plugin-exit-close-btn"));
+    expect(byTestId("terminal-plugin-exit-restart-btn")).toBeNull();
+    expect(document.activeElement).toBe(byTestId("terminal-plugin-exit-reenable-btn"));
   });
 
   it("has no axe violations", async () => {
