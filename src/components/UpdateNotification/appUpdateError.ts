@@ -30,7 +30,13 @@ export function toAppUpdateError(err: unknown, fallback: AppUpdateErrorKind): Ap
 
 /** What the user is told about an in-app update failure. */
 export interface AppUpdateErrorCopy {
-  /** Short toast title. */
+  /**
+   * Short toast title. A failure reads "Couldn't <verb> <thing>"
+   * (`docs/copy-style.md`, "Error toasts", #6972); only `restart` differs,
+   * because the update did install and the title is the step that finishes it.
+   * A refused signature says "verify", not "install", so the one security
+   * failure stays distinct from an ordinary failed install.
+   */
   title: string;
   /** One plain sentence: what happened. */
   summary: string;
@@ -48,7 +54,7 @@ export function describeAppUpdateError(kind: AppUpdateErrorKind): AppUpdateError
   switch (kind) {
     case "signature":
       return {
-        title: "Update rejected",
+        title: "Couldn't verify the update",
         summary:
           "The downloaded update failed its signature check and was discarded. Nothing was installed.",
         nextStep: "Use “Open downloads page”, and report this if it happens again.",
@@ -56,14 +62,14 @@ export function describeAppUpdateError(kind: AppUpdateErrorKind): AppUpdateError
       };
     case "network":
       return {
-        title: "Update download stopped",
+        title: "Couldn't download the update",
         summary: "The download stopped before it finished. Nothing was installed.",
         nextStep: "Check your connection and retry.",
         retryable: true,
       };
     case "manifest":
       return {
-        title: "Could not read the update",
+        title: "Couldn't read the update information",
         summary:
           "The update information for this release could not be read. Nothing was installed.",
         nextStep: "Try again later, or use “Open downloads page”.",
@@ -71,7 +77,7 @@ export function describeAppUpdateError(kind: AppUpdateErrorKind): AppUpdateError
       };
     case "versionMismatch":
       return {
-        title: "Update refused",
+        title: "Couldn't install the update",
         summary:
           "The update server offered a different version than the one shown here, so it was refused. Nothing was installed.",
         nextStep: "Check for updates again, or use “Open downloads page”.",
@@ -79,14 +85,14 @@ export function describeAppUpdateError(kind: AppUpdateErrorKind): AppUpdateError
       };
     case "unavailable":
       return {
-        title: "In-app update unavailable",
+        title: "Couldn't update termiHub in place",
         summary: "This install cannot update itself in place.",
         nextStep: "Use “Open downloads page”.",
         retryable: false,
       };
     case "install":
       return {
-        title: "Could not install the update",
+        title: "Couldn't install the update",
         summary: "The verified update could not be installed.",
         nextStep: "Download it again, or use “Open downloads page”.",
         retryable: false,

@@ -231,7 +231,10 @@ describe("ImportMigrationSettings", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(error).toHaveBeenCalledWith("Could not read hosts.csv: line 4: it is not a text file");
+    expect(error).toHaveBeenCalledWith(
+      "Couldn't read hosts.csv",
+      expect.objectContaining({ description: "line 4: it is not a text file" })
+    );
     expect(vi.mocked(frontendError)).toHaveBeenCalledWith(
       "import_migration",
       expect.stringContaining("line 4: it is not a text file")
@@ -250,7 +253,10 @@ describe("ImportMigrationSettings", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(error).toHaveBeenCalledWith("Could not read connections.json: permission denied");
+    expect(error).toHaveBeenCalledWith(
+      "Couldn't read connections.json",
+      expect.objectContaining({ description: "permission denied" })
+    );
   });
 
   it("imports a connections JSON file through the store's import dialog", async () => {

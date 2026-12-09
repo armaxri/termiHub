@@ -1,18 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { INVENTORY_FORMAT_HINT, noHostsText, readFailureText } from "./importFileMessages";
+import { INVENTORY_FORMAT_HINT, noHostsText, readFailureTitle } from "./importFileMessages";
 
 describe("import file messages (#6813)", () => {
-  it("names the file and the backend's reason", () => {
-    expect(
-      readFailureText("/home/me/hosts.csv", {
-        code: "file_operation_failed",
-        message: "line 4: it is not a text file",
-      })
-    ).toBe("Could not read hosts.csv: line 4: it is not a text file");
-    expect(readFailureText("C:\\data\\c.json", new Error("denied"))).toBe(
-      "Could not read c.json: denied"
-    );
-    expect(readFailureText("/tmp/x.csv", "")).toBe("Could not read x.csv.");
+  it("names the file in a “Couldn't read” title (#6972)", () => {
+    expect(readFailureTitle("/home/me/hosts.csv")).toBe("Couldn't read hosts.csv");
+    expect(readFailureTitle("C:\\data\\c.json")).toBe("Couldn't read c.json");
+    expect(readFailureTitle(null)).toBe("Couldn't read the file");
   });
 
   it("repeats the accepted format when no host was found", () => {

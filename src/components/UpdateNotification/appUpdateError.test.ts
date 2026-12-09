@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { AppUpdateErrorKind } from "@/types/generated/AppUpdateErrorKind";
+import { FAILURE_REASON_MAX } from "@/components/ui/Toast/failureReason";
 import { describeAppUpdateError, toAppUpdateError } from "./appUpdateError";
 
 const ALL_KINDS: AppUpdateErrorKind[] = [
@@ -50,12 +51,30 @@ describe("describeAppUpdateError (#6898)", () => {
 
   it("says plainly that a refused signature installed nothing and points to the downloads page", () => {
     const copy = describeAppUpdateError("signature");
-    expect(copy.title).toBe("Update rejected");
+    expect(copy.title).toBe("Couldn't verify the update");
     expect(copy.summary).toBe(
       "The downloaded update failed its signature check and was discarded. Nothing was installed."
     );
     expect(copy.nextStep).toBe("Use “Open downloads page”, and report this if it happens again.");
     expect(copy.retryable).toBe(false);
     expect(`${copy.summary} ${copy.nextStep}`).not.toMatch(/anyway|connection/i);
+  });
+
+  // The error toast rule (docs/copy-style.md, #6903): the toast guard cannot read
+  // these titles at the `toast.failure` call, so this test checks them (#6972).
+  it.each(ALL_KINDS.filter((k) => k !== "restart"))(
+    "titles a %s failure as “Couldn't <verb> <thing>” (#6972)",
+    (kind) => {
+      expect(describeAppUpdateError(kind).title).toMatch(/^Couldn't [a-z]+ \S/);
+    }
+  );
+
+  it("titles a failed restart with the step that finishes the update", () => {
+    expect(describeAppUpdateError("restart").title).toBe("Restart termiHub to finish");
+  });
+
+  it.each(ALL_KINDS)("fits the %s summary and next step on one failure toast line", (kind) => {
+    const { summary, nextStep } = describeAppUpdateError(kind);
+    expect(`${summary} ${nextStep}`.length).toBeLessThanOrEqual(FAILURE_REASON_MAX);
   });
 });
