@@ -32,6 +32,7 @@ const GREEN = {
   "code-quality.yml": [run({ id: 2, event: "push" })],
   "dev-build.yml": [run({ id: 3, event: "push" })],
   "security-audit.yml": [run({ id: 4, event: "push" })],
+  "build.yml": [run({ id: 5, event: "push" })],
 };
 
 describe("classifyRuns", () => {
@@ -80,12 +81,13 @@ describe("classifyRuns", () => {
 });
 
 describe("evaluateGate", () => {
-  it("requires the release candidate and the Code Quality, Dev Build and Security Audit push runs", () => {
+  it("requires the release candidate and the Code Quality, Dev Build, Security Audit and Build push runs", () => {
     expect(REQUIRED_WORKFLOWS.map((w) => [w.file, w.event])).toEqual([
       ["release-candidate.yml", "workflow_dispatch"],
       ["code-quality.yml", "push"],
       ["dev-build.yml", "push"],
       ["security-audit.yml", "push"],
+      ["build.yml", "push"],
     ]);
   });
 
@@ -99,7 +101,7 @@ describe("evaluateGate", () => {
       runsByWorkflow: { ...GREEN, "release-candidate.yml": [] },
     });
     expect(verdict.ok).toBe(false);
-    expect(verdict.results.map((r) => r.state)).toEqual(["missing", "ok", "ok", "ok"]);
+    expect(verdict.results.map((r) => r.state)).toEqual(["missing", "ok", "ok", "ok", "ok"]);
   });
 
   it("blocks the release when the full Dev Build on the sha failed or was cancelled", () => {
@@ -110,6 +112,22 @@ describe("evaluateGate", () => {
       });
       expect(verdict.ok).toBe(false);
       expect(verdict.results[2].state).toBe("failed");
+    }
+  });
+
+  // #7025: Build on ubuntu-latest runs only post-merge since the lean PR lane and
+  // carries release-binary guards Dev Build does not run.
+  it("blocks the release when the post-merge Build on the sha failed, was cancelled or is missing", () => {
+    for (const runs of [
+      [run({ event: "push", conclusion: "failure" })],
+      [run({ event: "push", conclusion: "cancelled" })],
+      [run({ event: "pull_request" })],
+      [],
+    ]) {
+      const verdict = evaluateGate({ sha: SHA, runsByWorkflow: { ...GREEN, "build.yml": runs } });
+      expect(verdict.ok).toBe(false);
+      expect(verdict.results[4].requirement.file).toBe("build.yml");
+      expect(verdict.results[4].state).not.toBe("ok");
     }
   });
 
@@ -191,6 +209,7 @@ describe("formatReport", () => {
         "code-quality.yml": [],
         "dev-build.yml": [run({ event: "push", conclusion: "failure" })],
         "security-audit.yml": [],
+        "build.yml": [run({ event: "push", conclusion: "failure" })],
       },
     });
     const text = formatReport(verdict, ctx).join("\n");
@@ -198,6 +217,9 @@ describe("formatReport", () => {
     expect(text).toMatch(/::error::Code Quality.*no push run on this commit/);
     expect(text).toMatch(/::error::Dev Build.*concluded failure/);
     expect(text).toMatch(/::error::Security Audit.*no push run on this commit/);
+    expect(text).toMatch(
+      /::error::Build \(post-merge release compile\) \(build\.yml\).*concluded failure/
+    );
     expect(text).toContain("gh run rerun <run id> --repo o/r");
     expect(text).toContain("gh workflow run release-candidate.yml --repo o/r --ref v1.2.3");
     expect(text).toContain("gh run rerun 99 --repo o/r --failed");

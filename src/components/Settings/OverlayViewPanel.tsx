@@ -1,5 +1,6 @@
 import { RefreshCw, Info } from "lucide-react";
 import { Modal } from "@/components/ui";
+import { RegionErrorBoundary } from "@/components/CrashScreens/RegionErrorBoundary";
 import { useAppStore } from "@/store/appStore";
 import { UpdateSettings } from "./UpdateSettings";
 import { AboutSettings } from "./AboutSettings";
@@ -35,8 +36,18 @@ export function OverlayViewPanel() {
         </span>
       }
     >
-      {overlayView === "updates" && <UpdateSettings />}
-      {overlayView === "about" && <AboutSettings />}
+      {/* A crash in the view stays in this dialog; the panels keep running (#7018). */}
+      <RegionErrorBoundary
+        key={overlayView}
+        title={`The ${label} view crashed`}
+        hint="Your sessions and panels are still running."
+        keepsFailingHint="This keeps failing: report it, then close this view."
+        label={`overlay ${overlayView}`}
+        testId="overlay-view-crash"
+      >
+        {overlayView === "updates" && <UpdateSettings />}
+        {overlayView === "about" && <AboutSettings />}
+      </RegionErrorBoundary>
     </Modal>
   );
 }

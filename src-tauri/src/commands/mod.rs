@@ -37,6 +37,7 @@ pub mod remote_desktop_browse;
 pub mod remote_desktop_image;
 pub mod remote_desktop_monitors;
 pub mod restore_mode;
+pub mod saved_secrets;
 pub mod schedules;
 pub mod session;
 pub mod session_history;
@@ -44,6 +45,7 @@ pub mod shell_integration;
 pub mod spawn;
 pub mod ssh_config_import;
 pub mod ssh_host_key;
+pub mod ssh_keygen;
 // Test-bridge-only fs grant for stubbed native dialogs (#4122). Gated
 // (SEC-005) so release builds have no command that widens the fs scope.
 #[cfg(feature = "test-bridge")]

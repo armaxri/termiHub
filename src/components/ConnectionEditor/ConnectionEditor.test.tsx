@@ -161,38 +161,38 @@ describe("ConnectionEditor — credential hint", () => {
     vi.clearAllMocks();
   });
 
-  it("does not show 'Password saved' hint when resolve_credential returns null", async () => {
-    // Regression: previously the hint appeared for any connection with savePassword=true,
-    // even when no credential was actually stored. It must only appear after resolveCredential
-    // confirms the credential exists.
+  it("shows no saved-password row when the store lists no password (#6965)", async () => {
     installBackend({
-      resolve_credential: () => null,
+      list_stored_connection_secrets: () => ({ password: false, keyPassphrase: false }),
     });
 
     await render();
-
-    // Flush the resolveCredential promise
     await act(async () => {
       await Promise.resolve();
     });
 
-    const hint = container.querySelector('[data-testid="field-password-credential-saved"]');
-    expect(hint).toBeNull();
+    expect(container.querySelector('[data-testid="field-password-stored-secret"]')).toBeNull();
   });
 
-  it("shows 'Password saved' hint when resolve_credential returns a value", async () => {
+  it("shows the saved password from the key listing, never reading its value (#6965)", async () => {
     installBackend({
-      resolve_credential: () => "s3cr3t",
+      list_stored_connection_secrets: () => ({ password: true, keyPassphrase: false }),
     });
 
     await render();
-
     await act(async () => {
       await Promise.resolve();
     });
 
-    const hint = container.querySelector('[data-testid="field-password-credential-saved"]');
-    expect(hint).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="field-password-secret-saved"]')?.textContent
+    ).toBe("Password saved in credential store");
+    expect(backend.callsTo("list_stored_connection_secrets")[0]).toEqual({
+      connectionId: EXISTING_CONN.id,
+      sourceFile: null,
+    });
+    // Opening the editor must not read a secret: that can raise a keychain prompt.
+    expect(backend.callsTo("resolve_credential")).toEqual([]);
   });
 
   it("says a typed password is not saved and links to saving when storage is off (#5186, #5835)", async () => {
@@ -202,7 +202,7 @@ describe("ConnectionEditor — credential hint", () => {
       await Promise.resolve();
     });
 
-    expect(container.querySelector('[data-testid="field-password-credential-saved"]')).toBeNull();
+    expect(container.querySelector('[data-testid="field-password-stored-secret"]')).toBeNull();
     const toggle = container.querySelector('[data-testid="field-savePassword"]')!;
     expect(toggle.hasAttribute("disabled")).toBe(true);
     expect(

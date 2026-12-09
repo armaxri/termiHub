@@ -179,6 +179,11 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    */
   shellProgram?: string;
   /**
+   * The distribution a WSL connection starts, so a missing one is named in
+   * its hint (#6991).
+   */
+  distribution?: string;
+  /**
    * The port a serial connection opens, offered alternatives for when it is
    * not found (#6932): a direct one's, or an agent-hosted one's (#6956).
    */
@@ -233,6 +238,12 @@ export function connectOverlayIdentity(config: {
         : "auto"
       : undefined;
   const shellProgram = sessionType === "local" ? localShellProgram(inner) : undefined;
+  const distribution =
+    sessionType === "wsl" &&
+    typeof inner.distribution === "string" &&
+    inner.distribution.trim() !== ""
+      ? inner.distribution.trim()
+      : undefined;
   // An ad-hoc agent session names its port `serialPort` (#6956).
   const serialPort =
     sessionType !== "serial"
@@ -250,6 +261,7 @@ export function connectOverlayIdentity(config: {
     ...(containerName ? { containerName } : {}),
     ...(containerRuntime ? { containerRuntime } : {}),
     ...(shellProgram ? { shellProgram } : {}),
+    ...(distribution ? { distribution } : {}),
     ...(serialPort ? { serialPort } : {}),
     ...(serialAgentId ? { serialAgentId } : {}),
   };

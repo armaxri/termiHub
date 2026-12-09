@@ -76,6 +76,8 @@ interface TerminalConnectionOverlayProps {
   containerRuntime?: string;
   /** The shell a local connection starts, named in its start-failure hint (#6749). */
   shellProgram?: string;
+  /** The WSL distribution, named in a missing distribution's hint (#6991). */
+  distribution?: string;
   /** The port a serial connection opens; a missing one gets quick picks (#6932). */
   serialPort?: string;
   /** The agent hosting a serial session: its host's ports are the picks (#6956). */
@@ -127,6 +129,7 @@ export function TerminalConnectionOverlay({
   containerName,
   containerRuntime,
   shellProgram,
+  distribution,
   serialPort,
   serialAgentId,
 }: TerminalConnectionOverlayProps) {
@@ -254,6 +257,7 @@ export function TerminalConnectionOverlay({
     containerName,
     containerRuntime,
     shellProgram,
+    distribution,
     savedConnection: connectionId !== undefined,
   };
   // A stopped container attached to by name can be started from here; after
@@ -274,7 +278,9 @@ export function TerminalConnectionOverlay({
       ? "terminal-connection-agent-copy-btn"
       : errorKind === "key-unusable"
         ? "terminal-connection-key-copy-btn"
-        : "terminal-connection-serial-copy-btn";
+        : backendFamily === "wsl"
+          ? "terminal-connection-wsl-copy-btn"
+          : "terminal-connection-serial-copy-btn";
 
   const cls = `terminal-connection-overlay${isVisible ? "" : " terminal-connection-overlay--hidden"}`;
   const steps = stepsFor(sessionType, viaAgent, progress?.stage);

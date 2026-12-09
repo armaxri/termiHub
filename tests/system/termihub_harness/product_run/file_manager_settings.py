@@ -48,6 +48,8 @@ OFFER = "file-manager-offer"
 OFFER_ADD = "file-manager-offer-install"
 OFFER_NOT_NOW = "file-manager-offer-not-now"
 OFFER_LATER = "file-manager-offer-later"
+#: The one saved connection that makes a fresh profile eligible for the offer.
+OFFER_CONNECTION = "Product run: offer connection"
 
 
 def place_for(platform: str = sys.platform) -> str:
@@ -57,6 +59,43 @@ def place_for(platform: str = sys.platform) -> str:
     if platform.startswith("win"):
         return "File Explorer"
     return "your file manager"
+
+
+def offer_ready_connections(version: int) -> dict[str, Any]:
+    """A ``connections.json`` (schema ``version``) holding one saved connection.
+
+    The offer waits until the profile has a saved connection (#6578: the empty
+    start screen's first step comes first), so a fresh profile with nothing
+    saved never shows it. The offer grade seeds this to reach the first launch
+    the offer is meant for (#7033). The local connection is never opened.
+    """
+    return {
+        "version": str(version),
+        "agents": [],
+        "children": [
+            {
+                "type": "connection",
+                "name": OFFER_CONNECTION,
+                "config": {"type": "local", "config": {}},
+            }
+        ],
+    }
+
+
+def saved_connection_count(doc: Any) -> int:
+    """How many saved connections a ``connections.json`` document holds, folders included."""
+    if not isinstance(doc, dict):
+        return 0
+    count = 0
+    stack = list(doc.get("children") or [])
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, dict):
+            continue
+        if node.get("type") == "connection":
+            count += 1
+        stack.extend(node.get("children") or [])
+    return count
 
 
 def _text(driver: Any, test_id: str) -> Optional[str]:

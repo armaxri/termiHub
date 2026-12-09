@@ -58,13 +58,25 @@
   color: var(--text-accent);
 }
 
-/* One session name never breaks across lines (5980): it moves to the next
-   line whole and, only in a sidebar narrower than the name, ellipsizes (the
-   full name is its tooltip). */
-.agent-update-banner__session-part {
-  display: inline-flex;
-  max-width: 100%;
-  vertical-align: bottom;
+/* The open sessions' names, collapsed under the buttons (7039): the note
+   only counts them, so the strip stays short and its primary in view at
+   800x600. Each name stays on one line and ellipsizes; its tooltip is the
+   full name (5980). */
+.agent-update-banner__sessions {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.agent-update-banner__sessions > summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.agent-update-banner__session-list {
+  margin: var(--spacing-xs) 0 0;
+  padding: 0 0 0 var(--spacing-md);
+  min-width: 0;
 }
 
 .agent-update-banner__session {
@@ -72,11 +84,4 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* What the apply does to the open sessions, under the button (5980). */
-.agent-update-banner__consequence {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  text-align: right;
 }

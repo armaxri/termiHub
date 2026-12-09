@@ -14,6 +14,8 @@ import { Button, RadioGroup, Select, toast } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
 import { PasswordBackupLink } from "./PasswordBackupLink";
 import { SharedCredentialsSettings } from "./SharedCredentialsSettings";
+import { SavedConnectionSecretsSettings } from "./SavedConnectionSecretsSettings";
+import { OsKeychainUnavailableNotice } from "./OsKeychainUnavailableNotice";
 import { BiometricUnlockSettings } from "./BiometricUnlockSettings";
 import { MasterPasswordSetupFields } from "@/components/CredentialStorage/MasterPasswordSetupFields";
 import { credentialStorageRadioOptions } from "@/components/CredentialStorage/credentialStorageOptions";
@@ -356,6 +358,14 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
             data-testid="storage-mode-group"
             options={credentialStorageRadioOptions(storageModeTestId)}
           />
+          {currentMode === "os_keychain" &&
+            credentialStoreStatus?.status === "unavailable" &&
+            !confirmSwitch && (
+              <OsKeychainUnavailableNotice
+                onUseMasterPassword={() => void handleModeSelect("master_password")}
+                disabled={switching}
+              />
+            )}
           {needsChoice && !pendingMode && (
             <p className="settings-panel__description" data-testid="storage-mode-not-chosen">
               {CREDENTIAL_STORAGE_NOT_CHOSEN_TEXT}
@@ -568,6 +578,8 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
           )}
         </>
       )}
+
+      {show("savedConnectionSecrets") && <SavedConnectionSecretsSettings />}
 
       {show("sharedCredentials") && <SharedCredentialsSettings />}
 
