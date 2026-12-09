@@ -171,7 +171,11 @@ pub enum WorkspaceLayoutNode {
         tabs: Vec<WorkspaceTabDef>,
         /// Index into `tabs` of the tab that was showing (#7057). Absent on
         /// older saves; the first tab is shown then.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            rename = "activeTabIndex",
+            skip_serializing_if = "Option::is_none"
+        )]
         #[cfg_attr(test, ts(optional))]
         active_tab_index: Option<usize>,
     },
@@ -544,6 +548,93 @@ impl Default for WorkspaceStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ── #7057: tab kinds, colors, shown tab/panel/group, window geometry ──
+
+    /// A workspace an older version saved: none of the #7057 fields.
+    const OLD_WORKSPACE: &str = r#"{"id":"ws-old","name":"Old","tabGroups":[{"name":"Main","layout":{"type":"split","direction":"horizontal","children":[{"type":"leaf","tabs":[{"connectionRef":"c1"}]},{"type":"leaf","tabs":[{"inlineConfig":{"type":"local","config":{}},"title":"zsh"}]}],"sizes":[50.0,50.0]}}],"windows":[{"id":"main"},{"id":"win-1"}]}"#;
+
+    #[test]
+    fn an_old_workspace_loads_unchanged() {
+        let def: WorkspaceDefinition = serde_json::from_str(OLD_WORKSPACE).unwrap();
+        let group = &def.tab_groups[0];
+        assert!(!group.active);
+        assert_eq!(group.active_panel_index, None);
+        let WorkspaceLayoutNode::Split { children, .. } = &group.layout else {
+            panic!("split expected");
+        };
+        let WorkspaceLayoutNode::Leaf {
+            tabs,
+            active_tab_index,
+        } = &children[0]
+        else {
+            panic!("leaf expected");
+        };
+        assert_eq!(*active_tab_index, None);
+        assert_eq!(tabs[0].kind, None);
+        assert_eq!(tabs[0].color, None);
+        assert_eq!(def.windows.as_ref().unwrap()[1].geometry, None);
+        // Saving it again writes exactly what was read: no new keys appear.
+        assert_eq!(
+            serde_json::to_value(&def).unwrap(),
+            serde_json::from_str::<serde_json::Value>(OLD_WORKSPACE).unwrap()
+        );
+    }
+
+    #[test]
+    fn the_new_fields_round_trip() {
+        let json = serde_json::json!({
+            "id": "ws-new",
+            "name": "New",
+            "tabGroups": [{
+                "name": "Main",
+                "active": true,
+                "activePanelIndex": 0,
+                "windowId": "win-1",
+                "layout": {
+                    "type": "leaf",
+                    "activeTabIndex": 1,
+                    "tabs": [
+                        { "kind": "remote-desktop", "connectionRef": "rdp-1", "color": "#ff6b6b" },
+                        { "kind": "editor", "title": "a.txt", "editor": { "filePath": "/tmp/a.txt" } },
+                        { "kind": "editor", "title": "Untitled", "editor": { "unsaved": true } },
+                        { "kind": "network-tool", "networkTool": { "tool": "ping", "prefillHost": "h" } },
+                        { "kind": "transfer-view", "transferView": { "localPath": "/tmp" } },
+                        { "kind": "file-browser", "connectionRef": "ftp-1" }
+                    ]
+                }
+            }],
+            "windows": [
+                { "id": "main", "geometry": { "x": -1200, "y": 40, "width": 1100, "height": 760 } },
+                { "id": "win-1", "geometry": { "x": 50, "y": 60, "width": 900, "height": 600, "maximized": true } }
+            ]
+        });
+        let def: WorkspaceDefinition = serde_json::from_value(json.clone()).unwrap();
+        assert!(def.tab_groups[0].active);
+        let WorkspaceLayoutNode::Leaf {
+            tabs,
+            active_tab_index,
+        } = &def.tab_groups[0].layout
+        else {
+            panic!("leaf expected");
+        };
+        assert_eq!(*active_tab_index, Some(1));
+        assert_eq!(tabs[0].color.as_deref(), Some("#ff6b6b"));
+        assert!(tabs[2].editor.as_ref().unwrap().unsaved);
+        let windows = def.windows.as_ref().unwrap();
+        assert_eq!(windows[0].geometry.unwrap().x, -1200);
+        assert!(windows[1].geometry.unwrap().maximized);
+        assert_eq!(serde_json::to_value(&def).unwrap(), json);
+    }
+
+    #[test]
+    fn an_unknown_tab_kind_still_loads() {
+        // A newer version's kind must not make the whole file unreadable.
+        let tab: WorkspaceTabDef =
+            serde_json::from_value(serde_json::json!({ "kind": "future-thing", "title": "x" }))
+                .unwrap();
+        assert_eq!(tab.kind.as_deref(), Some("future-thing"));
+    }
 
     fn sample_tab_group(name: &str, connection_ref: &str) -> WorkspaceTabGroupDef {
         WorkspaceTabGroupDef {

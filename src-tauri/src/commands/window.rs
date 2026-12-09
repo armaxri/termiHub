@@ -10,6 +10,7 @@ use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowB
 
 use crate::commands::remote_desktop::release_on_takeover;
 use crate::commands::window_drop::{placement_for_drop, ClientPoint, WindowPlacement};
+use crate::commands::window_geometry::{placement_for_saved, read_window_geometry};
 use crate::session::graphical_manager::GraphicalSessionManager;
 use crate::session::manager::SessionManager;
 use crate::utils::errors::TerminalError;
@@ -18,6 +19,7 @@ use crate::window::quit::{finish_if_ready, QuitCoordinator, QUIT_CANCELLED_EVENT
 use crate::window::{
     superseded_notification, HandoffRecord, WindowLayoutReport, WindowManager, MAIN_WINDOW_LABEL,
 };
+use crate::workspace::config::WorkspaceWindowGeometry;
 
 /// A window known to the app, as reported to the frontend window picker.
 ///
@@ -46,7 +48,9 @@ pub struct WindowInfo {
 ///
 /// With a `drop_point` (a tab torn off the calling window, #7059) the new
 /// window opens under that point, sized like the calling window and clamped
-/// onto the monitor under the point. Without one the OS places it.
+/// onto the monitor under the point. With a saved `geometry` (a window brought
+/// back by a restore, #7057) it opens at that rect, clamped onto a connected
+/// monitor. Without either the OS places it.
 ///
 /// # Why this command is `async` (#4024)
 ///
@@ -70,8 +74,13 @@ pub async fn open_window(
     handoff: Option<HandoffRecord>,
     restore: Option<serde_json::Value>,
     drop_point: Option<ClientPoint>,
+    geometry: Option<WorkspaceWindowGeometry>,
 ) -> Result<String, String> {
-    let placement = drop_point.and_then(|point| placement_for_drop(&window, point));
+    let placement = match (drop_point, geometry.as_ref()) {
+        (Some(point), _) => placement_for_drop(&window, point),
+        (None, Some(saved)) => placement_for_saved(&window, saved),
+        (None, None) => None,
+    };
     let label = window_manager.next_label();
     if let Some(record) = handoff {
         window_manager.queue_handoff(&label, record);
@@ -82,12 +91,21 @@ pub async fn open_window(
         window_manager.queue_restore(&label, groups);
     }
 
-    if let Err(e) = build_app_window(&app, &label, placement) {
-        tracing::error!("Failed to create window {label}: {e}");
-        // Nothing will ever drain the queues of a window that does not exist.
-        let _ = window_manager.take_handoffs(&label);
-        let _ = window_manager.take_restore(&label);
-        return Err(format!("Failed to create window {label}: {e}"));
+    let built = match build_app_window(&app, &label, placement) {
+        Ok(built) => built,
+        Err(e) => {
+            tracing::error!("Failed to create window {label}: {e}");
+            // Nothing will ever drain the queues of a window that does not exist.
+            let _ = window_manager.take_handoffs(&label);
+            let _ = window_manager.take_restore(&label);
+            return Err(format!("Failed to create window {label}: {e}"));
+        }
+    };
+    // A restored window that was maximized opens maximized again (#7057).
+    if geometry.is_some_and(|g| g.maximized) {
+        if let Err(e) = built.maximize() {
+            tracing::warn!("Failed to maximize restored window {label}: {e}");
+        }
     }
 
     // Notify every open window that the window set changed so the status-bar
@@ -358,10 +376,21 @@ pub(crate) fn report_window_layout_for(
 }
 
 /// Every open window's reported layout slice, main-window-first, for the main
-/// window to assemble the full multi-window persisted document (#1925).
+/// window to assemble the full multi-window persisted document (#1925). Each
+/// slice carries its window's live geometry (#7057), read now so a moved or
+/// resized window is saved where it is.
 #[tauri::command]
-pub fn collect_window_layouts(window_manager: State<'_, WindowManager>) -> Vec<WindowLayoutReport> {
-    window_manager.collect_layouts()
+pub fn collect_window_layouts(
+    app: AppHandle,
+    window_manager: State<'_, WindowManager>,
+) -> Vec<WindowLayoutReport> {
+    let mut reports = window_manager.collect_layouts();
+    for report in &mut reports {
+        report.geometry = app
+            .get_webview_window(&report.label)
+            .and_then(|w| read_window_geometry(&w));
+    }
+    reports
 }
 
 /// Take (and clear) the tab groups the **calling** window should hydrate on boot

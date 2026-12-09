@@ -51,7 +51,7 @@ fn drop_screen_point(window: &WebviewWindow, point: ClientPoint) -> tauri::Resul
 }
 
 /// Every monitor's work area, for clamping a placed window onto one.
-fn monitor_areas(window: &WebviewWindow) -> Vec<MonitorArea> {
+pub(crate) fn monitor_areas(window: &WebviewWindow) -> Vec<MonitorArea> {
     window
         .available_monitors()
         .unwrap_or_default()

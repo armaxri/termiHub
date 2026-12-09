@@ -23,4 +23,15 @@ layout: WorkspaceLayoutNode,
  * the primary window and for legacy single-window saves; an absent value
  * restores into the main window.
  */
-windowId?: string, };
+windowId?: string, 
+/**
+ * This group was the one shown in its window (#7057). At most one group
+ * per window carries it; absent on older saves, which show the first
+ * group (or the last session's `activeGroupIndex`).
+ */
+active?: boolean, 
+/**
+ * Depth-first index of the leaf panel that had focus in this group
+ * (#7057). Absent on older saves; the first panel gets focus then.
+ */
+activePanelIndex?: number, };
