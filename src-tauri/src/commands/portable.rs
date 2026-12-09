@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
+use tauri::{AppHandle, Runtime};
 
-use crate::utils::config_paths::resolve_config_dir;
+use crate::utils::config_paths::{resolve_app_config_dir, resolve_config_dir};
 use crate::utils::portable::AppMode;
 
 /// Frontend-facing representation of the current app mode.
@@ -56,6 +56,24 @@ pub struct ConfigMigrationResult {
 #[tauri::command]
 pub fn get_app_mode(app_mode: tauri::State<'_, AppMode>) -> AppModeInfo {
     AppModeInfo::from(app_mode.inner())
+}
+
+/// The directory this running app reads and writes its settings and
+/// connections in, as an absolute path (#7140).
+///
+/// This is the effective directory in both modes: the portable `data/`
+/// directory, a `TERMIHUB_CONFIG_DIR` override, or the OS default. Settings ▸
+/// Stored data shows it so a user can find `settings.json` without the docs.
+#[tauri::command]
+pub fn get_config_dir(app_handle: AppHandle) -> Result<String, String> {
+    config_dir_string(&app_handle)
+}
+
+/// [`get_config_dir`] over any runtime, so tests can drive it on a mock app.
+fn config_dir_string<R: Runtime>(handle: &AppHandle<R>) -> Result<String, String> {
+    resolve_app_config_dir(handle)
+        .map(|dir| dir.to_string_lossy().into_owned())
+        .map_err(|e| format!("Failed to resolve config directory: {e}"))
 }
 
 /// List config files present in a given directory.
@@ -173,6 +191,20 @@ mod tests {
         let info = AppModeInfo::from(&mode);
         assert!(info.is_portable);
         assert_eq!(info.data_dir.as_deref(), Some("/usb/termiHub/data"));
+    }
+
+    /// #7140: the reported directory is the one the app actually uses.
+    #[test]
+    fn config_dir_string_reports_the_effective_config_dir() {
+        use crate::utils::config_paths::ConfigDirOverride;
+        use tauri::Manager;
+
+        let dir = TempDir::new().unwrap();
+        let app = tauri::test::mock_app();
+        app.manage(ConfigDirOverride(dir.path().to_path_buf()));
+
+        let reported = config_dir_string(app.handle()).unwrap();
+        assert_eq!(PathBuf::from(reported), dir.path());
     }
 
     #[test]

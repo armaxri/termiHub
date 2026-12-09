@@ -3719,6 +3719,14 @@ export async function getAppMode(): Promise<AppModeInfo> {
   return await invoke<AppModeInfo>("get_app_mode");
 }
 
+/**
+ * The directory this running app keeps its settings and connections in, in
+ * both installed and portable mode (#7140).
+ */
+export async function getConfigDir(): Promise<string> {
+  return await invoke<string>("get_config_dir");
+}
+
 /** List config files present in a given directory. */
 export async function listConfigFiles(dir: string): Promise<ConfigFileStatus[]> {
   return await invoke<ConfigFileStatus[]>("list_config_files", { dir });
