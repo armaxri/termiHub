@@ -80,6 +80,8 @@ export interface VisualScenario {
   agentDefinitions?: Record<string, unknown[]>;
   /** The lab agent is connected and too old to read the access log of (#3453). */
   oldAgent?: boolean;
+  /** The lab agent holds a saved serial connection, "Bench board" (#6956). */
+  agentSerialDefinition?: boolean;
   /** Each listed agent's last connect error, by agent id (#6591). */
   agentErrors?: Record<string, string>;
   /**
@@ -432,6 +434,16 @@ const AGENTS_VIEW = {
   sessions: {},
   definitions: {},
   folders: {},
+};
+
+/** A saved serial connection on the lab agent (#6956). */
+const AGENT_SERIAL_DEFINITION = {
+  id: "def-bench",
+  name: "Bench board",
+  sessionType: "serial",
+  config: { port: "/dev/ttyUSB9", baudRate: "115200" },
+  persistent: false,
+  folderId: null,
 };
 
 /** An agent definition row for the icon-style scenario (#5021). */
@@ -1245,6 +1257,9 @@ function regionView(region: string, populated: boolean): unknown {
       };
     }
     if (window.__VISUAL_SCENARIO__?.agentFilterTree) return AGENT_FILTER_TREE_VIEW;
+    if (window.__VISUAL_SCENARIO__?.agentSerialDefinition) {
+      return { ...AGENTS_VIEW, definitions: { "agent-lab": [AGENT_SERIAL_DEFINITION] } };
+    }
     const agentDefinitions = window.__VISUAL_SCENARIO__?.agentDefinitions;
     if (agentDefinitions) return { ...AGENTS_VIEW, definitions: agentDefinitions };
     return window.__VISUAL_SCENARIO__?.iconStyles ? ICON_STYLE_AGENTS_VIEW : AGENTS_VIEW;
@@ -1640,6 +1655,10 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return "/home/visual";
     case "get_log_file_path":
       return "/home/visual/.local/share/termihub/termihub.log";
+    case "redact_diagnostic_text":
+      return String(args?.text ?? "")
+        .split("/home/visual")
+        .join("~");
     case "local_list_dir":
       if (scenario.editorPickers && String(args?.path ?? "").endsWith("/.ssh")) {
         return SSH_DIR_ENTRIES;
@@ -1764,10 +1783,10 @@ export function handleCommand(cmd: string, args: Args): unknown {
         }
         // A missing serial port (#6631), in the backend's words.
         const serialPort = (args?.settings as { port?: unknown } | undefined)?.port;
-        if (serialPort === "/dev/tty.missing") {
+        if (serialPort === "/dev/tty.missing" || serialPort === "/dev/ttyUSB9") {
           return Promise.reject({
             code: "not_found",
-            message: "Serial port '/dev/tty.missing' not found",
+            message: `Serial port '${serialPort}' not found`,
           });
         }
         if (host === "timeout.example") {

@@ -117,6 +117,9 @@ pub(super) fn read_section(
     if spec.shape == Shape::Connections {
         sections::strip_connection_passwords(&mut data);
     }
+    if spec.shape == Shape::Settings {
+        sections::strip_machine_only_settings(&mut data);
+    }
     // A trust store has no in-file version: its format version lives in a
     // sidecar (#2745), and a newer one is exported as such so an older build
     // refuses the section. Any other file with no version field predates

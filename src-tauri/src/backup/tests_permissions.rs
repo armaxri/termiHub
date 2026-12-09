@@ -229,3 +229,38 @@ fn what_is_trusted_here_is_in_no_backup() {
         .iter()
         .all(|s| s.file_name != AutomationTrust::FILE_NAME));
 }
+
+/// #6969: the serial ports' last-seen USB identities are this machine's own
+/// records. A backup leaves them out, and a restore keeps this machine's.
+#[test]
+fn serial_device_memory_is_left_out_of_a_backup_and_kept_on_restore() {
+    let memory = json!([{ "path": "/dev/ttyUSB0", "vendorId": "0403", "productId": "6001",
+                          "serialNumber": "A50285BI" }]);
+    let mine = json!({
+        "version": <AppSettings as VersionedStore>::CURRENT_VERSION.to_string(),
+        "theme": "light",
+        "serialDeviceMemory": memory,
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    write_doc(dir.path(), "settings.json", &mine);
+    let spec = sections::spec("settings").unwrap();
+    let mut warnings = Vec::new();
+    let exported = export::read_section(spec, dir.path(), &mut warnings)
+        .unwrap()
+        .unwrap();
+    assert_eq!(exported.data["theme"], "light");
+    assert!(exported.data.get("serialDeviceMemory").is_none());
+
+    let mut foreign = generous();
+    foreign.data["serialDeviceMemory"] = json!([{ "path": "COM9", "vendorId": "1a86",
+                                                 "productId": "7523" }]);
+    restore_and_boot(
+        &raw_backup(vec![foreign], BACKUP_FORMAT_VERSION),
+        dir.path(),
+        &replace("settings"),
+    );
+    let doc = settings(dir.path());
+    assert_eq!(doc["theme"], "dark", "the rest is restored");
+    assert_eq!(doc["serialDeviceMemory"], memory);
+}
