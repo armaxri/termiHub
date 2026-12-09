@@ -1,0 +1,206 @@
+/**
+ * #7039: the agent update strip says what its button does. With sessions open
+ * on the agent the primary reads "Update when sessions close", the note only
+ * counts the sessions and their names sit in a collapsed list under the
+ * buttons; with none open it reads "Restart agent and update". In the 200px
+ * sidebar at 800x600 the primary stays in view, collapsed and expanded.
+ * 800x600 and 1280x800, dark and light. Screenshots and `index.json` land in
+ * screens/agent-update-strip/ for review.
+ */
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+import type { VisualHandle } from "./harness/visualHandle";
+import type { VisualScenario } from "./harness/mockBackend";
+import { auditLayout } from "./layoutAudit";
+import { SCREENS } from "./surfaces";
+import { styledPrimitiveClasses } from "./uiClasses";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+    __VISUAL_SCENARIO__?: VisualScenario;
+  }
+}
+
+const STYLED_CLASSES = styledPrimitiveClasses();
+const DIR = join(SCREENS, "agent-update-strip");
+const WINDOWS = [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+];
+const THEMES = ["dark", "light"];
+const AGENT = "agent-lab";
+/** `SIDEBAR_MIN_WIDTH` in `src/hooks/useSidebarResize.ts`. */
+const SIDEBAR_MIN_WIDTH = 200;
+const id = (testId: string) => `[data-testid="${testId}"]`;
+
+/** The run-20261208T232906Z sessions: three long names (agent.update-notice.narrow). */
+const SESSIONS = [
+  "sys-pr-agent-polish-ce15a8fc · bash",
+  "sys-pr-agent-c2e26391 · bash",
+  "sys-sys-pr-agent-life-d2d3ecb8 · bash",
+].map((title, i) => ({
+  sessionId: `s${i + 1}`,
+  title,
+  type: "shell",
+  status: "running",
+  attached: false,
+}));
+
+const STATES = {
+  waiting:
+    "Three sessions are open on the agent: does a click update now or later, and is the " +
+    "button in view?",
+  "waiting-expanded":
+    "The same strip with its session list opened: which sessions does it wait for?",
+  idle: "No session is open: the button restarts the agent and updates now.",
+} as const;
+type State = keyof typeof STATES;
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+async function boot(page: Page, theme: string, withSessions: boolean): Promise<void> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(
+    ({ agent, sessions }) => {
+      window.__VISUAL_SCENARIO__ = {
+        populated: true,
+        ...(sessions.length ? { agentSessions: { [agent]: sessions } } : {}),
+      };
+    },
+    { agent: AGENT, sessions: withSessions ? SESSIONS : [] }
+  );
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator(id("sidebar")).waitFor();
+  await page.evaluate(
+    ({ t, agent, width }) => {
+      const store = window.__visual.store.getState() as unknown as {
+        sidebarView: string;
+        setSidebarView(view: string): void;
+        setSidebarWidth(width: number): void;
+        setAgentUpdateAvailable(id: string, update: Record<string, unknown>): void;
+      };
+      if (store.sidebarView !== "connections") store.setSidebarView("connections");
+      store.setSidebarWidth(width);
+      store.setAgentUpdateAvailable(agent, {
+        currentVersion: "0.1.0",
+        availableVersion: "99.0.0",
+        staged: true,
+      });
+      window.__visual.applyTheme(t);
+    },
+    { t: theme, agent: AGENT, width: SIDEBAR_MIN_WIDTH }
+  );
+  await page.locator(id(`agent-update-banner-${AGENT}`)).waitFor();
+  await settle(page);
+}
+
+/** Whether `el` shows whole inside the window and every clipping ancestor. */
+async function fullyInView(el: Locator): Promise<boolean> {
+  return el.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const inside = (r: DOMRect | { top: number; bottom: number; left: number; right: number }) =>
+      box.top >= r.top - 1 &&
+      box.bottom <= r.bottom + 1 &&
+      box.left >= r.left - 1 &&
+      box.right <= r.right + 1;
+    if (!inside({ top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth })) {
+      return false;
+    }
+    for (let p = node.parentElement; p; p = p.parentElement) {
+      const style = getComputedStyle(p);
+      if (/(auto|scroll|hidden|clip)/.test(style.overflowY) && !inside(p.getBoundingClientRect())) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+test.beforeAll(() => {
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(
+    join(DIR, "index.json"),
+    `${JSON.stringify(
+      Object.entries(STATES).map(([name, situation]) => ({
+        name,
+        situation,
+        screenshots: WINDOWS.flatMap((w) =>
+          THEMES.map((theme) => `${name}--${w.width}x${w.height}--${theme}.png`)
+        ),
+      })),
+      null,
+      2
+    )}\n`
+  );
+});
+
+for (const viewport of WINDOWS) {
+  const size = `${viewport.width}x${viewport.height}`;
+  for (const theme of THEMES) {
+    test.describe(`agent update strip at ${size}, ${theme}`, () => {
+      test.use({ viewport });
+
+      const apply = (page: Page) => page.locator(id(`agent-update-banner-apply-${AGENT}`));
+
+      async function shot(page: Page, state: State): Promise<void> {
+        await settle(page);
+        await page.screenshot({ path: join(DIR, `${state}--${size}--${theme}.png`) });
+        const issues = await page.evaluate(auditLayout, {
+          root: id(`agent-update-banner-${AGENT}`),
+          styledClasses: STYLED_CLASSES,
+        });
+        expect.soft(issues, state).toEqual([]);
+      }
+
+      test("waiting", async ({ page }) => {
+        await boot(page, theme, true);
+        await expect(apply(page)).toHaveText("Update when sessions close");
+        await expect(page.locator(id(`agent-update-banner-note-${AGENT}`))).toHaveText(
+          "Waits for 3 open sessions to close."
+        );
+        await expect(page.locator(id(`agent-update-banner-sessions-${AGENT}`))).not.toHaveAttribute(
+          "open"
+        );
+        await expect(page.locator(id(`agent-update-banner-${AGENT}`))).not.toContainText(
+          "keep running"
+        );
+        expect(await fullyInView(apply(page)), "the primary is in view").toBe(true);
+        await shot(page, "waiting");
+      });
+
+      test("waiting-expanded", async ({ page }) => {
+        await boot(page, theme, true);
+        await page.locator(id(`agent-update-banner-sessions-toggle-${AGENT}`)).click();
+        await expect(page.locator(id(`agent-update-banner-session-${AGENT}-2`))).toBeVisible();
+        await expect(page.locator(id(`agent-update-banner-session-${AGENT}-0`))).toHaveAttribute(
+          "title",
+          SESSIONS[0].title
+        );
+        // Opening the list never pushes the primary out of view: it sits above.
+        expect(await fullyInView(apply(page)), "the primary is in view").toBe(true);
+        await shot(page, "waiting-expanded");
+      });
+
+      test("idle", async ({ page }) => {
+        await boot(page, theme, false);
+        await expect(apply(page)).toHaveText("Restart agent and update");
+        await expect(page.locator(id(`agent-update-banner-sessions-${AGENT}`))).toHaveCount(0);
+        expect(await fullyInView(apply(page)), "the primary is in view").toBe(true);
+        await shot(page, "idle");
+      });
+    });
+  }
+}

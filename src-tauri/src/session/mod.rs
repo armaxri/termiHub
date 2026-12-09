@@ -15,6 +15,7 @@ pub mod input_log;
 pub mod line_ending;
 pub mod manager;
 mod monitoring_controller;
+mod monitoring_push;
 pub mod output_capture;
 mod output_sink;
 mod persistent_controller;

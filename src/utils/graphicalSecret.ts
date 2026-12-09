@@ -24,6 +24,8 @@ import {
 } from "@/utils/ensureCredentialStoreUnlocked";
 import { frontendWarn } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
+import { credentialReadNotice, toCredentialReadError } from "@/utils/credentialReadError";
+import { toastingSaveFailure } from "@/utils/credentialSaveFailure";
 
 /** Outcome of {@link resolveGraphicalSettings}. */
 export type GraphicalSettingsResult =
@@ -131,7 +133,7 @@ export async function resolveGraphicalSettings({
       "graphical_secret",
       `Failed to read the saved remote-desktop password: ${errorMessage(err)}`
     );
-    notice = "The saved password could not be read — enter it for this connection.";
+    notice = credentialReadNotice(toCredentialReadError(err));
   }
   if (stored) return withPassword(stored);
 
@@ -145,11 +147,16 @@ export async function resolveGraphicalSettings({
   if (entered && answer.shouldSave) {
     // Held, not written: a typo must never replace or create the saved entry.
     // No storage chosen yet: ask where once it has connected (#5867).
-    result.saveOnceConnected = async () => {
-      await saveAfterStorageChoice(() =>
-        storeCredential(credentialId, "password", entered, sourceFile)
-      );
-    };
+    // A write the store refuses shows an error toast with the reason (#6964).
+    result.saveOnceConnected = toastingSaveFailure(
+      { kind: "password", name: label || host },
+      async () => {
+        await saveAfterStorageChoice(() =>
+          storeCredential(credentialId, "password", entered, sourceFile)
+        );
+      },
+      "graphical_secret"
+    );
   }
   return result;
 }

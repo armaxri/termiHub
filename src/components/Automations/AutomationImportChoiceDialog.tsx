@@ -1,12 +1,7 @@
 import { useEffect, useState } from "react";
-import {
-  Button,
-  Checkbox,
-  type CheckboxChecked,
-  Modal,
-  RadioGroup,
-  type RadioGroupOption,
-} from "@/components/ui";
+import { AlertTriangle } from "lucide-react";
+import { Button, Modal, RadioGroup, type RadioGroupOption } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { ExistingChoice, ImportConflict } from "@/services/automationFileIo";
 import { joinWords } from "@/utils/joinWords";
 import "./AutomationImportDialog.css";
@@ -27,24 +22,28 @@ const CHOICES: { value: ExistingChoice; label: string }[] = [
   { value: "replace", label: "Replace" },
 ];
 
+/** Replace is the one choice that cannot be taken back (#7041). */
+const REPLACE_TITLE = "Overwrites the one in your library. This cannot be undone.";
+
 const options = (testid: string): RadioGroupOption[] =>
-  CHOICES.map(({ value, label }) => ({ value, label, "data-testid": `${testid}-${value}` }));
+  CHOICES.map(({ value, label }) => ({
+    value,
+    label,
+    title: value === "replace" ? REPLACE_TITLE : undefined,
+    "data-testid": `${testid}-${value}`,
+  }));
 
 /** Every name with today's choice: a copy, so nothing is overwritten. */
 const copies = (conflicts: readonly ImportConflict[]): Record<string, ExistingChoice> =>
   Object.fromEntries(conflicts.map(({ name }) => [name, "copy"]));
 
 /**
- * The state of one choice in the row for all of them (#6733): checked while every
- * row has it, mixed while only some do, unchecked while none does.
+ * The choice the row for all of them shows (#7041): the one every row has, or
+ * `null` ("Mixed") while the rows differ. One exclusive choice, like each row.
  */
-export function allState(
-  picked: readonly ExistingChoice[],
-  choice: ExistingChoice
-): CheckboxChecked {
-  const count = picked.filter((p) => p === choice).length;
-  if (count === 0) return false;
-  return count === picked.length ? true : "indeterminate";
+export function allChoice(picked: readonly ExistingChoice[]): ExistingChoice | null {
+  if (picked.length === 0) return null;
+  return picked.every((p) => p === picked[0]) ? picked[0] : null;
 }
 
 /** What Replace overwrites, before anything is saved; `null` when nothing is replaced. */
@@ -79,8 +78,8 @@ export function AutomationImportChoiceDialog({
   }, [conflicts]);
   const rows = conflicts ?? shown;
   const choiceOf = (name: string): ExistingChoice => choices[name] ?? "copy";
-  // The row for all of them: each choice is checked, mixed or unchecked (#6733).
-  const picked = rows.map(({ name }) => choiceOf(name));
+  // The row for all of them: the shared choice, or none ("Mixed") (#7041).
+  const shared = allChoice(rows.map(({ name }) => choiceOf(name)));
   const setAll = (choice: ExistingChoice) =>
     setChoices(Object.fromEntries(rows.map(({ name }) => [name, choice])));
   const replaced = rows.filter(({ name }) => choiceOf(name) === "replace").map((c) => c.name);
@@ -126,23 +125,28 @@ export function AutomationImportChoiceDialog({
         {rows.length > 1 && (
           <li className="automation-import-choice__row">
             <strong id="automation-import-choice-all-label">All of them</strong>
-            <div
-              role="group"
-              className="automation-import-choice__all"
-              aria-labelledby="automation-import-choice-all-label"
-              data-testid="automation-import-choice-all"
-            >
-              {CHOICES.map(({ value, label }) => (
-                <label key={value} className="automation-import-choice__all-option">
-                  <Checkbox
-                    checked={allState(picked, value)}
-                    // Checking sets every row; unchecking goes back to a copy for all.
-                    onCheckedChange={(checked) => setAll(checked ? value : "copy")}
-                    data-testid={`automation-import-choice-all-${value}`}
-                  />
-                  <span>{label}</span>
-                </label>
-              ))}
+            <div className="automation-import-choice__all">
+              {shared === null && (
+                <span
+                  id="automation-import-choice-all-mixed"
+                  className="automation-import-choice__mixed"
+                  data-testid="automation-import-choice-all-mixed"
+                >
+                  Mixed
+                </span>
+              )}
+              <RadioGroup
+                // No option is selected while the rows differ.
+                value={shared ?? ""}
+                onValueChange={(value) => setAll(value as ExistingChoice)}
+                options={options("automation-import-choice-all")}
+                orientation="horizontal"
+                aria-labelledby="automation-import-choice-all-label"
+                aria-describedby={
+                  shared === null ? "automation-import-choice-all-mixed" : undefined
+                }
+                data-testid="automation-import-choice-all"
+              />
             </div>
           </li>
         )}
@@ -168,7 +172,12 @@ export function AutomationImportChoiceDialog({
           role="note"
           data-testid="automation-import-choice-replace-note"
         >
-          {note}
+          <AlertTriangle
+            size={ICON_SIZE.sm}
+            aria-hidden="true"
+            className="automation-import-choice__note-icon"
+          />
+          <span>{note}</span>
         </p>
       )}
     </Modal>

@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { open } from "@/services/nativeDialog";
 import { ChevronDown, FolderOpen, Info, Plus, RefreshCw, TriangleAlert, X } from "lucide-react";
 import type { SettingsField, FieldType } from "@/types/schema";
+import { SshKeyActions } from "./SshKeyActions";
 import { KeyPathInput } from "@/components/Settings/KeyPathInput";
 import { listAgentDockerContainers, listDockerContainers } from "@/services/api";
 import type { DockerContainerInfo } from "@/services/api";
@@ -21,6 +22,7 @@ import {
   Tooltip,
 } from "@/components/ui";
 import { choiceHelp, schemaChoiceTopic } from "@/utils/choiceHelp";
+import { isStaleSelectValue, staleSelectLabel, staleSelectMessage } from "@/utils/staleSelectValue";
 import { fieldPlatformLimitation } from "@/utils/platformFieldSupport";
 import { SavedConnectionField, type SavedConnectionContext } from "./SavedConnectionField";
 import { SerialPortField } from "./SerialPortField";
@@ -53,8 +55,6 @@ interface DynamicFieldProps {
   onBlur?: () => void;
   /** Validation error message to display inline below the field. */
   error?: string;
-  /** When true, shows a "Password saved in credential store" hint below password fields. */
-  credentialSaved?: boolean;
   /**
    * When true, credential storage is off (None mode, #5186): a boolean "save"
    * field renders disabled and unticked, with a hint and an "Enable credential
@@ -159,7 +159,6 @@ export function DynamicField({
   onChange,
   onBlur,
   error,
-  credentialSaved,
   credentialStorageOff: credentialStorageOffProp = false,
   credentialStorageChoose: credentialStorageChooseProp = false,
   passwordNotSaved = false,
@@ -289,13 +288,7 @@ export function DynamicField({
       hintTestId={`${testIdBase}-hint`}
       labelTestId={`${testIdBase}-label`}
       details={
-        platformNote ||
-        storageOffId ||
-        notSavedId ||
-        credentialSaved ||
-        storedSecret ||
-        chosenNote ||
-        extraHint ? (
+        platformNote || storageOffId || notSavedId || storedSecret || chosenNote || extraHint ? (
           <>
             {extraHint}
             <FieldStatusNotes
@@ -304,7 +297,6 @@ export function DynamicField({
               platformNoteId={platformNoteId}
               storageOffId={storageOffId}
               notSavedId={notSavedId}
-              credentialSaved={credentialSaved}
               storedSecret={storedSecret}
               storageChosen={chosenNote}
               storageChosenId={chosenNoteId}
@@ -346,7 +338,6 @@ interface FieldStatusNotesProps {
   storageOffId?: string;
   /** Set on a password field nothing will save (#5835): id of its "not saved" line. */
   notSavedId?: string;
-  credentialSaved?: boolean;
   storedSecret?: StoredSecretState;
   /** Where the chooser just set storage up from this toggle (#5825), or null. */
   storageChosen?: string | null;
@@ -364,7 +355,6 @@ function FieldStatusNotes({
   platformNoteId,
   storageOffId,
   notSavedId,
-  credentialSaved,
   storedSecret,
   storageChosen,
   storageChosenId,
@@ -409,14 +399,6 @@ function FieldStatusNotes({
           data-testid={`${testIdBase}-storage-chosen`}
         >
           {storageChosen}
-        </p>
-      )}
-      {credentialSaved && (
-        <p
-          className="settings-form__hint settings-form__hint--success"
-          data-testid={`${testIdBase}-credential-saved`}
-        >
-          Password saved in credential store
         </p>
       )}
       {storedSecret && <StoredSecretHint state={storedSecret} testIdBase={testIdBase} />}
@@ -704,6 +686,10 @@ export interface StoredSecretState {
   onClear: () => void;
   /** Take back a pending removal. */
   onUndo: () => void;
+  /** The "saved" line; defaults to "Saved in credential store". */
+  savedText?: string;
+  /** The "cleared" line; defaults to "Saved secret will be removed on save". */
+  clearedText?: string;
 }
 
 /**
@@ -720,7 +706,7 @@ function StoredSecretHint({ state, testIdBase }: { state: StoredSecretState; tes
             className="settings-form__hint settings-form__hint--warning"
             data-testid={`${testIdBase}-secret-cleared`}
           >
-            Saved secret will be removed on save
+            {state.clearedText ?? "Saved secret will be removed on save"}
           </p>
           <Button
             type="button"
@@ -738,7 +724,7 @@ function StoredSecretHint({ state, testIdBase }: { state: StoredSecretState; tes
             className="settings-form__hint settings-form__hint--success"
             data-testid={`${testIdBase}-secret-saved`}
           >
-            Saved in credential store
+            {state.savedText ?? "Saved in credential store"}
           </p>
           <Button
             type="button"
@@ -848,27 +834,39 @@ function SelectField({
   a11y: FieldA11y;
   testIdBase: string;
 }) {
-  const isLocked = fieldType.options.length <= 1;
   const [moreOpen, setMoreOpen] = useState(false);
   // A bare-word choice says what it means (#6036): each option in the list,
   // and the chosen one under the select, with its three lines as help.
   const topic = schemaChoiceTopic(field.key);
   const chosenValue = typeof value === "string" ? value : "";
-  const chosen = topic ? choiceHelp(topic, chosenValue) : undefined;
+  // A saved value this computer no longer offers — an unregistered WSL
+  // distribution, an uninstalled shell (#6991) — stays visible as
+  // "<value> (not found)" instead of a blank select, and the select stays
+  // open so the replacement can be picked.
+  const stale = isStaleSelectValue(chosenValue, fieldType.options);
+  const isLocked = fieldType.options.length <= 1 && !stale;
+  const chosen = topic && !stale ? choiceHelp(topic, chosenValue) : undefined;
   const chosenLabel = fieldType.options.find((o) => o.value === chosenValue)?.label ?? chosenValue;
   const choiceId = `${a11y.id}-choice`;
   const linesId = `${a11y.id}-choice-lines`;
+  const staleId = `${a11y.id}-stale`;
   // A schema option's own description (a local shell's binary, #6327) wins
   // over the generic choice help.
-  const options = topic
+  const offered = topic
     ? fieldType.options.map((o) => ({
         ...o,
         description: o.description ?? choiceHelp(topic, o.value)?.summary,
       }))
     : fieldType.options;
+  const options = stale
+    ? [{ value: chosenValue, label: staleSelectLabel(chosenValue) }, ...offered]
+    : offered;
+  // The validation error says the same once shown; until then, this line does.
+  const showStale = stale && !a11y.invalid;
   const describedBy =
-    [a11y.describedBy, chosen && choiceId, chosen && linesId].filter(Boolean).join(" ") ||
-    undefined;
+    [a11y.describedBy, chosen && choiceId, chosen && linesId, showStale && staleId]
+      .filter(Boolean)
+      .join(" ") || undefined;
   return (
     <>
       <Select
@@ -884,6 +882,15 @@ function SelectField({
         matchTriggerWidth
         data-testid={testIdBase}
       />
+      {showStale && (
+        <p
+          id={staleId}
+          className="settings-form__hint settings-form__hint--warning"
+          data-testid={`${testIdBase}-stale`}
+        >
+          {staleSelectMessage(chosenValue)}
+        </p>
+      )}
       {chosen && (
         <div className="settings-form__choice">
           <span id={choiceId} data-testid={`${testIdBase}-choice`}>
@@ -1331,6 +1338,11 @@ function FilePathField({
           testIdPrefix={testIdBase}
           aria-describedby={a11y.describedBy}
           aria-invalid={a11y.invalid}
+        />
+        <SshKeyActions
+          keyPath={(value as string) ?? ""}
+          onKeyPathChange={(v) => onChange(v)}
+          testIdPrefix={testIdBase}
         />
       </>
     );

@@ -6,9 +6,10 @@ P3s:
 - R-003, update strip: the secondary "Close" sat beside "Waits for 1 session
   (…) to close." and read as "close the session"; nothing said what "Restart
   agent and update" does to that session; the session name broke at
-  " · bash)". The button is now "Later", a line under the apply button says
-  the sessions keep running (agent updates wait, they never cut a session
-  off), and each session name stays on one line.
+  " · bash)". The button is now "Later"; the apply button says when the
+  update happens ("Update when sessions close" while sessions are open, #7039:
+  agent updates wait, they never cut a session off), and each session name in
+  the strip's session list stays on one line.
 - R-004, disconnected banner: the screen-reader text promised "a new session"
   while Reconnect may resume it (#5953). The live region now announces the
   banner's own visible text ("Agent disconnected. Press Enter to reconnect."),
@@ -30,6 +31,8 @@ from __future__ import annotations
 
 from typing import Any, Optional, Sequence
 
+from .agent_update_notice import apply_label
+
 #: The strip's secondary button (#5980).
 LATER_LABEL = "Later"
 #: Twin of ``--tab-max-width`` in ``src/styles/variables.css``.
@@ -50,13 +53,6 @@ RECONNECT_HINT = "Press Enter to reconnect."
 EPS = 1.0
 
 
-def kept_sessions_line(open_sessions: int) -> str:
-    """The line under the apply button (twin of ``keptSessionsLine``)."""
-    if open_sessions == 1:
-        return "Your session keeps running."
-    return f"Your {open_sessions} sessions keep running."
-
-
 def _flat(text: Optional[str]) -> str:
     return " ".join((text or "").split())
 
@@ -65,30 +61,24 @@ def _flat(text: Optional[str]) -> str:
 def update_strip_problems(
     *,
     dismiss: Optional[str],
-    consequence: Optional[str],
+    apply: Optional[str],
     open_sessions: int,
     name_boxes: Sequence[dict[str, Any]] = (),
     line_height: float = 18.0,
 ) -> list[str]:
-    """The strip offers "Later", says the sessions keep running, keeps names whole.
+    """The strip offers "Later", says when the update happens, keeps names whole.
 
-    ``dismiss`` is the secondary button's text, ``consequence`` the line under
-    the apply button (``None`` when absent), ``name_boxes`` the measured
-    session-name spans of the note (``rect``, ``text``) and ``line_height`` the
-    note's line height in CSS pixels.
+    ``dismiss`` is the secondary button's text, ``apply`` the apply button's,
+    ``name_boxes`` the measured names in the strip's opened session list
+    (``rect``, ``text``) and ``line_height`` the list's line height in CSS
+    pixels.
     """
     problems: list[str] = []
     if _flat(dismiss) != LATER_LABEL:
         problems.append(f"the strip's secondary button reads {dismiss!r}, want {LATER_LABEL!r}")
-    if open_sessions > 0:
-        want = kept_sessions_line(open_sessions)
-        if consequence is None:
-            problems.append("nothing under 'Restart agent and update' says what happens to "
-                            "the open sessions")
-        elif _flat(consequence) != want:
-            problems.append(f"the line under the apply button reads {consequence!r}, want {want!r}")
-    elif consequence is not None:
-        problems.append(f"a session line {consequence!r} shows with no session open")
+    want = apply_label(open_sessions)
+    if _flat(apply) != want:
+        problems.append(f"the apply button reads {apply!r}, want {want!r}")
     for box in name_boxes:
         if float(box["rect"]["height"]) > 1.5 * line_height:
             problems.append(f"the session name {box.get('text')!r} breaks across lines")

@@ -14,6 +14,8 @@ import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { agentReadsStoredSecret } from "@/utils/agentStoredSecret";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
+import { credentialReadNotice } from "@/utils/credentialReadError";
+import { toastCredentialSaveFailed } from "@/utils/credentialSaveFailure";
 
 export interface ConnectAgentDeps {
   requestPassword: RequestPassword;
@@ -22,12 +24,18 @@ export interface ConnectAgentDeps {
   onAttempt?: () => void;
 }
 
-/** Keep the password the user typed, when the user chose to. */
-async function keepPassword(agentId: string, typed: string): Promise<void> {
+/**
+ * Keep the password the user typed, when the user chose to. A write the store
+ * refuses shows an error toast with the reason (#6964).
+ */
+async function keepPassword(agent: RemoteAgentDefinition, typed: string): Promise<void> {
   // No storage chosen yet: ask where now that it connected (#5867).
-  await saveAfterStorageChoice(() => storeCredential(agentId, "password", typed)).catch((err) => {
-    frontendLog("agent_node", `Failed to store credential: ${errorMessage(err)}`);
-  });
+  await saveAfterStorageChoice(() => storeCredential(agent.id, "password", typed)).catch(
+    (err: unknown) => {
+      frontendLog("agent_node", `Failed to store credential: ${errorMessage(err)}`);
+      toastCredentialSaveFailed({ kind: "password", name: agent.name }, err, "agent_node");
+    }
+  );
 }
 
 /**
@@ -68,7 +76,15 @@ export async function connectAgentWithCredentials(
   if (resolution.usedStoredCredential && resolution.password) {
     password = resolution.password;
   } else if (config.authMethod === "password" && !config.password) {
-    const answer = await requestPassword(config.host, config.username, "", "password", promptLabel);
+    // A store that could not be read says why it asks (#6964).
+    const notice = resolution.readError ? credentialReadNotice(resolution.readError) : "";
+    const answer = await requestPassword(
+      config.host,
+      config.username,
+      notice,
+      "password",
+      promptLabel
+    );
     if (!answer || !answer.password) return false;
     password = answer.password;
     keep = answer.shouldSave && !sharedCredential;
@@ -99,9 +115,9 @@ export async function connectAgentWithCredentials(
         );
     if (!retry || !retry.password) return false;
     await connectRemoteAgent(agent.id, retry.password);
-    if (!sharedCredential && retry.shouldSave) await keepPassword(agent.id, retry.password);
+    if (!sharedCredential && retry.shouldSave) await keepPassword(agent, retry.password);
     return true;
   }
-  if (keep && password !== undefined) await keepPassword(agent.id, password);
+  if (keep && password !== undefined) await keepPassword(agent, password);
   return true;
 }

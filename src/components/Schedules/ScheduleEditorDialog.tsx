@@ -329,14 +329,17 @@ export function ScheduleEditorDialog({
             name="name"
             control={control}
             render={({ field }) => (
-              <Field label="Name" htmlFor="schedule-editor-name" error={errorFor("name")}>
+              <Field label="Name" htmlFor="schedule-editor-name" error={errorFor("name")} required>
                 <Input
                   id="schedule-editor-name"
                   ref={nameRef}
                   value={field.value}
                   onChange={(e) => field.onChange(e.target.value)}
                   onBlur={field.onBlur}
-                  placeholder={picked ? `${picked.name}, daily` : "Nightly health check"}
+                  // A hint, never a value: the picked automation's name read as a
+                  // name already given (#7042).
+                  placeholder="e.g. Nightly health check"
+                  aria-required="true"
                   data-testid="schedule-editor-name"
                 />
               </Field>
@@ -349,6 +352,7 @@ export function ScheduleEditorDialog({
               <Field
                 label="Automation"
                 htmlFor="schedule-editor-automation"
+                required
                 error={pickRefused ? (blockedPick ?? undefined) : errorFor("automationId")}
                 hint={
                   pickRefused || automationNote === null ? undefined : (
@@ -412,6 +416,7 @@ export function ScheduleEditorDialog({
                 render={({ field }) => (
                   <Field
                     label="Connections"
+                    required
                     error={targetsRefused ? t("schedule.gone.pick") : errorFor("connectionIds")}
                   >
                     <ScheduleConnectionPicker
@@ -430,6 +435,7 @@ export function ScheduleEditorDialog({
                   <Field
                     label="Broadcast group"
                     htmlFor="schedule-editor-group"
+                    required
                     error={errorFor("groupId")}
                   >
                     <Select
@@ -452,7 +458,7 @@ export function ScheduleEditorDialog({
             name="ifClosed"
             control={control}
             render={({ field }) => (
-              <Field label={t("schedule.closed.label")} error={errorFor("ifClosed")}>
+              <Field label={t("schedule.closed.label")} error={errorFor("ifClosed")} required>
                 <RadioGroup
                   variant="cards"
                   value={field.value}
@@ -544,7 +550,7 @@ export function ScheduleEditorDialog({
             name="days"
             control={control}
             render={({ field }) => (
-              <Field label="Days" error={errorFor("days")}>
+              <Field label="Days" error={errorFor("days")} required>
                 <div className="schedule-editor__days" data-testid="schedule-editor-days">
                   {SCHEDULE_WEEKDAYS.map((day) => {
                     const active = field.value.includes(day);

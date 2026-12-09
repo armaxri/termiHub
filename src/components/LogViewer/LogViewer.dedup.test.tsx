@@ -150,8 +150,15 @@ describe("LogViewer frontend entry de-duplication (#4327)", () => {
     await flush();
     expect(rowsMatching("cleared warning")).toHaveLength(1);
 
-    const clear = container.querySelector<HTMLButtonElement>('button[title="Clear logs"]');
+    const clear = container.querySelector<HTMLButtonElement>('[data-testid="log-viewer-clear"]');
     await act(async () => clear?.click());
+    await flush();
+    // #7019: Clear asks first.
+    const confirm = document.querySelector<HTMLButtonElement>(
+      '[data-testid="log-viewer-clear-confirm"]'
+    );
+    expect(confirm).not.toBeNull();
+    await act(async () => confirm?.click());
     await flush();
     expect(rowsMatching("cleared warning")).toHaveLength(0);
 

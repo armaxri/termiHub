@@ -1,13 +1,23 @@
 import { RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
-import { ErrorBoundary } from "@/components/ui";
+import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
+import { openReportProblem } from "@/components/Help/reportProblemStore";
+import { LOG_VIEWER_NOTE } from "@/components/CrashScreens/RegionErrorBoundary";
+import { CrashFallback, ErrorBoundary } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import "./PanelErrorBoundary.css";
 
 interface PanelErrorBoundaryProps {
   children: ReactNode;
   /** Context for the logged error — the panel id whose subtree is guarded. */
   label?: string;
+  /** Title of the tab the panel shows, so the crash screen can name it (#7018). */
+  tabTitle?: string;
+}
+
+/** "The panel with 'prod-db' crashed", or a plain "This panel crashed" without a tab. */
+export function panelCrashTitle(tabTitle?: string): string {
+  const name = tabTitle?.trim();
+  return name ? `The panel with ‘${name}’ crashed` : "This panel crashed";
 }
 
 /**
@@ -15,27 +25,27 @@ interface PanelErrorBoundaryProps {
  * overlay) in its own boundary means a render throw in one panel shows a
  * localized fallback instead of propagating to the app-wide boundary, which
  * would unmount the whole tree and destroy every live session in the other
- * panels. The fallback offers a localized retry that re-mounts only this
- * panel's subtree.
+ * panels. The fallback (the shared crash screen, #7018) names the tab, offers
+ * a localized retry that re-mounts only this panel's subtree, and Copy error
+ * details, Report a problem and Export diagnostics.
  */
-export function PanelErrorBoundary({ children, label }: PanelErrorBoundaryProps) {
+export function PanelErrorBoundary({ children, label, tabTitle }: PanelErrorBoundaryProps) {
   return (
     <ErrorBoundary
       label={label}
-      fallback={(error, reset) => (
-        <div className="panel-error" role="alert" data-testid="panel-error-boundary">
-          <h3 className="panel-error__title">This panel crashed</h3>
-          <pre className="panel-error__message">{error.message}</pre>
-          <button
-            type="button"
-            className="panel-error__retry"
-            onClick={reset}
-            data-testid="panel-error-retry"
-          >
-            <RotateCcw size={ICON_SIZE.sm} />
-            Retry
-          </button>
-        </div>
+      fallback={(error, reset, info) => (
+        <CrashFallback
+          title={panelCrashTitle(tabTitle)}
+          hint="Your other sessions are still running."
+          note={LOG_VIEWER_NOTE}
+          error={error}
+          componentStack={info.componentStack}
+          failedRetries={info.failedRetries}
+          action={{ label: "Retry", icon: <RotateCcw size={ICON_SIZE.xs} />, onClick: reset }}
+          onReport={openReportProblem}
+          onExportDiagnostics={openDiagnosticsExport}
+          data-testid="panel-error-boundary"
+        />
       )}
     >
       {children}

@@ -293,6 +293,13 @@ fn ensure_writable(
         CredentialStoreStatus::Locked => Err(NamedCredentialError::StoreLocked {
             message: "Unlock the credential store first.".to_string(),
         }),
+        CredentialStoreStatus::Unavailable if *mode == StorageMode::OsKeychain => {
+            Err(NamedCredentialError::StoreUnavailable {
+                message: "termiHub can't reach the OS Keychain. Try again once it is \
+                          available, or choose Master password in Settings ▸ Passwords."
+                    .to_string(),
+            })
+        }
         CredentialStoreStatus::Unavailable => Err(NamedCredentialError::StoreUnavailable {
             message: "Set up a master password first.".to_string(),
         }),

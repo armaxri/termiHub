@@ -1,3 +1,4 @@
+import { toastingSaveFailure } from "@/utils/credentialSaveFailure";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
 import { announceSessionsOnOldSettings } from "@/store/savedConnectionSessions";
@@ -33,7 +34,6 @@ import {
 } from "@/types/terminal";
 import {
   listAvailableShells,
-  resolveCredential,
   storeCredential,
   testTerminal,
   testConnectionCertDecision,
@@ -118,6 +118,7 @@ import {
 } from "./testResultCopy";
 import { JumpHostSection } from "./JumpHostSection";
 import { useStoredFieldSecrets } from "./useStoredFieldSecrets";
+import { useStoredConnectionSecrets } from "./useStoredConnectionSecrets";
 import { ConnectionPortForwardingSection } from "./ConnectionPortForwardingSection";
 import { SshConnectionImportDialog } from "./SshConnectionImportDialog";
 import { validateProxyJump } from "@/utils/validateProxyJump";
@@ -152,6 +153,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { WslNoDistributionsNotice } from "./WslNoDistributionsNotice";
 type EditorCategory = "connection" | "terminal" | "appearance" | "agent";
 
 /** Under a local shell's variables: which value wins (#6995). */
@@ -307,7 +309,7 @@ interface ConnectionEditorDraft {
 export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorProps) {
   const { connections, folders } = useProjectedConnections();
   const connectionTypes = useAppStore((s) => s.connectionTypes);
-  const refreshConnectionTypes = useAppStore((s) => s.refreshConnectionTypes);
+  const rescanConnectionType = useAppStore((s) => s.rescanConnectionType);
   const addConnection = useAppStore((s) => s.addConnection);
   const updateConnection = useAppStore((s) => s.updateConnection);
   const saveConnectionToFile = useAppStore((s) => s.saveConnectionToFile);
@@ -796,6 +798,19 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     storeStatus: credentialStoreStatus?.status,
   });
 
+  // The connection's (or remote agent's) own saved password and key
+  // passphrase, by name only (#6965): reading the value just to show "saved"
+  // could raise an OS keychain prompt. Saved secrets are scoped by connection
+  // file (#3591). A new agent-hosted definition owns none yet — not its agent's.
+  const ownSecrets = useStoredConnectionSecrets({
+    ownerId: isAgentDefinitionMode
+      ? existingAgentDef?.id
+      : (existingConnection?.id ?? existingAgent?.id),
+    sourceFile: existingConnection?.sourceFile ?? null,
+    storeMode: credentialStoreStatus?.mode,
+    storeStatus: credentialStoreStatus?.status,
+  });
+
   useEffect(() => {
     const normalizedConnSettings = {
       ...(connSettingsSchemaDefaultsRef.current ?? {}),
@@ -813,7 +828,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       persistent !== initialPersistent.current ||
       JSON.stringify(agentSettings) !== JSON.stringify(initialAgentSettings.current) ||
       sourceFile !== initialSourceFile.current ||
-      storedSecrets.hasPendingClears;
+      storedSecrets.hasPendingClears ||
+      ownSecrets.hasPendingClears;
     isDirtyRef.current = isDirty;
     setEditorDirty(tabId, isDirty);
   }, [
@@ -829,6 +845,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     agentSettings,
     sourceFile,
     storedSecrets.hasPendingClears,
+    ownSecrets.hasPendingClears,
     baselineVersion,
     tabId,
     setEditorDirty,
@@ -1046,45 +1063,6 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     [canSave, nameError, schemaErrors, currentTypeInfo]
   );
 
-  // Track whether a credential is actually stored for this connection.
-  // Prevents the hint from showing when savePassword=true but no credential was ever saved.
-  const [credentialExistsInStore, setCredentialExistsInStore] = useState(false);
-  const credentialId = existingConnection?.id ?? existingAgentDef?.id ?? existingAgent?.id;
-  // Saved secrets are scoped by connection file (#3591).
-  const credentialSourceFile = existingConnection?.sourceFile ?? null;
-  useEffect(() => {
-    if (
-      !credentialId ||
-      credentialStoreStatus?.mode === "none" ||
-      connSettings.savePassword !== true
-    ) {
-      setCredentialExistsInStore(false);
-      return;
-    }
-    let cancelled = false;
-    // Key auth saves the key's passphrase, not a password (#6963).
-    const savedType = connSettings.authMethod === "key" ? "key_passphrase" : "password";
-    resolveCredential(credentialId, savedType, credentialSourceFile)
-      .then((val) => {
-        if (!cancelled) setCredentialExistsInStore(val !== null);
-      })
-      .catch(() => {
-        if (!cancelled) setCredentialExistsInStore(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    credentialId,
-    credentialSourceFile,
-    credentialStoreStatus?.mode,
-    connSettings.savePassword,
-    connSettings.authMethod,
-  ]);
-
-  // Show a "Password saved in credential store" hint on empty password fields when editing
-  // an existing connection that has savePassword=true, an active credential store, and a
-  // credential actually present in the store.
   // Shared named credentials (#3557) serve saved connections and remote agents
   // on this machine — not agent-hosted definitions, which run on the agent.
   const sharedCredentialsSupported = !isAgentDefinitionMode;
@@ -1094,12 +1072,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       : undefined;
   const usesSharedCredential = sharedCredentialsSupported && credentialRef !== undefined;
 
-  const credentialSavedHint =
-    !!(existingConnection || existingAgent) &&
-    credentialStoreStatus?.mode !== "none" &&
-    connSettings.savePassword === true &&
-    !connSettings.password &&
-    credentialExistsInStore;
+  // The saved record has "Save credentials" on: unticking it removes the
+  // saved secrets on save (#6963), which the rows say in place (#6978).
+  const savedWithSaveCredentials =
+    !!existingConnection && initialConnSettings.current.savePassword === true;
 
   // ResizeObserver for compact mode
   useEffect(() => {
@@ -1230,12 +1206,35 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   }, [rootPanel, tabId, closeTab]);
 
   /**
+   * Remove the saved password / passphrase the user cleared (#6965) before
+   * the save persists anything; a locked store is unlocked first. Resolves
+   * `false` (and says why) when the save must stop.
+   */
+  const applyOwnSecretClears = useCallback(async (): Promise<boolean> => {
+    if (!ownSecrets.hasPendingClears) return true;
+    if (!(await ensureCredentialStoreUnlocked({ authMethod: "", fieldSecrets: true }))) {
+      // toast-policy: explains-outcome — nothing is saved, and this says why
+      toast.info("Save canceled — unlock the credential store to remove the cleared password.");
+      return false;
+    }
+    try {
+      await ownSecrets.applyPendingClears();
+      return true;
+    } catch (err) {
+      frontendLog("connection_editor", `Failed to clear the saved password: ${errorMessage(err)}`);
+      toast.failure({ title: "Couldn't remove the saved password", reason: err });
+      return false;
+    }
+  }, [ownSecrets]);
+
+  /**
    * Save agent definition to the remote agent. Returns true on success.
    * Rejections propagate so the calling async Button surfaces a recoverable
    * error toast instead of the save failing silently.
    */
   const saveAgentDefinition = useCallback(async (): Promise<boolean> => {
     if (!name.trim() || !existingAgent) return false;
+    if (!(await applyOwnSecretClears())) return false;
     const draft = {
       name: name.trim(),
       type: selectedType,
@@ -1262,6 +1261,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     }
     return true;
   }, [
+    applyOwnSecretClears,
     name,
     selectedType,
     connSettings,
@@ -1291,6 +1291,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (!name.trim()) return null;
     if (nameError) return null;
     if (jumpHostValidation.errors.length > 0) return null;
+    if (!(await applyOwnSecretClears())) return null;
 
     if (isAgentTransportMode) {
       const agentConfig = toRemoteAgentConfig(connSettings);
@@ -1407,6 +1408,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       return { entry: saved, persistedId };
     }
   }, [
+    applyOwnSecretClears,
     currentTypeInfo?.schema,
     storedSecrets,
     name,
@@ -1628,7 +1630,12 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (secret.status === "resolved") {
       if (secret.source === "prompt" && secret.shouldSave && connectionId) {
         const { credentialType, secret: value } = secret;
-        typedSecret = () => storeCredential(connectionId, credentialType, value, savedSourceFile);
+        // A write the store refuses shows an error toast with the reason (#6964).
+        typedSecret = toastingSaveFailure(
+          { kind: credentialType, name: saved.name },
+          () => storeCredential(connectionId, credentialType, value, savedSourceFile),
+          "connection_editor"
+        );
       }
       config = {
         ...config,
@@ -1656,9 +1663,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           ? holdGraphicalSecretUntilConnected(tabId, typedSecret)
           : persistSecretOnceConnected(tabId, typedSecret);
       void held.then((outcome) => {
-        if (outcome === "failed") {
-          frontendLog("connection_editor", `Failed to store the typed credential for ${tabId}`);
-        } else if (outcome === "discarded") {
+        if (outcome === "discarded") {
           frontendLog("connection_editor", `Connect of ${tabId} did not succeed: not saved`);
         }
       });
@@ -2274,6 +2279,20 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                 }
               : undefined
           }
+          emptySelectNotice={
+            // No distribution installed: say how to get one instead of an
+            // empty, locked select (#6991). Only this computer can re-detect.
+            selectedType === "wsl"
+              ? {
+                  key: "distribution",
+                  node: (
+                    <WslNoDistributionsNotice
+                      onRefresh={isAnyAgentMode ? undefined : () => rescanConnectionType("wsl")}
+                    />
+                  ),
+                }
+              : undefined
+          }
           leadNote={
             // Under the first connection section, where the fields that expand
             // ${VAR} live, not under the Type select (#5560).
@@ -2284,7 +2303,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               </p>
             )
           }
-          credentialSavedHint={credentialSavedHint}
+          storedConnectionSecrets={usesSharedCredential ? undefined : ownSecrets.control}
+          savedWithSaveCredentials={savedWithSaveCredentials}
           credentialStorageOff={credentialStoreStatus?.mode === "none" && !credentialStorageChoose}
           credentialStorageChoose={credentialStorageChoose}
           storedFieldSecrets={storedSecrets.fields}
@@ -2661,10 +2681,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         onOpenChange={(open) => {
           setGitBashSetupOpen(open);
           // Re-detect on close so a just-installed Git Bash appears in the
-          // shell picker without reopening the editor (#1692).
-          if (!open) void refreshConnectionTypes();
+          // shell picker without reopening the editor (#1692). A rescan, not a
+          // registry re-fetch: the registry caches each type's form (#7001).
+          if (!open) void rescanConnectionType("local");
         }}
-        onInstallGuided={() => void refreshConnectionTypes()}
+        onInstallGuided={() => void rescanConnectionType("local")}
       />
     </div>
   );

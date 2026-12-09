@@ -86,6 +86,11 @@ interface RemoteDesktopCanvasProps {
    * toolbar can say where keystrokes go.
    */
   onCaptureChange?: (captured: boolean) => void;
+  /**
+   * Send the macOS ⌘ Command keys as Ctrl (#6930), so ⌘C/⌘V copy and paste
+   * on the remote. Off, ⌘ is the Windows/Super key.
+   */
+  commandSendsControl?: boolean;
 }
 
 /** Debounce interval for Match Window resize requests. */
@@ -112,6 +117,7 @@ export function RemoteDesktopCanvas({
   viewport,
   label,
   onCaptureChange,
+  commandSendsControl = false,
 }: RemoteDesktopCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -174,7 +180,10 @@ export function RemoteDesktopCanvas({
   // Held keys (with the character each sent), released on focus loss to avoid
   // stuck keys (#6929).
   const keysRef = useRef<KeyTranslator | null>(null);
-  keysRef.current ??= new KeyTranslator();
+  keysRef.current ??= new KeyTranslator({ commandSendsControl });
+  useEffect(() => {
+    if (keysRef.current) keysRef.current.commandSendsControl = commandSendsControl;
+  }, [commandSendsControl]);
   // Whether the canvas holds keyboard focus (#4328): drives the focus ring, the
   // on-canvas release hint and the capture/release announcement.
   const [captured, setCaptured] = useState(false);

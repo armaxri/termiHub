@@ -52,6 +52,8 @@ pub mod single_instance;
 pub mod ssh_auth;
 pub mod ssh_key_convert;
 pub mod ssh_key_validate;
+/// Ed25519 key generation and public-key lookup for the key path field (#6967).
+pub mod ssh_keygen;
 /// Cross-platform WebSocket test bridge (#801) + its CSP relaxation.
 /// Test-only (SEC-005); compiled out of release builds via the `test-bridge`
 /// feature so the shipped binary can never be switched into bridge mode.

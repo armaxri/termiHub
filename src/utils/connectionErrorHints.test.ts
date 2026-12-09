@@ -27,6 +27,7 @@ const FAMILIES: BackendFamily[] = [
   "rdp",
   "vnc",
   "ftp",
+  "wsl",
   "unknown",
 ];
 
@@ -45,11 +46,11 @@ describe("backendFamilyFromSessionType", () => {
     expect(backendFamilyFromSessionType("rdp")).toBe("rdp");
     expect(backendFamilyFromSessionType("vnc")).toBe("vnc");
     expect(backendFamilyFromSessionType("ftp")).toBe("ftp");
+    expect(backendFamilyFromSessionType("wsl")).toBe("wsl");
   });
 
   it("falls back to 'unknown' for empty or unrecognised types", () => {
     expect(backendFamilyFromSessionType("")).toBe("unknown");
-    expect(backendFamilyFromSessionType("wsl")).toBe("unknown");
     expect(backendFamilyFromSessionType("something-new")).toBe("unknown");
   });
 });
@@ -175,7 +176,7 @@ describe("connectionErrorHint — every kind for every family", () => {
     timeout: FAMILIES,
     auth: ["ssh", "telnet", "rdp", "vnc", "ftp", "unknown"],
     "agent-auth": ["ssh"],
-    "not-found": ["serial", "docker", "local"],
+    "not-found": ["serial", "docker", "local", "wsl"],
     permission: ["serial", "local"],
     busy: ["serial"],
     // Only network backends raise these; the copy is family-neutral (#5183).
@@ -616,6 +617,43 @@ describe("shell start wording for WSL and Docker exec (#6757)", () => {
     );
     expect(connectionErrorHeading("timeout", "unknown", true)).toBeNull();
     expect(connectionErrorHeading("other", "docker", startsAShell("docker"))).toBeNull();
+  });
+});
+
+describe("missing WSL distribution (#6991)", () => {
+  it("names itself in the heading, not as a shell that could not start", () => {
+    expect(connectionErrorHeading("not-found", "wsl", startsAShell("wsl"))).toBe(
+      "WSL distribution not found"
+    );
+    // Other WSL start failures keep the shell wording (#6757).
+    expect(connectionErrorHeading("permission", "wsl", startsAShell("wsl"))).toBe(
+      "Couldn't start the shell"
+    );
+  });
+
+  it("names the distribution and the command that installs it", () => {
+    const hint = connectionErrorHint("wsl", "not-found", "windows", {
+      distribution: "Ubuntu-22.04",
+    });
+    expect(hint?.text).toContain("'Ubuntu-22.04' is not installed");
+    expect(hint?.text).toContain("Distribution setting");
+    expect(hint?.command).toBe("wsl --install -d Ubuntu-22.04");
+    expect(connectionErrorHint("wsl", "not-found")?.text).toContain(
+      "This WSL distribution is not installed"
+    );
+  });
+
+  it("leads with the hint and keeps the raw text behind Details", () => {
+    const hint = connectionErrorHint("wsl", "not-found");
+    expect(isHintLedErrorKind("not-found", hint)).toBe(true);
+  });
+
+  it("Edit connection focuses the Distribution field", () => {
+    expect(editFieldsForFailure("not-found", "wsl")).toEqual(["distribution"]);
+  });
+
+  it("a WSL timeout gets shell-start guidance, never a host hint", () => {
+    expect(hintText("wsl", "timeout")).toBe(hintText("local", "timeout"));
   });
 });
 

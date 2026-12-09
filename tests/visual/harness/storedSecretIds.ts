@@ -5,4 +5,8 @@
 export const STORED_SECRET_CONNECTIONS = {
   plugin: "Work/Metrics API",
   hop: "Work/Behind Bastion",
+  /** Its own password saved (#6965). */
+  password: "Work/Web Server",
+  /** Its own key passphrase saved (#6965). */
+  passphrase: "Work/Deploy Box",
 } as const;

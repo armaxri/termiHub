@@ -121,7 +121,7 @@ describe("settingsSchemaToZod", () => {
   });
 
   describe("select field", () => {
-    it("accepts any string", () => {
+    it("accepts an offered value", () => {
       const zod = settingsSchemaToZod(
         makeSchema([
           {
@@ -133,7 +133,39 @@ describe("settingsSchemaToZod", () => {
         ])
       );
       expect(zod.safeParse({ auth: "key" }).success).toBe(true);
-      expect(zod.safeParse({ auth: "password" }).success).toBe(true);
+    });
+
+    // #6991: a saved value that is no longer offered — an unregistered WSL
+    // distribution, an uninstalled shell — never saves silently.
+    it("flags a saved value that is no longer offered (#6991)", () => {
+      const zod = settingsSchemaToZod(
+        makeSchema([
+          {
+            key: "distribution",
+            label: "Distribution",
+            fieldType: {
+              type: "select",
+              options: [{ value: "Ubuntu-24.04", label: "Ubuntu-24.04" }],
+            },
+            required: true,
+          },
+          {
+            key: "shell",
+            label: "Shell",
+            fieldType: { type: "select", options: [{ value: "zsh", label: "zsh" }] },
+            required: false,
+          },
+        ])
+      );
+      const result = zod.safeParse({ distribution: "Ubuntu-22.04", shell: "fish" });
+      expect(result.success).toBe(false);
+      const messages = result.error!.issues.map((i) => `${i.path[0] as string}: ${i.message}`);
+      expect(messages).toEqual([
+        'distribution: "Ubuntu-22.04" is not available on this computer any more. Choose another.',
+        'shell: "fish" is not available on this computer any more. Choose another.',
+      ]);
+      // An empty optional select is not stale.
+      expect(zod.safeParse({ distribution: "Ubuntu-24.04", shell: null }).success).toBe(true);
     });
 
     it("rejects a missing or null value when required", () => {
