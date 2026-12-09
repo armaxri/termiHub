@@ -661,19 +661,20 @@ function AgentUpdatesIndicator() {
         onClick={() => setSidebarView("connections")}
       >
         <HardDrive size={ICON_SIZE.xs} />
-        <StatusBarCount text={agentLabel} />
+        {/* The count in words and the amber dot every update uses (#6901). */}
+        <StatusBarCount
+          text={
+            updatesAvailable > 0 ? `${agentLabel} · ${updateCount(updatesAvailable)}` : agentLabel
+          }
+        />
         {updatesAvailable > 0 && (
-          <span className="status-bar__agent-updates" data-testid="agent-updates-count">
-            {` · ${updateCount(updatesAvailable)}`}
-            {/* The same amber dot as every other update (#6901). */}
-            <StatusDot
-              tone="notice"
-              size="sm"
-              className="status-bar__attention-dot"
-              testId="agent-updates-dot"
-              ariaHidden
-            />
-          </span>
+          <StatusDot
+            tone="notice"
+            size="sm"
+            className="status-bar__attention-dot"
+            testId="agent-updates-dot"
+            ariaHidden
+          />
         )}
       </button>
     </Tooltip>

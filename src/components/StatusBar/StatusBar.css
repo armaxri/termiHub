@@ -271,12 +271,6 @@
 }
 
 /* Update-available count next to the connected-agents indicator (issue 1347). */
-.status-bar__agent-updates {
-  display: inline-flex;
-  align-items: center;
-  white-space: pre;
-}
-
 /* A chip's attention dot (#6901): the same StatusDot tones everywhere. */
 .status-bar__attention-dot {
   margin-left: var(--spacing-xs);

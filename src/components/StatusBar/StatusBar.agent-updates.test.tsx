@@ -129,9 +129,6 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
     // The visible text says the count in words, with the amber attention dot
     // every update uses (#6901), not a separate arrow glyph.
     expect(item!.textContent).toBe("3 agents · 2 updates");
-    expect(container.querySelector('[data-testid="agent-updates-count"]')!.textContent).toBe(
-      " · 2 updates"
-    );
     const dot = container.querySelector('[data-testid="agent-updates-dot"]')!;
     expect(dot.classList.contains("status-dot--notice")).toBe(true);
     expect(
