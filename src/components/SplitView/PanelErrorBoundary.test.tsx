@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { PanelErrorBoundary } from "./PanelErrorBoundary";
+import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
+import { useReportProblemStore } from "@/components/Help/reportProblemStore";
+import { PanelErrorBoundary, panelCrashTitle } from "./PanelErrorBoundary";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -84,10 +86,66 @@ describe("PanelErrorBoundary", () => {
     // Underlying cause cleared; retry should re-render the children successfully.
     throwNow = false;
     act(() => {
-      (byTestId("panel-error-retry") as HTMLButtonElement).click();
+      (byTestId("panel-error-boundary-action") as HTMLButtonElement).click();
     });
 
     expect(byTestId("panel-content")).not.toBeNull();
     expect(byTestId("panel-error-boundary")).toBeNull();
+  });
+
+  it("names the crashed tab and offers copy, report and export (#7018)", () => {
+    render(
+      <PanelErrorBoundary label="panel-a" tabTitle="prod-db">
+        <Boom shouldThrow />
+      </PanelErrorBoundary>
+    );
+    expect(byTestId("panel-error-boundary")!.textContent).toContain(
+      "The panel with ‘prod-db’ crashed"
+    );
+    expect(byTestId("panel-error-boundary-hint")!.textContent).toBe(
+      "Your other sessions are still running."
+    );
+    expect(byTestId("panel-error-boundary-copy")).not.toBeNull();
+    expect(byTestId("panel-error-boundary-report")).not.toBeNull();
+    expect(byTestId("panel-error-boundary-export")).not.toBeNull();
+  });
+
+  it("opens Report a problem and Export diagnostics from the panel", () => {
+    useReportProblemStore.setState({ open: false });
+    useDiagnosticsDialogStore.setState({ exportOpen: false });
+    render(
+      <PanelErrorBoundary>
+        <Boom shouldThrow />
+      </PanelErrorBoundary>
+    );
+    act(() => byTestId("panel-error-boundary-report")!.click());
+    act(() => byTestId("panel-error-boundary-export")!.click());
+    expect(useReportProblemStore.getState().open).toBe(true);
+    expect(useDiagnosticsDialogStore.getState().exportOpen).toBe(true);
+  });
+
+  it("says the crash keeps happening after two failed retries", () => {
+    render(
+      <PanelErrorBoundary tabTitle="prod-db">
+        <Boom shouldThrow />
+      </PanelErrorBoundary>
+    );
+    const retry = () => act(() => byTestId("panel-error-boundary-action")!.click());
+    retry();
+    expect(byTestId("panel-error-boundary-hint")!.textContent).toBe(
+      "Your other sessions are still running."
+    );
+    retry();
+    expect(byTestId("panel-error-boundary-hint")!.textContent).toBe(
+      "This keeps failing: report it, then close the tab."
+    );
+  });
+});
+
+describe("panelCrashTitle", () => {
+  it("falls back to a plain title without a tab name", () => {
+    expect(panelCrashTitle(undefined)).toBe("This panel crashed");
+    expect(panelCrashTitle("  ")).toBe("This panel crashed");
+    expect(panelCrashTitle("logs")).toBe("The panel with ‘logs’ crashed");
   });
 });

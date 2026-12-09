@@ -1808,6 +1808,16 @@ export function handleCommand(cmd: string, args: Args): unknown {
               "Selected runtime is Docker but the daemon at unix:///var/run/docker.sock is unreachable: error trying to connect: No such file or directory (os error 2)",
           });
         }
+        // A WSL distribution that was unregistered or renamed (#6991), in
+        // the backend's words.
+        const distribution = (args?.settings as { distribution?: unknown } | undefined)
+          ?.distribution;
+        if (distribution === "Ubuntu-22.04") {
+          return Promise.reject({
+            code: "not_found",
+            message: 'The WSL distribution "Ubuntu-22.04" is not installed.',
+          });
+        }
         // A local shell whose custom shell program is missing (#6749), in
         // the backend's words.
         const customShell = (args?.settings as { customShellPath?: unknown } | undefined)

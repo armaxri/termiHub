@@ -21,7 +21,11 @@ import type { RemoteDesktopInput } from "@/types/remoteDesktop";
  * - **Releases mirror presses**: a key-up sends the keysym its key-down sent,
  *   even when Shift went up first.
  *
- * Meta (⌘) handling is unchanged here (#6930).
+ * - **⌘ sends Ctrl on macOS** (#6930): with {@link KeyTranslator.commandSendsControl}
+ *   on, the ⌘ Command keys reach the remote as Ctrl, so ⌘C/⌘V/⌘A/⌘Z do what a
+ *   Mac user means on Windows instead of opening Win+V clipboard history.
+ *   macOS delivers no key-up for a key pressed while ⌘ is held, so such a key
+ *   is sent as a press *and* release at once (auto-repeat taps again).
  */
 
 /** The `KeyboardEvent` fields the translator reads. */
@@ -72,15 +76,68 @@ export function modifierProducedCharacter(e: KeyEventLike): boolean {
   return e.altKey && !isAsciiAlphanumeric(e.key);
 }
 
+/** What the macOS ⌘ Command key sends to the remote (#6930). */
+export type CommandKeyMode = "ctrl" | "meta";
+
+/**
+ * Whether ⌘ goes to the remote as Ctrl (#6930): on macOS unless the user chose
+ * the Windows key. Elsewhere the Meta key is the Windows/Super key itself.
+ */
+export function commandSendsControl(setting: CommandKeyMode | undefined, mac: boolean): boolean {
+  return mac && setting !== "meta";
+}
+
+/** The Ctrl key each ⌘ Command key sends when mapped. */
+const COMMAND_TO_CONTROL: Record<string, string> = {
+  MetaLeft: "ControlLeft",
+  MetaRight: "ControlRight",
+  OSLeft: "ControlLeft",
+  OSRight: "ControlRight",
+};
+
+/** Modifier keys: their key-ups arrive even while ⌘ is held. */
+const MODIFIER_CODES = new Set([
+  "ShiftLeft",
+  "ShiftRight",
+  "ControlLeft",
+  "ControlRight",
+  "AltLeft",
+  "AltRight",
+  "MetaLeft",
+  "MetaRight",
+  "OSLeft",
+  "OSRight",
+  "CapsLock",
+  "Fn",
+]);
+
+/** A key held on the remote: the code it was sent as, and its keysym (if any). */
+interface HeldKey {
+  sent: string;
+  keysym: number | undefined;
+}
+
 /**
  * Stateful translator from DOM key events to remote-desktop key inputs. One
  * per canvas; reset with {@link KeyTranslator.releaseAll} on focus loss.
  */
 export class KeyTranslator {
-  /** Held keys by code, with the keysym their press sent (if any). */
-  private held = new Map<string, number | undefined>();
+  /** Held keys by physical code, with what their press sent. */
+  private held = new Map<string, HeldKey>();
   /** Codes of pressed dead/composing keys whose key-up must be swallowed. */
   private composing = new Set<string>();
+  /** Codes sent as press+release under a mapped ⌘; their late key-up is swallowed. */
+  private tapped = new Set<string>();
+
+  /**
+   * Send the ⌘ Command keys as Ctrl (#6930). Changing it while ⌘ is held is
+   * safe: a release always sends the code its press sent.
+   */
+  commandSendsControl: boolean;
+
+  constructor(options: { commandSendsControl?: boolean } = {}) {
+    this.commandSendsControl = options.commandSendsControl ?? false;
+  }
 
   /** How many keys this translator holds on the remote. */
   get heldCount(): number {
@@ -94,19 +151,31 @@ export class KeyTranslator {
       this.composing.add(code);
       return [];
     }
-    // Auto-repeat keeps the keysym of the first press, so the release matches.
-    const keysym = this.held.has(code) ? this.held.get(code) : characterKeysym(e.key);
-    const press = keyInput(code, true, keysym);
+    // Auto-repeat keeps what the first press sent, so the release matches.
+    const previous = this.held.get(code);
+    const sent = previous?.sent ?? this.sentCode(code);
+    const keysym = previous ? previous.keysym : characterKeysym(e.key);
+    const press = keyInput(sent, true, keysym);
+    if (!MODIFIER_CODES.has(code) && this.holdsMappedCommand()) {
+      // macOS sends no key-up for a key pressed while ⌘ is down, so the
+      // remote would hold (and repeat) it: type it now instead.
+      this.tapped.add(code);
+      return [press, keyInput(sent, false, keysym)];
+    }
+    this.tapped.delete(code);
     if (keysym !== undefined && modifierProducedCharacter(e)) {
-      const modifiers = CHARACTER_MODIFIER_CODES.filter((m) => this.held.has(m));
-      this.held.set(code, keysym);
+      const modifiers = CHARACTER_MODIFIER_CODES.flatMap((m) => {
+        const key = this.held.get(m);
+        return key ? [key] : [];
+      });
+      this.held.set(code, { sent, keysym });
       return [
-        ...modifiers.map((m) => keyInput(m, false, this.held.get(m))),
+        ...modifiers.map((m) => keyInput(m.sent, false, m.keysym)),
         press,
-        ...modifiers.map((m) => keyInput(m, true, this.held.get(m))),
+        ...modifiers.map((m) => keyInput(m.sent, true, m.keysym)),
       ];
     }
-    this.held.set(code, keysym);
+    this.held.set(code, { sent, keysym });
     return [press];
   }
 
@@ -114,17 +183,38 @@ export class KeyTranslator {
   keyUp(e: Pick<KeyEventLike, "code">): RemoteDesktopInput[] {
     const { code } = e;
     if (this.composing.delete(code)) return [];
-    const keysym = this.held.get(code);
+    if (this.tapped.delete(code)) return [];
+    const key = this.held.get(code);
     this.held.delete(code);
-    return [keyInput(code, false, keysym)];
+    const sent = key?.sent ?? this.sentCode(code);
+    // ⌘ and Ctrl both held send one Ctrl: it goes up with the last of them.
+    if ([...this.held.values()].some((other) => other.sent === sent)) return [];
+    return [keyInput(sent, false, key?.keysym)];
   }
 
   /** Release every held key (focus loss); returns the key-ups to send. */
   releaseAll(): RemoteDesktopInput[] {
-    const releases = [...this.held].map(([code, keysym]) => keyInput(code, false, keysym));
+    const releases = new Map<string, RemoteDesktopInput>();
+    for (const { sent, keysym } of this.held.values()) {
+      if (!releases.has(sent)) releases.set(sent, keyInput(sent, false, keysym));
+    }
     this.held.clear();
     this.composing.clear();
-    return releases;
+    this.tapped.clear();
+    return [...releases.values()];
+  }
+
+  /** The code a newly pressed physical key is sent as. */
+  private sentCode(code: string): string {
+    return (this.commandSendsControl && COMMAND_TO_CONTROL[code]) || code;
+  }
+
+  /** Whether a ⌘ key held right now was sent as Ctrl. */
+  private holdsMappedCommand(): boolean {
+    for (const [code, key] of this.held) {
+      if (code in COMMAND_TO_CONTROL && key.sent !== code) return true;
+    }
+    return false;
   }
 }
 

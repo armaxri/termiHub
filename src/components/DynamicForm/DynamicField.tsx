@@ -22,6 +22,7 @@ import {
   Tooltip,
 } from "@/components/ui";
 import { choiceHelp, schemaChoiceTopic } from "@/utils/choiceHelp";
+import { isStaleSelectValue, staleSelectLabel, staleSelectMessage } from "@/utils/staleSelectValue";
 import { fieldPlatformLimitation } from "@/utils/platformFieldSupport";
 import { SavedConnectionField, type SavedConnectionContext } from "./SavedConnectionField";
 import { SerialPortField } from "./SerialPortField";
@@ -833,27 +834,39 @@ function SelectField({
   a11y: FieldA11y;
   testIdBase: string;
 }) {
-  const isLocked = fieldType.options.length <= 1;
   const [moreOpen, setMoreOpen] = useState(false);
   // A bare-word choice says what it means (#6036): each option in the list,
   // and the chosen one under the select, with its three lines as help.
   const topic = schemaChoiceTopic(field.key);
   const chosenValue = typeof value === "string" ? value : "";
-  const chosen = topic ? choiceHelp(topic, chosenValue) : undefined;
+  // A saved value this computer no longer offers — an unregistered WSL
+  // distribution, an uninstalled shell (#6991) — stays visible as
+  // "<value> (not found)" instead of a blank select, and the select stays
+  // open so the replacement can be picked.
+  const stale = isStaleSelectValue(chosenValue, fieldType.options);
+  const isLocked = fieldType.options.length <= 1 && !stale;
+  const chosen = topic && !stale ? choiceHelp(topic, chosenValue) : undefined;
   const chosenLabel = fieldType.options.find((o) => o.value === chosenValue)?.label ?? chosenValue;
   const choiceId = `${a11y.id}-choice`;
   const linesId = `${a11y.id}-choice-lines`;
+  const staleId = `${a11y.id}-stale`;
   // A schema option's own description (a local shell's binary, #6327) wins
   // over the generic choice help.
-  const options = topic
+  const offered = topic
     ? fieldType.options.map((o) => ({
         ...o,
         description: o.description ?? choiceHelp(topic, o.value)?.summary,
       }))
     : fieldType.options;
+  const options = stale
+    ? [{ value: chosenValue, label: staleSelectLabel(chosenValue) }, ...offered]
+    : offered;
+  // The validation error says the same once shown; until then, this line does.
+  const showStale = stale && !a11y.invalid;
   const describedBy =
-    [a11y.describedBy, chosen && choiceId, chosen && linesId].filter(Boolean).join(" ") ||
-    undefined;
+    [a11y.describedBy, chosen && choiceId, chosen && linesId, showStale && staleId]
+      .filter(Boolean)
+      .join(" ") || undefined;
   return (
     <>
       <Select
@@ -869,6 +882,15 @@ function SelectField({
         matchTriggerWidth
         data-testid={testIdBase}
       />
+      {showStale && (
+        <p
+          id={staleId}
+          className="settings-form__hint settings-form__hint--warning"
+          data-testid={`${testIdBase}-stale`}
+        >
+          {staleSelectMessage(chosenValue)}
+        </p>
+      )}
       {chosen && (
         <div className="settings-form__choice">
           <span id={choiceId} data-testid={`${testIdBase}-choice`}>

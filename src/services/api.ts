@@ -213,6 +213,15 @@ export async function getConnectionTypes(): Promise<ConnectionTypeInfo[]> {
 }
 
 /**
+ * Re-detect what the form of `typeId` lists on this computer — the installed
+ * WSL distributions, the local shells — and return the updated connection
+ * types (#6991).
+ */
+export async function rescanConnectionType(typeId: string): Promise<ConnectionTypeInfo[]> {
+  return await invoke<ConnectionTypeInfo[]>("rescan_connection_type", { typeId });
+}
+
+/**
  * Create a new connection session (type-agnostic).
  *
  * `spawned` marks a CLI/context-menu spawn session (#1446, #1466) so the backend
