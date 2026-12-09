@@ -91,6 +91,24 @@
   white-space: nowrap;
 }
 
+/* A head too narrow for its first character and "…" (#7247): the browser
+   never ellipsizes a line's first character, so it would show that character
+   clipped and no "…" ("pbrowser-menu" for "pr-file-browser-menu"). The
+   gap-closing hook marks it; it then draws "…" alone, right before the tail,
+   and keeps that "…"'s width. The crumb's aria-label keeps the whole name. */
+.file-browser__crumb-head[data-ellipsis-only] {
+  position: relative;
+  visibility: hidden;
+}
+
+.file-browser__crumb-head[data-ellipsis-only]::after {
+  content: "…";
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: visible;
+}
+
 .file-browser__crumb-tail {
   flex-shrink: 0;
   white-space: nowrap;

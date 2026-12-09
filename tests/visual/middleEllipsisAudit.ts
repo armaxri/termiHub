@@ -26,6 +26,9 @@
  * #6471: a cut head always draws its "…". A head squeezed narrower than its
  * first character and "…" (a long sibling-aware tail in a narrow row) shows a
  * bare stub, `Kproduction cluster`, with no sign that anything was cut.
+ *
+ * #7247: a path segment's head that narrow draws "…" alone instead
+ * (`data-ellipsis-only`); one that does not reads `pbrowser-menu`.
  */
 export function middleEllipsisProblems(): string[] {
   const JOINT = /[\s./:_-]/u;
@@ -174,11 +177,15 @@ export function middleEllipsisProblems(): string[] {
       const holder = head.parentElement!;
       const shown =
         holder.getBoundingClientRect().width > 1 && getComputedStyle(holder).clip === "auto";
+      // #7247: a path segment too narrow for its first character and "…"
+      // must draw "…" alone (`data-ellipsis-only`), never `pbrowser-menu`.
+      const bareSegment =
+        headClass === "file-browser__crumb-head" && !head.hasAttribute("data-ellipsis-only");
       if (
         end !== null &&
         drawn === 0 &&
         shown &&
-        (name || head.getBoundingClientRect().width + 0.01 < ellipsisWidth)
+        (name || bareSegment || head.getBoundingClientRect().width + 0.01 < ellipsisWidth)
       )
         problems.push(`"${label}": the cut head has no room for its "…" (#6471)`);
       if (end !== null && name) problems.push(...nameCutProblems(head, tail as HTMLElement, label));

@@ -9,6 +9,7 @@ import {
   closeEllipsisGap,
   cutNameMinWidth,
   ellipsisGap,
+  headTooNarrowForEllipsis,
   minHeadEnd,
   snapHeadEnd,
 } from "./ellipsisGap";
@@ -215,5 +216,50 @@ describe("cutNameMinWidth (#6452)", () => {
     spy.mockRestore();
     expect(probes).toEqual(["Pr…"]);
     expect(width).toBe(101);
+  });
+});
+
+describe("a head too narrow for its first character and … (#7247)", () => {
+  // 6px characters and a 6px "…": "p…" needs 12px.
+  it("is detected only when the head is cut and under its first character and …", () => {
+    stubLayout();
+    expect(headTooNarrowForEllipsis(label("pr-file-", 10).head)).toBe(true);
+    expect(headTooNarrowForEllipsis(label("pr-file-", 12).head)).toBe(false);
+    const whole = label("p", 10).head;
+    expect(headTooNarrowForEllipsis(whole)).toBe(false);
+  });
+
+  it("is never detected where nothing is laid out (jsdom)", () => {
+    const head = document.createElement("span");
+    head.textContent = "pr-file-";
+    document.body.appendChild(head);
+    expect(headTooNarrowForEllipsis(head)).toBe(false);
+  });
+
+  it("marks an opted-in head to draw … alone and starts the tail right after it", () => {
+    stubLayout();
+    const { head, tail } = label("pr-file-", 10);
+    tail.dataset.bareHead = "ellipsis";
+    closeEllipsisGap(tail);
+    expect(head.hasAttribute("data-ellipsis-only")).toBe(true);
+    // The head keeps the "…"'s width, so the "…" is never clipped.
+    expect(head.style.minWidth).toBe("6px");
+    // "…" ends 6px into the 10px head: the tail moves back over the other 4px.
+    expect(tail.style.transform).toBe("translateX(-4px)");
+
+    // Room for "pr…" again: the browser draws it, the mark goes.
+    head.getBoundingClientRect = () => rect(100, 20);
+    Object.defineProperty(head, "clientWidth", { value: 20, configurable: true });
+    closeEllipsisGap(tail);
+    expect(head.hasAttribute("data-ellipsis-only")).toBe(false);
+    expect(head.style.minWidth).toBe("");
+  });
+
+  it("leaves a head alone whose tail does not opt in", () => {
+    stubLayout();
+    const { head, tail } = label("pr-file-", 10);
+    closeEllipsisGap(tail);
+    expect(head.hasAttribute("data-ellipsis-only")).toBe(false);
+    expect(head.style.minWidth).toBe("");
   });
 });

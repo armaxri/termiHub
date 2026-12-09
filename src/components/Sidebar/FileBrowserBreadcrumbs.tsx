@@ -67,7 +67,8 @@ function CrumbText({
   truncated?: boolean;
   tailChars?: number;
 }) {
-  // The tail starts right at the drawn "…" (#6405).
+  // The tail starts right at the drawn "…" (#6405); a head too narrow for its
+  // first character and "…" draws "…" alone (#7247), never a bare stub.
   const closeGap = useCloseEllipsisGap(label);
   if (label === "/") {
     return (
@@ -84,7 +85,7 @@ function CrumbText({
     return (
       <>
         <span className="file-browser__crumb-head">{head}</span>
-        <span className="file-browser__crumb-tail" ref={closeGap}>
+        <span className="file-browser__crumb-tail" ref={closeGap} data-bare-head="ellipsis">
           {tail}
         </span>
       </>
@@ -159,7 +160,8 @@ function Crumb({
       disabled={isLeaf && !onEdit}
       aria-current={isLeaf ? "location" : undefined}
       aria-description={editsPath ? "Edit path" : undefined}
-      aria-label={label === "/" ? "Root folder (/)" : undefined}
+      // A cut segment's visible text is not its name (#7247): name it whole.
+      aria-label={label === "/" ? "Root folder (/)" : truncated ? (text ?? label) : undefined}
       title={truncated ? tooltip : undefined}
       // Per-segment id so a drag can target one ancestor (`dragTo`, #4007).
       data-testid={`${testIdPrefix}-crumb-${label}`}
