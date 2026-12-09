@@ -7,8 +7,15 @@ import type { SshConfigImportConnection } from "@/types/generated/SshConfigImpor
 import { TooltipProvider } from "@/components/ui";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import {
+  clearOverrides,
+  getActionAccelerator,
+  setOverride,
+  unbindAction,
+} from "@/services/keybindings";
+import {
   DRAG_TAB_HINT,
   EmptyWindowState,
+  PALETTE_HINT,
   WELCOME_PURPOSE,
   WELCOME_TITLE,
 } from "./EmptyWindowState";
@@ -131,7 +138,10 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
 
   const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const buttonLabels = () =>
-    Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
+    // The palette hint's key cap (#7199) is a button too; its own tests cover it.
+    Array.from(
+      container.querySelectorAll("button:not([data-testid='empty-window-palette-key'])")
+    ).map((b) => b.textContent?.trim());
 
   it("renders the empty-window call-to-action", () => {
     mockConnections = [fakeConnection("web")];
@@ -340,6 +350,8 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
       expect(container.textContent).not.toContain("Move to window");
       expect(q("empty-window-restore")).toBeNull();
       expect(q("empty-window-new-connection")).toBeNull();
+      // The palette hint is the window's, not the panel's (#7199).
+      expect(q("empty-window-palette-hint")).toBeNull();
     });
 
     it("opens a new terminal in this panel", () => {
@@ -392,5 +404,49 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
     act(() => root.render(<EmptyWindowState />));
     expect(q("empty-panel-close")).toBeNull();
     expect(q("empty-panel-drag-hint")).toBeNull();
+  });
+
+  describe("command palette hint (#7199)", () => {
+    afterEach(() => clearOverrides());
+
+    it("names the palette's key on the 'This window is empty' variant", () => {
+      mockConnections = [fakeConnection("web")];
+      act(() => root.render(<EmptyWindowState />));
+      const hint = q("empty-window-palette-hint");
+      expect(hint).not.toBeNull();
+      expect(hint!.textContent).toBe(`${PALETTE_HINT} ${getActionAccelerator("command-palette")}`);
+    });
+
+    it("names the palette's key on the first-run welcome", async () => {
+      await act(async () => root.render(<EmptyWindowState />));
+      await act(async () => {});
+      expect(container.textContent).toContain(WELCOME_TITLE);
+      expect(q("empty-window-palette-hint")).not.toBeNull();
+    });
+
+    it("opens the palette when the key cap is clicked", () => {
+      act(() => root.render(<EmptyWindowState />));
+      expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+      clickTestId(container, "empty-window-palette-key");
+      expect(useAppStore.getState().commandPaletteOpen).toBe(true);
+    });
+
+    it("follows the user's rebinding", () => {
+      setOverride("command-palette", { key: "k", ctrl: true, alt: true });
+      act(() => root.render(<EmptyWindowState />));
+      const key = getActionAccelerator("command-palette")!;
+      expect(key).toMatch(/K/);
+      expect(q("empty-window-palette-key")!.textContent).toBe(key);
+      expect(q("empty-window-palette-key")!.getAttribute("aria-label")).toBe(
+        `Open the command palette (${key})`
+      );
+    });
+
+    it("is left out when the palette is unbound", () => {
+      unbindAction("command-palette");
+      expect(getActionAccelerator("command-palette")).toBeFalsy();
+      act(() => root.render(<EmptyWindowState />));
+      expect(q("empty-window-palette-hint")).toBeNull();
+    });
   });
 });

@@ -729,6 +729,10 @@ for (const win of WINDOWS) {
       await expect(welcome).toContainText("Start with a connection");
       await expect(page.locator("[data-testid=empty-window-import-other]")).toBeVisible();
       await expect(page.locator("[data-testid=empty-window-restore]")).toBeVisible();
+      // #7199: one muted line names the command palette's key.
+      await expect(page.locator("[data-testid=empty-window-palette-hint]")).toContainText(
+        /Find any command with .*P/
+      );
       await expect(page.locator("button.ui-btn--primary:visible")).toHaveText(["New connection"]);
       await expect(page.locator("[data-testid=connections-empty-import]")).toBeVisible();
       await expect(page.locator("[data-testid=file-manager-offer]")).toHaveCount(0);

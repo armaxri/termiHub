@@ -103,6 +103,37 @@ describe("ActivityBar Settings menu — shortcuts discoverability (#1353)", () =
   });
 });
 
+describe("ActivityBar Settings menu — command palette discoverability (#7199)", () => {
+  it("offers a Command palette item that opens the palette", async () => {
+    render();
+    await openSettingsMenu();
+
+    const item = document.querySelector<HTMLElement>(
+      '[data-testid="settings-menu-command-palette"]'
+    );
+    expect(item).not.toBeNull();
+    expect(item!.textContent).toContain("Command palette…");
+    expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+
+    await act(async () => {
+      item!.click();
+    });
+    expect(useAppStore.getState().commandPaletteOpen).toBe(true);
+  });
+
+  it("renders the palette's live accelerator on its row", async () => {
+    render();
+    await openSettingsMenu();
+
+    const item = document.querySelector<HTMLElement>(
+      '[data-testid="settings-menu-command-palette"]'
+    )!;
+    const accel = getActionAccelerator("command-palette")!;
+    expect(accel).toBeTruthy();
+    expect(item.textContent).toContain(accel);
+  });
+});
+
 describe("ActivityBar Settings menu — no import/export entries (#5195)", () => {
   it("leaves imports and exports to Settings → Import & Migration", async () => {
     render();
