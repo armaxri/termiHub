@@ -44,6 +44,14 @@ describe("filterSettings with several words (#7139)", () => {
     expect(ids(query)).toContain(id);
   });
 
+  it.each(["high contrast", "contrast theme", "accessibility", "a11y"])(
+    "%s finds Appearance ▸ Theme, where the high contrast themes are picked (#7232)",
+    (query) => {
+      const found = filterSettings(query);
+      expect(found.find((s) => s.id === "theme")?.category).toBe("appearance");
+    }
+  );
+
   it("still needs every word: one unknown word finds nothing", () => {
     expect(ids("dark zzzunknown")).toEqual([]);
   });
