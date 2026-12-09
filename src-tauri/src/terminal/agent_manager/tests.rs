@@ -2211,6 +2211,52 @@ fn ki_respond_line_carries_answers_or_null() {
     assert!(v["params"]["responses"].is_null());
 }
 
+/// #7126: an agent's update refusal reaches the IPC envelope as its own code,
+/// with the agent's text kept only as the message (the marker stripped).
+#[test]
+fn agent_update_refusals_reach_the_ipc_code() {
+    use crate::utils::errors::IpcErrorCode;
+    use termihub_core::protocol::errors::{
+        UPDATE_DOWNGRADE_REFUSED, UPDATE_SIGNATURE_REJECTED, UPDATE_UNAUTHORIZED,
+    };
+    let cases = [
+        (
+            UPDATE_SIGNATURE_REJECTED,
+            IpcErrorCode::UpdateSignatureRejected,
+        ),
+        (
+            UPDATE_DOWNGRADE_REFUSED,
+            IpcErrorCode::UpdateDowngradeRefused,
+        ),
+        (UPDATE_UNAUTHORIZED, IpcErrorCode::UpdateUnauthorized),
+    ];
+    for (rpc_code, ipc_code) in cases {
+        let line = json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "error": { "code": rpc_code, "message": "Update signature rejected: bad" },
+        })
+        .to_string();
+        let crate::terminal::jsonrpc::JsonRpcMessage::Error {
+            code,
+            message,
+            data,
+            ..
+        } = crate::terminal::jsonrpc::parse_message(&line).unwrap()
+        else {
+            panic!("expected an error response");
+        };
+        let err = AgentRpcFailure::from_error_response(code, message, data.as_ref())
+            .into_terminal_error();
+        assert_eq!(err.code(), ipc_code, "{rpc_code}");
+        let envelope = serde_json::to_value(&err).unwrap();
+        assert_eq!(
+            envelope["message"],
+            "Remote agent error: Update signature rejected: bad"
+        );
+    }
+}
+
 #[test]
 fn relayed_prompt_outcomes_map_to_typed_errors() {
     use termihub_core::protocol::errors::{AUTH_CANCELLED, SECOND_FACTOR_FAILED};

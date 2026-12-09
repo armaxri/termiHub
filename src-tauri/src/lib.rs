@@ -837,6 +837,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::agent::shutdown_agent,
             commands::agent::apply_agent_settings,
             commands::agent::request_agent_deferred_update,
+            commands::agent::cancel_agent_deferred_update,
             commands::agent::request_agent_update,
             commands::agent::list_agent_sessions,
             commands::agent::list_agent_host_sessions,
