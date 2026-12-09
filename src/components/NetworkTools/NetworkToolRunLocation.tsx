@@ -3,6 +3,9 @@ import { PlugZap } from "lucide-react";
 import { toast } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { StatusDot } from "@/components/ui/StatusDot";
+import { t, tf } from "@/i18n/catalog";
+import { NETWORK_TOOL_TAB_LABEL } from "@/utils/networkToolTabTitle";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useAppStore } from "@/store/appStore";
 import { RunLocationSelect } from "@/components/RunLocationSelect";
@@ -77,49 +80,66 @@ export function NetworkToolRunLocation({ tool, tabId, tabLocation }: NetworkTool
 
   const reason = info.agentAllowed ? undefined : info.agentUnavailableReason;
 
+  const toolName = NETWORK_TOOL_TAB_LABEL[tool];
+  const offline = agentState && agentState.state !== "connected" ? agentState : undefined;
+
+  // Two separate statements (#7090): the first line is the choice and its
+  // scope ("This tab only"); the agent's state is a status line of its own,
+  // never one run-on sentence with the scope hint.
   return (
     <div className="network-panel__runon" title={reason}>
-      <span className="network-panel__runon-label">Run on</span>
-      <RunLocationSelect
-        value={value}
-        agents={agents}
-        onChange={handleChange}
-        agentAllowed={info.agentAllowed}
-        aria-label={`Run ${tool} on`}
-        data-testid={`network-runloc-${tool}`}
-      />
-      {tabOwned && (
-        <span className="network-panel__runon-hint" data-testid={`network-runloc-tab-only-${tool}`}>
-          This tab only
-        </span>
-      )}
-      {reason && (
-        <span className="network-panel__runon-hint" data-testid={`network-runloc-reason-${tool}`}>
-          {reason}
-        </span>
-      )}
-      {agentState && agentState.state !== "connected" && (
-        <span
+      <div className="network-panel__runon-row">
+        <span className="network-panel__runon-label">{t("networkTool.runOn.label")}</span>
+        <RunLocationSelect
+          value={value}
+          agents={agents}
+          onChange={handleChange}
+          agentAllowed={info.agentAllowed}
+          aria-label={tf("networkTool.runOn.selectName", { tool: toolName })}
+          data-testid={`network-runloc-${tool}`}
+        />
+        {tabOwned && (
+          <span
+            className="network-panel__runon-scope"
+            data-testid={`network-runloc-tab-only-${tool}`}
+          >
+            {t("networkTool.runOn.tabOnly")}
+          </span>
+        )}
+        {reason && (
+          <span className="network-panel__runon-hint" data-testid={`network-runloc-reason-${tool}`}>
+            {reason}
+          </span>
+        )}
+      </div>
+      {offline && (
+        <div
           className="network-panel__runon-offline"
           data-testid={`network-runloc-offline-${tool}`}
         >
-          <span className="network-panel__runon-hint" role="status">
-            {agentState.state === "disconnected"
-              ? `${agentState.name} is not connected`
-              : `Connecting to ${agentState.name}…`}
+          <span className="network-panel__runon-status" role="status">
+            <StatusDot
+              tone={offline.state === "disconnected" ? "disconnected" : "connecting"}
+              pulse={offline.state !== "disconnected"}
+              size="sm"
+              ariaHidden
+            />
+            {offline.state === "disconnected"
+              ? tf("networkTool.runOn.agentOffline", { agent: offline.name })
+              : tf("networkTool.runOn.agentConnecting", { agent: offline.name })}
           </span>
-          {agentState.state === "disconnected" && (
+          {offline.state === "disconnected" && (
             <Button
               size="sm"
               variant="secondary"
               icon={<PlugZap size={ICON_SIZE.sm} />}
-              onClick={() => void connectAgent(agentState.agentId)}
+              onClick={() => void connectAgent(offline.agentId)}
               data-testid={`network-runloc-connect-${tool}`}
             >
-              Connect agent
+              {t("service.next.connectAgent")}
             </Button>
           )}
-        </span>
+        </div>
       )}
     </div>
   );
