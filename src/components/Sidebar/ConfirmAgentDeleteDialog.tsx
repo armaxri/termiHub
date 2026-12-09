@@ -43,12 +43,11 @@ async function sessionsToStop(agentId: string): Promise<StoppableAgentSession[]>
  * failure it says so and the agent is kept, so nothing is left out of reach.
  */
 async function stopEverything(agentId: string, agentName: string): Promise<boolean> {
-  const failedTitle = tf("agent.delete.stopFailed", { agent: agentName });
   try {
     const failed = await stopAgentSessions(agentId, await sessionsToStop(agentId));
     if (failed.length > 0) {
       toast.failure({
-        title: failedTitle,
+        title: tf("agent.delete.stopFailed", { agent: agentName }),
         reason: tf(
           failed.length === 1 ? "agent.sessions.stopFailed.one" : "agent.sessions.stopFailed.other",
           { count: failed.length, agent: agentName }
@@ -60,7 +59,7 @@ async function stopEverything(agentId: string, agentName: string): Promise<boole
     return true;
   } catch (err) {
     frontendLog("agent_delete", `stop before delete failed for ${agentId}: ${errorMessage(err)}`);
-    toast.failure({ title: failedTitle, reason: err });
+    toast.failure({ title: tf("agent.delete.stopFailed", { agent: agentName }), reason: err });
     return false;
   }
 }

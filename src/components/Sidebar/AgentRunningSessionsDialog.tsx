@@ -174,10 +174,10 @@ export function AgentRunningSessionsDialog({
     forget(new Set(sessions.map((s) => s.sessionId).filter((id) => !failedIds.has(id))));
     if (failed.length > 0) {
       toast.failure({
-        title: tf(
-          failed.length === 1 ? "agent.sessions.stopFailed.one" : "agent.sessions.stopFailed.other",
-          { count: failed.length, agent: agentName }
-        ),
+        title:
+          failed.length === 1
+            ? tf("agent.sessions.stopFailed.one", { agent: agentName })
+            : tf("agent.sessions.stopFailed.other", { count: failed.length, agent: agentName }),
       });
     }
   };
