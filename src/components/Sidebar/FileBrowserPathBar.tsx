@@ -5,6 +5,8 @@ import { CollapsingBreadcrumbs } from "./FileBrowserBreadcrumbs";
 import { isImeComposing } from "@/utils/imeComposition";
 import { eventMatchesSingleBinding } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { fromDisplayPath, toDisplayPath } from "@/utils/paths";
+import type { Platform } from "@/utils/platform";
 import "./FileBrowserPathBar.css";
 
 /**
@@ -95,6 +97,13 @@ interface FileBrowserPathBarProps {
    * `<prefix>-path-copy`) and an entry in the folded segments' menu (#5624).
    */
   onCopyPath?: () => void;
+  /**
+   * Set when `currentPath` is on the machine termiHub runs on: the platform
+   * whose native form the bar shows (#7186). On Windows the tooltip and the
+   * editor read `C:\Users\me` / `\\wsl$\Ubuntu`, and the editor accepts either
+   * separator. Unset (a remote pane), paths are shown and read verbatim.
+   */
+  localPlatform?: Platform;
 }
 
 /**
@@ -123,11 +132,16 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
       disabled = false,
       dropTargets = true,
       onCopyPath,
+      localPlatform,
     },
     ref
   ) {
+    const show = useCallback(
+      (path: string) => (localPlatform ? toDisplayPath(path, localPlatform) : path),
+      [localPlatform]
+    );
     const [editing, setEditing] = useState(false);
-    const [draft, setDraft] = useState(currentPath);
+    const [draft, setDraft] = useState(() => show(currentPath));
     const inputRef = useRef<HTMLInputElement>(null);
 
     const startEditing = useCallback(() => {
@@ -145,24 +159,25 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
 
     useEffect(() => {
       if (editing) {
-        setDraft(currentPath);
+        setDraft(show(currentPath));
         // Focus + select on the next frame so the freshly-mounted input is ready.
         requestAnimationFrame(() => {
           inputRef.current?.focus();
           inputRef.current?.select();
         });
       }
-    }, [editing, currentPath]);
+    }, [editing, currentPath, show]);
 
     const commit = () => {
-      const next = draft.trim();
+      const typed = draft.trim();
+      const next = localPlatform ? fromDisplayPath(typed, localPlatform) : typed;
       setEditing(false);
       if (next && next !== currentPath) onNavigate(next);
     };
 
     const cancel = () => {
       setEditing(false);
-      setDraft(currentPath);
+      setDraft(show(currentPath));
     };
 
     if (editing && !disabled) {
@@ -189,7 +204,7 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
             }}
             onBlur={cancel}
             aria-label={`Edit ${label.charAt(0).toLowerCase()}${label.slice(1)}`}
-            title={currentPath}
+            title={show(currentPath)}
             data-testid={`${testIdPrefix}-path-input`}
           />
         </div>
@@ -208,6 +223,7 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
           label={label}
           dropTargets={dropTargets}
           onCopyPath={onCopyPath}
+          formatPath={show}
         />
         {onCopyPath && !disabled && (
           <Tooltip content="Copy path" side="bottom">

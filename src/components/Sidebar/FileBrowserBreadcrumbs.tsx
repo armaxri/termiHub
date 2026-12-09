@@ -40,7 +40,16 @@ export interface CollapsingBreadcrumbsProps {
   dropTargets?: boolean;
   /** Copy the full path to the clipboard; adds "Copy path" to the fold's menu (#5624). */
   onCopyPath?: () => void;
+  /**
+   * How a path is shown as text: the full-path tooltips and a UNC share
+   * root's label (#7186). A local Windows path gets native backslashes via
+   * `toDisplayPath`; the default shows paths verbatim. Navigation, drop
+   * targets and test ids keep the internal path.
+   */
+  formatPath?: (path: string) => string;
 }
+
+const verbatim = (path: string) => path;
 
 /**
  * A segment's visible text. The POSIX root is a drive glyph rather than a bare
@@ -111,6 +120,8 @@ interface CrumbProps {
   tooltip?: string;
   /** The filesystem / drive / share root: one marker style for icon and text (#6396). */
   isRoot?: boolean;
+  /** Visible text when it differs from `label` (a UNC root in native form, #7186). */
+  text?: string;
 }
 
 /**
@@ -131,6 +142,7 @@ function Crumb({
   truncated,
   tooltip,
   isRoot,
+  text,
 }: CrumbProps) {
   const dropId = dropTargets ? `crumb:${path}` : `${testIdPrefix}-crumb:${path}`;
   const { setNodeRef, highlight } = useFileDropTarget(dropId, path, undefined, !dropTargets);
@@ -154,9 +166,9 @@ function Crumb({
       data-drop-highlight={highlight ?? undefined}
     >
       <CrumbText
-        label={label}
+        label={text ?? label}
         truncated={truncated}
-        tailChars={isLeaf ? leafTailChars(label) : undefined}
+        tailChars={isLeaf ? leafTailChars(text ?? label) : undefined}
       />
     </button>
   );
@@ -178,17 +190,19 @@ function CollapsedCrumbs({
   onNavigate,
   onCopyPath,
   testIdPrefix,
+  formatPath,
 }: {
   hidden: PathCrumb[];
   currentPath: string;
   onNavigate: (path: string) => void;
   onCopyPath?: () => void;
   testIdPrefix: string;
+  formatPath: (path: string) => string;
 }) {
   return (
     <DropdownMenuRoot>
       <Tooltip
-        content={<TooltipLines lines={["Show collapsed folders", currentPath]} />}
+        content={<TooltipLines lines={["Show collapsed folders", formatPath(currentPath)]} />}
         side="bottom"
         data-testid={`${testIdPrefix}-crumb-overflow-tooltip`}
       >
@@ -209,7 +223,7 @@ function CollapsedCrumbs({
             key={crumb.path}
             icon={<Folder size={ICON_SIZE.sm} />}
             onSelect={() => onNavigate(crumb.path)}
-            title={crumb.path}
+            title={formatPath(crumb.path)}
             data-testid={`${testIdPrefix}-crumb-menu-${crumb.label}`}
           >
             {crumb.label}
@@ -254,8 +268,13 @@ export function CollapsingBreadcrumbs({
   label = "Path",
   dropTargets = true,
   onCopyPath,
+  formatPath = verbatim,
 }: CollapsingBreadcrumbsProps) {
   const crumbs = useMemo(() => splitPathSegments(currentPath), [currentPath]);
+  // A UNC share root's label is a path itself (`//wsl$/Ubuntu`): show it in
+  // the platform's form. Drive (`C:`) and POSIX (`/`) roots read as they are.
+  const crumbText = (crumb: PathCrumb, i: number) =>
+    i === 0 && crumb.label.startsWith("//") ? formatPath(crumb.label) : crumb.label;
   const [observeNav, width] = useElementWidth<HTMLElement>();
   const measureRef = useRef<HTMLSpanElement | null>(null);
   const [observeMeasure, measureWidth] = useElementWidth<HTMLSpanElement>();
@@ -307,8 +326,9 @@ export function CollapsingBreadcrumbs({
           testIdPrefix={testIdPrefix}
           dropTargets={dropTargets}
           truncated={truncated}
-          tooltip={truncatedLeaf ? currentPath : crumb.label}
+          tooltip={truncatedLeaf ? formatPath(currentPath) : crumbText(crumb, i)}
           isRoot={i === 0 && crumbs.length > 1}
+          text={crumbText(crumb, i)}
         />
       </span>
     );
@@ -319,7 +339,7 @@ export function CollapsingBreadcrumbs({
       ref={observeNav}
       className="file-browser__breadcrumbs"
       aria-label={label}
-      title={currentPath}
+      title={formatPath(currentPath)}
       data-testid={`${testIdPrefix}-current-path`}
       data-collapsed={hidden.length > 0 ? hidden.length : undefined}
     >
@@ -333,6 +353,7 @@ export function CollapsingBreadcrumbs({
             onNavigate={onNavigate}
             onCopyPath={onCopyPath}
             testIdPrefix={testIdPrefix}
+            formatPath={formatPath}
           />
         </span>
       )}
@@ -362,7 +383,7 @@ export function CollapsingBreadcrumbs({
           >
             {i > 0 && <Sep />}
             <span className="file-browser__crumb">
-              <CrumbText label={crumb.label} />
+              <CrumbText label={crumbText(crumb, i)} />
             </span>
           </span>
         ))}

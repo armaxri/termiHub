@@ -110,7 +110,7 @@ describe("plain function keys and terminal programs (#4773, #5842)", () => {
   it("says what to press instead", () => {
     const text = terminalKeyRejectionText("Toggle sidebar", { key: "F5" });
     expect(text).toContain("F5");
-    expect(text).toContain("Add Ctrl, Alt or Cmd");
+    expect(text).toContain("Add Ctrl or Alt");
     expect(text).toContain("Toggle sidebar shortcut unchanged.");
   });
 });

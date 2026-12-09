@@ -78,10 +78,10 @@ import {
   type SortDirection,
 } from "@/utils/fileBrowserNav";
 import { resolveFeatureEnabled } from "@/utils/featureFlags";
-import { fileManagerActionLabel, isMac } from "@/utils/platform";
+import { fileManagerActionLabel, getPlatform, isMac } from "@/utils/platform";
 import { baseNameSelectionEnd } from "@/utils/fileNameSelection";
 import { frontendLog } from "@/utils/frontendLog";
-import { getBasename, joinPath, normalizeDirPath } from "@/utils/paths";
+import { getBasename, joinPath, normalizeDirPath, toDisplayPath } from "@/utils/paths";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { useRovingListNav } from "@/hooks/useRovingListNav";
@@ -1377,6 +1377,13 @@ export function FileBrowser() {
   const bookmarkScope = useFileBookmarkScope(mode, sessionFileBrowserId);
   const ownerTab = useFileBrowserOwnerTab(mode, sessionFileBrowserId);
   const host = useMemo(() => fileBrowserHost(mode, ownerTab), [mode, ownerTab]);
+  // Copy path hands a local Windows path over in its native form (`C:\Users`,
+  // `\\wsl$\Ubuntu`), which cmd.exe and Windows dialogs accept (#7186). A
+  // session's (remote) paths are copied verbatim.
+  const clipboardPath = useCallback(
+    (path: string) => toDisplayPath(path, getPlatform(), mode === "local" ? "local" : "remote"),
+    [mode]
+  );
   // The overflow menu's bookmarks sub-menu unmounts on close, so its manage
   // dialog lives here (#5520).
   const [bookmarksManageOpen, setBookmarksManageOpen] = useState(false);
@@ -1554,7 +1561,7 @@ export function FileBrowser() {
             });
           break;
         case "copyPath":
-          writeClipboard(entry.path)
+          writeClipboard(clipboardPath(entry.path))
             // toast-policy: no-in-place-surface — the path is on the clipboard
             .then(() => toast.success("Copied path"))
             .catch((err: unknown) => {
@@ -1607,6 +1614,7 @@ export function FileBrowser() {
       deleteEntry,
       showFileOpFailure,
       host,
+      clipboardPath,
     ]
   );
 
@@ -1943,14 +1951,14 @@ export function FileBrowser() {
   }, [newFileName, createFile, requestWrite, currentPath, showFileOpFailure]);
 
   const copyCurrentPath = useCallback(() => {
-    writeClipboard(currentPath)
+    writeClipboard(clipboardPath(currentPath))
       // toast-policy: no-in-place-surface — the path is on the clipboard
       .then(() => toast.success("Copied path"))
       .catch((err: unknown) => {
         frontendLog("file_browser", `Copy path failed: ${errorMessage(err)}`);
         toast.failure({ title: "Couldn't copy path", reason: err });
       });
-  }, [currentPath]);
+  }, [currentPath, clipboardPath]);
 
   const headerActions = buildFileBrowserActions({
     mode: mode === "session" ? "session" : "local",
@@ -2067,6 +2075,7 @@ export function FileBrowser() {
             currentPath={currentPath}
             onNavigate={handleNavigatePath}
             onCopyPath={copyCurrentPath}
+            localPlatform={mode === "local" ? getPlatform() : undefined}
           />
           <FileBrowserActions actions={headerActions} folder={currentPath} />
         </div>

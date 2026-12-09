@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { forwardRef, useCallback } from "react";
 import { SearchInput } from "@/components/ui";
 import { isImeComposing } from "@/utils/imeComposition";
 
@@ -7,28 +7,36 @@ interface SettingsSearchProps {
   onQueryChange: (query: string) => void;
 }
 
-export function SettingsSearch({ query, onQueryChange }: SettingsSearchProps) {
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (isImeComposing(e)) return;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onQueryChange("");
-      }
-    },
-    [onQueryChange]
-  );
+/**
+ * The Settings search field. Its ref is the input, so the panel can put focus
+ * in it when Settings opens and on Cmd/Ctrl+F (#7174).
+ */
+export const SettingsSearch = forwardRef<HTMLInputElement, SettingsSearchProps>(
+  function SettingsSearch({ query, onQueryChange }, ref) {
+    const handleKeyDown = useCallback(
+      (e: React.KeyboardEvent) => {
+        if (isImeComposing(e)) return;
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onQueryChange("");
+        }
+      },
+      [onQueryChange]
+    );
 
-  return (
-    <div className="settings-search" data-testid="settings-search-bar">
-      <SearchInput
-        value={query}
-        onValueChange={onQueryChange}
-        onKeyDown={handleKeyDown}
-        placeholder="Search settings…"
-        aria-label="Search settings"
-        clearLabel="Clear search"
-      />
-    </div>
-  );
-}
+    return (
+      <div className="settings-search" data-testid="settings-search-bar">
+        <SearchInput
+          ref={ref}
+          value={query}
+          onValueChange={onQueryChange}
+          onKeyDown={handleKeyDown}
+          placeholder="Search settings…"
+          aria-label="Search settings"
+          aria-keyshortcuts="Control+F Meta+F"
+          clearLabel="Clear search"
+        />
+      </div>
+    );
+  }
+);

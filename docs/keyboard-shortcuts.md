@@ -245,6 +245,8 @@ this order:
 | Sidebar       | `aside`  | The sidebar's first control                       |
 | Terminal area | `main`   | The active terminal, or the active tab otherwise  |
 | Notices       | `region` | The first action of the bottom banner             |
+| Update        | `region` | The update popup's main action                    |
+| Restore       | `region` | The first action of the restore-safety notice     |
 | Transfers     | `region` | A failed transfer's Retry, else its first control |
 | Status bar    | `footer` | The first status-bar control                      |
 
@@ -266,7 +268,12 @@ this order:
   "move focus to the floating window" key.
 - Regions that are not on screen — a collapsed sidebar, a hidden activity bar
   or status bar — are skipped. Notices (a crash-report banner) and Transfers
-  (the Transfers panel) are visited only while they show.
+  (the Transfers panel) are visited only while they show, and so are the
+  update popup and the notice shown after a backup restore.
+- The update popup never takes focus when it appears. A screen reader says
+  that an update is available and which key reaches it. <kbd>Escape</kbd>
+  inside the popup closes it and returns focus to where it was; the version
+  chip in the status bar opens it again.
 - Focus inside a dialog stays there; the keys do nothing until the dialog
   closes.
 - All four actions can be rebound in **Settings → Keyboard shortcuts**. A
@@ -561,9 +568,24 @@ pane's list has focus:
 | <kbd>Enter</kbd>                                                        | Open the folder                                                            |
 | <kbd>Backspace</kbd>                                                    | Go up one folder                                                           |
 | <kbd>F5</kbd>                                                           | Copy the selection to the other pane                                       |
+| <kbd>←</kbd> / <kbd>→</kbd>                                             | Move to the left / right pane's list; each pane keeps its cursor           |
+| <kbd>A–Z</kbd> / <kbd>0–9</kbd>                                         | Type a name to jump to the next row that starts with it                    |
 | <kbd>F2</kbd>                                                           | Rename the row                                                             |
 | <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd> | Delete the selected rows, after the same confirmation as the menu's Delete |
 | <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                          | Open the row's actions menu (the right-click menu)                         |
+
+Type-ahead works as in the Files sidebar: type the first letters of a name quickly to
+jump to the next row that starts with them, or press one letter again to step to the
+next match. A short pause starts a new search. <kbd>Space</kbd> toggles the
+row, except while you are typing a name that contains a space.
+
+<kbd>←</kbd> and <kbd>→</kbd> jump straight between the two lists instead of tabbing
+through the toolbar, path bar and filter between them; the list you land on announces
+its pane and folder. They are plain arrows on purpose: the modified arrows already
+mean Back / Forward (<kbd>Alt</kbd>+<kbd>←</kbd>, <kbd>Cmd</kbd>+<kbd>←</kbd> on macOS),
+Focus panel, tab reordering or, on Linux desktops, workspace switching, and
+<kbd>F6</kbd> moves between the window's regions. While the remote pane has no session
+picked, <kbd>→</kbd> lands on its session picker.
 
 ## Terminal search keys
 
@@ -574,6 +596,22 @@ In the terminal's search bar:
 | <kbd>Enter</kbd>                  | Go to the next match     |
 | <kbd>Shift</kbd>+<kbd>Enter</kbd> | Go to the previous match |
 | <kbd>Esc</kbd>                    | Close the search bar     |
+
+## Settings search keys
+
+Opening Settings with its shortcut (<kbd>Cmd</kbd>+<kbd>,</kbd> /
+<kbd>Ctrl</kbd>+<kbd>,</kbd>) or from the command palette puts focus in its
+search field. A link to one setting or section focuses that instead. Anywhere
+in Settings:
+
+| Key                                         | Action                                        |
+| ------------------------------------------- | --------------------------------------------- |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>F</kbd> | Focus the settings search and select its text |
+| <kbd>Esc</kbd>                              | In the search field: clear the search         |
+
+The key belongs to Settings, so a focused terminal keeps <kbd>Cmd</kbd>+<kbd>F</kbd>
+for its own find. While you type, a screen reader hears how many settings and
+shortcuts match.
 
 ## Workspace editor keys
 

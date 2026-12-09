@@ -134,6 +134,7 @@ import {
   treeRowKeyShortcuts,
   type FocusTarget,
 } from "@/utils/treeRowKeys";
+import { localKeyShortcut } from "@/services/localKeys";
 import { agentFolderDeleteMessage } from "./agentDeleteMessages";
 import { ConfirmAgentDeleteDialog } from "./ConfirmAgentDeleteDialog";
 import { stopAgentSession } from "./agentSessionStop";
@@ -743,7 +744,10 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
           </>
         )}
         {!definition.persistent && (
-          <MenuItem onSelect={() => onOpen(definition)}>
+          <MenuItem
+            onSelect={() => onOpen(definition)}
+            shortcut={localKeyShortcut("treeRow", "activate")}
+          >
             <Play size={ICON_SIZE.sm} />
             Connect
           </MenuItem>
@@ -768,7 +772,11 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
           </MenuSub>
         )}
         <AgentDefFileMenuItems agentId={agentId} definition={definition} onOpen={onOpen} />
-        <MenuItem onSelect={() => onEdit(definition)} data-testid="context-agent-def-edit">
+        <MenuItem
+          onSelect={() => onEdit(definition)}
+          shortcut={localKeyShortcut("treeRow", "rename")}
+          data-testid="context-agent-def-edit"
+        >
           <Pencil size={ICON_SIZE.sm} />
           Edit
         </MenuItem>
@@ -789,6 +797,7 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
         <MenuItem
           danger
           onSelect={() => setConfirmingDelete(true)}
+          shortcut={localKeyShortcut("treeRow", "delete")}
           data-testid="context-agent-def-delete"
         >
           <Trash2 size={ICON_SIZE.sm} />
@@ -1087,7 +1096,11 @@ const AgentFolderNode = memo(function AgentFolderNode({
               <FolderPlus size={ICON_SIZE.sm} />
               New subfolder
             </MenuItem>
-            <MenuItem onSelect={startRename} data-testid="context-agent-folder-rename">
+            <MenuItem
+              onSelect={startRename}
+              shortcut={localKeyShortcut("treeRow", "rename")}
+              data-testid="context-agent-folder-rename"
+            >
               <Pencil size={ICON_SIZE.sm} />
               Rename
             </MenuItem>
@@ -1095,6 +1108,7 @@ const AgentFolderNode = memo(function AgentFolderNode({
             <MenuItem
               danger
               onSelect={() => setConfirmingDelete(true)}
+              shortcut={localKeyShortcut("treeRow", "delete")}
               data-testid="context-agent-folder-delete"
             >
               <Trash2 size={ICON_SIZE.sm} />
@@ -2586,6 +2600,7 @@ export function AgentNode({
           <MenuSeparator />
           <MenuItem
             onSelect={() => openConnectionEditorTab(agent.id)}
+            shortcut={localKeyShortcut("treeRow", "rename")}
             data-testid="context-agent-edit"
           >
             <Pencil size={ICON_SIZE.sm} />
@@ -2594,6 +2609,7 @@ export function AgentNode({
           <MenuItem
             danger
             onSelect={() => setConfirmingDelete(true)}
+            shortcut={localKeyShortcut("treeRow", "delete")}
             data-testid="context-agent-delete"
           >
             <Trash2 size={ICON_SIZE.sm} />

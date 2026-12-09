@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { getBasename, isRootDir, joinPath, normalizeDirPath, parentDir } from "./paths";
+import {
+  fromDisplayPath,
+  getBasename,
+  isRootDir,
+  joinPath,
+  normalizeDirPath,
+  parentDir,
+  toDisplayPath,
+} from "./paths";
 
 describe("getBasename", () => {
   it.each([
@@ -108,4 +116,65 @@ describe("joinPath", () => {
       expect(joinPath(parentDir(p), getBasename(p))).toBe(p);
     }
   });
+});
+
+describe("toDisplayPath (#7186)", () => {
+  it.each([
+    ["C:/Users/me/report.txt", "C:\\Users\\me\\report.txt"],
+    ["C:/", "C:\\"],
+    ["C:", "C:\\"],
+    ["d:/data", "d:\\data"],
+    ["C:\\already\\native", "C:\\already\\native"],
+    ["//wsl$/Ubuntu/home/me", "\\\\wsl$\\Ubuntu\\home\\me"],
+    ["//wsl.localhost/Ubuntu", "\\\\wsl.localhost\\Ubuntu"],
+    ["//server/share", "\\\\server\\share"],
+  ])("shows the local Windows path %s as %s", (path, shown) => {
+    expect(toDisplayPath(path, "windows")).toBe(shown);
+  });
+
+  it.each(["/home/me", "/", "~", "relative/dir", "C:name", ""])(
+    "leaves the non-drive, non-UNC path %s unchanged on Windows",
+    (path) => {
+      expect(toDisplayPath(path, "windows")).toBe(path);
+    }
+  );
+
+  it("leaves a remote path unchanged on a Windows client", () => {
+    expect(toDisplayPath("/home/me/report.txt", "windows", "remote")).toBe("/home/me/report.txt");
+    // Even a drive-shaped path from a remote Windows server stays verbatim.
+    expect(toDisplayPath("C:/Users/me", "windows", "remote")).toBe("C:/Users/me");
+  });
+
+  it.each(["macos", "linux"] as const)("leaves every path unchanged on %s", (platform) => {
+    expect(toDisplayPath("/Users/me", platform)).toBe("/Users/me");
+    expect(toDisplayPath("C:/Users/me", platform)).toBe("C:/Users/me");
+    expect(toDisplayPath("//server/share", platform)).toBe("//server/share");
+  });
+});
+
+describe("fromDisplayPath (#7186)", () => {
+  it.each([
+    ["C:\\Users\\me", "C:/Users/me"],
+    ["C:/Users/me", "C:/Users/me"],
+    ["C:\\Users/mixed\\dir", "C:/Users/mixed/dir"],
+    ["\\\\wsl$\\Ubuntu\\home", "//wsl$/Ubuntu/home"],
+    ["//wsl$/Ubuntu/home", "//wsl$/Ubuntu/home"],
+    ["C:\\", "C:/"],
+  ])("reads the typed local Windows path %s as %s", (input, internal) => {
+    expect(fromDisplayPath(input, "windows")).toBe(internal);
+  });
+
+  it("keeps a backslash in a POSIX or remote path (a legal name character)", () => {
+    expect(fromDisplayPath("/home/me/a\\b", "windows")).toBe("/home/me/a\\b");
+    expect(fromDisplayPath("C:\\x", "windows", "remote")).toBe("C:\\x");
+    expect(fromDisplayPath("C:\\x", "linux")).toBe("C:\\x");
+  });
+
+  it.each(["C:/Users/me/report.txt", "C:/", "//wsl$/Ubuntu/home/me", "//server/share", "/home/me"])(
+    "round-trips the internal path %s",
+    (path) => {
+      expect(fromDisplayPath(toDisplayPath(path, "windows"), "windows")).toBe(path);
+      expect(normalizeDirPath(toDisplayPath(path, "windows"))).toBe(normalizeDirPath(path));
+    }
+  );
 });

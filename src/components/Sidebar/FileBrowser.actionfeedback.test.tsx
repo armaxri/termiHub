@@ -383,6 +383,68 @@ describe("FileBrowser — mutating/clipboard action feedback (#1399)", () => {
     expect(toastError).toHaveBeenCalledTimes(1);
   });
 
+  // --- Native Windows paths at the copy / tooltip edges (#7186) ---
+
+  describe("on a Windows client (#7186)", () => {
+    const winEntries: FileEntry[] = [
+      { ...entries[0], name: "report.txt", path: "C:/Users/me/report.txt" },
+    ];
+
+    beforeEach(() => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+      );
+      installBackend({ local_list_dir: () => winEntries });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    async function renderLocalAt(cwd: string) {
+      setActiveTab(makeTab({ connectionType: "local", config: { type: "local", config: {} } }));
+      useAppStore.setState({ sidebarView: "files", tabCwds: { "tab-1": cwd } });
+      await act(async () => {
+        root.render(
+          <TooltipProvider delayDuration={0}>
+            <FileBrowser />
+          </TooltipProvider>
+        );
+      });
+      await flushAsync();
+    }
+
+    it("copies a row's local path with native backslashes", async () => {
+      await renderLocalAt("C:/Users/me");
+      await invokeContextAction("report.txt", "context-file-copy-path");
+
+      expect(writeClipboardMock).toHaveBeenCalledWith("C:\\Users\\me\\report.txt");
+    });
+
+    it("copies the current folder and shows its tooltip with native backslashes", async () => {
+      await renderLocalAt("C:/Users/me");
+      expect(q("file-browser-current-path").getAttribute("title")).toBe("C:\\Users\\me");
+
+      await act(async () => {
+        q("file-browser-path-copy").click();
+      });
+      await flushAsync();
+      expect(writeClipboardMock).toHaveBeenCalledWith("C:\\Users\\me");
+    });
+
+    it("copies a WSL share path as a native UNC path", async () => {
+      installBackend({
+        local_list_dir: () => [
+          { ...entries[1], name: "home", path: "//wsl$/Ubuntu/home", isDirectory: true },
+        ],
+      });
+      await renderLocalAt("//wsl$/Ubuntu");
+      await invokeContextAction("home", "context-file-copy-path");
+
+      expect(writeClipboardMock).toHaveBeenCalledWith("\\\\wsl$\\Ubuntu\\home");
+    });
+  });
+
   // --- Local download (Save-as copy) feedback (UX-017) ---
   //
   // The local Save-as copy is a blocking round-trip with no transfer-progress

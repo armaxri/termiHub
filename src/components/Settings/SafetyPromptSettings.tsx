@@ -12,6 +12,7 @@ import {
   resolveShellExitTabAction,
   type ShellExitTabAction,
 } from "@/utils/closeTabOnExit";
+import { getActionAccelerator } from "@/services/keybindings";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { SettingsField } from "./SettingsField";
 import type { SettingsUpdate } from "./GeneralSettings";
@@ -32,6 +33,23 @@ export const SHELL_EXIT_TAB_ACTION_LABELS: Record<ShellExitTabAction, string> = 
   keep: "Keep the tab open",
 };
 
+/**
+ * The "Ask before closing a live session" help. It names the effective
+ * close-tab key (#7188): Cmd+W on macOS, Ctrl+Shift+W on Windows and Linux,
+ * or the user's own binding. An unbound close tab is not named.
+ */
+export function closeLiveSessionConfirmHelp(): string {
+  const closeTab = getActionAccelerator("close-tab");
+  const example = closeTab ? ` (e.g. ${closeTab})` : "";
+  return (
+    "“Only when a program is running” lets a shell sitting at its prompt close at once; " +
+    "it needs shell integration to tell, so a shell without it still asks. " +
+    `Keyboard shortcuts are the close-tab and close-group shortcuts${example}. ` +
+    "Mouse closes are the tab X, middle-click, the Close menu item and the panel close " +
+    "button. Tabs with nothing running close at once, with Reopen. Unsaved editors always ask."
+  );
+}
+
 interface SafetyPromptSettingsProps {
   settings: AppSettings;
   onChange: (update: SettingsUpdate) => void;
@@ -43,7 +61,7 @@ interface SafetyPromptSettingsProps {
  * destructive or expensive actions. Split out of the former overloaded "General"
  * category (UX-029). The two overlapping close toggles (shortcut vs. pointer)
  * became one "Ask before closing a live session" choice, so which one wins on
- * Cmd/Ctrl+W is no longer a question (#5844).
+ * the close-tab key is no longer a question (#5844).
  */
 export function SafetyPromptSettings({
   settings,
@@ -65,7 +83,7 @@ export function SafetyPromptSettings({
               label="Ask before closing a live session"
               hint="When closing a tab, panel or group that holds a running session asks first."
               hintTestId="settings-close-live-session-confirm-hint"
-              help="“Only when a program is running” lets a shell sitting at its prompt close at once; it needs shell integration to tell, so a shell without it still asks. Keyboard shortcuts are the close-tab and close-group shortcuts (e.g. Cmd/Ctrl+W). Mouse closes are the tab X, middle-click, the Close menu item and the panel close button. Tabs with nothing running close at once, with Reopen. Unsaved editors always ask."
+              help={closeLiveSessionConfirmHelp()}
               helpTestId="settings-close-live-session-confirm-help"
               labelAccessory={
                 <SettingDefaultMarker

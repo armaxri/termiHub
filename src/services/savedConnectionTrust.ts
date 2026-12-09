@@ -14,9 +14,9 @@
  * started are confirmed once (`saved-baseline:1`); saving a connection in the
  * editor confirms it; so does the user's own Confirm.
  */
-import { saveSettings } from "@/services/storage";
 import { currentConnectionsView } from "@/store/connectionsBridge";
-import { currentSettingsView, mirrorSettingsIntent } from "@/store/settingsBridge";
+import { currentSettingsView } from "@/store/settingsBridge";
+import { updateComposedSettingsWith } from "@/store/slices/settingsSlice";
 import type { SavedConnection } from "@/types/connection";
 import type { ConnectionConfig } from "@/types/terminal";
 import { errorMessage } from "@/utils/errorMessage";
@@ -120,16 +120,20 @@ async function addConfirmed(keys: string[]): Promise<void> {
   const fresh = keys.filter((key) => !known.has(key));
   if (fresh.length === 0) return;
   fresh.forEach((key) => written.add(key));
-  const settings = currentSettingsView();
-  const next = {
-    ...settings,
-    workspaceImportAllowlist: [...(settings.workspaceImportAllowlist ?? []), ...fresh],
-  };
-  // As `updateSettings` writes it, without its side effects: only the list changes.
+  // Only the list changes, added onto the document the backend saved last
+  // (#7146): a setting this or another window saved meanwhile stays as it is.
   // Not written, it holds for this window still, and is asked again after a restart.
   try {
-    await saveSettings(next);
-    mirrorSettingsIntent("settings.replace", { settings: next });
+    await updateComposedSettingsWith(
+      (latest) => {
+        const list = latest.workspaceImportAllowlist ?? [];
+        const added = fresh.filter((key) => !list.includes(key));
+        return added.length === 0
+          ? latest
+          : { ...latest, workspaceImportAllowlist: [...list, ...added] };
+      },
+      { base: "saved" }
+    );
   } catch (err) {
     frontendLog("connection_trust", `keeping a confirmation failed: ${errorMessage(err)}`);
   }

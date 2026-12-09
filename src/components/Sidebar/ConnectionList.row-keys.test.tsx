@@ -141,6 +141,24 @@ describe("ConnectionList — row action keys (#5181)", () => {
       expect(q("context-folder-delete")).not.toBeNull();
     });
 
+    it("the menu items show their row keys (#7173)", async () => {
+      const shortcut = (testId: string) =>
+        q(testId)!.querySelector(".ui-menu__shortcut")?.textContent ?? undefined;
+      await render();
+      press(focused(connRow("b")), "F10", { shiftKey: true });
+      await flushAsync();
+      expect(shortcut("context-connection-connect")).toBe("Enter");
+      expect(shortcut("context-connection-edit")).toBe("F2");
+      expect(shortcut("context-connection-delete")).toBe("Delete");
+      press(document.activeElement as HTMLElement, "Escape");
+      await flushAsync();
+      press(focused(folderRow("work")), "F10", { shiftKey: true });
+      await flushAsync();
+      expect(shortcut("context-folder-rename")).toBe("F2");
+      expect(shortcut("context-folder-delete")).toBe("Delete");
+      expect(shortcut("context-folder-new-connection")).toBeUndefined();
+    });
+
     it("the menu takes focus and Escape returns it to the row", async () => {
       await render();
       const row = focused(connRow("b"));

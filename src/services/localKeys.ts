@@ -48,6 +48,7 @@ export type LocalKeyContextId =
   | "fileList"
   | "transferList"
   | "terminalSearch"
+  | "settings"
   | "workspaceGroupTab";
 
 /** Shift+F10 or the Menu key: open the focused item's context menu. */
@@ -239,6 +240,16 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       { id: "open", keys: ["Enter"], action: "Open the folder" },
       { id: "up", keys: ["Backspace"], action: "Go up one folder" },
       { id: "copy", keys: ["F5"], action: "Copy the selection to the other pane" },
+      {
+        id: "switch-pane",
+        keys: ["ArrowLeft", "ArrowRight"],
+        action: "Move to the left / right pane's list; each pane keeps its cursor",
+      },
+      {
+        id: "type-ahead",
+        keys: ["A–Z", "0–9"],
+        action: "Type a name to jump to the next row that starts with it",
+      },
       { id: "rename", keys: ["F2"], action: "Rename the row" },
       {
         id: "delete",
@@ -256,6 +267,21 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       { id: "next", keys: ["Enter"], action: "Go to the next match" },
       { id: "previous", keys: ["Shift+Enter"], action: "Go to the previous match" },
       { id: "close", keys: ["Escape"], action: "Close the search bar" },
+    ],
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    docsSection: "Settings search keys",
+    keys: [
+      // Bound by the Settings panel itself, so a terminal keeps its own find
+      // key (find-in-terminal is Cmd+F on macOS) (#7174).
+      {
+        id: "focus-search",
+        keys: ["Mod+F"],
+        action: "Focus the settings search and select its text",
+      },
+      { id: "clear", keys: ["Escape"], action: "In the search field: clear the search" },
     ],
   },
   {
@@ -362,4 +388,24 @@ export function localKeyAriaTokens(context: LocalKeyContext): Set<string> {
     }
   }
   return tokens;
+}
+
+/**
+ * The key a context-menu item shows for an action a focused widget also does
+ * by key (#7173): the first key the table lists for `keyId` in `contextId`,
+ * as the running platform types it — `F2`, `Delete`, `Enter`, `Cmd+Shift+←`.
+ * Menus use this, not a hand-written string, so the hint and the widget's
+ * keys stay one table. Throws on an unknown key, so a renamed entry fails its
+ * test instead of silently dropping the hint.
+ */
+export function localKeyShortcut(
+  contextId: LocalKeyContextId,
+  keyId: string,
+  index = 0,
+  mac: boolean = isMac()
+): string {
+  const key = localKeyContext(contextId).keys.find((k) => k.id === keyId);
+  const combo = key?.keys[index];
+  if (!combo) throw new Error(`Unknown local key: ${contextId}.${keyId}[${index}]`);
+  return formatLocalKeys([combo], mac)[0];
 }

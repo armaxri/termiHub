@@ -27,15 +27,20 @@ import type { FileEntry } from "@/types/connection";
 import { eventKeyMatches } from "@/services/keybindings";
 import {
   fileListEditKey,
+  findTypeAheadIndex,
   nextFileSort,
   resolveShowHiddenFiles,
+  typeAheadActive,
+  typeAheadAppend,
+  type TypeAheadState,
   type FileSortKey,
   type SortDirection,
 } from "@/utils/fileBrowserNav";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
+import { clock } from "@/utils/clock";
 import { isMac } from "@/utils/platform";
 import { isRootPath, type PaneListing } from "./usePaneListing";
-import { nextPaneCursor, rangeSelection } from "./paneSelection";
+import { nextPaneCursor, paneSwitchTarget, rangeSelection } from "./paneSelection";
 import type { PaneDropData } from "./paneDnd";
 import { PaneListHeader } from "./PaneListHeader";
 import { PaneRow } from "./PaneRow";
@@ -43,6 +48,7 @@ import { PaneNewFolderItem, PaneRowMenuItems } from "./PaneRowMenu";
 import { usePaneFileActions } from "./usePaneFileActions";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { getPlatform } from "@/utils/platform";
 
 /**
  * Fixed row height in px, matching `.transfer-pane__row`'s CSS height: the
@@ -52,6 +58,25 @@ const ROW_HEIGHT = 26;
 
 /** Extra rows rendered above/below the viewport so fast scrolls stay smooth. */
 const ROW_OVERSCAN = 8;
+
+/** Focusable controls a pane offers when it has no list (the remote picker, Connect). */
+const PANE_FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select, [tabindex="0"]';
+
+/**
+ * Move focus to the other pane of the same transfer view (#7175): its list,
+ * which keeps its own cursor, or — while that pane shows no list (no remote
+ * picked yet) — its first control. Returns whether focus moved.
+ */
+export function focusTransferPane(from: HTMLElement, side: PaneSide): boolean {
+  const panes = from.closest(".transfer-view__panes") ?? from.ownerDocument;
+  const pane = panes.querySelector<HTMLElement>(`[data-testid="transfer-pane-${side}"]`);
+  const target =
+    pane?.querySelector<HTMLElement>(`[data-testid="transfer-pane-${side}-list"]`) ??
+    pane?.querySelector<HTMLElement>(PANE_FOCUSABLE);
+  if (!target) return false;
+  target.focus();
+  return true;
+}
 
 /** Props for {@link TransferPane}. */
 export interface TransferPaneProps {
@@ -99,7 +124,8 @@ export interface TransferPaneProps {
  * cursor only), Home/End, Space toggles, Ctrl/Cmd+A selects all, Enter opens a
  * folder, Backspace goes up, F5 copies the selection to the other pane, F2
  * renames, Delete (Cmd+Backspace on macOS) deletes, Shift+F10 opens the row
- * menu.
+ * menu. Typing a name jumps to the next row starting with it, like the sidebar
+ * file browser, and ← / → move to the left / right pane's list (#7175).
  */
 export function TransferPane({
   side,
@@ -134,6 +160,7 @@ export function TransferPane({
     filterQuery,
   });
   const listRef = useRef<HTMLDivElement>(null);
+  const typeAhead = useRef<TypeAheadState>({ buffer: "", ts: 0 });
   const pathBarRef = useRef<FileBrowserPathBarHandle>(null);
   const actions = usePaneFileActions(side, listing, side === "remote" ? title : null);
   const { setNodeRef: setDropRef, isOver } = useDroppable({
@@ -222,6 +249,27 @@ export function TransferPane({
     return true;
   };
 
+  /**
+   * Type-ahead (#7175), as in the sidebar file browser: a printable key with no
+   * Ctrl/Alt/Cmd moves the cursor to the next row whose name starts with what
+   * was typed. Space joins a name being typed and toggles the row otherwise.
+   * True when handled.
+   */
+  const handleTypeAhead = (e: React.KeyboardEvent): boolean => {
+    if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return false;
+    const now = clock.now();
+    if (e.key === " " && !typeAheadActive(typeAhead.current, now)) return false;
+    e.preventDefault();
+    const buffer = typeAheadAppend(typeAhead.current, e.key, now);
+    const idx = findTypeAheadIndex(entries, (x) => x.name, buffer, active, buffer.length === 1);
+    if (idx >= 0) {
+      setActive(idx);
+      setAnchor(idx);
+      onSelectedChange(new Set([entries[idx].path]));
+    }
+    return true;
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const next = nextPaneCursor(e.key, active, entries.length);
     if (next !== null) {
@@ -229,8 +277,15 @@ export function TransferPane({
       moveCursor(e, next);
       return;
     }
+    const switchTo = paneSwitchTarget(e, side);
+    if (switchTo) {
+      e.preventDefault();
+      if (listRef.current) focusTransferPane(listRef.current, switchTo);
+      return;
+    }
     const entry = entries[active];
     if (handleActionKey(e, entry)) return;
+    if (handleTypeAhead(e)) return;
     if (e.key === " " && entry) {
       e.preventDefault();
       const toggled = new Set(selected);
@@ -381,6 +436,7 @@ export function TransferPane({
             label={`${title} path`}
             disabled={!!placeholder || !path}
             dropTargets={false}
+            localPlatform={side === "local" ? getPlatform() : undefined}
           />
         </div>
         <Tooltip content="Refresh" side="top">
@@ -446,8 +502,8 @@ export function TransferPane({
               // The list's keys, from the shared table in services/localKeys.ts.
               aria-keyshortcuts={
                 isMac()
-                  ? "Space Enter Backspace F5 F2 Delete Meta+Backspace Shift+F10"
-                  : "Space Enter Backspace F5 F2 Delete Control+Backspace Shift+F10"
+                  ? "Space Enter Backspace F5 F2 Delete Meta+Backspace Shift+F10 ArrowLeft ArrowRight"
+                  : "Space Enter Backspace F5 F2 Delete Control+Backspace Shift+F10 ArrowLeft ArrowRight"
               }
               tabIndex={0}
               onKeyDown={handleKeyDown}

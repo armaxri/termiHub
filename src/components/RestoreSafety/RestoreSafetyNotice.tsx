@@ -51,6 +51,10 @@ export function undoConfirmText(notice: Notice): string {
 
 /**
  * One-time notice after a restore that can be undone, or after an undo (#6811).
+ *
+ * A named region, so F6 reaches its actions (#7172); the sentence alone is a
+ * polite `status`, so a change (the undo confirmation) is spoken without the
+ * buttons being read out as part of it.
  */
 export function RestoreSafetyNotice({
   notice,
@@ -65,14 +69,19 @@ export function RestoreSafetyNotice({
   const restored = notice.kind === "restored";
 
   return (
-    <div className="restore-safety" role="status" data-testid="restore-safety-notice">
+    <div
+      className="restore-safety"
+      role="region"
+      aria-labelledby="restore-safety-title"
+      data-testid="restore-safety-notice"
+    >
       <div className="restore-safety__header">
         <History size={ICON_SIZE.sm} aria-hidden />
-        <span className="restore-safety__title">
+        <span id="restore-safety-title" className="restore-safety__title">
           {restored ? "Backup restored" : "Restore undone"}
         </span>
       </div>
-      <p className="restore-safety__message" data-testid="restore-safety-message">
+      <p className="restore-safety__message" role="status" data-testid="restore-safety-message">
         {confirming ? undoConfirmText(notice) : noticeText(notice)}
       </p>
       {restored && !confirming && (
