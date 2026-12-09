@@ -84,7 +84,8 @@ export interface CrumbCollapse {
   /**
    * Set when the row is too narrow for the "…" beside a minimum-width leaf
    * (#6698; it used to be set whenever the leaf alone overflowed, #6396): the
-   * "…" is not rendered then, so the leaf takes the whole row. The folded
+   * "…" is not rendered then, so the leaf takes the row, beside the root when
+   * the root fits next to a minimum leaf (#7252). The folded
    * ancestors stay reachable through Up and the editor.
    */
   foldDropped?: true;
@@ -115,7 +116,9 @@ export interface CollapseCrumbsInput {
  * leaf too wide for the row beside the "…" is cut (`leafCut`, #6387): every
  * ancestor folds, the "…" stays (#6698) and the root stays beside both when it
  * fits next to a {@link MIN_TRUNCATED_CRUMB_WIDTH} leaf. Only a row too narrow
- * for the "…" and that minimum leaf drops the "…" (`foldDropped`). The root outranks a whole leaf (#6396): when
+ * for the "…" and that minimum leaf drops the "…" (`foldDropped`); the root
+ * still stays then when it fits beside that minimum leaf (#7252), so a narrow
+ * Windows pane keeps its drive. The root outranks a whole leaf (#6396): when
  * the leaf and the "…" fit but the root does not, the root stays and the leaf
  * is cut, as long as it keeps that minimum width. So keeping the drive never
  * hangs on a pixel of font metrics. The bar is always one line.
@@ -146,8 +149,11 @@ export function collapseCrumbs({
     // fits beside both.
     const fits = (w: number) => w + minTruncatedWidth <= available + slack;
     if (!fits(ellipsisWidth)) {
-      // Too narrow even for "…" plus a minimum leaf: the leaf takes the row.
-      return { hiddenStart: 0, hiddenEnd: n - 1, leafCut: true, foldDropped: true };
+      // Too narrow even for "…" plus a minimum leaf: the "…" goes, and the
+      // root (the drive) takes its place when it fits beside a minimum leaf
+      // (#7252). Only below that does the leaf take the whole row.
+      const keepRoot = fits(widths[0]);
+      return { hiddenStart: keepRoot ? 1 : 0, hiddenEnd: n - 1, leafCut: true, foldDropped: true };
     }
     const showRoot = fits(widths[0] + ellipsisWidth);
     return { hiddenStart: showRoot ? 1 : 0, hiddenEnd: n - 1, leafCut: true };
