@@ -1295,6 +1295,8 @@ impl SessionManager {
         // Whether this connect re-attached the tab's own agent session after a
         // user Disconnect instead of starting a new one (#5953).
         let mut resumed = false;
+        // Where a resumed session's output stood when it was resumed (#7043).
+        let mut resumed_at = None;
         let (connection, remote_session_id): (Box<dyn ConnectionType>, Option<String>) =
             if let Some(aid) = agent_id {
                 // Wrap settings with the type information for the remote side.
@@ -1316,6 +1318,7 @@ impl SessionManager {
                 };
                 if let Some(resume) = resume {
                     resumed = true;
+                    resumed_at = resume.resumed_at;
                     (Box::new(resume.proxy), Some(resume.remote_session_id))
                 } else {
                     // Remote: create proxy to agent.
@@ -1470,7 +1473,7 @@ impl SessionManager {
         };
 
         if resumed {
-            self.mark_resumed_session(&session_id);
+            self.mark_resumed_session(&session_id, resumed_at);
         }
 
         // Record the backend `session_id` → frontend `tab_id` identity bridge

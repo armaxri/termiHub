@@ -169,8 +169,9 @@ class TestProductRunTabDefaultNames(ProductRunUi, TerminalUi, TabsUi, SystemTest
             self.switch_to_tab(tab)
             self.wait(lambda: self.driver.read_terminal(tab).strip(), what="the prompt")
             # Exit first: closing a live session raises its confirm dialog,
-            # which takes the reopen toast down (#5665).
-            self.run_command("exit")
+            # which takes the reopen toast down (#5665). `exit 3`: a clean
+            # `exit` would close the tab itself (#6751, #7036).
+            self.run_command("exit 3")
             self.wait(lambda: self.terminal_session_exited(tab), what="the shell to exit")
             self.close_tab(tab)
             want = expected_message([title])

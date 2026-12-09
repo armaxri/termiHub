@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { allState } from "./AutomationImportChoiceDialog";
+import { allChoice } from "./AutomationImportChoiceDialog";
 
-describe("allState (#6733)", () => {
-  it("is checked while every row has the choice", () => {
-    expect(allState(["skip", "skip"], "skip")).toBe(true);
+describe("allChoice (#7041)", () => {
+  it("is the choice every row has", () => {
+    expect(allChoice(["skip", "skip"])).toBe("skip");
+    expect(allChoice(["replace", "replace", "replace"])).toBe("replace");
   });
 
-  it("is mixed while only some rows have it", () => {
-    expect(allState(["skip", "copy", "replace"], "skip")).toBe("indeterminate");
-    expect(allState(["skip", "copy", "replace"], "copy")).toBe("indeterminate");
+  it("is null (Mixed) while the rows differ", () => {
+    expect(allChoice(["skip", "copy", "replace"])).toBeNull();
+    expect(allChoice(["copy", "replace"])).toBeNull();
   });
 
-  it("is unchecked while no row has it", () => {
-    expect(allState(["copy", "copy"], "replace")).toBe(false);
+  it("is null without rows", () => {
+    expect(allChoice([])).toBeNull();
   });
 });

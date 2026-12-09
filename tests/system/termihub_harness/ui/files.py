@@ -126,6 +126,24 @@ class FileBrowserPathReads(HarnessMixin):
             settled, timeout=timeout, interval=0.5, what="the file browser to settle on a path"
         )
 
+    #: The path bar's text field, shown while the path is being edited.
+    PATH_INPUT = "file-browser-path-input"
+    #: The empty space after the crumbs; a click there edits the path (#5540).
+    #: It shrinks to nothing when the crumbs fill the bar.
+    PATH_FILL = "file-browser-path-edit"
+
+    def start_file_browser_path_edit(self) -> None:
+        """Open the path bar's text field (#5540: no pencil any more).
+
+        Clicks the current folder's crumb, which edits the path, and falls back
+        to the empty space after the crumbs. The space alone is not enough: a
+        long path fills the bar and leaves it 0px wide under the bar (#7036).
+        """
+        path = self.file_browser_path().rstrip("/")
+        leaf = f"file-browser-crumb-{path.rsplit('/', 1)[-1] or '/'}"
+        self.driver.click(leaf if self.driver.exists(leaf) else self.PATH_FILL)
+        self.wait(lambda: self.driver.exists(self.PATH_INPUT), what="the path field")
+
     def wait_for_path_contains(self, needle: str, *, timeout: float = DEFAULT_WAIT_TIMEOUT) -> str:
         """Poll until the displayed path contains ``needle``; return the full path."""
         return self.wait(

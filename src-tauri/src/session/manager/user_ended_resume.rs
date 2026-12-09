@@ -20,7 +20,10 @@ use std::sync::{Arc, Mutex as StdMutex};
 use serde_json::Value;
 use tracing::{info, warn};
 
+use termihub_core::connection::ConnectionType;
+
 use super::SessionManager;
+use crate::session::persistent_controller::{fetch_agent_buffer, AgentBuffer};
 use crate::session::remote_proxy::RemoteProxy;
 
 /// The agent sessions of user-ended tabs, and the desktop sessions that
@@ -32,6 +35,9 @@ pub(crate) struct UserEndedAgentSessions {
     /// Desktop session ids whose connect resumed a parked session, until the
     /// frontend takes the flag.
     resumed: Arc<StdMutex<HashSet<String>>>,
+    /// Where each resumed session's output stood when it was resumed, until
+    /// its repaint takes it (#7043). Only the position is kept, not the bytes.
+    resume_points: Arc<StdMutex<HashMap<String, AgentBuffer>>>,
 }
 
 impl UserEndedAgentSessions {
@@ -55,11 +61,24 @@ impl UserEndedAgentSessions {
         }
     }
 
-    fn mark_resumed(&self, session_id: &str) {
+    fn mark_resumed(&self, session_id: &str, point: Option<AgentBuffer>) {
         self.resumed
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(session_id.to_string());
+        if let Some(point) = point {
+            self.resume_points
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(session_id.to_string(), point);
+        }
+    }
+
+    fn take_resume_point(&self, session_id: &str) -> Option<AgentBuffer> {
+        self.resume_points
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(session_id)
     }
 
     fn take_resumed(&self, session_id: &str) -> bool {
@@ -74,6 +93,9 @@ impl UserEndedAgentSessions {
 pub(super) struct ResumedAgentSession {
     pub(super) proxy: RemoteProxy,
     pub(super) remote_session_id: String,
+    /// Where the session's output stood when it was resumed (#7043); `None`
+    /// when the agent's buffer could not be read.
+    pub(super) resumed_at: Option<AgentBuffer>,
 }
 
 impl SessionManager {
@@ -98,8 +120,16 @@ impl SessionManager {
         self.user_ended_agent_sessions.take_resumed(session_id)
     }
 
-    pub(super) fn mark_resumed_session(&self, session_id: &str) {
-        self.user_ended_agent_sessions.mark_resumed(session_id);
+    pub(super) fn mark_resumed_session(&self, session_id: &str, point: Option<AgentBuffer>) {
+        self.user_ended_agent_sessions
+            .mark_resumed(session_id, point);
+    }
+
+    /// Where the output of `session_id` stood when its connect resumed it
+    /// (#7043): its repaint ends there, so the tab's "session resumed" line
+    /// sits between the output from before and what came after. One-shot.
+    pub(in crate::session) fn take_resume_point(&self, session_id: &str) -> Option<AgentBuffer> {
+        self.user_ended_agent_sessions.take_resume_point(session_id)
     }
 
     /// Re-attach the agent session parked for `tab_id` on `agent_id`, if the
@@ -146,9 +176,13 @@ impl SessionManager {
                     tab_id,
                     agent_id, remote_session_id, "Resumed user-ended agent session"
                 );
+                let resumed_at = self
+                    .resume_point(&proxy, agent_id, &remote_session_id)
+                    .await;
                 Some(ResumedAgentSession {
                     proxy,
                     remote_session_id,
+                    resumed_at,
                 })
             }
             Err(e) => {
@@ -158,6 +192,42 @@ impl SessionManager {
                     remote_session_id,
                     error = %e,
                     "Could not resume user-ended agent session; starting a new one"
+                );
+                None
+            }
+        }
+    }
+
+    /// Where the output of the just-resumed `proxy` stands (#7043): the end of
+    /// the agent's buffer, read before the tab can send the session anything.
+    /// `None` when the buffer could not be read; the repaint then ends where
+    /// the session's output ends when the tab asks.
+    async fn resume_point(
+        &self,
+        proxy: &RemoteProxy,
+        agent_id: &str,
+        remote_session_id: &str,
+    ) -> Option<AgentBuffer> {
+        let asked_after = proxy.output_replay().map(|replay| replay.id);
+        match fetch_agent_buffer(
+            self.agent_client(),
+            agent_id.to_string(),
+            remote_session_id.to_string(),
+        )
+        .await
+        {
+            Ok(mut buffer) => {
+                // Only where it ends is needed.
+                buffer.data = Vec::new();
+                buffer.asked_after = asked_after;
+                Some(buffer)
+            }
+            Err(e) => {
+                warn!(
+                    agent_id,
+                    remote_session_id,
+                    error = %e,
+                    "Could not read where the resumed session's output stands"
                 );
                 None
             }

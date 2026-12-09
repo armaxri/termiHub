@@ -29,7 +29,7 @@ use tokio::sync::Mutex;
 use tokio::task::AbortHandle;
 use tracing::{info, warn};
 
-use termihub_core::monitoring::{MonitorStatusReceiver, MonitorStatusUpdate, MonitoringProvider};
+use termihub_core::monitoring::{MonitorStatusUpdate, MonitoringProvider};
 
 use crate::run_location::{Locality, ResolvedLocation, RunLocation, RunLocationResolver};
 use crate::session::remote_proxy::RemoteMonitoringProxy;
@@ -39,19 +39,7 @@ use crate::terminal::agent_manager::AgentRpcClient;
 use crate::utils::errors::TerminalError;
 
 use super::manager::{SessionEntry, SessionMap};
-
-/// Receive from an optional status receiver for use inside `tokio::select!`.
-///
-/// When the receiver is `None`, the future never resolves (`pending`), so the
-/// select arm is inert and the other arm drives the loop. This lets the status
-/// arm be disabled after its channel closes without spinning on repeated
-/// `None`s.
-async fn recv_optional(rx: &mut Option<MonitorStatusReceiver>) -> Option<MonitorStatusUpdate> {
-    match rx.as_mut() {
-        Some(rx) => rx.recv().await,
-        None => std::future::pending().await,
-    }
-}
+use super::monitoring_push::forward_subscription;
 
 /// Fold one collector status transition into the store (#3301).
 ///
@@ -234,51 +222,29 @@ impl<'a, M: SessionMap> MonitoringController<'a, M> {
 
         let sid = session_id.to_string();
         let push_task = async move {
-            let mut stats_rx = subscription.stats;
-            // `Option` so a closed status channel stops being polled instead of
-            // spinning the select loop hot on repeated `None` (the agent path
-            // sends a single `Live` then drops its status sender).
-            let mut status_rx = Some(subscription.status);
-            loop {
-                tokio::select! {
-                    stats = stats_rx.recv() => {
-                        match stats {
-                            Some(stats) => {
-                                // Server-authority fold (#2376): update the shared
-                                // `SystemMonitorStore` at the source — the instant
-                                // the collector loop produces the sample — and fan
-                                // the region diff out. The region diff is now the
-                                // sole consumer: the legacy `session-monitoring-stats`
-                                // Tauri event had no frontend listener, so serializing
-                                // and emitting it was pure overhead (PERF-007).
-                                fold_monitor_transition(&app_handle, |store| {
-                                    store.stats(&sid, stats);
-                                });
-                            }
-                            // Stats channel closed: the collector loop ended.
-                            None => break,
-                        }
-                    }
-                    status = recv_optional(&mut status_rx) => {
-                        match status {
-                            Some(update) => {
-                                // Server-authority fold (#2376): mirror the
-                                // collector-produced status transition — and the
-                                // failure kind behind it (#3301) — into the shared
-                                // store at the source (the region diff is the sole
-                                // consumer; see the stats arm above and PERF-007).
-                                fold_monitor_transition(&app_handle, |store| {
-                                    fold_status_update(store, &sid, update);
-                                });
-                            }
-                            // Status channel closed: stop polling it, keep
-                            // forwarding stats. Only a closed stats channel ends
-                            // the task.
-                            None => status_rx = None,
-                        }
-                    }
-                }
-            }
+            forward_subscription(
+                subscription,
+                |stats| {
+                    // Server-authority fold (#2376): update the shared
+                    // `SystemMonitorStore` at the source — the instant the
+                    // collector loop produces the sample — and fan the region
+                    // diff out. The region diff is the sole consumer: the
+                    // legacy `session-monitoring-stats` Tauri event had no
+                    // frontend listener (PERF-007).
+                    fold_monitor_transition(&app_handle, |store| {
+                        store.stats(&sid, stats);
+                    });
+                },
+                |update| {
+                    // Mirror the collector-produced status transition — and
+                    // the failure kind behind it (#3301) — into the shared
+                    // store at the source (#2376).
+                    fold_monitor_transition(&app_handle, |store| {
+                        fold_status_update(store, &sid, update);
+                    });
+                },
+            )
+            .await;
             info!(session_id = %sid, "Session monitoring push task ended");
         };
 

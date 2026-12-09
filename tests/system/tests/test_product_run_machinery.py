@@ -7,15 +7,25 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
+import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
+import psutil
 import pytest
 
 from termihub_harness.colors import parse_color
 from termihub_harness.product_run import InputError, Recorder, load_inputs, parse_inputs
+from termihub_harness.product_run.agent_deploy import (
+    _executable_of,
+    agent_state_dir,
+    reset_host_agent,
+)
 from termihub_harness.product_run.hosts import (
     ComposeHosts,
     HostUnavailable,
@@ -293,6 +303,71 @@ def test_the_session_home_trusts_the_run_sshd_for_an_agent(tmp_path):
     assert path.read_text(encoding="utf-8").count("[127.0.0.1]:22400") == 1
 
 
+def test_the_agent_state_dir_is_where_the_fixture_points_xdg_config_home():
+    # The reset between agent phases (#7035) removes this dir: it must be the
+    # one the fixture's SetEnv gives every session's agent.
+    script = (REPO_ROOT / "scripts" / "internal" / "native-sshd-fixture.sh").read_text(
+        encoding="utf-8"
+    )
+    assert '"XDG_CONFIG_HOME=%s"' in script and '"$h" "$h/.config"' in script
+    assert agent_state_dir(Path("/s/home")) == Path("/s/home/.config/termihub-agent")
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="the run's sshd is POSIX-only")
+def test_reset_host_agent_stops_only_this_homes_agents_and_drops_their_state(tmp_path):
+    # Agent phases share one session home (#7035): the reset between them stops
+    # every process run from under it and forgets the sessions in state.json,
+    # and leaves processes outside the home and other config alone.
+    home = tmp_path / "home"
+    inside = home / "phase-a" / "termihub-agent"
+    outside = tmp_path / "elsewhere" / "termihub-agent"
+    for path in (inside, outside):
+        path.parent.mkdir(parents=True)
+        # A copied bash stands in for the agent: one native process with no
+        # children that blocks on stdin, and it does not care what it is called
+        # (a multicall coreutils `sleep`, uutils on Linux runners, refuses to run
+        # as "termihub-agent").
+        shutil.copy(shutil.which("bash"), path)
+        if sys.platform == "darwin":
+            # A copied system binary keeps Apple's signature and is killed at exec.
+            subprocess.run(["codesign", "--force", "-s", "-", str(path)],
+                           check=True, capture_output=True)
+    state = agent_state_dir(home)
+    state.mkdir(parents=True)
+    (state / "state.json").write_text('{"sessions": {"s": {}}}', encoding="utf-8")
+    other = home / ".config" / "other-tool"
+    other.mkdir(parents=True)
+    # `read` is a builtin, so the process stays the copied bash until stdin closes.
+    procs = [
+        subprocess.Popen([str(p), "-c", "read -r _"], stdin=subprocess.PIPE)
+        for p in (inside, outside)
+    ]
+    try:
+        # psutil reads the exe only once the exec has happened.
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline:
+            try:
+                exe = psutil.Process(procs[0].pid).exe()
+                if os.path.realpath(exe) == os.path.realpath(inside):
+                    break
+            except (psutil.Error, OSError):
+                pass
+            assert procs[0].poll() is None, "the copied bash exited at start"
+            time.sleep(0.05)
+        stopped = reset_host_agent(home)
+        assert procs[0].pid in stopped and procs[1].pid not in stopped
+        assert procs[0].wait(timeout=10) is not None
+        assert procs[1].poll() is None
+        assert not state.exists() and other.is_dir()
+        assert reset_host_agent(home) == []  # idempotent on an empty host
+    finally:
+        for proc in procs:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=10)
+            proc.stdin.close()
+
+
 def test_fixture_exports_missing_the_port_are_refused():
     with pytest.raises(HostUnavailable, match="TERMIHUB_NATIVE_SSHD_PORT"):
         target_from_exports({"TERMIHUB_NATIVE_SSHD_USER": "u", "TERMIHUB_NATIVE_SSHD_DIR": "/s"})
@@ -384,3 +459,14 @@ def test_the_macos_profile_home_links_only_the_keychains_folder(tmp_path, monkey
     assert link.is_symlink() and link.resolve() == (account / "Library" / "Keychains").resolve()
     assert not (home / "Library" / "Preferences").exists()
     ui.make_profile_home(home, account_home=account)  # idempotent
+
+
+def test_reset_reads_a_replaced_or_unreadable_executable():
+    # A redeployed agent's exe reads "<path> (deleted)" on Linux; an unreadable
+    # exe falls back to an absolute argv[0], never a bare name (#7035).
+    assert _executable_of({"exe": "/h/a/termihub-agent (deleted)"}) == "/h/a/termihub-agent"
+    assert _executable_of({"exe": None, "cmdline": ["/h/a/termihub-agent", "--x"]}) == (
+        "/h/a/termihub-agent"
+    )
+    assert _executable_of({"exe": "", "cmdline": ["termihub-agent"]}) == ""
+    assert _executable_of({"exe": None, "cmdline": None}) == ""

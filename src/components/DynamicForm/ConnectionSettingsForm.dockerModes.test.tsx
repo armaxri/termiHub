@@ -74,10 +74,11 @@ const DOCKER_SCHEMA: SettingsSchema = {
         {
           key: "shell",
           label: "Shell",
-          description: "Shell to use inside the container. Default: /bin/sh",
+          description:
+            "Shell to use inside the container. Empty: bash when the container has it, else sh",
           fieldType: { type: "text" },
           required: false,
-          placeholder: "/bin/sh",
+          placeholder: "Auto (bash, else sh)",
         },
         {
           key: "removeOnExit",
@@ -197,9 +198,9 @@ describe("ConnectionSettingsForm — Docker container modes (#6644)", () => {
     expect(errors).toEqual({});
   });
 
-  it("the Shell placeholder is the shell an empty field uses", async () => {
+  it("the Shell placeholder says an empty field picks bash, else sh", async () => {
     await renderForm({ containerMode: "existing", existingContainer: "my-app" });
     const shell = container.querySelector<HTMLInputElement>('[data-testid="field-shell"]');
-    expect(shell?.placeholder).toBe("/bin/sh");
+    expect(shell?.placeholder).toBe("Auto (bash, else sh)");
   });
 });

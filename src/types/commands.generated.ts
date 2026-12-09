@@ -79,6 +79,8 @@ import type { FolderPasteEndpoint } from "@/types/generated/FolderPasteEndpoint"
 import type { FolderPasteOperation } from "@/types/generated/FolderPasteOperation";
 import type { FolderUpdateParams } from "@/types/generated/FolderUpdateParams";
 import type { ForegroundProgram } from "@/types/generated/ForegroundProgram";
+import type { GeneratedSshKey } from "@/types/generated/GeneratedSshKey";
+import type { GenerateSshKeyRequest } from "@/types/generated/GenerateSshKeyRequest";
 import type { HostKeyImportResult } from "@/types/generated/HostKeyImportResult";
 import type { HostKeySelection } from "@/types/generated/HostKeySelection";
 import type { HttpCheckResult } from "@/types/generated/HttpCheckResult";
@@ -155,6 +157,7 @@ import type { SpawnRequest } from "@/types/generated/SpawnRequest";
 import type { SpawnTarget } from "@/types/generated/SpawnTarget";
 import type { SshConfigImportConnection } from "@/types/generated/SshConfigImportConnection";
 import type { SshConfigImportHost } from "@/types/generated/SshConfigImportHost";
+import type { SshKeygenDefaults } from "@/types/generated/SshKeygenDefaults";
 import type { SshKeyValidation } from "@/types/generated/SshKeyValidation";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { SshTrustedHost } from "@/types/generated/SshTrustedHost";
@@ -416,6 +419,7 @@ export interface Commands {
   folder_paste_link_transfer: { args: { pasteId: string; transferId: string }; result: unknown };
   folder_paste_take_interrupted: { args: undefined; result: Array<InterruptedFolderPaste> };
   forget_saved_secrets: { args: { ownerId: string }; result: number };
+  generate_ssh_key: { args: { request: GenerateSshKeyRequest }; result: GeneratedSshKey };
   get_active_workspace: { args: undefined; result: null | ActiveWorkspaceInfo };
   get_agent_crash_notices: { args: undefined; result: Array<AgentCrashNotice> };
   get_agent_session_buffer: { args: { sessionId: string }; result: ScrollbackReplay };
@@ -708,6 +712,7 @@ export interface Commands {
   read_backup_header: { args: { json: string }; result: BackupHeader };
   read_crash_report: { args: { name: string }; result: string };
   read_plugin_file: { args: { id: string; path: string }; result: string };
+  read_ssh_public_key: { args: { path: string }; result: string };
   reclaim_session: { args: { tabId: string }; result: unknown };
   record_automation_run: { args: { run: AutomationRun }; result: Array<AutomationRun> };
   record_frontend_log: {
@@ -1052,6 +1057,7 @@ export interface Commands {
     args: { promptId: string; responses: null | Array<string> };
     result: boolean;
   };
+  ssh_keygen_defaults: { args: undefined; result: SshKeygenDefaults };
   ssh_trust_forget: { args: { host: string; fingerprint: null | string }; result: boolean };
   ssh_trust_list: { args: undefined; result: Array<SshTrustedHost> };
   start_embedded_server: { args: { serverId: string }; result: unknown };

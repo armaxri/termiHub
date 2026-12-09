@@ -241,6 +241,30 @@ test("the wired connect overlay renders telnet, SSH, failed and timed-out in Dar
 // #6588, #6631: a Docker attach to a missing or stopped container, and Docker
 // not running, each name themselves and lead with their hint; the raw text
 // stays reachable behind Details, never with a stacked prefix.
+// #6994: a new container whose image is not cached pulls it as its own step,
+// with the byte / layer line under the stepper; a cached image keeps one step.
+test("a docker image pull shows as its own step with progress", async ({ page }, testInfo) => {
+  await boot(page);
+  const tab = await openTab(page, "ubuntu:22.04", {
+    type: "docker",
+    config: { runtime: "docker", containerMode: "new", image: "ubuntu:22.04" },
+  });
+  await expect.poll(() => stepStates(page)).toEqual(["Start session:active"]);
+
+  await progress(page, tab, "pullImage", "Downloading 48.2 MB of 120.5 MB · 1 of 3 layers");
+  await expect.poll(() => stepStates(page)).toEqual(["Pull image:active", "Session:pending"]);
+  await expect(page.locator(OVERLAY)).toContainText(
+    "Downloading 48.2 MB of 120.5 MB · 1 of 3 layers"
+  );
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-abort-btn]`)
+  ).toBeVisible();
+  await shoot(page, "docker-pulling-image", testInfo);
+
+  await progress(page, tab, "session", "Starting the container");
+  await expect.poll(() => stepStates(page)).toEqual(["Pull image:done", "Session:active"]);
+});
+
 test("docker attach failures name the container or the runtime", async ({ page }, testInfo) => {
   await boot(page);
   await page.evaluate(() => {

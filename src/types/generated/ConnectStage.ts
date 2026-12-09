@@ -4,6 +4,7 @@
  * One stage of establishing a connection, in the order a backend passes
  * through them. Not every backend uses every stage: telnet goes
  * `Resolve → Connect → Session`, serial `OpenPort → Session`, SSH
- * `Resolve → Connect → HostKey → Authenticate → Shell`.
+ * `Resolve → Connect → HostKey → Authenticate → Shell`, and a Docker
+ * new-container connect whose image is not cached `PullImage → Session`.
  */
-export type ConnectStage = "resolve" | "connect" | "hostKey" | "authenticate" | "shell" | "openPort" | "session";
+export type ConnectStage = "resolve" | "connect" | "hostKey" | "authenticate" | "shell" | "openPort" | "session" | "pullImage";

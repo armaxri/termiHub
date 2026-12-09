@@ -8,9 +8,10 @@ button under a "Saved …" toast: the one recovery action on screen was covered.
 
 The banner now sits at the top of the pane, full width, like the reconnect
 strip; it reads a short heading ("Agent disconnected." / "Process exited (code
-0)." — the strip's heading, #5955) and
+3)." — the strip's heading, #5955) and
 a hint that wraps instead of clipping; it is a toast keep-clear zone. The grade
-shrinks the window to the 800x600 minimum, ends a local shell, dismisses the
+shrinks the window to the 800x600 minimum, ends a local shell with ``exit 3``
+(a clean ``exit`` closes the tab, #6751), dismisses the
 disconnect overlay into view mode, raises a toast (closing another exited tab
 shows the "Closed …" · Reopen toast), grades the banner, and clicks Reconnect
 with the toast still on screen. No servers needed. The agent variant shares the
@@ -171,16 +172,17 @@ class TestProductRunPaneBanner(
         )
         self.switch_to_tab(tab)
         self.wait(lambda: self.driver.read_terminal(tab).strip(), what="the prompt")
-        self.run_command("exit")
+        # `exit 3`: a clean `exit` would close the tab itself (#6751, #7036).
+        self.run_command("exit 3")
         self.wait(lambda: self.terminal_session_exited(tab), what=f"the {name!r} shell to exit")
         return tab
 
     def test_10_banner_on_top_clear_of_toasts(self):
         with self.step(
             "terminal.view-mode-banner",
-            "At 800x600 the 'Process exited (code 0).' banner sits at the top of the pane, "
+            "At 800x600 the 'Process exited (code 3).' banner sits at the top of the pane, "
             "uncut, and its Restart works with a toast on screen (#5823, #5955)",
-            expect="an 800x600 window: a full-width 'Process exited (code 0). Press Enter to "
+            expect="an 800x600 window: a full-width 'Process exited (code 3). Press Enter to "
             "restart.' strip at the TOP of the terminal with a Restart button at its right end, no "
             "text cut off; a 'Closed …' · Reopen toast at the bottom right that covers "
             "neither the strip nor Reconnect",

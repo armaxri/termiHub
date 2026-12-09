@@ -11,11 +11,16 @@ starting below it so no output line is covered. :func:`end_copy_problems` grades
 its wording: a process exit says so and offers Restart (a local exit reads
 "Process exited (code N)" for every code, #5955); a session that ended or
 dropped reads "Session ended", the one connection-state wording (#6159).
+:func:`clean_exit_close_problems` grades the other half since #6751: a clean
+local ``exit`` closes the tab and offers it back on the "Closed …" · Reopen
+toast, so only a non-zero exit shows the strip.
 """
 
 from __future__ import annotations
 
-from typing import Mapping, Optional, Sequence
+from typing import Any, Mapping, Optional, Sequence
+
+from .reopen_toast import reopen_toast_problems
 
 #: Rounding slack for box comparisons, in CSS pixels (the slot may carry a 2px
 #: tab-colour border).
@@ -165,4 +170,20 @@ def plugin_exit_problems(
             problems.append(f"the strip offers no {label!r} (buttons: {list(buttons)})")
     if keep_clear != 1:
         problems.append(f"{keep_clear} toast keep-clear zones in the pane; only the strip may be one")
+    return problems
+
+
+def clean_exit_close_problems(
+    *, name: str, tab_open: bool, toast_items: Sequence[dict[str, Any]]
+) -> list[str]:
+    """What is wrong after a clean ``exit`` in local shell tab ``name`` (#6751).
+
+    ``tab_open`` says whether the tab is still in the strip; ``toast_items`` are
+    the toast stack's visible text and button items. Wants the tab gone and one
+    "Closed “name”" toast with Reopen, so the close can be undone.
+    """
+    problems: list[str] = []
+    if tab_open:
+        problems.append(f"a clean exit kept the {name!r} tab open (#6751: it closes the tab)")
+    problems += reopen_toast_problems(toast_items, [name])
     return problems
