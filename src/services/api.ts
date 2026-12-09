@@ -779,6 +779,32 @@ export async function quitWindowListening(): Promise<boolean> {
   return await invoke<boolean>("quit_window_listening");
 }
 
+/**
+ * Quit termiHub (#7187): the same path as macOS Cmd+Q (#4296), so every window
+ * answers one "Quit termiHub?" decision. Windows/Linux reach it from the gear
+ * menu and the command palette.
+ */
+export async function requestAppQuit(): Promise<void> {
+  await invoke("request_app_quit");
+}
+
+/**
+ * Make the calling window's native title bar follow the app theme (#7187).
+ * `colorScheme` `null` follows the OS (the "System" theme); `background` is the
+ * theme's `#rrggbb` background, painted while the window resizes.
+ */
+export async function setWindowAppearance(
+  colorScheme: "dark" | "light" | null,
+  background: string
+): Promise<void> {
+  await invoke("set_window_appearance", { colorScheme, background });
+}
+
+/** Set the calling window's title (#7187). */
+export async function setWindowTitle(title: string): Promise<void> {
+  await invoke("set_window_title", { title });
+}
+
 /** Cancel a pending app quit (#4296); every window drops its quit dialog. */
 export async function cancelQuit(): Promise<void> {
   await invoke("cancel_quit");

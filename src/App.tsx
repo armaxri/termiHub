@@ -74,6 +74,7 @@ import { useWebviewZoom } from "@/hooks/useWebviewZoom";
 import { useAccessibilityPreferences } from "@/hooks/useAccessibilityPreferences";
 import { useReportWindowTabCount } from "@/hooks/useReportWindowTabCount";
 import { useAppQuitRequests } from "@/hooks/useAppQuitRequests";
+import { useWindowChrome } from "@/hooks/useWindowChrome";
 import { useSidebarResize } from "@/hooks/useSidebarResize";
 import { useAppStore } from "@/store/appStore";
 import { currentSettingsView } from "@/store/settingsBridge";
@@ -113,6 +114,8 @@ function App() {
   // Cmd+Q / menu Quit asks the same detach-vs-terminate question as a window
   // close before the app exits (#4296).
   useAppQuitRequests();
+  // Windows/Linux: themed title bar and a per-window title (#7187).
+  useWindowChrome();
   const loadFromBackend = useAppStore((s) => s.loadFromBackend);
   const checkForUpdates = useAppStore((s) => s.checkForUpdates);
   const settings = useProjectedSettings();
