@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { StatusDot } from "@/components/ui/StatusDot";
+import type { Attention } from "@/utils/attention";
 import { SettingsNavStrip, type CategoryItem } from "./SettingsNavStrip";
 import "./SettingsNav.css";
 
@@ -32,6 +34,11 @@ interface SettingsNavProps<T extends string = string> {
    * so the panel can name itself after the active tab.
    */
   panelId?: string;
+  /**
+   * Categories that wait for a step (#7141), marked with the dot the gear and
+   * the status bar use; the tab's accessible name adds the mark's label.
+   */
+  attention?: Partial<Record<T, Attention>>;
 }
 
 /** The id a {@link SettingsNav} tab carries for `panelId` (#6598). */
@@ -48,6 +55,7 @@ export function SettingsNav<T extends string = string>({
   isCompact,
   groups,
   panelId,
+  attention,
 }: SettingsNavProps<T>) {
   const [openedGroups, setOpenedGroups] = useState<Set<string>>(() => new Set());
   const navRef = useRef<HTMLElement>(null);
@@ -98,6 +106,10 @@ export function SettingsNav<T extends string = string>({
     // During a search the matches are what stands out, not the page shown before
     // it: a kept selection read as "your result is here" (#5860, G-001).
     const showsActive = isActive && !highlightedCategories;
+    const mark = attention?.[cat.id as T];
+    // The dot is hidden from assistive tech; the tab's name says it instead,
+    // as the gear's does ("Updates, Update available").
+    const name = mark ? `${cat.label}, ${mark.label}` : isCompact ? cat.label : undefined;
     const tab = (
       <button
         key={cat.id}
@@ -115,7 +127,8 @@ export function SettingsNav<T extends string = string>({
         data-nav-group={group?.id}
         data-group-collapsed={group?.collapsed ? "true" : undefined}
         // Icon-only in the compact strip: the label is its name and tooltip.
-        aria-label={isCompact ? cat.label : undefined}
+        aria-label={name}
+        data-attention={mark?.tone}
         // Moved into the compact strip's More menu (#6389); kept, hidden, so
         // the tab list still names every category.
         hidden={overflowed || undefined}
@@ -128,6 +141,15 @@ export function SettingsNav<T extends string = string>({
           data-testid={`settings-category-icon-${cat.id}`}
         />
         <span className="settings-nav__label">{cat.label}</span>
+        {mark && (
+          <StatusDot
+            tone={mark.tone}
+            size="sm"
+            className="settings-nav__dot"
+            testId={`settings-nav-${cat.id}-dot`}
+            ariaHidden
+          />
+        )}
       </button>
     );
     // A labelled tab says its name already; its tooltip would only repeat it.
@@ -150,6 +172,7 @@ export function SettingsNav<T extends string = string>({
         onCategoryChange={onCategoryChange as (category: string) => void}
         highlightedCategories={highlightedCategories as Set<string> | undefined}
         renderItem={(cat, overflowed, labelled) => renderItem(cat, undefined, overflowed, labelled)}
+        attention={attention as Partial<Record<string, Attention>> | undefined}
         onArrowKey={handleKeyDown}
       />
     );
