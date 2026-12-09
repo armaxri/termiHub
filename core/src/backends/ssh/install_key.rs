@@ -215,7 +215,7 @@ pub async fn install_public_key(
             reason: format!("The install command could not run: {e}"),
         },
     };
-    info!(outcome = ?std::mem::discriminant(&outcome), "Public key install finished");
+    info!(outcome = ?outcome, "Public key install finished");
     Ok(outcome)
 }
 
