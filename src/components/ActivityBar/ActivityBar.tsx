@@ -13,6 +13,7 @@ import {
   BookOpen,
   ScrollText,
   Bug,
+  Search,
 } from "lucide-react";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
 import { useAppInfo } from "@/hooks/useAppInfo";
@@ -63,6 +64,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   const openLogViewerTab = useAppStore((s) => s.openLogViewerTab);
   const openOverlayView = useAppStore((s) => s.openOverlayView);
   const setShortcutsOverlayOpen = useAppStore((s) => s.setShortcutsOverlayOpen);
+  const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const activityBarPosition = useAppStore((s) => s.layoutConfig.activityBarPosition);
   const hiddenActivityBarViews = useAppStore(
     (s) => s.layoutConfig.hiddenActivityBarViews ?? EMPTY_HIDDEN_VIEWS
@@ -216,6 +218,16 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                     reporting tools sit together here (#7020): Log viewer, Export
                     diagnostics, Report a problem. */}
                 <MenuLabel data-testid="settings-menu-help-label">Help</MenuLabel>
+                {/* The palette is the app's index (#6158); a visible route to it,
+                    with its live binding, so it is found without the shortcut (#7199). */}
+                <MenuItem
+                  onSelect={() => setCommandPaletteOpen(true)}
+                  data-testid="settings-menu-command-palette"
+                  shortcut={getActionAccelerator("command-palette")}
+                >
+                  <Search size={ICON_SIZE.sm} />
+                  Command palette…
+                </MenuItem>
                 <MenuItem
                   onSelect={() => setShortcutsOverlayOpen(true)}
                   data-testid="settings-menu-shortcuts"

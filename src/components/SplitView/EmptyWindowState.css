@@ -82,6 +82,30 @@
   color: var(--text-secondary);
 }
 
+/* #7199: the palette's key cap; a button, so clicking it opens the palette. */
+.empty-window__key {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.empty-window__key kbd {
+  display: inline-block;
+  padding: 1px var(--spacing-xs-sm);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-tertiary);
+  font-family: monospace;
+  font-size: var(--font-size-xs);
+  color: var(--text-primary);
+}
+
+.empty-window__key:hover kbd {
+  border-color: var(--focus-border);
+}
+
 /* #6162: the same state in one empty panel of a split — tighter, no icon badge. */
 .empty-window--compact .ui-empty--card {
   padding: var(--spacing-md);

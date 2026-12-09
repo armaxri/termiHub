@@ -13,7 +13,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { PRODUCT_SENTENCE } from "@/utils/productCopy";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { closePanelGuarded } from "@/utils/tabGroupCloseGuard";
-import { withActionAccelerator } from "@/services/keybindings";
+import { getActionAccelerator, withActionAccelerator } from "@/services/keybindings";
 import { t } from "@/i18n/catalog";
 import { FirstRunImportActions } from "./FirstRunImportActions";
 import "./EmptyWindowState.css";
@@ -29,6 +29,9 @@ export const WELCOME_PURPOSE = `${PRODUCT_SENTENCE} Save one as a connection to 
 
 /** The compact state's hint that a tab can be dragged into the panel (#7058). */
 export const DRAG_TAB_HINT = "Or drag a tab here.";
+
+/** The empty window's pointer to the command palette, before its key (#7199). */
+export const PALETTE_HINT = "Find any command with";
 
 /** Props of {@link EmptyWindowState}. */
 export interface EmptyWindowStateProps {
@@ -78,6 +81,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const addLocalShellTab = useAppStore((s) => s.addLocalShellTab);
   const setActivePanel = useAppStore((s) => s.setActivePanel);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
+  const setCommandPaletteOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const sessionHistory = useAppStore((s) => s.sessionHistory);
   const { connections } = useProjectedConnections();
   const { count: windowCount } = useWindowInfo();
@@ -92,6 +96,8 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const recent = pickRecentConnections(connections, sessionHistory);
   const shown = compact ? recent.connections.slice(0, COMPACT_RECENT) : recent.connections;
   const shownNames = shown.map((c) => c.name);
+  // The palette's live binding (platform names, user rebinding) for the hint (#7199).
+  const paletteKey = compact ? null : getActionAccelerator("command-palette");
   const closePanelTitle = withActionAccelerator(t("terminalToolbar.closePanel"), "close-panel");
   // Whatever starts here opens in this panel.
   const here = () => {
@@ -245,6 +251,20 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                   </Button>
                 ))}
               </div>
+            )}
+            {paletteKey && (
+              <p className="empty-window__hint" data-testid="empty-window-palette-hint">
+                {PALETTE_HINT}{" "}
+                <button
+                  type="button"
+                  className="empty-window__key"
+                  onClick={() => setCommandPaletteOpen(true)}
+                  aria-label={`Open the command palette (${paletteKey})`}
+                  data-testid="empty-window-palette-key"
+                >
+                  <kbd>{paletteKey}</kbd>
+                </button>
+              </p>
             )}
           </div>
         }
