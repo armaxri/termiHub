@@ -1075,10 +1075,13 @@ for (const win of EMPTY_STATE_WINDOWS) {
           await expect(sidebar.locator(empty)).toBeVisible();
           await report.check(`sidebar/${view}-empty`, "[data-testid=sidebar]");
         }
-        // Files with no tab open offers a terminal.
+        // Files with no tab open offers a terminal, and this computer (#7099).
         await showSidebar(page, "files");
         await expect(
           sidebar.locator("[data-testid=file-browser-placeholder-new-terminal]")
+        ).toBeVisible();
+        await expect(
+          sidebar.locator("[data-testid=file-browser-placeholder-browse-local]")
         ).toBeVisible();
 
         // Remote agents start collapsed on a new profile: open the group.

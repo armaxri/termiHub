@@ -8,12 +8,15 @@
  * The gear menu's Help group adds Documentation, Release notes and Report a
  * problem (#6900). Each network tool the Network tools view opens has an
  * entry of its own (#7089), so "ping", "dns" or "port" finds the tool.
+ * The transfer view and the Transfers panel have entries too (#7099).
  */
 import {
   Activity,
+  ArrowDownUp,
   Bell,
   BookOpen,
   Bug,
+  Columns2,
   FileArchive,
   FileText,
   Info,
@@ -39,6 +42,7 @@ import { currentSettingsView } from "@/store/settingsBridge";
 import { currentPluginUpdateCount } from "@/plugins/usePluginUpdateCount";
 import { NETWORK_TOOL_ICON } from "@/components/NetworkTools/networkToolIcon";
 import { NETWORK_TOOL_QUICK_ACTIONS } from "@/utils/networkToolActions";
+import { openTransferViewForActiveTab, showTransfers } from "@/utils/connectionFileActions";
 
 /** A palette command that has no key binding. */
 export interface AppCommand {
@@ -159,6 +163,29 @@ function networkToolCommands(): AppCommand[] {
   }));
 }
 
+/**
+ * The dual-pane transfer view and the docked Transfers panel (#7099), which
+ * had no way in but the File browser's ⋯ menu and the status bar.
+ */
+function transferCommands(): AppCommand[] {
+  return [
+    {
+      id: "open-transfer-view",
+      label: "Open transfer view…",
+      icon: Columns2,
+      aliases: ["Dual pane", "Two panes", "Copy files between", "Upload", "Download", "SFTP"],
+      run: openTransferViewForActiveTab,
+    },
+    {
+      id: "show-transfers",
+      label: "Show transfers",
+      icon: ArrowDownUp,
+      aliases: ["Transfer queue", "Uploads", "Downloads", "File transfers"],
+      run: showTransfers,
+    },
+  ];
+}
+
 /** Every palette command without a key binding. */
 export function buildAppCommands(): AppCommand[] {
   return [
@@ -170,6 +197,7 @@ export function buildAppCommands(): AppCommand[] {
     },
     ...viewCommands(),
     ...networkToolCommands(),
+    ...transferCommands(),
     ...pluginUpdateCommands(),
     ...gearCommands(),
     // The status bar bell's panel (#6904), for keyboard users.

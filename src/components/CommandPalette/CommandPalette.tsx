@@ -10,6 +10,7 @@ import {
   Plus,
   Settings,
   Zap,
+  FolderOpen,
   type LucideIcon,
 } from "lucide-react";
 import { collectLiveTabs, getActiveTab, useAppStore } from "@/store/appStore";
@@ -31,6 +32,13 @@ import {
 } from "@/utils/runBlocked";
 import { openRunPicker } from "@/services/contextCommands";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
+import { useGuardedConnect } from "@/hooks/useGuardedConnect";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
+import {
+  browseFilesOf,
+  fileCapableConnections,
+  openTabOfConnection,
+} from "@/utils/connectionFileActions";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { hostQueryConfig, parseHostQuery } from "@/utils/quickConnect";
@@ -79,6 +87,8 @@ type PaletteEntry =
       icon?: LucideIcon;
       /** Starts, stops or makes a service: listed under "Services" (#6676). */
       service?: boolean;
+      /** Opens this sub-picker instead of running (#7099). */
+      picker?: PaletteMode;
       /** Activate the entry. */
       run: () => void;
     }
@@ -152,8 +162,25 @@ type PaletteEntry =
       aliases: string[];
     };
 
-/** The palette's sub-picker, or null for the root command list. */
-type PaletteMode = "root" | "broadcast";
+/** The palette's sub-picker, or `"root"` for the root command list. */
+type PaletteMode = "root" | "broadcast" | "browse-files";
+
+/** A sub-picker's back button, search hint and empty line. */
+const PICKERS: Record<
+  Exclude<PaletteMode, "root">,
+  { title: string; placeholder: string; empty: string }
+> = {
+  broadcast: {
+    title: "Run automation on broadcast group",
+    placeholder: "Pick an automation to run on the broadcast group…",
+    empty: "No matching automations.",
+  },
+  "browse-files": {
+    title: "Browse files on…",
+    placeholder: "Pick a connection to browse its files…",
+    empty: "No matching connections.",
+  },
+};
 
 /** A labelled part of the list; `label` is null for a ranked, unlabelled list. */
 interface PaletteSection {
@@ -405,6 +432,13 @@ export function CommandPalette(): React.ReactElement {
   const rootPanel = useLayoutRenderTree();
   const activePanelId = useActivePanelId();
   const { connect } = useConnectSavedConnection();
+  // "Browse files on…" connects like the sidebar: plain FTP asks first (#7099).
+  const { connect: guardedConnect, dialog: insecureFtpDialog } = useGuardedConnect();
+  const fileBrowserEnabled = useProjectedSettings().fileBrowserEnabled;
+  const browsableConnections = useMemo(
+    () => fileCapableConnections(connections, connectionTypes, fileBrowserEnabled),
+    [connections, connectionTypes, fileBrowserEnabled]
+  );
 
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<PaletteMode>("root");
@@ -428,6 +462,15 @@ export function CommandPalette(): React.ReactElement {
         automationId: a.id,
       }));
     }
+    if (mode === "browse-files") {
+      return browsableConnections.map((conn) => ({
+        kind: "connection",
+        key: `browse-files:${conn.id}`,
+        label: conn.name,
+        host: readConfigString(conn.config, "host") ?? "",
+        connection: conn,
+      }));
+    }
     const commandEntries: PaletteEntry[] = buildCommands().map((cmd) => ({
       kind: "command",
       key: `command:${cmd.id}`,
@@ -439,6 +482,19 @@ export function CommandPalette(): React.ReactElement {
       icon: cmd.icon,
       run: cmd.run,
     }));
+    // "Browse files on…" picks a saved connection that browses files (#7099).
+    commandEntries.push({
+      kind: "command",
+      key: "command:browse-files-on",
+      label: PICKERS["browse-files"].title,
+      accelerator: null,
+      available: browsableConnections.length > 0,
+      unavailableReason: "No saved connection can browse files",
+      aliases: ["Files", "SFTP", "FTP", "Open files on a server", "Remote files"],
+      icon: FolderOpen,
+      picker: "browse-files",
+      run: () => {},
+    });
     const serviceEntries: PaletteEntry[] = [
       // Start and stop each service from here (#6028, slice 6).
       ...serviceModels.flatMap((model): PaletteEntry[] => {
@@ -568,6 +624,7 @@ export function CommandPalette(): React.ReactElement {
     automations,
     experimental,
     workspaces,
+    browsableConnections,
     rootPanel,
     activePanelId,
     recordLabel,
@@ -600,13 +657,14 @@ export function CommandPalette(): React.ReactElement {
       // palette open so the user sees it did nothing (and why, via the disabled
       // affordance) rather than silently dismissing.
       if (isDisabled(entry)) return;
-      if (entry.kind !== "broadcast-pick") {
+      // A sub-picker's pick is not a root entry, so it is not remembered.
+      if (mode === "root") {
         const liveKeys = new Set(entries.map((e) => e.key));
         rememberPaletteEntry(entry.key, (key) => isGoneTarget(key, liveKeys));
       }
       // Entering a sub-picker keeps the palette open with a fresh query.
-      if (entry.kind === "broadcast") {
-        setMode("broadcast");
+      if (entry.kind === "broadcast" || (entry.kind === "command" && entry.picker)) {
+        setMode(entry.kind === "broadcast" ? "broadcast" : (entry.picker ?? "root"));
         setQuery("");
         return;
       }
@@ -630,12 +688,17 @@ export function CommandPalette(): React.ReactElement {
         requestLaunchWorkspace(entry.workspaceId);
       } else if (entry.kind === "setting") {
         openSettingsTab({ category: entry.category });
+      } else if (mode === "browse-files") {
+        const conn = entry.connection;
+        browseFilesOf(openTabOfConnection(conn.id), (then) => void guardedConnect(conn, then));
       } else {
         void connect(entry.connection);
       }
     },
     [
       connect,
+      guardedConnect,
+      mode,
       entries,
       runAutomation,
       runTarget,
@@ -817,131 +880,128 @@ export function CommandPalette(): React.ReactElement {
   };
 
   return (
-    <Modal
-      open={open}
-      onOpenChange={setOpen}
-      title="Command palette"
-      description="Fuzzy-find and run a command or connect to a saved connection"
-      size="lg"
-      hideClose
-      data-testid="command-palette"
-    >
-      <div className="command-palette">
-        {mode === "broadcast" && (
-          <button
-            type="button"
-            className="command-palette__picker"
-            onClick={() => {
-              setMode("root");
-              setQuery("");
-            }}
-            title="Back to commands (Backspace)"
-            data-testid="command-palette-picker"
-          >
-            <ChevronLeft size={ICON_SIZE.sm} aria-hidden="true" />
-            Run automation on broadcast group
-          </button>
-        )}
-        <Input
-          autoFocus
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={
-            mode === "broadcast"
-              ? "Pick an automation to run on the broadcast group…"
-              : "Type a command, connection or setting…"
-          }
-          aria-label="Command or connection search"
-          {...nav.inputProps}
-          onKeyDown={handleInputKeyDown}
-          aria-expanded={results.length > 0}
-          data-testid="command-palette-input"
-        />
-        {/* The count, for a screen reader (#6158). */}
-        <span
-          className="sr-only"
-          role="status"
-          aria-live="polite"
-          data-testid="command-palette-count"
-        >
-          {results.length === 1 ? "1 result" : `${results.length} results`}
-        </span>
-        {/* Why the highlighted entry does nothing, for a screen reader (#6478). */}
-        <span
-          className="sr-only"
-          role="status"
-          aria-live="polite"
-          data-testid="command-palette-unavailable"
-        >
-          {activeEntry && activeReason ? `${activeEntry.label}: ${activeReason}` : ""}
-        </span>
-        {results.length === 0 ? (
-          <EmptyState
-            title={
-              mode === "broadcast"
-                ? "No matching automations."
-                : `Nothing matches “${query.trim()}”.`
+    <>
+      {insecureFtpDialog}
+      <Modal
+        open={open}
+        onOpenChange={setOpen}
+        title="Command palette"
+        description="Fuzzy-find and run a command or connect to a saved connection"
+        size="lg"
+        hideClose
+        data-testid="command-palette"
+      >
+        <div className="command-palette">
+          {mode !== "root" && (
+            <button
+              type="button"
+              className="command-palette__picker"
+              onClick={() => {
+                setMode("root");
+                setQuery("");
+              }}
+              title="Back to commands (Backspace)"
+              data-testid="command-palette-picker"
+            >
+              <ChevronLeft size={ICON_SIZE.sm} aria-hidden="true" />
+              {PICKERS[mode].title}
+            </button>
+          )}
+          <Input
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={
+              mode === "root" ? "Type a command, connection or setting…" : PICKERS[mode].placeholder
             }
-            action={
-              offerSettingsSearch ? (
-                <>
-                  {offerNewConnection && (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      icon={<Plus size={ICON_SIZE.sm} aria-hidden="true" />}
-                      onClick={newConnection}
-                      data-testid="command-palette-new-connection"
-                    >
-                      {`New connection to ${query.trim()}…`}
-                    </Button>
-                  )}
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon={<Search size={ICON_SIZE.sm} aria-hidden="true" />}
-                    onClick={searchSettings}
-                    data-testid="command-palette-search-settings"
-                  >
-                    {`Search settings for “${query.trim()}”`}
-                  </Button>
-                </>
-              ) : undefined
-            }
-            data-testid="command-palette-empty"
+            aria-label="Command or connection search"
+            {...nav.inputProps}
+            onKeyDown={handleInputKeyDown}
+            aria-expanded={results.length > 0}
+            data-testid="command-palette-input"
           />
-        ) : (
-          <ul
-            {...nav.listboxProps}
-            className="command-palette__list"
-            aria-label="Commands and connections"
+          {/* The count, for a screen reader (#6158). */}
+          <span
+            className="sr-only"
+            role="status"
+            aria-live="polite"
+            data-testid="command-palette-count"
           >
-            {sections.map((section, sectionIndex) => {
-              const offset = sections
-                .slice(0, sectionIndex)
-                .reduce((sum, previous) => sum + previous.entries.length, 0);
-              const options = section.entries.map((entry, i) => renderOption(entry, offset + i));
-              if (section.label === null) return options;
-              const labelId = `${LIST_ID}-section-${section.id}`;
-              return (
-                <li key={section.id} role="none" className="command-palette__section">
-                  <div
-                    id={labelId}
-                    className="ui-section-label command-palette__section-label"
-                    data-testid={`command-palette-section-${section.id}`}
-                  >
-                    {section.label}
-                  </div>
-                  <ul role="group" aria-labelledby={labelId} className="command-palette__group">
-                    {options}
-                  </ul>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-    </Modal>
+            {results.length === 1 ? "1 result" : `${results.length} results`}
+          </span>
+          {/* Why the highlighted entry does nothing, for a screen reader (#6478). */}
+          <span
+            className="sr-only"
+            role="status"
+            aria-live="polite"
+            data-testid="command-palette-unavailable"
+          >
+            {activeEntry && activeReason ? `${activeEntry.label}: ${activeReason}` : ""}
+          </span>
+          {results.length === 0 ? (
+            <EmptyState
+              title={mode === "root" ? `Nothing matches “${query.trim()}”.` : PICKERS[mode].empty}
+              action={
+                offerSettingsSearch ? (
+                  <>
+                    {offerNewConnection && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        icon={<Plus size={ICON_SIZE.sm} aria-hidden="true" />}
+                        onClick={newConnection}
+                        data-testid="command-palette-new-connection"
+                      >
+                        {`New connection to ${query.trim()}…`}
+                      </Button>
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<Search size={ICON_SIZE.sm} aria-hidden="true" />}
+                      onClick={searchSettings}
+                      data-testid="command-palette-search-settings"
+                    >
+                      {`Search settings for “${query.trim()}”`}
+                    </Button>
+                  </>
+                ) : undefined
+              }
+              data-testid="command-palette-empty"
+            />
+          ) : (
+            <ul
+              {...nav.listboxProps}
+              className="command-palette__list"
+              aria-label="Commands and connections"
+            >
+              {sections.map((section, sectionIndex) => {
+                const offset = sections
+                  .slice(0, sectionIndex)
+                  .reduce((sum, previous) => sum + previous.entries.length, 0);
+                const options = section.entries.map((entry, i) => renderOption(entry, offset + i));
+                if (section.label === null) return options;
+                const labelId = `${LIST_ID}-section-${section.id}`;
+                return (
+                  <li key={section.id} role="none" className="command-palette__section">
+                    <div
+                      id={labelId}
+                      className="ui-section-label command-palette__section-label"
+                      data-testid={`command-palette-section-${section.id}`}
+                    >
+                      {section.label}
+                    </div>
+                    <ul role="group" aria-labelledby={labelId} className="command-palette__group">
+                      {options}
+                    </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </Modal>
+    </>
   );
 }
 
