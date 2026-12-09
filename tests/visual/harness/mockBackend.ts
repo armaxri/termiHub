@@ -34,7 +34,12 @@ import {
   VISUAL_SESSION_ID,
 } from "./interactionIds";
 import { MOBAXTERM_CANDIDATES, MOBAXTERM_PREVIEW } from "./mobaxtermImportPreview";
-import { PUTTY_PREVIEW, PUTTY_SESSION_COUNT } from "./puttyImportPreview";
+import {
+  PUTTY_LOCATED_KEYS,
+  PUTTY_PREVIEW,
+  PUTTY_PREVIEW_MISSING,
+  PUTTY_SESSION_COUNT,
+} from "./puttyImportPreview";
 import { HOST_PLATFORM, INSTALLED_PLUGINS } from "./installedPlugins";
 import {
   EDITOR_PICKER_ROWS,
@@ -169,6 +174,12 @@ export interface VisualScenario {
    * `preview_putty_import` with a mixed preview (#6583).
    */
   puttyImport?: boolean;
+  /**
+   * With `puttyImport`: no PuTTY sessions on this computer; the picked `.reg`
+   * export comes from another computer whose key files and COM port are not
+   * here, and `locate_import_key_files` finds two of the keys (#7196).
+   */
+  puttyImportMissing?: boolean;
   /**
    * Answer `create_connection` with {@link VISUAL_SESSION_ID}, so a terminal
    * tab gets a live session the spec feeds output to through `emit` (#4949).
@@ -2039,9 +2050,13 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "preview_mobaxterm_import":
       return scenario.mobaxtermImport ? MOBAXTERM_PREVIEW : null;
     case "discover_putty_sessions":
-      return scenario.puttyImport ? PUTTY_SESSION_COUNT : 0;
+      // Sessions from another computer arrive as a picked .reg file (#7196).
+      return scenario.puttyImport && !scenario.puttyImportMissing ? PUTTY_SESSION_COUNT : 0;
     case "preview_putty_import":
-      return scenario.puttyImport ? PUTTY_PREVIEW : null;
+      if (!scenario.puttyImport) return null;
+      return scenario.puttyImportMissing ? PUTTY_PREVIEW_MISSING : PUTTY_PREVIEW;
+    case "locate_import_key_files":
+      return scenario.puttyImportMissing ? PUTTY_LOCATED_KEYS : [];
 
     default:
       (window.__VISUAL_UNHANDLED__ ??= []).push(cmd);
