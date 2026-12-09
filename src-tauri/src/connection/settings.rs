@@ -1441,7 +1441,10 @@ mod tests {
 
         let booted = storage.load_at_boot().unwrap();
         assert_eq!(booted.data.theme.as_deref(), Some("system"));
-        assert!(storage.file_path.exists(), "the first boot saves the settings");
+        assert!(
+            storage.file_path.exists(),
+            "the first boot saves the settings"
+        );
 
         fs::write(dir.path().join("last-session.json"), "{}").unwrap();
         assert!(!storage.is_fresh_profile());
