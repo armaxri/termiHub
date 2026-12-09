@@ -24,7 +24,14 @@ vi.mock("@/components/Terminal/TerminalRegistry", () => ({
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
   writeText: vi.fn(() => Promise.resolve()),
 }));
-const store = { setTerminalSearchVisible: vi.fn(), setActivePanel: vi.fn(), splitPanel: vi.fn() };
+const store = {
+  setTerminalSearchVisible: vi.fn(),
+  setActivePanel: vi.fn(),
+  splitPanel: vi.fn(),
+  // The Local echo and Line ending rows (#7110) read the tab's switches.
+  tabLocalEcho: {} as Record<string, boolean>,
+  tabTerminalOptions: {} as Record<string, { lineEnding?: string }>,
+};
 vi.mock("@/store/appStore", () => ({
   useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),
 }));
@@ -191,5 +198,19 @@ describe("TerminalContextMenu serial section", () => {
 
     expect(q("terminal-context-serial-break")).not.toBeNull();
     expect(q("terminal-context-serial-baud")).toBeNull();
+  });
+});
+
+describe("TerminalContextMenu local echo and line ending (#7110)", () => {
+  it("shows the tab's local echo and line ending rows", async () => {
+    api.getSerialLineState.mockResolvedValue({ dtr: true, rts: true, rtsFlowControlled: false });
+    store.tabLocalEcho = { t1: true };
+    store.tabTerminalOptions = { t1: { lineEnding: "lf" } };
+    act(() => root.render(<Harness serialSessionId="s1" />));
+    openMenu();
+    await flush();
+
+    expect(q("terminal-context-serial-local-echo")!.getAttribute("aria-checked")).toBe("true");
+    expect(q("terminal-context-serial-line-ending")!.textContent).toContain("Line ending: LF");
   });
 });

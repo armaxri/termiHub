@@ -155,11 +155,17 @@ run picker, or stops an automation that is typing keys.
 | Serial: toggle DTR              | unbound (palette) | unbound (palette) |
 | Serial: toggle RTS              | unbound (palette) | unbound (palette) |
 | Serial: pulse DTR (reset board) | unbound (palette) | unbound (palette) |
+| Serial: toggle local echo       | unbound (palette) | unbound (palette) |
+| Serial: line ending CR          | unbound (palette) | unbound (palette) |
+| Serial: line ending LF          | unbound (palette) | unbound (palette) |
+| Serial: line ending CR+LF       | unbound (palette) | unbound (palette) |
 
 The serial line actions (#6753) ship **unbound**, so every key reaches the
 device on the other end of the line. They run from the terminal "…" menu, the
 terminal context menu and the command palette while a serial tab is active;
-bind them in Settings ▸ Keyboard.
+bind them in Settings ▸ Keyboard. Local echo and the line ending (#7110) switch
+the active serial tab only; the connection editor's **Local echo** switch and
+**Terminal ▸ Line ending** set where a new tab starts.
 
 ## Function keys belong to the terminal program
 

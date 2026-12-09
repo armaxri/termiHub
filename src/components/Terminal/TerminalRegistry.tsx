@@ -23,6 +23,7 @@ import {
 } from "@tauri-apps/plugin-clipboard-manager";
 import { sendInput } from "@/services/api";
 import { sendInputDetached } from "@/services/detachedSessionInput";
+import { echoLocalInput } from "@/services/serialLocalEcho";
 import { reserveSessionInputSlot, type SessionInputSlot } from "@/services/sessionInputGate";
 import {
   registerTerminalInputInjector,
@@ -739,7 +740,12 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
           // Recorded once, as it is sent to the terminal it was pasted into.
           if (targetTabId === tabId) recorded?.fill(payload);
           // A target that ended meanwhile drops its share of the paste (#5384).
-          const send = () => sendInputDetached(targetSessionId, payload, "paste");
+          // Local echo of a serial target (#7110) is part of the send, so the
+          // paste shows once, as it goes out.
+          const send = () => {
+            echoLocalInput(targetTabId, pasted);
+            return sendInputDetached(targetSessionId, payload, "paste");
+          };
           // Fill the reserved slot; a target that appeared since just queues.
           const slot = slots.get(targetSessionId);
           return slot ? slot.fill(send) : send();

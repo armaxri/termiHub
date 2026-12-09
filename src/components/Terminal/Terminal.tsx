@@ -76,6 +76,12 @@ import {
   discardSandboxSession,
 } from "@/plugins/sandbox/pluginSandboxHost";
 import { resolveLineEnding } from "@/utils/lineEndings";
+import {
+  echoLocalInput,
+  isSerialConfig,
+  registerLocalEchoTarget,
+  seedLocalEcho,
+} from "@/services/serialLocalEcho";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { findSerialPortHolderTab } from "@/store/tabQueries";
@@ -1529,7 +1535,10 @@ export function Terminal({
               const targetSessionId = getSessionId(targetTabId);
               // Fire-and-forget, dispatched in parallel; line-ending
               // translation happens in the backend send_input choke point.
-              if (targetSessionId) void sendInputDetached(targetSessionId, data, "broadcast input");
+              if (!targetSessionId) continue;
+              void sendInputDetached(targetSessionId, data, "broadcast input");
+              // Each serial target with local echo shows what it was sent (#7110).
+              if (fromUser) echoLocalInput(targetTabId, data);
             }
             // Tap the input stream for recording (#1674) once, for the source's
             // keystrokes only. No-op unless this terminal is recorded.
@@ -1540,12 +1549,21 @@ export function Terminal({
             // xterm also emits focus reports and query replies here, which can
             // race a closing session (#5384): never leave them unhandled.
             void sendInputDetached(sessionIdRef.current, data, "typed input");
+            // Local echo of a serial tab (#7110): only keystrokes, never the
+            // terminal's own replies.
+            if (fromUser) echoLocalInput(tabId, data);
             // Tap the input stream for recording (#1674). Typed bytes flow to the
             // PTY here (a paste goes through pasteToTerminal), so this captures
             // input only. No-op unless this terminal is recorded.
             if (fromUser) store.recordInput(tabId, data, readPrompt);
           }
         };
+        // Local echo (#7110): start from the connection's setting, and let the
+        // send paths (typing here, paste in the registry) write to this screen.
+        seedLocalEcho(tabId, config);
+        const offLocalEcho = isSerialConfig(config)
+          ? registerLocalEchoTarget(tabId, (text) => xterm.write(text))
+          : null;
         const onDataDisposable = xterm.onData((data) => sendTyped(data, userInput.take()));
         takeTyped().forEach((data) => sendTyped(data));
 
@@ -1701,6 +1719,7 @@ export function Terminal({
           // acceptable and avoids awaiting the worker in a sync cleanup (#2136).
           discardSandboxSession(sessionId);
           onDataDisposable.dispose();
+          offLocalEcho?.();
           userInput.dispose();
           onResizeDisposable.dispose();
           offReclaimResize();
