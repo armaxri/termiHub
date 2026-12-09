@@ -24,6 +24,7 @@ import {
   Columns2,
   Columns3,
   Copy,
+  CornerDownLeft,
   Eraser,
   FileText,
   Keyboard,
@@ -121,6 +122,11 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "serial-toggle-dtr": Plug,
   "serial-toggle-rts": ToggleRight,
   "serial-pulse-dtr": RotateCcw,
+  // Local echo and line ending (#7110).
+  "serial-toggle-local-echo": Keyboard,
+  "serial-line-ending-cr": CornerDownLeft,
+  "serial-line-ending-lf": CornerDownLeft,
+  "serial-line-ending-crlf": CornerDownLeft,
 };
 
 /** The palette icon of keybinding `action`. */

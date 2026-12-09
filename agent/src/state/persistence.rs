@@ -129,6 +129,13 @@ pub struct PendingUpdate {
     /// `state.json` files written before this field existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pinned_version: Option<String>,
+    /// The user cancelled the wait for this update (`agent.cancel_deferred_update`,
+    /// protocol 0.54.0, #7126). A held update stays staged, but the last session
+    /// closing does not apply it; the next `agent.request_deferred_update` /
+    /// `agent.request_update` releases it. `#[serde(default)]` keeps older
+    /// `state.json` files loadable as not held, and an older agent ignores it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
 }
 
 /// Minimal session info stored for recovery.
@@ -975,6 +982,7 @@ mod tests {
             expected_sha256: Some("a".repeat(64)),
             signature: Some("c2ln".to_string()),
             pinned_version: None,
+            held: false,
         });
         state.save_to(&path);
 
@@ -1008,6 +1016,7 @@ mod tests {
             expected_sha256: None,
             signature: None,
             pinned_version: None,
+            held: false,
         });
         state.save_to(&path);
 

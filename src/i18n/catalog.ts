@@ -759,6 +759,8 @@ const en = {
   "connection.state.notConnected": "Not connected",
   "connection.heading.connecting": "Connecting…",
   "connection.heading.reconnecting": "Reconnecting…",
+  // A reconnect whose cause is known names it first (#7125).
+  "connection.heading.reconnectingCause": "{cause} — reconnecting…",
   "connection.heading.failed": "Connection failed",
   "connection.heading.ended": "Session ended",
   // The verbs, one per state: Abort a connect, Retry a failed one, Stop
@@ -833,6 +835,17 @@ const en = {
   "serialLine.baudRate.dialogTitle": "Custom baud rate",
   "serialLine.baudRate.dialogConfirm": "Switch",
   "serialLine.marker.baudRate": "— baud rate {rate} {time} —",
+  // ── Serial local echo and line ending (#7110) ─────────────────────────
+  "serialLine.localEcho": "Local echo",
+  "serialLine.localEcho.hint": "Show what you type; leave off if the device echoes",
+  "serialLine.lineEnding.current": "Line ending: {ending}",
+  "serialLine.lineEnding.cr": "CR",
+  "serialLine.lineEnding.lf": "LF",
+  "serialLine.lineEnding.crlf": "CR+LF",
+  "serialLine.lineEnding.save": "Save the {ending} line ending to the connection",
+  "serialLine.lineEnding.saved": "Saved the {ending} line ending to the connection",
+  "serialLine.lineEnding.saveFailed": "Couldn't save the {ending} line ending to the connection",
+  "serialLine.marker.lineEnding": "— line ending {ending} {time} —",
   // ── Serial port list and "port not found" picks (#6932) ──────────────────
   "serialPort.found.none": "No serial ports found — plug in a device",
   "serialPort.found.one": "1 port found",
@@ -1830,6 +1843,42 @@ const en = {
   "agent.shutdown.toast.background.one": "1 background session keeps running.",
   "agent.shutdown.toast.background.other": "{count} background sessions keep running.",
   "agent.shutdown.failed": "Couldn't shut down the agent on “{agent}”",
+  // Stopping background sessions from the agent's lists (#7124).
+  "agent.session.open": "Open in a tab",
+  "agent.session.stop": "Stop session…",
+  "agent.session.stopFailed": "Couldn't stop “{name}”",
+  "agent.sessions.stopFailed.one": "Couldn't stop 1 session on “{agent}”",
+  "agent.sessions.stopFailed.other": "Couldn't stop {count} sessions on “{agent}”",
+  "runningSessions.listFailed": "Couldn't list running sessions",
+  "runningSessions.retry": "Retry",
+  "runningSessions.stop": "Stop",
+  "runningSessions.stopAll": "Stop all…",
+  "runningSessions.stopOther.title": "Stop a session another desktop uses?",
+  "runningSessions.stopOther.message":
+    "Another desktop is using “{name}”. Stopping it ends it there too.",
+  "runningSessions.stopAll.title": "Stop all sessions on “{agent}”?",
+  "runningSessions.stopAll.message": "{count} sessions running on “{agent}” will end.",
+  "runningSessions.stopAll.others.one": "1 of them is used by another desktop and ends there too.",
+  "runningSessions.stopAll.others.other":
+    "{count} of them are used by another desktop and end there too.",
+  "runningSessions.stopAll.confirm": "Stop all",
+  // Deleting an agent leaves what it runs on its host (#7124).
+  "agent.delete.title": "Delete agent “{agent}”?",
+  "agent.delete.connected": "Deleting it also disconnects it.",
+  "agent.delete.keeps":
+    "{what} keep running on {host}, and termiHub can no longer reach them. The agent stays installed there.",
+  "agent.delete.keeps.one":
+    "{what} keeps running on {host}, and termiHub can no longer reach it. The agent stays installed there.",
+  "agent.delete.keeps.unknown":
+    "Whatever it runs on {host} keeps running there, and the agent stays installed there.",
+  "agent.delete.keeps.nothing": "The agent stays installed on {host}.",
+  "agent.delete.stopFirst": "Stop and delete ends them first.",
+  "agent.delete.undo": "This cannot be undone.",
+  "agent.delete.confirm": "Delete",
+  "agent.delete.stopAndDelete": "Stop and delete",
+  "agent.delete.stopFailed": "Couldn't stop what “{agent}” runs, so it was not deleted",
+  "settings.save.failed": "Couldn't save settings",
+  "settings.save.failed.named": "Couldn't save “{setting}”",
 } as const;
 
 /** A stable id naming one catalog message. */

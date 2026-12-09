@@ -10,11 +10,10 @@ import {
   tabStripOverflow,
   wheelToHorizontal,
   wholeTabClip,
-  type StripViewport,
-  type TabExtent,
   type TabStripOverflow,
 } from "@/utils/tabStripOverflow";
 import { clock, type TimerHandle } from "@/utils/clock";
+import { applyClip, exactClientWidth, stripView, tabExtents } from "./tabStripDom";
 
 /** How long a free scroll must be quiet before the strip settles on a tab start. */
 const SETTLE_MS = 150;
@@ -65,47 +64,6 @@ function sameGeometry(a: StripGeometry, b: StripGeometry): boolean {
   );
 }
 
-/** A tab's test id is this prefix plus its tab id (see `Tab`). */
-const TAB_TESTID_PREFIX = "tab-";
-
-/** Each `[role=tab]` in the strip, as an extent in scroll-content pixels. */
-function tabExtents(scroller: HTMLElement): Map<string, TabExtent> {
-  const origin = scroller.getBoundingClientRect().left - scroller.scrollLeft;
-  const extents = new Map<string, TabExtent>();
-  for (const el of scroller.querySelectorAll<HTMLElement>('[role="tab"][data-testid^="tab-"]')) {
-    const r = el.getBoundingClientRect();
-    const id = (el.dataset.testid ?? "").slice(TAB_TESTID_PREFIX.length);
-    extents.set(id, { left: r.left - origin, right: r.right - origin, id });
-  }
-  return extents;
-}
-
-/** The strip's view, its tabs in order, measured without the end spacer. */
-function stripView(scroller: HTMLElement): { view: StripViewport; tabs: TabExtent[] } {
-  const tabs = [...tabExtents(scroller).values()].sort((a, b) => a.left - b.left);
-  const contentEnd = tabs.length ? tabs[tabs.length - 1].right : 0;
-  return {
-    view: {
-      scrollLeft: scroller.scrollLeft,
-      clientWidth: scroller.clientWidth,
-      scrollWidth: Math.min(scroller.scrollWidth, Math.max(contentEnd, scroller.clientWidth)),
-    },
-    tabs,
-  };
-}
-
-/**
- * The scroller's width to the sub-pixel (#6443): `clientWidth` rounds, so a
- * strip 412.47px wide reads 412 and a tab starting at 411 showed a 1.47px
- * sliver that no clip hid. Falls back to `clientWidth` when the scroller has
- * a border or scrollbar (its box is then wider than its content).
- */
-function exactClientWidth(scroller: HTMLElement): number {
-  if (scroller.offsetWidth !== scroller.clientWidth) return scroller.clientWidth;
-  const width = scroller.getBoundingClientRect().width;
-  return width > 0 ? width : scroller.clientWidth;
-}
-
 /** A CSS length custom property of `el` in pixels (`120px` → 120), or `fallback`. */
 function cssPx(el: HTMLElement, name: string, fallback: number): number {
   const value = parseFloat(getComputedStyle(el).getPropertyValue(name));
@@ -135,16 +93,6 @@ function tabFloors(scroller: HTMLElement): TabFloors {
     // A duplicate counter's slot, added on top of the tab's width (#6736).
     reserves: tabs.map((tab) => Number(tab.dataset.titleReserve) || 0),
   };
-}
-
-/**
- * Hides `left`/`right` pixels of the scroller so no tab shows cut in half
- * (#6403 review). Written to the element, not rendered (#6586), and only when
- * it changed.
- */
-function applyClip(scroller: HTMLElement, clip: { left: number; right: number }): void {
-  const value = clip.left || clip.right ? `inset(0 ${clip.right}px 0 ${clip.left}px)` : "";
-  if (scroller.style.clipPath !== value) scroller.style.clipPath = value;
 }
 
 /**

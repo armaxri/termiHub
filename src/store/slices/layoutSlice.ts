@@ -637,6 +637,8 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
           tabOpts.scrollbackBuffer = terminalOptions.scrollbackBuffer;
         if (terminalOptions?.cursorStyle) tabOpts.cursorStyle = terminalOptions.cursorStyle;
         if (terminalOptions?.cursorBlink != null) tabOpts.cursorBlink = terminalOptions.cursorBlink;
+        // The connection's line ending, which the terminal pushes to its session (#7110).
+        if (terminalOptions?.lineEnding) tabOpts.lineEnding = terminalOptions.lineEnding;
         const hasTabOpts = Object.keys(tabOpts).length > 0;
         return {
           rootPanel,

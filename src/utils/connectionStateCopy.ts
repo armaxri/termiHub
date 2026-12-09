@@ -11,7 +11,7 @@
  * {@link agentFailureReason} (`src/components/Sidebar/agentFailureReason.ts`),
  * a terminal with its failure screen.
  */
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import type { GraphicalSessionState } from "@/types/remoteDesktop";
 
 /** The states a connection or session can be in, as the user reads them. */
@@ -70,6 +70,17 @@ export function connectionStateWord(state: ConnectionState): string {
 /** The heading an overlay, banner or toast shows while the state lasts. */
 export function connectionStateHeading(state: ConnectionHeadingState): string {
   return t(HEADING_IDS[state]);
+}
+
+/**
+ * The reconnecting heading with its cause first when it is known (#7125):
+ * "Connection timed out — reconnecting…"; plain "Reconnecting…" without one.
+ */
+export function reconnectingHeadingWithCause(cause?: string | null): string {
+  const given = cause?.trim().replace(/\.+$/, "");
+  return given
+    ? tf("connection.heading.reconnectingCause", { cause: given })
+    : connectionStateHeading("reconnecting");
 }
 
 /** A verb's label. */

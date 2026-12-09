@@ -100,6 +100,11 @@ describe("CONTEXT_COMMANDS registry", () => {
         "serial-toggle-dtr",
         "serial-toggle-rts",
         "serial-pulse-dtr",
+        // #7110
+        "serial-toggle-local-echo",
+        "serial-line-ending-cr",
+        "serial-line-ending-lf",
+        "serial-line-ending-crlf",
         // #6161
         "reopen-closed-tab",
         // #7060

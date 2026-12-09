@@ -6,12 +6,36 @@
 
 /** Terminal font size in pixels. */
 export const DEFAULT_FONT_SIZE = 14;
+/** Accepted terminal font size range, in pixels (Settings, workspaces, backend clamp). */
+export const MIN_FONT_SIZE = 8;
+export const MAX_FONT_SIZE = 32;
 
 /** Line height of 1.0 ensures box-drawing characters connect without gaps. */
 export const DEFAULT_LINE_HEIGHT = 1.0;
+/**
+ * Accepted line height range. xterm rejects a line height below 1 (#7136), so
+ * the minimum is 1.0; the backend clamps a saved value into the same range.
+ */
+export const MIN_LINE_HEIGHT = 1.0;
+export const MAX_LINE_HEIGHT = 2.0;
+
+/**
+ * The line height the terminal really renders with for a setting (#7137).
+ * xterm throws on a line height below 1, so a value from an older settings
+ * file or a connection's terminal options is clamped into the accepted range;
+ * a missing or non-numeric value is the default. The font preview uses the
+ * same value, so it never shows a spacing the terminal cannot draw.
+ */
+export function terminalLineHeight(value: number | null | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_LINE_HEIGHT;
+  return Math.min(MAX_LINE_HEIGHT, Math.max(MIN_LINE_HEIGHT, value));
+}
 
 /** Lines kept in the terminal scrollback. */
 export const DEFAULT_SCROLLBACK = 10000;
+/** Accepted scrollback range, in lines (Settings and the backend clamp). */
+export const MIN_SCROLLBACK = 100;
+export const MAX_SCROLLBACK = 1000000;
 
 /**
  * The bundled default terminal face (src/styles/fonts.css): DejaVu Sans Mono

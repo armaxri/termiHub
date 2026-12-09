@@ -10,7 +10,7 @@ import { flushAsync } from "@/test/flushAsync";
 import { useAppStore } from "@/store/appStore";
 import { AgentNode } from "./AgentNode";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
-import type { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
+import type { AgentDefinitionInfo, AgentFolderInfo, AgentHostSessionInfo } from "@/services/api";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { TooltipProvider } from "@/components/ui";
 
@@ -38,7 +38,13 @@ vi.mock("@/services/api", () => ({
   removeCredential: vi.fn(() => Promise.resolve()),
   storeCredential: vi.fn(() => Promise.resolve()),
   cancelConnectAgent: vi.fn(() => Promise.resolve()),
+  listAgentHostSessions: (...a: unknown[]) => mockListHost(...a),
+  closeAgentSession: (...a: unknown[]) => mockClose(...a),
+  takeOverAgentSession: vi.fn(() => Promise.resolve()),
 }));
+
+const mockListHost = vi.fn();
+const mockClose = vi.fn();
 
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn(), frontendError: vi.fn() }));
 vi.mock("./AgentSetupDialog", () => ({ AgentSetupDialog: () => null }));
@@ -88,6 +94,7 @@ describe("AgentNode — delete confirmations (#5158)", () => {
   let container: HTMLDivElement;
   let root: Root;
   let deleteRemoteAgent: Mock<(agentId: string) => void>;
+  let shutdownRemoteAgent: Mock<(agentId: string) => Promise<number>>;
   let deleteAgentDef: Mock<(agentId: string, defId: string) => Promise<void>>;
   let deleteAgentFolder: Mock<(agentId: string, folderId: string) => Promise<void>>;
 
@@ -99,7 +106,15 @@ describe("AgentNode — delete confirmations (#5158)", () => {
     deleteRemoteAgent = vi.fn();
     deleteAgentDef = vi.fn(() => Promise.resolve());
     deleteAgentFolder = vi.fn(() => Promise.resolve());
-    useAppStore.setState({ deleteRemoteAgent, deleteAgentDef, deleteAgentFolder });
+    shutdownRemoteAgent = vi.fn(() => Promise.resolve(0));
+    useAppStore.setState({
+      deleteRemoteAgent,
+      deleteAgentDef,
+      deleteAgentFolder,
+      shutdownRemoteAgent,
+    });
+    mockListHost.mockReset();
+    mockClose.mockReset();
   });
 
   afterEach(() => {
@@ -181,6 +196,118 @@ describe("AgentNode — delete confirmations (#5158)", () => {
       await openMenuAndSelect(header(), "context-agent-delete");
       await click("confirm-delete-confirm");
       expect(deleteRemoteAgent).toHaveBeenCalledWith(AGENT_ID);
+    });
+  });
+
+  describe("what stays on the host (#7124)", () => {
+    function hostSession(id: string, holder: AgentHostSessionInfo["holder"]): AgentHostSessionInfo {
+      return {
+        sessionId: id,
+        title: id,
+        type: "shell",
+        status: "running",
+        createdAt: new Date().toISOString(),
+        lastActivity: new Date().toISOString(),
+        holder,
+        definitionId: null,
+      };
+    }
+
+    function runBackground(...defs: string[]) {
+      useAppStore.setState({
+        persistentSessions: Object.fromEntries(
+          defs.map((d) => [
+            `${AGENT_ID}:${d}`,
+            {
+              connectionId: `${AGENT_ID}:${d}`,
+              sessionId: null,
+              state: "running",
+              attachedTabIds: [],
+            },
+          ])
+        ),
+      });
+    }
+
+    it("names what keeps running, with counts, and offers Stop and delete", async () => {
+      runBackground("bg1", "bg2");
+      await render("connected");
+      await openMenuAndSelect(header(), "context-agent-delete");
+      const dialog = q("confirm-delete-dialog");
+      expect(dialog?.textContent).toContain("Delete agent “Prod Agent”?");
+      expect(dialog?.textContent).toContain(
+        "2 background sessions keep running on host.example.com, and termiHub can no longer reach them."
+      );
+      expect(dialog?.textContent).toContain("The agent stays installed there.");
+      expect(q("confirm-delete-confirm")?.textContent).toBe("Stop and delete");
+      expect(q("confirm-delete-alternate")?.textContent).toBe("Delete");
+    });
+
+    it("Delete alone leaves them running and deletes at once", async () => {
+      runBackground("bg1");
+      await render("connected");
+      await openMenuAndSelect(header(), "context-agent-delete");
+      await click("confirm-delete-alternate");
+      expect(deleteRemoteAgent).toHaveBeenCalledWith(AGENT_ID);
+      expect(mockClose).not.toHaveBeenCalled();
+      expect(shutdownRemoteAgent).not.toHaveBeenCalled();
+      expect(q("confirm-delete-dialog")).toBeNull();
+    });
+
+    it("Stop and delete stops this computer's sessions, shuts down, then deletes", async () => {
+      runBackground("bg1");
+      mockListHost.mockResolvedValue({
+        supported: true,
+        sessions: [
+          hostSession("s1", "none"),
+          hostSession("s2", "self"),
+          hostSession("s3", "other"),
+        ],
+      });
+      mockClose.mockResolvedValue(undefined);
+      await render("connected");
+      await openMenuAndSelect(header(), "context-agent-delete");
+      await click("confirm-delete-confirm");
+      expect(mockClose).toHaveBeenCalledWith(AGENT_ID, "s1");
+      expect(mockClose).toHaveBeenCalledWith(AGENT_ID, "s2");
+      // Another desktop still reaches its own session.
+      expect(mockClose).not.toHaveBeenCalledWith(AGENT_ID, "s3");
+      expect(shutdownRemoteAgent).toHaveBeenCalledWith(AGENT_ID);
+      expect(deleteRemoteAgent).toHaveBeenCalledWith(AGENT_ID);
+      expect(shutdownRemoteAgent.mock.invocationCallOrder[0]).toBeLessThan(
+        deleteRemoteAgent.mock.invocationCallOrder[0]
+      );
+    });
+
+    it("keeps the agent when a session cannot be stopped", async () => {
+      runBackground("bg1");
+      mockListHost.mockResolvedValue({ supported: true, sessions: [hostSession("s1", "none")] });
+      mockClose.mockRejectedValue(new Error("busy"));
+      await render("connected");
+      await openMenuAndSelect(header(), "context-agent-delete");
+      await click("confirm-delete-confirm");
+      expect(shutdownRemoteAgent).not.toHaveBeenCalled();
+      expect(deleteRemoteAgent).not.toHaveBeenCalled();
+      expect(q("confirm-delete-dialog")).not.toBeNull();
+    });
+
+    it("offers plain Delete when nothing runs", async () => {
+      await render("connected");
+      await openMenuAndSelect(header(), "context-agent-delete");
+      expect(q("confirm-delete-dialog")?.textContent).toContain(
+        "The agent stays installed on host.example.com."
+      );
+      expect(q("confirm-delete-confirm")?.textContent).toBe("Delete");
+      expect(q("confirm-delete-alternate")).toBeNull();
+    });
+
+    it("still says what stays for a disconnected agent", async () => {
+      await render("disconnected");
+      await openMenuAndSelect(header(), "context-agent-delete");
+      expect(q("confirm-delete-dialog")?.textContent).toContain(
+        "Whatever it runs on host.example.com keeps running there"
+      );
+      expect(q("confirm-delete-alternate")).toBeNull();
     });
   });
 

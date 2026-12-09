@@ -367,6 +367,7 @@ mod tests {
             expected_sha256: None,
             signature: None,
             pinned_version: None,
+            held: false,
         });
 
         let current_exe = std::env::current_exe().ok();

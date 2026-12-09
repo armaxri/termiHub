@@ -19,6 +19,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
 
 import { applyTheme } from "@/themes";
+import { MAX_FONT_SIZE, MIN_FONT_SIZE } from "@/components/Terminal/terminalDefaults";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { AppSettings } from "@/types/connection";
@@ -39,8 +40,7 @@ export type WorkspaceOverridableKey = "theme" | "fontFamily" | "fontSize";
 export type { ActiveWorkspaceInfo };
 
 /** Accepted terminal font size override range (mirrors Settings and the backend). */
-export const MIN_FONT_SIZE = 8;
-export const MAX_FONT_SIZE = 32;
+export { MAX_FONT_SIZE, MIN_FONT_SIZE };
 
 /** Tauri event carrying the active workspace (or `null`) to every window. */
 export const ACTIVE_WORKSPACE_CHANGED_EVENT = "active-workspace-changed";

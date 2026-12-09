@@ -1,5 +1,14 @@
 import { useEffect, type ReactNode } from "react";
-import { Check, Gauge, OctagonPause, Plug, RotateCcw, ToggleRight } from "lucide-react";
+import {
+  Check,
+  CornerDownLeft,
+  Gauge,
+  Keyboard,
+  OctagonPause,
+  Plug,
+  RotateCcw,
+  ToggleRight,
+} from "lucide-react";
 import {
   MenuCheckboxItem,
   MenuItem,
@@ -9,8 +18,14 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from "@/components/ui";
-import { tf } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { SerialBaudRateRows } from "./SerialBaudRateRows";
+import { SerialLineEndingRows } from "./SerialLineEndingRows";
+import { useAppStore } from "@/store/appStore";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
+import { resolveLineEnding } from "@/utils/lineEndings";
+import { lineEndingShortLabel } from "@/services/serialLineEnding";
+import { toggleLocalEcho, useLocalEcho } from "@/services/serialLocalEcho";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { getActionAccelerator } from "@/services/keybindings";
 import {
@@ -43,11 +58,15 @@ export interface SerialLineMenuItemsProps {
  * RTS checkbox rows showing the current line levels, and Pulse DTR. RTS is
  * disabled, and says why, while hardware flow control drives it. A
  * "Baud rate" submenu switches the open port's rate (#6931) when the backend
- * reports one it can switch. Rendered only while its menu is open, so each
- * opening re-reads the line levels.
+ * reports one it can switch. A "Local echo" checkbox row and a "Line ending"
+ * submenu (#7110) set how the tab shows and sends what is typed. Rendered only
+ * while its menu is open, so each opening re-reads the line levels.
  */
 export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMenuItemsProps) {
   const state = useSerialLineStore((s) => s.states[tab.sessionId]);
+  const localEcho = useLocalEcho(tab.id);
+  const tabEnding = useAppStore((s) => s.tabTerminalOptions[tab.id]?.lineEnding);
+  const lineEnding = resolveLineEnding(tabEnding, useProjectedSettings().defaultLineEnding);
   useEffect(() => {
     void refreshSerialLineState(tab.sessionId);
   }, [tab.sessionId]);
@@ -105,6 +124,32 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
       >
         {SERIAL_LINE_LABELS.pulseDtr()}
       </MenuItem>
+      <MenuCheckboxItem
+        icon={icon(<Keyboard size={ICON_SIZE.sm} />, true)}
+        shortcut={getActionAccelerator("serial-toggle-local-echo")}
+        checked={localEcho}
+        title={t("serialLine.localEcho.hint")}
+        onSelect={() => toggleLocalEcho(tab.id)}
+        data-testid={`${testIdPrefix}-serial-local-echo`}
+      >
+        {tick}
+        {t("serialLine.localEcho")}
+      </MenuCheckboxItem>
+      <MenuSub>
+        <MenuSubTrigger
+          icon={icon(<CornerDownLeft size={ICON_SIZE.sm} />, false)}
+          data-testid={`${testIdPrefix}-serial-line-ending`}
+        >
+          {tf("serialLine.lineEnding.current", { ending: lineEndingShortLabel(lineEnding) })}
+        </MenuSubTrigger>
+        <MenuSubContent data-testid={`${testIdPrefix}-serial-line-ending-menu`}>
+          <SerialLineEndingRows
+            tabId={tab.id}
+            liveEnding={lineEnding}
+            testIdPrefix={testIdPrefix}
+          />
+        </MenuSubContent>
+      </MenuSub>
       {state?.baudRate != null && (
         <MenuSub>
           <MenuSubTrigger

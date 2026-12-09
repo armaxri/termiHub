@@ -15,6 +15,7 @@ import { onConnectionIdsChanged, onPersistentSessionStateChanged } from "@/servi
 import { onThemeChange } from "@/themes";
 import { applyEffectiveTheme, primeActiveWorkspace } from "@/services/workspaceSettings";
 import { setOverrides as setKeybindingOverrides } from "@/services/keybindings";
+import { listenForSettingsReset } from "@/store/settingsResetLive";
 import { ensureAgentsSubscribed } from "@/store/agentsBridge";
 import { ensureConnectionsSubscribed } from "@/store/connectionsBridge";
 import { ensureSettingsSubscribed } from "@/store/settingsBridge";
@@ -147,6 +148,9 @@ export const createStartupSlice: StateCreator<AppState, [], [], StartupSlice> = 
       if (settings.keybindingOverrides) {
         setKeybindingOverrides(settings.keybindingOverrides);
       }
+      // The keybindings and layout above are read only here, so a "Reset all
+      // settings" in any window resets them live in this one too (#7138).
+      void listenForSettingsReset();
       // Register user-installed language packages / custom grammars via a
       // deferred dynamic import (PERF-001): this keeps monaco-editor + Shiki out
       // of the eager appStore/entry chunk. Only users who actually have custom

@@ -456,6 +456,43 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
     scope: "terminal",
   },
+  // Local echo and line ending (#7110), unbound like the line actions.
+  {
+    action: "serial-toggle-local-echo",
+    label: "Serial: toggle local echo",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
+  {
+    action: "serial-line-ending-cr",
+    label: "Serial: line ending CR",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
+  {
+    action: "serial-line-ending-lf",
+    label: "Serial: line ending LF",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
+  {
+    action: "serial-line-ending-crlf",
+    label: "Serial: line ending CR+LF",
+    category: "terminal",
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+    scope: "terminal",
+  },
   {
     action: "toggle-broadcast",
     label: "Toggle broadcast input",
@@ -1348,6 +1385,25 @@ export function getOverrides(): KeybindingOverrideEntry[] {
 /** Clear all overrides (reset to defaults). */
 export function clearOverrides(): void {
   overrides = [];
+  notifyOverridesReplaced();
+}
+
+const overridesReplacedListeners = new Set<() => void>();
+
+/**
+ * Be told when the whole override set is replaced from outside a view (a
+ * settings reset, #7138), so a view listing the bindings re-renders. Returns an
+ * unsubscribe.
+ */
+export function onOverridesReplaced(listener: () => void): () => void {
+  overridesReplacedListeners.add(listener);
+  return () => {
+    overridesReplacedListeners.delete(listener);
+  };
+}
+
+function notifyOverridesReplaced(): void {
+  for (const listener of overridesReplacedListeners) listener();
 }
 
 /** Set a single override for an action. Pass null combo to remove the override. */
