@@ -12,13 +12,17 @@ name: Release Check (Windows .cmd)
 # HEAD on no remote branch, no green runs for HEAD, installer glob hits and
 # misses, failed build, failed smoke test).
 #
-# Slim PR lane (#3325): this runs on a PR only when the release-check scripts,
-# their Node helpers, the harness or this workflow change. The real bundle build
-# + smoke test (~30 min) runs only on workflow_dispatch; the PR path exercises
-# the same section against stub build.cmd / smoke-test.cmd.
+# Post-merge lane (lean PR lane, 2026-12-09; slim PR lane before, #3325): this
+# runs on a push to develop when the release-check scripts, their Node helpers,
+# the harness or this workflow change, never on a PR, so no PR waits on a
+# Windows runner for it. A red develop run is the alarm and is fixed forward
+# long before release day. The real bundle build + smoke test (~30 min) runs
+# only on workflow_dispatch; the push path exercises the same section against
+# stub build.cmd / smoke-test.cmd.
 
 on:
-  pull_request:
+  push:
+    branches: [develop]
     paths:
       - "scripts/release-check*"
       - "scripts/internal/release-*"
@@ -31,9 +35,11 @@ permissions:
   # The integration gate lists workflow runs for HEAD.
   actions: read
 
+# A develop push run is never cancelled (debounced onto the newest tip, #4119);
+# the event name keeps a push from cancelling a dispatched bundle run.
 concurrency:
-  group: release-check-cmd-${{ github.ref }}
-  cancel-in-progress: true
+  group: release-check-cmd-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   cmd-gates:
