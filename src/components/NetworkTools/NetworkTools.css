@@ -286,6 +286,24 @@
   background-color: var(--bg-hover);
 }
 
+/* Results read like text (#7087): the app turns selection off on <body>, so
+   cells, footers and stats turn it back on for drag-select and Cmd/Ctrl+C.
+   The row's actions button stays unselectable. */
+.network-panel__table tbody td,
+.network-panel__table-footer,
+.network-panel__stats,
+.network-run-detail__meta dd {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.network-panel__table tbody .network-panel__row-actions {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
 /* A result row's "More actions" button (#6833): a narrow trailing column. */
 .network-panel__table .network-panel__row-actions {
   width: 1%;
