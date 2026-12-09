@@ -561,9 +561,24 @@ pane's list has focus:
 | <kbd>Enter</kbd>                                                        | Open the folder                                                            |
 | <kbd>Backspace</kbd>                                                    | Go up one folder                                                           |
 | <kbd>F5</kbd>                                                           | Copy the selection to the other pane                                       |
+| <kbd>←</kbd> / <kbd>→</kbd>                                             | Move to the left / right pane's list; each pane keeps its cursor           |
+| <kbd>A–Z</kbd> / <kbd>0–9</kbd>                                         | Type a name to jump to the next row that starts with it                    |
 | <kbd>F2</kbd>                                                           | Rename the row                                                             |
 | <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd> | Delete the selected rows, after the same confirmation as the menu's Delete |
 | <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                          | Open the row's actions menu (the right-click menu)                         |
+
+Type-ahead works as in the Files sidebar: type the first letters of a name quickly to
+jump to the next row that starts with them, or press one letter again to step to the
+next match. A short pause starts a new search. <kbd>Space</kbd> toggles the
+row, except while you are typing a name that contains a space.
+
+<kbd>←</kbd> and <kbd>→</kbd> jump straight between the two lists instead of tabbing
+through the toolbar, path bar and filter between them; the list you land on announces
+its pane and folder. They are plain arrows on purpose: the modified arrows already
+mean Back / Forward (<kbd>Alt</kbd>+<kbd>←</kbd>, <kbd>Cmd</kbd>+<kbd>←</kbd> on macOS),
+Focus panel, tab reordering or, on Linux desktops, workspace switching, and
+<kbd>F6</kbd> moves between the window's regions. While the remote pane has no session
+picked, <kbd>→</kbd> lands on its session picker.
 
 ## Terminal search keys
 
