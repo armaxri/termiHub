@@ -41,7 +41,7 @@ const DEFINITION = {
 const STATES = {
   "agent-connection-menu":
     "A connection saved on the connected lab agent, its context menu showing the " +
-    "Network tools submenu: Ping, Traceroute, Port check.",
+    "Network tools submenu: Ping, Traceroute, DNS lookup, Port check.",
   "ping-on-agent":
     "Ping chosen from that submenu: the ping tab is titled after the host, prefilled " +
     "with it, and runs on the lab agent, marked 'This tab only'.",
@@ -119,6 +119,7 @@ for (const viewport of WINDOWS) {
         await expect(submenu.locator('[role="menuitem"]')).toHaveText([
           "Ping",
           "Traceroute",
+          "DNS lookup",
           "Port check",
         ]);
         await shot(page, "agent-connection-menu");
