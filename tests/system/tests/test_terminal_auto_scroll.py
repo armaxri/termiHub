@@ -35,20 +35,22 @@ class TestTerminalAutoScroll(TerminalUi, SystemTest):
         self.driver.scroll_terminal(0, to_bottom=True)
 
     def _fill_scrollback(self, lo: int, hi: int) -> None:
-        """Emit ``seq lo hi`` and wait until the last number has rendered.
+        """Emit ``seq lo hi``; wait for its last number and the prompt after it.
 
         Matches ``hi`` as a whole output *line*, not a substring: the echoed
         prompt line (``$ seq 1 500``) already contains ``"500"``, so a substring
         wait returned while seq was still streaming (#4851). Scrolling then hit
         a near-empty buffer (``baseY == 0``, so the scroll-up was a no-op) or
         raced the remaining output.
+
+        The prompt after it is waited for too, so the next ``seq`` is never
+        typed while this one still runs. On Windows, ``seq 501 600`` typed
+        263 ms after ``seq 1 500``, before PowerShell printed its prompt, was
+        mangled to ``seq 501 600m`` with its Enter lost, and the wait for
+        ``600`` timed out (nightlies 48321880865 and 48363754353, #6353).
         """
         self.run_command(f"seq {lo} {hi}")
-        last = str(hi)
-        self.wait(
-            lambda: last in (line.strip() for line in self.driver.read_terminal().splitlines()),
-            what=f"the line {last!r} in terminal output",
-        )
+        self.wait_for_line_then_prompt(str(hi))
 
     # ── MT-SCROLL-01: auto-scroll preserves the user's position ─────────────
     def test_output_does_not_yank_the_view_when_scrolled_up(self):

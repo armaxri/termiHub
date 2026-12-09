@@ -54,6 +54,19 @@ RETYPE_AFTER = 8.0
 T = TypeVar("T")
 
 
+def prompt_after_line(text: str, line: str) -> bool:
+    """Whether ``text`` has the whole line ``line`` and a non-blank line after it.
+
+    For a command whose last output line is ``line``: the next non-blank line
+    is the shell's prompt, printed once the command has finished and the shell
+    reads input again. Seeing ``line`` alone means only that the output
+    rendered; the command can still own the terminal (#6353).
+    """
+    lines = [row.strip() for row in text.splitlines()]
+    hits = [i for i, row in enumerate(lines) if row == line]
+    return bool(hits) and any(lines[hits[-1] + 1 :])
+
+
 def type_until_shown(
     send: Callable[[], None],
     shown: Callable[[float], T],
@@ -305,6 +318,33 @@ class TerminalUi(HarnessMixin):
             what=f"{needle!r} from {command!r}",
             timeout=timeout,
         )
+
+    def wait_for_line_then_prompt(
+        self, line: str, *, timeout: float = DEFAULT_WAIT_TIMEOUT
+    ) -> str:
+        """Poll the active terminal until ``line`` shows and a prompt follows it.
+
+        For a command whose last output line is ``line`` (``seq 1 500`` ends
+        with ``500``). The next command must not be typed before the prompt:
+        on Windows, a line typed into PowerShell while a native MSYS command
+        such as ``seq`` still ran was mangled (``seq 501 600m``, its Enter
+        lost) in the nightly's auto-scroll grade (#6353). ``line`` is matched
+        as a whole line, so an echoed command line that contains it does not
+        count. On a timeout the error ends with what the terminal shows.
+        """
+        last = ""
+
+        def found() -> Optional[str]:
+            nonlocal last
+            last = self.driver.read_terminal()
+            return last if prompt_after_line(last, line) else None
+
+        try:
+            return self.wait(
+                found, timeout=timeout, what=f"the line {line!r} and the prompt after it"
+            )
+        except AssertionError as exc:
+            raise AssertionError(f"{exc}\nthe terminal shows:\n{terminal_tail(last)}") from None
 
     def _send_terminal_input(self, command: str) -> bool:
         """``driver.terminal_input`` that returns True, for :meth:`wait`."""
