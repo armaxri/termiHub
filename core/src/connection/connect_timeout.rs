@@ -133,7 +133,10 @@ mod tests {
         assert_eq!(rdp, json!({ "securityMode": "auto" }));
 
         let mut other = json!({ "securityMode": "rdp" });
-        assert!(!normalize_connection_settings("plugin:acme:thing", &mut other));
+        assert!(!normalize_connection_settings(
+            "plugin:acme:thing",
+            &mut other
+        ));
         assert_eq!(other, json!({ "securityMode": "rdp" }));
     }
 }
