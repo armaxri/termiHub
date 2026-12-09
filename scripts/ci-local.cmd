@@ -103,7 +103,7 @@ REM Run Tests (this host's OS only).
 call :run_gate "Rust workspace: cargo test" g_rust_tests
 call :run_gate "Frontend: vitest + coverage floors" g_frontend_coverage
 
-REM System-Test Harness (machinery) + Test-ID Drift Guard.
+REM System-Test Harness (machinery) + the Test-ID drift guard (Frontend Code Quality).
 where uv >nul 2>nul
 if errorlevel 1 (call :skip_gate "System-test harness (machinery)" "uv not installed") else (call :run_gate "System-test harness (machinery)" g_machinery)
 call :run_gate "Test inventory ratchet" g_test_inventory

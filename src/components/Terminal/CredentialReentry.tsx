@@ -1,6 +1,7 @@
 import { useCallback, useId, useMemo, useState } from "react";
 import { useAppStore } from "@/store/appStore";
-import { Button, Checkbox, Field, Input, toast } from "@/components/ui";
+import { Button, Checkbox, Field, Input } from "@/components/ui";
+import { toastReentrySaveFailed } from "@/utils/credentialSaveFailure";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
 import { KeyPathInput } from "@/components/Settings/KeyPathInput";
 import { t, tf } from "@/i18n/catalog";
@@ -103,7 +104,8 @@ function CredentialReentryForm({
     const saved = onSubmit
       ? await onSubmit(target, input)
       : await reconnectWithReenteredCredentials(tabId, target, input);
-    if (!saved) toast.error(t("credentialReentry.saveFailed"));
+    // The store stayed locked, so the credential was not saved (#6964).
+    if (!saved) toastReentrySaveFailed(t("credentialReentry.saveFailed.locked"));
   }, [
     tabId,
     target,

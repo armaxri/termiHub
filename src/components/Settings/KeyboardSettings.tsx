@@ -36,7 +36,18 @@ import {
 import { KeybindingRow, type RecordRejection, type RowNotice } from "./KeybindingRow";
 import { serializeKeybindings, parseKeybindingEnvelope } from "@/services/keybindingIo";
 import { exportCheatSheet } from "@/utils/cheatSheetPdf";
-import { Button, Checkbox, ConfirmDialog, Field, Toggle, SearchInput } from "@/components/ui";
+import {
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  Field,
+  Select,
+  Toggle,
+  SearchInput,
+  type SelectOption,
+} from "@/components/ui";
+import { isMac } from "@/utils/platform";
+import type { CommandKeyMode } from "@/components/RemoteDesktop/keyboardInput";
 import { SettingsField } from "./SettingsField";
 import { showUndoToast } from "@/utils/undoableDelete";
 import { customBindingCount, restoreKeybindings } from "./restoreKeybindings";
@@ -49,6 +60,12 @@ import "./KeyboardSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+/** What the ⌘ Command key sends to a remote desktop on macOS (#6930). */
+const COMMAND_KEY_OPTIONS: SelectOption[] = [
+  { value: "ctrl", label: "Ctrl (⌘C copies, ⌘V pastes)" },
+  { value: "meta", label: "Windows key" },
+];
+
 /**
  * Searchable text of a keybinding: its label, action id, category, and its
  * currently-effective combo string. Module-level so the {@link useListFilter}
@@ -207,6 +224,14 @@ export function KeyboardSettings({ visibleFields }: KeyboardSettingsProps) {
   const handleToggleEditorDelegation = useCallback(() => {
     updateSettingsWith((s) => ({ ...s, editorShortcutDelegation: !editorDelegationEnabled }));
   }, [editorDelegationEnabled, updateSettingsWith]);
+
+  const commandKey: CommandKeyMode = settings.remoteDesktopCommandKey ?? "ctrl";
+  const handleCommandKeyChange = useCallback(
+    (value: string) => {
+      updateSettingsWith((s) => ({ ...s, remoteDesktopCommandKey: value as CommandKeyMode }));
+    },
+    [updateSettingsWith]
+  );
 
   const handleResetOne = useCallback(
     (binding: KeyBinding) => {
@@ -392,6 +417,19 @@ export function KeyboardSettings({ visibleFields }: KeyboardSettingsProps) {
             data-testid="keyboard-settings-editor-delegation"
           />
         </SettingsField>
+        {isMac() && (
+          <SettingsField
+            label="⌘ Command key in remote desktops sends"
+            hint="Ctrl makes ⌘C, ⌘V, ⌘A and ⌘Z copy, paste, select all and undo on a Windows remote. With Ctrl, the remote desktop toolbar has a Send Windows key button."
+          >
+            <Select
+              data-testid="keyboard-settings-remote-command-key"
+              value={commandKey}
+              onChange={handleCommandKeyChange}
+              options={COMMAND_KEY_OPTIONS}
+            />
+          </SettingsField>
+        )}
       </div>
 
       <div

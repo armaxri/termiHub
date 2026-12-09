@@ -36,6 +36,10 @@ vi.mock("./RemoteDesktopCanvas", () => ({
   },
 }));
 
+vi.mock("./RemoteDesktopClipboardImage", () => ({
+  RemoteDesktopClipboardImage: () => null,
+}));
+
 vi.mock("@/services/api", () => ({
   claimSession: vi.fn(() => Promise.resolve(null)),
   releaseSession: vi.fn(() => Promise.resolve(true)),
@@ -127,6 +131,17 @@ describe("RemoteDesktopTab — controls (#5836)", () => {
     act(() => q("remote-desktop-first-frame-abort")?.click());
     expect(session.cancelReconnect).toHaveBeenCalledTimes(1);
     expect(session.reconnect).not.toHaveBeenCalled();
+  });
+
+  it("keeps the toolbar shown above the open clipboard panel (#6936)", () => {
+    render();
+    expect(toolbar()?.classList.contains("rd-toolbar--revealed")).toBe(false);
+    act(() => q("remote-desktop-clipboard-btn")?.click());
+    expect(q("remote-desktop-clipboard-panel")).not.toBeNull();
+    expect(toolbar()?.classList.contains("rd-toolbar--revealed")).toBe(true);
+    act(() => q("remote-desktop-clipboard-btn")?.click());
+    expect(q("remote-desktop-clipboard-panel")).toBeNull();
+    expect(toolbar()?.classList.contains("rd-toolbar--revealed")).toBe(false);
   });
 
   it("shows the toolbar on its own once the desktop paints, then hides it again", () => {

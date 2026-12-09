@@ -149,6 +149,9 @@ semver = "1"
 # #4363). Already in the workspace tree via termihub-core.
 subtle = "2"
 dirs = "6"
+# Host name for a generated SSH key's `user@host` comment (#6967). Already in
+# the workspace tree via termihub-core, so no new crate.
+gethostname = "1"
 which = "7"
 # OpenSSH client-config (`~/.ssh/config`) parser for importing a host's
 # ProxyJump chain into the jump-host editor (#1702). Library-first per the repo

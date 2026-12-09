@@ -37,8 +37,9 @@
  *             change sets it, and any .github/ change already turns EVERY area
  *             on (fail-open), so it is off exactly when no CI plumbing changed.
  *   rustdoc   workspace Rust sources changed at all, code or comments: gates
- *             `cargo fmt --check` + the Rustdoc (-D warnings) job (#3903). Always
- *             a superset of `rust`.
+ *             `cargo fmt --check` + the rustdoc steps of Rust Code Quality
+ *             (#3903; a separate job until the lean PR lane). Always a superset
+ *             of `rust`.
  *   plugin_fuzz anything the workspace-excluded plugin-runner/fuzz crate compiles
  *             from (plugin-runner/, plugin-api/, workspace manifest/toolchain):
  *             gates its stable clippy check (#4257). Always a subset of `rust`.

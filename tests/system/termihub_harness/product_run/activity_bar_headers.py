@@ -33,6 +33,10 @@ NEW_MENU_ROWS = {
 }
 #: The Saved header's collapse toggle, which is not an action.
 SAVED_TOGGLE = "connection-list-group-toggle"
+#: The Saved header's "…" tree menu (Collapse all, Expand all, Sort by name,
+#: #6842). It sits beside New on purpose: tree tools, not a second way to create.
+TREE_MENU = "connection-list-tree-menu"
+TREE_MENU_LABEL = "More tree actions"
 
 
 def activity_bar_problems(items: Sequence[Mapping[str, Optional[str]]]) -> list[str]:
@@ -74,16 +78,27 @@ def header_problems(buttons: Sequence[Mapping[str, Optional[str]]]) -> list[str]
 
     ``buttons`` holds the header's visible buttons (``testId``, ``label``,
     ``text``). The header must carry one "New" menu trigger beside its
-    collapse toggle, and no bare icons.
+    collapse toggle, and no bare icons. The labelled "…" tree menu (#6842) may
+    sit beside it: it holds tree tools, not another way to create.
     """
     actions = [b for b in buttons if b.get("testId") != SAVED_TOGGLE]
     ids = [b.get("testId") for b in actions]
-    if ids != [NEW_MENU]:
-        return [f"the Saved header has these controls: {ids}, want only {NEW_MENU!r}"]
-    text = (actions[0].get("text") or "").strip()
+    if [i for i in ids if i != TREE_MENU] != [NEW_MENU] or ids.count(TREE_MENU) > 1:
+        return [
+            f"the Saved header has these controls: {ids}, want only {NEW_MENU!r} "
+            f"(and the {TREE_MENU!r} tree menu)"
+        ]
+    problems: list[str] = []
+    new = next(b for b in actions if b.get("testId") == NEW_MENU)
+    text = (new.get("text") or "").strip()
     if not text.startswith("New"):
-        return [f"the New menu trigger reads {text!r}, want visible text 'New'"]
-    return []
+        problems.append(f"the New menu trigger reads {text!r}, want visible text 'New'")
+    tree = next((b for b in actions if b.get("testId") == TREE_MENU), None)
+    if tree is not None and (tree.get("label") or "").strip() != TREE_MENU_LABEL:
+        problems.append(
+            f"the tree menu is named {tree.get('label')!r}, want {TREE_MENU_LABEL!r}"
+        )
+    return problems
 
 
 def menu_problems(rows: Mapping[str, Optional[str]]) -> list[str]:

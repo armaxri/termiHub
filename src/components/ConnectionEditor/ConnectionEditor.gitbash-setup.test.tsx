@@ -168,6 +168,7 @@ describe("ConnectionEditor — guided Git Bash setup (#1692)", () => {
       if (cmd === "check_docker_available") return Promise.resolve(false);
       if (cmd === "check_podman_available") return Promise.resolve(false);
       if (cmd === "get_connection_types") return Promise.resolve([LOCAL_WITH_GITBASH]);
+      if (cmd === "rescan_connection_type") return Promise.resolve([LOCAL_WITH_GITBASH]);
       return Promise.resolve(undefined);
     });
   });
@@ -238,21 +239,27 @@ describe("ConnectionEditor — guided Git Bash setup (#1692)", () => {
     expect(query("git-bash-setup")).not.toBeNull();
   });
 
-  it("re-detects shells (re-fetches the type registry) when the dialog is dismissed", async () => {
-    const fetchedRegistry = () =>
-      mockedInvoke.mock.calls.some((c) => c[0] === "get_connection_types");
+  it("re-detects the local shells (rescans the local type) when the dialog is dismissed", async () => {
+    const rescanCalls = () =>
+      mockedInvoke.mock.calls.filter((c) => c[0] === "rescan_connection_type");
 
     renderNewLocal([LOCAL_NO_UNIX]);
     await flush();
-    // The editor never fetches the registry itself, so it is untouched until the
-    // dialog closes and the re-detect fires.
-    expect(fetchedRegistry()).toBe(false);
+    // The editor never rescans by itself, so nothing fires until the dialog
+    // closes and the re-detect runs.
+    expect(rescanCalls()).toHaveLength(0);
 
     click("connection-editor-git-bash-setup");
     await flush();
     click("git-bash-setup-not-now");
     await flush();
 
-    expect(fetchedRegistry()).toBe(true);
+    // The registry caches each type's form, so a plain re-fetch would return
+    // the stale shell list (#7001): the local type must be rescanned.
+    expect(rescanCalls()).toHaveLength(1);
+    expect(rescanCalls()[0][1]).toEqual({ typeId: "local" });
+    expect(mockedInvoke.mock.calls.some((c) => c[0] === "get_connection_types")).toBe(false);
+    // The rescanned types replace the store's copy, so Git Bash is now offered.
+    expect(useAppStore.getState().connectionTypes).toEqual([LOCAL_WITH_GITBASH]);
   });
 });

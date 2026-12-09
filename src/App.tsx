@@ -52,6 +52,7 @@ import { UpdateNotification } from "@/components/UpdateNotification/UpdateNotifi
 import { XServerConnectConsent } from "@/components/OpenConnections/XServerConnectConsent";
 import { PluginDenialToasts } from "@/components/Plugins/PluginDenialToasts";
 import { Announcer, ErrorBoundary, ToastProvider, TooltipProvider } from "@/components/ui";
+import { DialogLayerErrorBoundary, renderRootCrash } from "@/components/CrashScreens";
 import { NotificationHistory } from "@/components/ui/Toast/NotificationHistory";
 import { installSessionAnnouncements } from "@/store/statusAnnouncements";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
@@ -375,7 +376,7 @@ function App() {
   }, []);
 
   return (
-    <ErrorBoundary>
+    <ErrorBoundary fallback={renderRootCrash}>
       <TooltipProvider>
         <div className="app">
           {layoutConfig.activityBarPosition === "top" && <ActivityBar horizontal />}
@@ -415,100 +416,104 @@ function App() {
           <FileManagerOffer />
           <TransferQueue />
           {layoutConfig.statusBarVisible && <StatusBar />}
-          <PasswordPrompt />
-          <CredentialStorageChooser />
-          <SshHostKeyPrompt />
-          <SshKeyboardInteractivePrompt />
-          <LocalProcessAuthDialog />
-          <RunReplaceDialog />
-          <SerialBaudRateDialog />
-          <WorkflowParamPromptDialog />
-          <AutomationEditorHost />
-          <RecordingHost />
-          <ScheduleEditorHost />
-          <CustomizeLayoutDialog />
-          <ExportDialog />
-          <ImportDialog />
-          <MobaxtermImportHost />
-          <PuttyImportHost />
+          {/* A crashing dialog stays in the dialog layer; panels keep running (#7018). */}
+          <DialogLayerErrorBoundary>
+            <PasswordPrompt />
+            <CredentialStorageChooser />
+            <SshHostKeyPrompt />
+            <SshKeyboardInteractivePrompt />
+            <LocalProcessAuthDialog />
+            <RunReplaceDialog />
+            <SerialBaudRateDialog />
+            <WorkflowParamPromptDialog />
+            <AutomationEditorHost />
+            <RecordingHost />
+            <ScheduleEditorHost />
+            <CustomizeLayoutDialog />
+            <ExportDialog />
+            <ImportDialog />
+            <MobaxtermImportHost />
+            <PuttyImportHost />
+            <CrashReportViewer />
+            <UnlockDialog
+              open={unlockDialogOpen}
+              onOpenChange={setUnlockDialogOpen}
+              connectFallback={unlockConnectFallback}
+              onConnectWithoutSaved={skipUnlock}
+              waiting={unlockWaiters}
+            />
+            <SpawnPicker
+              open={spawnPickerVisible}
+              location={spawnPickerRequest?.location}
+              defaultNewWindow={spawnPickerRequest?.new_window ?? false}
+              onConfirm={(choice) => {
+                const request = spawnPickerRequest;
+                hideSpawnPicker();
+                if (request) void handleSpawnChoice(request, choice);
+              }}
+              onCancel={hideSpawnPicker}
+            />
+            <RecoveryDialog
+              open={recoveryDialogOpen}
+              onOpenChange={setRecoveryDialogOpen}
+              warnings={recoveryWarnings}
+            />
+            <RestoredOffHost />
+            <RestoreSafetyNoticeHost />
+            <ShortcutsOverlay open={shortcutsOverlayOpen} onOpenChange={setShortcutsOverlayOpen} />
+            <CommandPalette />
+            <OverlayViewPanel />
+            <LargePasteDialog
+              open={largePasteDialog.open}
+              charCount={largePasteDialog.charCount}
+              broadcastTargetCount={largePasteDialog.broadcastTargetCount}
+              details={largePasteDialog.details}
+              onConfirm={() => {
+                largePasteDialog.onConfirm?.();
+                closeLargePasteDialog();
+              }}
+              onConfirmOneLine={
+                largePasteDialog.onConfirmOneLine
+                  ? () => {
+                      largePasteDialog.onConfirmOneLine?.();
+                      closeLargePasteDialog();
+                    }
+                  : undefined
+              }
+              onDisableMultiLineWarning={() =>
+                updateSettingsWith((s) => ({ ...s, warnMultiLinePaste: false }))
+              }
+              onCancel={() => {
+                largePasteDialog.onCancel?.();
+                closeLargePasteDialog();
+              }}
+            />
+            <OpenSavedFileDialog
+              open={openSavedFileDialog.open}
+              filePath={openSavedFileDialog.filePath}
+              askAgain={settings.askOpenSavedFileInTab ?? true}
+              onAskAgainChange={(askAgain) =>
+                updateSettingsWith((s) => ({ ...s, askOpenSavedFileInTab: askAgain }))
+              }
+              onOpen={() => {
+                openEditorTab(openSavedFileDialog.filePath, false);
+                closeOpenSavedFileDialog();
+              }}
+              onCancel={closeOpenSavedFileDialog}
+            />
+            <UpdateNotification />
+            <PluginDenialToasts />
+            <ConfirmCloseTabDialog />
+            <ConfirmSessionCloseDialog />
+            <ConfirmWorkspaceLaunchDialog />
+            <ConfirmDetachTabDialog />
+            <CloseWindowDecisionDialog />
+            <SessionRestoreDialog />
+            <XServerConnectConsent />
+          </DialogLayerErrorBoundary>
+          {/* Outside the dialog layer, so a crash screen can still open them. */}
           <DiagnosticsExportDialog />
           <ReportProblemDialog />
-          <CrashReportViewer />
-          <UnlockDialog
-            open={unlockDialogOpen}
-            onOpenChange={setUnlockDialogOpen}
-            connectFallback={unlockConnectFallback}
-            onConnectWithoutSaved={skipUnlock}
-            waiting={unlockWaiters}
-          />
-          <SpawnPicker
-            open={spawnPickerVisible}
-            location={spawnPickerRequest?.location}
-            defaultNewWindow={spawnPickerRequest?.new_window ?? false}
-            onConfirm={(choice) => {
-              const request = spawnPickerRequest;
-              hideSpawnPicker();
-              if (request) void handleSpawnChoice(request, choice);
-            }}
-            onCancel={hideSpawnPicker}
-          />
-          <RecoveryDialog
-            open={recoveryDialogOpen}
-            onOpenChange={setRecoveryDialogOpen}
-            warnings={recoveryWarnings}
-          />
-          <RestoredOffHost />
-          <RestoreSafetyNoticeHost />
-          <ShortcutsOverlay open={shortcutsOverlayOpen} onOpenChange={setShortcutsOverlayOpen} />
-          <CommandPalette />
-          <OverlayViewPanel />
-          <LargePasteDialog
-            open={largePasteDialog.open}
-            charCount={largePasteDialog.charCount}
-            broadcastTargetCount={largePasteDialog.broadcastTargetCount}
-            details={largePasteDialog.details}
-            onConfirm={() => {
-              largePasteDialog.onConfirm?.();
-              closeLargePasteDialog();
-            }}
-            onConfirmOneLine={
-              largePasteDialog.onConfirmOneLine
-                ? () => {
-                    largePasteDialog.onConfirmOneLine?.();
-                    closeLargePasteDialog();
-                  }
-                : undefined
-            }
-            onDisableMultiLineWarning={() =>
-              updateSettingsWith((s) => ({ ...s, warnMultiLinePaste: false }))
-            }
-            onCancel={() => {
-              largePasteDialog.onCancel?.();
-              closeLargePasteDialog();
-            }}
-          />
-          <OpenSavedFileDialog
-            open={openSavedFileDialog.open}
-            filePath={openSavedFileDialog.filePath}
-            askAgain={settings.askOpenSavedFileInTab ?? true}
-            onAskAgainChange={(askAgain) =>
-              updateSettingsWith((s) => ({ ...s, askOpenSavedFileInTab: askAgain }))
-            }
-            onOpen={() => {
-              openEditorTab(openSavedFileDialog.filePath, false);
-              closeOpenSavedFileDialog();
-            }}
-            onCancel={closeOpenSavedFileDialog}
-          />
-          <UpdateNotification />
-          <PluginDenialToasts />
-          <ConfirmCloseTabDialog />
-          <ConfirmSessionCloseDialog />
-          <ConfirmWorkspaceLaunchDialog />
-          <ConfirmDetachTabDialog />
-          <CloseWindowDecisionDialog />
-          <SessionRestoreDialog />
-          <XServerConnectConsent />
           <ToastProvider />
           <NotificationHistory />
           <Announcer />

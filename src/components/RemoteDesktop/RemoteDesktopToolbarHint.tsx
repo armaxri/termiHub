@@ -1,0 +1,102 @@
+import { Keyboard } from "lucide-react";
+import { ICON_SIZE } from "@/components/ui/iconSize";
+import type { CommandKeyMode } from "./keyboardInput";
+
+/** The keyboard hint's ⌘ note (#6930): short in the bar, spelled out on hover. */
+const COMMAND_KEY_NOTE: Record<CommandKeyMode, { label: string; short: string; title: string }> = {
+  ctrl: {
+    label: "⌘ = Ctrl",
+    short: "⌘ = Ctrl",
+    title: "⌘ is sent as Ctrl; change it in the keyboard settings",
+  },
+  meta: {
+    label: "⌘ = Windows key",
+    short: "⌘ = Win",
+    title: "⌘ is sent as the Windows key; change it in the keyboard settings",
+  },
+};
+
+/** Text of the released hint in its full form. */
+const RELEASED_TEXT = "Keyboard to termiHub · click the desktop to type";
+
+/** Props for {@link RemoteDesktopToolbarHint}. */
+interface RemoteDesktopToolbarHintProps {
+  /** Whether the canvas holds the keyboard. */
+  captured: boolean;
+  /** The release chord as the user reads it, e.g. `Ctrl+Shift+Alt`. */
+  releaseChord: string;
+  /** What ⌘ sends on macOS, or `null` elsewhere. */
+  commandKey: CommandKeyMode | null;
+  /**
+   * The short form for a narrow toolbar (#6938): "To termiHub" / "To remote ·
+   * <chord> release". The full sentence stays the accessible text and tooltip.
+   */
+  compact?: boolean;
+  /** Leave the ⌘ note out of the bar (it stays in the tooltip and accessible text). */
+  hideCommandNote?: boolean;
+}
+
+/**
+ * Where the keyboard goes (#5836): to termiHub until the desktop is clicked, or
+ * to the remote desktop with the chord that releases it — plus what ⌘ sends on
+ * macOS (#6930).
+ */
+export function RemoteDesktopToolbarHint({
+  captured,
+  releaseChord,
+  commandKey,
+  compact = false,
+  hideCommandNote = false,
+}: RemoteDesktopToolbarHintProps) {
+  const commandNote = commandKey ? COMMAND_KEY_NOTE[commandKey] : null;
+
+  if (!captured) {
+    return (
+      <span
+        className={`rd-toolbar__hint${compact ? " rd-toolbar__hint--compact" : ""}`}
+        title={`Click the remote desktop to type into it; press ${releaseChord} to release it again`}
+        data-testid="remote-desktop-release-hint"
+        data-state="released"
+      >
+        {compact ? (
+          <>
+            <Keyboard size={ICON_SIZE.sm} aria-hidden />
+            <span aria-hidden>To termiHub</span>
+            <span className="sr-only">{RELEASED_TEXT}</span>
+          </>
+        ) : (
+          RELEASED_TEXT
+        )}
+      </span>
+    );
+  }
+
+  const showNote = commandNote !== null && !hideCommandNote;
+  return (
+    <span
+      className={`rd-toolbar__hint rd-toolbar__hint--captured${compact ? " rd-toolbar__hint--compact" : ""}`}
+      title={
+        commandNote
+          ? `${commandNote.title}. Press ${releaseChord} to return keyboard focus to termiHub`
+          : `Press ${releaseChord} to return keyboard focus to termiHub`
+      }
+      data-testid="remote-desktop-release-hint"
+      data-state="captured"
+      data-command-key={commandKey ?? undefined}
+    >
+      <Keyboard size={ICON_SIZE.sm} aria-hidden />
+      {compact ? <span className="sr-only">Keyboard to remote · </span> : "Keyboard to remote · "}
+      {compact && <span aria-hidden>To remote · </span>}
+      {showNote && (
+        <>
+          <span data-testid="remote-desktop-command-hint">
+            {compact ? commandNote.short : commandNote.label}
+          </span>{" "}
+          ·{" "}
+        </>
+      )}
+      {commandNote && !showNote && <span className="sr-only">{commandNote.label} · </span>}
+      <kbd>{releaseChord}</kbd> release
+    </span>
+  );
+}

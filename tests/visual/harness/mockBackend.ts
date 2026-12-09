@@ -1046,7 +1046,37 @@ const STORED_SECRET_ROWS = [
       },
     },
   },
+  {
+    id: STORED_SECRET_CONNECTIONS.password,
+    name: "Web Server",
+    folderId: "Work",
+    config: {
+      type: "ssh",
+      config: { host: "web.example.com", port: 22, username: "www", authMethod: "password" },
+    },
+  },
+  {
+    id: STORED_SECRET_CONNECTIONS.passphrase,
+    name: "Deploy Box",
+    folderId: "Work",
+    config: {
+      type: "ssh",
+      config: {
+        host: "deploy.example.com",
+        port: 22,
+        username: "deploy",
+        authMethod: "key",
+        keyPath: "~/.ssh/id_ed25519",
+      },
+    },
+  },
 ];
+
+/** The connection's own saved password / passphrase, by name only (#6965). */
+const STORED_CONNECTION_SECRETS: Record<string, { password: boolean; keyPassphrase: boolean }> = {
+  [STORED_SECRET_CONNECTIONS.password]: { password: true, keyPassphrase: false },
+  [STORED_SECRET_CONNECTIONS.passphrase]: { password: false, keyPassphrase: true },
+};
 
 /** The stored field secret names — never values — each connection reports. */
 const STORED_SECRET_KEYS: Record<string, { fields: string[]; hops: string[] }> = {
@@ -1567,6 +1597,13 @@ export function handleCommand(cmd: string, args: Args): unknown {
       }
       if (scenario.sshType || scenario.editorPickers) return STORED_SECRET_TYPES.slice(0, 1);
       return scenario.fileListing ? [LOCAL_BROWSABLE_TYPE] : [];
+    case "list_stored_connection_secrets":
+      return (
+        STORED_CONNECTION_SECRETS[String(args?.connectionId ?? "")] ?? {
+          password: false,
+          keyPassphrase: false,
+        }
+      );
     case "list_stored_field_secret_keys":
       return STORED_SECRET_KEYS[String(args?.connectionId ?? "")] ?? { fields: [], hops: [] };
     case "get_workspaces":
@@ -1769,6 +1806,16 @@ export function handleCommand(cmd: string, args: Args): unknown {
             code: "runtime_unavailable",
             message:
               "Selected runtime is Docker but the daemon at unix:///var/run/docker.sock is unreachable: error trying to connect: No such file or directory (os error 2)",
+          });
+        }
+        // A WSL distribution that was unregistered or renamed (#6991), in
+        // the backend's words.
+        const distribution = (args?.settings as { distribution?: unknown } | undefined)
+          ?.distribution;
+        if (distribution === "Ubuntu-22.04") {
+          return Promise.reject({
+            code: "not_found",
+            message: 'The WSL distribution "Ubuntu-22.04" is not installed.',
           });
         }
         // A local shell whose custom shell program is missing (#6749), in
