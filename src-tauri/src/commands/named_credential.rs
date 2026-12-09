@@ -10,15 +10,16 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::State;
-use tracing::{debug, warn};
+use tracing::debug;
 use zeroize::Zeroizing;
 
+use super::credential::read_failure;
 use crate::connection::manager::ConnectionManager;
 use crate::credential::named::{
     find_usages, NamedCredential, NamedCredentialError, NamedCredentialKind,
     NamedCredentialRegistry, NamedCredentialUsage,
 };
-use crate::credential::{CredentialManager, CredentialType};
+use crate::credential::{CredentialManager, CredentialReadError, CredentialType};
 
 /// A named credential plus who references it, for the management UI.
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -115,26 +116,28 @@ pub fn delete_named_credential(
 /// Resolve a named credential's secret for a connect, or `null`.
 ///
 /// Mirrors `resolve_credential`: an unknown id, a kind that does not match
-/// `credential_type`, a missing secret or a locked / failing store all yield
-/// `null` (a locked store also triggers the unlock prompt event), so the
-/// connect flow falls back to prompting.
+/// `credential_type` or a missing secret yield `null`, so the connect flow
+/// falls back to prompting. A store that cannot be read is a typed
+/// [`CredentialReadError`] (#6964); a locked store also triggers the unlock
+/// prompt event.
 #[tauri::command]
 pub fn resolve_named_credential(
     id: String,
     credential_type: String,
     registry: State<'_, Arc<NamedCredentialRegistry>>,
     manager: State<'_, Arc<CredentialManager>>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, CredentialReadError> {
     let credential_type = match CredentialType::from_type_str(&credential_type) {
         Some(t @ (CredentialType::Password | CredentialType::KeyPassphrase)) => t,
-        _ => return Err(format!("Unsupported credential type: {credential_type}")),
+        _ => {
+            return Err(CredentialReadError::invalid_request(
+                &manager.get_mode(),
+                format!("Unsupported credential type: {credential_type}"),
+            ))
+        }
     };
     debug!(id = %id, credential_type = %credential_type, "Resolving shared credential");
-    match registry.resolve(&**manager, &id, &credential_type) {
-        Ok(value) => Ok(value),
-        Err(e) => {
-            warn!(id = %id, "Failed to resolve shared credential: {e}");
-            Ok(None)
-        }
-    }
+    registry
+        .resolve(&**manager, &id, &credential_type)
+        .map_err(|e| read_failure(&manager, &format!("shared credential {id}"), &e))
 }

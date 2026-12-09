@@ -204,7 +204,13 @@ breaks is fixed right away. So **Rendered Visual Checks**, **Build on
 ubuntu-latest** (the release compile), **Windows cmd Script Smoke**, **Plugin
 Packaging** and **Release Check (Windows .cmd)** no longer run on a PR into
 `develop`; every push to `develop` runs them (Release Check on its paths). A PR
-runs no macOS and no Windows job at all.
+runs no macOS and no Windows job at all. A second pass (same day) cut the
+vitest shards from three to two, folded **Test-ID Drift Guard** into Frontend
+Code Quality and **Rustdoc (-D warnings)** into Rust Code Quality as steps
+(two runner slots fewer), and moved two non-lint steps post-merge: the example
+plugin packaging in Rust Code Quality and the RUSTSEC `cargo deny check
+advisories` in RDP Sidecar Quality (time-based, not caused by the PR; a PR that
+changes the sidecar lockfile still gets it from Security Audit).
 
 **Per-PR lane.** A `Detect Changed Areas` job classifies the PR's changed files
 ([`scripts/internal/ci-changes.mjs`](../scripts/internal/ci-changes.mjs)) and
@@ -212,16 +218,16 @@ each job runs only if the PR can affect it:
 
 | Check                                                     | Runs on a PR when…                                                     |
 | --------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Rust Code Quality (fmt, clippy, feature iso)              | Rust or `rdp-sidecar/` changed                                         |
+| Rust Code Quality (fmt, clippy, feature iso, rustdoc)     | Rust or `rdp-sidecar/` changed; comment-only Rust: fmt + rustdoc only  |
 | Frontend Code Quality (lint, tsc, prettier, IPC contract) | frontend, Rust, or docs/Markdown changed                               |
+| … its Test-ID drift guard step                            | frontend or `tests/system/` changed (harness-only: this step only)     |
 | Run Tests (ubuntu-latest, 1/2) and (ubuntu-latest, 2/2)   | Rust changed — each shard runs half of the Rust tests (#5465)          |
-| Frontend Tests (1/3, 2/3, 3/3)                            | frontend changed — vitest in 3 shards, no coverage on a PR             |
+| Frontend Tests (1/2, 2/2)                                 | frontend changed — vitest in 2 shards, no coverage on a PR             |
 | RDP Sidecar Quality                                       | `rdp-sidecar/` changed                                                 |
 | Shell Script Quality                                      | a shell/cmd script changed                                             |
 | Workflow Lint (actionlint)                                | a `.github/` file changed                                              |
-| Rustdoc (-D warnings) + `cargo fmt`                       | Rust changed, including comment-only Rust changes                      |
 | Plugin IPC Fuzz Crate (stable check)                      | `plugin-runner/`, `plugin-api/`, `win-security/` or Cargo.toml changed |
-| System-Test Harness / Test-ID Drift Guard                 | `tests/system/` or files it reads (drift guard: also frontend)         |
+| System-Test Harness (machinery)                           | `tests/system/` or files it reads                                      |
 | Security Audit                                            | a dependency manifest/lockfile changed                                 |
 | Vendored Forks Consistency                                | `vendor/**`, a lockfile or `docs/supply-chain.md` changed              |
 | Lint Commit Messages                                      | always                                                                 |
@@ -235,7 +241,7 @@ hash partition of the bulk phase (`CI_RUST_TESTS_SHARD=k/2` in
 [`ci-rust-tests.sh`](../scripts/internal/ci-rust-tests.sh)). Shard 1 also runs
 the once-only steps: the doc-tests, the heavy (capped-thread) phase, the
 real-keychain tests and a check that the partitions are disjoint and list every
-bulk test. The vitest suite runs as three `Frontend Tests (k/3)` legs, each a
+bulk test. The vitest suite runs as two `Frontend Tests (k/2)` legs, each a
 `--shard` with blob reports. Post-merge only, the legs collect coverage and
 **Frontend Tests (coverage)** merges them and checks the coverage floors once,
 over the whole suite; on a PR the legs run without coverage (CI strategy
@@ -251,8 +257,9 @@ commit-lint; a docs-only PR runs commit-lint plus the Markdown checks.
 
 **Comment-only Rust changes (#3903).** A workspace `.rs` file whose changed lines
 (added and removed) are **all** whole-line `//`, `///` or `//!` comments counts
-as a docs change, not a Rust change: the PR runs `cargo fmt --check` and Rustdoc
-(`-D warnings`) and skips Clippy and the Rust tests. Code with a trailing comment, a `//` line
+as a docs change, not a Rust change: Rust Code Quality runs only its policy
+checks, `cargo fmt --check` and the rustdoc build (`-D warnings`), and the PR
+skips Clippy and the Rust tests. Code with a trailing comment, a `//` line
 inside a string or block comment, a doctest line (inside a doc code fence), a
 file that uses ts-rs (its docs flow into `src/types/generated`), and an added,
 deleted or renamed file all keep the full Rust lane. Clippy's doc lints on a
@@ -262,8 +269,8 @@ comment-only change surface post-merge.
 newest commit on the PR branch) has `[skip-tests]` anywhere in its message, that
 PR run skips the test lanes: Run Tests (the Linux shards), Frontend Tests and
 the System-Test Harness (machinery). Detect Changed Areas, Lint Commit Messages, Rust and Frontend
-Code Quality (fmt, clippy, eslint, tsc, prettier), Rustdoc, actionlint, the shell
-and Markdown lints, the Test-ID Drift Guard and the PR Gate still run. The skipped
+Code Quality (fmt, clippy, rustdoc, eslint, tsc, prettier, the Test-ID drift
+guard), actionlint, the shell and Markdown lints and the PR Gate still run. The skipped
 jobs pass the gate. The job summary of `Detect Changed Areas` shows
 `tests skipped by [skip-tests] on <sha>`.
 
@@ -294,7 +301,9 @@ PR's Rust tests pass on Linux; the vitest suite and its coverage floors pass
 and Vite production bundle (Build on ubuntu-latest); the rendered visual checks
 (Rendered Visual Checks); the Windows `.cmd` smoke (Windows cmd Script Smoke)
 and the `release-check.cmd` gates; plugin package-then-load and the sandbox
-escape probe on any OS (Plugin Packaging); Rust tests and vitest on
+escape probe on any OS (Plugin Packaging) and the example plugin packaging step
+of Rust Code Quality; the RDP sidecar's RUSTSEC advisory check for PRs that do
+not touch its lockfile; the per-feature rustdoc builds; Rust tests and vitest on
 **macOS** and **Windows**; Windows clippy (Rust Code Quality (Windows)) and the
 Windows live-agent TCP tests (Agent Live Tests (Windows, serial)), #5465;
 release compiles/installers on macOS, Windows
@@ -312,7 +321,7 @@ Plugin Packaging, Release Check) on a PR branch before merging, dispatch it by h
 **Post-merge lane.** Every push to `develop` or `main` runs **every** job above
 on **every** platform — Code Quality with the full three-OS test matrix (plus the
 Windows clippy and serial live-agent jobs), Security
-Audit (also daily), Bundle Size, Rustdoc, the full Agent matrix, Plugin
+Audit (also daily), Bundle Size, the per-feature rustdoc builds, the full Agent matrix, Plugin
 Packaging, Build on ubuntu-latest and Dev Build. **Terminal Glyph Checks**
 (Windows + macOS) and **Frontend Tests (coverage)** (CI strategy 2026-12-08), and
 **Rendered Visual Checks**, **Windows cmd Script Smoke**, **Build on
@@ -441,8 +450,16 @@ pull-request, force-push and deletion rules for each long-lived branch.
 | Branch                  | Status in the file                                                   | Required checks                                                                                                                                                                                                                             |
 | ----------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `main`                  | enforced (mirrors the live settings)                                 | Rust Code Quality, Frontend Code Quality, Lint Commit Messages, Security Audit, Run Tests (ubuntu-latest), Run Tests (macos-latest), Run Tests (windows-latest), Build on ubuntu-latest, Build on macos-latest-arm, Build on windows-latest |
-| `main` (pending, #3677) | **pending** — applied when the next release PR into `main` is opened | Same as `develop`: Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), Test-ID Drift Guard, **PR Gate**                                             |
-| `develop`               | **proposed** — the maintainer applies it                             | Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), Test-ID Drift Guard, **PR Gate**                                                                |
+| `main` (pending, #3677) | **pending** — applied when the next release PR into `main` is opened | Same as `develop`: Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate**                                                                  |
+| `develop`               | **proposed** — the maintainer applies it                             | Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate**                                                                                     |
+
+**Renaming or removing a required job.** A required name that no job reports
+any more blocks every PR (GitHub waits for it forever). Test-ID Drift Guard and
+Rustdoc (-D warnings) became steps of Frontend and Rust Code Quality in the lean
+PR lane (2026-12-09), so re-apply `develop`'s set
+(`scripts/internal/apply-branch-protection.sh --branch develop --apply`) before
+or together with merging that change if the live settings still require
+`Test-ID Drift Guard`.
 
 Other rules: `main` enforces the rules for admins and requires a pull request
 (0 approvals); `develop` lets an admin override (for example to land a fix past
@@ -1899,13 +1916,15 @@ exact commit:
 | [Code Quality](../.github/workflows/code-quality.yml) (post-merge push run on that commit)     | `push`              | the full three-OS test matrix, **Rust Code Quality (Windows)** and **Agent Live Tests (Windows, serial)**                                                                                                                                                                                |
 | [Dev Build](../.github/workflows/dev-build.yml) (post-merge push run on that commit)           | `push`              | the full app build on all five platforms plus all seven agent binaries, incl. Windows x64 and ARM64 (CI-015, #4302)                                                                                                                                                                      |
 | [Security Audit](../.github/workflows/security-audit.yml) (post-merge push run on that commit) | `push`              | cargo audit/deny, the pnpm production and full-tree audits, the pnpm-overrides check and the third-party notices gate (#4282)                                                                                                                                                            |
+| [Build](../.github/workflows/build.yml) (post-merge push run on that commit)                   | `push`              | the Linux release compile and Vite production bundle plus its release-binary guards: plugin-runner digest, no test-bridge code, shell-integration CLI smoke (#7025; post-merge only since the lean PR lane)                                                                              |
 
 The newest run decides, so a later red re-run outranks an earlier green one. A run that is
 still in progress fails the gate too.
 
 Dev Build is `cancel-in-progress`, so when a newer push lands on the branch before it
-finishes, the release commit's run concludes `cancelled` and blocks the gate. Code Quality
-and Security Audit cancel superseded runs on `develop` too (never on `main`). Re-run a
+finishes, the release commit's run concludes `cancelled` and blocks the gate. Code Quality,
+Security Audit and Build never cancel a running push run, but a pending one that a newer
+push replaces concludes `cancelled` too. Re-run a
 cancelled run (`gh run rerun <run id>`) and wait for green. A _failed_ Dev Build is a broken
 full build on the release commit: fix it and re-tag.
 

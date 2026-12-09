@@ -100,6 +100,22 @@ describe("connectSavedConnection — unattended refusals (#3527)", () => {
     expectNoPromptAndNoTab();
   });
 
+  it("refuses with the read failure when the store could not be read (#6964)", async () => {
+    mockedResolveCredential.mockRejectedValue({
+      kind: "accessDenied",
+      store: "os_keychain",
+      reason: "OSStatus -25293 errSecAuthFailed",
+      message: "m",
+    });
+    const result = await connectSavedConnection(ssh("password"), unattended);
+    expect(result).toEqual({
+      status: "refused",
+      reason:
+        "the saved credential couldn't be read from the OS Keychain (OSStatus -25293 errSecAuthFailed)",
+    });
+    expectNoPromptAndNoTab();
+  });
+
   it("refuses an encrypted key with no stored passphrase: needs a key passphrase", async () => {
     mockedIsSshKeyEncrypted.mockResolvedValue(true);
     const result = await connectSavedConnection(

@@ -183,7 +183,8 @@ class TestProductRunRound2Polish(
         )
         self.switch_to_tab(tab)
         self.wait(lambda: self.driver.read_terminal(tab).strip(), what="the prompt")
-        self.run_command("exit")
+        # `exit 3`: a clean `exit` would close the tab itself (#6751, #7036).
+        self.run_command("exit 3")
         self.wait(lambda: self.terminal_session_exited(tab), what=f"the {name!r} shell to exit")
         return tab
 

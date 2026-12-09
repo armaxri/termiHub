@@ -159,7 +159,7 @@ describe("resolveConnectionCredential", () => {
     });
   });
 
-  it("falls through on store error for password auth", async () => {
+  it("falls through on store error for password auth, keeping why (#6964)", async () => {
     mockedResolveCredential.mockRejectedValue(new Error("Store locked"));
 
     const result = await resolveConnectionCredential("conn-5", "password", true);
@@ -168,19 +168,55 @@ describe("resolveConnectionCredential", () => {
       password: null,
       usedStoredCredential: false,
       credentialType: "password",
+      readError: { kind: "failed", store: "none", reason: "Store locked", message: "Store locked" },
     });
   });
 
-  it("falls through on store error for key passphrase", async () => {
+  it("falls through on store error for key passphrase, keeping why (#6964)", async () => {
     mockedResolveCredential.mockRejectedValue(new Error("Store locked"));
 
     const result = await resolveConnectionCredential("conn-6", "key", true);
 
-    expect(result).toEqual({
-      password: null,
-      usedStoredCredential: false,
-      credentialType: "key_passphrase",
+    expect(result.password).toBeNull();
+    expect(result.credentialType).toBe("key_passphrase");
+    expect(result.readError?.kind).toBe("failed");
+  });
+
+  it("keeps the backend's typed read error, so a denial is not 'not found' (#6964)", async () => {
+    const denied = {
+      kind: "accessDenied",
+      store: "os_keychain",
+      reason: "PlatformFailure, OSStatus -25293 errSecAuthFailed",
+      message: "Failed to read OS keychain entry for conn-7:password: …",
+    };
+    mockedResolveCredential.mockRejectedValue(denied);
+
+    const result = await resolveConnectionCredential("conn-7", "password", true);
+
+    expect(result.usedStoredCredential).toBe(false);
+    expect(result.readError).toEqual(denied);
+  });
+
+  it("a missing secret carries no read error", async () => {
+    mockedResolveCredential.mockResolvedValue(null);
+
+    const result = await resolveConnectionCredential("conn-8", "password", true);
+
+    expect(result.readError).toBeUndefined();
+  });
+
+  it("a shared credential's read error is kept too (#6964)", async () => {
+    mockedResolveNamed.mockRejectedValue({
+      kind: "unavailable",
+      store: "os_keychain",
+      reason: "NoStorageAccess: no secret service",
+      message: "m",
     });
+
+    const result = await resolveConnectionCredential("conn-9", "password", false, "nc-1");
+
+    expect(result.namedCredentialId).toBe("nc-1");
+    expect(result.readError?.kind).toBe("unavailable");
   });
 
   describe("with a shared named credential (#3557)", () => {

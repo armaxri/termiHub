@@ -127,21 +127,24 @@ class TestAgentUpdateBannerLive(
         text = self.wait_agent_update_banner(agent["id"])
         # The strip sits under its agent's row (#5821): its region names the
         # agent, its text the version on offer and when the staged binary lands
-        # (sessions left by other suites on the shared host hold it up, named).
+        # (sessions left by other suites on the shared host hold it up, counted).
         banner = self.agent_update_banner_testid(agent["id"])
         region = self.driver.get_attribute(banner, "aria-label")
         assert region == f'Update for "{agent["name"]}"'
         assert self.NEW_VERSION in text
-        assert re.search(
-            r"The agent restarts and reconnects\.|Waits for \d+ sessions? \(.+\) to close\.", text
-        ), text
+        waiting = re.search(r"Waits for (\d+) open sessions? to close\.", text)
+        assert waiting or "The agent restarts and reconnects." in text, text
         # The secondary button puts the update off; "Close" beside "to close."
-        # read as closing the session (#5980). A held-up update says under the
-        # apply button that the sessions keep running.
+        # read as closing the session (#5980). The apply button says when the
+        # update happens (#7039); the held-up sessions' names are in the list.
         assert self.driver.get_text(f"{self.UPDATE_BANNER_DISMISS}-{agent['id']}") == "Later"
-        assert "Restart agent and update" in text
-        kept = re.search(r"Your (session keeps|\d+ sessions keep) running\.", text)
-        assert bool(kept) == ("Waits for" in text), text
+        apply = self.driver.get_text(f"{self.UPDATE_BANNER_APPLY}-{agent['id']}").strip()
+        if waiting:
+            assert apply == "Update when sessions close", apply
+            names = self.agent_update_banner_session_names(agent["id"])
+            assert len(names) == int(waiting.group(1)), (names, text)
+        else:
+            assert apply == "Restart agent and update", apply
 
         # The event folded through the real listener into the store.
         update = self.agent_update_state(agent["id"])

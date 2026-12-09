@@ -165,6 +165,35 @@ describe("resolveConnectSecret", () => {
     });
   });
 
+  it("says in the prompt why the saved passphrase could not be read (#6964)", async () => {
+    mockedKeyEncrypted.mockResolvedValue(true);
+    mockedResolve.mockResolvedValue({
+      password: null,
+      usedStoredCredential: false,
+      credentialType: "key_passphrase",
+      readError: {
+        kind: "unavailable",
+        store: "os_keychain",
+        reason: "NoStorageAccess: no secret service",
+        message: "m",
+      },
+    });
+    requestPassword.mockResolvedValue({ password: "pass", shouldSave: false });
+    await resolveConnectSecret({
+      schema: SCHEMA,
+      settings: KEY_SETTINGS,
+      connectionId: "c1",
+      requestPassword,
+    });
+    expect(requestPassword).toHaveBeenCalledWith(
+      "h.example",
+      "alice",
+      "termiHub couldn't reach the OS Keychain (NoStorageAccess: no secret service), so the saved passphrase couldn't be read. Enter the passphrase to connect, or choose Master password in Settings ▸ Passwords.",
+      "key_passphrase",
+      { keyPath: "/k" }
+    );
+  });
+
   it("returns the prompt's own Save choice with the secret (#4474)", async () => {
     requestPassword.mockResolvedValue({ password: "pw", shouldSave: true });
     const r = await resolveConnectSecret({
