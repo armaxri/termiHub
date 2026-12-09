@@ -9,9 +9,9 @@ import {
 /** An open modal dialog: the shared `Modal` and any other `aria-modal` dialog. */
 const OPEN_MODAL_SELECTOR = '[aria-modal="true"]';
 
-/** How many modal dialogs are open right now. */
-function openModalCount(): number {
-  return document.querySelectorAll(OPEN_MODAL_SELECTOR).length;
+/** The modal dialogs open right now. */
+function openModals(): Set<Element> {
+  return new Set(document.querySelectorAll(OPEN_MODAL_SELECTOR));
 }
 
 /**
@@ -20,24 +20,27 @@ function openModalCount(): number {
  * confirmations still showing go too (#5830): old feedback never mixes with
  * the new decision the dialog asks for. Undo offers (a toast with a button)
  * are hidden instead and come back, with their remaining lifetime, once the
- * dialog closes (#5914): an unrelated dialog never takes a recovery away.
- * Errors and loading toasts stay.
+ * dialog that hid them closes (#5914): an unrelated dialog never takes a
+ * recovery away, and a dialog under it closing first never brings it back
+ * over the open one. Errors and loading toasts stay.
  * Watches the DOM rather than the `Modal` component so every dialog counts,
  * whatever opened it.
  */
 export function useDismissOnModalOpen(): void {
   useEffect(() => {
-    let open = openModalCount();
+    let open = openModals();
     const check = () => {
-      const now = openModalCount();
-      if (now > open) {
-        dismissModalStaleToasts();
-        hideOffersForDialog(open);
-        toast.dismissTransient();
-      } else if (now < open) {
-        restoreOffersAfterDialog(now);
-      }
+      const now = openModals();
+      const closed = Array.from(open).some((dialog) => !now.has(dialog));
+      const opened = Array.from(now).filter((dialog) => !open.has(dialog));
       open = now;
+      if (closed) restoreOffersAfterDialog((dialog) => now.has(dialog as Element));
+      const newest = opened[opened.length - 1];
+      if (newest) {
+        dismissModalStaleToasts();
+        hideOffersForDialog(newest);
+        toast.dismissTransient();
+      }
     };
     const mutations = new MutationObserver(check);
     mutations.observe(document.body, {
