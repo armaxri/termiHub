@@ -11,13 +11,15 @@
 //
 // The Linux glibc floor is LINUX_GLIBC_FLOOR below, and nowhere else by hand:
 // release.yml and dev-build.yml build the Linux legs on ubuntu-22.04 and
-// ubuntu-22.04-arm (#7226), whose glibc is 2.35, so `termihub` can link against
-// at most GLIBC_2.35. (On ubuntu-24.04 it needed GLIBC_2.39, measured with
-// `objdump -T usr/bin/termihub | grep GLIBC_` on the dev-build .deb,
-// 2026-12-09.) Measure the 22.04 build the same way: if its newest GLIBC_
-// symbol is older than 2.35, lower the floor to it. The release smokes install
-// and launch the packages on ubuntu-22.04 and ubuntu-22.04-arm, which proves
-// the floor holds. If the Linux build runners change, update the constants here,
+// ubuntu-22.04-arm (#7226), whose glibc is 2.35, so the binaries can link
+// against at most GLIBC_2.35. The floor is the newest GLIBC_ symbol they
+// actually reference, measured with `objdump -T <binary> | grep GLIBC_`.
+// Measured 2026-12-09 on the first ubuntu-22.04 Dev Build (#7226,
+// dev-develop-latest x64 .deb): termihub, termihub-plugin-runner and
+// termihub-rdp-helper all top out at GLIBC_2.34. (The earlier ubuntu-24.04
+// build needed GLIBC_2.39.) The release smokes install and launch the packages
+// on ubuntu-22.04 and ubuntu-22.04-arm, which proves the floor holds. If the
+// Linux build runners change, re-measure and update the constants here,
 // then paste `node scripts/internal/install-first-launch.mjs --readme` into
 // README.md and fix the CHANGELOG line install-first-launch.test.mjs points at.
 //
@@ -37,11 +39,20 @@
 import { isMainModule } from "./is-main-module.mjs";
 
 /** The oldest glibc the Linux release binaries run on. */
-export const LINUX_GLIBC_FLOOR = "2.35";
+export const LINUX_GLIBC_FLOOR = "2.34";
 
-/** The oldest common distributions that ship LINUX_GLIBC_FLOOR or newer. */
+/**
+ * The oldest common distributions that ship LINUX_GLIBC_FLOOR or newer and
+ * WebKitGTK 4.1. Only list a distribution that has both: RHEL, Rocky and
+ * AlmaLinux 9 have glibc 2.34 but only WebKitGTK 4.0 (webkit2gtk3, checked in
+ * the Rocky 9 AppStream repo 2026-12-10), and Fedora 35 (glibc 2.34) predates
+ * the webkit2gtk4.1 package, so neither is listed.
+ */
 export const LINUX_SUPPORTED_DISTROS =
   "Ubuntu 22.04, Debian 12, Fedora 36, Raspberry Pi OS (64-bit) Bookworm or newer";
+
+/** Distributions that meet LINUX_GLIBC_FLOOR but do not ship WebKitGTK 4.1. */
+export const LINUX_NO_WEBKIT41_DISTROS = "RHEL, Rocky Linux and AlmaLinux 9";
 
 /** Common distributions whose glibc is older than LINUX_GLIBC_FLOOR. */
 export const LINUX_TOO_OLD_DISTROS = "Ubuntu 20.04, Debian 11 and Raspberry Pi OS Bullseye";
@@ -71,8 +82,10 @@ export const SYSTEM_REQUIREMENTS = [
     "have; if it is missing, the installer downloads it (this needs an internet connection).",
   "- **macOS:** macOS 11 (Big Sur) or later on Apple Silicon. The Intel build declares " +
     "macOS 10.13 as its minimum, but only current macOS releases are tested.",
-  `- **Linux:** 64-bit (x64 or ARM64) with glibc ${LINUX_GLIBC_FLOOR} or newer, that is ` +
-    `${LINUX_SUPPORTED_DISTROS}, and WebKitGTK 4.1 (the \`.deb\` and \`.rpm\` pull it in). ` +
+  `- **Linux:** 64-bit (x64 or ARM64) with glibc ${LINUX_GLIBC_FLOOR} or newer and ` +
+    "WebKitGTK 4.1 (the `.deb` and `.rpm` pull it in), for example " +
+    `${LINUX_SUPPORTED_DISTROS}. ${LINUX_NO_WEBKIT41_DISTROS} have glibc ` +
+    `${LINUX_GLIBC_FLOOR} but no WebKitGTK 4.1, so the \`.rpm\` does not install there. ` +
     `On older systems such as ${LINUX_TOO_OLD_DISTROS} termiHub does not start: the ` +
     `loader reports that \`GLIBC_${LINUX_GLIBC_FLOOR}\` is not found. 32-bit Raspberry Pi ` +
     "OS is not supported. The AppImage also needs FUSE 2 (see the Linux install steps).",
