@@ -86,6 +86,7 @@ import { useRovingListNav } from "@/hooks/useRovingListNav";
 import { useOsFileDrop } from "@/hooks/useOsFileDrop";
 import { useLocalDirWatch } from "@/hooks/useLocalDirWatch";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
+import { deleteConfirmCopy } from "@/utils/deleteConfirmCopy";
 import {
   fileBrowserPlaceholderTitle,
   resolveFileBrowserPlaceholder,
@@ -95,8 +96,11 @@ import { OwnerDialog } from "./OwnerDialog";
 import { SymlinkDialog } from "./SymlinkDialog";
 import {
   FileBrowserPathBar,
+  historyMouseButton,
+  historyShortcut,
   isEditPathShortcut,
   type FileBrowserPathBarHandle,
+  type NavHistoryDirection,
 } from "./FileBrowserPathBar";
 import { FileBrowserDndProvider } from "./FileBrowserDndProvider";
 import { FileMoveConflictDialog } from "./FileMoveConflictDialog";
@@ -111,7 +115,7 @@ import { useFileRowDnd } from "./fileBrowserDnd";
 import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
 import { useFileDragOut } from "@/hooks/useFileDragOut";
 import { useFileBookmarkScope, useFileBrowserOwnerTab } from "@/hooks/useFileBookmarkScope";
-import { fileBrowserHost } from "@/utils/fileBrowserHost";
+import { fileBrowserHost, remoteHostLabel } from "@/utils/fileBrowserHost";
 import { FileBrowserHostLabel } from "./FileBrowserHostLabel";
 import { useRemoteDesktopBrowseStore } from "@/store/remoteDesktopBrowseStore";
 import { RemoteDesktopBrowseRoute } from "@/components/RemoteDesktop/RemoteDesktopBrowseRoute";
@@ -1122,6 +1126,7 @@ export function FileBrowser() {
     copyEntry,
     cutEntry,
     pasteEntry,
+    history,
     mode,
   } = useFileBrowser();
 
@@ -1183,6 +1188,7 @@ export function FileBrowser() {
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [lastClickedPath, setLastClickedPath] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{
+    title: string;
     message: string;
     onConfirm: () => void;
   } | null>(null);
@@ -1315,6 +1321,47 @@ export function FileBrowser() {
     resetNavState();
     navigateUp();
   }, [navigateUp, resetNavState]);
+
+  // Back / Forward through the folders this browser showed (#7101): the
+  // header buttons, Cmd+[ / Cmd+] (macOS) or Alt+Left / Alt+Right, and the
+  // mouse's back / forward buttons, anywhere in the focused browser.
+  const { goBack, goForward, rememberCurrentFolder } = history;
+  const handleHistoryStep = useCallback(
+    (direction: NavHistoryDirection) => {
+      resetNavState();
+      if (direction === "back") goBack();
+      else goForward();
+    },
+    [goBack, goForward, resetNavState]
+  );
+
+  const handleBrowserKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      const step = historyShortcut(e);
+      if (step) {
+        e.preventDefault();
+        handleHistoryStep(step);
+        return;
+      }
+      handleEditPathShortcut(e);
+    },
+    [handleHistoryStep, handleEditPathShortcut]
+  );
+
+  const handleBrowserMouseUp = useCallback(
+    (e: React.MouseEvent) => {
+      const step = historyMouseButton(e);
+      if (!step) return;
+      e.preventDefault();
+      handleHistoryStep(step);
+    },
+    [handleHistoryStep]
+  );
+
+  const handleNavigateToCwd = useCallback(() => {
+    rememberCurrentFolder();
+    navigateToCwd();
+  }, [rememberCurrentFolder, navigateToCwd]);
 
   const toggleSort = useCallback((key: FileSortKey) => {
     setSort((prev) => nextFileSort(prev, key));
@@ -1531,7 +1578,7 @@ export function FileBrowser() {
         }
         case "delete": {
           setDeleteConfirm({
-            message: `Delete ${entry.isDirectory ? "directory" : "file"} "${entry.name}"?`,
+            ...deleteConfirmCopy([entry], remoteHostLabel(host)),
             onConfirm: () => {
               // The row goes away; that is the confirmation (#5859).
               deleteEntry(entry.path, entry.isDirectory).catch((err: unknown) =>
@@ -1553,6 +1600,7 @@ export function FileBrowser() {
       cutEntry,
       deleteEntry,
       showFileOpFailure,
+      host,
     ]
   );
 
@@ -1799,7 +1847,7 @@ export function FileBrowser() {
         }
         case "delete": {
           setDeleteConfirm({
-            message: `Delete ${entries.length} items?`,
+            ...deleteConfirmCopy(entries, remoteHostLabel(host)),
             onConfirm: () => {
               // Settle every delete independently so a partial failure never
               // hides which items were actually removed (#1394).
@@ -1826,7 +1874,7 @@ export function FileBrowser() {
         }
       }
     },
-    [displayEntries, selectedPaths, copyEntry, cutEntry, deleteEntry, downloadFile]
+    [displayEntries, selectedPaths, copyEntry, cutEntry, deleteEntry, downloadFile, host]
   );
 
   // Delete and Ctrl/Cmd+C, X, V on the list run the same actions as the row
@@ -1921,8 +1969,12 @@ export function FileBrowser() {
         onManage={() => setBookmarksManageOpen(true)}
       />
     ),
+    backTarget: history.backTarget,
+    forwardTarget: history.forwardTarget,
+    onBack: () => handleHistoryStep("back"),
+    onForward: () => handleHistoryStep("forward"),
     onNavigateUp: handleNavigateUp,
-    onNavigateToCwd: navigateToCwd,
+    onNavigateToCwd: handleNavigateToCwd,
     onCdHere: cdToCurrentPath,
     onRefresh: refresh,
     onOpenTransferView: handleOpenTransferView,
@@ -2002,9 +2054,11 @@ export function FileBrowser() {
     <div
       className={`file-browser${isDragOver ? " file-browser--drag-over" : ""}`}
       ref={setContainerRef}
-      // Not a control: it catches Cmd/Ctrl+L bubbling up from inside the browser.
+      // Not a control: it catches Cmd/Ctrl+L and Back/Forward (keys and the
+      // mouse's back / forward buttons) bubbling up from inside the browser.
       role="presentation"
-      onKeyDown={handleEditPathShortcut}
+      onKeyDown={handleBrowserKeyDown}
+      onMouseUp={handleBrowserMouseUp}
     >
       <FileBrowserDndProvider onDrop={requestTransfer} onDragOut={handleDragOut}>
         {isDragOver && (
@@ -2270,6 +2324,7 @@ export function FileBrowser() {
       )}
       <ConfirmDeleteDialog
         open={deleteConfirm !== null}
+        title={deleteConfirm?.title}
         message={deleteConfirm?.message ?? ""}
         onConfirm={() => {
           deleteConfirm?.onConfirm();

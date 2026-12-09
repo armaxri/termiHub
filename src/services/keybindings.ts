@@ -244,6 +244,17 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
   },
   {
+    // Pin or unpin the active tab (#7060). The terminal keeps program keys
+    // (2026-10-15): Cmd+Option+P on macOS, Alt+Shift+P elsewhere, like the
+    // other tab shortcuts; neither is bound to anything else.
+    action: "toggle-pin-tab",
+    label: "Pin or unpin tab",
+    category: "terminal",
+    macDefault: { key: "p", meta: true, alt: true },
+    winLinuxDefault: { key: "P", alt: true, shift: true },
+    configurable: true,
+  },
+  {
     action: "clear-terminal",
     label: "Clear terminal",
     category: "terminal",
@@ -729,6 +740,33 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     // it themselves, so a terminal keeps Ctrl+L (clear screen).
     macDefault: { key: "l", meta: true },
     winLinuxDefault: { key: "l", ctrl: true },
+    configurable: true,
+    scope: "file-browser",
+  },
+  // Back / Forward through the folders a file browser or transfer pane showed
+  // (#7101): Finder's Cmd+[ / Cmd+], Explorer's and Nautilus' Alt+Left /
+  // Alt+Right. On macOS, Safari's Cmd+Left / Cmd+Right also work, on any
+  // layout: a German keyboard has no plain "[" key. Scoped like the path
+  // editor, so they never reach a terminal and stay clear of Focus panel
+  // (Alt+Shift+Arrow, Cmd+Alt+Arrow), tab reordering (Mod+Shift+Arrow) and the
+  // tab-group keys (Cmd/Ctrl+Shift+[ / ]).
+  {
+    action: "file-browser-back",
+    label: "File browser: back",
+    category: "navigation",
+    macDefault: { key: "[", meta: true },
+    macAlternates: [{ key: "ArrowLeft", meta: true }],
+    winLinuxDefault: { key: "ArrowLeft", alt: true },
+    configurable: true,
+    scope: "file-browser",
+  },
+  {
+    action: "file-browser-forward",
+    label: "File browser: forward",
+    category: "navigation",
+    macDefault: { key: "]", meta: true },
+    macAlternates: [{ key: "ArrowRight", meta: true }],
+    winLinuxDefault: { key: "ArrowRight", alt: true },
     configurable: true,
     scope: "file-browser",
   },

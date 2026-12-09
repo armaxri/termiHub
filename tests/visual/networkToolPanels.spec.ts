@@ -40,11 +40,12 @@ const STATES = {
   "ping--running": "A ping in progress: replies so far, the live stats, and Stop.",
   "ping--results": "A finished ping: every reply, the latency graph and the closing stats.",
   "ping--error": "A ping that failed: host name not found, with a DNS lookup as the next step.",
-  "port-scan--idle": "A port scan before a run: host, ports, timeout and concurrency, then Start.",
-  "port-scan--running": "A port scan in progress: the ports found so far, and Stop.",
-  "port-scan--results": "A finished port scan: open, closed and filtered ports, and the summary.",
+  "port-scan--idle":
+    "A port check before a run: its heading, Run on below it, host, ports, timeout and concurrency, then Start.",
+  "port-scan--running": "A port check in progress: the ports found so far, and Stop.",
+  "port-scan--results": "A finished port check: open, closed and filtered ports, and the summary.",
   "port-scan--error":
-    "A port scan that failed: host name not found, with a DNS lookup as the next step.",
+    "A port check that failed: host name not found, with a DNS lookup as the next step.",
   "dns--idle":
     "A DNS lookup before a run: the name, record type and DNS server (system default), then Start.",
   "dns--results": "A DNS lookup's records with their TTLs and the query time.",
@@ -60,6 +61,11 @@ const STATES = {
   "traceroute--results":
     "A finished traceroute: named and unnamed routers, a silent hop as No reply, and whether it reached the target.",
   "traceroute--no-reply": "A silent hop's No reply, focused: the note that silence is normal.",
+  "traceroute--copied":
+    "A finished traceroute after Copy (#7087): Copy beside Export flashes and confirms the copy.",
+  "traceroute--row-menu":
+    "A hop's menu (#7087): Copy address and Copy row above the tools it opens.",
+  "dns--row-menu": "A DNS record's menu (#7087): Copy value and Copy row.",
   "traceroute--error":
     "A traceroute that failed: host name not found, with a DNS lookup as the next step.",
   "open-ports--running": "Open ports while the first listing loads, right after the tab opens.",
@@ -397,6 +403,9 @@ for (const viewport of WINDOWS) {
         await page.locator(id("dns-run")).click();
         await expect(page.locator(".network-panel")).toContainText("93.184.215.14");
         await shot(page, "dns--results");
+        await page.locator(id("dns-result-0")).click({ button: "right" });
+        await expect(page.locator(id("row-copy-dns-result-value"))).toBeVisible();
+        await shot(page, "dns--row-menu");
       });
 
       test("dns failed", async ({ page }) => {
@@ -488,6 +497,21 @@ for (const viewport of WINDOWS) {
         await page.locator(`${id("traceroute-hop-2-ip")} .network-panel__no-reply`).focus();
         await expect(page.getByRole("tooltip")).toContainText("does not mean the route breaks");
         await shot(page, "traceroute--no-reply");
+      });
+
+      // Results can be copied (#7087): Copy beside Export, and a row's menu.
+      test("traceroute copy", async ({ page }) => {
+        await startTrace(page);
+        for (const result of HOPS) await emit(page, "network-traceroute-hop", result);
+        await emit(page, "network-traceroute-complete", { taskId: TASK });
+        await expect(page.locator(id("traceroute-copy"))).toBeEnabled();
+        await page.locator(id("traceroute-copy")).click();
+        await expect(page.getByText("Copied the results")).toBeVisible();
+        await shot(page, "traceroute--copied");
+        await page.locator(id("traceroute-hop-0")).click({ button: "right" });
+        await expect(page.locator(id("row-copy-traceroute-hop-address"))).toBeVisible();
+        await expect(page.locator(id("row-copy-traceroute-hop-row"))).toBeVisible();
+        await shot(page, "traceroute--row-menu");
       });
 
       test("traceroute failed", async ({ page }) => {

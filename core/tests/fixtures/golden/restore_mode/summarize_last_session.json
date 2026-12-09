@@ -121,6 +121,32 @@
       }
     },
     {
+      "name": "a background session reattaches; a tab without the flag does not",
+      "input": {
+        "version": "1",
+        "activeGroupIndex": 0,
+        "tabGroups": [
+          {
+            "name": "G",
+            "layout": {
+              "type": "leaf",
+              "tabs": [
+                { "title": "nightly logs", "agentRef": { "agentId": "a1", "definitionId": "d1" }, "backgroundSession": true },
+                { "title": "agent shell", "agentRef": { "agentId": "a1", "definitionId": "d2" } }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "tabCount": 2,
+        "tabs": [
+          { "title": "nightly logs", "typeLabel": "Agent", "target": { "kind": "agent", "agentId": "a1" }, "reattaches": true },
+          { "title": "agent shell", "typeLabel": "Agent", "target": { "kind": "agent", "agentId": "a1" } }
+        ]
+      }
+    },
+    {
       "name": "an empty session summarises to zero tabs",
       "input": {
         "version": "1",

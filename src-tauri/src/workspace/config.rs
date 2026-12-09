@@ -81,6 +81,11 @@ pub struct WorkspaceTabDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub color: Option<String>,
+    /// The tab was pinned with "Pin tab" (#7060): it is restored pinned, first
+    /// in its panel. Absent (false) on every tab an older version saved.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub pinned: bool,
     /// The file an `editor` tab shows (#7057). Never its content: the tab
     /// reopens the file from disk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,6 +101,13 @@ pub struct WorkspaceTabDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub transfer_view: Option<WorkspaceTransferViewDef>,
+    /// The tab was attached to a background session (#7081): one on a remote
+    /// agent that keeps running when termiHub quits, so reopening the tab
+    /// reattaches to it. The reopen prompt marks such tabs. Saved only when
+    /// true, so older files and every other tab load unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub background_session: bool,
 }
 
 /// The file an `editor` workspace tab reopens (#7057).
@@ -589,6 +601,7 @@ mod tests {
         assert_eq!(*active_tab_index, None);
         assert_eq!(tabs[0].kind, None);
         assert_eq!(tabs[0].color, None);
+        assert!(!tabs[0].pinned);
         assert_eq!(def.windows.as_ref().unwrap()[1].geometry, None);
         // Saving it again writes exactly what was read: no new keys appear.
         assert_eq!(
@@ -641,6 +654,25 @@ mod tests {
         assert_eq!(windows[0].geometry.unwrap().x, -1200);
         assert!(windows[1].geometry.unwrap().maximized);
         assert_eq!(serde_json::to_value(&def).unwrap(), json);
+    }
+
+    #[test]
+    fn a_pinned_tab_round_trips_and_unpinned_writes_nothing() {
+        // #7060: `pinned` is written only when set, so unpinned tabs and older
+        // files keep their exact shape.
+        let pinned: WorkspaceTabDef =
+            serde_json::from_value(serde_json::json!({ "connectionRef": "c1", "pinned": true }))
+                .unwrap();
+        assert!(pinned.pinned);
+        assert_eq!(
+            serde_json::to_value(&pinned).unwrap(),
+            serde_json::json!({ "connectionRef": "c1", "pinned": true })
+        );
+        let unpinned = WorkspaceTabDef {
+            connection_ref: Some("c1".to_string()),
+            ..Default::default()
+        };
+        assert!(!serde_json::to_string(&unpinned).unwrap().contains("pinned"));
     }
 
     #[test]

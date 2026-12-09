@@ -22,6 +22,51 @@ export function isEditPathShortcut(event: React.KeyboardEvent | KeyboardEvent): 
   return eventMatchesSingleBinding(native, EDIT_PATH_ACTION);
 }
 
+/** Shortcut actions of Back / Forward in a focused file browser or transfer pane (#7101). */
+export const HISTORY_BACK_ACTION = "file-browser-back";
+export const HISTORY_FORWARD_ACTION = "file-browser-forward";
+
+/** A step through a browser's folder history (#7101). */
+export type NavHistoryDirection = "back" | "forward";
+
+/** True when the key goes to a text field (filter, path editor, rename). */
+function targetsTextField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target.isContentEditable
+  );
+}
+
+/**
+ * Which history step a keydown in a file browser or transfer pane asks for
+ * (#7101): the (possibly rebound) Back / Forward shortcut, Cmd+[ / Cmd+] on
+ * macOS and Alt+Left / Alt+Right elsewhere. A key typed into a text field
+ * stays there (Alt+Left moves by word in some fields).
+ */
+export function historyShortcut(
+  event: React.KeyboardEvent | KeyboardEvent
+): NavHistoryDirection | null {
+  const native = "nativeEvent" in event ? event.nativeEvent : event;
+  if (native.isComposing || targetsTextField(native.target)) return null;
+  if (eventMatchesSingleBinding(native, HISTORY_BACK_ACTION)) return "back";
+  if (eventMatchesSingleBinding(native, HISTORY_FORWARD_ACTION)) return "forward";
+  return null;
+}
+
+/**
+ * Which history step a mouse button asks for (#7101): the back (4th, `button`
+ * 3) and forward (5th, `button` 4) buttons many mice have.
+ */
+export function historyMouseButton(
+  event: React.MouseEvent | MouseEvent
+): NavHistoryDirection | null {
+  if (event.button === 3) return "back";
+  if (event.button === 4) return "forward";
+  return null;
+}
+
 /** Imperative handle of {@link FileBrowserPathBar}. */
 export interface FileBrowserPathBarHandle {
   /** Switch to the path editor with the full path selected. */

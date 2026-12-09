@@ -60,6 +60,11 @@ kind?: "remote-desktop" | "file-browser" | "editor" | "network-tool" | "transfer
  */
 color?: string, 
 /**
+ * The tab was pinned with "Pin tab" (#7060): it is restored pinned, first
+ * in its panel. Absent (false) on every tab an older version saved.
+ */
+pinned?: boolean, 
+/**
  * The file an `editor` tab shows (#7057). Never its content: the tab
  * reopens the file from disk.
  */
@@ -73,4 +78,11 @@ networkTool?: WorkspaceNetworkToolDef,
  * pane is saved through the tab's `connectionRef` (#7071): the restored
  * view pairs with a connected session of that connection once one is up.
  */
-transferView?: WorkspaceTransferViewDef, };
+transferView?: WorkspaceTransferViewDef, 
+/**
+ * The tab was attached to a background session (#7081): one on a remote
+ * agent that keeps running when termiHub quits, so reopening the tab
+ * reattaches to it. The reopen prompt marks such tabs. Saved only when
+ * true, so older files and every other tab load unchanged.
+ */
+backgroundSession?: boolean, };

@@ -1748,6 +1748,8 @@ const en = {
   "restore.prompt.message.other": "termiHub closed with {count} tabs open:",
   "restore.prompt.note":
     "Shells, remote desktops and other connections start fresh: programs that were running are not restarted. Background sessions on a remote agent reattach.",
+  "restore.prompt.reattachesHint":
+    "A background session on a remote agent. It kept running, and the tab reattaches to it.",
   "restore.prompt.confirm": "Reopen",
   "restore.prompt.confirmSelected": "Reopen {count} selected",
   "restore.prompt.cancel": "Start fresh",
@@ -1759,6 +1761,20 @@ const en = {
     "Never starts with no tabs; Ask each time lets you choose which tabs to reopen; Always reopens them without asking. Shells start fresh; background sessions on a remote agent reattach. Tabs that can no longer connect show as disconnected.",
   "restore.setting.description":
     "Never, ask, or always reopen the tabs and layout from last time when termiHub starts. Shells start fresh; background sessions reattach",
+  // ── Copying network tool results (#7087) ───────────────────────────────
+  // Copy sits beside Export: plain text, the summary first, then the table
+  // tab-separated so it pastes as a table into a sheet.
+  "network.copy.button": "Copy",
+  "network.copy.tooltip": "Copy the results as text",
+  "network.copy.results.done": "Copied the results",
+  "network.copy.results.failed": "Couldn't copy the results",
+  "network.copy.address": "Copy address",
+  "network.copy.address.done": "Copied the address",
+  "network.copy.value": "Copy value",
+  "network.copy.value.done": "Copied the value",
+  "network.copy.row": "Copy row",
+  "network.copy.row.done": "Copied the row",
+  "network.copy.failed": "Couldn't copy",
   // The "Run on" control of a network tool tab (#7090). The select is named
   // after the tool's display name, never its id; the scope and the agent's
   // state are separate statements, the state worded as on the Services rows.

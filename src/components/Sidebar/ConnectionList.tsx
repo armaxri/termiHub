@@ -45,6 +45,7 @@ import {
   Folder,
   Palette,
   ArrowDownAZ,
+  Waypoints,
 } from "lucide-react";
 import { connectionCountsByFolder } from "@/utils/connectionTreeTools";
 import { EmptyFolderHint } from "./EmptyFolderHint";
@@ -104,6 +105,7 @@ import { connectionConfigFields } from "@/utils/connectionConfigFields";
 import {
   CONNECTION_NETWORK_TOOLS,
   connectionNetworkTarget,
+  connectionOffersNewTunnel,
   connectionToolPrefill,
 } from "@/utils/networkToolActions";
 import type { NetworkTool } from "@/types/terminal";
@@ -734,6 +736,7 @@ const ConnectionItem = memo(function ConnectionItem({
   const pluginsLoaded = useAppStore((s) => s.pluginsLoaded);
   const selectPlugin = useAppStore((s) => s.selectPlugin);
   const setSidebarView = useAppStore((s) => s.setSidebarView);
+  const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
   const pluginIssue = useMemo(
     () => (pluginsLoaded ? pluginConnectionIssue(connection.config.type, plugins) : null),
     [pluginsLoaded, plugins, connection.config.type]
@@ -1008,6 +1011,15 @@ const ConnectionItem = memo(function ConnectionItem({
                 ))}
               </MenuSubContent>
             </MenuSub>
+          )}
+          {/* A tunnel through this server, without Edit ▸ SSH tunnels (#7089). */}
+          {connectionOffersNewTunnel(connection.config.type) && (
+            <MenuItem
+              onSelect={() => openTunnelEditorTab(null, { sshConnectionId: connection.id })}
+              data-testid="context-connection-new-tunnel"
+            >
+              <Waypoints size={ICON_SIZE.sm} /> New tunnel…
+            </MenuItem>
           )}
           <MenuItem onSelect={() => onEdit(connection.id)} data-testid="context-connection-edit">
             <Pencil size={ICON_SIZE.sm} /> Edit

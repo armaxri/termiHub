@@ -10,6 +10,52 @@
   container: tab-bar / inline-size;
 }
 
+/* The tablist (#7073): the pinned tabs, then the viewport the other tabs
+   scroll in. One tablist, in tab order, for the keyboard and screen readers. */
+.tab-bar__tablist {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+}
+
+/* Pinned tabs stay at the start of the strip while the others scroll (#7073).
+   They may take all but one unpinned tab's room, and at least half the strip
+   (`pinnedGroupCap`); beyond that they go icon-only
+   (`--compact`), and if even that is too wide the group scrolls on its own. */
+.tab-bar__pinned {
+  display: flex;
+  /* Never squeezed by the scrolling tabs beside it: only its cap limits it. */
+  flex: none;
+  max-width: max(50%, calc(100% - var(--tab-min-width)));
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* Icon-only pinned tabs: the title stays in the accessible name (visually
+   hidden, like `.sr-only`) and in the tab's tooltip. `!important` beats the
+   title floor's inline min-width (see `Tab`). */
+.tab-bar__pinned--compact .tab {
+  flex: none;
+  min-width: 0 !important;
+  max-width: none !important;
+  position: relative;
+}
+
+.tab-bar__pinned--compact .tab__title,
+.tab-bar__pinned--compact .tab__pin {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* The strip scrolls inside this viewport, which also holds the edge fades
    (#6393), so the "N more" button beside it never covers a tab. */
 .tab-bar__viewport {
@@ -281,6 +327,18 @@
 .tab__close:hover {
   background-color: var(--bg-active);
   color: var(--text-primary);
+}
+
+/* A pinned tab's pin (#7060), where the close X would be: always shown, muted,
+   and not a click target. */
+.tab__pin {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--text-secondary);
 }
 
 .tab__persistent-badge {

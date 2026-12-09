@@ -29,6 +29,7 @@ import { StripTab, type StripTabActions } from "./StripTab";
 import { TabListMenu } from "./TabListMenu";
 import { serviceTabState, useServiceStateMaps } from "./serviceTabState";
 import { useTabStripOverflow } from "./useTabStripOverflow";
+import { usePinnedTabGroup } from "./usePinnedTabGroup";
 import { sessionEndNoticeForTab } from "./TerminalDisconnectOverlay";
 import { isProcessEnd } from "./dropCopy";
 import { ColorPickerDialog } from "./ColorPickerDialog";
@@ -38,6 +39,7 @@ import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
 import { tabListLabel, usePanePosition } from "@/components/SplitView/paneA11y";
 import { panelMoveTargets } from "@/utils/panelTargets";
 import { moveTabToPanel } from "@/utils/panelMove";
+import { isPinned, pinnedCount } from "@/utils/pinnedTabs";
 import "./TabBar.css";
 
 interface TabBarProps {
@@ -56,6 +58,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   const tabColors = useAppStore((s) => s.tabColors);
   const setTabColor = useAppStore((s) => s.setTabColor);
   const renameTab = useAppStore((s) => s.renameTab);
+  const setTabPinned = useAppStore((s) => s.setTabPinned);
   const moveTabToWindow = useAppStore((s) => s.moveTabToWindow);
   const reorderTabs = useAppStore((s) => s.reorderTabs);
   const splitPanelWithTab = useAppStore((s) => s.splitPanelWithTab);
@@ -343,6 +346,11 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
     rename: setRenameTabId,
     closeOthers: (tabId) => closeTabsGuarded(panelId, tabsToClose({ tabs }, tabId, "others")),
     closeToRight: (tabId) => closeTabsGuarded(panelId, tabsToClose({ tabs }, tabId, "right")),
+    closeAll: (tabId) => closeTabsGuarded(panelId, tabsToClose({ tabs }, tabId, "all")),
+    togglePinned: (tabId) => {
+      const tab = tabs.find((t) => t.id === tabId);
+      if (tab) setTabPinned(tabId, !isPinned(tab));
+    },
     setColor: setColorPickerTabId,
     disconnect: (tabId) => disconnectTerminal(tabId),
     contextMenuOpenChange: refreshWindowsOnOpen,
@@ -376,6 +384,8 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
       rename: call("rename"),
       closeOthers: call("closeOthers"),
       closeToRight: call("closeToRight"),
+      closeAll: call("closeAll"),
+      togglePinned: call("togglePinned"),
       setColor: call("setColor"),
       disconnect: call("disconnect"),
       contextMenuOpenChange: call("contextMenuOpenChange"),
@@ -391,86 +401,113 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   }, []);
   // One tab list per pane, each named for its pane when split (#6594).
   const tabListName = tabListLabel(usePanePosition(panelId));
+  // Pinned tabs come first in the strip (#7060), and stay put while the
+  // others scroll (#7073): they render left of the scroller, in the same
+  // tablist, so the tab order for the keyboard and screen readers is unchanged.
+  const stripPinnedCount = pinnedCount(tabs);
+  const indexed = tabs.map((tab, index) => ({ tab, index }));
+  const pinnedTabs = indexed.filter(({ tab }) => isPinned(tab));
+  const scrollingTabs = indexed.filter(({ tab }) => !isPinned(tab));
   const overflow = useTabStripOverflow({
     scrollerRef,
     activeTabId,
-    tabsKey: tabs.map((t) => t.id).join("\n"),
+    tabsKey: tabs.map((t) => (isPinned(t) ? `${t.id}*` : t.id)).join("\n"),
   });
+  const pinnedGroupRef = useRef<HTMLDivElement>(null);
+  const pinnedGroup = usePinnedTabGroup({
+    groupRef: pinnedGroupRef,
+    stripRef: tabListRef,
+    activeTabId,
+    pinnedKey: pinnedTabs.map(({ tab, index }) => `${tab.id}\t${displayTitles[index]}`).join("\n"),
+  });
+
+  const renderTab = ({ tab, index }: { tab: TerminalTab; index: number }) => (
+    <StripTab
+      key={tab.id}
+      tab={tab}
+      actions={tabActions}
+      index={index}
+      count={tabs.length}
+      pinnedCount={stripPinnedCount}
+      liveSession={tabHasLiveSession(tab, { terminalExitedTabs, terminalSpawnErrors })}
+      horizontalScrolling={tabHorizontalScrolling[tab.id] ?? false}
+      isDirty={editorDirtyTabs[tab.id] ?? false}
+      tabColor={tabColors[tab.id]}
+      windows={windows}
+      currentWindowLabel={currentWindowLabel}
+      displayTitle={displayTitles[index]}
+      otherTitles={otherTitles[index]}
+      isBroadcast={broadcastActive && broadcastTargetTabIds.has(tab.id)}
+      isRecording={recordedTabId === tab.id}
+      runningAutomation={automationByTab.get(tab.id) ?? null}
+      controlledByWindow={controllerByTab.get(tab.id) ?? null}
+      status={statusOf(tab)}
+      moveTargets={moveTargets}
+    />
+  );
 
   return (
     <div className={`tab-bar${isFocused ? " tab-bar--focused" : ""}`} data-testid="tab-bar">
-      <div className="tab-bar__viewport">
+      <SortableContext items={tabs.map((t) => t.id)} strategy={horizontalListSortingStrategy}>
+        {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys */}
         <div
-          className="tab-bar__scroller scrollbar-hidden"
-          ref={scrollerRef}
-          // A full strip's whole tabs share its width (#6410). The whole-tab
-          // clip (#6403 review) is written by `useTabStripOverflow` itself, so
-          // scrolling re-renders nothing (#6586): never set `clipPath` here.
-          style={
-            (overflow.fill > 0
-              ? { "--tab-fill-width": `${overflow.fill}px` }
-              : {}) as React.CSSProperties
-          }
-          data-testid="tab-bar-scroller"
+          className="tab-bar__tablist"
+          role="tablist"
+          aria-label={tabListName}
+          aria-orientation="horizontal"
+          onKeyDown={handleTabsKeyDown}
+          ref={tabListRef}
         >
-          <SortableContext items={tabs.map((t) => t.id)} strategy={horizontalListSortingStrategy}>
-            {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys */}
+          {pinnedTabs.length > 0 && (
             <div
-              className="tab-bar__tabs"
-              role="tablist"
-              aria-label={tabListName}
-              aria-orientation="horizontal"
-              onKeyDown={handleTabsKeyDown}
-              ref={tabListRef}
+              className={`tab-bar__pinned scrollbar-hidden${pinnedGroup.compact ? " tab-bar__pinned--compact" : ""}`}
+              ref={pinnedGroupRef}
+              data-testid="tab-bar-pinned"
             >
-              {tabs.map((tab, index) => (
-                <StripTab
-                  key={tab.id}
-                  tab={tab}
-                  actions={tabActions}
-                  first={index === 0}
-                  last={index === tabs.length - 1}
-                  alone={tabs.length === 1}
-                  liveSession={tabHasLiveSession(tab, { terminalExitedTabs, terminalSpawnErrors })}
-                  horizontalScrolling={tabHorizontalScrolling[tab.id] ?? false}
-                  isDirty={editorDirtyTabs[tab.id] ?? false}
-                  tabColor={tabColors[tab.id]}
-                  windows={windows}
-                  currentWindowLabel={currentWindowLabel}
-                  displayTitle={displayTitles[index]}
-                  otherTitles={otherTitles[index]}
-                  isBroadcast={broadcastActive && broadcastTargetTabIds.has(tab.id)}
-                  isRecording={recordedTabId === tab.id}
-                  runningAutomation={automationByTab.get(tab.id) ?? null}
-                  controlledByWindow={controllerByTab.get(tab.id) ?? null}
-                  status={statusOf(tab)}
-                  moveTargets={moveTargets}
-                />
-              ))}
-              {/* After the last tab, inside the list: the tabs overflow the
-                  list's box, so only here does it extend the scroll range. */}
-              {overflow.spacer > 0 && (
-                <div
-                  className="tab-bar__end-spacer"
-                  style={{ width: overflow.spacer }}
-                  aria-hidden
-                  data-testid="tab-bar-end-spacer"
-                />
-              )}
+              {pinnedTabs.map(renderTab)}
             </div>
-          </SortableContext>
+          )}
+          <div className="tab-bar__viewport">
+            <div
+              className="tab-bar__scroller scrollbar-hidden"
+              ref={scrollerRef}
+              // A full strip's whole tabs share its width (#6410). The whole-tab
+              // clip (#6403 review) is written by `useTabStripOverflow` itself, so
+              // scrolling re-renders nothing (#6586): never set `clipPath` here.
+              style={
+                (overflow.fill > 0
+                  ? { "--tab-fill-width": `${overflow.fill}px` }
+                  : {}) as React.CSSProperties
+              }
+              data-testid="tab-bar-scroller"
+            >
+              <div className="tab-bar__tabs">
+                {scrollingTabs.map(renderTab)}
+                {/* After the last tab, inside the list: the tabs overflow the
+                    list's box, so only here does it extend the scroll range. */}
+                {overflow.spacer > 0 && (
+                  <div
+                    className="tab-bar__end-spacer"
+                    style={{ width: overflow.spacer }}
+                    aria-hidden
+                    data-testid="tab-bar-end-spacer"
+                  />
+                )}
+              </div>
+            </div>
+            <div
+              className={`tab-bar__fade tab-bar__fade--start${overflow.hiddenStart ? " tab-bar__fade--shown" : ""}`}
+              aria-hidden
+              data-testid="tab-bar-fade-start"
+            />
+            <div
+              className={`tab-bar__fade tab-bar__fade--end${overflow.hiddenEnd ? " tab-bar__fade--shown" : ""}`}
+              aria-hidden
+              data-testid="tab-bar-fade-end"
+            />
+          </div>
         </div>
-        <div
-          className={`tab-bar__fade tab-bar__fade--start${overflow.hiddenStart ? " tab-bar__fade--shown" : ""}`}
-          aria-hidden
-          data-testid="tab-bar-fade-start"
-        />
-        <div
-          className={`tab-bar__fade tab-bar__fade--end${overflow.hiddenEnd ? " tab-bar__fade--shown" : ""}`}
-          aria-hidden
-          data-testid="tab-bar-fade-end"
-        />
-      </div>
+      </SortableContext>
       {overflow.overflowing && (
         <TabListMenu
           tabs={tabs}

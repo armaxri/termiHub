@@ -396,6 +396,64 @@ describe("captureCurrentLayout", () => {
     }
   });
 
+  it("records a background session only on the tab attached to one (#7081)", () => {
+    const panel: PanelNode = {
+      type: "leaf",
+      id: "p1",
+      tabs: [
+        {
+          id: "t-agent",
+          sessionId: "s1",
+          title: "nightly logs",
+          connectionType: "remote-session",
+          contentType: "terminal",
+          config: {
+            type: "remote-session",
+            config: { agentId: "agent-1", sessionType: "shell", persistent: true },
+          },
+          workspaceAgentRef: { agentId: "agent-1", definitionId: "def-logs" },
+          persistentConnectionId: "pc-1",
+          panelId: "p1",
+          isActive: true,
+        },
+        {
+          id: "t-inline",
+          sessionId: "s2",
+          title: "agent shell",
+          connectionType: "remote-session",
+          contentType: "terminal",
+          config: {
+            type: "remote-session",
+            config: { agentId: "agent-1", sessionType: "shell", persistent: true },
+          },
+          persistentConnectionId: "pc-2",
+          panelId: "p1",
+          isActive: false,
+        },
+        {
+          id: "t-ssh",
+          sessionId: "s3",
+          title: "Dev Server",
+          connectionType: "ssh",
+          contentType: "terminal",
+          config: { type: "ssh", config: { host: "dev.example.com" } },
+          panelId: "p1",
+          isActive: false,
+        },
+      ],
+      activeTabId: "t-agent",
+    };
+    const result = captureCurrentLayout(panel, savedConnections);
+    if (result.type !== "leaf") throw new Error("expected a leaf");
+    expect(result.tabs[0]).toMatchObject({
+      agentRef: { agentId: "agent-1", definitionId: "def-logs" },
+      backgroundSession: true,
+    });
+    expect(result.tabs[1].backgroundSession).toBe(true);
+    // Saved only when true: a tab without a background session has no field.
+    expect(result.tabs[2]).not.toHaveProperty("backgroundSession");
+  });
+
   it("captures a split layout", () => {
     const panel: PanelNode = {
       type: "split",

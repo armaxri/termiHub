@@ -180,6 +180,12 @@ describe("FileBrowser — multi-delete outcome reporting (#1394)", () => {
       q("multi-select-delete").click();
     });
 
+    // The confirm names the items and says there is no undo (#7100).
+    const dialog = q("confirm-delete-dialog");
+    expect(dialog.textContent).toContain("Delete 3 items?");
+    expect(dialog.textContent).toContain("a.txt, b.txt and c.txt. This cannot be undone.");
+    expect(dialog.textContent).not.toContain("Confirm delete");
+
     // Confirm the destructive-action dialog.
     await act(async () => {
       q("confirm-delete-confirm").click();

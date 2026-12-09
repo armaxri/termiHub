@@ -266,6 +266,51 @@ fn summarize_derives_an_agent_target() {
 }
 
 #[test]
+fn summarize_marks_only_background_sessions_as_reattaching() {
+    let agent = |definition_id: &str, background_session: bool| WorkspaceTabDef {
+        agent_ref: Some(AgentRef {
+            agent_id: "a1".to_string(),
+            definition_id: definition_id.to_string(),
+        }),
+        background_session,
+        ..Default::default()
+    };
+    let session = one_group_session(leaf(vec![agent("d1", true), agent("d2", false)]));
+    let tabs = summarize_last_session(&session, &[]).tabs;
+    assert!(tabs[0].reattaches);
+    assert!(!tabs[1].reattaches);
+    // Saved and reported only when true.
+    let json = serde_json::to_value(&tabs[1]).expect("serialize tab info");
+    assert!(json.get("reattaches").is_none());
+}
+
+#[test]
+fn background_session_flag_is_flat_and_optional() {
+    // An older file has no flag and loads unchanged.
+    let old: WorkspaceTabDef =
+        serde_json::from_value(json!({ "agentRef": { "agentId": "a1", "definitionId": "d1" } }))
+            .expect("old tab");
+    assert!(!old.background_session);
+    assert!(old.extra.is_empty());
+    assert!(serde_json::to_value(&old)
+        .expect("serialize")
+        .get("backgroundSession")
+        .is_none());
+
+    let new: WorkspaceTabDef = serde_json::from_value(json!({
+        "agentRef": { "agentId": "a1", "definitionId": "d1" },
+        "backgroundSession": true
+    }))
+    .expect("new tab");
+    assert!(new.background_session);
+    assert!(new.extra.is_empty());
+    assert_eq!(
+        serde_json::to_value(&new).expect("serialize")["backgroundSession"],
+        json!(true)
+    );
+}
+
+#[test]
 fn summarize_reports_zero_tabs_for_empty_session() {
     let session = one_group_session(leaf(vec![]));
     let prompt = summarize_last_session(&session, &[]);

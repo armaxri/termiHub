@@ -7,6 +7,8 @@ import {
   LayoutGrid,
   Palette,
   Pencil,
+  Pin,
+  PinOff,
   Plus,
   SquareSplitHorizontal,
 } from "lucide-react";
@@ -15,6 +17,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { WindowInfo } from "@/types/window";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
 import { buildWindowPickerEntries, hasOtherWindows, tabCountHint } from "@/utils/windowPicker";
+import { keepsPinnedHint } from "@/utils/pinnedTabs";
 
 /**
  * The tab-management actions every tab kind's context menu offers (#7061):
@@ -25,13 +28,17 @@ import { buildWindowPickerEntries, hasOtherWindows, tabCountHint } from "@/utils
  * action, so the menu and the gesture never disagree.
  *
  * Kind-specific items (a terminal's Disconnect, Save to file, Copy all, …) are
- * placed by the caller between {@link TabManagementTop} and
- * {@link TabManagementBottom}. New tab-wide actions (e.g. pinning, #7060) are
- * added here so every kind gets them at once.
+ * placed by the caller between {@link TabManagementTop} and the move, colour
+ * and close sections. New tab-wide actions (like pinning, #7060) are added
+ * here so every kind gets them at once.
  */
 export interface TabManagementActions {
   /** Rename the tab; omitted where the kind cannot be renamed. */
   onRename?: () => void;
+  /** Pin or unpin the tab (#7060); the item reads "Unpin tab" while {@link pinned}. */
+  onPin?: () => void;
+  /** The tab is pinned (#7060). */
+  pinned?: boolean;
   /** Move one place left (#4329); omitted on the first tab, which disables the item. */
   onMoveLeft?: () => void;
   /** Move one place right (#4329); omitted on the last tab. */
@@ -58,15 +65,42 @@ export interface TabManagementActions {
   onCloseOthers?: () => void;
   /** Close the tabs right of this one (#6161); omitted when there are none. */
   onCloseToRight?: () => void;
+  /** Close every unpinned tab of the panel (#7060); omitted when there are none. */
+  onCloseAll?: () => void;
+  /**
+   * Pinned tabs each bulk close leaves open (#7060), shown on its item
+   * ("Close others · keeps 2 pinned"). Zero or omitted shows no hint.
+   */
+  keepsPinned?: { others?: number; right?: number; all?: number };
 }
 
-/** The tab's identity items: Rename. Shown first in every tab menu. */
-export function TabManagementTop({ onRename }: Pick<TabManagementActions, "onRename">) {
-  if (!onRename) return null;
+/** The tab's identity items: Rename and Pin/Unpin (#7060). Shown first in every tab menu. */
+export function TabManagementTop({
+  onRename,
+  onPin,
+  pinned = false,
+}: Pick<TabManagementActions, "onRename" | "onPin" | "pinned">) {
   return (
-    <MenuItem onSelect={() => onRename()} data-testid="tab-context-rename">
-      <Pencil size={ICON_SIZE.sm} /> Rename
-    </MenuItem>
+    <>
+      {onRename && (
+        <MenuItem onSelect={() => onRename()} data-testid="tab-context-rename">
+          <Pencil size={ICON_SIZE.sm} /> Rename
+        </MenuItem>
+      )}
+      {onPin && (
+        <MenuItem onSelect={() => onPin()} data-testid="tab-context-pin">
+          {pinned ? (
+            <>
+              <PinOff size={ICON_SIZE.sm} /> Unpin tab
+            </>
+          ) : (
+            <>
+              <Pin size={ICON_SIZE.sm} /> Pin tab
+            </>
+          )}
+        </MenuItem>
+      )}
+    </>
   );
 }
 
@@ -86,7 +120,15 @@ export function TabManagementMove({
   currentWindowLabel = null,
 }: Omit<
   TabManagementActions,
-  "onRename" | "onSetColor" | "onClose" | "onCloseOthers" | "onCloseToRight"
+  | "onRename"
+  | "onPin"
+  | "pinned"
+  | "onSetColor"
+  | "onClose"
+  | "onCloseOthers"
+  | "onCloseToRight"
+  | "onCloseAll"
+  | "keepsPinned"
 >) {
   const pickerEntries = buildWindowPickerEntries(windows, currentWindowLabel);
   const showMoveToExisting = !!onMoveToNewWindow && hasOtherWindows(windows, currentWindowLabel);
@@ -184,12 +226,27 @@ export function TabManagementColor({ onSetColor }: Pick<TabManagementActions, "o
   );
 }
 
-/** Close this tab, the others, or the ones to its right (#6161). Always last. */
+/** A bulk-close item's "keeps N pinned" hint (#7060), or nothing. */
+function KeepsPinned({ count }: { count?: number }) {
+  const hint = keepsPinnedHint(count ?? 0);
+  return hint ? <span className="ui-menu__hint">{hint}</span> : null;
+}
+
+/**
+ * Close this tab, the others, the ones to its right (#6161), or all of them
+ * (#7060). Pinned tabs stay open on the bulk closes, and the items say so.
+ * Always last.
+ */
 export function TabManagementClose({
   onClose,
   onCloseOthers,
   onCloseToRight,
-}: Pick<TabManagementActions, "onClose" | "onCloseOthers" | "onCloseToRight">) {
+  onCloseAll,
+  keepsPinned = {},
+}: Pick<
+  TabManagementActions,
+  "onClose" | "onCloseOthers" | "onCloseToRight" | "onCloseAll" | "keepsPinned"
+>) {
   return (
     <>
       <MenuItem onSelect={() => onClose()} data-testid="tab-context-close">
@@ -198,11 +255,19 @@ export function TabManagementClose({
       {onCloseOthers && (
         <MenuItem onSelect={() => onCloseOthers()} data-testid="tab-context-close-others">
           <X size={ICON_SIZE.sm} /> Close others
+          <KeepsPinned count={keepsPinned.others} />
         </MenuItem>
       )}
       {onCloseToRight && (
         <MenuItem onSelect={() => onCloseToRight()} data-testid="tab-context-close-right">
           <X size={ICON_SIZE.sm} /> Close tabs to the right
+          <KeepsPinned count={keepsPinned.right} />
+        </MenuItem>
+      )}
+      {onCloseAll && (
+        <MenuItem onSelect={() => onCloseAll()} data-testid="tab-context-close-all">
+          <X size={ICON_SIZE.sm} /> Close all
+          <KeepsPinned count={keepsPinned.all} />
         </MenuItem>
       )}
     </>

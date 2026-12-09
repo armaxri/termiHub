@@ -2,12 +2,13 @@
 
 import type { NetworkHistoryTool, NetworkRunStatus, NetworkToolRun } from "@/types/network";
 import { resolveUiLocale } from "@/utils/locale";
+import { PORT_CHECK_LABEL } from "@/utils/networkToolTabTitle";
 
 /** Human label per recorded tool. */
 export const TOOL_LABEL: Record<NetworkHistoryTool, string> = {
   ping: "Ping",
   traceroute: "Traceroute",
-  "port-scanner": "Port scan",
+  "port-scanner": PORT_CHECK_LABEL,
   "ping-sweep": "Ping sweep",
   "dns-lookup": "DNS lookup",
   "open-ports": "Open ports",

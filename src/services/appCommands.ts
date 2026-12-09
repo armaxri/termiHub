@@ -6,7 +6,8 @@
  * Settings and Keyboard shortcuts are left out here: their key-bound commands
  * already offer them. So is Services, which has its own "Show services".
  * The gear menu's Help group adds Documentation, Release notes and Report a
- * problem (#6900).
+ * problem (#6900). Each network tool the Network tools view opens has an
+ * entry of its own (#7089), so "ping", "dns" or "port" finds the tool.
  */
 import {
   Activity,
@@ -36,12 +37,16 @@ import { openDocumentation, openReleaseNotes, runHelpAction } from "@/services/h
 import { useAppStore } from "@/store/appStore";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { currentPluginUpdateCount } from "@/plugins/usePluginUpdateCount";
+import { NETWORK_TOOL_ICON } from "@/components/NetworkTools/networkToolIcon";
+import { NETWORK_TOOL_QUICK_ACTIONS } from "@/utils/networkToolActions";
 
 /** A palette command that has no key binding. */
 export interface AppCommand {
   id: string;
   label: string;
   icon: LucideIcon;
+  /** What else the palette finds it by; never shown. */
+  aliases?: readonly string[];
   run: () => void;
 }
 
@@ -140,6 +145,20 @@ function pluginUpdateCommands(): AppCommand[] {
   ];
 }
 
+/**
+ * "Ping host…", "Port check…", … (#7089): the Network tools view's quick
+ * actions, each opening its tool's tab the way the view's button does.
+ */
+function networkToolCommands(): AppCommand[] {
+  return NETWORK_TOOL_QUICK_ACTIONS.map(({ tool, label, words }) => ({
+    id: `network-tool-${tool}`,
+    label,
+    icon: NETWORK_TOOL_ICON[tool],
+    aliases: [...words, "Network tools"],
+    run: () => useAppStore.getState().openNetworkDiagnosticTab(tool),
+  }));
+}
+
 /** Every palette command without a key binding. */
 export function buildAppCommands(): AppCommand[] {
   return [
@@ -150,6 +169,7 @@ export function buildAppCommands(): AppCommand[] {
       run: () => useAppStore.getState().openConnectionEditorTab("new"),
     },
     ...viewCommands(),
+    ...networkToolCommands(),
     ...pluginUpdateCommands(),
     ...gearCommands(),
     // The status bar bell's panel (#6904), for keyboard users.

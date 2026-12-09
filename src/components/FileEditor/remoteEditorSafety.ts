@@ -8,6 +8,7 @@ import type { Attention } from "@/utils/attention";
 import type { ProjectedSessionLifecycleSlice } from "@/store/useSessionLifecycle";
 import { failureReason } from "@/components/ui/Toast/failureReason";
 import { parseBackendError } from "@/utils/backendErrorCode";
+import { connectionStateHeading } from "@/utils/connectionStateCopy";
 
 /**
  * The link behind a remote editor tab, in the connection-state words of
@@ -40,16 +41,13 @@ export function remoteLinkFromLifecycle(
  * `null` while the link is up.
  */
 export function remoteLinkAttention(link: RemoteLink): Attention | null {
-  switch (link) {
-    case "reconnecting":
-      return { tone: "notice", label: "Reconnecting…" };
-    case "failed":
-      return { tone: "error", label: "Connection failed" };
-    case "ended":
-      return { tone: "error", label: "Session ended" };
-    default:
-      return null;
-  }
+  if (link === "up") return null;
+  // The words come from the shared map (#6159), so the badge says a dropped
+  // link the same way the tab, the sidebar and the overlays do.
+  return {
+    tone: link === "reconnecting" ? "notice" : "error",
+    label: connectionStateHeading(link),
+  };
 }
 
 /** The host to name in a connection message: `host` from `user@host:port`. */

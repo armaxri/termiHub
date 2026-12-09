@@ -3,6 +3,7 @@ import { toast } from "@/components/ui";
 import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
+import { deleteConfirmCopy } from "@/utils/deleteConfirmCopy";
 import { describeEntries } from "@/utils/fileDragMove";
 import { frontendLog } from "@/utils/frontendLog";
 import { joinPath } from "@/utils/paths";
@@ -26,9 +27,14 @@ export interface PaneFileActions {
  * Rename, delete and new-folder for a transfer-view pane (#6643), so the
  * destination can be tidied without leaving the view. Each runs on the pane's
  * own side (`listing.ops`) and re-lists the folder after; the changed listing
- * is the feedback, a failure is a toast.
+ * is the feedback, a failure is a toast. `host` names the remote machine in
+ * the delete confirmation (#7100); leave it out for this computer.
  */
-export function usePaneFileActions(side: PaneSide, listing: PaneListing): PaneFileActions {
+export function usePaneFileActions(
+  side: PaneSide,
+  listing: PaneListing,
+  host?: string | null
+): PaneFileActions {
   const [nameRequest, setNameRequest] = useState<NameRequest>(null);
   const [deleteTargets, setDeleteTargets] = useState<FileEntry[] | null>(null);
   const { ops, path, entries, refresh } = listing;
@@ -69,6 +75,7 @@ export function usePaneFileActions(side: PaneSide, listing: PaneListing): PaneFi
   };
 
   const renaming = nameRequest?.kind === "rename" ? nameRequest.entry : null;
+  const deleteCopy = deleteConfirmCopy(deleteTargets ?? [], host);
   const dialogs = (
     <>
       <PaneNameDialog
@@ -83,16 +90,8 @@ export function usePaneFileActions(side: PaneSide, listing: PaneListing): PaneFi
       />
       <ConfirmDeleteDialog
         open={deleteTargets !== null}
-        title={
-          deleteTargets && deleteTargets.length === 1
-            ? `Delete “${deleteTargets[0].name}”?`
-            : `Delete ${deleteTargets?.length ?? 0} items?`
-        }
-        message={
-          deleteTargets?.some((e) => e.isDirectory)
-            ? "Folders are deleted with everything in them. This cannot be undone."
-            : "This cannot be undone."
-        }
+        title={deleteCopy.title}
+        message={deleteCopy.message}
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTargets(null)}
       />
