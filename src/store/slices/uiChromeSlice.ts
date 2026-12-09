@@ -2,11 +2,7 @@ import { StateCreator } from "zustand";
 
 import type { AppState, SidebarView } from "../appStore";
 import { type LayoutConfig, DEFAULT_LAYOUT, LAYOUT_PRESETS } from "@/types/connection";
-import { saveSettings as persistSettings } from "@/services/storage";
-import { currentSettingsView } from "@/store/settingsBridge";
 import { cancelDebouncedWrite, debounceWrite } from "@/utils/debouncedWrites";
-import { errorMessage } from "@/utils/errorMessage";
-import { frontendLog } from "@/utils/frontendLog";
 
 /**
  * UI-chrome / layout-config domain slice (ARCH-001/FES-011, appStore god-module
@@ -15,8 +11,9 @@ import { frontendLog } from "@/utils/frontendLog";
  * visibility, sidebar position, status-bar etc.) with its update / preset /
  * activity-bar-toggle actions, and the runtime-only customize-layout dialog flag.
  * Every layout write shares one 300 ms debounced write (`debouncedWrites`, flushed
- * when the window closes) that persists `{ ...currentSettingsView(), layout }`
- * through `save_settings`. Extracted verbatim from the monolithic root store as a
+ * when the window closes) that sets only the `layout` field on the document the
+ * backend saved last, through `updateSettingsWith` (#7143), so a waiting write
+ * never puts back a setting another window saved meanwhile. Extracted verbatim from the monolithic root store as a
  * behavior-preserving Zustand slice — every action still receives the shared
  * `set`/`get` typed against the full {@link AppState}, so the public store shape
  * and behavior are unchanged. `loadFromBackend` (a cross-domain hydrator) still
@@ -51,12 +48,15 @@ export interface UiChromeSlice {
 /** The debounced-write key of the layout. */
 const LAYOUT_WRITE = "layout";
 
-/** Write the layout in a moment; a newer one replaces it (#6094). */
-function persistLayout(layout: LayoutConfig, what = "config"): void {
+/**
+ * Write the layout in a moment; a newer one replaces it (#6094). Only the
+ * `layout` field is written, onto the document the backend saved last, after
+ * this window's saves in flight (#7143): another window may have saved a newer
+ * document (another setting, or "Reset all settings") while this write waited.
+ */
+function persistLayout(get: () => AppState, layout: LayoutConfig): void {
   debounceWrite(LAYOUT_WRITE, 300, () =>
-    persistSettings({ ...currentSettingsView(), layout }).catch((err) =>
-      frontendLog("app_store", `Failed to persist layout ${what}: ${errorMessage(err)}`)
-    )
+    get().updateSettingsWith((latest) => ({ ...latest, layout }), { base: "saved" })
   );
 }
 
@@ -89,14 +89,14 @@ export const createUiChromeSlice: StateCreator<AppState, [], [], UiChromeSlice> 
   updateLayoutConfig: (partial) => {
     const updated = { ...get().layoutConfig, ...partial };
     set({ layoutConfig: updated });
-    persistLayout(updated);
+    persistLayout(get, updated);
   },
 
   applyLayoutPreset: (preset) => {
     const config = LAYOUT_PRESETS[preset];
     if (!config) return;
     set({ layoutConfig: config });
-    persistLayout(config, "preset");
+    persistLayout(get, config);
   },
 
   toggleActivityBarView: (view) => {
@@ -110,7 +110,7 @@ export const createUiChromeSlice: StateCreator<AppState, [], [], UiChromeSlice> 
     // If hiding the currently active view, collapse the sidebar
     const shouldCollapse = !isCurrentlyHidden && sidebarView === view && !sidebarCollapsed;
     set({ layoutConfig: updated, ...(shouldCollapse ? { sidebarCollapsed: true } : {}) });
-    persistLayout(updated);
+    persistLayout(get, updated);
   },
 
   resetLayoutToDefaults: () => {
