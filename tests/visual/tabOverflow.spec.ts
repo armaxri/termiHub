@@ -320,7 +320,7 @@ test("a full strip keeps the active tab in view and offers the rest in a list", 
   await page.screenshot({ path: join(DIR, "tab-strip--640x600--resized.png") });
   // A narrow strip (#6443): the button shrinks to "+N" and a tab whose start
   // every tab shares keeps a word with its number (`…central 7`, not `…7`).
-  const shown = await more.evaluate((el) => {
+  const shown = await more.evaluate((el: HTMLElement) => {
     const count = el.querySelector<HTMLElement>(".tab-bar__more-count")!;
     const plus = getComputedStyle(count, "::before").content.replace(/"/gu, "");
     return `${plus}${el.innerText.trim()}`;

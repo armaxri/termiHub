@@ -201,6 +201,9 @@ exit /b %errorlevel%
 
 :g_tsc
 call pnpm exec tsc --noEmit
+if errorlevel 1 exit /b 1
+REM The visual specs and harness have their own tsconfig (#7116).
+call pnpm run typecheck:visual
 exit /b %errorlevel%
 
 :g_prerelease

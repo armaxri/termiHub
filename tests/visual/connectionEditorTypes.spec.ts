@@ -53,7 +53,7 @@ function schemaDefaults(type: string): Record<string, unknown> {
  * One saved connection per editor state, in the wire shape, holding every
  * schema default like a connection the editor saved.
  */
-const row = (name: string, type: string, config: Record<string, unknown>) => ({
+const row = <C extends Record<string, unknown>>(name: string, type: string, config: C) => ({
   id: `Work/${name}`,
   name,
   folderId: "Work",

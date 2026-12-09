@@ -10,7 +10,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 import { SCREENS } from "./surfaces";
 
@@ -34,7 +34,7 @@ async function visibleButtons(scope: Locator): Promise<string[]> {
   );
 }
 
-async function capture(page: Page, target: Locator, name: string, testInfo: test.TestInfo) {
+async function capture(target: Locator, name: string, testInfo: TestInfo) {
   const file = join(SCREENS, "file-browser-history", `${name}.png`);
   await target.screenshot({ path: file });
   await testInfo.attach(name, { path: file, contentType: "image/png" });
@@ -60,12 +60,7 @@ test("Back and Forward sit before Up and name their folders", async ({ page }, t
       await expect(row.locator("[data-testid=file-browser-back]")).toBeEnabled();
       await expect(row.locator("[data-testid=file-browser-forward]")).toBeDisabled();
     }
-    await capture(
-      page,
-      page.locator("[data-testid=fbg-cell-short-local]"),
-      `sidebar-${theme}`,
-      testInfo
-    );
+    await capture(page.locator("[data-testid=fbg-cell-short-local]"), `sidebar-${theme}`, testInfo);
 
     await page.goto(`/tests/visual/harness/transfer-pane-paths.html?theme=${theme}`);
     await page.locator("[data-testid=transfer-pane-paths-gallery]").waitFor();
@@ -83,7 +78,7 @@ test("Back and Forward sit before Up and name their folders", async ({ page }, t
     expect(
       (await visibleButtons(narrow.locator(".transfer-pane__nav"))).map((t) => t.split("-").pop())
     ).toEqual(["back", "up"]);
-    await capture(page, wide, `transfer-pane-wide-${theme}`, testInfo);
-    await capture(page, narrow, `transfer-pane-narrow-${theme}`, testInfo);
+    await capture(wide, `transfer-pane-wide-${theme}`, testInfo);
+    await capture(narrow, `transfer-pane-narrow-${theme}`, testInfo);
   }
 });

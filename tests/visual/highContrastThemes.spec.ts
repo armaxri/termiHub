@@ -87,7 +87,6 @@ async function contrast(page: Page, fg: string, bg: string): Promise<number> {
 }
 
 async function shoot(
-  page: Page,
   target: { screenshot(o: { path: string; animations: "disabled" }): Promise<unknown> },
   name: string,
   theme: string,
@@ -343,7 +342,7 @@ for (const theme of THEMES) {
       ).toBeGreaterThanOrEqual(3);
       await settle(page);
       await page.waitForTimeout(200);
-      await shoot(page, page.locator(sel), "terminal-ansi", theme.id, testInfo);
+      await shoot(page.locator(sel), "terminal-ansi", theme.id, testInfo);
     });
 
     test("the tab strip tells the active, an inactive and the focused tab apart (#6633)", async ({
@@ -426,7 +425,7 @@ for (const theme of THEMES) {
         await contrast(page, rgb(theme.colors.focusBorder), read.barBg),
         "focus ring on the strip"
       ).toBeGreaterThanOrEqual(3);
-      await shoot(page, bar, "tab-strip", theme.id, testInfo);
+      await shoot(bar, "tab-strip", theme.id, testInfo);
     });
 
     test("a dialog shows a focused field and its inline errors (#6633)", async ({
@@ -482,7 +481,7 @@ for (const theme of THEMES) {
         await contrast(page, rgb(theme.colors.colorError), errorColors.bg),
         "error focus ring on the dialog"
       ).toBeGreaterThanOrEqual(3);
-      await shoot(page, dialog, "dialog-errors", theme.id, testInfo);
+      await shoot(dialog, "dialog-errors", theme.id, testInfo);
     });
 
     test("a connect failure screen and an error toast (#6633)", async ({ page }, testInfo) => {
@@ -524,7 +523,7 @@ for (const theme of THEMES) {
         "failure heading"
       ).toBeGreaterThanOrEqual(7);
       await settle(page);
-      await shoot(page, page.locator(overlay), "connect-failed", theme.id, testInfo);
+      await shoot(page.locator(overlay), "connect-failed", theme.id, testInfo);
 
       await page.evaluate(async () => {
         const { toast } = await import("/src/components/ui/Toast/toast.ts");
@@ -557,7 +556,7 @@ for (const theme of THEMES) {
         await contrast(page, toastColors.close, toastColors.bg),
         "toast close"
       ).toBeGreaterThanOrEqual(3);
-      await shoot(page, toast, "toast-error", theme.id, testInfo);
+      await shoot(toast, "toast-error", theme.id, testInfo);
     });
 
     test("the file browser shows a selected and a hovered row (#6633)", async ({
@@ -593,7 +592,7 @@ for (const theme of THEMES) {
         await contrast(page, rgb(theme.selection!.outline!), row.bg),
         "selected row outline"
       ).toBeGreaterThanOrEqual(3);
-      await shoot(page, page.locator("[data-testid=sidebar]"), "file-browser", theme.id, testInfo);
+      await shoot(page.locator("[data-testid=sidebar]"), "file-browser", theme.id, testInfo);
     });
   });
 }
