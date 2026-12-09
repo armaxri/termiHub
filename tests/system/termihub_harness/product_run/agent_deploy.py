@@ -30,12 +30,27 @@ def agent_binary() -> Path | None:
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
 
 
+def _executable_of(info: dict[str, Any]) -> str:
+    """The process's executable path, or ``""`` when it cannot be read.
+
+    ``exe`` is the kernel's view; Linux appends `` (deleted)`` once the binary was
+    replaced on disk (a redeploy). When ``exe`` is unreadable, an absolute
+    ``argv[0]`` stands in for it.
+    """
+    exe = (info.get("exe") or "").removesuffix(" (deleted)")
+    if not exe:
+        cmdline = info.get("cmdline") or []
+        if cmdline and os.path.isabs(cmdline[0]):
+            exe = cmdline[0]
+    return exe
+
+
 def reap_agents_under(root: Path) -> list[int]:
     """Stop processes whose executable lives under ``root`` (this run's deploy only)."""
     stopped = []
-    root_s = str(root.resolve())
-    for proc in psutil.process_iter(["pid", "exe"]):
-        exe = proc.info.get("exe") or ""
+    root_s = os.path.realpath(root)
+    for proc in psutil.process_iter(["pid", "exe", "cmdline"]):
+        exe = _executable_of(proc.info)
         if exe and os.path.realpath(exe).startswith(root_s + os.sep):
             try:
                 proc.terminate()

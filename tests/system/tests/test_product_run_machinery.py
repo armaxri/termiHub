@@ -21,7 +21,11 @@ import pytest
 
 from termihub_harness.colors import parse_color
 from termihub_harness.product_run import InputError, Recorder, load_inputs, parse_inputs
-from termihub_harness.product_run.agent_deploy import agent_state_dir, reset_host_agent
+from termihub_harness.product_run.agent_deploy import (
+    _executable_of,
+    agent_state_dir,
+    reset_host_agent,
+)
 from termihub_harness.product_run.hosts import (
     ComposeHosts,
     HostUnavailable,
@@ -329,7 +333,9 @@ def test_reset_host_agent_stops_only_this_homes_agents_and_drops_their_state(tmp
     (state / "state.json").write_text('{"sessions": {"s": {}}}', encoding="utf-8")
     other = home / ".config" / "other-tool"
     other.mkdir(parents=True)
-    procs = [subprocess.Popen([str(p), "60"]) for p in (inside, outside)]
+    # argv[0] stays "sleep": a multicall coreutils (uutils on Linux runners)
+    # picks the tool by argv[0] and refuses "termihub-agent".
+    procs = [subprocess.Popen(["sleep", "60"], executable=str(p)) for p in (inside, outside)]
     try:
         # psutil reads the exe only once the exec has happened.
         deadline = time.monotonic() + 10.0
@@ -340,6 +346,7 @@ def test_reset_host_agent_stops_only_this_homes_agents_and_drops_their_state(tmp
                     break
             except (psutil.Error, OSError):
                 pass
+            assert procs[0].poll() is None, "the copied sleep exited at start"
             time.sleep(0.05)
         stopped = reset_host_agent(home)
         assert procs[0].pid in stopped and procs[1].pid not in stopped
@@ -445,3 +452,14 @@ def test_the_macos_profile_home_links_only_the_keychains_folder(tmp_path, monkey
     assert link.is_symlink() and link.resolve() == (account / "Library" / "Keychains").resolve()
     assert not (home / "Library" / "Preferences").exists()
     ui.make_profile_home(home, account_home=account)  # idempotent
+
+
+def test_reset_reads_a_replaced_or_unreadable_executable():
+    # A redeployed agent's exe reads "<path> (deleted)" on Linux; an unreadable
+    # exe falls back to an absolute argv[0], never a bare name (#7035).
+    assert _executable_of({"exe": "/h/a/termihub-agent (deleted)"}) == "/h/a/termihub-agent"
+    assert _executable_of({"exe": None, "cmdline": ["/h/a/termihub-agent", "--x"]}) == (
+        "/h/a/termihub-agent"
+    )
+    assert _executable_of({"exe": "", "cmdline": ["termihub-agent"]}) == ""
+    assert _executable_of({"exe": None, "cmdline": None}) == ""
