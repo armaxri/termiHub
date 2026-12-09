@@ -1853,14 +1853,34 @@ const en = {
   "runningSessions.retry": "Retry",
   "runningSessions.stop": "Stop",
   "runningSessions.stopAll": "Stop all…",
-  "runningSessions.stopOther.title": "Stop a session another desktop uses?",
+  "runningSessions.stopOther.title": "Stop a session another termiHub uses?",
   "runningSessions.stopOther.message":
-    "Another desktop is using “{name}”. Stopping it ends it there too.",
+    "Another termiHub is using “{name}”. Stopping it ends it there too.",
   "runningSessions.stopAll.title": "Stop all sessions on “{agent}”?",
   "runningSessions.stopAll.message": "{count} sessions running on “{agent}” will end.",
-  "runningSessions.stopAll.others.one": "1 of them is used by another desktop and ends there too.",
+  "runningSessions.stopAll.others.one": "1 of them is used by another termiHub and ends there too.",
   "runningSessions.stopAll.others.other":
-    "{count} of them are used by another desktop and end there too.",
+    "{count} of them are used by another termiHub and end there too.",
+  // Who holds a running session (#7127): "another termiHub", never "another
+  // desktop" or "another host" ("host" is the agent's machine).
+  "runningSessions.holder.self": "Open in this termiHub",
+  "runningSessions.holder.other": "Open in another termiHub",
+  "runningSessions.holder.none": "Unattached",
+  "runningSessions.takeOver.message":
+    "Another termiHub is using this session. Taking it over moves control here; the other termiHub can take it back.",
+  // Other termiHubs connected to the same agent during an update (#7127).
+  "agent.update.othersTold.one": "1 other termiHub was told. The agent reconnects on its own.",
+  "agent.update.othersTold.other":
+    "{count} other termiHubs were told. The agent reconnects on its own.",
+  "agent.update.othersConnected.one": "1 other termiHub is connected to this agent:",
+  "agent.update.othersConnected.other": "{count} other termiHubs are connected to this agent:",
+  "agent.update.othersNone": "No other termiHub is connected. The update starts right away.",
+  "agent.update.othersJoined.one":
+    "1 other termiHub connected since this opened. Check the list and confirm again.",
+  "agent.update.othersJoined.other":
+    "{count} other termiHubs connected since this opened. Check the list and confirm again.",
+  "agent.update.notifyOthers": "Tell other termiHubs and update",
+  "agent.update.byOther": "{agent} is being updated by another termiHub…",
   "runningSessions.stopAll.confirm": "Stop all",
   // Deleting an agent leaves what it runs on its host (#7124).
   "agent.delete.title": "Delete agent “{agent}”?",

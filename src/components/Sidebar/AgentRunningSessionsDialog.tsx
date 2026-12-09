@@ -69,11 +69,11 @@ export function stopAllMessage(
 function holderLabel(holder: AgentHostSessionInfo["holder"]): string {
   switch (holder) {
     case "self":
-      return "Open on this desktop";
+      return t("runningSessions.holder.self");
     case "other":
-      return "Held by another desktop";
+      return t("runningSessions.holder.other");
     default:
-      return "Unattached";
+      return t("runningSessions.holder.none");
   }
 }
 
@@ -321,11 +321,7 @@ export function AgentRunningSessionsDialog({
         open={confirmTakeOver !== null}
         title="Take over this session?"
         variant="warn"
-        message={
-          "Another desktop is using this session. Taking it over moves control to this " +
-          'desktop; the other desktop will see "Taken over by another desktop" and can ' +
-          "reclaim it."
-        }
+        message={t("runningSessions.takeOver.message")}
         confirmLabel="Take over"
         confirmVariant="primary"
         testIdBase="running-session-takeover-confirm"
