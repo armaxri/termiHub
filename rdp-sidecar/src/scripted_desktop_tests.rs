@@ -106,10 +106,12 @@ async fn an_activated_desktop_paints_and_records_input() {
                         InputEvent::Key {
                             code: "KeyA".to_string(),
                             pressed: true,
+                            keysym: None,
                         },
                         InputEvent::Key {
                             code: "KeyA".to_string(),
                             pressed: false,
+                            keysym: None,
                         },
                         InputEvent::Pointer {
                             x: 100,

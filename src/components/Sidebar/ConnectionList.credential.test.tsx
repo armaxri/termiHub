@@ -130,9 +130,23 @@ describe("ConnectionList — password dialog conditions", () => {
     expect(useAppStore.getState().passwordPromptOpen).toBe(true);
   });
 
+  it("shows dialog for password auth with Save off even when a credential is stored (#6963)", async () => {
+    mockedResolveCredential.mockResolvedValue("stored-secret");
+    const conn = makeSshConn("pw-save-off", "password", false);
+    render([conn]);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await clickConnectButton(conn.id);
+
+    expect(useAppStore.getState().passwordPromptOpen).toBe(true);
+    expect(mockedResolveCredential).not.toHaveBeenCalled();
+  });
+
   it("does not show dialog for password auth when stored credential exists", async () => {
     mockedResolveCredential.mockResolvedValue("stored-secret");
-    const conn = makeSshConn("pw-with-cred", "password");
+    const conn = makeSshConn("pw-with-cred", "password", true);
     render([conn]);
     await act(async () => {
       await Promise.resolve();

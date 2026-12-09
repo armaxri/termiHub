@@ -30,15 +30,30 @@ async fn serial_list_ports_returns_the_hosts_ports_in_natural_order() {
             parsed.ports,
             termihub_core::session::serial::list_serial_ports()
         );
+        // The offered ports with their devices (0.52.0, #6932) are the same
+        // enumeration, narrowed: every detailed port is a listed one.
+        let details = parsed.details.expect("details from a 0.52.0 agent");
+        assert!(details.iter().all(|d| parsed.ports.contains(&d.path)));
     }
 }
 
 #[test]
 fn serial_list_reply_wraps_the_ports() {
-    let value = serial_list_reply(vec!["COM3".into(), "COM10".into()]).expect("ok reply");
-    assert_eq!(value, json!({ "ports": ["COM3", "COM10"] }));
-    let empty = serial_list_reply(Vec::new()).expect("ok reply");
-    assert_eq!(empty, json!({ "ports": [] }));
+    use termihub_core::session::serial_port_info::SerialPortInfo;
+    let details = vec![SerialPortInfo {
+        description: Some("USB Serial Device (COM3)".into()),
+        ..SerialPortInfo::bare("COM3")
+    }];
+    let value = serial_list_reply(vec!["COM3".into(), "COM10".into()], details).expect("ok reply");
+    assert_eq!(
+        value,
+        json!({
+            "ports": ["COM3", "COM10"],
+            "details": [{ "path": "COM3", "description": "USB Serial Device (COM3)" }]
+        })
+    );
+    let empty = serial_list_reply(Vec::new(), Vec::new()).expect("ok reply");
+    assert_eq!(empty, json!({ "ports": [], "details": [] }));
 }
 
 /// The desktop only polls an agent that advertises the flag (#5069).

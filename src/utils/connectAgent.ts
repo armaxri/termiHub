@@ -12,6 +12,7 @@ import { saveAfterStorageChoice } from "@/utils/credentialStorageChoice";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { agentReadsStoredSecret } from "@/utils/agentStoredSecret";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
 
 export interface ConnectAgentDeps {
@@ -41,7 +42,7 @@ export async function connectAgentWithCredentials(
   // Unlock first: on success the stored credential resolves below.
   const proceed = await ensureCredentialStoreUnlocked({
     authMethod: config.authMethod,
-    savePassword: config.savePassword,
+    savePassword: agentReadsStoredSecret(config),
     credentialRef: config.credentialRef,
   });
   if (!proceed) return false;
@@ -50,7 +51,7 @@ export async function connectAgentWithCredentials(
   const resolution = await resolveConnectionCredential(
     agent.id,
     config.authMethod,
-    config.savePassword,
+    agentReadsStoredSecret(config),
     config.credentialRef
   );
   // A shared credential (#3557) is never deleted on rejection nor replaced by a

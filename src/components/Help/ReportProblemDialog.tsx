@@ -5,6 +5,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppInfo } from "@/hooks/useAppInfo";
 import { copyBuildInfo, openHelpUrl } from "@/services/helpActions";
 import { reportEnvironmentLines, reportIssueUrl } from "@/services/helpLinks";
+import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
 import { getPlatform } from "@/utils/platform";
 import { useReportProblemStore } from "./reportProblemStore";
 import "./ReportProblem.css";
@@ -80,7 +81,7 @@ export function ReportProblemDialog() {
       </pre>
       <p className="report-problem__note">
         No logs, host names or settings are included. To share logs, export diagnostics, check the
-        file and attach it to the issue yourself.
+        file and attach it to the issue yourself. In exported diagnostics: {MASKED_IDENTIFIERS_NOTE}
       </p>
     </Modal>
   );

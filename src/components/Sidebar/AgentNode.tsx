@@ -105,6 +105,7 @@ import { collectLiveTabs } from "@/store/layoutHelpers";
 import { agentSessionLabels } from "./agentSessionLabels";
 import { focusTabAnywhere, useOpenAgentSessionTabs } from "./openAgentSessionTabs";
 import { agentShellTabTitle, numberedTabTitle } from "@/utils/defaultTabTitle";
+import { agentReadsStoredSecret } from "@/utils/agentStoredSecret";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
@@ -1768,7 +1769,7 @@ export function AgentNode({
   const handleOpenUpdate = useCallback(async () => {
     const proceed = await ensureCredentialStoreUnlocked({
       authMethod: agent.config.authMethod,
-      savePassword: agent.config.savePassword,
+      savePassword: agentReadsStoredSecret(agent.config),
       credentialRef: agent.config.credentialRef,
     });
     if (!proceed) return;
@@ -1778,7 +1779,7 @@ export function AgentNode({
         const resolution = await resolveConnectionCredential(
           agent.id,
           config.authMethod,
-          config.savePassword,
+          agentReadsStoredSecret(config),
           config.credentialRef
         );
         if (resolution.usedStoredCredential && resolution.password) {
