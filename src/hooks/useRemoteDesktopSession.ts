@@ -735,6 +735,16 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
     }
   }, [tabId, setTabSessionId]);
 
+  // Surface the session state to the store, keyed by tab (#7112), so the tab
+  // strip and the status bar show a background session's state; removed when
+  // the tab's pane unmounts.
+  const setRemoteDesktopState = useAppStore((s) => s.setRemoteDesktopState);
+  const clearRemoteDesktopState = useAppStore((s) => s.clearRemoteDesktopState);
+  useEffect(() => {
+    setRemoteDesktopState(tabId, state);
+  }, [tabId, state, setRemoteDesktopState]);
+  useEffect(() => () => clearRemoteDesktopState(tabId), [tabId, clearRemoteDesktopState]);
+
   const noteFirstFrame = useCallback(() => {
     // The destination canvas painted a frame after a cross-window adoption
     // (#1904): drop the "reconnecting view…" placeholder.

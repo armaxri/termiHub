@@ -547,6 +547,42 @@ describe("useRemoteDesktopSession", () => {
     expect(h.get().reconnectAttempt).toBe(2);
   });
 
+  it("reports the session state to the store, keyed by tab (#7112)", async () => {
+    const tabId = addTab();
+    renderSession(tabId);
+    await flush();
+
+    dispatchState({ state: "active" });
+    expect(useAppStore.getState().remoteDesktopStates[tabId]).toBe("active");
+
+    dispatchState({ state: "reconnecting", reconnect_attempt: 1 });
+    expect(useAppStore.getState().remoteDesktopStates[tabId]).toBe("reconnecting");
+
+    dispatchState({ state: "serverClosed" });
+    expect(useAppStore.getState().remoteDesktopStates[tabId]).toBe("serverClosed");
+
+    // The pane unmounts: the tab no longer reports a state.
+    act(() => root.render(<div />));
+    expect(useAppStore.getState().remoteDesktopStates[tabId]).toBeUndefined();
+  });
+
+  it("keeps the reported state across a React StrictMode remount (#7112)", async () => {
+    const tabId = addTab();
+    function Probe() {
+      useRemoteDesktopSession(tabId);
+      return null;
+    }
+    act(() =>
+      root.render(
+        <StrictMode>
+          <Probe />
+        </StrictMode>
+      )
+    );
+    await flush();
+    expect(useAppStore.getState().remoteDesktopStates[tabId]).toBeDefined();
+  });
+
   it("forwards input when not view-only", async () => {
     const tabId = addTab(false);
     const h = renderSession(tabId);

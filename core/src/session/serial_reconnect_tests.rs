@@ -558,3 +558,25 @@ fn list_serial_ports_with_usb_identity() {
         );
     }
 }
+
+/// #7111: only `Reopen` lets the loop open a port; every other answer is a
+/// wait for the device, which the loops do not count as an attempt.
+#[test]
+fn only_reopen_opens_and_every_other_answer_waits() {
+    assert!(ReconnectPortResolution::Reopen {
+        port: "/dev/ttyUSB0".into()
+    }
+    .is_reopen());
+    for waiting in [
+        ReconnectPortResolution::Absent,
+        ReconnectPortResolution::Unverified,
+        ReconnectPortResolution::DifferentDevice {
+            found: SerialDeviceIdentity::from_usb_ids(0x1a86, 0x7523, None),
+        },
+    ] {
+        assert!(!waiting.is_reopen(), "{waiting:?}");
+        assert!(waiting.waiting_reason("/dev/ttyUSB0").is_some());
+    }
+    // Checked every second: short enough to notice a replug at once.
+    assert_eq!(DEVICE_PRESENCE_POLL_MS, 1_000);
+}

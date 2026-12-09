@@ -18,6 +18,8 @@ import {
 } from "@/components/ui";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { t } from "@/i18n/catalog";
+
 /** Props for {@link AgentMoreMenu}. */
 export interface AgentMoreMenuProps {
   agentId: string;
@@ -29,6 +31,7 @@ export interface AgentMoreMenuProps {
   onRunningSessions: () => void;
   onUpdate: () => void;
   onDisconnect: () => void;
+  /** Asks first: opens the shared shutdown confirm (#7123). */
   onShutdown: () => void;
   /** Passed to the menu content, so New folder's input keeps focus (#5322). */
   onCloseAutoFocus: (event: Event) => void;
@@ -37,8 +40,10 @@ export interface AgentMoreMenuProps {
 /**
  * A connected agent row's "…" menu (R-013, #5851): the agent's less frequent
  * actions in one labelled menu instead of bare icons that took a row of their
- * own. Detach and Shutdown stay two distinct teardown intents (G9, #1237):
- * Detach keeps the remote sessions running; Shutdown stops them.
+ * own. Disconnect and Shut down agent stay two distinct teardown intents (G9,
+ * #1237): both end the open tabs on the agent, and background sessions keep
+ * running either way; Shut down agent also stops the agent with its tunnels and
+ * services, after a confirm (#7123).
  */
 export function AgentMoreMenu({
   agentId,
@@ -90,13 +95,20 @@ export function AgentMoreMenu({
           </MenuItem>
         )}
         <MenuSeparator />
-        <MenuItem onSelect={onDisconnect} data-testid={`agent-disconnect-${agentId}`}>
-          <Unplug size={ICON_SIZE.sm} />
-          Disconnect (detach)
+        <MenuItem
+          onSelect={onDisconnect}
+          icon={<Unplug size={ICON_SIZE.sm} />}
+          description={t("agent.disconnect.description")}
+          data-testid={`agent-disconnect-${agentId}`}
+        >
+          {t("agent.disconnect.label")}
         </MenuItem>
-        <MenuItem onSelect={onShutdown} data-testid={`agent-shutdown-${agentId}`}>
-          <Power size={ICON_SIZE.sm} />
-          Shutdown (stop remote)
+        <MenuItem
+          onSelect={onShutdown}
+          icon={<Power size={ICON_SIZE.sm} />}
+          data-testid={`agent-shutdown-${agentId}`}
+        >
+          {t("agent.shutdown.label")}
         </MenuItem>
       </DropdownMenuContent>
     </DropdownMenuRoot>

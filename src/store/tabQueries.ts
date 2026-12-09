@@ -15,6 +15,7 @@ import type {
 } from "@/types/terminal";
 import { deriveTabStatus, type TabStatusMaps } from "@/utils/tabStatus";
 import { findLeafByTab, getAllLeaves } from "@/utils/panelTree";
+import { findSerialPortHolder, type SerialPortHolder } from "@/utils/serialPortHolder";
 import {
   currentSessionView,
   effectiveConnectingMap,
@@ -220,4 +221,31 @@ export function filterConnectedTerminalTabIds(state: AppState, tabIds: Iterable<
  */
 export function monitorKeyForTab(tab: TerminalTab | null | undefined): string | null {
   return tab?.sessionId ?? null;
+}
+
+/** Tab statuses whose session holds its serial port open (#7109). */
+const PORT_HOLDING_STATUSES: ReadonlySet<string> = new Set(["connecting", "starting", "connected"]);
+
+/**
+ * The other tab that already has `tabId`'s serial port open (#7109): a serial
+ * terminal on the same port — on this computer, or on the same agent — whose
+ * session is open or (re)connecting. `null` when there is none, or `tabId` is
+ * not a serial tab. Non-reactive.
+ */
+export function findSerialPortHolderTab(state: AppState, tabId: string): SerialPortHolder | null {
+  const sessionView = currentSessionView();
+  const statusMaps: TabStatusMaps = {
+    terminalConnecting: effectiveConnectingMap(sessionView),
+    terminalReconnectingTabs: effectiveReconnectingMap(sessionView),
+    terminalSpawnErrors: state.terminalSpawnErrors,
+    terminalDisconnectErrors: effectiveDisconnectErrorMap(sessionView),
+    terminalExitedTabs: effectiveExitedMap(sessionView),
+    terminalEvicted: effectiveEvictedMap(sessionView),
+  };
+  return findSerialPortHolder(
+    collectLiveTabs(state),
+    tabId,
+    (tab) =>
+      tab.sessionId !== null && PORT_HOLDING_STATUSES.has(deriveTabStatus(statusMaps, tab.id))
+  );
 }

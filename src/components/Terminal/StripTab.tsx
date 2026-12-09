@@ -69,6 +69,8 @@ interface StripTabProps {
   runningAutomation: RunningAutomationInfo | null;
   controlledByWindow: ControllingWindow | null;
   status?: TabStatus;
+  /** The status in words, when the mark's own word does not say it (#7112). */
+  statusLabel?: string;
   /** The group's other panels, for "Move to panel ▸" (#6750); shared by the strip. */
   moveTargets: readonly PanelMoveTarget[];
 }

@@ -78,7 +78,16 @@ const en = {
     "You do not have permission to access this port. Check the port's access rights or ask an administrator.",
   "connection.hint.permission.serial.macos":
     "You may not have permission to access this port, or another application may be using it. Close any program using the port and try again.",
-  "connection.hint.busy.serial": "The serial port is already in use by another application.",
+  // A serial port another program or tab holds (#7109). The error detail
+  // below the hint names the program where the platform can tell.
+  "connection.heading.busy.serial": "Serial port in use",
+  "connection.heading.busy.serialNamed": "{port} is in use",
+  "connection.hint.busy.serial":
+    "Another program is using this port. Close it, then select “Retry”.",
+  "connection.heading.busy.serialTab": "Port already open in “{title}”",
+  "connection.hint.busy.serialTab":
+    "A serial port serves one session at a time. Switch to that tab, or close it and select “Retry”.",
+  "connection.action.switchToTab": "Switch to tab",
   // TCP connect categories (#5183): the host / port is usually what is wrong.
   "connection.heading.refused": "Connection refused",
   "connection.heading.unreachable": "Host unreachable",
@@ -871,6 +880,8 @@ const en = {
     "Auto-reconnect is off for this connection: telnet connections start with it off. Turn it on with “Auto-reconnect” in the connection's settings.",
   "drop.retryNow": "Retry now",
   "drop.afterLastAttempt": "After attempt {max}, retrying stops and the tab offers Reconnect.",
+  "drop.waitingForDevice": "Waiting for {device} — plug it in",
+  "drop.waitsForDevice": "It reconnects as soon as the device is back, however long that takes.",
   // ── Serial port scan prefixes (Settings ▸ Serial, #5712) ───────────────
   // The /dev prefix scan only runs on Linux; elsewhere the list is folded.
   "serialPrefixes.offLinux.note":
@@ -1541,6 +1552,9 @@ const en = {
   "workspace.activeMarker": "Active",
   "agent.tooltip.address": "{user}@{host}:{port}",
   "agent.tooltip.version": "Agent version {version}",
+  // An agent lost while the Connections view did not show it (#7128).
+  "agent.lost.title": "Lost the connection to “{name}”",
+  "agent.lost.show": "Show agent",
   "recent.marker.pinned": "Pinned",
   "recent.tooltip.lastUsed": "Last used {when}",
   "recent.tooltip.uses": "Used {count} times",
@@ -1794,6 +1808,28 @@ const en = {
   "networkTool.runOn.tabOnly": "This tab only",
   "networkTool.runOn.agentOffline": "{agent} is offline.",
   "networkTool.runOn.agentConnecting": "Connecting to {agent}…",
+  // Disconnect and Shut down agent (#7123). Shutting the agent down ends its
+  // tabs and stops its tunnels and services, but background sessions are
+  // detached, not stopped: they keep running and reattach on the next connect.
+  "agent.disconnect.label": "Disconnect",
+  "agent.disconnect.description": "Background sessions keep running.",
+  "agent.shutdown.label": "Shut down agent…",
+  "agent.shutdown.confirm.title": "Shut down the agent on “{agent}”?",
+  "agent.shutdown.confirm.label": "Shut down",
+  "agent.shutdown.ariaLabel": "Shut down the agent on “{agent}”",
+  "agent.shutdown.tabs.one": "{tabs} on it ends.",
+  "agent.shutdown.tabs.other": "{tabs} on it end.",
+  "agent.shutdown.stops.one": "Its {what} stops.",
+  "agent.shutdown.stops.other": "Its {what} stop.",
+  "agent.shutdown.background.one":
+    "1 background session keeps running and reattaches when you connect again.",
+  "agent.shutdown.background.other":
+    "{count} background sessions keep running and reattach when you connect again.",
+  "agent.shutdown.nothing": "No tabs, tunnels, services or background sessions run on it.",
+  "agent.shutdown.toast.title": "Shut down the agent on “{agent}”",
+  "agent.shutdown.toast.background.one": "1 background session keeps running.",
+  "agent.shutdown.toast.background.other": "{count} background sessions keep running.",
+  "agent.shutdown.failed": "Couldn't shut down the agent on “{agent}”",
 } as const;
 
 /** A stable id naming one catalog message. */
