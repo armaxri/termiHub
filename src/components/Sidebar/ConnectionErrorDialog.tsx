@@ -3,7 +3,8 @@
  *
  * Displays a user-friendly message based on the error category. For
  * "agent-missing" errors, offers a "Set up agent" button to open the
- * AgentSetupDialog.
+ * AgentSetupDialog; for "agent-outdated" the same dialog opens as "Update
+ * agent" (#7127).
  *
  * An SSH connect failure (unreachable, refused, host not found, timed out,
  * rejected sign-in, ssh-agent not ready, rejected host key) offers the next
@@ -70,9 +71,9 @@ export function ConnectionErrorDialog({
   const copy = notInstalled && host ? agentMissingCopy(host) : error;
   const Icon = notInstalled ? Info : AlertTriangle;
 
-  const showSetupAgent =
-    (error.category === "agent-missing" || error.category === "agent-outdated") &&
-    Boolean(onSetupAgent);
+  // An agent too old to connect is updated, not set up (#7127).
+  const outdated = error.category === "agent-outdated";
+  const showSetupAgent = (notInstalled || outdated) && Boolean(onSetupAgent);
   const showForceReconnect = error.category === "already-connected" && Boolean(onForceReconnect);
   // The same next steps as the agent's row (#6591).
   const steps = agentFailureSteps(error);
@@ -161,7 +162,7 @@ export function ConnectionErrorDialog({
               }}
               data-testid="connection-error-setup-agent"
             >
-              Set up agent
+              {agentFailureStepLabel(outdated ? "update" : "setup")}
             </Button>
           ) : showForceReconnect ? (
             <Button

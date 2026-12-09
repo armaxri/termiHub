@@ -92,8 +92,8 @@ describe("AgentRunningSessionsDialog (#3369)", () => {
 
     expect(mockedList).toHaveBeenCalledWith("agent-1");
     expect(q("running-session-holder-a")?.textContent).toBe("Unattached");
-    expect(q("running-session-holder-b")?.textContent).toBe("Held by another desktop");
-    expect(q("running-session-holder-c")?.textContent).toBe("Open on this desktop");
+    expect(q("running-session-holder-b")?.textContent).toBe("Open in another termiHub");
+    expect(q("running-session-holder-c")?.textContent).toBe("Open in this termiHub");
     // Unattached / own sessions open directly; another desktop's needs a takeover.
     expect(q("running-session-open-a")).not.toBeNull();
     expect(q("running-session-takeover-a")).toBeNull();
@@ -230,7 +230,7 @@ describe("AgentRunningSessionsDialog (#3369)", () => {
       await click(q("running-session-stop-b"));
       expect(q("confirm-stop-session-dialog")).toBeNull();
       expect(q("running-session-stop-other-dialog")?.textContent).toContain(
-        "Another desktop is using “deploy”. Stopping it ends it there too."
+        "Another termiHub is using “deploy”. Stopping it ends it there too."
       );
       await click(q("running-session-stop-other-confirm"));
       expect(mockedTakeOver).toHaveBeenCalledWith("agent-1", "b");
@@ -276,7 +276,7 @@ describe("AgentRunningSessionsDialog (#3369)", () => {
       expect(dialog?.textContent).toContain("Stop all sessions on “build-box”?");
       expect(dialog?.textContent).toContain("3 sessions running on “build-box” will end.");
       expect(dialog?.textContent).toContain(
-        "1 of them is used by another desktop and ends there too."
+        "1 of them is used by another termiHub and ends there too."
       );
       expect(mockedClose).not.toHaveBeenCalled();
 

@@ -48,7 +48,7 @@ describe("classifyAgentError", () => {
       {
         code: "agent_outdated",
         category: "agent-outdated",
-        title: "Agent version incompatible",
+        title: "Agent update required",
         localized: "Initialisierung abgelehnt: nicht unterstützte Version",
       },
       {
@@ -93,7 +93,7 @@ describe("classifyAgentError", () => {
       {
         code: "agent_outdated",
         category: "agent-outdated",
-        title: "Agent version incompatible",
+        title: "Agent update required",
         localized: "Initialisierung abgelehnt: nicht unterstützte Version",
       },
       {
@@ -282,5 +282,16 @@ describe("classifyAgentError", () => {
       expect(result.kind).toBe("other");
       expect(result.hint).toBeNull();
     });
+  });
+});
+
+describe("agent-outdated wording (#7127)", () => {
+  it("says Update agent, never re-deploy or reinstall", () => {
+    const result = classifyAgentError("[thub-code:agent_outdated] unsupported version");
+    expect(result.title).toBe("Agent update required");
+    expect(result.message).toBe(
+      "The agent on this machine does not work with this termiHub. Update the agent to connect."
+    );
+    expect(`${result.title} ${result.message}`).not.toMatch(/deploy|reinstall/i);
   });
 });

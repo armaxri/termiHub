@@ -13,6 +13,7 @@ import { agentUpdateProgressToastId } from "@/hooks/useAgentUpdateOutcome";
 import { isExpectedApplyDisconnect } from "./expectedApplyDisconnect";
 import { reportAgentUpdateError } from "./agentUpdateError";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { tf } from "@/i18n/catalog";
 import "./AgentUpdateBanner.css";
 
 /** Props for {@link AgentUpdateBanner}. */
@@ -202,7 +203,12 @@ export function AgentUpdateBanner({
         id: agentUpdateProgressToastId(agentId),
         description:
           notifiedHosts > 0
-            ? `${notifiedHosts} other host${notifiedHosts === 1 ? " was" : "s were"} told. It reconnects on its own.`
+            ? tf(
+                notifiedHosts === 1
+                  ? "agent.update.othersTold.one"
+                  : "agent.update.othersTold.other",
+                { count: notifiedHosts }
+              )
             : "It restarts and reconnects on its own.",
       });
     },

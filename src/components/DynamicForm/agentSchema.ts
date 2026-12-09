@@ -97,16 +97,17 @@ export const AGENT_SCHEMA: SettingsSchema = {
           fieldType: {
             type: "select",
             options: [
-              { value: "immediate", label: "Immediate (shut down & redeploy)" },
-              { value: "coordinated", label: "Coordinated (notify connected hosts)" },
+              // Outcome words, not deploy jargon (#7127).
+              { value: "immediate", label: "Right away: the agent restarts, open tabs on it end" },
+              {
+                value: "coordinated",
+                label: "Tell other termiHubs first: they reconnect cleanly",
+              },
             ],
           },
           required: false,
           default: "immediate",
-          description:
-            "How this agent's binary is updated when a newer desktop version deploys. " +
-            "Coordinated notifies other connected hosts and lets them reconnect cleanly " +
-            "before applying (Unix agents — Windows falls back to Immediate).",
+          description: "Windows agents always update right away.",
         },
         // NOTE: The "Allow agent self-update" toggle and the "Deferred" update
         // strategy are intentionally NOT rendered here. Their underlying

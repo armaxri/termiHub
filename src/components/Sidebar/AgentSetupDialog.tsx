@@ -60,6 +60,25 @@ interface AgentSetupDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   agent: RemoteAgentDefinition;
+  /**
+   * `update`: opened for an agent too old to connect (#7127). The same install
+   * runs, but the dialog says "Update agent on …" with an Update button and
+   * the versions, so the step's words carry through. Default `setup`.
+   */
+  mode?: "setup" | "update";
+  /** The installed agent's version, when known (update mode). */
+  installedVersion?: string | null;
+  /** The version the update installs: this termiHub's (update mode). */
+  availableVersion?: string | null;
+}
+
+/** "v0.2.1 → v0.4.0", "v0.4.0" or `null`: the versions an update moves between. */
+export function agentUpdateVersions(
+  installed: string | null | undefined,
+  available: string | null | undefined
+): string | null {
+  if (!available) return null;
+  return installed ? `v${installed} → v${available}` : `v${available}`;
 }
 
 type DialogPhase =
@@ -141,7 +160,19 @@ function assetFileTail(s: ArchSuffix): string {
   return isWindowsSuffix(s) ? `${s}.exe` : s;
 }
 
-export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSetupDialogProps) {
+export function AgentSetupDialog({
+  open: isOpen,
+  onOpenChange,
+  agent,
+  mode = "setup",
+  installedVersion,
+  availableVersion,
+}: AgentSetupDialogProps) {
+  const updating = mode === "update";
+  const versions = updating ? agentUpdateVersions(installedVersion, availableVersion) : null;
+  const [loading, setLoading] = useState(false);
+  const busyLabel = updating ? "Updating…" : "Setting up…";
+  const submitLabel = loading ? busyLabel : updating ? "Update" : "Start setup";
   const [phase, setPhase] = useState<DialogPhase>({ kind: "detecting" });
   // `null` until a build is chosen: a host no agent is built for gets no
   // guessed preselection (#6659).
@@ -153,7 +184,6 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
   const [binarySource, setBinarySource] = useState<"github" | "branch" | "local">("github");
   const [branchName, setBranchName] = useState("");
   const [localBinaryPath, setLocalBinaryPath] = useState("");
-  const [loading, setLoading] = useState(false);
   const [submitError, setSubmitError] = useState<SetupFailureView | null>(null);
 
   const configRef = useRef<RemoteAgentConfig | null>(null);
@@ -350,7 +380,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
           if (step === "sent") {
             // The commands run in the setup tab, and the app-wide listener
             // reports the outcome: a checked Windows setup's (#5992), a POSIX
-            // setup's once its shell ended (#5518). Nothing is deployed yet.
+            // setup's once its shell ended (#5518). Nothing is installed yet.
             runningRef.current = false;
             stopProgressListener();
             onOpenChange(false);
@@ -361,7 +391,12 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
             runningRef.current = false;
             // toast-policy: background — the deploy runs on after its dialog closed
             afterClose(() =>
-              toast.success(`Agent deployed to ${agent.name}`, { id: agentSetupToastId(agent.id) })
+              toast.success(
+                updating
+                  ? `Updated the agent on ${agent.name}`
+                  : `Agent installed on ${agent.name}`,
+                { id: agentSetupToastId(agent.id) }
+              )
             );
             stopProgressListener();
             onOpenChange(false);
@@ -466,6 +501,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     installService,
     agent,
     addTab,
+    updating,
     onOpenChange,
     stopProgressListener,
     progressListener,
@@ -485,12 +521,12 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
       runningRef.current = false;
       // toast-policy: background — resolves the background deploy's progress toast
       afterClose(() =>
-        toast.success(`Canceling agent deploy to ${agent.name}…`, {
+        toast.success(`Canceling the agent setup on ${agent.name}…`, {
           id: agentSetupToastId(agent.id),
         })
       );
     } catch (err) {
-      toast.failure({ title: "Couldn't cancel the agent deploy", reason: err });
+      toast.failure({ title: "Couldn't cancel the agent setup", reason: err });
       throw err;
     } finally {
       stopProgressListener();
@@ -547,7 +583,7 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
     <Modal
       open={isOpen}
       onOpenChange={onOpenChange}
-      title={`Set up agent: ${agent.name}`}
+      title={updating ? `Update agent on ${agent.name}` : `Set up agent: ${agent.name}`}
       footer={
         phase.kind === "running" ? (
           <Button
@@ -573,17 +609,25 @@ export function AgentSetupDialog({ open: isOpen, onOpenChange, agent }: AgentSet
               disabled={isSubmitDisabled}
               data-testid="agent-setup-submit"
             >
-              {loading ? "Setting up…" : "Start setup"}
+              {submitLabel}
             </Button>
           </>
         )
       }
     >
       <div className="agent-setup-dialog__body">
-        <p className="agent-setup-dialog__description">
-          Upload and install the termihub-agent binary on {agent.config.host}. The setup process
-          will be visible in an SSH terminal.
-        </p>
+        {updating ? (
+          <p className="agent-setup-dialog__description" data-testid="agent-setup-update-versions">
+            Update the agent on {agent.config.host}
+            {versions ? ` (${versions})` : ""} so it works with this termiHub. The update is visible
+            in an SSH terminal.
+          </p>
+        ) : (
+          <p className="agent-setup-dialog__description">
+            Upload and install the termihub-agent binary on {agent.config.host}. The setup process
+            will be visible in an SSH terminal.
+          </p>
+        )}
 
         {phase.kind === "detecting" && (
           <div className="agent-setup-dialog__detecting">

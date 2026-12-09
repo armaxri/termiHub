@@ -1330,8 +1330,14 @@ export function AgentNode({
 
   const [connecting, setConnecting] = useState(false);
   const [setupDialogOpen, setSetupDialogOpen] = useState(false);
+  // An agent too old to connect opens the same dialog as "Update agent" (#7127).
+  const [setupDialogMode, setSetupDialogMode] = useState<"setup" | "update">("setup");
+  const openSetupDialog = useCallback((mode: "setup" | "update" = "setup") => {
+    setSetupDialogMode(mode);
+    setSetupDialogOpen(true);
+  }, []);
   // Update dialog payload (#4038): the SSH config with its password resolved and
-  // the other hosts attached to the agent, captured when "Update Agent..." runs.
+  // the other hosts attached to the agent, captured when "Update agent…" runs.
   const [updateDialog, setUpdateDialog] = useState<{
     config: RemoteAgentConfig;
     otherHosts: ConnectedHost[];
@@ -1643,8 +1649,8 @@ export function AgentNode({
 
   const handleSetupFromError = useCallback(() => {
     setErrorDialogOpen(false);
-    setSetupDialogOpen(true);
-  }, []);
+    openSetupDialog(connectionError?.category === "agent-outdated" ? "update" : "setup");
+  }, [connectionError, openSetupDialog]);
 
   const handleForceReconnect = useCallback(async () => {
     // A reconnect follows at once, so the hosted tabs wait to resume their
@@ -1706,7 +1712,7 @@ export function AgentNode({
           return;
         case "setup":
         case "update":
-          setSetupDialogOpen(true);
+          openSetupDialog(step);
           return;
         case "force-reconnect":
           void handleForceReconnect();
@@ -1721,7 +1727,14 @@ export function AgentNode({
           setErrorDialogOpen(true);
       }
     },
-    [handleEditForFailure, handleConnect, handleForceReconnect, handleNetworkStep, failedError]
+    [
+      handleEditForFailure,
+      handleConnect,
+      handleForceReconnect,
+      handleNetworkStep,
+      failedError,
+      openSetupDialog,
+    ]
   );
 
   // Disconnect — drop the transport but leave persistent daemon-backed
@@ -1775,7 +1788,7 @@ export function AgentNode({
   // Open the Update dialog (#4038). The update re-uses the SSH config, so a
   // password agent resolves its password first (stored credential, else a
   // prompt), exactly like a connect. Then `agent.list_connections` (minus this
-  // desktop) tells the dialog whether to warn about other connected hosts.
+  // desktop) tells the dialog whether to warn about other connected termiHubs.
   const handleOpenUpdate = useCallback(async () => {
     const proceed = await ensureCredentialStoreUnlocked({
       authMethod: agent.config.authMethod,
@@ -2395,7 +2408,7 @@ export function AgentNode({
                       size="sm"
                       iconOnly
                       icon={<Upload size={ICON_SIZE.sm} />}
-                      onClick={() => setSetupDialogOpen(true)}
+                      onClick={() => openSetupDialog()}
                       aria-label="Set up agent"
                       data-testid={`agent-setup-${agent.id}`}
                     />
@@ -2473,7 +2486,7 @@ export function AgentNode({
                 <Plug size={ICON_SIZE.sm} />
                 Connect
               </MenuItem>
-              <MenuItem onSelect={() => setSetupDialogOpen(true)} data-testid="context-agent-setup">
+              <MenuItem onSelect={() => openSetupDialog()} data-testid="context-agent-setup">
                 <Upload size={ICON_SIZE.sm} />
                 Set up agent…
               </MenuItem>
@@ -2632,7 +2645,14 @@ export function AgentNode({
         onConfirm={confirmStopPersistent}
         onCancel={() => setPendingStop(null)}
       />
-      <AgentSetupDialog open={setupDialogOpen} onOpenChange={setSetupDialogOpen} agent={agent} />
+      <AgentSetupDialog
+        open={setupDialogOpen}
+        onOpenChange={setSetupDialogOpen}
+        agent={agent}
+        mode={setupDialogMode}
+        installedVersion={agentVersion ?? null}
+        availableVersion={desktopVersion ?? null}
+      />
       {updateDialog && desktopVersion && (
         <UpdateAgentDialog
           open
@@ -2866,22 +2886,29 @@ export function AgentNode({
                 </p>
               )}
 
-              {/* Empty state: the action as a link, not a right-click hint (R-013, #5851). */}
+              {/* Empty state: the action as a link, not a right-click hint (R-013, #5851).
+                  A reconnecting agent cannot take a new connection yet, so it
+                  offers none (#7127). */}
               {!hasContent && !filter && (
                 <p
                   className="agent-node__hint"
                   style={{ paddingLeft: 32 }}
                   data-testid={`agent-empty-${agent.id}`}
                 >
-                  No connections yet.{" "}
-                  <button
-                    type="button"
-                    className="agent-node__link"
-                    onClick={() => handleNewConnection(null)}
-                    data-testid={`agent-empty-new-connection-${agent.id}`}
-                  >
-                    New connection
-                  </button>
+                  No connections yet.
+                  {!isReconnecting && (
+                    <>
+                      {" "}
+                      <button
+                        type="button"
+                        className="agent-node__link"
+                        onClick={() => handleNewConnection(null)}
+                        data-testid={`agent-empty-new-connection-${agent.id}`}
+                      >
+                        New connection
+                      </button>
+                    </>
+                  )}
                 </p>
               )}
             </>
@@ -2904,7 +2931,7 @@ export function AgentNode({
               <button
                 type="button"
                 className="agent-node__link"
-                onClick={() => setSetupDialogOpen(true)}
+                onClick={() => openSetupDialog()}
                 data-testid={`agent-empty-setup-${agent.id}`}
               >
                 Set up agent

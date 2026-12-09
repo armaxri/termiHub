@@ -40,6 +40,7 @@ import { fireAndForget, frontendError, frontendLog } from "@/utils/frontendLog";
 import { backendErrorMessage } from "@/utils/backendErrorCode";
 import { errorMessage } from "@/utils/errorMessage";
 import { connectionVerb } from "@/utils/connectionStateCopy";
+import { tf } from "@/i18n/catalog";
 import { agentBookmarkScopePrefix } from "@/utils/fileBookmarkScope";
 import { clock } from "@/utils/clock";
 
@@ -99,13 +100,13 @@ export interface AgentsSlice {
   /** Hide the deferred-update banner for an agent for this session. */
   dismissAgentUpdate: (agentId: string) => void;
   /**
-   * Coordinated updates in progress on an agent, initiated by another host,
+   * Coordinated updates in progress on an agent, initiated by another termiHub,
    * from `agent.update_pending` (#1602). Keyed by agent id.
    */
   agentUpdatePending: Record<string, AgentUpdatePending>;
   /**
    * Present an incoming `remote-agent-update-pending` (#1602): record the notice
-   * and show the "being updated by another host" waiting notice with a Cancel.
+   * and show the "being updated by another termiHub" waiting notice with a Cancel.
    * The backend has already suspended the agent (the disconnect is the ack the
    * updating host waits for) and reconnects it once for every window (#4489);
    * this window only presents that. A duplicate of the recorded notice is
@@ -286,7 +287,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
     // "reactive" pillar): it shows the suspend/restart is in progress and
     // resolves in place when the backend reports the outcome. Its action stops
     // the backend's reconnect (#4311, #4489), so it says Stop reconnecting (#7125).
-    toast.loading(`${agentDisplayName(agentId)} is being updated by another host…`, {
+    toast.loading(tf("agent.update.byOther", { agent: agentDisplayName(agentId) }), {
       id: agentUpdateToastId(agentId),
       description: "Sessions are paused briefly and reconnect automatically.",
       action: {

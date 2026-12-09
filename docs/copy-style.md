@@ -204,19 +204,22 @@ One name per thing, in the app, the README and the docs
 people who type them still find the thing (Settings `keywords`, the command palette's aliases, the
 Services view's New menu).
 
-| Term                   | Means                                                                                                   | Not                                      |
-| ---------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| **Tunnel**             | An SSH tunnel: local, remote or dynamic (SOCKS). Listed under Services                                  | port forwarding, port forward, forward   |
-| **Remote agent**       | `termihub-agent` on another machine, reached over SSH. "The agent" once it is clear which               | daemon, server agent, remote host        |
-| **Session**            | One live shell or connection in a tab. Ends when the tab closes, unless it is a background session      | the whole previous run of the app        |
-| **Last tabs**          | The tabs reopened at startup. Their connections start fresh; background sessions reattach               | previous session, last session           |
-| **Background session** | A session that lives on a remote agent and keeps running when its tab closes or termiHub quits          | persistent session, detached session     |
-| **Workspace**          | A saved, named layout of tabs, splits and connections, opened from the Workspaces view                  | tab group (for a saved layout)           |
-| **Tab group**          | A set of tabs and splits in the open window, with its own chip above the tab bar                        | workspace (for a set in the open window) |
-| **Stop**               | Ends something that runs: a process, a background session, a tunnel, a file server, a reconnect         | kill, terminate, end (but End session)   |
-| **Disconnect**         | Closes the link to a connection or a remote agent. Background sessions on the agent keep running        | stop (for a link), close connection      |
-| **End session**        | Ends a local, WSL or Docker shell from its tab menu. **Restart** starts it again                        | disconnect (for a local shell)           |
-| **Delete**             | Destroys a saved item: a connection, a tunnel, a file server. See [Delete vs Remove](#delete-vs-remove) | remove (for destroying)                  |
+| Term                   | Means                                                                                                                                                 | Not                                                       |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| **Tunnel**             | An SSH tunnel: local, remote or dynamic (SOCKS). Listed under Services                                                                                | port forwarding, port forward, forward                    |
+| **Remote agent**       | `termihub-agent` on another machine, reached over SSH. "The agent" once it is clear which                                                             | daemon, server agent, remote host                         |
+| **Session**            | One live shell or connection in a tab. Ends when the tab closes, unless it is a background session                                                    | the whole previous run of the app                         |
+| **Last tabs**          | The tabs reopened at startup. Their connections start fresh; background sessions reattach                                                             | previous session, last session                            |
+| **Update agent**       | Brings an old agent up to date. Its dialog: "Update agent on Build Box", "v0.2.1 → v0.4.0", **Update**. Its badge: "Update required"                  | re-deploy, reinstall, deploy, set up (for an old agent)   |
+| **Another termiHub**   | Another termiHub app or window connected to the same agent: "1 other termiHub was told", "Open in another termiHub", "No other termiHub is connected" | another host, other hosts, another desktop, window or app |
+| **Host**               | The machine an agent or a connection runs on: "Installing the agent on build-box…". Never another termiHub                                            | client, desktop (for another termiHub)                    |
+| **Background session** | A session that lives on a remote agent and keeps running when its tab closes or termiHub quits                                                        | persistent session, detached session                      |
+| **Workspace**          | A saved, named layout of tabs, splits and connections, opened from the Workspaces view                                                                | tab group (for a saved layout)                            |
+| **Tab group**          | A set of tabs and splits in the open window, with its own chip above the tab bar                                                                      | workspace (for a set in the open window)                  |
+| **Stop**               | Ends something that runs: a process, a background session, a tunnel, a file server, a reconnect                                                       | kill, terminate, end (but End session)                    |
+| **Disconnect**         | Closes the link to a connection or a remote agent. Background sessions on the agent keep running                                                      | stop (for a link), close connection                       |
+| **End session**        | Ends a local, WSL or Docker shell from its tab menu. **Restart** starts it again                                                                      | disconnect (for a local shell)                            |
+| **Delete**             | Destroys a saved item: a connection, a tunnel, a file server. See [Delete vs Remove](#delete-vs-remove)                                               | remove (for destroying)                                   |
 
 ## Connection states
 

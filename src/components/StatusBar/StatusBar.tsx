@@ -1568,7 +1568,7 @@ function MonitoringDetailDropdown({
               data-testid="monitoring-cancel-btn"
             >
               <X size={ICON_SIZE.sm} />
-              Cancel connect
+              {connectionVerb("abort")}
             </MenuItem>
           )}
           {isOffline && (

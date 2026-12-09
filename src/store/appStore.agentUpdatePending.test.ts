@@ -90,7 +90,7 @@ describe("coordinated agent-update notice (#4489)", () => {
       expect(pending).toMatchObject({ requestedByVersion: "1.4.0", estimatedRestartSecs: 5 });
       expect(toastMocks.loading).toHaveBeenCalledTimes(1);
       const [message, opts] = toastMocks.loading.mock.calls[0];
-      expect(message).toBe("prod-box is being updated by another host…");
+      expect(message).toBe("prod-box is being updated by another termiHub…");
       expect(opts.id).toBe(TOAST_ID);
       expect(opts.action.label).toBe("Stop reconnecting");
     });

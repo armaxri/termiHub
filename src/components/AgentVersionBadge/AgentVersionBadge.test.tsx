@@ -93,6 +93,18 @@ describe("AgentVersionBadge", () => {
     expect(label?.textContent).toMatch(/update available/i);
   });
 
+  it("says an incompatible agent needs an update, never a reinstall (#7127)", () => {
+    render(<AgentVersionBadge version="0.2.1" state="incompatible" showLabel />);
+    const badge = container.querySelector("[aria-label]");
+    expect(container.querySelector(".agent-version-badge__label")?.textContent).toBe(
+      "Update required"
+    );
+    expect(badge?.getAttribute("aria-label")).toBe(
+      "Agent v0.2.1 does not work with this termiHub — update required"
+    );
+    expect(badge?.getAttribute("aria-label")).not.toMatch(/reinstall|deploy/i);
+  });
+
   it("renders nothing when the state is unknown", () => {
     render(<AgentVersionBadge version="" state="unknown" />);
     expect(container.querySelector(".agent-version-badge")).toBeNull();

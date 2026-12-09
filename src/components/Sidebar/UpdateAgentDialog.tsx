@@ -20,6 +20,7 @@ import {
   reportAgentUpdateError,
   reportAgentUpdateFailure,
 } from "@/components/AgentUpdateBanner/agentUpdateError";
+import { t, tf } from "@/i18n/catalog";
 import "./UpdateAgentDialog.css";
 
 /** Props for {@link UpdateAgentDialog}. */
@@ -57,7 +58,7 @@ export interface UpdateAgentDialogProps {
  * those hosts off: each runs its own agent worker, which keeps running until
  * that host reconnects, and their sessions survive either way (#4037). With
  * other hosts the update is forced ({@link updateAgentForce}), and the action
- * reads "Notify others and update" when the coordinated strategy will send them a
+ * reads "Tell other termiHubs and update" when the coordinated strategy will send them a
  * notice; with none it is a plain "Update" ({@link updateAgent}). Both actions
  * use the async Button lifecycle and surface success/failure feedback.
  */
@@ -115,7 +116,9 @@ export function UpdateAgentDialog({
       const n = result.hosts.length;
       toast.failure({
         title: `Couldn't update the agent on ${agentName} yet`,
-        reason: `${n} other host${n === 1 ? " has" : "s have"} connected since this opened. Check the list and confirm again.`,
+        reason: tf(n === 1 ? "agent.update.othersJoined.one" : "agent.update.othersJoined.other", {
+          count: n,
+        }),
         testId: `${failureTestId}-other-hosts`,
       });
       throw keepOpen();
@@ -139,7 +142,9 @@ export function UpdateAgentDialog({
             id: agentUpdateProgressToastId(agentId),
             description:
               n > 0
-                ? `${n} other host${n === 1 ? " was" : "s were"} told. It reconnects on its own.`
+                ? tf(n === 1 ? "agent.update.othersTold.one" : "agent.update.othersTold.other", {
+                    count: n,
+                  })
                 : "It restarts and reconnects on its own.",
           })
         );
@@ -185,7 +190,7 @@ export function UpdateAgentDialog({
       testIdBase="update-agent"
       confirmVariant="primary"
       confirmIcon={<ArrowUp size={ICON_SIZE.xs} aria-hidden="true" />}
-      confirmLabel={notifiesOthers ? "Notify others and update" : "Update"}
+      confirmLabel={notifiesOthers ? t("agent.update.notifyOthers") : "Update"}
       onConfirm={handleConfirm}
       confirmErrorToast={false}
       onCancel={() => onOpenChange(false)}
@@ -211,7 +216,12 @@ export function UpdateAgentDialog({
             aria-hidden="true"
           />
           <div>
-            {otherHosts.length} other host(s) are connected to this agent:
+            {tf(
+              otherHosts.length === 1
+                ? "agent.update.othersConnected.one"
+                : "agent.update.othersConnected.other",
+              { count: otherHosts.length }
+            )}
             <ul className="update-agent-dialog__hosts">
               {otherHosts.map((host) => (
                 <li key={host.clientId}>
@@ -228,9 +238,7 @@ export function UpdateAgentDialog({
           </div>
         </div>
       ) : (
-        <p className="update-agent-dialog__note">
-          No other hosts are connected. The update applies immediately.
-        </p>
+        <p className="update-agent-dialog__note">{t("agent.update.othersNone")}</p>
       )}
     </ConfirmDialog>
   );
