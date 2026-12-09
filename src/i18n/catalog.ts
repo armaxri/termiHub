@@ -1759,6 +1759,14 @@ const en = {
     "Never starts with no tabs; Ask each time lets you choose which tabs to reopen; Always reopens them without asking. Shells start fresh; background sessions on a remote agent reattach. Tabs that can no longer connect show as disconnected.",
   "restore.setting.description":
     "Never, ask, or always reopen the tabs and layout from last time when termiHub starts. Shells start fresh; background sessions reattach",
+  // The "Run on" control of a network tool tab (#7090). The select is named
+  // after the tool's display name, never its id; the scope and the agent's
+  // state are separate statements, the state worded as on the Services rows.
+  "networkTool.runOn.label": "Run on",
+  "networkTool.runOn.selectName": "Run {tool} on",
+  "networkTool.runOn.tabOnly": "This tab only",
+  "networkTool.runOn.agentOffline": "{agent} is offline.",
+  "networkTool.runOn.agentConnecting": "Connecting to {agent}…",
 } as const;
 
 /** A stable id naming one catalog message. */
