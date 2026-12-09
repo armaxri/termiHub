@@ -152,6 +152,7 @@ export function resolveEstablishmentPlan(input: EstablishmentPlanInput): Establi
 export type AgentSpawnAction =
   | { kind: "authFailed" }
   | { kind: "serialPortMissing" }
+  | { kind: "serialPortBusy" }
   | { kind: "waitForAgent" }
   | { kind: "reconnectAgentThenWait" }
   | { kind: "giveUp" }
@@ -204,6 +205,12 @@ export interface AgentSpawnActionInput {
    * "Serial port not found" screen that offers the ports that are there.
    */
   serialPortMissing?: boolean;
+  /**
+   * Whether an agent-hosted serial session failed because its port is in use
+   * (the typed `busy` code, #7109). Retrying cannot free a port another
+   * program or tab holds; the screen says who holds it.
+   */
+  serialPortBusy?: boolean;
 }
 
 /**
@@ -218,7 +225,7 @@ export interface AgentSpawnActionInput {
  * @returns the chosen {@link AgentSpawnAction}
  */
 export function resolveAgentSpawnAction(input: AgentSpawnActionInput): AgentSpawnAction {
-  const { agentState, attempt, maxAttempts, authFailed, serialPortMissing } = input;
+  const { agentState, attempt, maxAttempts, authFailed, serialPortMissing, serialPortBusy } = input;
 
   // A rejected credential is terminal whatever the transport state (#3089).
   if (authFailed) {
@@ -229,6 +236,11 @@ export function resolveAgentSpawnAction(input: AgentSpawnActionInput): AgentSpaw
   // (#6956). The failure screen rescans and offers the ports that are.
   if (serialPortMissing) {
     return { kind: "serialPortMissing" };
+  }
+
+  // A port in use stays in use until its holder lets go (#7109).
+  if (serialPortBusy) {
+    return { kind: "serialPortBusy" };
   }
 
   // The agent transport is still (re)connecting — park and wait for "connected".

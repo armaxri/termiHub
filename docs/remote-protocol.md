@@ -340,6 +340,7 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | Desktop Version | Agent Version | Compatible?                                                                                                                           |
 | --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | 0.24.0          | 0.54.0        | Yes (the desktop requests 0.24.0; `agent.cancel_deferred_update` cancels the wait for a deferred update)                              |
+| 0.24.0          | 0.53.0        | Yes (the desktop requests 0.24.0; `waiting_for_device` lets an agent-hosted serial tab wait for its unplugged device indefinitely)    |
 | 0.24.0          | 0.52.0        | Yes (the desktop requests 0.24.0; `serial.list_ports` `details` names each agent-hosted serial port's device)                         |
 | 0.24.0          | 0.51.0        | Yes (the desktop requests 0.24.0; `setBaudRate` switches an agent-hosted serial port's baud rate while it stays open)                 |
 | 0.24.0          | 0.50.0        | Yes (the desktop requests 0.24.0; `errorCode` / `data.tool_failure` type a network tool's failure, e.g. `dns`)                        |
@@ -438,6 +439,8 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                   |
 
 **0.54.0 (additive, minor)** — adds [`agent.cancel_deferred_update`](#agentcancel_deferred_update) (#7126): the desktop cancels the wait for an update that applies when the last session closes. The staged update is kept on hold until the next update request. An older desktop never calls it; an older agent answers `-32601`. (0.53.0 is #7111.) There is no capability flag; the desktop still requests `0.24.0`.
+
+**0.53.0 (additive, minor)** — a [`connection.reconnect`](#connectionreconnect) `waiting` step gains the optional `waiting_for_device` (#7111): the port whose device an agent-hosted serial session waits for. A device that is not there no longer uses up the reopen attempts; the agent checks the port every second, reopens it as soon as the device is back and waits for as long as the session lives (`delay_ms` is `0` during the wait). Only a real open error on a present port counts toward the limit. An older desktop ignores the field and shows the step as a plain wait.
 
 **0.52.0 (additive, minor)** — [`serial.list_ports`](#seriallist_ports) gains an optional `details` array (#6932): the ports worth offering, each with the device behind it (`description`, `manufacturer`, `vendorId`, `productId`, `serialNumber`, every one optional). On a macOS host it holds one `cu.*` entry per device, without the `tty.*` twins, Bluetooth-Incoming-Port and debug consoles; elsewhere every port. `ports` stays the full enumeration, so a configured port missing from `details` still counts as present. The connection editor's Port field lists an agent-hosted serial port with its device name. An older desktop ignores the member; from an older agent the desktop lists the bare `ports`. There is no capability flag; the desktop still requests `0.24.0`.
 
@@ -4570,6 +4573,11 @@ doubling from 1 s up to 30 s). Before each attempt it checks the port on the age
 same rules as a direct serial tab: only the configured port, only the device that was open before
 when the host can read its USB identity, and a renamed port only on a unique serial-number match.
 
+While that device is not there (0.53.0+, #7111) the agent does not use up attempts: it sends one
+`waiting` step with `waiting_for_device` and `delay_ms: 0` (and another when the reason changes),
+checks the port every second and opens it as soon as the device is back. It waits for as long as
+the session lives. Only a real open error on a present port counts toward the 10 attempts.
+
 ```json
 {
   "jsonrpc": "2.0",
@@ -4585,14 +4593,15 @@ when the host can read its USB identity, and a renamed port only on a unique ser
 }
 ```
 
-| Param        | Type      | Description                                                                                                  |
-| ------------ | --------- | ------------------------------------------------------------------------------------------------------------ |
-| `session_id` | `string`  | Affected session UUID                                                                                        |
-| `seq`        | `integer` | Grows with every step of the session; drop a step whose `seq` is not above the last one applied              |
-| `state`      | `string`  | `waiting` (backoff window), `connecting` (attempt running), `reconnected` (output continues), `gaveUp`       |
-| `attempt`    | `integer` | `waiting` / `connecting`: attempts started so far (the running one included while `connecting`)              |
-| `delay_ms`   | `integer` | `waiting`: the backoff window before the next attempt                                                        |
-| `reason`     | `string?` | `waiting` / `connecting` / `gaveUp`: why the session is reconnecting, or why the last attempt did not reopen |
+| Param                | Type      | Description                                                                                                  |
+| -------------------- | --------- | ------------------------------------------------------------------------------------------------------------ |
+| `session_id`         | `string`  | Affected session UUID                                                                                        |
+| `seq`                | `integer` | Grows with every step of the session; drop a step whose `seq` is not above the last one applied              |
+| `state`              | `string`  | `waiting` (backoff window), `connecting` (attempt running), `reconnected` (output continues), `gaveUp`       |
+| `attempt`            | `integer` | `waiting` / `connecting`: attempts started so far (the running one included while `connecting`)              |
+| `delay_ms`           | `integer` | `waiting`: the backoff window before the next attempt                                                        |
+| `reason`             | `string?` | `waiting` / `connecting` / `gaveUp`: why the session is reconnecting, or why the last attempt did not reopen |
+| `waiting_for_device` | `string?` | `waiting`: the port whose absent device the session waits for (0.53.0+); absent in a backoff window          |
 
 After `gaveUp` the session ends with [`connection.exit`](#connectionexit). Closing the session
 ([`connection.close`](#connectionclose)) stops the loop; this is what the desktop's Stop does. A

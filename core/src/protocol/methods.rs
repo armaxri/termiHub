@@ -1000,6 +1000,13 @@ pub enum SessionReconnectStatus {
         /// did not reopen it).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
+        /// The port whose device the loop waits for (0.53.0, #7111): the device
+        /// is not there, so the loop checks for it every second, reopens it as
+        /// soon as it is back and never gives up while it waits. `delay_ms` is
+        /// `0` then, and `attempt` counts only real open attempts. `None` in a
+        /// plain backoff window. An older desktop ignores the field.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        waiting_for_device: Option<String>,
     },
     /// An attempt is running.
     Connecting {
@@ -5605,9 +5612,27 @@ mod tests {
                 attempt: 1,
                 delay_ms: 2000,
                 reason: Some("Serial port /dev/ttyUSB0 is not present.".into()),
+                waiting_for_device: None,
             }
         );
         assert_eq!(serde_json::to_value(&n).unwrap(), reconnect);
+        // Waiting for an absent device (0.53.0, #7111): the port rides along.
+        let device_wait = json!({
+            "session_id": "s-1",
+            "seq": 4,
+            "state": "waiting",
+            "attempt": 0,
+            "delay_ms": 0,
+            "reason": "Serial port /dev/ttyUSB0 is not present.",
+            "waiting_for_device": "/dev/ttyUSB0"
+        });
+        let n: ConnectionReconnectNotification =
+            serde_json::from_value(device_wait.clone()).unwrap();
+        assert!(matches!(
+            &n.status,
+            SessionReconnectStatus::Waiting { waiting_for_device: Some(p), .. } if p == "/dev/ttyUSB0"
+        ));
+        assert_eq!(serde_json::to_value(&n).unwrap(), device_wait);
         let done = json!({ "session_id": "s-1", "seq": 4, "state": "reconnected" });
         let n: ConnectionReconnectNotification = serde_json::from_value(done.clone()).unwrap();
         assert_eq!(n.status, SessionReconnectStatus::Reconnected);

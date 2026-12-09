@@ -46,6 +46,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use termihub_core::reconnect_backoff::ReconnectPhase;
+use termihub_core::session::serial_reconnect::DEVICE_PRESENCE_POLL_MS;
 
 use crate::session_projection::store::SessionLifecycleStore;
 
@@ -75,6 +76,16 @@ pub trait ReconnectRedrive: Send + Sync {
     /// Connecting`. Must itself check the opt-in gate and no-op when the tab is
     /// client-driven. Cheap/non-blocking: any real connect work is spawned.
     fn redrive(&self, tab_id: &str);
+
+    /// Whether the device a tab waits for is back (#7111). Called every
+    /// [`DEVICE_PRESENCE_POLL_MS`] while the tab's loop waits for its serial
+    /// device ([`SessionLifecycleStore::is_waiting_for_device`]); `true` runs
+    /// the attempt at once. Must be cheap: it only checks for the device and
+    /// never opens it. The default (no device to wait for) is `true`.
+    fn device_ready(&self, tab_id: &str) -> bool {
+        let _ = tab_id;
+        true
+    }
 }
 
 /// A cancellable, per-key one-shot timer — the wall-clock behind the reconnect
@@ -198,8 +209,25 @@ impl ReconnectTimerDriver {
     ///
     /// A `Waiting` phase mirrored from an **agent-side** loop (#5396) arms
     /// nothing: the agent times and runs those attempts itself.
+    ///
+    /// A loop that waits for its serial device (#7111) arms no backoff window:
+    /// it arms a presence check every [`DEVICE_PRESENCE_POLL_MS`] instead,
+    /// which runs the attempt as soon as the device is back.
     pub fn sync(self: &Arc<Self>, session_id: &str) {
         match self.store.reconnect_state(session_id) {
+            Some(state)
+                if state.phase == ReconnectPhase::Waiting
+                    && !self.store.agent_owns_reconnect(session_id)
+                    && self.store.is_waiting_for_device(session_id) =>
+            {
+                let this = Arc::clone(self);
+                let id = session_id.to_string();
+                self.scheduler.schedule(
+                    session_id.to_string(),
+                    DEVICE_PRESENCE_POLL_MS,
+                    Box::new(move || this.check_device(&id)),
+                );
+            }
             Some(state)
                 if state.phase == ReconnectPhase::Waiting
                     && !self.store.agent_owns_reconnect(session_id) =>
@@ -233,6 +261,26 @@ impl ReconnectTimerDriver {
         let id = session_id.to_string();
         self.scheduler
             .schedule(session_id.to_string(), 0, Box::new(move || this.fire(&id)));
+    }
+
+    /// A presence check of a loop that waits for its serial device (#7111):
+    /// run the attempt when the device is back, else check again after the next
+    /// [`DEVICE_PRESENCE_POLL_MS`]. Touches the store only when the device is
+    /// back, so a long wait publishes nothing. A no-op once the loop stopped
+    /// waiting (a Stop, a Retry now or a tab close moved it on).
+    fn check_device(self: &Arc<Self>, session_id: &str) {
+        if !self.store.is_waiting_for_device(session_id) {
+            return;
+        }
+        let ready = self
+            .redrive
+            .as_ref()
+            .is_none_or(|redrive| redrive.device_ready(session_id));
+        if ready {
+            self.fire(session_id);
+        } else {
+            self.sync(session_id);
+        }
     }
 
     /// The backoff timer for `session_id` elapsed: advance the store's reconnect

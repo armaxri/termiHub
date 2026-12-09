@@ -1,6 +1,7 @@
 import { StateCreator } from "zustand";
 
 import type { AppState } from "../appStore";
+import type { GraphicalSessionState } from "@/types/remoteDesktop";
 
 /**
  * Remote-desktop resolution domain slice (extracted under #2077 via #2300): the
@@ -14,6 +15,10 @@ import type { AppState } from "../appStore";
  * Mirrors the SSH tunnel slice (#2077) and the embedded-server / macros /
  * plugins / session-history / zoom / command-palette / http-monitors / dialogs
  * slices (#2113/#2114/#2115/#2299/#2300).
+ *
+ * It also holds each remote-desktop tab's session state, keyed by tab id
+ * (#7112), so the tab strip and the status bar can show a background
+ * session's state: neither can read the tab's session hook.
  */
 
 /** Return a copy of `rec` with `key` removed, without mutating the original. */
@@ -32,6 +37,13 @@ export interface RemoteDesktopResolutionsSlice {
   remoteDesktopResolutions: Record<string, { width: number; height: number }>;
   setRemoteDesktopResolution: (sessionId: string, width: number, height: number) => void;
   clearRemoteDesktopResolution: (sessionId: string) => void;
+  /**
+   * Each mounted remote-desktop tab's session state, keyed by tab id (#7112).
+   * Set by `useRemoteDesktopSession`, removed when the tab's pane unmounts.
+   */
+  remoteDesktopStates: Record<string, GraphicalSessionState>;
+  setRemoteDesktopState: (tabId: string, state: GraphicalSessionState) => void;
+  clearRemoteDesktopState: (tabId: string) => void;
 }
 
 export const createRemoteDesktopResolutionsSlice: StateCreator<
@@ -58,5 +70,16 @@ export const createRemoteDesktopResolutionsSlice: StateCreator<
       return {
         remoteDesktopResolutions: omitKey(state.remoteDesktopResolutions, sessionId),
       };
+    }),
+  remoteDesktopStates: {},
+  setRemoteDesktopState: (tabId, next) =>
+    set((state) => {
+      if (state.remoteDesktopStates[tabId] === next) return {};
+      return { remoteDesktopStates: { ...state.remoteDesktopStates, [tabId]: next } };
+    }),
+  clearRemoteDesktopState: (tabId) =>
+    set((state) => {
+      if (!(tabId in state.remoteDesktopStates)) return {};
+      return { remoteDesktopStates: omitKey(state.remoteDesktopStates, tabId) };
     }),
 });

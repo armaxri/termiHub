@@ -29,6 +29,12 @@
 //!
 //! # Ending
 //!
+//! A device that is not there does not use up attempts (#7111): the loop
+//! publishes `waiting` with `waitingForDevice`, checks the port every
+//! [`DEVICE_PRESENCE_POLL_MS`] and opens it as soon as the device is back. It
+//! waits for as long as the session lives. Only a real open error on a present
+//! port counts toward the policy's limit.
+//!
 //! At the policy's attempt limit the loop publishes `gaveUp`, records the
 //! [`SessionEndCause::DeviceGone`] end cause (#5783) and closes the session
 //! output, so the daemon ends the session and the desktop ends its tab with
@@ -63,6 +69,7 @@ use termihub_core::reconnect_backoff::{
 };
 use termihub_core::session::serial_reconnect::{
     resolve_reconnect_port, ReconnectPortResolution, SerialDeviceIdentity, SerialPortProbe,
+    DEVICE_PRESENCE_POLL_MS,
 };
 
 /// The connection type id of the serial backend.
@@ -425,6 +432,46 @@ impl Supervisor {
         }));
     }
 
+    /// Wait for the configured device to come back (#7111), checking every
+    /// [`DEVICE_PRESENCE_POLL_MS`]. The wait counts no attempt and never gives
+    /// up; it publishes a `waiting` step with `waiting_for_device` (`attempt`
+    /// is `counted`, the real attempts so far) and a new one whenever the
+    /// reason changes, e.g. a different device appears on the name. `Some`
+    /// carries the port to open once the device is back; `None` means the
+    /// session was stopped.
+    async fn wait_for_device(
+        &mut self,
+        configured: &str,
+        counted: i64,
+        mut resolution: ReconnectPortResolution,
+    ) -> Option<String> {
+        let poll = Duration::from_millis(DEVICE_PRESENCE_POLL_MS);
+        let mut published: Option<String> = None;
+        loop {
+            if let ReconnectPortResolution::Reopen { port } = resolution {
+                return Some(port);
+            }
+            let reason = resolution
+                .waiting_reason(configured)
+                .unwrap_or_else(|| format!("Serial port {configured} is not available."));
+            if published.as_deref() != Some(reason.as_str()) {
+                self.publish(SessionReconnectStatus::Waiting {
+                    attempt: counted,
+                    delay_ms: 0,
+                    reason: Some(reason.clone()),
+                    waiting_for_device: Some(configured.to_string()),
+                });
+                published = Some(reason);
+            }
+            tokio::select! {
+                biased;
+                _ = self.cancel.cancelled() => return None,
+                _ = tokio::time::sleep(poll) => {}
+            }
+            resolution = resolve_reconnect_port(configured, self.remembered.as_ref(), &*self.probe);
+        }
+    }
+
     /// Run one reconnect loop. `Some` carries the reopened backend and its
     /// output; `None` means the loop gave up or the session was stopped.
     async fn reopen(
@@ -448,6 +495,7 @@ impl Supervisor {
                 attempt: state.attempt,
                 delay_ms: state.delay_ms,
                 reason: Some(reason.clone()),
+                waiting_for_device: None,
             });
             let delay = Duration::from_millis(u64::try_from(state.delay_ms).unwrap_or(0));
             tokio::select! {
@@ -455,35 +503,37 @@ impl Supervisor {
                 _ = self.cancel.cancelled() => return None,
                 _ = tokio::time::sleep(delay) => {}
             }
+            // The device must be there before anything is opened. While it is
+            // not, wait for it; the wait counts no attempt (#7111).
+            let port =
+                match resolve_reconnect_port(configured, self.remembered.as_ref(), &*self.probe) {
+                    ReconnectPortResolution::Reopen { port } => port,
+                    other => {
+                        self.wait_for_device(configured, state.attempt, other)
+                            .await?
+                    }
+                };
             state = reconnect_reducer(&state, ReconnectEvent::Attempt, &policy, &mut *self.jitter);
             self.publish(SessionReconnectStatus::Connecting {
                 attempt: state.attempt,
                 reason: Some(reason.clone()),
             });
 
-            match resolve_reconnect_port(configured, self.remembered.as_ref(), &*self.probe) {
-                ReconnectPortResolution::Reopen { port } => {
-                    let mut conn = (self.factory)();
-                    match conn.connect(with_port(self.settings.clone(), &port)).await {
-                        Ok(()) => {
-                            if self.cancel.is_cancelled() {
-                                let _ = conn.disconnect().await;
-                                return None;
-                            }
-                            info!(port = %port, "Serial port reopened");
-                            let rx = conn.subscribe_output();
-                            self.publish(SessionReconnectStatus::Reconnected);
-                            return Some((conn, rx));
-                        }
-                        Err(e) => {
-                            reason = format!("Serial port {port} could not be opened: {e}");
-                        }
+            let mut conn = (self.factory)();
+            match conn.connect(with_port(self.settings.clone(), &port)).await {
+                Ok(()) => {
+                    if self.cancel.is_cancelled() {
+                        let _ = conn.disconnect().await;
+                        return None;
                     }
+                    info!(port = %port, "Serial port reopened");
+                    let rx = conn.subscribe_output();
+                    self.publish(SessionReconnectStatus::Reconnected);
+                    return Some((conn, rx));
                 }
-                other => {
-                    reason = other
-                        .waiting_reason(configured)
-                        .unwrap_or_else(|| format!("Serial port {configured} is not available."));
+                Err(e) => {
+                    // A real open error on a present port: it counts.
+                    reason = format!("Serial port {port} could not be opened: {e}");
                 }
             }
 
@@ -491,7 +541,7 @@ impl Supervisor {
             if state.phase == ReconnectPhase::Gaveup {
                 warn!(
                     port = configured,
-                    "Serial port did not come back; giving up"
+                    "Serial port could not be reopened; giving up"
                 );
                 self.publish(SessionReconnectStatus::GaveUp {
                     reason: Some(reason),

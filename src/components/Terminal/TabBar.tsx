@@ -15,7 +15,8 @@ import { resolveControllingWindow } from "@/utils/tabOwnership";
 import { frontendLog } from "@/utils/frontendLog";
 import { getAllLeaves } from "@/utils/panelTree";
 import { getTabDisplayTitle } from "@/utils/editorTabTitle";
-import { deriveTabStatus, type TabStatus } from "@/utils/tabStatus";
+import { deriveTabStatus, remoteDesktopTabStatus, type TabStatus } from "@/utils/tabStatus";
+import { connectionStateWord, graphicalConnectionState } from "@/utils/connectionStateCopy";
 import { runningAutomationOnTab } from "@/utils/automationTabBadge";
 import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
 import { tabHasLiveSession } from "@/utils/tabLiveSession";
@@ -39,7 +40,7 @@ import { rovingTabIndexFromKey, focusRovingTab } from "@/utils/rovingTablist";
 import { tabListLabel, usePanePosition } from "@/components/SplitView/paneA11y";
 import { panelMoveTargets } from "@/utils/panelTargets";
 import { moveTabToPanel } from "@/utils/panelMove";
-import { isPinned, pinnedCount } from "@/utils/pinnedTabs";
+import { isPinned, pinnedCount, tabsOutOfView } from "@/utils/pinnedTabs";
 import "./TabBar.css";
 
 interface TabBarProps {
@@ -255,32 +256,43 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   // A saved tunnel's or file server's state (#6777, #6784), for the tab list.
   const serviceMaps = useServiceStateMaps();
 
-  // A terminal tab's connection status, or a service tab's state, shown by its
-  // tab and in the tab list.
+  // A remote-desktop tab's session state (#7112), reported by its pane.
+  const remoteDesktopStates = useAppStore((s) => s.remoteDesktopStates);
+
+  // A terminal tab's connection status, a remote-desktop tab's session state
+  // (#7112), or a service tab's state, shown by its tab and in the tab list.
   const statusOf = (tab: TerminalTab): TabStatus | undefined =>
-    tab.contentType === "terminal"
-      ? withSetupOutcome(
-          deriveTabStatus(
-            {
-              terminalConnecting,
-              terminalReconnectingTabs,
-              terminalSpawnErrors,
-              terminalDisconnectErrors,
-              terminalExitedTabs,
-              terminalSessionLost,
-              terminalEvicted,
-              terminalAwaitingFirstPrompt,
-              terminalProcessExited,
-            },
-            tab.id
-          ),
-          setupTabs[tab.id],
-          terminalEnds[tab.id]?.exit
-        )
-      : serviceTabState(tab, serviceMaps)?.status;
-  // A service tab's state in the service's own words ("Error"), not a terminal's.
-  const statusLabelOf = (tab: TerminalTab): string | undefined =>
-    serviceTabState(tab, serviceMaps)?.word;
+    tab.contentType === "remote-desktop"
+      ? remoteDesktopTabStatus(remoteDesktopStates[tab.id])
+      : tab.contentType === "terminal"
+        ? withSetupOutcome(
+            deriveTabStatus(
+              {
+                terminalConnecting,
+                terminalReconnectingTabs,
+                terminalSpawnErrors,
+                terminalDisconnectErrors,
+                terminalExitedTabs,
+                terminalSessionLost,
+                terminalEvicted,
+                terminalAwaitingFirstPrompt,
+                terminalProcessExited,
+              },
+              tab.id
+            ),
+            setupTabs[tab.id],
+            terminalEnds[tab.id]?.exit
+          )
+        : serviceTabState(tab, serviceMaps)?.status;
+  // A service tab's state in the service's own words ("Error"), not a terminal's;
+  // a remote desktop's in the shared words, so a reconnect reads "Reconnecting".
+  const statusLabelOf = (tab: TerminalTab): string | undefined => {
+    if (tab.contentType === "remote-desktop") {
+      const state = remoteDesktopStates[tab.id];
+      return state ? connectionStateWord(graphicalConnectionState(state)) : undefined;
+    }
+    return serviceTabState(tab, serviceMaps)?.word;
+  };
 
   // Overflow affordances (#6393): edge fades, the "N more" tab list, the
   // active tab kept in view, and a vertical wheel scrolling the strip.
@@ -420,6 +432,12 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
     activeTabId,
     pinnedKey: pinnedTabs.map(({ tab, index }) => `${tab.id}\t${displayTitles[index]}`).join("\n"),
   });
+  // "N more" counts the pinned tabs an over-full pinned group scrolls away too (#7092).
+  const outOfView = tabsOutOfView(pinnedGroup.hiddenIds, overflow.hiddenIds);
+  const revealActive = () => {
+    pinnedGroup.revealActive();
+    overflow.revealActive();
+  };
 
   const renderTab = ({ tab, index }: { tab: TerminalTab; index: number }) => (
     <StripTab
@@ -442,6 +460,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
       runningAutomation={automationByTab.get(tab.id) ?? null}
       controlledByWindow={controllerByTab.get(tab.id) ?? null}
       status={statusOf(tab)}
+      statusLabel={tab.contentType === "remote-desktop" ? statusLabelOf(tab) : undefined}
       moveTargets={moveTargets}
     />
   );
@@ -460,7 +479,14 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
         >
           {pinnedTabs.length > 0 && (
             <div
-              className={`tab-bar__pinned scrollbar-hidden${pinnedGroup.compact ? " tab-bar__pinned--compact" : ""}`}
+              className={[
+                "tab-bar__pinned scrollbar-hidden",
+                pinnedGroup.compact && "tab-bar__pinned--compact",
+                pinnedGroup.hiddenStart && "tab-bar__pinned--fade-start",
+                pinnedGroup.hiddenEnd && "tab-bar__pinned--fade-end",
+              ]
+                .filter(Boolean)
+                .join(" ")}
               ref={pinnedGroupRef}
               data-testid="tab-bar-pinned"
             >
@@ -508,17 +534,17 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
           </div>
         </div>
       </SortableContext>
-      {overflow.overflowing && (
+      {(overflow.overflowing || pinnedGroup.overflowing) && (
         <TabListMenu
           tabs={tabs}
           activeTabId={activeTabId}
-          hiddenCount={overflow.hiddenCount}
-          hiddenIds={overflow.hiddenIds}
+          hiddenCount={outOfView.length}
+          hiddenIds={outOfView}
           titleOf={(tab) => getTabDisplayTitle(tab, allTabs)}
           statusOf={statusOf}
           statusLabelOf={statusLabelOf}
           onSelect={activateFromKeyboard}
-          onOpen={overflow.revealActive}
+          onOpen={revealActive}
         />
       )}
       <ColorPickerDialog

@@ -795,7 +795,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
   it("shows serial busy hint for serial sessionType", async () => {
     expect(
       await renderFailure("Serial port '/dev/ttyUSB0' is already in use", "busy", "serial")
-    ).toContain("already in use by another application");
+    ).toContain("Another program is using this port");
   });
 
   it("shows an auth hint for the auth kind on SSH", async () => {
@@ -818,7 +818,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
       "busy",
       "serial"
     );
-    expect(busy).toContain("The serial port is already in use by another application.");
+    expect(busy).toContain("Another program is using this port.");
     const denied = await renderFailure(
       "Zugriff verweigert auf '/dev/ttyUSB0'",
       "permission",
@@ -840,7 +840,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
     );
     expect(serial).not.toContain("dialout");
     expect(serial).not.toContain("Serial port not found");
-    expect(serial).not.toContain("already in use by another application");
+    expect(serial).not.toContain("Another program is using this port");
     expect(serial).toContain("Permission denied on 'COM7' — something busy not found timed out");
     const ssh = await renderFailure("Agent auth failed: connection timed out", undefined, "ssh");
     expect(ssh).not.toContain("SSH agent not ready");
@@ -862,7 +862,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
     const busy = failure("busy");
     expect(
       await renderFailure(busy.message, connectionErrorKindFromCode(busy.code), sessionType)
-    ).toContain("already in use by another application");
+    ).toContain("Another program is using this port");
     const missing = failure("not_found");
     expect(
       await renderFailure(missing.message, connectionErrorKindFromCode(missing.code), sessionType)
@@ -883,7 +883,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
     });
     const text = await renderFailure(old.message, connectionErrorKindFromCode(old.code), "serial");
     expect(text).toContain("Daemon exited before its endpoint was ready");
-    expect(text).not.toContain("already in use by another application");
+    expect(text).not.toContain("Another program is using this port");
     expect(text).not.toContain("Serial port not found");
     expect(text).not.toContain("dialout");
   });

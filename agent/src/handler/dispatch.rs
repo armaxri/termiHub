@@ -286,6 +286,11 @@ use termihub_core::monitoring::{
 /// each (name, maker, USB ids), macOS `tty.*` twins and Bluetooth / debug
 /// consoles left out. An older desktop ignores it; from an older agent the
 /// desktop shows the bare `ports`.
+/// Bumped to 0.53.0 for the optional `waiting_for_device` of a
+/// `connection.reconnect` `waiting` step (#7111): an agent-hosted serial
+/// session whose device is unplugged waits for it without using up attempts,
+/// checks every second and reopens it at once when it is back. An older
+/// desktop ignores the field and shows the step as a plain wait.
 /// Bumped to 0.54.0 (after 0.53.0, #7111) for the additive
 /// `agent.cancel_deferred_update` method (#7126): the desktop cancels the
 /// wait for an update that applies when the last session closes. An older
@@ -4345,6 +4350,7 @@ mod tests {
     /// `errorCode` of `tool.done` and `data.tool_failure` of `tool.run` (#6846),
     /// and 0.51.0 the serial `setBaudRate` action and `state.baudRate` (#6931),
     /// and 0.52.0 the optional `details` of `serial.list_ports` (#6932),
+    /// 0.53.0 the optional `waiting_for_device` of `connection.reconnect` (#7111),
     /// and 0.54.0 `agent.cancel_deferred_update` (#7126).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {

@@ -311,6 +311,17 @@ describe("resolveAgentSpawnAction", () => {
     }
   });
 
+  // #7109: a serial port in use is not freed by retrying.
+  it("serialPortBusy → serialPortBusy (never retried, regardless of attempt)", () => {
+    for (const agentState of [undefined, "connected"] as const) {
+      for (const attempt of [0, 3, MAX_AGENT_SPAWN_ATTEMPTS]) {
+        expect(
+          resolveAgentSpawnAction(baseSpawnInput({ agentState, attempt, serialPortBusy: true }))
+        ).toEqual<AgentSpawnAction>({ kind: "serialPortBusy" });
+      }
+    }
+  });
+
   describe("agent transport state decides before the attempt count", () => {
     it("connecting → waitForAgent (regardless of attempt)", () => {
       for (const attempt of [0, 3, MAX_AGENT_SPAWN_ATTEMPTS, MAX_AGENT_SPAWN_ATTEMPTS + 10]) {

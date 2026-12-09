@@ -176,6 +176,15 @@ pub struct SessionLifecycle {
     /// otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_attempt_error: Option<String>,
+    /// The port whose serial device the reconnect loop waits for (#7111): the
+    /// device is not there, so the loop checks for it every second instead of
+    /// counting down, never counts the wait as an attempt and never gives up
+    /// while it waits. Set by [`SessionLifecycleStore::reconnect_waiting_for_device`]
+    /// (a direct serial tab) or by an agent's `waiting` step that carries it
+    /// (an agent-hosted one). Cleared when an attempt starts, by a real open
+    /// error and by every lifecycle resolution; `None` otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting_for_device: Option<String>,
     /// The **backend** session id the frontend should currently be attached to
     /// for this tab, when known (#2457). The region is keyed by the frontend
     /// *tab* id (stable across a reconnect); this carries the *backend* session
@@ -235,6 +244,7 @@ impl SessionLifecycle {
             error: None,
             reconnect_error: None,
             last_attempt_error: None,
+            waiting_for_device: None,
             backend_session_id: None,
             exit: None,
             files_only: false,
@@ -392,6 +402,7 @@ impl SessionLifecycleStore {
             entry.error = None;
             entry.reconnect_error = None;
             entry.last_attempt_error = None;
+            entry.waiting_for_device = None;
             // A fresh live session clears any stale exit cause (#2615) so the region
             // never carries an exit for a connected tab.
             entry.exit = None;
@@ -424,6 +435,7 @@ impl SessionLifecycleStore {
             entry.error = error;
             entry.reconnect_error = None;
             entry.last_attempt_error = None;
+            entry.waiting_for_device = None;
             // The connect never established a session; nothing to re-attach to (#2457).
             entry.backend_session_id = None;
         }
@@ -451,6 +463,7 @@ impl SessionLifecycleStore {
         entry.error = error;
         entry.reconnect_error = None;
         entry.last_attempt_error = None;
+        entry.waiting_for_device = None;
         entry.backend_session_id = None;
         inner.dirty.insert(session_id.to_string());
     }
@@ -490,6 +503,7 @@ impl SessionLifecycleStore {
             entry.error = error;
             entry.reconnect_error = None;
             entry.last_attempt_error = None;
+            entry.waiting_for_device = None;
             // The reconnect attempt established no session; drop any re-attach id.
             entry.backend_session_id = None;
         }
@@ -550,6 +564,7 @@ impl SessionLifecycleStore {
             entry.error = error;
             entry.reconnect_error = None;
             entry.last_attempt_error = None;
+            entry.waiting_for_device = None;
             // The backend session is gone on a genuine drop; drop the re-attach id
             // (#2457). A backend-driven redrive sets the new id once it reconnects.
             entry.backend_session_id = None;
@@ -595,6 +610,7 @@ impl SessionLifecycleStore {
             entry.end_reason = None;
             entry.reconnect_error = None;
             entry.last_attempt_error = None;
+            entry.waiting_for_device = None;
             // The loop is (re)starting from a dead session; drop the stale re-attach
             // id so the frontend never re-attaches to a corpse (#2457). The redrive
             // repopulates it via `set_backend_session_id` once an attempt succeeds.
@@ -667,6 +683,7 @@ impl SessionLifecycleStore {
         entry.reconnect_error = error;
         // The agent I/O task owns this reconnect; no backoff attempt has failed.
         entry.last_attempt_error = None;
+        entry.waiting_for_device = None;
         // The live agent session survives the transient break in place, so its
         // re-attach id stays valid — deliberately NOT cleared (contrast the
         // drop/reconnect paths, whose session is gone).
@@ -681,12 +698,61 @@ impl SessionLifecycleStore {
         let current = reconnect_of(&inner, session_id);
         let reconnect = inner.reconnect_event(current, ReconnectEvent::Attempt);
         if let Some(entry) = inner.sessions.get_mut(session_id) {
+            if reconnect != current {
+                // The attempt runs: the device is back, or the user asked to
+                // try now (#7111).
+                entry.waiting_for_device = None;
+            }
             entry.reconnect = reconnect;
             // Attempt keeps the loop active; status stays Reconnecting.
             if reconnect.phase != ReconnectPhase::Idle {
                 entry.status = SessionStatus::Reconnecting;
             }
         }
+    }
+
+    /// The in-flight attempt found no device to open (#7111): the configured
+    /// serial device is not there (or another device is on its name). This is
+    /// not a failure: the attempt is **not counted**, the loop goes back to
+    /// `Waiting` with no backoff window and records `device` as the port it
+    /// waits for, and the timer driver checks for the device every
+    /// [`DEVICE_PRESENCE_POLL_MS`](termihub_core::session::serial_reconnect::DEVICE_PRESENCE_POLL_MS)
+    /// instead of counting down ([`ReconnectTimerDriver::sync`](super::timer::ReconnectTimerDriver::sync)).
+    /// `reason` says why nothing was opened. A no-op unless an attempt is in
+    /// flight, like [`reconnect_failed`](Self::reconnect_failed).
+    pub fn reconnect_waiting_for_device(
+        &self,
+        session_id: &str,
+        device: &str,
+        reason: Option<String>,
+    ) {
+        let mut inner = self.lock();
+        let current = reconnect_of(&inner, session_id);
+        if current.phase != ReconnectPhase::Connecting {
+            return;
+        }
+        inner.dirty.insert(session_id.to_string());
+        if let Some(entry) = inner.sessions.get_mut(session_id) {
+            entry.reconnect = ReconnectState {
+                phase: ReconnectPhase::Waiting,
+                // The attempt that found no device does not count.
+                attempt: (current.attempt - 1).max(0),
+                delay_ms: 0,
+            };
+            entry.status = SessionStatus::Reconnecting;
+            entry.last_attempt_error = reason;
+            entry.waiting_for_device = Some(device.to_string());
+        }
+    }
+
+    /// Whether the tab's reconnect loop waits for its serial device (#7111):
+    /// `Waiting` with [`SessionLifecycle::waiting_for_device`] set. The timer
+    /// driver polls for the device then instead of arming a backoff window.
+    pub fn is_waiting_for_device(&self, session_id: &str) -> bool {
+        let inner = self.lock();
+        inner.sessions.get(session_id).is_some_and(|s| {
+            s.reconnect.phase == ReconnectPhase::Waiting && s.waiting_for_device.is_some()
+        })
     }
 
     /// `session.reconnectFailed` — the in-flight attempt failed. Feeds the engine
@@ -719,11 +785,15 @@ impl SessionLifecycleStore {
                 entry.error = error;
                 // The give-up message is now the terminal `error`.
                 entry.last_attempt_error = None;
+                entry.waiting_for_device = None;
             } else {
                 entry.status = SessionStatus::Reconnecting;
                 // Keep why this attempt failed while the loop waits for the
                 // next one (#5395), so the strip can say it.
                 entry.last_attempt_error = error;
+                // A real open error on a present device: the next window is a
+                // backoff, not a wait for the device (#7111).
+                entry.waiting_for_device = None;
             }
         }
     }
@@ -743,6 +813,7 @@ impl SessionLifecycleStore {
             entry.end_reason = Some(EndReason::User);
             entry.reconnect_error = None;
             entry.last_attempt_error = None;
+            entry.waiting_for_device = None;
             // Loop cancelled; the session is not coming back — drop the re-attach
             // id (#2457).
             entry.backend_session_id = None;
@@ -877,6 +948,7 @@ impl SessionLifecycleStore {
             entry.error = None;
             entry.reconnect_error = None;
             entry.last_attempt_error = None;
+            entry.waiting_for_device = None;
             // The process exited; there is no live backend session to re-attach to —
             // drop the id so the region never advertises a dead session (#2457),
             // matching every sibling `Disconnected` fold.
@@ -1007,6 +1079,7 @@ impl SessionLifecycleStore {
             entry.error = error;
             entry.reconnect_error = None;
             entry.last_attempt_error = None;
+            entry.waiting_for_device = None;
         }
     }
 
@@ -1029,6 +1102,7 @@ impl SessionLifecycleStore {
             entry.error = None;
             entry.reconnect_error = None;
             entry.last_attempt_error = None;
+            entry.waiting_for_device = None;
         }
     }
 
@@ -1179,6 +1253,7 @@ fn apply_disconnect(inner: &mut Inner, session_id: &str) {
         entry.error = None;
         entry.reconnect_error = None;
         entry.last_attempt_error = None;
+        entry.waiting_for_device = None;
         // The session is torn down; drop the re-attach id so the region never
         // advertises a dead backend session (#2457).
         entry.backend_session_id = None;
@@ -1216,6 +1291,7 @@ fn apply_connect_failed(inner: &mut Inner, session_id: &str, error: Option<Strin
         entry.error = error;
         entry.reconnect_error = None;
         entry.last_attempt_error = None;
+        entry.waiting_for_device = None;
         // The connect never established a session; nothing to re-attach to (#2457).
         entry.backend_session_id = None;
     }
@@ -1242,6 +1318,7 @@ fn apply_session_lost(inner: &mut Inner, session_id: &str, error: Option<String>
         entry.error = error;
         entry.reconnect_error = None;
         entry.last_attempt_error = None;
+        entry.waiting_for_device = None;
         // The live agent session could not be recovered; there is no backend
         // session to re-attach to (#2512).
         entry.backend_session_id = None;

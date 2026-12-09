@@ -304,3 +304,86 @@ describe("pinned tabs in an overflowing strip (#7073)", () => {
     expect(group()!.scrollLeft).toBe(20 * ICON_W - GROUP_CAP);
   });
 });
+
+describe("an over-full pinned group (#7092)", () => {
+  // Twenty 40px icons (800px) in a 680px group, two unpinned tabs that fit.
+  const overfull = (active: number) => {
+    PIN_W = 300;
+    render(makeTabs(22, 20, active));
+  };
+  const scrollGroup = (left: number) =>
+    act(() => {
+      group()!.scrollLeft = left;
+      group()!.dispatchEvent(new Event("scroll"));
+    });
+  const moreLabel = () => q("tab-bar-more")?.getAttribute("aria-label");
+
+  it("counts the pinned tabs it scrolls away in N more", () => {
+    overfull(19);
+    // Scrolled to tab 3 (120px): tabs 0-2 are out of view, the unpinned tabs fit.
+    expect(group()!.scrollLeft).toBe(120);
+    expect(moreLabel()).toBe("3 more tabs");
+    expect(group()!.classList.contains("tab-bar__pinned--fade-start")).toBe(true);
+    expect(group()!.classList.contains("tab-bar__pinned--fade-end")).toBe(false);
+    // Resting on a tab start: nothing is cut, nothing clipped.
+    expect(group()!.style.clipPath).toBe("");
+  });
+
+  it("clips a tab cut by either edge and counts it as out of view", () => {
+    overfull(5);
+    scrollGroup(100);
+    // Tab 2 (80-120) is cut by the start, tab 19 (760-800) by the end at 780.
+    expect(group()!.style.clipPath).toBe("inset(0 20px 0 20px)");
+    expect(group()!.style.getPropertyValue("--pinned-clip-left")).toBe("20px");
+    expect(group()!.style.getPropertyValue("--pinned-clip-right")).toBe("20px");
+    expect(moreLabel()).toBe("4 more tabs");
+    expect(group()!.classList.contains("tab-bar__pinned--fade-start")).toBe(true);
+    expect(group()!.classList.contains("tab-bar__pinned--fade-end")).toBe(true);
+    // Back at the start: no clip at the start, no fade there.
+    scrollGroup(0);
+    expect(group()!.style.getPropertyValue("--pinned-clip-left")).toBe("");
+    expect(group()!.classList.contains("tab-bar__pinned--fade-start")).toBe(false);
+  });
+
+  it("settles a free scroll on the nearest tab start", () => {
+    vi.useFakeTimers();
+    try {
+      overfull(5);
+      scrollGroup(90);
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(group()!.scrollLeft).toBe(80);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("steps one tab per wheel notch", () => {
+    // An unpinned tab is active: the group rests at its start.
+    overfull(21);
+    expect(group()!.scrollLeft).toBe(0);
+    act(() => {
+      group()!.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, cancelable: true }));
+    });
+    expect(group()!.scrollLeft).toBe(ICON_W);
+  });
+
+  it("lists the pinned tabs out of view under Pinned, counted there", async () => {
+    overfull(19);
+    const more = q("tab-bar-more")!;
+    await act(async () => {
+      more.focus();
+      more.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
+      );
+    });
+    expect(document.querySelector('[data-testid="tab-bar-more-pinned-label"]')?.textContent).toBe(
+      "Pinned (3 not in view)"
+    );
+    // No unpinned tab is out of view, so there is no "N more" group.
+    expect(document.querySelector('[data-testid="tab-bar-more-hidden-label"]')).toBeNull();
+    const items = Array.from(document.querySelectorAll('[data-testid^="tab-bar-more-item-"]'));
+    expect(items).toHaveLength(22);
+  });
+});

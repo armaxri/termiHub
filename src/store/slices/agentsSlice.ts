@@ -154,8 +154,9 @@ export interface AgentsSlice {
     options?: { endHostedSessions?: boolean }
   ) => Promise<void>;
   /**
-   * Gracefully shut down a remote agent (stop remote sessions) and disconnect.
-   * Resolves to the number of sessions the agent reported as detached/killed.
+   * Gracefully shut down a remote agent and disconnect. Background sessions
+   * keep running (#7123). Resolves to the agent's active-session count at
+   * shutdown, background and in-process together.
    */
   shutdownRemoteAgent: (agentId: string) => Promise<number>;
   setAgentConnectionState: (
@@ -548,9 +549,11 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
   },
 
   shutdownRemoteAgent: async (agentId) => {
-    // Unlike disconnect (detach), shutdown stops the remote sessions and then
-    // drops the transport. The backend returns how many sessions were
-    // detached/killed so the UI can report the impact.
+    // Unlike disconnect, shutdown also stops the agent process, with its
+    // tunnels, services and in-process sessions. Background (daemon) sessions
+    // are detached, not stopped: they keep running and reattach on the next
+    // connect (#7123). The backend returns the agent's total active-session
+    // count, background and in-process together.
     // As with disconnect, the hosted tabs end cleanly rather than reconnecting
     // to an agent that was stopped on purpose (#4309).
     markAgentDisconnectIntent(agentId);
