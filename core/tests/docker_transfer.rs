@@ -24,7 +24,6 @@ use std::time::Duration;
 
 use bollard::container::{Config, CreateContainerOptions, RemoveContainerOptions};
 use bollard::exec::{CreateExecOptions, StartExecOptions, StartExecResults};
-use bollard::image::CreateImageOptions;
 use futures_util::StreamExt;
 use termihub_core::backends::docker::{
     reattach_transfer_target, DockerTransferTarget, ReattachError,
@@ -35,7 +34,8 @@ use termihub_core::files::transfer::{
     TransferStateTag,
 };
 
-const IMAGE: &str = "alpine:3";
+/// `alpine:3` through the ECR Public mirror, not Docker Hub (#7210).
+const IMAGE: &str = support::test_images::ALPINE_3;
 const MIB: u64 = 1024 * 1024;
 /// Generous: covers a 1 s + 2 s retry backoff on a slow CI daemon.
 const TRANSFER_TIMEOUT: Duration = Duration::from_secs(120);
@@ -161,23 +161,6 @@ async fn client() -> Result<bollard::Docker, String> {
     }
 }
 
-async fn ensure_image(client: &bollard::Docker) {
-    if client.inspect_image(IMAGE).await.is_ok() {
-        return;
-    }
-    let mut pull = client.create_image(
-        Some(CreateImageOptions {
-            from_image: IMAGE,
-            ..Default::default()
-        }),
-        None,
-        None,
-    );
-    while let Some(step) = pull.next().await {
-        step.expect("pull alpine:3");
-    }
-}
-
 /// Start a container, run `body`, then force-remove the container whether
 /// or not `body` panicked.
 async fn with_container<F, Fut>(test: &str, body: F)
@@ -192,7 +175,12 @@ where
             return;
         }
     };
-    ensure_image(&client).await;
+    // Retried with backoff; a pull that still fails (e.g. a registry rate
+    // limit) skips with a clear message, or fails under TERMIHUB_REQUIRE_DOCKER.
+    if let Err(reason) = support::test_images::ensure_image(&client, IMAGE).await {
+        support::container::docker_missing(&format!("{reason} ({test})"));
+        return;
+    }
     let name = format!("termihub-xfer-{}-{test}", std::process::id());
     let created = client
         .create_container(

@@ -21,33 +21,15 @@ mod support;
 use std::time::Duration;
 
 use bollard::container::{Config, CreateContainerOptions, StartContainerOptions};
-use bollard::image::CreateImageOptions;
-use futures_util::StreamExt;
 use support::container::{docker_missing, runtime_client, CleanupGuard};
+use support::test_images::ensure_image;
 use termihub_core::backends::docker::Docker;
 use termihub_core::connection::ConnectionType;
 use termihub_core::monitoring::{StatsMetric, StatsSource};
 
 const DISTROLESS: &str = "gcr.io/distroless/python3-debian12:latest";
-const ALPINE: &str = "alpine:3";
-
-/// Make sure `image` is present, pulling it if needed.
-async fn ensure_image(client: &bollard::Docker, image: &str) -> bool {
-    if client.inspect_image(image).await.is_ok() {
-        return true;
-    }
-    let options = CreateImageOptions {
-        from_image: image,
-        ..Default::default()
-    };
-    let mut pull = client.create_image(Some(options), None, None);
-    while let Some(step) = pull.next().await {
-        if step.is_err() {
-            return false;
-        }
-    }
-    client.inspect_image(image).await.is_ok()
-}
+/// `alpine:3` through the ECR Public mirror, not Docker Hub (#7210).
+const ALPINE: &str = support::test_images::ALPINE_3;
 
 /// Start a long-lived container of `image` running `cmd`; return its name.
 /// The name is registered with `cleanup` before creation, so even a
@@ -93,10 +75,9 @@ async fn sample_container(
         docker_missing("no reachable container daemon (docker stats fallback, #3202)");
         return None;
     };
-    if !ensure_image(&client, image).await {
-        docker_missing(&format!(
-            "could not pull {image} (docker stats fallback, #3202)"
-        ));
+    // Retried with backoff; the reason names the registry and any rate limit.
+    if let Err(reason) = ensure_image(&client, image).await {
+        docker_missing(&format!("{reason} (docker stats fallback, #3202)"));
         return None;
     }
     let mut cleanup = CleanupGuard::default();

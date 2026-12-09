@@ -20,7 +20,6 @@ use std::time::Duration;
 
 use bollard::container::{Config, CreateContainerOptions, RemoveContainerOptions};
 use bollard::exec::{CreateExecOptions, StartExecOptions, StartExecResults};
-use bollard::image::CreateImageOptions;
 use futures_util::StreamExt;
 use termihub_core::backends::docker::DockerTransferTarget;
 use termihub_core::backends::ssh::SftpFileBrowser;
@@ -33,7 +32,8 @@ use termihub_core::files::transfer::{
 };
 use termihub_core::files::FileBrowser;
 
-const IMAGE: &str = "alpine:3";
+/// `alpine:3` through the ECR Public mirror, not Docker Hub (#7210).
+const IMAGE: &str = common::test_images::ALPINE_3;
 const MIB: u64 = 1024 * 1024;
 /// Generous: covers a retry backoff on a slow CI daemon.
 const TRANSFER_TIMEOUT: Duration = Duration::from_secs(120);
@@ -124,23 +124,6 @@ async fn client() -> Result<bollard::Docker, String> {
     }
 }
 
-async fn ensure_image(client: &bollard::Docker) {
-    if client.inspect_image(IMAGE).await.is_ok() {
-        return;
-    }
-    let mut pull = client.create_image(
-        Some(CreateImageOptions {
-            from_image: IMAGE,
-            ..Default::default()
-        }),
-        None,
-        None,
-    );
-    while let Some(step) = pull.next().await {
-        step.expect("pull alpine:3");
-    }
-}
-
 async fn start_container(client: &bollard::Docker, name: &str) -> String {
     let created = client
         .create_container(
@@ -181,7 +164,16 @@ where
             return;
         }
     };
-    ensure_image(&client).await;
+    // Retried with backoff; a pull that still fails (e.g. a registry rate
+    // limit) skips with a clear message, or fails under TERMIHUB_REQUIRE_DOCKER.
+    if let Err(reason) = common::test_images::ensure_image(&client, IMAGE).await {
+        common::fixture_env::missing(
+            common::fixture_env::REQUIRE_DOCKER_ENV,
+            &format!("{reason} ({test})"),
+            "needs a reachable Docker daemon that can pull Linux images",
+        );
+        return;
+    }
     let mut ids = Vec::new();
     for n in 0..count {
         let name = format!("termihub-r2r-{}-{test}-{n}", std::process::id());
