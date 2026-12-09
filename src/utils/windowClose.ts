@@ -181,13 +181,20 @@ export function windowCloseEndLabel(
 }
 
 /**
+ * What a background session does when its tab closes or termiHub quits. The
+ * quit dialog's detach pill and the reopen-tabs prompt's marker (#7081) both
+ * say it, so the two read the same.
+ */
+export const KEEPS_IN_BACKGROUND = "Keeps in background";
+
+/**
  * A session row's outcome when the user closes (#6889): `Ends — running
  * "make"`, `Ends — idle prompt`, `Ends`, or `Keeps in background` for a
  * persistent session that detaches. A connection still starting has its own
  * label in the dialog.
  */
 export function windowCloseRowOutcome(session: WindowCloseSessionRow): string {
-  if (session.outcome === "detach") return "Keeps in background";
+  if (session.outcome === "detach") return KEEPS_IN_BACKGROUND;
   if (session.activity?.state === "idle") return "Ends — idle prompt";
   const activity = windowCloseActivityLabel(session);
   return activity ? `Ends — ${activity}` : "Ends";

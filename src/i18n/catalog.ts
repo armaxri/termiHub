@@ -1748,6 +1748,8 @@ const en = {
   "restore.prompt.message.other": "termiHub closed with {count} tabs open:",
   "restore.prompt.note":
     "Shells, remote desktops and other connections start fresh: programs that were running are not restarted. Background sessions on a remote agent reattach.",
+  "restore.prompt.reattachesHint":
+    "A background session on a remote agent. It kept running, and the tab reattaches to it.",
   "restore.prompt.confirm": "Reopen",
   "restore.prompt.confirmSelected": "Reopen {count} selected",
   "restore.prompt.cancel": "Start fresh",
