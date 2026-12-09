@@ -599,7 +599,7 @@ export function SplitView() {
             </>
           }
         >
-          <PanelErrorBoundary label={`zoom ${zoomedTabId}`}>
+          <PanelErrorBoundary label={`zoom ${zoomedTabId}`} tabTitle={zoomedTabTitle}>
             {/* The zoom overlay shows exactly one tab, so a single Suspense
                     boundary covers whichever lazy surface (settings, editors, network
                     tools, remote desktop, …) is fetched on first open (PERF-003). */}
@@ -771,7 +771,10 @@ function PanelNodeRenderer({ node, setActivePanel, activeDragTab }: PanelNodeRen
     // shown as a localized fallback, so it cannot propagate to the app-wide
     // boundary and tear down the sibling panels' live sessions.
     return (
-      <PanelErrorBoundary label={`panel ${node.id}`}>
+      <PanelErrorBoundary
+        label={`panel ${node.id}`}
+        tabTitle={node.tabs.find((t) => t.id === node.activeTabId)?.title}
+      >
         <LeafPanelView panel={node} setActivePanel={setActivePanel} activeDragTab={activeDragTab} />
       </PanelErrorBoundary>
     );

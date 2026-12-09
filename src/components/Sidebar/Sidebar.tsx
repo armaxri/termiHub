@@ -7,6 +7,7 @@ import { RecentSessionsSidebar } from "@/components/RecentSessionsSidebar";
 import { NetworkToolsSidebar } from "@/components/NetworkTools/NetworkToolsSidebar";
 import { ServicesSidebar } from "@/components/ServicesSidebar";
 import { PluginManagerView } from "@/components/Plugins";
+import { RegionErrorBoundary } from "@/components/CrashScreens/RegionErrorBoundary";
 import "./Sidebar.css";
 
 const VIEW_TITLES: Record<string, string> = {
@@ -46,14 +47,25 @@ export function Sidebar({ width }: SidebarProps) {
         </h2>
       </div>
       <div className="sidebar__content">
-        {sidebarView === "connections" && <ConnectionList />}
-        {sidebarView === "files" && <FileBrowser />}
-        {sidebarView === "services" && <ServicesSidebar />}
-        {sidebarView === "workspaces" && <WorkspaceSidebar />}
-        {sidebarView === "automations" && <AutomationSidebar />}
-        {sidebarView === "recent-sessions" && <RecentSessionsSidebar />}
-        {sidebarView === "network-tools" && <NetworkToolsSidebar />}
-        {sidebarView === "plugins" && <PluginManagerView />}
+        {/* A crash here stays in the sidebar; the panels keep running (#7018).
+            Keyed by view, so switching views clears it. */}
+        <RegionErrorBoundary
+          key={sidebarView}
+          title={`The ${VIEW_TITLES[sidebarView] ?? "sidebar"} sidebar crashed`}
+          hint="Your sessions and panels are still running."
+          keepsFailingHint="This keeps failing: report it, then switch to another sidebar view."
+          label={`sidebar ${sidebarView}`}
+          testId="sidebar-crash"
+        >
+          {sidebarView === "connections" && <ConnectionList />}
+          {sidebarView === "files" && <FileBrowser />}
+          {sidebarView === "services" && <ServicesSidebar />}
+          {sidebarView === "workspaces" && <WorkspaceSidebar />}
+          {sidebarView === "automations" && <AutomationSidebar />}
+          {sidebarView === "recent-sessions" && <RecentSessionsSidebar />}
+          {sidebarView === "network-tools" && <NetworkToolsSidebar />}
+          {sidebarView === "plugins" && <PluginManagerView />}
+        </RegionErrorBoundary>
       </div>
     </aside>
   );

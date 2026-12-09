@@ -144,6 +144,12 @@ interface ConnectionSettingsFormProps {
    */
   afterField?: { key: string; node: React.ReactNode };
   /**
+   * Content rendered in place of the select with `key` while it offers no
+   * option at all — e.g. the WSL form's "No WSL distributions are installed"
+   * notice instead of an empty, locked Distribution select (#6991).
+   */
+  emptySelectNotice?: { key: string; node: React.ReactNode };
+  /**
    * A compact action rendered beside the label of the field with `key` — e.g.
    * "Fill from ~/.ssh/config…" next to Host (#5835), so a helper does not push
    * the first field down.
@@ -199,6 +205,7 @@ export function ConnectionSettingsForm({
   afterField,
   labelAction,
   leadNote,
+  emptySelectNotice,
   showAllErrors = false,
   fieldNote,
 }: ConnectionSettingsFormProps) {
@@ -454,8 +461,10 @@ export function ConnectionSettingsForm({
   // `${VAR}`. When that field leads its group, the note is the group's header
   // description; otherwise it sits inside that field under its hint (#6342), so it
   // keeps the field gap before the next label and does not sit above a
-  // field it cannot apply to (the local shell's Shell select). Without any such
-  // field it falls back to the first group that renders at all.
+  // field it cannot apply to (the local shell's Shell select). A schema that
+  // marks no field either way falls back to the first group that renders at
+  // all; one that marks its fields but shows none that expands `${VAR}` (the
+  // WSL form) gets no note (#6991).
   const leadNoteField = useMemo(() => {
     for (const group of schema.groups) {
       const visible = group.fields.filter(isShown);
@@ -466,7 +475,12 @@ export function ConnectionSettingsForm({
     }
     return undefined;
   }, [schema, isShown]);
-  let leadNoteShown = false;
+  const schemaMarksExpansion = useMemo(
+    () => schema.groups.some((g) => g.fields.some((f) => f.supportsEnvExpansion !== undefined)),
+    [schema]
+  );
+  // Already "shown" when no note may go anywhere, so no group takes it.
+  let leadNoteShown = !leadNoteField && schemaMarksExpansion;
   return (
     <div data-testid="connection-settings-form" {...revealProps}>
       {schema.groups.map((group) => {
@@ -488,7 +502,11 @@ export function ConnectionSettingsForm({
                   // Display-only notice fields carry no value, so they render
                   // standalone rather than through a react-hook-form Controller.
                   // Their message may name live values as `{{fieldKey}}` (#4198).
-                  field.fieldType.type === "notice" ? (
+                  emptySelectNotice?.key === field.key &&
+                  field.fieldType.type === "select" &&
+                  field.fieldType.options.length === 0 ? (
+                    <React.Fragment key={field.key}>{emptySelectNotice.node}</React.Fragment>
+                  ) : field.fieldType.type === "notice" ? (
                     <DynamicField
                       key={field.key}
                       field={

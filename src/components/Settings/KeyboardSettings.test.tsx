@@ -165,6 +165,70 @@ describe("KeyboardSettings", () => {
     expect(toggle.getAttribute("aria-checked")).toBe("true");
   });
 
+  describe("⌘ Command key in remote desktops (#6930)", () => {
+    const COMMAND_KEY = '[data-testid="keyboard-settings-remote-command-key"]';
+
+    function onMac(): () => void {
+      const ua = vi
+        .spyOn(navigator, "userAgent", "get")
+        .mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)");
+      return () => ua.mockRestore();
+    }
+
+    it("defaults to Ctrl on macOS", async () => {
+      const restore = onMac();
+      try {
+        seedSettings({ remoteDesktopCommandKey: undefined });
+        await renderComponent();
+        expect(container.querySelector(COMMAND_KEY)?.textContent).toContain("Ctrl");
+        expect(container.textContent).toContain("⌘ Command key in remote desktops sends");
+      } finally {
+        restore();
+      }
+    });
+
+    it("persists the Windows key choice", async () => {
+      const restore = onMac();
+      try {
+        seedSettings({ remoteDesktopCommandKey: undefined });
+        await renderComponent();
+        const trigger = container.querySelector(COMMAND_KEY) as HTMLElement;
+        act(() => {
+          trigger.focus();
+          trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        });
+        const option = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(
+          (o) => o.textContent === "Windows key"
+        );
+        expect(option).toBeDefined();
+        await act(async () => {
+          option!.focus();
+          option!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+          await Promise.resolve();
+        });
+        expect(currentSettingsView().remoteDesktopCommandKey).toBe("meta");
+      } finally {
+        restore();
+      }
+    });
+
+    it("shows a stored Windows key choice", async () => {
+      const restore = onMac();
+      try {
+        seedSettings({ remoteDesktopCommandKey: "meta" });
+        await renderComponent();
+        expect(container.querySelector(COMMAND_KEY)?.textContent).toContain("Windows key");
+      } finally {
+        restore();
+      }
+    });
+
+    it("is not offered off macOS, where there is no ⌘ key", async () => {
+      await renderComponent();
+      expect(container.querySelector(COMMAND_KEY)).toBeNull();
+    });
+  });
+
   it("persists the editor-delegation setting when toggled off", async () => {
     await renderComponent();
     const toggle = container.querySelector(

@@ -20,8 +20,10 @@ name: "Release Candidate: Full Integration"
 # The Release workflow's first gate (scripts/internal/release-integration-gate.mjs)
 # refuses to publish unless the newest run of THIS workflow on the tag's commit is
 # green (plus the post-merge Code Quality push run, which carries the Windows agent
-# live tests, the post-merge Dev Build push run, the full app build, and the
-# post-merge Security Audit push run). Dispatch it on the release ref before (or after) pushing the tag:
+# live tests, the post-merge Dev Build push run, the full app build, the
+# post-merge Security Audit push run and the post-merge Build push run, the Linux
+# release compile, #7025). Dispatch it on the release ref before (or after)
+# pushing the tag:
 #
 #   gh workflow run release-candidate.yml --ref main       # or --ref vX.Y.Z
 #

@@ -10,9 +10,11 @@ bottom bar it replaced (#5638) is gone.
 
 The grade:
 
-1. A fresh, crash-free profile shows the offer as a toast with Not now and the
-   primary Add to … next to it (no docked bar), using "▸" like the rest of the
-   app, and records at once that it was shown.
+1. A fresh, crash-free profile with nothing saved does not show the offer yet:
+   the start screen's first step comes first (#6578). Once a connection is
+   saved (seeded, then relaunched) the offer shows as a toast with Not now and
+   the primary Add to … next to it (no docked bar), using "▸" like the rest of
+   the app, and records at once that it was shown (#7033).
 2. *Not now* closes it and leaves a note pointing at Settings ▸ Open in
    termiHub; after a relaunch the offer does not come back.
 3. A profile that has not had the offer yet but starts with a crash report shows
@@ -27,6 +29,7 @@ harness's hermetic defaults); this one opts out with ``file_manager_offer``.
 
 from __future__ import annotations
 
+import json
 import time
 
 import pytest
@@ -37,8 +40,11 @@ from termihub_harness.product_run.file_manager_settings import (
     later_note_problems,
     measure_offer,
     offer_problems,
+    offer_ready_connections,
+    saved_connection_count,
 )
 from termihub_harness.product_run import ProductRunUi
+from termihub_harness.store_versions import current_store_version
 from termihub_harness.ui.diagnostics import CRASH_NOTICE, CRASH_NOTICE_DISMISS, crash_report_name
 
 pytestmark = [pytest.mark.product_run, pytest.mark.integration]
@@ -49,6 +55,8 @@ OFFER_NOT_NOW = "file-manager-offer-not-now"
 OLD_BANNER = "shell-integration-banner"
 #: How long the offer must stay away where it must not show.
 QUIET_SECONDS = 6.0
+#: How long the empty first launch must stay without the offer (#6578).
+EMPTY_PROFILE_QUIET_SECONDS = 3.0
 
 
 class TestProductRunFileManagerOffer(ProductRunUi, CrashReportUi, SettingsUi, SystemTest):
@@ -68,6 +76,19 @@ class TestProductRunFileManagerOffer(ProductRunUi, CrashReportUi, SettingsUi, Sy
             assert not self.driver.exists(OLD_BANNER), "the docked file-manager bar is back"
             time.sleep(0.25)
 
+    def _saved_connections(self) -> int:
+        path = self.config_dir / "connections.json"
+        if not path.exists():
+            return 0
+        return saved_connection_count(json.loads(path.read_text(encoding="utf-8")))
+
+    def _seed_saved_connection(self) -> None:
+        """While the app is down: one saved connection, so the offer is due (#6578)."""
+        doc = offer_ready_connections(current_store_version("connections.json"))
+        (self.config_dir / "connections.json").write_text(
+            json.dumps(doc, indent=2) + "\n", encoding="utf-8"
+        )
+
     def _forget_offer_and_seed_crash(self) -> None:
         """While the app is down: offer not shown yet, and a crash report waiting."""
         si = self.persisted_settings().get("shellIntegration") or {}
@@ -81,11 +102,22 @@ class TestProductRunFileManagerOffer(ProductRunUi, CrashReportUi, SettingsUi, Sy
     def test_10_offer_is_a_toast(self):
         with self.step(
             "fm-offer.toast",
-            "A crash-free first launch offers 'Open in termiHub' once, as a toast (#5753)",
+            "A crash-free launch with a saved connection offers 'Open in termiHub' once, as a "
+            "toast (#5753, #6578)",
             expect="the main window with one toast at the bottom right: 'Add “Open in termiHub” "
             "to Finder?' (File Explorer / your file manager elsewhere), Not now and a filled "
             "'Add to Finder' button side by side at the right; no docked bar at the bottom",
         ):
+            # Nothing saved yet: the start screen's first step comes first and
+            # the offer stays pending (#6578).
+            assert self._saved_connections() == 0, "the fresh profile already has connections"
+            self._assert_no_offer_for(EMPTY_PROFILE_QUIET_SECONDS)
+            assert self._offer_shown_flag() is not True, "the offer was recorded as shown"
+            self.evidence(
+                f"no offer within {EMPTY_PROFILE_QUIET_SECONDS:.0f}s of an empty first launch"
+            )
+            # The first crash-free launch with a saved connection offers it (#7033).
+            self.restart_app(self._seed_saved_connection)
             self.wait(lambda: self.driver.exists(OFFER), what="the file-manager offer toast")
             time.sleep(0.4)  # let the toast finish sliding in before measuring
             measured = measure_offer(self.driver)

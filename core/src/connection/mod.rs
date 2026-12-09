@@ -477,8 +477,8 @@ pub trait ConnectionType: Send + Sync {
         None
     }
 
-    /// The starting directory a local shell could not use and where it
-    /// started instead (#6757), read once connected. `None` when the shell
+    /// The starting directory a local or WSL shell could not use and where
+    /// it started instead (#6757, #7000), read once connected. `None` when the shell
     /// started where it was asked to, while disconnected, and for every
     /// backend without a starting directory (the default).
     fn directory_fallback(&self) -> Option<DirectoryFallback> {
