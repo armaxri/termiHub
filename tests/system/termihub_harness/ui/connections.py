@@ -44,6 +44,9 @@ class ConnectionsUi(HarnessMixin):
     #: How long a click on the menu's "New connection" entry may take to open the
     #: editor before :meth:`open_new_connection_editor` clicks through again.
     EDITOR_FROM_MENU_TIMEOUT = 5.0
+    #: How long a plain Save may take to close the saved editor (it awaits the
+    #: persisted connection first) before the next step goes on regardless.
+    EDITOR_CLOSE_AFTER_SAVE_TIMEOUT = 10.0
     TOOLBAR_OVERFLOW = NEW_CONNECTION_MENU
     FOLDER_NAME_INPUT = "inline-folder-name-input"
     FOLDER_CONFIRM = "inline-folder-confirm"
@@ -548,6 +551,14 @@ class ConnectionsUi(HarnessMixin):
         the session (and any password prompt) never opens. Gate on the button
         clearing its ``data-invalid`` flag (``data-invalid={!canSave || undefined}``,
         so absent once valid) before clicking, so the click is never swallowed.
+
+        A plain Save closes the editor only once the connection is persisted
+        (the save awaits the persisted id), so the saved editor lingers a moment
+        after the click. Wait for it to go: otherwise the next
+        :meth:`open_new_connection_editor` takes the closing editor for a fresh
+        one and its name field vanishes under the typing (product run
+        2026-12-09). Not fatal: a save that keeps the editor open (a rejected
+        form, a confirm dialog) is for the caller to grade.
         """
         button = "connection-editor-save-connect" if connect else "connection-editor-save"
         self.wait(
@@ -555,6 +566,15 @@ class ConnectionsUi(HarnessMixin):
             what="the connection form to report itself valid",
         )
         self.driver.click(button)
+        if not connect:
+            try:
+                self.wait(
+                    lambda: not self.driver.exists(button),
+                    timeout=self.EDITOR_CLOSE_AFTER_SAVE_TIMEOUT,
+                    what="the saved editor to close",
+                )
+            except AssertionError:
+                pass
 
     def create_telnet_connection(
         self,
