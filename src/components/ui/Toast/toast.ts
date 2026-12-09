@@ -1,9 +1,10 @@
-import { createElement } from "react";
+import { createElement, Fragment, type ReactNode } from "react";
 import { toast as sonnerToast } from "sonner";
 import { clock } from "@/utils/clock";
 import { failureReason } from "./failureReason";
 import { frontendError } from "@/utils/frontendLog";
 import { recordToast, type ToastHistoryKind } from "./toastHistory";
+import { t } from "@/i18n/catalog";
 
 export { FAILURE_REASON_MAX, failureReason } from "./failureReason";
 
@@ -49,6 +50,12 @@ function forgetting(action: ToastAction | undefined, forget: () => void): ToastA
 export interface ToastOptions {
   /** Secondary line rendered under the title. */
   description?: string;
+  /**
+   * Lines behind a "Details" disclosure under the description (#7197): each
+   * item of a list too long for the description line, such as every failed
+   * connection with its reason. The history records them after the description.
+   */
+  details?: readonly string[];
   /**
    * Explicit id. Reuse an id to update an existing toast in place (used by
    * {@link ToastPromise} to resolve a loading toast into success/error).
@@ -114,6 +121,8 @@ export interface ToastFailure {
    * again is safe (stop, pause, resume, save, reload, connect).
    */
   retry?: () => void;
+  /** Lines behind a "Details" disclosure, see {@link ToastOptions.details}. */
+  details?: readonly string[];
   /** Another recovery button ("Show", "Open settings"). Ignored with `retry`. */
   action?: ToastAction;
   /** A secondary button beside the recovery one ("History"). */
@@ -321,6 +330,45 @@ function withActionMinimum<T extends ToastOptions>(opts: T, fallback?: number): 
   return { ...opts, duration: Math.max(duration, MIN_ACTION_TOAST_MS) };
 }
 
+/** The description and its details as one text, a line each (#7197). */
+function withDetailsText(
+  description: string | undefined,
+  details: readonly string[] | undefined
+): string | undefined {
+  if (!details || details.length === 0) return description;
+  return [description, ...details].filter(Boolean).join("\n");
+}
+
+/**
+ * What a toast shows under its title: the description, and its details behind
+ * a native, keyboard-operable "Details" disclosure when there are any (#7197).
+ */
+function descriptionNode(
+  description: string | undefined,
+  details: readonly string[] | undefined,
+  testId: string | undefined
+): ReactNode {
+  if (!details || details.length === 0) return description;
+  return createElement(
+    Fragment,
+    null,
+    description && createElement("span", { className: "th-toast__summary" }, description),
+    createElement(
+      "details",
+      {
+        className: "th-toast__details",
+        "data-testid": testId ? `${testId}-details` : undefined,
+      },
+      createElement("summary", null, t("toast.details")),
+      createElement(
+        "ul",
+        null,
+        details.map((line, i) => createElement("li", { key: i }, line))
+      )
+    )
+  );
+}
+
 /**
  * Record a toast in the notification history (#6904) and return `opts` with
  * its button tracked there, unless it opted out.
@@ -335,7 +383,7 @@ function recorded<T extends ToastOptions & { id: string | number }>(
     id: opts.id,
     kind,
     message,
-    description: opts.description,
+    description: withDetailsText(opts.description, opts.details),
     action: opts.action,
   });
   return action ? { ...opts, action } : opts;
@@ -692,7 +740,7 @@ export const toast: ToastApi = {
     const opts = recorded("error", message, withActionMinimum(withId(given), PERSIST_DURATION));
     sonnerToast.error(message, {
       id: sonnerIdOf(opts.id),
-      description: opts.description,
+      description: descriptionNode(opts.description, opts.details, opts.testId),
       duration: opts.duration ?? PERSIST_DURATION,
       action: sonnerAction(opts.action),
       cancel: sonnerAction(opts.cancel),
@@ -704,7 +752,7 @@ export const toast: ToastApi = {
     return id;
   },
 
-  failure({ title, reason, next, retry, action, cancel, retryTestId, id, testId }) {
+  failure({ title, reason, next, details, retry, action, cancel, retryTestId, id, testId }) {
     const { description, full } = failureReason(reason);
     if (full !== undefined) frontendError("toast", `${title}: ${full}`);
     const recovery: ToastAction | undefined = retry
@@ -715,6 +763,7 @@ export const toast: ToastApi = {
         [description && next ? endSentence(description) : description, next]
           .filter(Boolean)
           .join(" ") || undefined,
+      details,
       action: recovery,
       cancel,
       id,
