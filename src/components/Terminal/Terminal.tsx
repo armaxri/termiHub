@@ -78,6 +78,7 @@ import {
 import { resolveLineEnding } from "@/utils/lineEndings";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
+import { findSerialPortHolderTab } from "@/store/tabQueries";
 import {
   type DisconnectCause,
   disconnectCauseOf,
@@ -194,6 +195,17 @@ function setClassifiedSpawnError(tabId: string, err: unknown): void {
   useAppStore
     .getState()
     .setTerminalSpawnError(tabId, parsed.message, connectionErrorKindFromCode(parsed.code));
+}
+
+/**
+ * Fail the connect with the typed `busy` code when another tab already has
+ * this tab's serial port open (#7109), naming that tab.
+ */
+function throwIfSerialPortOpenInTab(tabId: string): void {
+  const holder = findSerialPortHolderTab(useAppStore.getState(), tabId);
+  if (holder) {
+    throw { code: "busy", message: `The serial port is already open in “${holder.title}”` };
+  }
 }
 
 /** The saved connection a tab was opened from, if any (#3876). */
@@ -883,6 +895,9 @@ export function Terminal({
               // OSC 133 mark: it may be blocked on a startup question (#5891).
               if (expectsShellIntegrationMarks(config)) markAwaitingFirstPrompt(tabId);
               try {
+                // A serial port another tab already has open is not opened a
+                // second time: its screen offers Switch to tab (#7109).
+                throwIfSerialPortOpenInTab(tabId);
                 // Pass the tab's resilient-reconnect determination (#2439) so a
                 // genuine drop is folded server-side as `session.reconnect` vs
                 // `session.dropped`, converging with `setTerminalExited`. Computed

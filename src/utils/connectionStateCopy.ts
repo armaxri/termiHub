@@ -12,6 +12,7 @@
  * a terminal with its failure screen.
  */
 import { t, tf } from "@/i18n/catalog";
+import type { GraphicalSessionState } from "@/types/remoteDesktop";
 
 /** The states a connection or session can be in, as the user reads them. */
 export type ConnectionState =
@@ -90,6 +91,34 @@ export function connectionVerb(verb: ConnectionVerb): string {
 /** The one verb a state offers, or `null` when there is nothing to do. */
 export function verbForState(state: ConnectionState): ConnectionVerb | null {
   return VERB_FOR_STATE[state];
+}
+
+/**
+ * A remote-desktop (RDP / VNC) session's state in the shared words (#7112), so
+ * its tab mark and status-bar segment read like a terminal's. Signing in is
+ * still connecting; a resize keeps the session up; every way a session that
+ * was up can stop (dropped, closed by the server, closed here) is "ended".
+ */
+export function graphicalConnectionState(
+  state: GraphicalSessionState
+): Exclude<ConnectionState, "notConnected"> {
+  switch (state) {
+    case "connecting":
+    case "authenticating":
+      return "connecting";
+    case "active":
+    case "resizing":
+      return "connected";
+    case "reconnecting":
+      return "reconnecting";
+    case "connectFailed":
+    case "authFailed":
+      return "failed";
+    case "disconnected":
+    case "serverClosed":
+    case "closed":
+      return "ended";
+  }
 }
 
 /** Who or what ended a session that was up (#7113). */

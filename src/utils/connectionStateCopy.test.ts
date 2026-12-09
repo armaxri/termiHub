@@ -10,6 +10,7 @@ import {
   connectionVerb,
   reconnectingHeadingWithCause,
   sessionEndedCause,
+  graphicalConnectionState,
   verbForState,
   type ConnectionState,
 } from "./connectionStateCopy";
@@ -189,5 +190,22 @@ describe("reconnectingHeadingWithCause (#7125)", () => {
     expect(reconnectingHeadingWithCause("Connection refused.")).toBe(
       "Connection refused — reconnecting…"
     );
+  });
+});
+
+describe("graphicalConnectionState (#7112)", () => {
+  it.each([
+    ["connecting", "connecting"],
+    ["authenticating", "connecting"],
+    ["active", "connected"],
+    ["resizing", "connected"],
+    ["reconnecting", "reconnecting"],
+    ["connectFailed", "failed"],
+    ["authFailed", "failed"],
+    ["disconnected", "ended"],
+    ["serverClosed", "ended"],
+    ["closed", "ended"],
+  ] as const)("reads a remote desktop's %s as %s", (state, shared) => {
+    expect(graphicalConnectionState(state)).toBe(shared);
   });
 });

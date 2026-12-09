@@ -119,6 +119,7 @@ import { sessionBoundDefinition, type OpenableAgentSession } from "@/utils/sessi
 import { ConnectionErrorDialog } from "./ConnectionErrorDialog";
 import { AgentMoreMenu } from "./AgentMoreMenu";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
+import { AgentDefFileMenuItems } from "./AgentDefFileMenuItems";
 import { ConfirmStopSessionDialog } from "./ConfirmStopSessionDialog";
 import {
   ConfirmAgentShutdownDialog,
@@ -457,7 +458,8 @@ interface AgentConnectionItemProps extends AgentItemNavProps {
    * reads its data, so a selection change does not re-render every row (#6623).
    */
   dragSelection: (defId: string) => string[];
-  onOpen: (def: AgentDefinitionInfo) => void;
+  /** Open the definition; `onOpened` gets the new tab (#7099). */
+  onOpen: (def: AgentDefinitionInfo, onOpened?: (tabId: string) => void) => void;
   onEdit: (def: AgentDefinitionInfo) => void;
   onDuplicate: (def: AgentDefinitionInfo) => void;
   /** Open a network tool on the connection's host, run on this agent (#6878). */
@@ -765,6 +767,7 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
             </MenuSubContent>
           </MenuSub>
         )}
+        <AgentDefFileMenuItems agentId={agentId} definition={definition} onOpen={onOpen} />
         <MenuItem onSelect={() => onEdit(definition)} data-testid="context-agent-def-edit">
           <Pencil size={ICON_SIZE.sm} />
           Edit
@@ -873,7 +876,7 @@ interface AgentFolderNodeProps extends AgentTreeNavProps {
   depth: number;
   selectedDefIds: Set<string>;
   dragSelection: (defId: string) => string[];
-  onOpenDefinition: (def: AgentDefinitionInfo) => void;
+  onOpenDefinition: (def: AgentDefinitionInfo, onOpened?: (tabId: string) => void) => void;
   onNewConnection: (folderId: string | null) => void;
   onEditDefinition: (def: AgentDefinitionInfo) => void;
   onDuplicateDefinition: (def: AgentDefinitionInfo) => void;
@@ -1895,7 +1898,7 @@ export function AgentNode({
   );
 
   const handleOpenDefinition = useCallback(
-    function openDefinition(def: AgentDefinitionInfo): void {
+    function openDefinition(def: AgentDefinitionInfo, onOpened?: (tabId: string) => void): void {
       if (isAgentTunnelledGraphicalType(def.sessionType)) {
         // VNC/RDP under an agent runs on this computer and tunnels through the
         // agent's port forwarding (#3241) — a remote-desktop tab, not a session.
@@ -1930,7 +1933,7 @@ export function AgentNode({
         });
         return;
       }
-      addTab(
+      const tabId = addTab(
         def.name,
         "remote-session",
         {
@@ -1948,6 +1951,7 @@ export function AgentNode({
         },
         { terminalOptions: def.terminalOptions }
       );
+      onOpened?.(tabId);
     },
     [agent.id, addTab, requestPassword]
   );

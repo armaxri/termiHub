@@ -79,15 +79,24 @@ type RdpFramed = TokioFramed<ironrdp_tls::TlsStream<TcpStream>>;
 /// Client name advertised to the RDP server (shown in some server session logs).
 const CLIENT_NAME: &str = "termiHub";
 
-/// Map a security mode to IronRDP's `(enable_tls, enable_credssp)` pair.
+/// Map a security mode to IronRDP's `(enable_tls, enable_credssp)` pair, i.e.
+/// the protocols the X.224 Connection Request offers (#7108):
 ///
-/// TLS is always on (secure by default): Auto/NLA use CredSSP; TLS and the
-/// "legacy" option select TLS without CredSSP. Pure no-TLS RC4 is not supported
-/// by IronRDP's high-level connect flow and is a documented follow-up.
+/// - **Auto** offers TLS and CredSSP, and the server picks.
+/// - **NLA** offers CredSSP only, so a server without NLA refuses the
+///   connection instead of silently downgrading to TLS, where the password is
+///   typed on the remote login screen.
+/// - **TLS** offers TLS only.
+///
+/// Standard RDP Security (RC4) is never offered: IronRDP only implements its
+/// unencrypted variant, meant for local named pipes. A server that only speaks
+/// it refuses with `SSL_NOT_ALLOWED_BY_SERVER`, reported as
+/// `SecurityUnsupported`.
 fn security_flags(mode: SecurityMode) -> (bool, bool) {
     match mode {
-        SecurityMode::Auto | SecurityMode::Nla => (true, true),
-        SecurityMode::Tls | SecurityMode::Rdp => (true, false),
+        SecurityMode::Auto => (true, true),
+        SecurityMode::Nla => (false, true),
+        SecurityMode::Tls => (true, false),
     }
 }
 
@@ -2618,12 +2627,18 @@ mod tests {
         );
     }
 
+    /// Each option offers exactly what it promises (#7108): NLA offers only
+    /// CredSSP, so a TLS-only server refuses instead of downgrading; the removed
+    /// legacy value reads as Auto.
     #[test]
     fn security_flags_map_modes() {
         assert_eq!(security_flags(SecurityMode::Auto), (true, true));
-        assert_eq!(security_flags(SecurityMode::Nla), (true, true));
+        assert_eq!(security_flags(SecurityMode::Nla), (false, true));
         assert_eq!(security_flags(SecurityMode::Tls), (true, false));
-        assert_eq!(security_flags(SecurityMode::Rdp), (true, false));
+        assert_eq!(
+            security_flags(SecurityMode::from_value("rdp")),
+            (true, true)
+        );
     }
 
     #[test]
@@ -2641,8 +2656,10 @@ mod tests {
             ..Default::default()
         };
         let conn = build_connector_config(&cfg).unwrap();
-        assert!(conn.enable_tls);
+        // NLA offers CredSSP only (#7108), and never Standard RDP Security.
+        assert!(!conn.enable_tls);
         assert!(conn.enable_credssp);
+        assert!(!conn.enable_standard_rdp_security);
         assert_eq!(conn.domain.as_deref(), Some("CORP"));
         assert_eq!(conn.desktop_size.width, 1024);
         assert_eq!(conn.desktop_size.height, 768);

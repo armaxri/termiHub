@@ -180,12 +180,19 @@ export function useLocalFileSystem() {
       if (normalizeDirPath(localPath) === destPath) return;
       // An OS drop onto the local pane: a large file is a queued copy whose event
       // path owns the terminal toast, a small one a direct copy we toast here.
-      const ok = await runMaybeTrackedTransfer(
-        `Copy "${fileName}"`,
-        () => copyLocal(localPath, destPath),
-        { loading: `Copying ${fileName}…`, success: `Copied ${fileName}` }
-      );
-      if (ok) void refreshLocal();
+      const copy = async (): Promise<void> => {
+        const ok = await runMaybeTrackedTransfer(
+          `Copy "${fileName}"`,
+          () => copyLocal(localPath, destPath),
+          {
+            loading: `Copying ${fileName}…`,
+            success: `Copied ${fileName}`,
+            retry: () => void copy(),
+          }
+        );
+        if (ok) void refreshLocal();
+      };
+      await copy();
     },
     [currentPath, refreshLocal]
   );
@@ -197,10 +204,14 @@ export function useLocalFileSystem() {
     if (!localPath) return;
     // A local Save-as: a large file is a queued copy (the backend also detects a
     // folder and copies it directly); a direct copy owns its feedback (UX-017).
-    await runMaybeTrackedTransfer(`Save "${fileName}"`, () => copyLocal(filePath, localPath), {
-      loading: `Saving ${fileName}…`,
-      success: `Saved ${fileName}`,
-    });
+    const saveCopy = async (): Promise<void> => {
+      await runMaybeTrackedTransfer(`Save "${fileName}"`, () => copyLocal(filePath, localPath), {
+        loading: `Saving ${fileName}…`,
+        success: `Saved ${fileName}`,
+        retry: () => void saveCopy(),
+      });
+    };
+    await saveCopy();
   }, []);
 
   const copyEntry = useCallback(

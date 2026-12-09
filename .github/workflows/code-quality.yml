@@ -615,6 +615,12 @@ jobs:
         if: env.FE_LINT == 'true'
         run: pnpm exec tsc --noEmit
 
+      # The root tsconfig covers only src/; the visual specs and their harness
+      # get their own config (#7116).
+      - name: Check TypeScript types (visual checks)
+        if: env.FE_LINT == 'true'
+        run: pnpm run typecheck:visual
+
       # Tauri matches invoke() args to #[tauri::command] params BY NAME; a wrong
       # key is invisible to tsc and to mocked-invoke unit tests (#3488). Fails on
       # unknown commands, missing required args and unknown extra args, and on

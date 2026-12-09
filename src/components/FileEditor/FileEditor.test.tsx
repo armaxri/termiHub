@@ -8,6 +8,7 @@ import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta, LeafPanel, TerminalTab } from "@/types/terminal";
 import { seedLayoutState } from "@/test/layoutState";
 import { onFrontendLog } from "@/utils/frontendLog";
+import { toast } from "@/components/ui";
 import { fakeBackend, type CommandHandlers, type FakeBackend } from "@/test/fakeBackend";
 import type { FileEntry } from "@/types/generated/FileEntry";
 import type { ElevatedWriteResult } from "@/types/generated/ElevatedWriteResult";
@@ -1074,10 +1075,11 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
   function mockSftpOnlyReadonly(home?: string): {
     writeCalls: Array<Commands["session_write_file"]["args"]>;
     downloadCalls: Array<Commands["session_download"]["args"]>;
+    backend: FakeBackend;
   } {
     const writeCalls: Array<Commands["session_write_file"]["args"]> = [];
     const downloadCalls: Array<Commands["session_download"]["args"]> = [];
-    installBackend({
+    const backend = installBackend({
       session_read_file: () => toB64("127.0.0.1 localhost\n"),
       session_has_exec_capability: () => false,
       session_check_writable: () => "readOnly",
@@ -1093,7 +1095,7 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
         return "transfer-1";
       },
     });
-    return { writeCalls, downloadCalls };
+    return { writeCalls, downloadCalls, backend };
   }
 
   it("shows the fallback banner, disables Save, and offers copy/download without Edit-with-sudo", async () => {
@@ -1191,6 +1193,74 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
     expect(downloadCalls).toHaveLength(1);
     expect(downloadCalls[0].remotePath).toBe("/etc/hosts");
     expect(downloadCalls[0].localPath).toBe("/local/hosts.txt");
+  });
+
+  it("a failed Save a copy names the file, gives the reason, and Retry writes again (#7098)", async () => {
+    const failure = vi.spyOn(toast, "failure");
+    const { writeCalls, backend } = mockSftpOnlyReadonly();
+    backend.handle({
+      session_write_file: (args) => {
+        writeCalls.push(args);
+        if (writeCalls.length === 1) throw new Error("permission denied");
+      },
+    });
+    render(REMOTE_RO_META);
+    await flush();
+    await act(async () => {
+      (query("file-editor-save-copy") as HTMLButtonElement).click();
+    });
+    await flush();
+    typeInto(docQuery("save-copy-input") as HTMLInputElement, "/home/user/hosts.copy");
+    await act(async () => {
+      (docQuery("save-copy-submit") as HTMLButtonElement).click();
+    });
+    await flush();
+
+    expect(failure).toHaveBeenCalledTimes(1);
+    const shown = failure.mock.calls[0][0];
+    expect(shown.title).toBe("Couldn't save a copy of \u201chosts\u201d");
+    expect(String(shown.reason)).toContain("permission denied");
+    await act(async () => {
+      shown.retry?.();
+    });
+    await flush();
+    expect(writeCalls.map((c) => c.path)).toEqual([
+      "/home/user/hosts.copy",
+      "/home/user/hosts.copy",
+    ]);
+    expect(failure).toHaveBeenCalledTimes(1);
+    failure.mockRestore();
+  });
+
+  it("a failed Download names the file, gives the reason, and Retry downloads again (#7098)", async () => {
+    const failure = vi.spyOn(toast, "failure");
+    const { downloadCalls, backend } = mockSftpOnlyReadonly();
+    backend.handle({
+      session_download: (args) => {
+        downloadCalls.push(args);
+        if (downloadCalls.length === 1) throw new Error("no space left on device");
+        return "transfer-2";
+      },
+    });
+    vi.mocked(save).mockResolvedValueOnce("/local/hosts.txt");
+    render(REMOTE_RO_META);
+    await flush();
+    await act(async () => {
+      (query("file-editor-download") as HTMLButtonElement).click();
+    });
+    await flush();
+    await flush();
+
+    expect(failure).toHaveBeenCalledTimes(1);
+    const shown = failure.mock.calls[0][0];
+    expect(shown.title).toBe("Couldn't download \u201chosts\u201d");
+    expect(String(shown.reason)).toContain("no space left on device");
+    await act(async () => {
+      shown.retry?.();
+    });
+    await flush();
+    expect(downloadCalls.map((c) => c.localPath)).toEqual(["/local/hosts.txt", "/local/hosts.txt"]);
+    failure.mockRestore();
   });
 
   it("keeps the exec-capable Edit-with-sudo path (no fallback) when a shell exists", async () => {

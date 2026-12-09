@@ -24,6 +24,7 @@ fn waiting(attempt: i64, delay_ms: i64, reason: &str) -> SessionReconnectStatus 
         attempt,
         delay_ms,
         reason: Some(reason.into()),
+        waiting_for_device: None,
     }
 }
 
@@ -178,4 +179,34 @@ fn a_new_backend_session_numbers_its_steps_afresh() {
     store.agent_session_reconnect(TAB, 8, &SessionReconnectStatus::Reconnected);
     store.set_backend_session_id(TAB, Some("sid-2".into()));
     assert!(store.agent_session_reconnect(TAB, 1, &waiting(0, 1000, "again")));
+}
+
+/// #7111: the agent waits for an absent device; the tab says so, the backend
+/// timer still arms nothing for it, and the next step clears it.
+#[test]
+fn an_agent_wait_for_the_device_shows_on_the_tab() {
+    let store = connected_store();
+    let wait = SessionReconnectStatus::Waiting {
+        attempt: 0,
+        delay_ms: 0,
+        reason: Some("Serial port /dev/ttyUSB0 is not present.".into()),
+        waiting_for_device: Some("/dev/ttyUSB0".into()),
+    };
+    assert!(store.agent_session_reconnect(TAB, 1, &wait));
+    let entry = store.get(TAB).unwrap();
+    assert_eq!(entry.status, SessionStatus::Reconnecting);
+    assert_eq!(entry.waiting_for_device.as_deref(), Some("/dev/ttyUSB0"));
+    assert!(
+        store.agent_owns_reconnect(TAB),
+        "the agent times the checks"
+    );
+
+    assert!(store.agent_session_reconnect(TAB, 2, &connecting(1)));
+    assert_eq!(store.get(TAB).unwrap().waiting_for_device, None);
+
+    assert!(store.agent_session_reconnect(TAB, 3, &wait));
+    assert!(store.agent_session_reconnect(TAB, 4, &SessionReconnectStatus::Reconnected));
+    let entry = store.get(TAB).unwrap();
+    assert_eq!(entry.status, SessionStatus::Connected);
+    assert_eq!(entry.waiting_for_device, None);
 }

@@ -1,3 +1,6 @@
+import type { GraphicalSessionState } from "@/types/remoteDesktop";
+import { graphicalConnectionState } from "@/utils/connectionStateCopy";
+
 /**
  * Per-tab connection status derived from the real terminal-lifecycle maps.
  *
@@ -113,4 +116,28 @@ export function deriveTabStatus(maps: TabStatusMaps, tabId: string): TabStatus {
     return "starting";
   }
   return "connected";
+}
+
+/**
+ * The tab mark of a remote-desktop (RDP / VNC) tab (#7112), with the marks a
+ * terminal tab uses: a reconnecting desktop spins like a reconnecting
+ * terminal, and every ended session shows the unplugged mark. `undefined`
+ * (the tab's pane has not reported a state yet) draws none.
+ */
+export function remoteDesktopTabStatus(
+  state: GraphicalSessionState | undefined
+): TabStatus | undefined {
+  if (!state) return undefined;
+  const shared = graphicalConnectionState(state);
+  switch (shared) {
+    case "connecting":
+    case "reconnecting":
+      return "connecting";
+    case "connected":
+      return "connected";
+    case "failed":
+      return "failed";
+    case "ended":
+      return "disconnected";
+  }
 }

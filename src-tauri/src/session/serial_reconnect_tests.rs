@@ -79,7 +79,7 @@ fn non_serial_and_agent_requests_pass_through() {
 }
 
 #[test]
-fn absent_port_is_a_failed_attempt_with_a_reason() {
+fn absent_port_waits_for_the_device_with_a_reason() {
     let ports = FakePorts::new(&[]);
     let err = gate_serial_reconnect(
         "serial",
@@ -89,8 +89,9 @@ fn absent_port_is_a_failed_attempt_with_a_reason() {
         &ports,
     )
     .unwrap_err();
-    assert!(err.contains("/dev/ttyUSB0"), "{err}");
-    assert!(err.contains("not present"), "{err}");
+    assert_eq!(err.device, "/dev/ttyUSB0");
+    assert!(err.reason.contains("/dev/ttyUSB0"), "{err:?}");
+    assert!(err.reason.contains("not present"), "{err:?}");
 }
 
 #[test]
@@ -120,7 +121,8 @@ fn a_different_device_on_the_name_is_not_opened() {
         &ports,
     )
     .unwrap_err();
-    assert!(err.contains("different device"), "{err}");
+    assert_eq!(err.device, "COM3");
+    assert!(err.reason.contains("different device"), "{err:?}");
 }
 
 #[test]
@@ -138,4 +140,59 @@ fn a_renamed_device_reopens_under_its_new_name_keeping_line_settings() {
     assert_eq!(got["baudRate"], "9600");
     assert_eq!(got["parity"], "even");
     assert_eq!(got["dataBits"], "7");
+}
+
+/// #7111: the presence check the timer runs while a tab waits for its device.
+#[test]
+fn device_ready_follows_the_port_list() {
+    let settings = serial_settings("/dev/ttyUSB0");
+    let gone = FakePorts::new(&[]);
+    assert!(!serial_device_ready(
+        "serial",
+        None,
+        &settings,
+        Some(&adapter("A1")),
+        &gone
+    ));
+    // Another device on the name is not the one the tab waits for.
+    let other = FakePorts::new(&[("/dev/ttyUSB0", Some(adapter("B2")))]);
+    assert!(!serial_device_ready(
+        "serial",
+        None,
+        &settings,
+        Some(&adapter("A1")),
+        &other
+    ));
+    let back = FakePorts::new(&[("/dev/ttyUSB0", Some(adapter("A1")))]);
+    assert!(serial_device_ready(
+        "serial",
+        None,
+        &settings,
+        Some(&adapter("A1")),
+        &back
+    ));
+    // Back under a new name, followed on its unique serial number.
+    let renamed = FakePorts::new(&[("/dev/ttyUSB1", Some(adapter("A1")))]);
+    assert!(serial_device_ready(
+        "serial",
+        None,
+        &settings,
+        Some(&adapter("A1")),
+        &renamed
+    ));
+    // Nothing to wait for: other types and agent-hosted serial.
+    assert!(serial_device_ready(
+        "ssh",
+        None,
+        &json!({ "host": "h" }),
+        None,
+        &gone
+    ));
+    assert!(serial_device_ready(
+        "serial",
+        Some("agent-1"),
+        &settings,
+        None,
+        &gone
+    ));
 }

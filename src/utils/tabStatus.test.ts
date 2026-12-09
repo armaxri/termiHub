@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { deriveTabStatus, type TabStatusMaps } from "./tabStatus";
+import { deriveTabStatus, remoteDesktopTabStatus, type TabStatusMaps } from "./tabStatus";
 
 /** Build a maps object with all lifecycle records empty, then override selectively. */
 function makeMaps(overrides: Partial<TabStatusMaps> = {}): TabStatusMaps {
@@ -135,5 +135,27 @@ describe("deriveTabStatus", () => {
         "evicted"
       );
     });
+  });
+});
+
+describe("remoteDesktopTabStatus (#7112)", () => {
+  it.each([
+    ["connecting", "connecting"],
+    ["authenticating", "connecting"],
+    ["active", "connected"],
+    ["resizing", "connected"],
+    // A reconnecting desktop spins like a reconnecting terminal.
+    ["reconnecting", "connecting"],
+    ["connectFailed", "failed"],
+    ["authFailed", "failed"],
+    ["disconnected", "disconnected"],
+    ["serverClosed", "disconnected"],
+    ["closed", "disconnected"],
+  ] as const)("marks a %s session with the %s dot", (state, dot) => {
+    expect(remoteDesktopTabStatus(state)).toBe(dot);
+  });
+
+  it("draws no mark before the pane reports a state", () => {
+    expect(remoteDesktopTabStatus(undefined)).toBeUndefined();
   });
 });

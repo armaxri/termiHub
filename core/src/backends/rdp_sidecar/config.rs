@@ -47,26 +47,21 @@ pub enum SecurityMode {
     Nla,
     /// TLS (standard RDP security over TLS) without CredSSP pre-authentication.
     Tls,
-    /// Legacy "Standard RDP Security" (RC4). Insecure; shown behind a warning.
-    Rdp,
 }
 
 impl SecurityMode {
-    /// Parse the schema select value (`"auto" | "nla" | "tls" | "rdp"`),
-    /// defaulting to [`SecurityMode::Auto`] for unknown/empty input.
+    /// Parse the schema select value (`"auto" | "nla" | "tls"`), defaulting to
+    /// [`SecurityMode::Auto`] for unknown/empty input.
+    ///
+    /// The removed "Legacy RDP" option (`"rdp"`, #7108) also reads as Auto:
+    /// the client cannot speak Standard RDP Security, and Auto offers the TLS
+    /// that option used to select, so a saved legacy connection keeps working.
     pub fn from_value(value: &str) -> Self {
         match value.to_ascii_lowercase().as_str() {
             "nla" => SecurityMode::Nla,
             "tls" => SecurityMode::Tls,
-            "rdp" => SecurityMode::Rdp,
             _ => SecurityMode::Auto,
         }
-    }
-
-    /// Whether this mode is the insecure legacy RC4 path (the frontend shows a
-    /// security warning for it).
-    pub fn is_legacy(self) -> bool {
-        matches!(self, SecurityMode::Rdp)
     }
 }
 
@@ -604,11 +599,6 @@ pub fn rdp_settings_schema() -> SettingsSchema {
                                 label: "TLS".to_string(),
                                 description: None,
                             },
-                            SelectOption {
-                                value: "rdp".to_string(),
-                                label: "Legacy RDP (insecure)".to_string(),
-                                description: None,
-                            },
                         ],
                     },
                 )
@@ -622,7 +612,7 @@ pub fn rdp_settings_schema() -> SettingsSchema {
                 ),
                 ..field(
                     "ignoreCertErrors",
-                    "Ignore Certificate Errors",
+                    "Ignore certificate errors",
                     FieldType::Boolean,
                 )
             },
@@ -778,11 +768,9 @@ mod tests {
         assert_eq!(SecurityMode::from_value("auto"), SecurityMode::Auto);
         assert_eq!(SecurityMode::from_value("NLA"), SecurityMode::Nla);
         assert_eq!(SecurityMode::from_value("tls"), SecurityMode::Tls);
-        assert_eq!(SecurityMode::from_value("rdp"), SecurityMode::Rdp);
-        // Unknown → Auto.
+        // The removed legacy option reads as Auto (#7108), as does anything unknown.
+        assert_eq!(SecurityMode::from_value("rdp"), SecurityMode::Auto);
         assert_eq!(SecurityMode::from_value("bogus"), SecurityMode::Auto);
-        assert!(SecurityMode::Rdp.is_legacy());
-        assert!(!SecurityMode::Nla.is_legacy());
     }
 
     #[test]

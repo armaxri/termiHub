@@ -63,6 +63,11 @@ interface RemoteDesktopOverlayProps {
   onEditConnection?: () => void;
   /** Typed category of a failed connect (#5377). */
   errorKind?: ConnectionErrorKind;
+  /**
+   * An RDP connection's Security setting, so a refused security negotiation
+   * says what to set instead (#7108).
+   */
+  securityMode?: string;
   /** The user aborted the connect or reconnect (#5377). */
   aborted?: boolean;
   /**
@@ -125,6 +130,7 @@ export function RemoteDesktopOverlay({
   onCloseTab,
   onEditConnection,
   errorKind = "other",
+  securityMode,
   aborted = false,
   credentialReentry,
   isActive = false,
@@ -214,7 +220,10 @@ export function RemoteDesktopOverlay({
     const phase = restingConnectPhase(state === "closed", kind);
     const heading = restingConnectHeading(phase, kind, family);
     const error = phase === "aborted" ? ABORTED_CONNECT_MESSAGE : (message ?? "");
-    const hint = phase === "aborted" ? null : connectionErrorHint(family, kind, getPlatform());
+    const hint =
+      phase === "aborted"
+        ? null
+        : connectionErrorHint(family, kind, getPlatform(), { securityMode });
     // A rejected sign-in says its reason once, in the hint (#6481); like a
     // network failure's OS detail (#5183), the server's own words go behind
     // "Details". So do the TLS library's words, the RDP helper's path and
