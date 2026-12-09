@@ -435,6 +435,8 @@ export interface ConnectionErrorHintContext {
   distribution?: string;
   /** The tab was opened from a saved connection, so it has settings to edit (#6749). */
   savedConnection?: boolean;
+  /** How an SSH connection signs in (`password`, `key`, …): a key gets its own hint (#7075). */
+  authMethod?: string;
 }
 
 /**
@@ -529,6 +531,10 @@ export function connectionErrorHint(
       // Telnet and FTP sign in with a user name and password, never a key (#6485).
       if (family === "telnet") return { text: t("connection.hint.auth.telnet") };
       if (family === "ftp") return { text: t("connection.hint.auth.ftp") };
+      // A rejected key is most often one the server does not list yet (#7075).
+      if (family === "ssh" && context.authMethod === "key") {
+        return { text: t("connection.hint.auth.sshKey") };
+      }
       // Credentials only exist on the remote-login backends; SSH may use a key.
       return family === "ssh" || family === "unknown"
         ? { text: t("connection.hint.auth.remote") }

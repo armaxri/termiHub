@@ -17,6 +17,7 @@ import {
   credentialStorageNeedsChoice,
 } from "@/utils/credentialStorageChoice";
 import { credentialStorageChosenText } from "@/utils/credentialStorageCopy";
+import { CopyPublicKeyAction } from "./CopyPublicKeyAction";
 import "./CredentialReentry.css";
 
 /**
@@ -210,6 +211,10 @@ function CredentialReentryForm({
             />
           )}
         </Field>
+      )}
+      {isKey && !target.agentHosted && (
+        // The key may be right but not on the server yet (#7075).
+        <CopyPublicKeyAction keyPath={keyPath} testIdPrefix="terminal-credential-reentry" />
       )}
       <Field
         label={secretLabel}

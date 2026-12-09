@@ -37,6 +37,10 @@ const en = {
   // #6485): SSH may use a key, Telnet and FTP never do.
   "connection.hint.auth.remote":
     "The server rejected the sign-in. Check the user name, password or key.",
+  // A rejected key-auth sign-in names the likely cause (#7075): a new key is
+  // not in the server's authorized_keys yet.
+  "connection.hint.auth.sshKey":
+    "The server did not accept the key. Check that its public key is in the server's ~/.ssh/authorized_keys for this user.",
   "connection.hint.auth.telnet":
     "The server rejected the sign-in. Check the user name and password.",
   "connection.hint.auth.ftp": "The server rejected the sign-in. Check the user name and password.",
@@ -86,6 +90,10 @@ const en = {
   "connection.hint.dns":
     "The host name could not be resolved. Check its spelling, and your DNS or VPN settings.",
   "connection.action.edit": "Edit connection",
+  // A rejected key sign-in copies the key's authorized_keys line (#7075).
+  "connection.action.copyPublicKey": "Copy public key",
+  "connection.publicKey.copied":
+    "Public key copied. Add it to the server's ~/.ssh/authorized_keys.",
   "connection.action.openSettings": "Open Settings",
   // The user rejected the server's host key in the trust prompt (#5185).
   "connection.heading.hostKeyRejected": "You rejected the host key",

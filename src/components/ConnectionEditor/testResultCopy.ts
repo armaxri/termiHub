@@ -144,7 +144,9 @@ export function classifyTestFailure(
   const kind = connectionErrorKindFromCode(code);
   const family = backendFamilyFromSessionType(typeId);
   const keyPath = text(settings, "keyPath") ?? text(settings, "sshKeyPath");
-  const hint = connectionErrorHint(family, kind, getPlatform(), { keyPath });
+  // A rejected key gets its own hint (#7075).
+  const authMethod = text(settings, "authMethod");
+  const hint = connectionErrorHint(family, kind, getPlatform(), { keyPath, authMethod });
   return {
     heading: testFailureHeading(kind, family),
     hint: hint?.text ?? null,

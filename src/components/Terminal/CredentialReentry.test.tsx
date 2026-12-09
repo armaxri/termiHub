@@ -493,9 +493,9 @@ describe("rejected sign-in — re-entry is the primary action (#6485)", () => {
     await flushSessionRegion();
     expect(overlay().querySelector(".ui-connect-progress__error")).toBeNull();
     expect(hints()).toHaveLength(1);
-    // SSH may sign in with a key, so its hint keeps it.
+    // A rejected key names its likely cause (#7075).
     expect(hints()[0].textContent).toBe(
-      "The server rejected the sign-in. Check the user name, password or key."
+      "The server did not accept the key. Check that its public key is in the server's ~/.ssh/authorized_keys for this user."
     );
     const details = q("terminal-connection-error-details") as HTMLDetailsElement;
     expect(details.open).toBe(false);
