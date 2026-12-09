@@ -1,0 +1,17 @@
+/* Settings ▸ Stored data: where termiHub keeps its data (#7140). */
+.data-location {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  min-width: 0;
+}
+
+/* The full path, wrapped and selectable: never cut off, so it can be read and copied by hand. */
+.data-location__path {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  user-select: text;
+  cursor: text;
+}

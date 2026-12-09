@@ -1345,7 +1345,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     id: "storedData",
     label: "Stored data",
     description:
-      "See what termiHub keeps on this computer and clear it: session and network tool history, remembered host keys and certificates, imported confirmations, saved passwords and skipped updates",
+      "See where termiHub keeps its data and what it keeps on this computer, and clear it: session and network tool history, remembered host keys and certificates, imported confirmations, saved passwords and skipped updates",
     category: "backup",
     keywords: [
       "stored data",
@@ -1370,6 +1370,15 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "confirmations",
       "skipped update",
       "hand over",
+      "data folder",
+      "config folder",
+      "settings file",
+      "settings.json",
+      "connections.json",
+      "where is my data",
+      "file location",
+      "show in finder",
+      "show in explorer",
     ],
   },
   {

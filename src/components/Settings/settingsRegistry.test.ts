@@ -460,5 +460,20 @@ describe("settingsRegistry", () => {
     it("sits beside Backup & restore", () => {
       expect(getMatchingCategories("stored data").has("backup")).toBe(true);
     });
+
+    it("is found by where the data lives (#7140)", () => {
+      for (const query of [
+        "data folder",
+        "config folder",
+        "settings file",
+        "settings.json",
+        "where is my data",
+      ]) {
+        expect(
+          filterSettings(query).map((s) => s.id),
+          query
+        ).toContain("storedData");
+      }
+    });
   });
 });
