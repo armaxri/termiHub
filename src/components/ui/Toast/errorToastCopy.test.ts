@@ -101,6 +101,15 @@ export const CHECKED_TITLES: Record<string, Record<string, string>> = {
     "readFailureTitle(selected)": "importFileMessages.test.ts checks readFailureTitle",
     "readFailureTitle(filePath)": "importFileMessages.test.ts checks readFailureTitle",
   },
+  "components/Sidebar/FileBrowser.tsx": {
+    "failure.title": "fileOpError.test.ts checks every describeFileOpFailure title",
+  },
+  "hooks/useFileMoveTransfer.ts": {
+    "plan.message": "fileDragMove.test.ts checks every planFileDrop refusal message",
+  },
+  "store/slices/macrosSlice.ts": {
+    "summary.message": "macroFanout.test.ts checks every describeMacroFanoutOutcome error title",
+  },
   "components/ui/Toast/toast.ts": {
     // `toast.failure` hands its own title on; the guard reads it at each call.
     title: "toast.failure's title, read at every toast.failure call",

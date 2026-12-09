@@ -255,7 +255,7 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
     // A cut of /home's parent folder, pasted into /home (its own descendant).
     setClipboard("home", "", "cut", true);
     await clickPaste();
-    expect(toastError).toHaveBeenCalledWith('Cannot move "home" into itself');
+    expect(toastError).toHaveBeenCalledWith(`Couldn't move "home" into itself`);
     expect(calls("local_rename")).toEqual([]);
   });
 

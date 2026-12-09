@@ -218,6 +218,8 @@ export interface MeasureElementCommand {
  * Scroll an element into view inside its scroll containers (#5857), so a
  * product-run capture shows a settings group that sits below the fold. Uses
  * `scrollIntoView({ block: "nearest" })`: an element already in view stays put.
+ * Like a click, it waits briefly for the element to mount before it fails
+ * (#6353).
  */
 export interface ScrollIntoViewCommand {
   action: "scrollIntoView";

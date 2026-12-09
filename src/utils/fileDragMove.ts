@@ -18,7 +18,10 @@ export type FileTransferOperation = "move" | "copy";
 /** Why a move/copy request was refused before touching the filesystem. */
 export type FileDropRefusal = "into-self" | "read-only" | "empty";
 
-/** Outcome of {@link planFileDrop}. */
+/**
+ * Outcome of {@link planFileDrop}. A refusal's `message` is an error toast
+ * title in the "Couldn't …" form (#7012); fileDragMove.test.ts checks each.
+ */
 export type FileDropPlan =
   | { kind: "refuse"; reason: FileDropRefusal; message: string }
   | { kind: "noop" }
@@ -50,21 +53,25 @@ export function planFileDrop(
   destEntry?: FileEntry | null
 ): FileDropPlan {
   if (entries.length === 0) {
-    return { kind: "refuse", reason: "empty", message: "Nothing to move" };
+    return {
+      kind: "refuse",
+      reason: "empty",
+      message: `Couldn't ${operation}: nothing is selected`,
+    };
   }
   const intoSelf = entries.find((e) => e.isDirectory && isSameOrDescendant(e.path, destDir));
   if (intoSelf) {
     return {
       kind: "refuse",
       reason: "into-self",
-      message: `Cannot ${operation} "${intoSelf.name}" into itself`,
+      message: `Couldn't ${operation} "${intoSelf.name}" into itself`,
     };
   }
   if (destEntry && destEntry.writable === false) {
     return {
       kind: "refuse",
       reason: "read-only",
-      message: `"${destEntry.name}" is read-only`,
+      message: `Couldn't ${operation} into "${destEntry.name}": it is read-only`,
     };
   }
   const dest = normalizeDirPath(destDir);

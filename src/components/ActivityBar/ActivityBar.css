@@ -93,6 +93,26 @@
   pointer-events: none;
 }
 
+/* Attention tones (#6901): red for what failed, amber for what is offered. */
+.activity-bar__badge--notice {
+  background-color: var(--color-notice);
+}
+
+/* The gear menu's "Updates" item repeats the gear's dot. */
+.activity-bar__menu-dot {
+  margin-left: var(--spacing-xs);
+}
+
+/* The gear's dot: an app-level step is pending (an update, a restart). */
+.activity-bar__dot {
+  position: absolute;
+  top: var(--spacing-sm);
+  right: var(--spacing-sm);
+  /* A ring of the bar's colour keeps the dot apart from the gear's teeth. */
+  box-shadow: 0 0 0 2px var(--activity-bar-bg);
+  pointer-events: none;
+}
+
 .activity-bar--right .activity-bar__indicator {
   left: auto;
   right: 0;

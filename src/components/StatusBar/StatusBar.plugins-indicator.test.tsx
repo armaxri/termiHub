@@ -11,6 +11,8 @@ import { TooltipProvider } from "@/components/ui";
 import type { InstalledPlugin, PluginState } from "@/types/plugin";
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { flushAsync } from "@/test/flushAsync";
+import { usePluginUpdateStore } from "@/plugins/pluginUpdateStore";
+import type { PluginIndexEntryView } from "@/types/plugin";
 import { StatusBar } from "./StatusBar";
 
 setupSettingsRegion();
@@ -52,6 +54,7 @@ describe("StatusBar — plugins indicator (#5931)", () => {
     act(() => root.unmount());
     container.remove();
     useAppStore.setState(useAppStore.getInitialState());
+    usePluginUpdateStore.setState({ entries: {}, indexOffers: {} });
   });
 
   const indicator = () => container.querySelector<HTMLElement>('[data-testid="plugins-indicator"]');
@@ -89,5 +92,26 @@ describe("StatusBar — plugins indicator (#5931)", () => {
     );
     act(() => item.click());
     expect(setSidebarView).toHaveBeenCalledWith("plugins");
+  });
+
+  it("says a waiting update on the chip, with the amber dot (#6901)", async () => {
+    await renderWith([plugin("a", "active"), plugin("b", "active"), plugin("c", "disabled")]);
+    const dot = () => container.querySelector('[data-testid="plugins-indicator-dot"]');
+    expect(dot()).toBeNull();
+
+    act(() =>
+      usePluginUpdateStore.setState({
+        indexOffers: {
+          b: { entry: { id: "b", version: "2.0.0" }, installedVersion: "1.0.0" } as never,
+        } as Record<string, PluginIndexEntryView>,
+      })
+    );
+    const item = indicator()!;
+    expect(item.textContent).toBe("3 plugins · 1 update");
+    // The accessible name starts with the visible text (label in name).
+    expect(item.getAttribute("aria-label")).toBe(
+      "3 plugins · 1 update available, 2 enabled — click to open the plugin list"
+    );
+    expect(dot()!.classList.contains("status-dot--notice")).toBe(true);
   });
 });

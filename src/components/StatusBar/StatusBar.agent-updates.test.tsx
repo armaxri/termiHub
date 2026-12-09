@@ -126,8 +126,14 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
     expect(item).not.toBeNull();
     const expected = "3 agents · 2 updates available — click to open Connections";
     expect(item!.getAttribute("aria-label")).toBe(expected);
-    expect(item!.textContent).toBe("3 agents2");
-    expect(container.querySelector('[data-testid="agent-updates-count"]')!.textContent).toBe("2");
+    // The visible text says the count in words, with the amber attention dot
+    // every update uses (#6901), not a separate arrow glyph.
+    expect(item!.textContent).toBe("3 agents · 2 updates");
+    const dot = container.querySelector('[data-testid="agent-updates-dot"]')!;
+    expect(dot.classList.contains("status-dot--notice")).toBe(true);
+    expect(
+      item!.querySelector("svg.lucide-circle-arrow-up, svg.lucide-arrow-up-circle")
+    ).toBeNull();
     expect(tooltipText()).toBe(expected);
   });
 

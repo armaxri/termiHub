@@ -511,6 +511,20 @@ async function actionableTarget(
   }
 }
 
+/**
+ * Find `testId`, waiting up to the action deadline for it to mount — the same
+ * wait a click gives its target ({@link actionableTarget}), without the
+ * clickability checks. `null` when it never mounts.
+ */
+async function mountedTarget(deps: BridgeDeps, testId: string): Promise<Element | null> {
+  const deadline = clock.now() + (deps.actionTimeoutMs ?? ACTION_TIMEOUT_MS);
+  for (;;) {
+    const el = findByTestId(deps.root, testId);
+    if (el || clock.now() >= deadline) return el;
+    await new Promise((resolve) => clock.setTimeout(resolve, ACTION_POLL_MS));
+  }
+}
+
 /** Whether `el` is a contenteditable element (jsdom has no `isContentEditable`). */
 function isContentEditable(el: Element): boolean {
   const host = el.closest("[contenteditable]");
@@ -1357,7 +1371,10 @@ export async function dispatchCommand(
     }
 
     case "scrollIntoView": {
-      const el = findByTestId(deps.root, command.testId);
+      // Waits for the element to mount, like the click that usually follows
+      // (#6353): a harness that saw a new row in a store region can ask before
+      // React has rendered it.
+      const el = await mountedTarget(deps, command.testId);
       if (!el) return fail("scrollIntoView", `no element with data-testid="${command.testId}"`);
       el.scrollIntoView({ block: "nearest", inline: "nearest" });
       return ok("scrollIntoView");

@@ -80,6 +80,8 @@ export interface VisualScenario {
   agentDefinitions?: Record<string, unknown[]>;
   /** The lab agent is connected and too old to read the access log of (#3453). */
   oldAgent?: boolean;
+  /** The lab agent is connected and one minor version behind the desktop (#6901). */
+  outdatedAgent?: boolean;
   /** The lab agent holds a saved serial connection, "Bench board" (#6956). */
   agentSerialDefinition?: boolean;
   /** Each listed agent's last connect error, by agent id (#6591). */
@@ -1299,6 +1301,15 @@ function regionView(region: string, populated: boolean): unknown {
         ),
       };
     }
+    if (window.__VISUAL_SCENARIO__?.outdatedAgent) {
+      const outdated = { connectionTypes: [], maxSessions: 4, agentVersion: "0.0.9" };
+      return {
+        ...AGENTS_VIEW,
+        agents: AGENTS_VIEW.agents.map((a) =>
+          a.id === "agent-lab" ? { ...a, capabilities: outdated } : a
+        ),
+      };
+    }
     if (window.__VISUAL_SCENARIO__?.agentFilterTree) return AGENT_FILTER_TREE_VIEW;
     if (window.__VISUAL_SCENARIO__?.agentSerialDefinition) {
       return { ...AGENTS_VIEW, definitions: { "agent-lab": [AGENT_SERIAL_DEFINITION] } };
@@ -1551,7 +1562,13 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "load_last_session":
     case "get_default_shell":
       return null;
+    // Every session-history call answers the (empty) history list (#7058).
     case "get_session_history":
+    case "record_session":
+    case "set_history_entry_pinned":
+    case "mark_history_entry_promoted":
+    case "remove_history_entry":
+    case "clear_session_history":
     case "get_agent_crash_notices":
     case "folder_paste_take_interrupted":
     case "get_recovery_warnings":

@@ -28,6 +28,11 @@ export interface TransferControlHandlers {
   handleRetry: (id: string) => Promise<void>;
 }
 
+/** Log a failed transfer control. */
+function failed(control: string, err: unknown): void {
+  frontendLog("transfer_queue", `${control} transfer failed: ${errorMessage(err)}`);
+}
+
 /**
  * Build the shared {@link TransferControlHandlers}. Extracted from the Transfer
  * Queue panel so the file-browser footer drives the identical control contract
@@ -36,42 +41,59 @@ export interface TransferControlHandlers {
  */
 export function useTransferControls(): TransferControlHandlers {
   const runControl = useCallback(
-    async (action: () => Promise<boolean>, messages: { noop: string; error: string }) => {
+    async (action: () => Promise<boolean>, noop: string, fail: (err: unknown) => void) => {
       try {
         const changed = await action();
         // A change shows in the transfer's own row (#5859); a no-op does not.
         // toast-policy: explains-outcome — the control did nothing, and this says why
-        if (!changed) toast.info(messages.noop);
+        if (!changed) toast.info(noop);
       } catch (err) {
-        frontendLog("transfer_queue", `${messages.error}: ${errorMessage(err)}`);
-        toast.error(messages.error);
+        fail(err);
       }
     },
     []
   );
 
+  // Each failure toast keeps its literal "Couldn't …" title at the call, so the
+  // error toast guard can read it (#7012).
   return useMemo(
     () => ({
       handlePause: (id: string) =>
-        runControl(() => transferPause(id), {
-          noop: "Pause isn't available for this transfer",
-          error: "Failed to pause transfer",
-        }),
+        runControl(
+          () => transferPause(id),
+          "Pause isn't available for this transfer",
+          (err) => {
+            failed("pause", err);
+            toast.failure({ title: "Couldn't pause transfer", reason: err });
+          }
+        ),
       handleResume: (id: string) =>
-        runControl(() => transferResume(id), {
-          noop: "Resume isn't available for this transfer",
-          error: "Failed to resume transfer",
-        }),
+        runControl(
+          () => transferResume(id),
+          "Resume isn't available for this transfer",
+          (err) => {
+            failed("resume", err);
+            toast.failure({ title: "Couldn't resume transfer", reason: err });
+          }
+        ),
       handleCancel: (id: string) =>
-        runControl(() => transferCancel(id), {
-          noop: "Transfer already finished",
-          error: "Failed to cancel transfer",
-        }),
+        runControl(
+          () => transferCancel(id),
+          "Transfer already finished",
+          (err) => {
+            failed("cancel", err);
+            toast.failure({ title: "Couldn't cancel transfer", reason: err });
+          }
+        ),
       handleRetry: (id: string) =>
-        runControl(() => transferRetry(id), {
-          noop: "Retry isn't available for this transfer",
-          error: "Failed to retry transfer",
-        }),
+        runControl(
+          () => transferRetry(id),
+          "Retry isn't available for this transfer",
+          (err) => {
+            failed("retry", err);
+            toast.failure({ title: "Couldn't retry transfer", reason: err });
+          }
+        ),
     }),
     [runControl]
   );

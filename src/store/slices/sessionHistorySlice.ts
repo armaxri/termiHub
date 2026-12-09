@@ -62,6 +62,16 @@ export interface SessionHistorySlice {
   clearSessionHistory: () => Promise<void>;
 }
 
+/**
+ * The history a backend call answered, or `null` when it is not a list (#7058):
+ * a non-array would crash every reader that iterates it, so it is ignored.
+ */
+function historyList(entries: unknown): SessionHistoryEntry[] | null {
+  if (Array.isArray(entries)) return entries as SessionHistoryEntry[];
+  frontendLog("session_history", "Ignored a session history that is not a list");
+  return null;
+}
+
 export const createSessionHistorySlice: StateCreator<AppState, [], [], SessionHistorySlice> = (
   set
 ) => ({
@@ -69,8 +79,8 @@ export const createSessionHistorySlice: StateCreator<AppState, [], [], SessionHi
 
   loadSessionHistory: async () => {
     try {
-      const entries = await getSessionHistory();
-      set({ sessionHistory: entries });
+      const entries = historyList(await getSessionHistory());
+      if (entries) set({ sessionHistory: entries });
     } catch (err) {
       frontendLog("session_history", `Failed to load session history: ${errorMessage(err)}`);
     }
@@ -85,30 +95,30 @@ export const createSessionHistorySlice: StateCreator<AppState, [], [], SessionHi
     const title = sessionHistoryTitle(connectionType, safeConfig);
     const limit = settings.sessionHistoryLimit ?? 50;
     try {
-      const entries = await apiRecordSession(connectionType, safeConfig, title, limit);
-      set({ sessionHistory: entries });
+      const entries = historyList(await apiRecordSession(connectionType, safeConfig, title, limit));
+      if (entries) set({ sessionHistory: entries });
     } catch (err) {
       frontendLog("session_history", `Failed to record session: ${errorMessage(err)}`);
     }
   },
 
   pinHistoryEntry: async (dedupKey, pinned) => {
-    const entries = await apiSetHistoryEntryPinned(dedupKey, pinned);
-    set({ sessionHistory: entries });
+    const entries = historyList(await apiSetHistoryEntryPinned(dedupKey, pinned));
+    if (entries) set({ sessionHistory: entries });
   },
 
   markHistoryPromoted: async (dedupKey) => {
-    const entries = await apiMarkHistoryEntryPromoted(dedupKey);
-    set({ sessionHistory: entries });
+    const entries = historyList(await apiMarkHistoryEntryPromoted(dedupKey));
+    if (entries) set({ sessionHistory: entries });
   },
 
   removeHistoryEntry: async (dedupKey) => {
-    const entries = await apiRemoveHistoryEntry(dedupKey);
-    set({ sessionHistory: entries });
+    const entries = historyList(await apiRemoveHistoryEntry(dedupKey));
+    if (entries) set({ sessionHistory: entries });
   },
 
   clearSessionHistory: async () => {
-    const entries = await apiClearSessionHistory();
-    set({ sessionHistory: entries });
+    const entries = historyList(await apiClearSessionHistory());
+    if (entries) set({ sessionHistory: entries });
   },
 });

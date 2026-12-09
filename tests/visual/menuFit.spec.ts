@@ -305,3 +305,119 @@ test.describe("menus fit the minimum window (#6660)", () => {
     await shoot(page, "context-menu-bottom");
   });
 });
+
+/**
+ * #7061: every tab kind's right-click menu offers the same tab-management
+ * items. Each kind's tab is opened before a terminal, so "Close others" and
+ * "Close tabs to the right" both apply; the menu must fit the minimum window
+ * and is captured per kind.
+ */
+const TAB_KINDS: Array<{ name: string; open: string }> = [
+  { name: "terminal", open: "terminal" },
+  { name: "settings", open: "settings" },
+  { name: "log-viewer", open: "log-viewer" },
+  { name: "editor", open: "editor" },
+  { name: "network-tool", open: "network-tool" },
+  { name: "file-browser", open: "file-browser" },
+  { name: "remote-desktop", open: "remote-desktop" },
+];
+
+const SHARED_TAB_ITEMS = [
+  "tab-context-rename",
+  "tab-context-move-right",
+  "tab-context-move-new-panel",
+  "tab-context-move-new-window",
+  "tab-context-set-color",
+  "tab-context-close",
+  "tab-context-close-others",
+  "tab-context-close-right",
+];
+
+/** Boot, open one tab of `kind` and a terminal to its right; return the kind's tab id. */
+async function openTabKind(page: Page, kind: string): Promise<string> {
+  await page.addInitScript((s) => {
+    window.__VISUAL_SCENARIO__ = s;
+  }, SCENARIO);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await page.evaluate(() => window.__visual.applyTheme("dark"));
+  await page.evaluate((k) => {
+    const store = window.__visual.store.getState() as unknown as {
+      addTab(t: string, c: string, cfg: unknown, o: { contentType: string }): string;
+      openSettingsTab(): void;
+      openLogViewerTab(): void;
+      openScratchEditorTab(title: string, fileName: string, content: string): void;
+      openNetworkDiagnosticTab(tool: string): void;
+    };
+    switch (k) {
+      case "terminal":
+        store.addTab("Shell", "local", { type: "local", config: {} }, { contentType: "terminal" });
+        break;
+      case "settings":
+        store.openSettingsTab();
+        break;
+      case "log-viewer":
+        store.openLogViewerTab();
+        break;
+      case "editor":
+        store.openScratchEditorTab("notes.txt", "notes.txt", "hello");
+        break;
+      case "network-tool":
+        store.openNetworkDiagnosticTab("ping");
+        break;
+      case "file-browser":
+        store.addTab(
+          "files.example",
+          "ftp",
+          { type: "ftp", config: { host: "files.example", port: 21 } },
+          { contentType: "file-browser" }
+        );
+        break;
+      case "remote-desktop":
+        store.addTab(
+          "desk.example",
+          "rdp",
+          { type: "rdp", config: { host: "desk.example", port: 3389, username: "ana" } },
+          { contentType: "remote-desktop" }
+        );
+        break;
+    }
+  }, kind);
+  // The opened tab is the active one: read its id from the strip.
+  const tab = page.locator("[role=tab][aria-selected=true]");
+  await expect(tab).toHaveCount(1);
+  const testId = (await tab.getAttribute("data-testid")) ?? "";
+  await page.evaluate(() => {
+    const store = window.__visual.store.getState() as unknown as {
+      addTab(t: string, c: string, cfg: unknown, o: { contentType: string }): string;
+    };
+    store.addTab("Right", "local", { type: "local", config: {} }, { contentType: "terminal" });
+  });
+  await expect(page.locator("[role=tab]")).toHaveCount(2);
+  return testId.replace(/^tab-/, "");
+}
+
+test.describe("every tab kind offers the shared tab menu (#7061)", () => {
+  for (const { name, open } of TAB_KINDS) {
+    test(`the ${name} tab's menu`, async ({ page }) => {
+      const tabId = await openTabKind(page, open);
+      expect(tabId, `${name}: a tab was opened`).not.toBe("");
+      await page.locator(`[data-testid='tab-${tabId}']`).click({ button: "right" });
+      await expectFits(page, `${name} tab menu`);
+      for (const id of SHARED_TAB_ITEMS) {
+        await expect(page.locator(`[data-testid='${id}']`), `${name}: ${id}`).toHaveCount(1);
+      }
+      const terminalOnly = page.locator("[data-testid='tab-context-clear']");
+      await expect(terminalOnly, `${name}: terminal items`).toHaveCount(
+        name === "terminal" ? 1 : 0
+      );
+      await page
+        .locator(MENU)
+        .first()
+        .evaluate((el) => el.scrollTo({ top: 0 }));
+      await settle(page);
+      await shoot(page, `tab-menu-${name}`);
+    });
+  }
+});

@@ -175,6 +175,37 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     expect(indicator()!.textContent).toBe("1 error · 1 not reachable");
   });
 
+  it("marks what needs a look with the shared attention dot (#6901)", async () => {
+    const at = (status: string) => ({ status, stats: STATS });
+    const dot = () => container.querySelector('[data-testid="services-indicator-dot"]');
+    useAppStore.setState({
+      tunnels: ["a", "b"].map(tunnel),
+      tunnelStates: { a: at("connected"), b: at("connected") } as never,
+      embeddedServerStates: {},
+    });
+    act(() => renderStatusBar(root));
+    await flushAsync();
+    // All running: no dot, the chip rests.
+    expect(dot()).toBeNull();
+
+    // Not reachable: amber.
+    act(() =>
+      useAppStore.setState({
+        tunnelStates: { a: at("connected"), b: at("notReachable") } as never,
+      })
+    );
+    expect(dot()!.classList.contains("status-dot--notice")).toBe(true);
+
+    // An error outranks it: red, and the name says the count.
+    act(() =>
+      useAppStore.setState({ tunnelStates: { a: at("error"), b: at("notReachable") } as never })
+    );
+    expect(dot()!.classList.contains("status-dot--error")).toBe(true);
+    expect(indicator()!.getAttribute("aria-label")).toBe(
+      "1 error, 1 not reachable — click to open Services"
+    );
+  });
+
   it("does not count what ran on a removed agent (#6076)", async () => {
     const host = { kind: "agent", agentId: "removed" } as never;
     seedAgentsRegion({ remoteAgents: [] });

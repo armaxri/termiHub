@@ -66,7 +66,6 @@ import { useAppStore, type AddTabOptions } from "@/store/appStore";
 import type { SavedConnection } from "@/types/connection";
 import type { ConnectionConfig } from "@/types/terminal";
 import {
-  SECOND_FACTOR_FAILED_MESSAGE,
   backendErrorMessage,
   isAuthFailure,
   isSecondFactorFailure,
@@ -677,7 +676,7 @@ export async function connectSavedConnection(
           // user typed was rejected (#3376): keep the credential and open
           // the tab with it, so the retry asks for a fresh code rather than
           // for the password again.
-          toast.error(SECOND_FACTOR_FAILED_MESSAGE);
+          toast.error("Verification code rejected", { description: "Try again with a new code." });
           return openTab(preConfig, {
             terminalOptions: connection.terminalOptions,
             contentType,

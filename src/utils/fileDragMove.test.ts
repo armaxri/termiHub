@@ -36,6 +36,26 @@ describe("planFileDrop", () => {
     expect(planFileDrop([f], "/home/u/docs", "move")).toEqual({ kind: "ok", entries: [f] });
   });
 
+  it('words every refusal as a "Couldn\'t …" toast title (#7012)', () => {
+    // useFileMoveTransfer raises plan.message as an error toast title; the
+    // error toast guard (errorToastCopy.test.ts, CHECKED_TITLES) relies on this.
+    const d = entry("/home/u/docs", true);
+    const f = entry("/srv/a.txt");
+    const locked = entry("/srv/locked", true, false);
+    for (const op of ["move", "copy"] as const) {
+      const messages = [
+        planFileDrop([], "/srv", op),
+        planFileDrop([d], "/home/u/docs", op),
+        planFileDrop([f], locked.path, op, locked),
+      ].map((plan) => (plan.kind === "refuse" ? plan.message : `not refused: ${plan.kind}`));
+      expect(messages).toEqual([
+        `Couldn't ${op}: nothing is selected`,
+        `Couldn't ${op} "docs" into itself`,
+        `Couldn't ${op} into "locked": it is read-only`,
+      ]);
+    }
+  });
+
   it("refuses moving a folder into itself", () => {
     const d = entry("/home/u/docs", true);
     const plan = planFileDrop([d], "/home/u/docs", "move");

@@ -133,6 +133,23 @@ describe("describeMacroFanoutOutcome (PROD-042)", () => {
       dropped: 3,
     });
     expect(s.kind).toBe("error");
-    expect(s.message).toContain("no target terminal is still connected");
+    expect(s.message).toBe("Couldn't finish “M”: no target terminal is still connected");
+  });
+
+  it("titles every error outcome by what happened, never the old phrasing (#7012)", () => {
+    // macrosSlice raises an error summary's message as its error toast title;
+    // the error toast guard (errorToastCopy.test.ts, CHECKED_TITLES) relies on this.
+    const outcomes = [
+      { ...base, status: "completed" as const, delivered: 1, dropped: 1, skipped: 1 },
+      { ...base, status: "cancelled" as const, delivered: 0, dropped: 1 },
+      { ...base, status: "error" as const, delivered: 0, dropped: 3 },
+    ];
+    const titles = outcomes.map((o) => describeMacroFanoutOutcome("M", o));
+    expect(titles.map((s) => s.kind)).toEqual(["error", "error", "error"]);
+    expect(titles.map((s) => s.message)).toEqual([
+      "Ran automation “M” on 1 of 3 terminals",
+      "“M” stopped",
+      "Couldn't finish “M”: no target terminal is still connected",
+    ]);
   });
 });

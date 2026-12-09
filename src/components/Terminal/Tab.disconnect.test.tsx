@@ -50,6 +50,7 @@ function renderTab(opts: { tab?: TerminalTab; onDisconnect?: () => void } = {}) 
           onActivate={() => {}}
           onClose={() => {}}
           onDisconnect={opts.onDisconnect}
+          onRename={() => {}}
         />
       </TooltipProvider>
     );

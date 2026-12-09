@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { CircleArrowUp, FileUp, Puzzle, RefreshCw, Store } from "lucide-react";
+import { FileUp, Puzzle, RefreshCw, Store } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { InstalledPlugin } from "@/types/plugin";
@@ -88,7 +88,9 @@ export function PluginManagerView() {
     // Available updates show on their plugins' rows (#5859).
     if (available > 0) return;
     if (failed > 0) {
-      toast.error(`Update check failed for ${failed} ${failed === 1 ? "plugin" : "plugins"}`);
+      toast.failure({
+        title: `Couldn't check ${failed} ${failed === 1 ? "plugin" : "plugins"} for updates`,
+      });
     } else if (indexError !== null) {
       toast.failure({ title: "Couldn't check the plugin index", reason: indexError });
     } else {
@@ -253,10 +255,13 @@ export function PluginManagerView() {
                         )}
                       </span>
                       {hasAvailableUpdate(updateEntries, plugin, indexOffers) && (
-                        <CircleArrowUp
+                        // The same amber dot as every other update (#6901).
+                        <StatusDot
+                          tone="notice"
+                          size="sm"
                           className="plugin-row__update"
-                          aria-label="Update available"
-                          data-testid={`plugin-update-badge-${manifest.id}`}
+                          label="Update available"
+                          testId={`plugin-update-badge-${manifest.id}`}
                         />
                       )}
                       {marker && (

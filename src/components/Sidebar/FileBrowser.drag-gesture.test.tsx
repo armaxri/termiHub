@@ -229,7 +229,7 @@ describe("FileBrowser — drag-to-move journeys via the bridge gesture (#4007)",
     const seen = await dragTo("file-row-docs", "file-row-docs", { observe: ["file-row-docs"] });
 
     expect(seen["file-row-docs"].attributes["data-drop-highlight"]).toBe("invalid");
-    expect(toastError).toHaveBeenCalledWith('Cannot move "docs" into itself');
+    expect(toastError).toHaveBeenCalledWith(`Couldn't move "docs" into itself`);
     expect(calls("local_rename")).toEqual([]);
     expect(calls("local_copy_start")).toEqual([]);
   });

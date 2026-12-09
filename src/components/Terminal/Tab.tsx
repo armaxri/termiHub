@@ -17,25 +17,18 @@ import {
   ClipboardCopy,
   ArrowRightLeft,
   Check,
-  Palette,
-  Pencil,
   FileSearch,
-  ExternalLink,
   AppWindow,
-  Plus,
   Radio,
   Circle,
   LoaderCircle,
   TriangleAlert,
   Unplug,
   MonitorX,
-  ArrowLeft,
-  ArrowRight,
   CircleDashed,
   CheckCircle2,
   CircleHelp,
   CircleStop,
-  SquareSplitHorizontal,
   LayoutGrid,
   ServerCrash,
 } from "lucide-react";
@@ -53,14 +46,10 @@ import {
   MenuItem,
   MenuItemIndicator,
   MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
 } from "@/components/ui";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import type { WindowInfo } from "@/types/window";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
-import { buildWindowPickerEntries, hasOtherWindows, tabCountHint } from "@/utils/windowPicker";
 import type { RunningAutomationInfo } from "@/utils/automationTabBadge";
 import { TabAutomationBadge } from "./TabAutomationBadge";
 import { TabRecordingBadge } from "@/components/Recording/TabRecordingBadge";
@@ -69,6 +58,12 @@ import { isUnencryptedSession } from "@/utils/unencryptedSession";
 import { UnencryptedBadge } from "@/components/UnencryptedBadge";
 import { tabTooltipTitle } from "@/utils/tabTitleTruncation";
 import { TabTitle } from "./TabTitle";
+import {
+  TabManagementClose,
+  TabManagementColor,
+  TabManagementMove,
+  TabManagementTop,
+} from "./TabManagementMenu";
 import { serviceTabLabel, useServiceTabState } from "./serviceTabState";
 import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
 
@@ -253,61 +248,6 @@ interface TabProps {
   onMoveToPanel?: (panelId: string) => void;
 }
 
-/** Context-menu items that reorder or split out a tab without dragging it (#4329, #6750). */
-function TabMoveItems({
-  onMoveLeft,
-  onMoveRight,
-  onMoveToNewPanel,
-  moveTargets,
-  onMoveToPanel,
-}: Pick<
-  TabProps,
-  "onMoveLeft" | "onMoveRight" | "onMoveToNewPanel" | "moveTargets" | "onMoveToPanel"
->) {
-  return (
-    <>
-      <MenuItem
-        disabled={!onMoveLeft}
-        onSelect={() => onMoveLeft?.()}
-        data-testid="tab-context-move-left"
-      >
-        <ArrowLeft size={ICON_SIZE.sm} /> Move left
-      </MenuItem>
-      <MenuItem
-        disabled={!onMoveRight}
-        onSelect={() => onMoveRight?.()}
-        data-testid="tab-context-move-right"
-      >
-        <ArrowRight size={ICON_SIZE.sm} /> Move right
-      </MenuItem>
-      {onMoveToNewPanel && (
-        <MenuItem onSelect={() => onMoveToNewPanel()} data-testid="tab-context-move-new-panel">
-          <SquareSplitHorizontal size={ICON_SIZE.sm} /> Move to new panel
-        </MenuItem>
-      )}
-      {moveTargets && moveTargets.length > 0 && onMoveToPanel && (
-        <MenuSub>
-          <MenuSubTrigger data-testid="tab-context-move-panel">
-            <LayoutGrid size={ICON_SIZE.sm} /> Move to panel
-          </MenuSubTrigger>
-          <MenuSubContent data-testid="tab-context-move-panel-submenu">
-            {moveTargets.map((target) => (
-              <MenuItem
-                key={target.panelId}
-                onSelect={() => onMoveToPanel(target.panelId)}
-                data-testid={`tab-context-move-panel-${target.panelId}`}
-              >
-                <LayoutGrid size={ICON_SIZE.sm} /> {target.place}
-                {target.activeTitle && <span className="ui-menu__hint">{target.activeTitle}</span>}
-              </MenuItem>
-            ))}
-          </MenuSubContent>
-        </MenuSub>
-      )}
-    </>
-  );
-}
-
 export function Tab({
   tab,
   tabPanelId,
@@ -348,15 +288,6 @@ export function Tab({
   moveTargets,
   onMoveToPanel,
 }: TabProps) {
-  const moveItems = (
-    <TabMoveItems
-      onMoveLeft={onMoveLeft}
-      onMoveRight={onMoveRight}
-      onMoveToNewPanel={onMoveToNewPanel}
-      moveTargets={moveTargets}
-      onMoveToPanel={onMoveToPanel}
-    />
-  );
   const shownTitle = displayTitle ?? tab.title;
   // The tab's tooltip always carries the full title (#5557) — the title is
   // truncated only when the strip is full — plus a serial tab's port (#5827),
@@ -376,8 +307,6 @@ export function Tab({
   // Under reduced motion the connecting glyph is static (#4039), so a steady
   // text label beside it carries the "still connecting" signal instead.
   const reducedMotion = usePrefersReducedMotion();
-  const pickerEntries = buildWindowPickerEntries(windows, currentWindowLabel);
-  const showMoveToExisting = hasOtherWindows(windows, currentWindowLabel);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: tab.id,
     data: { panelId: tab.panelId, type: "tab" },
@@ -625,32 +554,21 @@ export function Tab({
     </div>
   );
 
-  if (!isTerminalTab) {
-    return (
-      <ContextMenuRoot>
-        <ContextMenuTrigger asChild>{tabElement}</ContextMenuTrigger>
-        <ContextMenuContent>
-          <MenuItem onSelect={() => onSetColor?.()} data-testid="tab-context-set-color">
-            <Palette size={ICON_SIZE.sm} /> Set color…
-          </MenuItem>
-          <MenuSeparator />
-          {moveItems}
-          <MenuSeparator />
-          <MenuItem onSelect={() => onClose()} data-testid="tab-context-close">
-            <X size={ICON_SIZE.sm} /> Close tab
-          </MenuItem>
-        </ContextMenuContent>
-      </ContextMenuRoot>
-    );
-  }
+  // Items above the move section: Rename for every kind that can be renamed
+  // (#7061), then a recording's or automation's Stop and a terminal's Disconnect.
+  const hasTopItems =
+    !!onRename ||
+    (isRecording && !!onStopRecording) ||
+    (!!runningAutomation && !!onStopAutomation) ||
+    (isTerminalTab && !!onDisconnect);
 
+  // One menu for every tab kind (#7061): the shared tab-management section
+  // (rename, move, colour, close) around a terminal's own items.
   return (
     <ContextMenuRoot onOpenChange={(open) => onContextMenuOpenChange?.(open)}>
       <ContextMenuTrigger asChild>{tabElement}</ContextMenuTrigger>
       <ContextMenuContent>
-        <MenuItem onSelect={() => onRename?.()} data-testid="tab-context-rename">
-          <Pencil size={ICON_SIZE.sm} /> Rename
-        </MenuItem>
+        <TabManagementTop onRename={onRename} />
         {isRecording && onStopRecording && (
           <MenuItem onSelect={() => onStopRecording()} data-testid="tab-context-stop-recording">
             <CircleStop size={ICON_SIZE.sm} /> Stop recording
@@ -661,7 +579,7 @@ export function Tab({
             <CircleStop size={ICON_SIZE.sm} /> Stop automation
           </MenuItem>
         )}
-        {onDisconnect && (
+        {isTerminalTab && onDisconnect && (
           <>
             <MenuSeparator />
             <MenuItem onSelect={() => onDisconnect()} data-testid="tab-context-disconnect">
@@ -669,89 +587,55 @@ export function Tab({
             </MenuItem>
           </>
         )}
+        {hasTopItems && <MenuSeparator />}
+        <TabManagementMove
+          onMoveLeft={onMoveLeft}
+          onMoveRight={onMoveRight}
+          onMoveToNewPanel={onMoveToNewPanel}
+          moveTargets={moveTargets}
+          onMoveToPanel={onMoveToPanel}
+          onMoveToNewWindow={onMoveToNewWindow}
+          onMoveToWindow={onMoveToWindow}
+          windows={windows}
+          currentWindowLabel={currentWindowLabel}
+        />
         <MenuSeparator />
-        {moveItems}
-        <MenuItem onSelect={() => onMoveToNewWindow?.()} data-testid="tab-context-move-new-window">
-          <ExternalLink size={ICON_SIZE.sm} /> Move to new window
-        </MenuItem>
-        {showMoveToExisting && (
-          <MenuSub>
-            <MenuSubTrigger data-testid="tab-context-move-window">
-              <AppWindow size={ICON_SIZE.sm} /> Move to window
-            </MenuSubTrigger>
-            <MenuSubContent data-testid="tab-context-move-window-submenu">
-              <MenuItem
-                onSelect={() => onMoveToNewWindow?.()}
-                data-testid="tab-context-move-window-new"
-              >
-                <Plus size={ICON_SIZE.sm} /> New window
-              </MenuItem>
-              <MenuSeparator />
-              {pickerEntries.map((entry) => (
-                <MenuItem
-                  key={entry.label}
-                  disabled={entry.isCurrent}
-                  onSelect={() => {
-                    if (!entry.isCurrent) onMoveToWindow?.(entry.label);
-                  }}
-                  data-testid={`tab-context-move-window-${entry.label}`}
-                >
-                  <AppWindow size={ICON_SIZE.sm} /> {entry.name}
-                  {entry.isCurrent ? (
-                    <span className="ui-menu__hint">current</span>
-                  ) : (
-                    tabCountHint(entry.tabCount) && (
-                      <span className="ui-menu__hint">{tabCountHint(entry.tabCount)}</span>
-                    )
-                  )}
-                </MenuItem>
-              ))}
-            </MenuSubContent>
-          </MenuSub>
+        {isTerminalTab && (
+          <>
+            <MenuItem onSelect={() => onSave?.()} data-testid="tab-context-save">
+              <FileDown size={ICON_SIZE.sm} /> Save to file
+            </MenuItem>
+            <MenuItem onSelect={() => onOpenInEditor?.()} data-testid="tab-context-open-in-editor">
+              <FileSearch size={ICON_SIZE.sm} /> Open in editor
+            </MenuItem>
+            <MenuItem onSelect={() => onCopyToClipboard?.()} data-testid="tab-context-copy">
+              <ClipboardCopy size={ICON_SIZE.sm} /> Copy all
+            </MenuItem>
+            <MenuItem onSelect={() => onClear?.()} data-testid="tab-context-clear">
+              <Eraser size={ICON_SIZE.sm} /> Clear terminal
+            </MenuItem>
+            <MenuSeparator />
+            <MenuCheckboxItem
+              checked={horizontalScrolling}
+              onSelect={() => onToggleHorizontalScrolling?.()}
+              data-testid="tab-context-horizontal-scroll"
+            >
+              <MenuItemIndicator>
+                <Check size={ICON_SIZE.sm} />
+              </MenuItemIndicator>
+              <ArrowRightLeft size={ICON_SIZE.sm} /> Horizontal scrolling
+            </MenuCheckboxItem>
+            <MenuSeparator />
+          </>
         )}
-        <MenuSeparator />
-        <MenuItem onSelect={() => onSave?.()} data-testid="tab-context-save">
-          <FileDown size={ICON_SIZE.sm} /> Save to file
-        </MenuItem>
-        <MenuItem onSelect={() => onOpenInEditor?.()} data-testid="tab-context-open-in-editor">
-          <FileSearch size={ICON_SIZE.sm} /> Open in editor
-        </MenuItem>
-        <MenuItem onSelect={() => onCopyToClipboard?.()} data-testid="tab-context-copy">
-          <ClipboardCopy size={ICON_SIZE.sm} /> Copy all
-        </MenuItem>
-        <MenuItem onSelect={() => onClear?.()} data-testid="tab-context-clear">
-          <Eraser size={ICON_SIZE.sm} /> Clear terminal
-        </MenuItem>
-        <MenuSeparator />
-        <MenuCheckboxItem
-          checked={horizontalScrolling}
-          onSelect={() => onToggleHorizontalScrolling?.()}
-          data-testid="tab-context-horizontal-scroll"
-        >
-          <MenuItemIndicator>
-            <Check size={ICON_SIZE.sm} />
-          </MenuItemIndicator>
-          <ArrowRightLeft size={ICON_SIZE.sm} /> Horizontal scrolling
-        </MenuCheckboxItem>
-        <MenuSeparator />
-        <MenuItem onSelect={() => onSetColor?.()} data-testid="tab-context-set-color">
-          <Palette size={ICON_SIZE.sm} /> Set color…
-        </MenuItem>
+        <TabManagementColor onSetColor={onSetColor} />
         {focusOwningWindowItem}
-        <MenuSeparator />
-        <MenuItem onSelect={() => onClose()} data-testid="tab-context-close">
-          <X size={ICON_SIZE.sm} /> Close tab
-        </MenuItem>
-        {onCloseOthers && (
-          <MenuItem onSelect={() => onCloseOthers()} data-testid="tab-context-close-others">
-            <X size={ICON_SIZE.sm} /> Close others
-          </MenuItem>
-        )}
-        {onCloseToRight && (
-          <MenuItem onSelect={() => onCloseToRight()} data-testid="tab-context-close-right">
-            <X size={ICON_SIZE.sm} /> Close tabs to the right
-          </MenuItem>
-        )}
+        {(onSetColor || focusOwningWindowItem) && <MenuSeparator />}
+        <TabManagementClose
+          onClose={onClose}
+          onCloseOthers={onCloseOthers}
+          onCloseToRight={onCloseToRight}
+        />
       </ContextMenuContent>
     </ContextMenuRoot>
   );

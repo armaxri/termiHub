@@ -32,7 +32,11 @@ import {
   MenuItem,
   MenuLabel,
   MenuSeparator,
+  StatusDot,
 } from "@/components/ui";
+import { useUpdateChip } from "@/components/StatusBar/useUpdateChip";
+import { usePluginUpdateCount } from "@/plugins/usePluginUpdateCount";
+import { appUpdateAttention, updatesAvailableLabel } from "@/utils/attention";
 import { getActionAccelerator } from "@/services/keybindings";
 import { ActivityBarItem } from "./ActivityBarItem";
 import { downMonitorLabel, useDownMonitorCount } from "@/components/NetworkTools/monitorDownAlerts";
@@ -67,6 +71,11 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   const appInfo = useAppInfo();
   // Monitors that went down and were not opened yet (#6829).
   const downMonitors = useDownMonitorCount();
+  // One attention vocabulary (#6901): a count badge for what waits inside a
+  // view, the gear's dot for an app-level step (an update, a restart).
+  const pluginUpdates = usePluginUpdateCount();
+  const appAttention = appUpdateAttention(useUpdateChip());
+  const settingsName = appAttention ? `Settings, ${appAttention.label.toLowerCase()}` : "Settings";
 
   const availableOptionalItems = OPTIONAL_ITEMS.filter(
     (item) => !isViewOffBySetting(item.view, { showRecentSessions })
@@ -96,6 +105,12 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 {...(item.view === "network-tools" && {
                   badge: downMonitors,
                   badgeLabel: downMonitorLabel(downMonitors),
+                  badgeTone: "error" as const,
+                })}
+                {...(item.view === "plugins" && {
+                  badge: pluginUpdates,
+                  badgeLabel: updatesAvailableLabel(pluginUpdates),
+                  badgeTone: "notice" as const,
                 })}
               />
             ))}
@@ -114,15 +129,23 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
               </button>
             </Tooltip>
             <DropdownMenuRoot>
-              <Tooltip content="Settings" side={horizontal ? "bottom" : "right"}>
+              <Tooltip content={settingsName} side={horizontal ? "bottom" : "right"}>
                 <DropdownMenuTrigger asChild>
                   <button
                     className="activity-bar__item"
-                    aria-label="Settings"
+                    aria-label={settingsName}
                     data-testid="activity-bar-settings"
                     data-icon="settings"
                   >
                     <Settings size={ICON_SIZE.xl} strokeWidth={1.5} />
+                    {appAttention && (
+                      <StatusDot
+                        tone={appAttention.tone}
+                        className="activity-bar__dot"
+                        testId="activity-bar-settings-dot"
+                        ariaHidden
+                      />
+                    )}
                   </button>
                 </DropdownMenuTrigger>
               </Tooltip>
@@ -160,6 +183,15 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 >
                   <RefreshCw size={ICON_SIZE.sm} />
                   Updates
+                  {appAttention && (
+                    <StatusDot
+                      tone={appAttention.tone}
+                      size="sm"
+                      className="activity-bar__menu-dot"
+                      testId="updates-menu-dot"
+                      label={appAttention.label}
+                    />
+                  )}
                 </MenuItem>
                 <MenuSeparator />
                 {/* Help (#6900): where to read, what changed, where to report. The

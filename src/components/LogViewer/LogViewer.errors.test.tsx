@@ -109,7 +109,10 @@ describe("LogViewer failure feedback", () => {
 
     await click("log-viewer-save");
 
-    expect(errorSpy).toHaveBeenCalledWith("Could not save logs", { description: "disk full" });
+    expect(errorSpy).toHaveBeenCalledWith(
+      "Couldn't save logs",
+      expect.objectContaining({ description: "disk full" })
+    );
     // #4327 (OBS2-006): the failure also lands in the log itself.
     expect(frontendError).toHaveBeenCalledWith("log_viewer", expect.stringContaining("disk full"));
   });

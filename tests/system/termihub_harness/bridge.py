@@ -652,6 +652,9 @@ class Driver:
 
         For a capture of something below the fold (e.g. a settings group at the
         end of a long category). An element already in view does not move.
+        Like ``click``, the bridge waits briefly for the element to mount, so a
+        row just seen in a store region is not missed before React renders it
+        (#6353).
         """
         self._call({"action": "scrollIntoView", "testId": test_id})
 
