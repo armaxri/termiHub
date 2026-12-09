@@ -198,6 +198,16 @@ export function InstallSshKeyDialog({
           Copy public key
         </Button>
       )}
+      {result?.kind === "error" && !result.offerCopy && (
+        <Button
+          key="retry"
+          variant="secondary"
+          onClick={() => setResult(null)}
+          data-testid="install-ssh-key-retry"
+        >
+          Try again
+        </Button>
+      )}
       {installed && target.switchToKeyAuth && !switched && (
         <Button
           key="switch"

@@ -142,6 +142,9 @@ describe("InstallSshKeyDialog (#7076)", () => {
     const outcome = byTestId("install-ssh-key-outcome")!;
     expect(outcome.getAttribute("data-kind")).toBe("error");
     expect(outcome.textContent).toContain("Permission denied");
+    await click("install-ssh-key-retry");
+    expect(byTestId("install-ssh-key-result")).toBeNull();
+    expect((byTestId("install-ssh-key-password") as HTMLInputElement).value).toBe("");
   });
 
   it("offers Copy public key when the server has no POSIX shell", async () => {
