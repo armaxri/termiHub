@@ -1843,6 +1843,12 @@ const en = {
   // "Session" is one live shell or connection (the quit dialog's word); what
   // comes back at startup is the tabs. Reopened tabs connect again: shells and
   // programs start fresh, only background sessions on a remote agent reattach.
+  // ── Backup restore preview (BackupSectionRow) ───────────────────────────
+  // Settings is replace-only. Unticked, the row says the backup holds them and
+  // what ticking does: "Not included" read as "this backup has none" (#7248).
+  "backupRestore.settings.selected": "Replaces your current settings",
+  "backupRestore.settings.unselected":
+    "In this backup · replaces all your settings if ticked (no merge)",
   "restore.prompt.title": "Reopen your last tabs?",
   "restore.prompt.description": "Choose which tabs to reopen.",
   "restore.prompt.message.one": "termiHub closed with 1 tab open:",
