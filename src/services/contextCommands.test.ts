@@ -93,6 +93,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         "scroll-to-latest-output",
         "show-services",
         "stop-all-services",
+        // #7141
+        "lock-passwords",
         // #6753
         "serial-send-break",
         "serial-toggle-dtr",

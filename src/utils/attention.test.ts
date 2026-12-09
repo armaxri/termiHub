@@ -4,7 +4,10 @@ import {
   agentsBadge,
   agentsChipCopy,
   appUpdateAttention,
+  keychainAttention,
+  passwordsAttention,
   serviceLookLabels,
+  settingsNavAttention,
   servicesAttentionTone,
   servicesBadge,
   updateCount,
@@ -137,5 +140,55 @@ describe("agents that failed (#7128)", () => {
       tone: "notice",
     });
     expect(agentsChipCopy(counts(0, 2, 1))?.text).toBe("2 agents reconnecting · 1 failed");
+  });
+});
+
+describe("Settings nav attention (#7141)", () => {
+  const keychainDown = { mode: "os_keychain", status: "unavailable" } as const;
+  const notChosen = { mode: "none", status: "unavailable", storageChosen: false } as const;
+
+  it("marks Passwords while the keychain can't be reached", () => {
+    expect(keychainAttention(keychainDown)).toEqual({
+      tone: "notice",
+      label: "Keychain unavailable",
+    });
+    expect(passwordsAttention(keychainDown)?.label).toBe("Keychain unavailable");
+    expect(keychainAttention({ mode: "os_keychain", status: "unlocked" })).toBeNull();
+  });
+
+  it("marks Passwords while no storage was chosen, never after a choice", () => {
+    expect(passwordsAttention(notChosen)).toEqual({
+      tone: "notice",
+      label: "Password storage not chosen",
+    });
+    expect(passwordsAttention({ mode: "none", status: "unavailable", storageChosen: true })).toBe(
+      null
+    );
+    expect(passwordsAttention({ mode: "master_password", status: "locked" })).toBeNull();
+    expect(passwordsAttention(null)).toBeNull();
+  });
+
+  it("marks Passwords, Updates and Plugins from the gear's and status bar's sources", () => {
+    expect(
+      settingsNavAttention({
+        credentialStatus: keychainDown,
+        updateChip: chip("available", "error"),
+        pluginUpdates: 2,
+      })
+    ).toEqual({
+      security: { tone: "notice", label: "Keychain unavailable" },
+      updates: { tone: "error", label: "Security update available" },
+      plugins: { tone: "notice", label: "2 updates available" },
+    });
+  });
+
+  it("marks nothing when nothing waits", () => {
+    expect(
+      settingsNavAttention({
+        credentialStatus: { mode: "master_password", status: "unlocked" },
+        updateChip: null,
+        pluginUpdates: 0,
+      })
+    ).toEqual({});
   });
 });

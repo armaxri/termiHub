@@ -60,6 +60,10 @@ describe("command palette action coverage", () => {
   });
 
   it("surfaces every declared action except the documented exclusions", () => {
+    // "Lock passwords" shows in master password mode only (#7141).
+    useAppStore.setState({
+      credentialStoreStatus: { mode: "master_password", status: "unlocked" },
+    });
     const surfaced = new Set(buildCommands().map((c) => c.id));
     const missing = getDefaultBindings()
       .map((b) => b.action)
