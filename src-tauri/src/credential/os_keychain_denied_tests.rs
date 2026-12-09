@@ -65,6 +65,27 @@ fn an_unreadable_item_the_store_wrote_stays_fail_closed() {
 }
 
 #[test]
+fn a_denied_read_of_an_own_item_is_typed_access_denied() {
+    // #6964: the connect flow tells the user macOS denied access.
+    let _guard = install_mock();
+    let store = OsKeychainStore::new();
+    let pw = key("conn-denied", CredentialType::Password);
+    store.set(&pw, "secret").unwrap();
+    arm_status(&store, &pw, ERR_SEC_AUTH_FAILED);
+
+    let err = store.get(&pw).unwrap_err();
+    let failure = err.downcast_ref::<StoreReadFailure>().unwrap();
+    assert_eq!(failure.kind, CredentialReadErrorKind::AccessDenied);
+    assert!(
+        failure.reason.contains("errSecAuthFailed"),
+        "{}",
+        failure.reason
+    );
+    // A denial still reached the keychain.
+    assert_eq!(store.status(), CredentialStoreStatus::Unlocked);
+}
+
+#[test]
 fn seeding_records_no_unreadable_leftover() {
     let _guard = install_mock();
     let store = OsKeychainStore::new();

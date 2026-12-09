@@ -1,0 +1,13 @@
+/* "Copy public key" and "Generate new key…" under the Key path field (#6967). */
+.ssh-key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-xs);
+}
+
+.ssh-key-actions__public-key {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  word-break: break-all;
+}

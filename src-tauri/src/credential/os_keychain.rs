@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Context, Result};
 use keyring::{Entry, Error as KeyringError};
@@ -12,6 +13,7 @@ use super::keychain_index::KeychainKeyIndex;
 use super::keychain_namespace::{KeychainNamespace, IS_ISOLATED_BUILD};
 use super::keychain_unread::{PlatformUnreadItems, UnreadItems};
 use super::keyring_thread::off_runtime;
+use super::read_error::{CredentialReadErrorKind, StoreReadFailure};
 use super::types::{CredentialKey, CredentialStoreStatus, CredentialType};
 use super::CredentialStore;
 
@@ -25,6 +27,33 @@ const SERVICE_NAME: &str = "termiHub";
 /// import (#4414). Distinct from [`SERVICE_NAME`], so a seal key is never
 /// mistaken for a credential. Namespaced like [`SERVICE_NAME`].
 const RESTORE_SEAL_SERVICE: &str = "termiHub-backup-restore";
+
+/// Account of the item [`OsKeychainStore::status`] looks up to learn whether
+/// the platform store can be reached (#6964). Never written, so the lookup
+/// finds nothing and reads no secret.
+const REACHABILITY_PROBE_ACCOUNT: &str = "termihub-reachability-probe";
+
+/// Whether [`OsKeychainStore::status`] probes the platform store before any
+/// keychain operation told it whether the store is reachable. Not on macOS:
+/// the login keychain always exists there, and a lookup while it is locked
+/// would show an unlock prompt at startup. Its status follows the outcome of
+/// real reads and writes instead.
+const PROBES_REACHABILITY: bool = !cfg!(target_os = "macos");
+
+/// How long an unreachable platform store is reported before it is probed
+/// again, so a Secret Service that starts later is picked up.
+const UNREACHABLE_RECHECK: Duration = Duration::from_secs(10);
+
+/// What the store knows about whether the platform store can be reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reachability {
+    /// Nothing observed yet.
+    Unknown,
+    /// The last keychain call reached the platform store.
+    Reachable,
+    /// The platform store could not be reached, as of this instant.
+    Unreachable(Instant),
+}
 
 /// How the store treats OS keychain items it has no record of in its key
 /// index (#5527).
@@ -68,8 +97,10 @@ impl ItemPolicy {
 /// account name derived from the [`CredentialKey`] (`"<connection-id>:<type>"`).
 ///
 /// Unlike [`MasterPasswordStore`](super::MasterPasswordStore), there is no
-/// in-app lock state: the OS store manages access (and may prompt the user),
-/// so this store always reports [`CredentialStoreStatus::Unlocked`].
+/// in-app lock state: the OS store manages access (and may prompt the user).
+/// The store reports [`CredentialStoreStatus::Unlocked`] unless the platform
+/// store cannot be reached (no Secret Service on Linux, no keychain), which
+/// it reports as [`CredentialStoreStatus::Unavailable`] (#6964).
 ///
 /// Resolved [`keyring::Entry`] handles are cached per account name. A single
 /// `Entry` is reused across `get`/`set`/`remove` for the same credential, which
@@ -103,6 +134,11 @@ pub struct OsKeychainStore {
     policy: ItemPolicy,
     /// Deletes an item without reading it (the macOS keychain only).
     unread: Box<dyn UnreadItems>,
+    /// Whether the platform store was reachable at the last keychain call.
+    reachability: Mutex<Reachability>,
+    /// Whether [`CredentialStore::status`] may probe the platform store
+    /// ([`PROBES_REACHABILITY`]; injectable so both arms are tested).
+    probes_reachability: bool,
     /// Every seal-key id handed out, so the opt-in real-keychain tests can
     /// delete each one they created even when an assertion fails (#4659).
     #[cfg(test)]
@@ -154,6 +190,8 @@ impl OsKeychainStore {
             seal_service,
             policy: ItemPolicy::current(),
             unread: Box::new(PlatformUnreadItems),
+            reachability: Mutex::new(Reachability::Unknown),
+            probes_reachability: PROBES_REACHABILITY,
             #[cfg(test)]
             issued_seal_ids: Mutex::new(Vec::new()),
         }
@@ -172,6 +210,49 @@ impl OsKeychainStore {
     #[cfg(all(test, target_os = "macos"))]
     pub(crate) fn set_unread_items_for_test(&mut self, unread: Box<dyn UnreadItems>) {
         self.unread = unread;
+    }
+
+    /// Probe the platform store on [`CredentialStore::status`] or not,
+    /// instead of the platform's choice, so tests cover both arms.
+    #[cfg(test)]
+    pub(crate) fn set_probes_reachability_for_test(&mut self, probes: bool) {
+        self.probes_reachability = probes;
+    }
+
+    /// Record what a keychain call that returned `result` says about whether
+    /// the platform store can be reached. A missing item or an access denial
+    /// still reached it.
+    fn observe<T>(&self, result: &std::result::Result<T, KeyringError>) {
+        let next = match result {
+            Err(e) if keychain_error::is_unavailable(e) => {
+                Reachability::Unreachable(Instant::now())
+            }
+            _ => Reachability::Reachable,
+        };
+        *self.reachability.lock().unwrap_or_else(|e| e.into_inner()) = next;
+    }
+
+    /// The handle of the [`REACHABILITY_PROBE_ACCOUNT`] item.
+    pub(crate) fn probe_entry(&self) -> Result<Arc<Entry>> {
+        self.entry_for_account(REACHABILITY_PROBE_ACCOUNT)
+    }
+
+    /// Look up the probe item, which never exists, and record whether the
+    /// platform store answered (#6964). Reads no secret.
+    fn probe_reachability(&self) {
+        let result = match self.probe_entry() {
+            Ok(entry) => off_runtime(|| entry.get_password()).map(|mut value| value.zeroize()),
+            Err(e) => {
+                debug!(error = %e, "Could not open the OS keychain reachability probe");
+                return;
+            }
+        };
+        if let Err(e) = &result {
+            if keychain_error::is_unavailable(e) {
+                warn!(error = %keychain_error::describe(e), "The OS keychain cannot be reached");
+            }
+        }
+        self.observe(&result);
     }
 
     /// Whether `key` is one the store must leave alone: not in the index, in
@@ -193,7 +274,9 @@ impl OsKeychainStore {
                 debug!(key = %key, status = %keychain_error::describe_status(code), "Could not clear an OS keychain item before writing it");
             }
         }
-        let error = match off_runtime(|| entry.set_password(value)) {
+        let written = off_runtime(|| entry.set_password(value));
+        self.observe(&written);
+        let error = match written {
             Ok(()) => return Ok(()),
             Err(e) => e,
         };
@@ -287,16 +370,19 @@ impl OsKeychainStore {
     /// The account name is the canonical `"<connection-id>:<type>"` rendering of
     /// the key, so it round-trips through [`CredentialKey::from_map_key`].
     fn entry(&self, key: &CredentialKey) -> Result<Arc<Entry>> {
-        let account = key.to_string();
+        self.entry_for_account(&key.to_string())
+            .with_context(|| format!("Failed to open OS keychain entry for {key}"))
+    }
+
+    /// Return the cached [`keyring::Entry`] of `account`, creating it on
+    /// first use.
+    fn entry_for_account(&self, account: &str) -> Result<Arc<Entry>> {
         let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(entry) = entries.get(&account) {
+        if let Some(entry) = entries.get(account) {
             return Ok(entry.clone());
         }
-        let entry = Arc::new(
-            Entry::new(&self.service, &account)
-                .with_context(|| format!("Failed to open OS keychain entry for {key}"))?,
-        );
-        entries.insert(account, entry.clone());
+        let entry = Arc::new(Entry::new(&self.service, account)?);
+        entries.insert(account.to_string(), entry.clone());
         Ok(entry)
     }
 }
@@ -308,7 +394,9 @@ impl CredentialStore for OsKeychainStore {
             // Another build's or profile's item: not read, so no prompt (#5527).
             return Ok(None);
         }
-        match off_runtime(|| entry.get_password()) {
+        let read = off_runtime(|| entry.get_password());
+        self.observe(&read);
+        match read {
             Ok(value) => Ok(Some(value)),
             Err(KeyringError::NoEntry) => {
                 // Drift: the item was deleted outside termiHub. Prune it, so
@@ -336,17 +424,35 @@ impl CredentialStore for OsKeychainStore {
                 );
                 Ok(None)
             }
-            Err(e) if keychain_error::is_access_denied(&e) => Err(anyhow!(
-                "Failed to read OS keychain entry for {key}: {}. macOS did not let this termiHub \
-                 build read it, usually because an earlier, differently signed build saved it \
-                 (every update of an unsigned build is signed differently). Allow access when \
-                 macOS asks, or enter the secret again and save it to replace the item.",
-                keychain_error::describe(&e)
-            )),
-            Err(e) => Err(anyhow!(
-                "Failed to read OS keychain entry for {key}: {}",
-                keychain_error::describe(&e)
-            )),
+            Err(e) if keychain_error::is_access_denied(&e) => Err(StoreReadFailure {
+                kind: CredentialReadErrorKind::AccessDenied,
+                reason: keychain_error::describe(&e),
+                message: format!(
+                    "Failed to read OS keychain entry for {key}: {}. macOS did not let this \
+                     termiHub build read it, usually because an earlier, differently signed \
+                     build saved it (every update of an unsigned build is signed differently). \
+                     Allow access when macOS asks, or enter the secret again and save it to \
+                     replace the item.",
+                    keychain_error::describe(&e)
+                ),
+            }
+            .into_error()),
+            Err(e) => {
+                let kind = if keychain_error::is_unavailable(&e) {
+                    CredentialReadErrorKind::Unavailable
+                } else {
+                    CredentialReadErrorKind::Failed
+                };
+                Err(StoreReadFailure {
+                    kind,
+                    reason: keychain_error::describe(&e),
+                    message: format!(
+                        "Failed to read OS keychain entry for {key}: {}",
+                        keychain_error::describe(&e)
+                    ),
+                }
+                .into_error())
+            }
         }
     }
 
@@ -478,7 +584,25 @@ impl CredentialStore for OsKeychainStore {
 
     fn status(&self) -> CredentialStoreStatus {
         // The OS store manages access itself; there is no in-app lock state.
-        CredentialStoreStatus::Unlocked
+        // Only whether the platform store can be reached is reported (#6964).
+        let known = *self.reachability.lock().unwrap_or_else(|e| e.into_inner());
+        let stale = match known {
+            Reachability::Unknown => true,
+            Reachability::Reachable => false,
+            Reachability::Unreachable(at) => at.elapsed() >= UNREACHABLE_RECHECK,
+        };
+        if stale && self.probes_reachability {
+            self.probe_reachability();
+        }
+        match *self.reachability.lock().unwrap_or_else(|e| e.into_inner()) {
+            Reachability::Unreachable(_) => CredentialStoreStatus::Unavailable,
+            Reachability::Unknown | Reachability::Reachable => CredentialStoreStatus::Unlocked,
+        }
+    }
+
+    fn keeps_secrets(&self) -> bool {
+        // The chosen store, even while the platform store is unreachable.
+        true
     }
 }
 
@@ -607,11 +731,90 @@ mod tests {
         assert_eq!(store.get(&sudo).unwrap(), None);
     }
 
+    /// Arm `entry`'s mock to fail its next operation with `error`.
+    fn arm(entry: &Entry, error: KeyringError) {
+        let mock: &keyring::mock::MockCredential = entry.get_credential().downcast_ref().unwrap();
+        mock.set_error(error);
+    }
+
+    fn no_storage_access() -> KeyringError {
+        KeyringError::NoStorageAccess("no secret service".into())
+    }
+
     #[test]
-    fn status_is_always_unlocked() {
+    fn status_is_unlocked_when_the_platform_store_answers() {
+        let _guard = with_mock();
+        let mut store = OsKeychainStore::new();
+        store.set_probes_reachability_for_test(true);
+        assert_eq!(store.status(), CredentialStoreStatus::Unlocked);
+        assert!(store.keeps_secrets());
+    }
+
+    #[test]
+    fn status_is_unavailable_when_the_platform_store_cannot_be_reached() {
+        // #6964: Settings ▸ Passwords must be able to say so.
+        let _guard = with_mock();
+        let mut store = OsKeychainStore::new();
+        store.set_probes_reachability_for_test(true);
+        arm(&store.probe_entry().unwrap(), no_storage_access());
+        assert_eq!(store.status(), CredentialStoreStatus::Unavailable);
+        // Still the chosen store: callers wait instead of dropping secrets.
+        assert!(store.keeps_secrets());
+    }
+
+    #[test]
+    fn without_probing_status_follows_real_keychain_calls() {
+        let _guard = with_mock();
+        let mut store = OsKeychainStore::new();
+        store.set_probes_reachability_for_test(false);
+        let key = CredentialKey::new("conn-reach", CredentialType::Password);
+        assert_eq!(
+            store.status(),
+            CredentialStoreStatus::Unlocked,
+            "nothing known"
+        );
+
+        arm(&store.entry(&key).unwrap(), no_storage_access());
+        assert!(store.get(&key).is_err());
+        assert_eq!(store.status(), CredentialStoreStatus::Unavailable);
+
+        assert_eq!(store.get(&key).unwrap(), None, "the store answers again");
+        assert_eq!(store.status(), CredentialStoreStatus::Unlocked);
+    }
+
+    #[test]
+    fn an_unreachable_read_is_a_typed_unavailable_failure() {
         let _guard = with_mock();
         let store = OsKeychainStore::new();
-        assert_eq!(store.status(), CredentialStoreStatus::Unlocked);
+        let key = CredentialKey::new("conn-typed", CredentialType::Password);
+        arm(&store.entry(&key).unwrap(), no_storage_access());
+        let err = store.get(&key).unwrap_err();
+        let failure = err
+            .downcast_ref::<StoreReadFailure>()
+            .expect("a marked read failure");
+        assert_eq!(failure.kind, CredentialReadErrorKind::Unavailable);
+        assert!(
+            failure.reason.contains("NoStorageAccess"),
+            "{}",
+            failure.reason
+        );
+        assert!(failure.message.contains("conn-typed:password"));
+    }
+
+    #[test]
+    fn any_other_read_failure_is_typed_failed_and_never_carries_the_secret() {
+        let _guard = with_mock();
+        let store = OsKeychainStore::new();
+        let key = CredentialKey::new("conn-bad", CredentialType::Password);
+        store.set(&key, "the-secret-value").unwrap();
+        arm(
+            &store.entry(&key).unwrap(),
+            KeyringError::BadEncoding(b"the-secret-value".to_vec()),
+        );
+        let err = store.get(&key).unwrap_err();
+        let failure = err.downcast_ref::<StoreReadFailure>().unwrap();
+        assert_eq!(failure.kind, CredentialReadErrorKind::Failed);
+        assert!(!format!("{err:#}").contains("the-secret-value"));
     }
 
     /// A store whose index is persisted in `dir`.

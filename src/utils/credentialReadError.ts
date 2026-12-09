@@ -1,0 +1,98 @@
+/**
+ * A credential store that could not be read (#6964).
+ *
+ * `resolve_credential` and `resolve_named_credential` answer `null` only when
+ * no secret is saved. A store that could not be read — locked, an OS keychain
+ * that denied access, a platform store that cannot be reached — rejects with a
+ * typed {@link CredentialReadError}, so the connect flow can say why it asks
+ * for the secret instead of looking as if nothing were saved.
+ *
+ * Nothing here ever carries a secret: only the kind, the store and the OS
+ * reason.
+ */
+import { tf } from "@/i18n/catalog";
+import type { CredentialReadError } from "@/types/generated/CredentialReadError";
+import type { CredentialReadErrorKind } from "@/types/generated/CredentialReadErrorKind";
+import { errorMessage } from "@/utils/errorMessage";
+
+export type { CredentialReadError, CredentialReadErrorKind };
+
+const KINDS: ReadonlySet<string> = new Set<CredentialReadErrorKind>([
+  "locked",
+  "accessDenied",
+  "unavailable",
+  "failed",
+]);
+
+/** Type guard: whether a caught rejection is a {@link CredentialReadError}. */
+export function isCredentialReadError(err: unknown): err is CredentialReadError {
+  if (typeof err !== "object" || err === null) return false;
+  const { kind, reason, message } = err as Record<string, unknown>;
+  return (
+    typeof kind === "string" &&
+    KINDS.has(kind) &&
+    typeof reason === "string" &&
+    typeof message === "string"
+  );
+}
+
+/**
+ * The caught rejection of a store read as a {@link CredentialReadError}: a
+ * typed one as is, anything else (an IPC failure, an older backend's string)
+ * as `failed` with its message as the reason.
+ */
+export function toCredentialReadError(err: unknown): CredentialReadError {
+  if (isCredentialReadError(err)) return err;
+  const message = errorMessage(err);
+  return { kind: "failed", store: "none", reason: message, message };
+}
+
+/** The store's name in copy: the OS Keychain or the master-password store. */
+function storeName(error: CredentialReadError): string {
+  return error.store === "master_password" ? "the master-password store" : "the OS Keychain";
+}
+
+/** The secret's name in copy. */
+function secretName(kind: "password" | "key_passphrase"): string {
+  return kind === "key_passphrase" ? "passphrase" : "password";
+}
+
+/** The OS reason in parentheses, or nothing when there is none. */
+function reasonSuffix(error: CredentialReadError): string {
+  const reason = error.reason.trim().split(/\r?\n/, 1)[0] ?? "";
+  return reason ? ` (${reason})` : "";
+}
+
+/**
+ * The password prompt's notice for a store that could not be read: what
+ * happened, the OS reason, and the next step. Shown in the same slot as "The
+ * saved password was rejected".
+ */
+export function credentialReadNotice(
+  error: CredentialReadError,
+  kind: "password" | "key_passphrase" = "password"
+): string {
+  const params = {
+    secret: secretName(kind),
+    store: storeName(error),
+    reason: reasonSuffix(error),
+  };
+  switch (error.kind) {
+    case "accessDenied":
+      return tf("credentialRead.notice.accessDenied", params);
+    case "unavailable":
+      return tf("credentialRead.notice.unavailable", params);
+    case "locked":
+      return tf("credentialRead.notice.locked", params);
+    default:
+      return tf("credentialRead.notice.failed", params);
+  }
+}
+
+/** Why an unattended run could not use the saved secret (#3527, #6964). */
+export function credentialReadRefusal(error: CredentialReadError): string {
+  return tf("schedule.connect.skip.storeUnreadable", {
+    store: storeName(error),
+    reason: reasonSuffix(error),
+  });
+}

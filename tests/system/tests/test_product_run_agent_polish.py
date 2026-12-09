@@ -3,9 +3,10 @@
 The UI review of run ``20261124T155441Z`` (surface agent, grade 4) left five
 P3s (see :mod:`termihub_harness.product_run.agent_polish`):
 
-- the update strip offers "Later" (not "Close" beside "… to close."), says
-  under "Restart agent and update" that the open sessions keep running, and
-  keeps each session name on one line;
+- the update strip offers "Later" (not "Close" beside "… to close."), its
+  apply button says when the update happens ("Update when sessions close"
+  while sessions are open, #7039), and each session name in its list stays on
+  one line;
 - the disconnected-agent banner announces its own visible text, "Agent
   disconnected. Press Enter to reconnect.", promising no resume (#5989);
 - agent and setup tabs grow to their full title before truncating;
@@ -45,7 +46,6 @@ from termihub_harness.product_run.agent_polish import (
     OUTCOME_DOTS,
     TAB_MAX_WIDTH,
     banner_announcement_problems,
-    kept_sessions_line,
     setup_tab_icon_problems,
     tab_growth_problems,
     update_strip_problems,
@@ -66,35 +66,30 @@ def _rect(x: float, y: float, w: float, h: float) -> dict[str, float]:
     return {"x": x, "y": y, "width": w, "height": h}
 
 
-def test_grade_kept_sessions_line():
-    assert kept_sessions_line(1) == "Your session keeps running."
-    assert kept_sessions_line(3) == "Your 3 sessions keep running."
-
-
 def test_grade_update_strip_passes():
     name = {"text": "sys-pr-agent-24ef8dc4 · bash", "rect": _rect(20, 40, 180, 17)}
-    assert update_strip_problems(dismiss="Later", consequence="Your session keeps running.",
+    assert update_strip_problems(dismiss="Later", apply="Update when sessions close",
                                  open_sessions=1, name_boxes=[name]) == []
-    assert update_strip_problems(dismiss="Later", consequence=None, open_sessions=0) == []
+    assert update_strip_problems(dismiss="Later", apply="Restart agent and update",
+                                 open_sessions=0) == []
 
 
 def test_grade_update_strip_of_run_20261124T155441Z_fails():
-    # R-003: "Close", no consequence, the name broken at " · bash)".
+    # R-003: "Close", the name broken at " · bash)".
     broken = {"text": "sys-pr-agent-24ef8dc4 · bash", "rect": _rect(20, 40, 200, 36)}
-    problems = update_strip_problems(dismiss="Close", consequence=None, open_sessions=1,
-                                     name_boxes=[broken])
+    problems = update_strip_problems(dismiss="Close", apply="Update when sessions close",
+                                     open_sessions=1, name_boxes=[broken])
     assert any("want 'Later'" in p for p in problems)
-    assert any("what happens to the open sessions" in p for p in problems)
     assert any("breaks across lines" in p for p in problems)
 
 
-def test_grade_update_strip_wrong_consequence_fails():
-    # "Ends 1 session" would be false: an agent update waits, it never cuts a session.
-    problems = update_strip_problems(dismiss="Later", consequence="Ends 1 session (bash).",
-                                     open_sessions=1)
+def test_grade_update_strip_restart_label_with_open_sessions_fails():
+    # Run 20261208T232906Z (#7039): "Restart agent and update" only waited.
+    problems = update_strip_problems(dismiss="Later", apply="Restart agent and update",
+                                     open_sessions=3)
     assert problems == [
-        "the line under the apply button reads 'Ends 1 session (bash).', "
-        "want 'Your session keeps running.'"
+        "the apply button reads 'Restart agent and update', "
+        "want 'Update when sessions close'"
     ]
 
 
@@ -275,26 +270,31 @@ class TestProductRunAgentPolish(
         self.switch_to_connections_sidebar()
         self.announce_agent_update(agent_id, available_version=VERSION)
         self.wait_agent_update_banner(agent_id)
-        note_id = f"{self.UPDATE_BANNER_NOTE}-{agent_id}"
-        note = self.driver.measure_element(note_id, "text")
         sessions = [
             self.driver.get_text(f"agent-session-label-{s.get('sessionId')}").strip()
             for s in self.agent_sessions(agent_id)
         ]
-        names = [i for i in note.get("items", []) if (i.get("text") or "").strip() in sessions]
-        line = self.driver.get_computed_style("line-height", note_id) or ""
+        # The names sit in a collapsed list under the buttons (#7039): open it.
+        list_id = f"{self.UPDATE_BANNER_SESSIONS}-{agent_id}"
+        if sessions:
+            self.driver.click(f"{self.UPDATE_BANNER_SESSIONS}-toggle-{agent_id}")
+        names: list[dict[str, Any]] = []
+        for i in range(len(sessions)):
+            box = self.driver.measure_element(f"{self.UPDATE_BANNER_SESSION}-{agent_id}-{i}")
+            names.append({"rect": box["rect"], "text": box.get("text")})
+        line = (self.driver.get_computed_style("line-height", list_id) or "") if sessions else ""
         line_height = float(line[:-2]) if line.endswith("px") else 18.0
-        consequence_id = f"agent-update-banner-consequence-{agent_id}"
-        consequence = (self.driver.get_text(consequence_id)
-                       if self.driver.exists(consequence_id) else None)
+        note = self.driver.get_text(f"{self.UPDATE_BANNER_NOTE}-{agent_id}")
+        apply = self.driver.get_text(f"{self.UPDATE_BANNER_APPLY}-{agent_id}")
         dismiss = self.driver.get_text(f"{self.UPDATE_BANNER_DISMISS}-{agent_id}")
         self.shot(label="update-strip")
-        self.evidence(f"note {note.get('text')!r}; names {[n.get('rect') for n in names]}; "
-                      f"under apply {consequence!r}; secondary {dismiss!r}")
+        self.evidence(f"note {note!r}; names {[n.get('rect') for n in names]}; "
+                      f"apply {apply!r}; secondary {dismiss!r}")
         problems = update_strip_problems(
-            dismiss=dismiss, consequence=consequence, open_sessions=len(sessions),
+            dismiss=dismiss, apply=apply, open_sessions=len(sessions),
             name_boxes=names, line_height=line_height,
         )
+        names = [n for n in names if (n.get("text") or "").strip() in sessions]
         if len(names) != len(sessions):
             problems.append(f"measured {len(names)} session names, the agent lists {sessions}")
         self.dismiss_agent_update_banner(agent_id)
@@ -341,11 +341,11 @@ class TestProductRunAgentPolish(
         with self.step(
             "agent.polish",
             "Round-3 agent polish (#5980): tab titles shown whole, a 'Finished' check on the "
-            "setup tab, 'Later' and 'Your session keeps running.' on the update strip, the "
+            "setup tab, 'Later' and 'Update when sessions close' on the update strip, the "
             "banner announcing 'Press Enter to reconnect.', one Connect on a disconnected row",
             expect="the agent tab '<agent> · bash' and 'Setup: <agent>' untruncated with a "
-            "green check on the setup tab; the update strip with Later / Restart agent and "
-            "update and 'Your session keeps running.' under it; the disconnected banner "
+            "green check on the setup tab; the update strip with Later / Update when sessions "
+            "close and a collapsed 'Show 1 session' under them; the disconnected banner "
             "'Agent disconnected. Press Enter to reconnect.'; a fresh agent row reading 'Not "
             "connected.' with only the row's Connect icon",
         ):

@@ -175,7 +175,28 @@ const en = {
   "credentialReentry.submit": "Reconnect",
   "credentialReentry.cancel": "Cancel",
   "credentialReentry.saveFailed":
-    "The credential could not be saved. It is used for this connection attempt only.",
+    "Couldn't save the credential — it is used for this connection attempt only",
+  "credentialReentry.saveFailed.locked":
+    "The credential store stayed locked. Unlock it, or choose another store in Settings ▸ Passwords.",
+
+  // ── Credential store read / save failures (#6964) ─────────────────────
+  // Shown as the password prompt's notice when the store could not be read,
+  // in the slot of "The saved password was rejected".
+  "credentialRead.notice.accessDenied":
+    "termiHub couldn't read the saved {secret} from {store}: access was denied{reason}. Allow access when the system asks, or enter the {secret} to connect — ticking Save replaces the saved item.",
+  "credentialRead.notice.unavailable":
+    "termiHub couldn't reach {store}{reason}, so the saved {secret} couldn't be read. Enter the {secret} to connect, or choose Master password in Settings ▸ Passwords.",
+  "credentialRead.notice.locked":
+    "The saved {secret} couldn't be read: {store} is locked. Enter the {secret} to connect, or unlock the store and connect again.",
+  "credentialRead.notice.failed":
+    "termiHub couldn't read the saved {secret} from {store}{reason}. Enter the {secret} to connect — ticking Save replaces the saved item.",
+  // Settings ▸ Passwords, when the OS keychain cannot be reached.
+  "credentialStore.osKeychain.unavailable":
+    "termiHub can't reach the OS Keychain, so saved passwords can't be read or saved. On Linux, check that a Secret Service (GNOME Keyring or KWallet) is running.",
+  "credentialStore.osKeychain.useMasterPassword": "Use Master password instead",
+  // Title of the error toast when a secret could not be saved after its connect.
+  "credentialSave.failed.title": "Couldn't save the {secret} for “{name}”",
+  "credentialSave.failed.action": "Open Passwords settings",
 
   // ── Automation triggers (TriggerCard, #3791) ───────────────────
   "workflow.trigger.connections.empty": "No saved connections.",
@@ -337,6 +358,8 @@ const en = {
   "schedule.connect.skip.hostKey": "host key not trusted",
   "schedule.connect.skip.interactive": "needs interactive input (e.g. a one-time code)",
   "schedule.connect.skip.storeLocked": "credential store locked",
+  "schedule.connect.skip.storeUnreadable":
+    "the saved credential couldn't be read from {store}{reason}",
   "schedule.connect.skip.credentialRejected": "the saved credential was rejected",
   "schedule.connect.skip.agentTooOld": "agent too old for unattended connect",
   "schedule.connect.skip.agentDisconnected": "agent not connected",

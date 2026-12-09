@@ -128,6 +128,47 @@ for (const viewport of [
       await check(page, "imported", DIALOG);
     });
 
+    test("existing automations ask once, with All of them as one choice (#7041)", async ({
+      page,
+    }) => {
+      const existing = JSON.stringify({
+        version: 1,
+        automations: [
+          { name: "Nightly cleanup", steps: [] },
+          { name: "Release", steps: [] },
+        ],
+      });
+      await boot(page, { populated: true, openFile: { path: "/tmp/in.json", text: existing } });
+      await page.evaluate(() => {
+        const state = window.__visual.store.getState() as unknown as {
+          sidebarView: string;
+          setSidebarView(view: string): void;
+        };
+        if (state.sidebarView !== "automations") state.setSidebarView("automations");
+      });
+      await page.locator(id("automation-new-btn")).click();
+      await page.locator(id("automation-files-btn")).click();
+      await page.locator(id("import-migration-automations-import-btn")).click();
+      const CHOICE = id("automation-import-choice-dialog");
+      await page.locator(CHOICE).waitFor();
+      await expect(page.locator(id("automation-import-choice-all"))).toHaveAttribute(
+        "role",
+        "radiogroup"
+      );
+      // Mixed rows: no option on All of them, and it says Mixed.
+      await page.locator(id("automation-import-choice-Release-replace")).click();
+      await page.locator(id("automation-import-choice-Nightly cleanup-skip")).click();
+      await expect(page.locator(id("automation-import-choice-all-mixed"))).toHaveText("Mixed");
+      await expect(
+        page.locator(`${id("automation-import-choice-all")} [aria-checked="true"]`)
+      ).toHaveCount(0);
+      await expect(page.locator(id("automation-import-choice-replace-note"))).toBeVisible();
+      await check(page, "existing-mixed", CHOICE);
+      await page.locator(id("automation-import-choice-all-replace")).click();
+      await expect(page.locator(id("automation-import-choice-all-mixed"))).toHaveCount(0);
+      await check(page, "existing-all-replace", CHOICE);
+    });
+
     test("the palette names automations and where they run", async ({ page }) => {
       await boot(page, { populated: true, terminal: true });
       if ((await page.locator(".xterm").count()) === 0) {

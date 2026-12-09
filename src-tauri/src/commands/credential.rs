@@ -13,8 +13,8 @@ use crate::credential::manager::PendingStoreSwitch;
 use crate::credential::named::NamedCredentialRegistry;
 use crate::credential::types::{build_status_info, CredentialStoreStatusInfo};
 use crate::credential::{
-    CredentialKey, CredentialManager, CredentialStore, CredentialType, LockedEventPayload,
-    MasterPasswordStore, StorageMode, UnlockFailure,
+    CredentialKey, CredentialManager, CredentialReadError, CredentialStore, CredentialType,
+    LockedEventPayload, MasterPasswordStore, StorageMode, UnlockFailure,
 };
 use termihub_core::connection::secrets::TakenSecrets;
 
@@ -936,10 +936,24 @@ pub fn store_credential<R: Runtime>(
     Ok(())
 }
 
+/// Classify a failed read of `manager` for the frontend (#6964). Logs the
+/// failure (never a secret: the error carries only the key and OS reason).
+pub(crate) fn read_failure(
+    manager: &CredentialManager,
+    what: &str,
+    error: &anyhow::Error,
+) -> CredentialReadError {
+    let classified = CredentialReadError::classify(error, &manager.get_mode(), manager.status());
+    warn!(kind = ?classified.kind, "Failed to resolve credential for {what}: {error:#}");
+    classified
+}
+
 /// Resolve a stored credential for a connection.
 ///
-/// Returns the stored password/passphrase, or `null` if none is found.
-/// Gracefully returns `None` when the store is locked or unavailable.
+/// Returns the stored password/passphrase, or `null` if none is found. A
+/// store that cannot be read (locked, access denied by the OS keychain,
+/// unreachable) is a typed [`CredentialReadError`], never `null` (#6964), so
+/// the connect flow can say why it asks for the secret.
 /// `source_file` scopes the lookup as in [`store_credential`].
 #[tauri::command]
 pub fn resolve_credential(
@@ -948,8 +962,9 @@ pub fn resolve_credential(
     source_file: Option<String>,
     manager: State<'_, Arc<CredentialManager>>,
     connection_manager: State<'_, ConnectionManager>,
-) -> Result<Option<String>, String> {
-    let cred_type = parse_credential_type(&credential_type)?;
+) -> Result<Option<String>, CredentialReadError> {
+    let cred_type = parse_credential_type(&credential_type)
+        .map_err(|e| CredentialReadError::invalid_request(&manager.get_mode(), e))?;
     let key = connection_manager.connection_credential_key(
         &connection_id,
         source_file.as_deref(),
@@ -960,13 +975,9 @@ pub fn resolve_credential(
         credential_type = %credential_type,
         "Resolving credential"
     );
-    match manager.get(&key) {
-        Ok(value) => Ok(value),
-        Err(e) => {
-            warn!("Failed to resolve credential for {}: {}", connection_id, e);
-            Ok(None)
-        }
-    }
+    manager
+        .get(&key)
+        .map_err(|e| read_failure(&manager, &connection_id, &e))
 }
 
 /// Resolve the schema secrets other than `password` stored for a saved

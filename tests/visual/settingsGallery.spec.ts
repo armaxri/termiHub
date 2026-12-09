@@ -149,6 +149,8 @@ const STATES = {
   "automation--local-programs":
     "Let automations run programs on this computer, and see which are allowed (#6677).",
   "security--trusted-hosts": "Forget a remembered SSH host key: where is the list? (#6677)",
+  "security--saved-passwords":
+    "Forget one connection's saved password: which connections have one? (#6965)",
   "security--trusted-hosts-populated":
     "Revoke the right key among several hosts: which key is which type, trusted when? (#6968)",
   "security--trusted-hosts-filtered": "Find one host in a long list of trusted hosts (#6968)",
@@ -339,6 +341,31 @@ for (const viewport of WINDOWS) {
         });
         await page.locator(id("ssh-trust-host")).waitFor();
         await shot(page, "security--trusted-hosts");
+      });
+
+      test("security, saved connection passwords", async ({ page }) => {
+        await boot(page, theme, "security", {
+          ...KEYCHAIN,
+          answers: {
+            list_saved_secret_owners: [
+              { ownerId: "c-bastion", name: "Bastion", kinds: ["keyPassphrase", "field"] },
+              { ownerId: "c-prod-db", name: "Prod database", kinds: ["password"] },
+              {
+                ownerId: "ext:team:c-build",
+                name: "Build server (team-connections.json)",
+                kinds: ["password"],
+              },
+              { ownerId: "c-gone", name: null, kinds: ["password"] },
+            ],
+          },
+        });
+        const section = page.locator(id("saved-connection-secrets"));
+        await page.locator(id("saved-connection-secrets-list")).waitFor();
+        await expect(page.locator(id("saved-connection-secrets-count"))).toContainText(
+          "Saved for 4 connections"
+        );
+        await section.scrollIntoViewIfNeeded();
+        await shot(page, "security--saved-passwords");
       });
 
       test("security, trusted hosts populated", async ({ page }) => {
