@@ -763,7 +763,8 @@ pnpm run format:check    # Prettier check (format to auto-fix)
 pnpm test                # Vitest single run
 pnpm test:watch          # Vitest watch mode
 pnpm test:coverage       # Vitest with coverage
-pnpm build               # TypeScript check + Vite build
+pnpm build               # TypeScript check of the app (no tests) + Vite build
+pnpm exec tsc --noEmit   # TypeScript check of src/ including the tests
 
 # Rust workspace (all crates)
 cargo fmt --all -- --check
