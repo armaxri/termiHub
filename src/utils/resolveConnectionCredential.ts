@@ -61,14 +61,17 @@ async function lookup(
 /**
  * Attempt to resolve a credential from the credential store.
  *
- * Resolution logic:
+ * One rule for every auth method (#6963): a stored per-connection secret is
+ * used **if and only if** the connection's "Save credentials" box
+ * (`savePassword`) is on.
+ *
  * - `credentialRef` set (a shared named credential, #3557) → look up **only**
- *   that credential — for password auth, and for key auth regardless of
+ *   that credential, for password and key auth, regardless of
  *   `savePassword`. The per-connection secret is never consulted, so a rotated
  *   shared secret cannot be shadowed by a stale per-connection copy.
- * - `authMethod === "password"` → look up `"password"` from store
- * - `authMethod === "key"` and `savePassword` is true → look up `"key_passphrase"`
- * - `authMethod === "agent"` or no `savePassword` → skip, return null
+ * - `savePassword === true` → `"password"` for password auth,
+ *   `"key_passphrase"` for key auth.
+ * - Otherwise (box off, agent auth) → skip, return null: the caller prompts.
  *
  * Errors from the store are caught and treated as "not found".
  *
@@ -84,14 +87,15 @@ export async function resolveConnectionCredential(
   sourceFile?: string | null
 ): Promise<CredentialResolution> {
   const ref = credentialRef?.trim() || undefined;
-  if (authMethod === "password") {
+  const reads = savePassword === true || ref !== undefined;
+  if (authMethod === "password" && reads) {
     return lookup(connectionId, "password", ref, sourceFile);
   }
 
-  if (authMethod === "key" && (savePassword || ref)) {
+  if (authMethod === "key" && reads) {
     return lookup(connectionId, "key_passphrase", ref, sourceFile);
   }
 
-  // agent auth or key without savePassword — no credential to resolve
+  // agent auth, or the Save box is off — no credential to resolve
   return { password: null, usedStoredCredential: false, credentialType: "password" };
 }

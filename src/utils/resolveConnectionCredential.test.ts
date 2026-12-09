@@ -20,10 +20,56 @@ describe("resolveConnectionCredential", () => {
     vi.clearAllMocks();
   });
 
+  describe("the Save box decides whether a stored secret is used (#6963)", () => {
+    const cases: Array<{
+      auth: "password" | "key";
+      save: boolean | undefined;
+      reads: boolean;
+    }> = [
+      { auth: "password", save: true, reads: true },
+      { auth: "password", save: false, reads: false },
+      { auth: "password", save: undefined, reads: false },
+      { auth: "key", save: true, reads: true },
+      { auth: "key", save: false, reads: false },
+      { auth: "key", save: undefined, reads: false },
+    ];
+    it.each(cases)(
+      "$auth auth, Save $save → reads stored: $reads",
+      async ({ auth, save, reads }) => {
+        mockedResolveCredential.mockResolvedValue("stored");
+        const type = auth === "key" ? "key_passphrase" : "password";
+
+        const result = await resolveConnectionCredential("c", auth, save);
+
+        if (reads) {
+          expect(mockedResolveCredential).toHaveBeenCalledWith("c", type, undefined);
+          expect(result.usedStoredCredential).toBe(true);
+          expect(result.credentialType).toBe(type);
+        } else {
+          expect(mockedResolveCredential).not.toHaveBeenCalled();
+          expect(result.usedStoredCredential).toBe(false);
+          expect(result.password).toBeNull();
+        }
+      }
+    );
+
+    it.each(["password", "key"] as const)(
+      "%s auth with a shared credential reads it whatever the box says",
+      async (auth) => {
+        mockedResolveNamed.mockResolvedValue("shared");
+
+        const result = await resolveConnectionCredential("c", auth, false, "nc-1");
+
+        expect(result.usedStoredCredential).toBe(true);
+        expect(mockedResolveCredential).not.toHaveBeenCalled();
+      }
+    );
+  });
+
   it("resolves stored password for password auth", async () => {
     mockedResolveCredential.mockResolvedValue("stored-pw");
 
-    const result = await resolveConnectionCredential("conn-1", "password");
+    const result = await resolveConnectionCredential("conn-1", "password", true);
 
     expect(mockedResolveCredential).toHaveBeenCalledWith("conn-1", "password", undefined);
     expect(result).toEqual({
@@ -36,7 +82,7 @@ describe("resolveConnectionCredential", () => {
   it("looks up an external connection's secret in its own file (#3591)", async () => {
     mockedResolveCredential.mockResolvedValue("ext-pw");
 
-    await resolveConnectionCredential("x", "password", undefined, undefined, "/team.json");
+    await resolveConnectionCredential("x", "password", true, undefined, "/team.json");
 
     expect(mockedResolveCredential).toHaveBeenCalledWith("x", "password", "/team.json");
   });
@@ -44,7 +90,7 @@ describe("resolveConnectionCredential", () => {
   it("returns null when no stored password exists", async () => {
     mockedResolveCredential.mockResolvedValue(null);
 
-    const result = await resolveConnectionCredential("conn-1", "password");
+    const result = await resolveConnectionCredential("conn-1", "password", true);
 
     expect(mockedResolveCredential).toHaveBeenCalledWith("conn-1", "password", undefined);
     expect(result).toEqual({
@@ -92,7 +138,7 @@ describe("resolveConnectionCredential", () => {
   it("treats empty string password as not found", async () => {
     mockedResolveCredential.mockResolvedValue("");
 
-    const result = await resolveConnectionCredential("conn-1", "password");
+    const result = await resolveConnectionCredential("conn-1", "password", true);
 
     expect(result).toEqual({
       password: null,
@@ -116,7 +162,7 @@ describe("resolveConnectionCredential", () => {
   it("falls through on store error for password auth", async () => {
     mockedResolveCredential.mockRejectedValue(new Error("Store locked"));
 
-    const result = await resolveConnectionCredential("conn-5", "password");
+    const result = await resolveConnectionCredential("conn-5", "password", true);
 
     expect(result).toEqual({
       password: null,
@@ -200,7 +246,7 @@ describe("resolveConnectionCredential", () => {
     it("treats an empty reference as no reference", async () => {
       mockedResolveCredential.mockResolvedValue("own");
 
-      const result = await resolveConnectionCredential("conn-1", "password", false, "");
+      const result = await resolveConnectionCredential("conn-1", "password", true, "");
 
       expect(mockedResolveNamed).not.toHaveBeenCalled();
       expect(result.password).toBe("own");

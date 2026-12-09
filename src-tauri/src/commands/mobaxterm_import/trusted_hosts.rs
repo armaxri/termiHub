@@ -287,10 +287,10 @@ pub fn import_host_keys_from_raw(
             HostKeyTrust::New => {}
         }
         let verdict = if added.contains_key(&hp) {
-            store.remember(&hp, &key.fingerprint);
+            store.remember_key(&hp, &key.fingerprint, Some(&key.key_type));
             TrustLookup::Unknown
         } else {
-            store.remember_if_unknown(&hp, &key.fingerprint)
+            store.remember_if_unknown(&hp, &key.fingerprint, Some(&key.key_type))
         };
         match verdict {
             TrustLookup::Unknown => {

@@ -195,6 +195,9 @@ pub struct ConnectionManager {
     /// Serializes a save's store-then-prune with the hop-secret sweep, so the
     /// sweep never judges a secret against a file the save has not written yet.
     hop_prune: Mutex<()>,
+    /// Set once connections holding a stored secret without the Save flag
+    /// were given the flag (#6963), so later calls skip the scan.
+    save_flags_migrated: std::sync::atomic::AtomicBool,
 }
 
 impl ConnectionManager {
@@ -227,6 +230,7 @@ impl ConnectionManager {
             main_field_secrets_moved: std::sync::atomic::AtomicBool::new(false),
             hop_secrets_swept: std::sync::atomic::AtomicBool::new(false),
             hop_prune: Mutex::new(()),
+            save_flags_migrated: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -254,6 +258,7 @@ impl ConnectionManager {
             main_field_secrets_moved: std::sync::atomic::AtomicBool::new(false),
             hop_secrets_swept: std::sync::atomic::AtomicBool::new(false),
             hop_prune: Mutex::new(()),
+            save_flags_migrated: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -808,6 +813,13 @@ impl ConnectionManager {
         // folder + name and deduplicate sibling names (which may rename it or a
         // sibling). A move by drag-and-drop only updates `folder_id`, not `id`.
         let previous = connections.iter().find(|c| c.id == connection.id).cloned();
+        // Save unticked: its stored secret goes too (#6963), before the write.
+        forget_unticked_secret(
+            previous.as_ref(),
+            &connection,
+            None,
+            &*self.credential_store,
+        )?;
         // The editor's copy may predate a connect: never move the stamp back.
         let connection = keep_newest_last_used(connection, previous.as_ref());
         let mut placement = place_connection(
@@ -1218,6 +1230,13 @@ impl ConnectionManager {
         let scope = self.external_scope(file_path);
         let pruning = self.hop_prune.lock().unwrap_or_else(|e| e.into_inner());
         let previous = self.read_connection(&conn_id, Some(file_path)).ok();
+        // Save unticked: its stored secret goes too (#6963), before the write.
+        forget_unticked_secret(
+            previous.as_ref(),
+            &connection,
+            Some(&scope),
+            &*self.credential_store,
+        )?;
         let connection = keep_newest_last_used(connection, previous.as_ref());
         let mut conn = prepare_for_storage(connection, Some(&scope), &*self.credential_store)?;
         conn.source_file = None; // Strip before writing to disk
@@ -1535,6 +1554,13 @@ impl ConnectionManager {
         // it follows the connection below like every other secret.
         let pruning = self.hop_prune.lock().unwrap_or_else(|e| e.into_inner());
         let previous = self.read_connection(&connection_id, current_source).ok();
+        // Save unticked: its stored secret goes too (#6963), before it moves.
+        forget_unticked_secret(
+            previous.as_ref(),
+            &connection,
+            source_scope.as_deref(),
+            &*self.credential_store,
+        )?;
         let mut disk_conn =
             prepare_for_storage(connection, source_scope.as_deref(), &*self.credential_store)?;
         disk_conn.source_file = None; // Strip before writing to disk
@@ -3561,6 +3587,14 @@ mod hop_secrets;
 
 #[path = "manager_duplicate.rs"]
 mod duplicate;
+
+#[path = "manager_save_flag.rs"]
+mod save_flag;
+use save_flag::forget_unticked_secret;
+
+#[cfg(test)]
+#[path = "manager_save_flag_tests.rs"]
+mod save_flag_tests;
 pub use duplicate::DuplicatedConnection;
 
 #[cfg(test)]
