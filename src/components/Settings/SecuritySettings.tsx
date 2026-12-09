@@ -39,6 +39,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { clock } from "@/utils/clock";
 import { credentialStorageNeedsChoice } from "@/utils/credentialStorageChoice";
 import { CREDENTIAL_STORAGE_NOT_CHOSEN_TEXT } from "@/utils/credentialStorageCopy";
+import { PasswordLockState } from "./PasswordLockState";
 
 interface SecuritySettingsProps {
   visibleFields?: Set<string>;
@@ -532,6 +533,8 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
           {show("credentialAutoLockMinutes") && (
             <div className="settings-panel__section">
               <SettingsSectionHeading>Master password options</SettingsSectionHeading>
+
+              <PasswordLockState autoLockMinutes={settings.credentialAutoLockMinutes ?? 15} />
 
               <SettingsField
                 label={AUTO_LOCK_LABEL}

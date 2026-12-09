@@ -519,6 +519,10 @@ The product run grades this in `tests/system/tests/test_product_run_rows_names.p
 - **A lost agent off-screen** toasts once: "Lost the connection to “Build Box”", with the reason
   and **Show agent**, only when the Connections view does not show. A user Disconnect or
   Shutdown never toasts.
+- **Settings nav:** the page where the step is done carries the same dot, and the tab's
+  accessible name adds what it says ("Passwords, Keychain unavailable"). Passwords while the
+  keychain can't be reached or no password storage was chosen, Updates while the gear has its dot,
+  Plugins while plugin updates wait (#7141).
 - **Sidebar rows:** a plugin with an update carries the same amber dot, named "Update available".
   A plugin whose update check failed carries a red dot, named "Update check failed", until a
   check succeeds; the failure toast names the plugins and offers Retry (#7160).

@@ -72,6 +72,7 @@ import { searchShortcutActions } from "./shortcutSearch";
 import { ShortcutSearchResults } from "./ShortcutSearchResults";
 import { SettingsNoResults } from "./SettingsNoResults";
 import { SettingsNav, settingsTabId } from "./SettingsNav";
+import { useSettingsNavAttention } from "./useSettingsNavAttention";
 import { SettingsSearch } from "./SettingsSearch";
 import {
   SETTINGS_FIELD_ATTR,
@@ -234,6 +235,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   // The content is the tab panel of the category nav (#6598).
   const panelId = useId();
+  const navAttention = useSettingsNavAttention();
   // The field the user last pointed at or typed into, and the field whose edit
   // the pending debounced save carries (captured when the change happens, so a
   // click elsewhere during the debounce never moves the acknowledgment).
@@ -857,6 +859,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
           highlightedCategories={highlightedCategories}
           isCompact={isCompact}
           panelId={panelId}
+          attention={navAttention}
         />
         <div
           ref={contentRef}

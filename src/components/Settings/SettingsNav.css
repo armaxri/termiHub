@@ -239,3 +239,28 @@
   margin-left: auto;
   padding-left: var(--spacing-sm);
 }
+
+/* A page that waits for a step (#7141): the gear's dot, at the row's end. In
+   the icon strip it sits on the icon's corner, as on the gear. */
+.settings-nav__dot {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.settings-nav--compact .settings-nav__item,
+.settings-nav__more {
+  position: relative;
+}
+
+.settings-nav--compact .settings-nav__dot,
+.settings-nav__more .settings-nav__dot {
+  position: absolute;
+  top: var(--spacing-xs);
+  right: var(--spacing-xs);
+  margin: 0;
+  pointer-events: none;
+}
+
+.settings-nav__more-dot {
+  margin-left: var(--spacing-xs);
+}

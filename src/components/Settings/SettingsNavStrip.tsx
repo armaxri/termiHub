@@ -9,6 +9,8 @@ import {
   MenuRadioItem,
 } from "@/components/ui/Menu";
 import { Tooltip, TooltipProvider } from "@/components/ui/Tooltip";
+import { StatusDot } from "@/components/ui/StatusDot";
+import type { Attention } from "@/utils/attention";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useStripLayout } from "./useStripFit";
 
@@ -32,6 +34,8 @@ export interface SettingsNavStripProps {
   renderItem: (cat: CategoryItem, overflowed: boolean, labelled: boolean) => ReactNode;
   /** The tabs' arrow-key handler, which the More button shares for Left/Right. */
   onArrowKey: (e: React.KeyboardEvent) => void;
+  /** Categories that wait for a step (#7141): More and its menu rows show their dot. */
+  attention?: Partial<Record<string, Attention>>;
 }
 
 /**
@@ -58,6 +62,7 @@ export function SettingsNavStrip({
   highlightedCategories,
   renderItem,
   onArrowKey,
+  attention,
 }: SettingsNavStripProps) {
   const stripRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -73,7 +78,15 @@ export function SettingsNavStrip({
   // During a search, More stands out when the menu holds a match.
   const moreDimmed =
     highlightedCategories !== undefined && !overflow.some((c) => highlightedCategories.has(c.id));
-  const moreLabel = activeLabel ? `More categories (${activeLabel} open)` : "More categories";
+  // A marked category inside More marks More too (#7141): red when one is red.
+  const moreMarks = overflow.flatMap((c) => {
+    const mark = attention?.[c.id];
+    return mark ? [mark] : [];
+  });
+  const moreTone = moreMarks.some((m) => m.tone === "error") ? "error" : moreMarks[0]?.tone;
+  const moreName = activeLabel ? `More categories (${activeLabel} open)` : "More categories";
+  const moreLabel =
+    moreMarks.length > 0 ? `${moreName}, ${moreMarks.map((m) => m.label).join(", ")}` : moreName;
 
   const lastInput = useLastInput();
   const noteKey = useFocusFollowsActive(stripRef, moreRef, activeCategory, activeInMore);
@@ -124,6 +137,15 @@ export function SettingsNavStrip({
                   }}
                 >
                   <MoreHorizontal size={ICON_SIZE.md} aria-hidden="true" />
+                  {moreTone && (
+                    <StatusDot
+                      tone={moreTone}
+                      size="sm"
+                      className="settings-nav__dot"
+                      testId="settings-more-categories-dot"
+                      ariaHidden
+                    />
+                  )}
                 </button>
               </DropdownMenuTrigger>
             </Tooltip>
@@ -146,6 +168,7 @@ export function SettingsNavStrip({
               <MenuRadioGroup value={activeCategory} onValueChange={onCategoryChange}>
                 {overflow.map((cat) => {
                   const Icon = iconMap[cat.id];
+                  const mark = attention?.[cat.id];
                   const dimmed =
                     highlightedCategories !== undefined && !highlightedCategories.has(cat.id);
                   return (
@@ -166,6 +189,15 @@ export function SettingsNavStrip({
                       data-testid={`settings-more-category-${cat.id}`}
                     >
                       {cat.label}
+                      {mark && (
+                        <StatusDot
+                          tone={mark.tone}
+                          size="sm"
+                          className="settings-nav__more-dot"
+                          testId={`settings-more-category-${cat.id}-dot`}
+                          label={mark.label}
+                        />
+                      )}
                       <MenuItemIndicator className="settings-nav__more-check">
                         <Check size={ICON_SIZE.sm} aria-hidden="true" />
                       </MenuItemIndicator>

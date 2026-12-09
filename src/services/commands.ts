@@ -88,7 +88,7 @@ export function buildCommands(): PaletteCommand[] {
   const commands: PaletteCommand[] = [];
   for (const binding of getDefaultBindings()) {
     const runner = getRunner(binding.action);
-    if (!runner) continue;
+    if (!runner || runner.isShown?.() === false) continue;
     const available = runner.isAvailable();
     commands.push({
       id: binding.action,

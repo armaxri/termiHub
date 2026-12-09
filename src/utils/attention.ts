@@ -19,9 +19,14 @@
  * - a **gear dot**: an app-level step is pending (app update available,
  *   downloading or ready to restart); the gear menu's "Updates" item repeats it;
  * - a **status-bar chip** carries a `StatusDot` of the same tone, and its
- *   accessible name says the count.
+ *   accessible name says the count;
+ * - a **Settings nav dot** marks the page where the step is done (#7141):
+ *   Passwords while the keychain can't be reached or no storage was chosen,
+ *   Updates while the gear has its dot, Plugins while plugin updates wait.
  */
 import type { UpdateChip } from "@/components/StatusBar/updateChipState";
+import type { CredentialStoreStatusInfo } from "@/types/credential";
+import { t } from "@/i18n/catalog";
 import { serviceCountLabel, type ServiceModel } from "@/utils/serviceModel";
 
 /** The two attention tones: offered or waiting (notice), failed (error). */
@@ -187,4 +192,59 @@ export function appUpdateAttention(chip: UpdateChip | null): Attention | null {
         label: chip.dot === "error" ? "Security update available" : "Update available",
       };
   }
+}
+
+/**
+ * The keychain's attention (#7074): amber while the OS keychain can't be
+ * reached, so saved passwords can't be read or saved; `null` while it works or
+ * another store is active.
+ */
+export function keychainAttention(
+  status: CredentialStoreStatusInfo | null | undefined
+): Attention | null {
+  if (status?.mode !== "os_keychain" || status.status !== "unavailable") return null;
+  return { tone: "notice", label: t("statusBar.keychain.unavailable") };
+}
+
+/**
+ * The Passwords page's attention (#7141): the keychain can't be reached, or no
+ * password storage was chosen yet (#5187). `null` otherwise.
+ */
+export function passwordsAttention(
+  status: CredentialStoreStatusInfo | null | undefined
+): Attention | null {
+  const keychain = keychainAttention(status);
+  if (keychain) return keychain;
+  // `credentialStorageNeedsChoice`, without pulling the store into this module.
+  return status?.mode === "none" && status.storageChosen === false
+    ? { tone: "notice", label: "Password storage not chosen" }
+    : null;
+}
+
+/** What the Settings nav marks (#7141): its pages that wait for a step. */
+export interface SettingsNavAttentionSources {
+  credentialStatus: CredentialStoreStatusInfo | null | undefined;
+  updateChip: UpdateChip | null;
+  pluginUpdates: number;
+}
+
+/**
+ * The Settings nav dots by category id (#7141), from the same sources as the
+ * status bar and the gear: Passwords ({@link passwordsAttention}), Updates
+ * ({@link appUpdateAttention}) and Plugins (plugin updates waiting, amber).
+ */
+export function settingsNavAttention({
+  credentialStatus,
+  updateChip,
+  pluginUpdates,
+}: SettingsNavAttentionSources): Partial<Record<string, Attention>> {
+  const marks: Partial<Record<string, Attention>> = {};
+  const passwords = passwordsAttention(credentialStatus);
+  if (passwords) marks.security = passwords;
+  const update = appUpdateAttention(updateChip);
+  if (update) marks.updates = update;
+  if (pluginUpdates > 0) {
+    marks.plugins = { tone: "notice", label: updatesAvailableLabel(pluginUpdates) };
+  }
+  return marks;
 }

@@ -96,6 +96,15 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     configurable: true,
   },
   {
+    action: "lock-passwords",
+    label: "Lock passwords",
+    category: "general",
+    // Ships unbound (#7141); the palette shows it in master password mode only.
+    macDefault: null,
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
     action: "show-shortcuts",
     label: "Show keyboard shortcuts (also from terminal)",
     displayLabel: "Show keyboard shortcuts",
