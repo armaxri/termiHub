@@ -212,7 +212,11 @@ describe("a new one", () => {
     actions.saveEmbeddedServer.mockRejectedValueOnce(new Error("disk full"));
     await press("save");
     expect(actions.closeTab).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenLastCalledWith("disk full");
+    // The async Button's failure toast: a literal title, the error as its reason (#7012).
+    expect(toastError).toHaveBeenLastCalledWith(
+      "Couldn't complete that action",
+      expect.objectContaining({ description: "disk full" })
+    );
   });
 
   it("says what is missing beside Save, and at the field once it is tried (#5917)", async () => {
