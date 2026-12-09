@@ -140,8 +140,12 @@ class AgentUi(HarnessMixin):
     UPDATE_BANNER_APPLY = "agent-update-banner-apply"
     UPDATE_BANNER_TITLE = "agent-update-banner-title"
     UPDATE_BANNER_NOTE = "agent-update-banner-note"
-    # The compact marker on the agent row and the confirm that "Restart agent and
-    # update" shows while the agent has open session tabs (#5821).
+    # The collapsed list of open session names under the buttons (#7039); item
+    # ``i`` is ``agent-update-banner-session-<agentId>-<i>``.
+    UPDATE_BANNER_SESSIONS = "agent-update-banner-sessions"
+    UPDATE_BANNER_SESSION = "agent-update-banner-session"
+    # The compact marker on the agent row and the confirm that "Update when
+    # sessions close" shows while the agent has open session tabs (#5821, #7039).
     UPDATE_MARKER = "agent-update-marker"
     UPDATE_CONFIRM = "agent-update-confirm"
 
@@ -792,6 +796,18 @@ class AgentUi(HarnessMixin):
         )
         return self.agent_update_banner_text(agent_id)
 
+    def agent_update_banner_session_names(self, agent_id: str) -> list[str]:
+        """The session names in the strip's collapsed list (#7039), in order.
+
+        Reads ``textContent``, so the list need not be opened first.
+        """
+        names: list[str] = []
+        while True:
+            item = f"{self.UPDATE_BANNER_SESSION}-{agent_id}-{len(names)}"
+            if not self.driver.exists(item):
+                return names
+            names.append(self.driver.get_text(item).strip())
+
     def wait_no_agent_update_banner(self, agent_id: str, *, timeout: float = 10.0) -> None:
         self.wait(
             lambda: not self.agent_update_banner_present(agent_id),
@@ -819,9 +835,10 @@ class AgentUi(HarnessMixin):
         self.wait_no_agent_update_banner(agent_id)
 
     def apply_agent_update_now(self, agent_id: str) -> None:
-        """Click the strip's "Restart agent and update" (does not wait for an outcome).
+        """Click the strip's apply button (does not wait for an outcome).
 
-        With session tabs open on the agent the button asks first (#5821); this
+        It reads "Restart agent and update" on an idle agent and "Update when
+        sessions close" while sessions are open (#7039); then it asks first (#5821); this
         confirms that dialog when it appears.
 
         Fires the ``requestAgentDeferredUpdate`` desktop command against the live

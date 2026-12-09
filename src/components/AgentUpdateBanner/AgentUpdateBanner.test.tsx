@@ -6,7 +6,7 @@ import type { AgentPendingUpdate } from "@/store/appStore";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import * as api from "@/services/api";
-import { AgentUpdateBanner, AgentUpdateMarker } from "./AgentUpdateBanner";
+import { AgentUpdateBanner, AgentUpdateMarker, applyLabel, waitingNote } from "./AgentUpdateBanner";
 import { readFileSync } from "fs";
 import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
@@ -165,42 +165,80 @@ describe("AgentUpdateBanner", () => {
     expect(byTestId(dismissId)?.textContent).toBe("Later");
   });
 
-  describe("round-3 wording (#5980)", () => {
-    const consequenceId = `agent-update-banner-consequence-${AGENT_ID}`;
+  describe("button says what it does (#7039)", () => {
+    const noteId = `agent-update-banner-note-${AGENT_ID}`;
+    const sessionsId = `agent-update-banner-sessions-${AGENT_ID}`;
 
-    it("says under the apply button that the open sessions keep running", async () => {
-      await render(1);
-      expect(byTestId(consequenceId)?.textContent).toBe("Your session keeps running.");
-      await render(2);
-      expect(byTestId(consequenceId)?.textContent).toBe("Your 2 sessions keep running.");
-      // It sits after the actions, under the primary button.
-      const actions = byTestId(applyId)?.parentElement;
-      expect(actions?.nextElementSibling).toBe(byTestId(consequenceId));
-    });
-
-    it("shows no consequence line when no session is open", async () => {
+    it("offers an immediate restart only when no session is open", async () => {
       await render(0);
-      expect(byTestId(consequenceId)).toBeNull();
+      expect(byTestId(applyId)?.textContent).toBe("Restart agent and update");
+      expect(applyLabel(0)).toBe("Restart agent and update");
     });
 
-    it("keeps each session name on one line, with its full name as tooltip", async () => {
-      const name = "sys-pr-agent-24ef8dc4 · bash";
+    it("says the update waits while sessions are open", async () => {
+      await render(1);
+      expect(byTestId(applyId)?.textContent).toBe("Update when sessions close");
+      await render(3);
+      expect(byTestId(applyId)?.textContent).toBe("Update when sessions close");
+      expect(applyLabel(3)).toBe("Update when sessions close");
+    });
+
+    it("drops the 'keep running' line that contradicted a restart label", async () => {
+      await render(2);
+      expect(byTestId(`agent-update-banner-consequence-${AGENT_ID}`)).toBeNull();
+      expect(byTestId(bannerId)?.textContent).not.toContain("keep running");
+    });
+
+    it("counts the open sessions in the note, without their names", async () => {
+      const long = "sys-pr-agent-polish-ce15a8fc · bash";
       await act(async () => {
         root.render(
-          <AgentUpdateBanner agentId={AGENT_ID} agentName={AGENT_NAME} sessionNames={[name]} />
+          <AgentUpdateBanner
+            agentId={AGENT_ID}
+            agentName={AGENT_NAME}
+            sessionNames={[long, "b", "c"]}
+          />
         );
       });
-      const note = byTestId(`agent-update-banner-note-${AGENT_ID}`);
-      expect(note?.textContent).toBe(`Waits for 1 session (${name}) to close.`);
-      const session = note?.querySelector(".agent-update-banner__session");
-      expect(session?.textContent).toBe(name);
-      expect(session?.getAttribute("title")).toBe(name);
+      expect(byTestId(noteId)?.textContent).toBe("Waits for 3 open sessions to close.");
+      expect(byTestId(noteId)?.textContent).not.toContain(long);
+      expect(waitingNote(1)).toBe("Waits for 1 open session to close.");
+    });
+
+    it("lists the names in a collapsed list under the buttons", async () => {
+      const long = "sys-pr-agent-polish-ce15a8fc · bash";
+      await act(async () => {
+        root.render(
+          <AgentUpdateBanner
+            agentId={AGENT_ID}
+            agentName={AGENT_NAME}
+            sessionNames={[long, "bash 2"]}
+          />
+        );
+      });
+      const list = byTestId(sessionsId) as HTMLDetailsElement | null;
+      expect(list?.tagName).toBe("DETAILS");
+      expect(list?.open).toBe(false);
+      expect(byTestId(`agent-update-banner-sessions-toggle-${AGENT_ID}`)?.textContent).toBe(
+        "Show 2 sessions"
+      );
+      // Opening the list never moves the buttons: it comes after them.
+      const actions = byTestId(applyId)?.parentElement;
+      expect(actions?.nextElementSibling).toBe(list);
+      const first = byTestId(`agent-update-banner-session-${AGENT_ID}-0`);
+      expect(first?.textContent).toBe(long);
+      expect(first?.getAttribute("title")).toBe(long);
+      expect(byTestId(`agent-update-banner-session-${AGENT_ID}-1`)?.textContent).toBe("bash 2");
+      // Each name stays on one line (#5980), cut with an ellipsis.
       const rule = cssRule(".agent-update-banner__session");
       expect(rule["white-space"]).toBe("nowrap");
       expect(rule.overflow).toBe("hidden");
-      expect(cssRule(".agent-update-banner__session-part")["max-width"]).toBe("100%");
-      // The parentheses stay with the name.
-      expect(session?.parentElement?.textContent).toBe(`(${name})`);
+      expect(rule["text-overflow"]).toBe("ellipsis");
+    });
+
+    it("shows no session list when no session is open", async () => {
+      await render(0);
+      expect(byTestId(sessionsId)).toBeNull();
     });
   });
 
@@ -235,7 +273,7 @@ describe("AgentUpdateBanner", () => {
       const title = byTestId(`agent-update-banner-title-${AGENT_ID}`)?.textContent ?? "";
       const note = byTestId(`agent-update-banner-note-${AGENT_ID}`)?.textContent ?? "";
       expect(title.split(" ").length).toBeLessThanOrEqual(4);
-      expect(note).toBe("Waits for 2 sessions (bash, bash 2) to close.");
+      expect(note).toBe("Waits for 2 open sessions to close.");
     });
 
     it("shows neither marker nor strip once closed", async () => {
