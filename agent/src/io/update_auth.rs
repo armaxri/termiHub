@@ -35,7 +35,8 @@ use tracing::{debug, info, warn};
 
 use super::auth::{generate_token_string, write_token_file, ListenAuthToken};
 use crate::protocol::methods::{
-    UpdateAuthToken, AGENT_REQUEST_DEFERRED_UPDATE, AGENT_REQUEST_UPDATE,
+    UpdateAuthToken, AGENT_CANCEL_DEFERRED_UPDATE, AGENT_REQUEST_DEFERRED_UPDATE,
+    AGENT_REQUEST_UPDATE,
 };
 
 /// Directory (under the agent config dir) holding the per-process `--stdio`
@@ -122,7 +123,11 @@ pub fn carries_update_auth_token(line: &str) -> bool {
     serde_json::from_str::<MethodOnly<'_>>(line)
         .ok()
         .and_then(|m| m.method)
-        .is_some_and(|m| m == AGENT_REQUEST_UPDATE || m == AGENT_REQUEST_DEFERRED_UPDATE)
+        .is_some_and(|m| {
+            m == AGENT_REQUEST_UPDATE
+                || m == AGENT_REQUEST_DEFERRED_UPDATE
+                || m == AGENT_CANCEL_DEFERRED_UPDATE
+        })
 }
 
 /// Remove `<pid>.token` files in `dir` whose writing agent is provably gone
@@ -394,6 +399,9 @@ mod tests {
         ));
         assert!(carries_update_auth_token(
             r#"{"jsonrpc":"2.0","id":1,"method":"agent.request_deferred_update"}"#
+        ));
+        assert!(carries_update_auth_token(
+            r#"{"jsonrpc":"2.0","id":1,"method":"agent.cancel_deferred_update"}"#
         ));
         assert!(!carries_update_auth_token(
             r#"{"jsonrpc":"2.0","id":1,"method":"connection.list"}"#

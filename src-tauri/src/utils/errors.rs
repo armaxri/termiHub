@@ -1,4 +1,5 @@
 use termihub_core::errors::{strip_session_error_prefix, FileErrorKind, SessionError};
+use termihub_core::protocol::errors::UpdateRefusal;
 use thiserror::Error;
 
 /// Locale-independent machine codes attached to serialized IPC error strings as
@@ -228,6 +229,17 @@ pub enum IpcErrorCode {
     /// The server offers no security type termiHub supports, from a core
     /// `ConnectFailureKind::SecurityUnsupported` (#6590).
     SecurityUnsupported,
+    /// An agent update was refused because the binary's signature did not
+    /// verify (the agent's `UPDATE_SIGNATURE_REJECTED`, or the desktop's own
+    /// check before upload). The security failure: nothing was changed, and
+    /// the frontend never offers a retry (#7126).
+    UpdateSignatureRejected,
+    /// The agent refused an older version by its downgrade policy
+    /// (`UPDATE_DOWNGRADE_REFUSED`, #7126).
+    UpdateDowngradeRefused,
+    /// The agent refused the update request: this desktop did not present
+    /// the agent instance's update auth token (`UPDATE_UNAUTHORIZED`, #7126).
+    UpdateUnauthorized,
 }
 
 impl IpcErrorCode {
@@ -246,6 +258,17 @@ impl IpcErrorCode {
             _ => None,
         }
         .or_else(|| Self::from_connect_failure_slug(slug))
+        .or_else(|| UpdateRefusal::from_code(slug).map(Self::from_update_refusal))
+    }
+
+    /// The code for an agent's update refusal (#7126). Exhaustive, so a new
+    /// refusal is a compile error here until it is given a code.
+    pub fn from_update_refusal(refusal: UpdateRefusal) -> Self {
+        match refusal {
+            UpdateRefusal::SignatureRejected => Self::UpdateSignatureRejected,
+            UpdateRefusal::DowngradeRefused => Self::UpdateDowngradeRefused,
+            UpdateRefusal::Unauthorized => Self::UpdateUnauthorized,
+        }
     }
 
     /// Map a core `ConnectFailureKind` slug (I18N-009) to its code, so a typed
@@ -528,6 +551,13 @@ impl TerminalError {
     /// (See also [`TerminalError::network_failure`].)
     pub fn already_connected(message: impl std::fmt::Display) -> Self {
         TerminalError::RemoteError(with_code(codes::ALREADY_CONNECTED, message))
+    }
+
+    /// An agent update refused for `refusal` (#7126): a remote error tagged
+    /// with the refusal's slug, so the envelope `code` names it and the
+    /// marker is stripped from the shown message.
+    pub fn update_refused(refusal: UpdateRefusal, message: impl std::fmt::Display) -> Self {
+        TerminalError::RemoteError(with_code(refusal.code(), message))
     }
 
     /// A network tool's failure (#6846): a [`TerminalError::NetworkError`]

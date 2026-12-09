@@ -119,6 +119,9 @@ export const CHECKED_TITLES: Record<string, Record<string, string>> = {
   "components/UpdateNotification/appUpdateActions.ts": {
     "copy.title": "appUpdateError.test.ts checks every describeAppUpdateError title",
   },
+  "components/AgentUpdateBanner/agentUpdateError.ts": {
+    "copy.title": "agentUpdateError.test.ts checks every describeAgentUpdateFailure title",
+  },
   "components/Settings/ImportMigrationSettings.tsx": {
     "readFailureTitle(selected)": "importFileMessages.test.ts checks readFailureTitle",
     "readFailureTitle(filePath)": "importFileMessages.test.ts checks readFailureTitle",

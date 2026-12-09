@@ -862,6 +862,7 @@ mod tests {
             expected_sha256: None,
             signature: None,
             pinned_version: None,
+            held: false,
         }
     }
 
