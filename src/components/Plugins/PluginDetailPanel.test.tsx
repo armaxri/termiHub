@@ -388,6 +388,28 @@ describe("PluginDetailPanel (#1997)", () => {
       await Promise.resolve();
     });
     expect(uninstallPlugin).toHaveBeenCalledWith("k8s");
+    // The confirm closes at once, so the success toast never lands in its
+    // status line as the tab closes (#7160).
+    expect(document.querySelector('[data-testid="plugin-uninstall-confirm"]')).toBeNull();
+  });
+
+  it("swallows a failed uninstall after the confirm closed: the store toasts it (#7160)", async () => {
+    const uninstallPlugin = vi.fn(() => Promise.reject(new Error("in use")));
+    useAppStore.setState({ plugins: [plugin("active")], uninstallPlugin });
+    render();
+    act(() =>
+      container
+        .querySelector('[data-testid="plugin-action-uninstall"]')!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    );
+    await act(async () => {
+      document
+        .querySelector('[data-testid="plugin-uninstall-confirm"]')!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(uninstallPlugin).toHaveBeenCalledWith("k8s");
+    expect(document.querySelector('[data-testid="plugin-uninstall-confirm"]')).toBeNull();
   });
 
   it("shows the reason and Uninstall for a plugin whose manifest no longer validates (#4392)", async () => {
