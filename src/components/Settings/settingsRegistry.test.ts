@@ -363,6 +363,23 @@ describe("settingsRegistry", () => {
     });
   });
 
+  describe("the startup restore setting names tabs, not the session (#7078)", () => {
+    const restore = () => SETTINGS_REGISTRY.find((s) => s.id === "restoreLastSessionOnStartup")!;
+
+    it("is labeled by the tabs it reopens", () => {
+      expect(restore().label).toBe("Reopen last tabs on startup");
+      expect(restore().description).not.toMatch(/previous session/i);
+      expect(restore().description).toContain("Shells start fresh");
+    });
+
+    it.each(["restore last session", "restore previous session", "restore session", "reopen"])(
+      "is still found by %s",
+      (query) => {
+        expect(filterSettings(query).map((s) => s.id)).toContain("restoreLastSessionOnStartup");
+      }
+    );
+  });
+
   describe("search follows relocated settings (UX-029)", () => {
     it("still finds serial scanning by keyword and routes it to Serial", () => {
       expect(filterSettings("ttyAMA").some((s) => s.id === "serialPortScanPrefixes")).toBe(true);

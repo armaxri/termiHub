@@ -1,3 +1,4 @@
+import { t } from "@/i18n/catalog";
 import { EXPERIMENTAL_SETTING_HINT, EXPERIMENTAL_SETTING_LABEL } from "@/utils/experimentalSetting";
 
 export type SettingsCategory =
@@ -1209,11 +1210,14 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   },
   {
     id: "restoreLastSessionOnStartup",
-    label: "Restore last session on startup",
-    description:
-      "Never, ask, or always reopen the tabs and layout from your previous session when the app starts",
+    label: t("restore.setting.label"),
+    description: t("restore.setting.description"),
     category: "sessions",
     keywords: [
+      // The setting's old name (#7078), so searching for it still finds it.
+      "restore last session on startup",
+      "restore previous session",
+      "restore session",
       "restore",
       "session",
       "startup",

@@ -1,4 +1,4 @@
-/* Tab list shown inside the "Restore previous session?" dialog. */
+/* Tab list shown inside the "Reopen your last tabs?" dialog. */
 
 .session-restore__tabs {
   list-style: none;
@@ -48,4 +48,12 @@
   flex-shrink: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
+}
+
+/* What reopening means, said once under the list (#7078). */
+.session-restore__note {
+  margin: var(--spacing-md) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
 }

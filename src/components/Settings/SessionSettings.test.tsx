@@ -127,9 +127,10 @@ describe("SessionSettings", () => {
     container.remove();
   });
 
-  it("renders the Restore and Session history groups with their controls", () => {
+  it("renders the Startup and Session history groups with their controls", () => {
     renderWith(defaultSettings);
-    expect(container.textContent).toContain("Restore");
+    expect(container.textContent).toContain("Startup");
+    expect(container.textContent).toContain("Reopen last tabs on startup");
     expect(container.textContent).toContain("Session history");
     expect(query("settings-restore-last-session-mode")).not.toBeNull();
     expect(query("settings-session-history-enabled")).not.toBeNull();
