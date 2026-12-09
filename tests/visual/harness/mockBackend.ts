@@ -1551,7 +1551,13 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "load_last_session":
     case "get_default_shell":
       return null;
+    // Every session-history call answers the (empty) history list (#7058).
     case "get_session_history":
+    case "record_session":
+    case "set_history_entry_pinned":
+    case "mark_history_entry_promoted":
+    case "remove_history_entry":
+    case "clear_session_history":
     case "get_agent_crash_notices":
     case "folder_paste_take_interrupted":
     case "get_recovery_warnings":
