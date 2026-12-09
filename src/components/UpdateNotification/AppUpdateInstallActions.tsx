@@ -1,7 +1,7 @@
 import { Download, RotateCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { Button, Progress } from "@/components/ui";
-import { downloadLabel } from "./installRoute";
+import { downloadLabel, inAppInstallRuledOut } from "./installRoute";
 import { downloadUpdate, restartToUpdate } from "./appUpdateActions";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./AppUpdateInstallActions.css";
@@ -62,8 +62,9 @@ export function AppUpdateInstallActions({ testIdPrefix }: AppUpdateInstallAction
     );
   }
 
-  // A refused signature is never retried from here (#6898).
-  if (failure?.kind === "signature" && failure.version === offeredVersion) return null;
+  // A refused signature, or an install that can't update itself, is never
+  // retried from here (#6898): the downloads page is the way on.
+  if (inAppInstallRuledOut(failure, offeredVersion)) return null;
 
   return (
     <Button

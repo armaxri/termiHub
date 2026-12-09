@@ -62,7 +62,9 @@
   color: var(--text-secondary);
 }
 
+/* Why the update is installed by hand, what to do, and that data is kept (#7040). */
 .update-settings__install-hint {
+  max-width: 60ch;
   margin: var(--spacing-sm) 0 0;
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
@@ -83,4 +85,9 @@
 /* Latest version sits under the build-info block (#7020). */
 .update-settings__latest {
   margin-top: var(--spacing-md);
+}
+
+/* The word next to the status dot (#7040). */
+.update-settings__available-label {
+  color: var(--text-secondary);
 }

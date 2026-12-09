@@ -125,6 +125,10 @@ class TestProductRunUpdater(ProductRunUi, SettingsUi, SystemTest):
             assert "ui-btn--primary" in (
                 self.driver.get_attribute("update-open-downloads", "class") or ""
             ), "the downloads page must be the primary action without an updater key"
-            assert not self.driver.exists("update-install-hint"), (
-                "no hint while the build simply has no updater key"
+            # Why there is no in-app install, what to do, and that data is kept (#7040).
+            assert self.driver.exists("update-install-hint"), (
+                "a build without an updater key must say why it installs by hand"
             )
+            hint = self.driver.get_text("update-install-hint").strip()
+            self.evidence(f"manual-install hint: {hint!r}")
+            assert f"v{FEED_VERSION}" in hint and "settings are kept" in hint, hint

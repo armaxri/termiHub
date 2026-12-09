@@ -1,4 +1,4 @@
-import type { ReleasePageReason } from "@/types/generated/ReleasePageReason";
+import type { AppUpdateErrorKind } from "@/types/generated/AppUpdateErrorKind";
 import type { UpdateInfo } from "@/types/connection";
 
 /** Whether this update installs in place through the signed updater (#5758). */
@@ -6,24 +6,47 @@ export function isInAppUpdate(info: UpdateInfo | null | undefined): boolean {
   return info?.available === true && info.installMethod === "inApp";
 }
 
+/** Said under every manual-install hint: what happens to the user's data. */
+export const DATA_KEPT = "Your connections and settings are kept.";
+
 /**
- * Why an update is installed from the downloads page, for the few reasons the
- * user can act on or should know about (#5758). `null` for the default cases
- * (no updater key yet, develop builds), which simply keep the downloads page.
+ * Why this build can't install `info`'s update in place, and what the user does
+ * instead (#7040): one sentence each, shown under the downloads button. The
+ * reason is the backend's `releasePageReason` when it knows one (#5758); an
+ * install the backend refused as `unavailable` (#6898) reads as the generic
+ * case. Every variant ends with {@link DATA_KEPT}, or says where the data lives.
  */
-export function releasePageHint(reason: ReleasePageReason | undefined): string | null {
-  switch (reason) {
+export function manualInstallHint(info: UpdateInfo): string {
+  const target = info.channel === "develop" ? "the newer build" : `v${info.latestVersion}`;
+  const overThis = `Download ${target} and install it over this one. ${DATA_KEPT}`;
+  switch (info.releasePageReason) {
+    case "notStableChannel":
+      return `Develop builds don't install updates themselves. ${overThis}`;
+    case "noUpdaterKey":
+      return `This build isn't signed for in-app updates, so it can't install them itself. ${overThis}`;
     case "packageManager":
-      return "Installed from a .deb or .rpm package: update it from the downloads page or your package manager.";
+      return `termiHub was installed from a .deb or .rpm package, so your package manager updates it. Update it there, or install the ${target} package from the downloads page. ${DATA_KEPT}`;
     case "portable":
-      return "Portable copy: replace it with the new download.";
+      return `This portable copy can't update itself. Download ${target} and replace the program with it, keeping the data folder next to it: your connections and settings are in there.`;
     case "isolatedInstance":
-      return "This instance runs on an isolated profile, so it is not updated in place.";
+      return `This instance runs on an isolated profile, so it isn't updated in place. ${overThis}`;
     case "unsupportedInstall":
-      return "This install type has no in-app update: use the downloads page.";
     default:
-      return null;
+      return `This build can't install updates itself. ${overThis}`;
   }
+}
+
+/**
+ * Whether the last in-app failure for `version` rules out installing it in
+ * place (#6898): a refused signature (the file was discarded) or a backend that
+ * says this install can't update itself. Only the downloads page is left then.
+ */
+export function inAppInstallRuledOut(
+  failure: { kind: AppUpdateErrorKind; version: string | null } | null | undefined,
+  version: string | null | undefined
+): boolean {
+  if (!failure || failure.version !== version) return false;
+  return failure.kind === "signature" || failure.kind === "unavailable";
 }
 
 /** "Downloading… 42%" (or without a percentage when the size is unknown). */

@@ -326,23 +326,35 @@ export function formatCalendarDate(value: DateInput | null | undefined): string 
 }
 
 /**
- * Format a build timestamp (date, time and time zone) in the UI locale, e.g.
- * `Nov 13, 2026, 10:42 AM GMT+1` in `en-US` or `13. Nov. 2026, 10:42 MEZ` in
- * `de-DE` (#5652). Returns an empty string for a missing or unparseable input so
- * the caller can hide the line instead of showing `"Invalid Date"`.
+ * The one date-and-time format for "when" facts shown side by side (#7040):
+ * build date, last update check, a backup's creation time. Day, short month,
+ * year and minutes in the UI locale, e.g. `Dec 9, 2026, 1:14 AM` in `en-US` or
+ * `9. Dez. 2026, 01:14` in `de-DE` — the month is a word, so `12/9` vs `9/12`
+ * never needs guessing. Returns an empty string for a missing or unparseable
+ * input so the caller can hide the line instead of showing `"Invalid Date"`.
  */
-export function formatBuildDate(value: DateInput | null | undefined): string {
+export function formatDateTime(value: DateInput | null | undefined): string {
   if (value === null || value === undefined || value === "") return "";
   const date = toValidDate(value);
   if (!date) return "";
-  return new Intl.DateTimeFormat(resolveUiLocale(), {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  }).format(date);
+  return new Intl.DateTimeFormat(resolveUiLocale(), DATE_TIME_OPTIONS).format(date);
+}
+
+const DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+};
+
+/**
+ * Format a build timestamp (#5652) in {@link formatDateTime}'s one format, so
+ * the build date reads like the "Last checked" time next to it (#7040). The raw
+ * UTC time stays in the row's tooltip and in "Copy build info".
+ */
+export function formatBuildDate(value: DateInput | null | undefined): string {
+  return formatDateTime(value);
 }
 
 /**

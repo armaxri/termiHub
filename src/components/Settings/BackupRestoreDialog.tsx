@@ -30,7 +30,7 @@ import { useOlderPasswordImport } from "./OlderPasswordImport";
 import { getBasename } from "@/utils/paths";
 import { useAppStore } from "@/store/appStore";
 import { CREDENTIALS_NOT_RESTORED_TEXT } from "@/utils/credentialStorageCopy";
-import { formatAbsoluteTime } from "@/utils/formatters";
+import { formatDateTime } from "@/utils/formatters";
 import { midSentence } from "./backupExportForm";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./CredentialVault.css";
@@ -114,7 +114,7 @@ export function defaultChoices(preview: BackupRestorePreview): Record<string, Se
 
 /** "Created 23 Nov 2026 23:05 · termiHub 0.1.0": where the backup came from (#5824). */
 export function backupOriginText(createdAt: string, appVersion: string): string {
-  const created = `Created ${formatAbsoluteTime(createdAt) || createdAt}`;
+  const created = `Created ${formatDateTime(createdAt) || createdAt}`;
   return appVersion ? `${created} · termiHub ${appVersion}` : created;
 }
 
@@ -394,7 +394,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
             </div>
             {header && (
               <p className="credential-vault__note" data-testid="backup-restore-header">
-                Created {formatAbsoluteTime(header.createdAt) || header.createdAt}
+                Created {formatDateTime(header.createdAt) || header.createdAt}
                 {header.appVersion ? ` by termiHub ${header.appVersion}` : ""}
                 {header.encrypted ? " · encrypted" : " · not encrypted"}
               </p>
