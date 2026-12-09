@@ -224,12 +224,15 @@ describe("tabMenuCapabilities (#7061)", () => {
     });
   });
 
-  it("a terminal moves even before its session exists", () => {
-    expect(canMoveTabToWindow(makeTab("terminal", { sessionId: null }))).toBe(true);
-  });
+  it.each(["terminal", "remote-desktop", "file-browser"] as const)(
+    "a %s tab moves even before its session exists",
+    (kind) => {
+      expect(canMoveTabToWindow(makeTab(kind, { sessionId: null }))).toBe(true);
+    }
+  );
 
   it("a session-less kind without its metadata does not move", () => {
     expect(canMoveTabToWindow(makeTab("editor", {}))).toBe(false);
-    expect(canMoveTabToWindow(makeTab("remote-desktop", {}))).toBe(false);
+    expect(canMoveTabToWindow(makeTab("network-diagnostic", {}))).toBe(false);
   });
 });

@@ -13,14 +13,21 @@ export interface TabMenuCapabilities {
   moveToWindow: boolean;
 }
 
+/** Kinds that open their own connection from `tab.config` (#1901, #1680, #1335). */
+const CONNECTION_KINDS: ReadonlySet<TerminalTab["contentType"]> = new Set([
+  "terminal",
+  "remote-desktop",
+  "file-browser",
+]);
+
 /**
- * Whether the window hand-off can carry `tab` (#1901, #4501): a terminal (it
- * re-attaches or respawns from its config), any tab holding a live session
- * (remote desktop, file browser), and every session-less kind a hand-off
+ * Whether the window hand-off can carry `tab` (#1901, #4501): a connection tab
+ * (terminal, remote desktop, file browser — the destination adopts its live
+ * session or connects from its config), and every session-less kind a hand-off
  * record describes in full ({@link canMoveTabWithoutSession}).
  */
 export function canMoveTabToWindow(tab: TerminalTab): boolean {
-  if (tab.contentType === "terminal") return true;
+  if (CONNECTION_KINDS.has(tab.contentType)) return true;
   if (tab.sessionId) return true;
   return canMoveTabWithoutSession(tab);
 }
