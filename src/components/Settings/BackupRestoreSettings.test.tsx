@@ -289,8 +289,17 @@ describe("backup restore helpers", () => {
     expect(sectionSummary(sectionPreview({}))).toBe("2 in backup · 1 new · 1 differ");
     expect(sectionSummary(sectionPreview({ id: "settings" }))).toMatch(/Replaces/);
     expect(sectionSummary(sectionPreview({ id: "settings" }), false)).toBe(
-      "Not included · replace only, no merge"
+      "In this backup · replaces all your settings if ticked (no merge)"
     );
+  });
+
+  it("says an unticked Settings row is in the backup, not missing from it (#7248)", () => {
+    const unticked = sectionSummary(sectionPreview({ id: "settings" }), false);
+    expect(unticked).toMatch(/^In this backup/);
+    expect(unticked).not.toMatch(/not included/i);
+    expect(unticked).not.toMatch(/empty/i);
+    // The replace-only hint is a trailing hint, not the first words.
+    expect(unticked.indexOf("no merge")).toBeGreaterThan(unticked.indexOf("In this backup"));
   });
 });
 
@@ -592,9 +601,15 @@ describe("BackupRestoreSettings", () => {
     expect((query("backup-restore-include-workflows") as HTMLButtonElement).disabled).toBe(true);
     expect(isChecked("backup-restore-include-settings")).toBe(false);
     expect(query("backup-restore-keep-settings")?.textContent).toMatch(/stay as they are/);
+    // Unticked still says the backup holds settings, not "Not included" (#7248).
+    expect(query("backup-restore-section-settings")?.textContent).toMatch(/In this backup/);
+    expect(query("backup-restore-section-settings")?.textContent).not.toMatch(/Not included/);
     expect(query("backup-restore-replace-warning")).toBeNull();
     await click("backup-restore-include-settings");
     expect(query("backup-restore-keep-settings")).toBeNull();
+    expect(query("backup-restore-section-settings")?.textContent).toMatch(
+      /Replaces your current settings/
+    );
     expect(query("backup-restore-replace-warning")?.textContent).toMatch(/current settings:/);
     expect(isChecked("backup-restore-include-credentials")).toBe(true);
     // The user can confirm the file (#5824), and learns the restored passwords

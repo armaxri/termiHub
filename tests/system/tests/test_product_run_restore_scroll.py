@@ -234,7 +234,7 @@ def test_the_old_bounded_list_is_named():
 
 
 def test_folded_empty_kinds_pass():
-    text = "Connections 1 in backup · 1 new Settings Not included"
+    text = "Connections 1 in backup · 1 new Settings In this backup"
     assert empty_kinds_problems(text, None, None, 0, 0) == []
     assert (
         empty_kinds_problems(
