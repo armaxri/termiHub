@@ -33,6 +33,7 @@ export function ConnectionAutomationsLine({ connectionId }: ConnectionAutomation
           {index > 0 && ", "}
           <Button
             variant="link"
+            className="connection-editor__automation-link"
             onClick={() => openEditor(automation, false)}
             aria-label={`Edit automation “${automation.name}”`}
             data-testid={`connection-editor-connect-automation-${automation.id}`}

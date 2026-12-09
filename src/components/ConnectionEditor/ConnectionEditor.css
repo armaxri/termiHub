@@ -519,3 +519,8 @@
   flex-shrink: 0;
   margin-top: var(--spacing-xxs);
 }
+
+/* An automation named in the "When it connects" hint (#7159): the hint's size. */
+.connection-editor__automation-link {
+  font-size: inherit;
+}
