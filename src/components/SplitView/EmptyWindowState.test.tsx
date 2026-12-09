@@ -4,8 +4,14 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import type { SavedConnection } from "@/types/connection";
 import type { SshConfigImportConnection } from "@/types/generated/SshConfigImportConnection";
+import { TooltipProvider } from "@/components/ui";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
-import { EmptyWindowState, WELCOME_PURPOSE, WELCOME_TITLE } from "./EmptyWindowState";
+import {
+  DRAG_TAB_HINT,
+  EmptyWindowState,
+  WELCOME_PURPOSE,
+  WELCOME_TITLE,
+} from "./EmptyWindowState";
 
 // Standard mocks required when importing useAppStore.
 vi.mock("@/services/storage", () => ({
@@ -77,6 +83,12 @@ vi.mock("@/utils/connectSavedConnection", () => ({
   connectSavedConnection: (c: SavedConnection) => connectSpy(c),
 }));
 
+const closePanelSpy = vi.fn((_panelId: string) => {});
+vi.mock("@/utils/tabGroupCloseGuard", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/utils/tabGroupCloseGuard")>()),
+  closePanelGuarded: (panelId: string) => closePanelSpy(panelId),
+}));
+
 /** A saved SSH connection to `admin@<host>`. */
 function fakeConnection(id = "c1", host = "box"): SavedConnection {
   return {
@@ -101,6 +113,7 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
 
   beforeEach(() => {
     connectSpy.mockClear();
+    closePanelSpy.mockClear();
     mockConnections = [];
     mockWindowCount = 1;
     mockMobaxterm = [];
@@ -309,7 +322,14 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
   });
 
   describe("compact, in an empty panel of a split (#6162)", () => {
-    const render = () => act(() => root.render(<EmptyWindowState panelId="right" />));
+    const render = () =>
+      act(() =>
+        root.render(
+          <TooltipProvider>
+            <EmptyWindowState panelId="right" />
+          </TooltipProvider>
+        )
+      );
 
     it("says the panel is empty, without the window's restore, editor or move hints", () => {
       mockWindowCount = 2;
@@ -344,5 +364,33 @@ describe("EmptyWindowState (#1902, UX-003)", () => {
         connectSpy.mock.invocationCallOrder[0]
       );
     });
+
+    it("closes the panel from inside, through the toolbar's guarded close (#7058)", () => {
+      render();
+      expect(q("empty-panel-close")?.textContent).toContain("Close panel");
+      clickTestId(container, "empty-panel-close");
+      expect(closePanelSpy).toHaveBeenCalledWith("right");
+    });
+
+    it("says a tab can be dragged into the panel (#7058)", () => {
+      render();
+      expect(q("empty-panel-drag-hint")?.textContent).toBe(DRAG_TAB_HINT);
+    });
+
+    it("cuts a long connection name with a tooltip-backed truncation (#7058)", () => {
+      const long = "production database replica in the Frankfurt datacenter";
+      mockConnections = [{ ...fakeConnection("a"), name: long } as SavedConnection];
+      render();
+      const name = q("empty-window-recent-a")?.querySelector(".empty-window__recent-name");
+      expect(name).not.toBeNull();
+      expect(name?.classList.contains("ui-truncate")).toBe(true);
+      expect(name?.textContent).toBe(long);
+    });
+  });
+
+  it("offers neither Close panel nor the drag hint in an empty window (#7058)", () => {
+    act(() => root.render(<EmptyWindowState />));
+    expect(q("empty-panel-close")).toBeNull();
+    expect(q("empty-panel-drag-hint")).toBeNull();
   });
 });

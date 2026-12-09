@@ -92,6 +92,24 @@ describe("appStore — multi-window re-parenting seam (#1900)", () => {
       expect(tabs).toHaveLength(0);
     });
 
+    it("opens the new window at the tear-off point when one is given (#7059)", async () => {
+      const { tabId, panelId } = seedLiveTab("sess-at");
+
+      await useAppStore
+        .getState()
+        .moveTabToWindow(tabId, panelId, { kind: "new", at: { x: -30, y: 120 } });
+
+      expect(openWindow.mock.calls[0][2]).toEqual({ x: -30, y: 120 });
+    });
+
+    it("leaves placement to the OS without a point", async () => {
+      const { tabId, panelId } = seedLiveTab("sess-os");
+
+      await useAppStore.getState().moveTabToWindow(tabId, panelId, { kind: "new" });
+
+      expect(openWindow.mock.calls[0][2]).toBeUndefined();
+    });
+
     it("marks the session as moving so the source view does not kill it", async () => {
       const { tabId, panelId } = seedLiveTab("sess-keep");
 

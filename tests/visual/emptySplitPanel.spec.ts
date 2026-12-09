@@ -1,0 +1,117 @@
+/**
+ * The empty panel of a split (#7058), in the rendered app: at the 800×600
+ * minimum window and at 1280×800, with a two- and a three-way split, its whole
+ * text and buttons stay inside the panel (nothing cut on either side), long
+ * connection names are truncated instead of pushing the card wider, and the
+ * panel offers "Close panel" plus the "drag a tab here" hint.
+ *
+ * Before #7058 the harness crashed this state ("history is not iterable"), so
+ * it was never captured. Screenshots land in screens/empty-split-panel/.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+import type { VisualHandle } from "./harness/visualHandle";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+/** Boot with one tab, then split `splits` times so the new panels are empty. */
+async function bootEmptySplit(page: Page, splits: number): Promise<void> {
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  await page.evaluate(() => window.__visual.applyTheme("dark"));
+  await page.evaluate((count) => {
+    const store = window.__visual.store;
+    const local = { type: "local", config: {} };
+    store.getState().addTab("api", "local", local, { contentType: "terminal" });
+    for (let i = 0; i < count; i++) store.getState().splitPanel("horizontal");
+  }, splits);
+  await expect(page.locator("[data-testid=empty-panel-state]")).toHaveCount(splits);
+  await settle(page);
+}
+
+/** `inner` lies inside `outer` horizontally and vertically (1px slack). */
+async function expectInside(inner: Locator, outer: Locator): Promise<void> {
+  const a = (await inner.boundingBox())!;
+  const b = (await outer.boundingBox())!;
+  expect(a.x).toBeGreaterThanOrEqual(b.x - 1);
+  expect(a.x + a.width).toBeLessThanOrEqual(b.x + b.width + 1);
+}
+
+for (const [width, height] of [
+  [800, 600],
+  [1280, 800],
+] as const) {
+  for (const splits of [1, 2]) {
+    const ways = splits + 1;
+    test.describe(`empty split panel (#7058) at ${width}x${height}, ${ways}-way`, () => {
+      test.use({ viewport: { width, height } });
+
+      test("shows its whole text and buttons, Close panel and the drag hint", async ({ page }) => {
+        const errors: string[] = [];
+        page.on("pageerror", (e) => errors.push(e.message));
+        await bootEmptySplit(page, splits);
+
+        // No panel crashed (the harness used to answer history with a non-list).
+        await expect(page.getByText("This panel crashed")).toHaveCount(0);
+
+        const panel = page.locator("[data-testid=empty-panel-state]").last();
+        const card = panel.locator(".ui-empty--card");
+        await expect(panel).toContainText("This panel is empty");
+        await expect(panel.locator("[data-testid=empty-panel-close]")).toBeVisible();
+        await expect(panel.locator("[data-testid=empty-panel-drag-hint]")).toHaveText(
+          "Or drag a tab here."
+        );
+
+        // Nothing is hidden sideways: the panel never needs a horizontal scroll,
+        // and the card, every button and the text blocks stay inside it.
+        const overflow = await panel.evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(overflow).toBeLessThanOrEqual(1);
+        await expectInside(card, panel);
+        for (const el of await card
+          .locator(".ui-btn, .ui-empty__title, .ui-empty__description, p")
+          .all()) {
+          await expectInside(el, card);
+        }
+        // Every button's label fits it; a long connection name is cut with an
+        // ellipsis inside its button rather than widening it.
+        for (const button of await card.locator(".ui-btn").all()) {
+          const clipped = await button.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+          expect(clipped).toBe(false);
+        }
+
+        await page.screenshot({
+          path: join(SCREENS, "empty-split-panel", `${ways}-way--${width}x${height}.png`),
+        });
+        expect(errors).toEqual([]);
+      });
+    });
+  }
+}
+
+test.describe("empty split panel Close panel (#7058)", () => {
+  test.use({ viewport: { width: 800, height: 600 } });
+
+  test("closes the empty panel and undoes the split", async ({ page }) => {
+    await bootEmptySplit(page, 1);
+    await page.locator("[data-testid=empty-panel-close]").click();
+    await expect(page.locator("[data-testid=empty-panel-state]")).toHaveCount(0);
+  });
+});

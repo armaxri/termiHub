@@ -72,6 +72,7 @@ import { usePaneFileDrop } from "@/hooks/usePaneFileDrop";
 import { TabConnectionIcon } from "@/components/Terminal/TabConnectionIcon";
 import { useTerminalRegistry } from "@/components/Terminal/TerminalRegistry";
 import { TabBar } from "@/components/Terminal/TabBar";
+import { canMoveTabToWindow } from "@/components/Terminal/tabMenuCapabilities";
 import { ColorPickerDialog } from "@/components/Terminal/ColorPickerDialog";
 import { RenameDialog } from "@/components/Terminal/RenameDialog";
 import { TerminalSearchBar } from "@/components/Terminal/TerminalSearchBar";
@@ -127,6 +128,8 @@ import {
   type PointerHit,
 } from "./resolveTabDrop";
 import { createDwellTimer, GROUP_DWELL_MS } from "./dwellTimer";
+import { tearOffTab } from "./tearOffTab";
+import { liveTearOffOps } from "./liveTearOffOps";
 import "./SplitView.css";
 
 /**
@@ -280,7 +283,6 @@ export function SplitView() {
   const moveTabToGroup = useAppStore((s) => s.moveTabToGroup);
   const moveTabToGroupPanel = useAppStore((s) => s.moveTabToGroupPanel);
   const setActiveTabGroup = useAppStore((s) => s.setActiveTabGroup);
-  const moveTabToWindow = useAppStore((s) => s.moveTabToWindow);
   const setDraggingTabId = useAppStore((s) => s.setDraggingTabId);
   const zoomedTabId = useAppStore((s) => s.zoomedTabId);
   // An agent-hosted serial tab's rows appear once its levels are known (#6761).
@@ -436,13 +438,19 @@ export function SplitView() {
         activeGroupId: activeTabGroupId,
       });
       if (!fromPanelId) return;
+      // A tab whose menu offers no "Move to new window" is not torn off either
+      // (#7061): the gesture never does what the menu does not offer.
+      if (action.kind === "tearOff") {
+        const dragged = findLeafByTab(rootPanel, tabId)?.tabs.find((t) => t.id === tabId);
+        if (dragged && !canMoveTabToWindow(dragged)) return;
+      }
       dispatchTabDrop(action, tabId, fromPanelId, {
         moveTabToGroup,
         addTabGroupWithTab,
         splitPanelWithTab,
         moveTab,
         reorderTabs,
-        moveTabToWindow,
+        tearOffTab: (id, panelId, point) => tearOffTab(id, panelId, point, liveTearOffOps()),
         moveTabToGroupPanel,
       });
     },
@@ -457,7 +465,6 @@ export function SplitView() {
       moveTab,
       splitPanelWithTab,
       moveTabToGroup,
-      moveTabToWindow,
       setDraggingTabId,
     ]
   );

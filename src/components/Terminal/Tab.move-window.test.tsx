@@ -59,7 +59,7 @@ function renderTab(opts: RenderOpts = {}) {
           onClose={() => {}}
           windows={opts.windows ?? []}
           currentWindowLabel={opts.currentWindowLabel ?? "main"}
-          onMoveToNewWindow={opts.onMoveToNewWindow}
+          onMoveToNewWindow={"onMoveToNewWindow" in opts ? opts.onMoveToNewWindow : () => undefined}
           onMoveToWindow={opts.onMoveToWindow}
         />
       </TooltipProvider>
@@ -123,10 +123,20 @@ describe("Tab — Move to window commands (#1901)", () => {
     expect(document.querySelector('[data-testid="tab-context-move-window"]')).not.toBeNull();
   });
 
-  it("does not add Move commands to a non-session (settings) tab", () => {
+  it("offers Move commands on a settings tab too (#7061)", () => {
     root = renderTab({
       tab: makeTab({ contentType: "settings", sessionId: null }),
       windows: [{ label: "main" }, { label: "win-1" }],
+    });
+    openMenu();
+    expect(document.querySelector('[data-testid="tab-context-move-new-window"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="tab-context-move-window"]')).not.toBeNull();
+  });
+
+  it("omits Move commands when the kind cannot be moved (#7061)", () => {
+    root = renderTab({
+      windows: [{ label: "main" }, { label: "win-1" }],
+      onMoveToNewWindow: undefined,
     });
     openMenu();
     expect(document.querySelector('[data-testid="tab-context-move-new-window"]')).toBeNull();

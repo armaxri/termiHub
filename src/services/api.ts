@@ -123,6 +123,7 @@ import type { NativeTrustAckError } from "@/types/generated/NativeTrustAckError"
 import type { NativeTrustSnapshot } from "@/types/generated/NativeTrustSnapshot";
 import type { ContainerRuntime, SpawnTarget } from "@/types/spawn";
 import type {
+  ClientPoint,
   TabHandoffRecord,
   WindowInfo,
   WindowLayoutReport,
@@ -676,16 +677,35 @@ export async function takePendingSpawn(): Promise<SpawnRequestPayload | null> {
  * record is supplied, it is queued for the new window to drain on boot; when a
  * restore payload is supplied, its tab groups are queued for the new window to
  * hydrate on boot (multi-window restore, #1925). Returns the new window's unique
- * label.
+ * label. With a `dropPoint` (a tab torn off this window there, #7059) the new
+ * window opens under that point, sized like this one and kept on screen.
  */
 export async function openWindow(
   handoff?: TabHandoffRecord,
-  restore?: WindowRestorePayload
+  restore?: WindowRestorePayload,
+  dropPoint?: ClientPoint
 ): Promise<string> {
   return await invoke<string>("open_window", {
     handoff: handoff ?? null,
     restore: restore ?? null,
+    dropPoint: dropPoint ?? null,
   });
+}
+
+/**
+ * The label of the other termiHub window under `point` (a tab's release point
+ * in this window's viewport), or `null` for empty desktop (#7059).
+ */
+export async function windowAtDropPoint(point: ClientPoint): Promise<string | null> {
+  return await invoke<string | null>("window_at_drop_point", { x: point.x, y: point.y });
+}
+
+/**
+ * Move this window so `point` (in its viewport) sits over its tab strip, kept
+ * on screen (#7059): tearing off a secondary window's only tab moves the window.
+ */
+export async function moveWindowToDropPoint(point: ClientPoint): Promise<void> {
+  await invoke("move_window_to_drop_point", { x: point.x, y: point.y });
 }
 
 /**

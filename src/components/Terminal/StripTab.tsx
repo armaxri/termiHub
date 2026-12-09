@@ -7,6 +7,7 @@ import type { ControllingWindow } from "@/utils/tabOwnership";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
 import { sessionTabPanelId } from "@/components/SplitView/paneA11y";
 import { Tab } from "./Tab";
+import { tabMenuCapabilities } from "./tabMenuCapabilities";
 
 /**
  * What a tab in the strip can do, addressed by tab id (#6586). `TabBar` makes
@@ -81,6 +82,9 @@ export const StripTab = memo(function StripTab({
   ...shown
 }: StripTabProps) {
   const id = tab.id;
+  // Every kind gets the same tab-management items (#7061); an action its kind
+  // cannot do is left out, which hides the item and its gesture together.
+  const can = tabMenuCapabilities(tab);
   return (
     <Tab
       tab={tab}
@@ -95,7 +99,7 @@ export const StripTab = memo(function StripTab({
       onOpenInEditor={() => actions.openInEditor(id)}
       onCopyToClipboard={() => actions.copyToClipboard(id)}
       onToggleHorizontalScrolling={() => actions.toggleHorizontalScrolling(id)}
-      onRename={() => actions.rename(id)}
+      onRename={can.rename ? () => actions.rename(id) : undefined}
       onCloseOthers={alone ? undefined : () => actions.closeOthers(id)}
       onCloseToRight={last ? undefined : () => actions.closeToRight(id)}
       onSetColor={() => actions.setColor(id)}
@@ -105,8 +109,8 @@ export const StripTab = memo(function StripTab({
       // excluded by `tabHasLiveSession`.
       onDisconnect={liveSession ? () => actions.disconnect(id) : undefined}
       onContextMenuOpenChange={actions.contextMenuOpenChange}
-      onMoveToNewWindow={() => actions.moveToNewWindow(id)}
-      onMoveToWindow={(label) => actions.moveToWindow(id, label)}
+      onMoveToNewWindow={can.moveToWindow ? () => actions.moveToNewWindow(id) : undefined}
+      onMoveToWindow={can.moveToWindow ? (label) => actions.moveToWindow(id, label) : undefined}
       onMoveLeft={first ? undefined : () => actions.moveBy(id, -1)}
       onMoveRight={last ? undefined : () => actions.moveBy(id, 1)}
       onMoveToNewPanel={alone ? undefined : () => actions.moveToNewPanel(id)}

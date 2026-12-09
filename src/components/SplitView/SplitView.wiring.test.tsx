@@ -144,6 +144,8 @@ vi.mock("@/components/Terminal/AgentErrorTab", () => ({ AgentErrorTab: stub("age
 vi.mock("@/services/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/api")>()),
   listSessionOwners: vi.fn(() => Promise.resolve({})),
+  // No other termiHub window under a tear-off point (#7059).
+  windowAtDropPoint: vi.fn(() => Promise.resolve(null)),
 }));
 
 // Imported after the mocks so SplitView picks them up.
@@ -408,13 +410,19 @@ describe("SplitView drag end (#5171)", () => {
     }
   });
 
-  it("a release outside the viewport tears the tab off without probing the DOM", () => {
+  it("a release outside the viewport tears the tab off without probing the DOM", async () => {
     fireDragEnd(dragEnd({ over: null, activator: pointerAt(10, 10), delta: { x: -500, y: 0 } }));
     expect(elementsFromPoint).not.toHaveBeenCalled();
-    expect(ops.moveTabToWindow).toHaveBeenCalledWith("t1", "left", { kind: "new" });
+    // A new window opens under the release point (#7059).
+    await vi.waitFor(() =>
+      expect(ops.moveTabToWindow).toHaveBeenCalledWith("t1", "left", {
+        kind: "new",
+        at: { x: -490, y: 10 },
+      })
+    );
   });
 
-  it("tears off even when dnd-kit still reports a droppable near the window edge", () => {
+  it("tears off even when dnd-kit still reports a droppable near the window edge", async () => {
     fireDragEnd(
       dragEnd({
         over: { id: "edge-right-right" },
@@ -422,7 +430,12 @@ describe("SplitView drag end (#5171)", () => {
         delta: { x: 50, y: 0 },
       })
     );
-    expect(ops.moveTabToWindow).toHaveBeenCalledWith("t1", "left", { kind: "new" });
+    await vi.waitFor(() =>
+      expect(ops.moveTabToWindow).toHaveBeenCalledWith("t1", "left", {
+        kind: "new",
+        at: { x: window.innerWidth + 48, y: 10 },
+      })
+    );
     expect(ops.splitPanelWithTab).not.toHaveBeenCalled();
   });
 

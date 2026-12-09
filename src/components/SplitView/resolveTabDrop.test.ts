@@ -134,17 +134,17 @@ describe("resolveTabDrop", () => {
     [
       "released left of the window tears the tab off",
       input({ dropPoint: { x: -40, y: 200 } }),
-      { kind: "tearOff" },
+      { kind: "tearOff", dropPoint: { x: -40, y: 200 } },
     ],
     [
       "released below the window tears the tab off",
       input({ dropPoint: { x: 300, y: 950 } }),
-      { kind: "tearOff" },
+      { kind: "tearOff", dropPoint: { x: 300, y: 950 } },
     ],
     [
       "outside the window wins over a droppable the overlay still overlaps",
       input({ dropPoint: { x: 1290, y: 200 }, overId: `edge-${RIGHT}-right` }),
-      { kind: "tearOff" },
+      { kind: "tearOff", dropPoint: { x: 1290, y: 200 } },
     ],
     [
       "outside the window wins over a group chip at the clamped point",
@@ -152,7 +152,7 @@ describe("resolveTabDrop", () => {
         dropPoint: { x: 200, y: -5 },
         pointerHits: [{ tabGroupId: "grp-2", newGroupButton: false }],
       }),
-      { kind: "tearOff" },
+      { kind: "tearOff", dropPoint: { x: 200, y: -5 } },
     ],
     [
       "outside the window with no source panel does nothing",
@@ -255,6 +255,7 @@ describe("resolveTabDrop after a dwell switched the group (#6201)", () => {
   it("still tears the tab off outside the window", () => {
     expect(resolveTabDrop(switched({ dropPoint: { x: -10, y: 100 } }))).toEqual({
       kind: "tearOff",
+      dropPoint: { x: -10, y: 100 },
     });
   });
 
@@ -279,15 +280,15 @@ describe("dispatchTabDrop", () => {
       splitPanelWithTab: vi.fn(),
       moveTab: vi.fn(),
       reorderTabs: vi.fn(),
-      moveTabToWindow: vi.fn().mockResolvedValue(undefined),
+      tearOffTab: vi.fn().mockResolvedValue(undefined),
       moveTabToGroupPanel: vi.fn(),
     };
   }
 
-  it("routes a tear-off through the existing move-to-new-window path", () => {
+  it("routes a tear-off with its release point (#7059)", () => {
     const o = ops();
-    dispatchTabDrop({ kind: "tearOff" }, "t1", LEFT, o);
-    expect(o.moveTabToWindow).toHaveBeenCalledWith("t1", LEFT, { kind: "new" });
+    dispatchTabDrop({ kind: "tearOff", dropPoint: { x: -40, y: 9 } }, "t1", LEFT, o);
+    expect(o.tearOffTab).toHaveBeenCalledWith("t1", LEFT, { x: -40, y: 9 });
     expect(o.moveTab).not.toHaveBeenCalled();
   });
 
