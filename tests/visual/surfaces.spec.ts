@@ -733,6 +733,10 @@ for (const win of WINDOWS) {
       await expect(page.locator("[data-testid=empty-window-palette-hint]")).toContainText(
         /Find any command with .*P/
       );
+      // #7198: one muted line says what is sent before the first update check.
+      await expect(page.locator("[data-testid=empty-window-privacy]")).toContainText(
+        "termiHub checks GitHub for updates. Nothing else is sent."
+      );
       await expect(page.locator("button.ui-btn--primary:visible")).toHaveText(["New connection"]);
       await expect(page.locator("[data-testid=connections-empty-import]")).toBeVisible();
       await expect(page.locator("[data-testid=file-manager-offer]")).toHaveCount(0);

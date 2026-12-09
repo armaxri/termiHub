@@ -12,7 +12,8 @@ import {
 import { open as openFileDialog } from "@/services/nativeDialog";
 import { toast } from "@/components/ui";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
-import { ImportMigrationSettings } from "./ImportMigrationSettings";
+import { FLEET_NEEDS_TEMPLATE_HINT, ImportMigrationSettings } from "./ImportMigrationSettings";
+import type { SavedConnection } from "@/types/connection";
 import { INVENTORY_FORMAT_HINT } from "./importFileMessages";
 import { frontendError } from "@/utils/frontendLog";
 import {
@@ -33,6 +34,18 @@ vi.mock("@tauri-apps/plugin-fs", () => ({ readTextFile: vi.fn() }));
 vi.mock("@/utils/frontendLog", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/utils/frontendLog")>()),
   frontendError: vi.fn(),
+}));
+
+// The saved connections; onboarding needs a host-based one to copy (#7198).
+const sshTemplate = {
+  id: "tpl",
+  name: "tpl",
+  folderId: null,
+  config: { type: "ssh", config: { host: "box", username: "admin" } },
+} as unknown as SavedConnection;
+let mockConnections: SavedConnection[] = [sshTemplate];
+vi.mock("@/store/useProjectedConnections", () => ({
+  useProjectedConnections: () => ({ connections: mockConnections, folders: [] }),
 }));
 
 const mockedDiscover = vi.mocked(discoverMobaxtermConfigs);
@@ -84,6 +97,7 @@ describe("ImportMigrationSettings", () => {
     useAppStore.setState(useAppStore.getInitialState());
     mockedSshConfig.mockResolvedValue([]);
     mockedPutty.mockResolvedValue(0);
+    mockConnections = [sshTemplate];
   });
 
   afterEach(() => {
@@ -208,6 +222,44 @@ describe("ImportMigrationSettings", () => {
     // The file is named and the accepted format repeated (#6813).
     expect(info).toHaveBeenCalledWith(`No hosts found in empty.csv. ${INVENTORY_FORMAT_HINT}`);
     expect(document.querySelector('[data-testid="fleet-onboard-dialog"]')).toBeNull();
+  });
+
+  describe("onboarding pre-check (#7198)", () => {
+    it("is unavailable without a host-based connection, says why and offers New connection", async () => {
+      mockedDiscover.mockResolvedValue([]);
+      mockConnections = [
+        {
+          id: "local",
+          name: "local",
+          folderId: null,
+          config: { type: "local", config: {} },
+        } as unknown as SavedConnection,
+      ];
+      const openConnectionEditorTab = vi.fn();
+      useAppStore.setState({ openConnectionEditorTab });
+      await renderSettings();
+      const btn = q("import-migration-csv-btn") as HTMLButtonElement;
+      expect(btn.disabled).toBe(true);
+      const hint = q("import-migration-csv-needs-template")!;
+      expect(hint.textContent).toBe(FLEET_NEEDS_TEMPLATE_HINT);
+      expect(btn.getAttribute("aria-describedby")).toBe(hint.id);
+      await act(async () => {
+        btn.click();
+      });
+      expect(mockedOpen).not.toHaveBeenCalled();
+      await act(async () => {
+        q("import-migration-csv-new-connection")!.click();
+      });
+      expect(openConnectionEditorTab).toHaveBeenCalledWith("new");
+    });
+
+    it("is available, without the hint, once a host-based connection exists", async () => {
+      mockedDiscover.mockResolvedValue([]);
+      await renderSettings();
+      expect((q("import-migration-csv-btn") as HTMLButtonElement).disabled).toBe(false);
+      expect(q("import-migration-csv-needs-template")).toBeNull();
+      expect(q("import-migration-csv-new-connection")).toBeNull();
+    });
   });
 
   it("names the accepted inventory format on the page (#6813)", async () => {
