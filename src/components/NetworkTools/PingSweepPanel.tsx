@@ -72,7 +72,7 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
   // unset; the dialog's opt-out flips it off, re-enabled from General settings.
   const settings = useProjectedSettings();
   const warnLargeSweep = settings.warnLargePingSweep;
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
   const hostRef = useAutofocusSelect<HTMLInputElement>();
 
@@ -145,12 +145,12 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
   const handleConfirmLargeSweep = useCallback(async () => {
     // Deferred opt-out: persist only when confirmed with the box ticked.
     if (dontWarnAgain) {
-      void updateSettings({ ...settings, warnLargePingSweep: false });
+      void updateSettingsWith((s) => ({ ...s, warnLargePingSweep: false }));
     }
     setDontWarnAgain(false);
     setWarnOpen(false);
     await run();
-  }, [dontWarnAgain, settings, updateSettings, run]);
+  }, [dontWarnAgain, updateSettingsWith, run]);
 
   const handleCancelLargeSweep = useCallback(() => {
     setDontWarnAgain(false);

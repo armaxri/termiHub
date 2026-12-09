@@ -4,7 +4,6 @@ import { getLayoutRenderTree } from "@/store/layoutSelectors";
 import { getAllLeaves } from "@/utils/panelTree";
 import { ConfirmDialog } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
-import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { showReopenToast } from "@/utils/reopenTab";
 import { closeConfirmWithout, resolveCloseConfirm } from "@/utils/closeConfirm";
 import { mergePanel } from "@/utils/panelMove";
@@ -35,8 +34,7 @@ export function ConfirmSessionCloseDialog() {
   const closeTab = useAppStore((s) => s.closeTab);
   const removePanel = useAppStore((s) => s.removePanel);
   const closeTabGroup = useAppStore((s) => s.closeTabGroup);
-  const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   // Local, deferred checkbox state — committed only on confirm, discarded on cancel.
   const [dontAsk, setDontAsk] = useState(false);
 
@@ -65,8 +63,10 @@ export function ConfirmSessionCloseDialog() {
         request.kind === "panel" || request.kind === "tabs"
           ? "pointer"
           : (request.trigger ?? "pointer");
-      const closeLiveSessionConfirm = closeConfirmWithout(resolveCloseConfirm(settings), trigger);
-      void updateSettings({ ...settings, closeLiveSessionConfirm });
+      void updateSettingsWith((s) => ({
+        ...s,
+        closeLiveSessionConfirm: closeConfirmWithout(resolveCloseConfirm(s), trigger),
+      }));
     }
     if (request.kind === "tab") {
       closeTab(request.tabId, request.panelId);

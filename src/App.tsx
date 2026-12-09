@@ -137,7 +137,7 @@ function App() {
   const closeLargePasteDialog = useAppStore((s) => s.closeLargePasteDialog);
   const openSavedFileDialog = useAppStore((s) => s.openSavedFileDialog);
   const closeOpenSavedFileDialog = useAppStore((s) => s.closeOpenSavedFileDialog);
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const openEditorTab = useAppStore((s) => s.openEditorTab);
 
   useEffect(() => {
@@ -480,7 +480,7 @@ function App() {
                 : undefined
             }
             onDisableMultiLineWarning={() =>
-              updateSettings({ ...settings, warnMultiLinePaste: false })
+              updateSettingsWith((s) => ({ ...s, warnMultiLinePaste: false }))
             }
             onCancel={() => {
               largePasteDialog.onCancel?.();
@@ -492,7 +492,7 @@ function App() {
             filePath={openSavedFileDialog.filePath}
             askAgain={settings.askOpenSavedFileInTab ?? true}
             onAskAgainChange={(askAgain) =>
-              updateSettings({ ...settings, askOpenSavedFileInTab: askAgain })
+              updateSettingsWith((s) => ({ ...s, askOpenSavedFileInTab: askAgain }))
             }
             onOpen={() => {
               openEditorTab(openSavedFileDialog.filePath, false);

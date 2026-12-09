@@ -132,7 +132,7 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
   // unset; the dialog's opt-out flips it off, re-enabled from General settings.
   const settings = useProjectedSettings();
   const warnLargeScan = settings.warnLargePortScan;
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
   const hostRef = useAutofocusSelect<HTMLInputElement>();
 
@@ -208,12 +208,12 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
   const handleConfirmLargeScan = useCallback(async () => {
     // Deferred opt-out: persist only when confirmed with the box ticked.
     if (dontWarnAgain) {
-      void updateSettings({ ...settings, warnLargePortScan: false });
+      void updateSettingsWith((s) => ({ ...s, warnLargePortScan: false }));
     }
     setDontWarnAgain(false);
     setWarnOpen(false);
     await run();
-  }, [dontWarnAgain, settings, updateSettings, run]);
+  }, [dontWarnAgain, updateSettingsWith, run]);
 
   const handleCancelLargeScan = useCallback(() => {
     setDontWarnAgain(false);

@@ -14,7 +14,7 @@ const DEFAULT_HOST_ORDER: HostOrder = "address";
  */
 export function useHostOrder(): { order: HostOrder; setOrder: (order: HostOrder) => void } {
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const stored = settings.networkHostOrder;
   const order: HostOrder =
     stored === "response" || stored === "address" ? stored : DEFAULT_HOST_ORDER;
@@ -22,9 +22,9 @@ export function useHostOrder(): { order: HostOrder; setOrder: (order: HostOrder)
   const setOrder = useCallback(
     (next: HostOrder) => {
       if (next === order) return;
-      void updateSettings({ ...settings, networkHostOrder: next });
+      void updateSettingsWith((s) => ({ ...s, networkHostOrder: next }));
     },
-    [order, settings, updateSettings]
+    [order, updateSettingsWith]
   );
 
   return { order, setOrder };
