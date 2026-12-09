@@ -14,6 +14,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { useRunLocationStore } from "@/store/runLocationStore";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { NetworkPanelHeader } from "./NetworkPanelHeader";
 /** Protocol-filter dropdown options. */
 const PROTOCOL_OPTIONS = [
   { value: "All", label: "All" },
@@ -139,9 +140,9 @@ export function OpenPortsPanel() {
 
   return (
     <div className="network-panel" data-testid="open-ports-panel">
-      <div className="network-panel__header">
-        <span className="network-panel__title">Open ports</span>
-        <div className="network-panel__actions">
+      <NetworkPanelHeader
+        title="Open ports"
+        actions={
           <Button
             variant="primary"
             size="sm"
@@ -156,8 +157,8 @@ export function OpenPortsPanel() {
           >
             {loading ? "Refreshing…" : "Refresh"}
           </Button>
-        </div>
-      </div>
+        }
+      />
 
       <div className="network-panel__form">
         <Field className="network-panel__field" label="Filter" htmlFor="open-ports-filter">

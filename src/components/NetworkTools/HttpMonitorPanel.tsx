@@ -45,6 +45,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { normalizeItemDescription } from "@/utils/itemDescription";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { NetworkPanelHeader } from "./NetworkPanelHeader";
 
 /** How many of the newest checks the chart shows (and loads from history). */
 const MAX_HISTORY = 120;
@@ -490,13 +491,12 @@ export function HttpMonitorPanel() {
 
   return (
     <form className="network-panel" data-testid="http-monitor-panel">
-      <div className="network-panel__header">
-        <span className="network-panel__title" data-testid="http-monitor-title">
-          {repairing
-            ? tf("monitor.repair.title", { name: monitorTitle(repairing) })
-            : "HTTP monitor"}
-        </span>
-        <div className="network-panel__actions">
+      <NetworkPanelHeader
+        titleTestId="http-monitor-title"
+        title={
+          repairing ? tf("monitor.repair.title", { name: monitorTitle(repairing) }) : "HTTP monitor"
+        }
+        actions={
           <Tooltip content="Refresh monitor list" side="bottom">
             <Button
               variant="ghost"
@@ -506,8 +506,8 @@ export function HttpMonitorPanel() {
               aria-label="Refresh monitor list"
             />
           </Tooltip>
-        </div>
-      </div>
+        }
+      />
 
       {formOpen || (!activeMonitorId && !showRequest) ? (
         <HttpMonitorEditor

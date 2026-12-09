@@ -40,11 +40,12 @@ const STATES = {
   "ping--running": "A ping in progress: replies so far, the live stats, and Stop.",
   "ping--results": "A finished ping: every reply, the latency graph and the closing stats.",
   "ping--error": "A ping that failed: host name not found, with a DNS lookup as the next step.",
-  "port-scan--idle": "A port scan before a run: host, ports, timeout and concurrency, then Start.",
-  "port-scan--running": "A port scan in progress: the ports found so far, and Stop.",
-  "port-scan--results": "A finished port scan: open, closed and filtered ports, and the summary.",
+  "port-scan--idle":
+    "A port check before a run: its heading, Run on below it, host, ports, timeout and concurrency, then Start.",
+  "port-scan--running": "A port check in progress: the ports found so far, and Stop.",
+  "port-scan--results": "A finished port check: open, closed and filtered ports, and the summary.",
   "port-scan--error":
-    "A port scan that failed: host name not found, with a DNS lookup as the next step.",
+    "A port check that failed: host name not found, with a DNS lookup as the next step.",
   "dns--idle":
     "A DNS lookup before a run: the name, record type and DNS server (system default), then Start.",
   "dns--results": "A DNS lookup's records with their TTLs and the query time.",

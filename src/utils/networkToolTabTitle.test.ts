@@ -11,7 +11,9 @@ import { splitTabTitle } from "./tabTitleTruncation";
 describe("networkToolTabTitle (#6832)", () => {
   it("names the tool and its target", () => {
     expect(networkToolTabTitle("ping", "db1.example.com")).toBe("Ping: db1.example.com");
-    expect(networkToolTabTitle("port-scanner", "192.168.1.0/24")).toBe("Port scan: 192.168.1.0/24");
+    expect(networkToolTabTitle("port-scanner", "192.168.1.0/24")).toBe(
+      "Port check: 192.168.1.0/24"
+    );
     expect(networkToolTabTitle("dns-lookup", "example.com", "MX")).toBe("DNS: example.com (MX)");
     expect(networkToolTabTitle("traceroute", " gw ")).toBe("Traceroute: gw");
     expect(networkToolTabTitle("ping-sweep", "10.0.0.0/24")).toBe("Ping sweep: 10.0.0.0/24");
@@ -19,7 +21,7 @@ describe("networkToolTabTitle (#6832)", () => {
 
   it("falls back to the tool's name without a target or for an untargeted tool", () => {
     expect(networkToolTabTitle("ping")).toBe("Ping");
-    expect(networkToolTabTitle("port-scanner", "  ")).toBe("Port scanner");
+    expect(networkToolTabTitle("port-scanner", "  ")).toBe("Port check");
     expect(networkToolTabTitle("open-ports", "host")).toBe("Open ports");
   });
 });
@@ -45,8 +47,8 @@ describe("splitNetworkToolTitle (#6832)", () => {
       target: "example.com",
       detail: " (MX)",
     });
-    expect(splitNetworkToolTitle("Port scan: 10.0.0.1")).toEqual({
-      prefix: "Port scan: ",
+    expect(splitNetworkToolTitle("Port check: 10.0.0.1")).toEqual({
+      prefix: "Port check: ",
       target: "10.0.0.1",
       detail: "",
     });

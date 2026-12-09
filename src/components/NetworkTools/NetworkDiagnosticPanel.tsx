@@ -14,6 +14,7 @@ import { OpenPortsPanel } from "./OpenPortsPanel";
 import { NetworkToolRunLocation } from "./NetworkToolRunLocation";
 import { NETWORK_TOOL_LOCATION } from "./networkToolLocation";
 import { NetworkToolRunLocationContext, NetworkToolTabContext } from "./networkToolTab";
+import { NetworkToolRunBarContext } from "./NetworkPanelHeader";
 
 interface NetworkDiagnosticPanelProps {
   /** The tab the panel renders in; a run retitles it (#6832). */
@@ -53,8 +54,9 @@ function renderTool(meta: NetworkDiagnosticMeta) {
 
 /**
  * Router component: renders the correct diagnostic panel based on `meta.tool`,
- * topped by the "Run on" selector (#2191): the tool's, or the tab's own when it
- * was opened on an agent (#6878). While its tab is not shown
+ * with the "Run on" selector (#2191): the tool's, or the tab's own when it was
+ * opened on an agent (#6878). The panel shows it right below its heading
+ * (#7089), so every tool tab reads heading, run on, form. While its tab is not shown
  * the panel is hidden, not unmounted (#6871).
  */
 export function NetworkDiagnosticPanel({ tabId, meta, isVisible }: NetworkDiagnosticPanelProps) {
@@ -66,6 +68,11 @@ export function NetworkDiagnosticPanel({ tabId, meta, isVisible }: NetworkDiagno
     if (tabId) setEdited(tabId, true);
   }, [tabId, setEdited]);
 
+  // An HTTP monitor chooses its machine per monitor (F-009), so has no run bar.
+  const runBar = NETWORK_TOOL_LOCATION[meta.tool]?.perItem ? null : (
+    <NetworkToolRunLocation tool={meta.tool} tabId={tabId} tabLocation={meta.runLocation} />
+  );
+
   // A hidden tab stays mounted (#6871): its form, its results and a running
   // tool's event stream survive while another tab is shown.
   return (
@@ -76,17 +83,13 @@ export function NetworkDiagnosticPanel({ tabId, meta, isVisible }: NetworkDiagno
         onInput={handleInput}
         onChange={handleInput}
       >
-        {/* An HTTP monitor chooses its machine per monitor (F-009). */}
-        {!NETWORK_TOOL_LOCATION[meta.tool]?.perItem && (
-          <div className="network-diagnostic__runbar">
-            <NetworkToolRunLocation tool={meta.tool} tabId={tabId} tabLocation={meta.runLocation} />
-          </div>
-        )}
         {/* A reused idle tab gets a new prefill: remount so the form takes it. */}
         <Fragment key={`${meta.prefillHost ?? ""}|${meta.prefillPorts ?? ""}`}>
           {/* A tab opened on an agent runs there (#6878). */}
           <NetworkToolRunLocationContext.Provider value={meta.runLocation}>
-            {renderTool(meta)}
+            <NetworkToolRunBarContext.Provider value={runBar}>
+              {renderTool(meta)}
+            </NetworkToolRunBarContext.Provider>
           </NetworkToolRunLocationContext.Provider>
         </Fragment>
       </div>

@@ -31,6 +31,7 @@ import { useHostOrder } from "./useHostOrder";
 import { useReportNetworkRun } from "./networkToolTab";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { NetworkPanelHeader } from "./NetworkPanelHeader";
 /** Host count above which the sweep warns before starting. */
 const LARGE_SWEEP_THRESHOLD = 1024;
 
@@ -213,9 +214,7 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
 
   return (
     <form className="network-panel" data-testid="ping-sweep-panel">
-      <div className="network-panel__header">
-        <span className="network-panel__title">Ping sweep</span>
-      </div>
+      <NetworkPanelHeader title="Ping sweep" />
 
       <div className="network-panel__form">
         <Field
