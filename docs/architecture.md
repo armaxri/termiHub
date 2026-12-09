@@ -1579,7 +1579,14 @@ sequenceDiagram
 
 ### Theme System
 
-termiHub supports three theme modes: **Dark** (default, VS Code Dark-inspired), **Light** (VS Code Light-inspired), and **System** (auto-detects OS `prefers-color-scheme`).
+termiHub supports three theme modes: **Dark** (VS Code Dark-inspired), **Light** (VS Code Light-inspired), and **System** (auto-detects OS `prefers-color-scheme`).
+
+**Default theme (#7229).** A brand-new profile starts on **System**; an existing profile keeps its look. The rule lives in `SettingsStorage` (`src-tauri/src/connection/settings.rs`):
+
+- A profile is **brand new** when its config dir has no `settings.json` and none of the files a used profile leaves behind (`connections.json`, `workspaces.json`, `last-session.json`, `session-history.json`, `tunnels.json`, `named_credentials.json`). It loads `AppSettings::first_run()` (`theme: "system"`), and the first boot saves it, so the explicit `"system"` is the first-run marker from then on.
+- An existing profile whose `theme` is unset keeps resolving that to **Dark** (frontend `resolveTheme`, backend `startup_appearance`); nothing rewrites it. An explicit choice is always kept.
+
+**No flash at startup (#7229).** A boot script (`boot_theme_script` in `src-tauri/src/window/chrome.rs`, injected into every webview before `index.html` renders) paints the page in the theme it last applied, kept in `localStorage` by `src/themes/bootTheme.ts`, or before that in the saved theme (System resolved through `prefers-color-scheme`). It sets `--boot-bg` (the `index.html` background) and `--bg-primary`; `main.tsx` then applies a System or built-in theme before React renders. On Windows and Linux the native window background and title bar follow the same saved theme (#7187).
 
 ```mermaid
 flowchart LR
