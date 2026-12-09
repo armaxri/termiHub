@@ -3,6 +3,7 @@ import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { FOLDER_DRAG_TYPE, TreeDragSourceProvider, useTreeDragSource } from "./treeDragSource";
 import { FolderMoveMenuItems, type FolderMoveActions } from "./FolderMoveMenuItems";
+import { ConnectionFileMenuItems } from "./ConnectionFileMenuItems";
 import {
   folderMoveTargetsFor,
   folderNeighbourPlacement,
@@ -52,6 +53,13 @@ import { EmptyFolderHint } from "./EmptyFolderHint";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
+import {
+  browseFilesOf,
+  connectionFileActions,
+  openTabOfConnection,
+  openTransferViewOf,
+} from "@/utils/connectionFileActions";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { SavedConnection, ConnectionFolder } from "@/types/connection";
 import { type AgentDefinitionInfo } from "@/services/api";
@@ -273,7 +281,8 @@ interface TreeNodeProps extends TreeNavProps {
   buckets: TreeBuckets;
   /** Toggle a folder; `subtree` (Alt+click) sets its whole subtree the same way (#6842). */
   onToggle: (folderId: string, subtree?: boolean) => void;
-  onConnect: (connection: SavedConnection) => void;
+  /** Connect; `onOpened` gets the opened tab (#7099). */
+  onConnect: (connection: SavedConnection, onOpened?: (tabId: string) => void) => void;
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
   onDuplicate: (connectionId: string) => void;
@@ -595,7 +604,8 @@ interface ConnectionItemProps extends Pick<
    * actions that apply to the whole selection.
    */
   bulkCount: number;
-  onConnect: (connection: SavedConnection) => void;
+  /** Connect; `onOpened` gets the opened tab (#7099). */
+  onConnect: (connection: SavedConnection, onOpened?: (tabId: string) => void) => void;
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
   onDuplicate: (connectionId: string) => void;
@@ -758,6 +768,23 @@ const ConnectionItem = memo(function ConnectionItem({
   );
   const filterHit = useFilterHit(connection, filterQuery);
   const [showConnectionPath, setShowConnectionPath] = useState(false);
+  // "Browse files" and "Open transfer view" (#7099): file-capable types only.
+  const connectionTypes = useAppStore((s) => s.connectionTypes);
+  const globalFileBrowserEnabled = useProjectedSettings().fileBrowserEnabled;
+  const fileActions = useMemo(
+    () =>
+      connectionFileActions(
+        connection.config.type,
+        connection.config,
+        connectionTypes,
+        globalFileBrowserEnabled
+      ),
+    [connection.config, connectionTypes, globalFileBrowserEnabled]
+  );
+  const openConnectionTab = useCallback(
+    (then: (tabId: string) => void) => onConnect(connection, then),
+    [onConnect, connection]
+  );
 
   return (
     <>
@@ -994,6 +1021,16 @@ const ConnectionItem = memo(function ConnectionItem({
                 : `Install plugin '${pluginIssue.pluginId}'…`}
             </MenuItem>
           )}
+          <ConnectionFileMenuItems
+            actions={fileActions}
+            onBrowseFiles={() =>
+              browseFilesOf(openTabOfConnection(connection.id), openConnectionTab)
+            }
+            onOpenTransferView={() =>
+              openTransferViewOf(openTabOfConnection(connection.id), openConnectionTab)
+            }
+            testIdPrefix="context-connection"
+          />
           {networkTarget && (
             <MenuSub>
               <MenuSubTrigger data-testid="context-connection-network-tools">
@@ -2557,7 +2594,8 @@ interface RootDropZoneProps extends TreeNavProps {
   connections: SavedConnection[];
   /** Toggle a folder; `subtree` (Alt+click) sets its whole subtree the same way (#6842). */
   onToggle: (folderId: string, subtree?: boolean) => void;
-  onConnect: (connection: SavedConnection) => void;
+  /** Connect; `onOpened` gets the opened tab (#7099). */
+  onConnect: (connection: SavedConnection, onOpened?: (tabId: string) => void) => void;
   onEdit: (connectionId: string) => void;
   onDelete: (connectionId: string) => void;
   onDuplicate: (connectionId: string) => void;
