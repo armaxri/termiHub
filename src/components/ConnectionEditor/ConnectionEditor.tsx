@@ -87,6 +87,7 @@ import {
   TOAST_AVOID_FORM_PROPS,
 } from "@/components/ui";
 import { SettingsField } from "@/components/Settings/SettingsField";
+import { EditorFavoriteField, type EditorFavoriteTarget } from "./EditorFavoriteField";
 import { ConnectionSettingsForm, AGENT_SCHEMA } from "@/components/DynamicForm";
 import {
   buildDefaults,
@@ -545,6 +546,22 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     (!!existingAgent || (selectedType === "remote" && !existingConnection));
   /** Either agent mode (used for shared behavior like hiding Terminal/Appearance). */
   const isAnyAgentMode = isAgentTransportMode || isAgentDefinitionMode;
+  // Favorite (#7230): an existing connection is starred at once, a new one when
+  // it is saved. A remote agent itself and a new agent definition have none.
+  const [newFavorite, setNewFavorite] = useState(false);
+  const favoriteTarget: EditorFavoriteTarget | null = isAgentDefinitionMode
+    ? existingAgentDef && existingAgent
+      ? { kind: "agent", agentId: existingAgent.id, definitionId: existingAgentDef.id }
+      : null
+    : isAgentTransportMode
+      ? null
+      : existingConnection
+        ? {
+            kind: "saved",
+            connectionId: existingConnection.id,
+            starred: existingConnection.favorite === true,
+          }
+        : { kind: "new", starred: newFavorite, onChange: setNewFavorite };
   /**
    * A VNC/RDP connection under an agent (#3241): it runs on this computer and
    * tunnels through the agent, so it has no agent-side persistence and no
@@ -1422,6 +1439,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         id: newId("conn"),
         name,
         description: normalizeItemDescription(description),
+        ...(newFavorite ? { favorite: true } : {}),
         config: connectionConfig,
         folderId,
         terminalOptions: opts,
@@ -1456,6 +1474,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     existingAgent,
     isAgentTransportMode,
     folderId,
+    newFavorite,
     addConnection,
     updateConnection,
     saveConnectionToFile,
@@ -2213,6 +2232,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             )}
           />
         )}
+        {favoriteTarget && <EditorFavoriteField target={favoriteTarget} />}
         {isAgentTunnelledGraphical && (
           <p className="settings-form__hint" data-testid="connection-editor-agent-tunnel-hint">
             Runs on this computer and connects through a tunnel on the agent — the host and port

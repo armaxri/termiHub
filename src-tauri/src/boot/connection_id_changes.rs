@@ -186,6 +186,7 @@ mod tests {
 
     fn conn(id: &str, name: &str, folder_id: Option<&str>) -> SavedConnection {
         SavedConnection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,

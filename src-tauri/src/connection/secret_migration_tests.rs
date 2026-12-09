@@ -12,6 +12,7 @@ const FS: CredentialType = CredentialType::FieldSecrets;
 
 fn conn(id: &str, type_id: &str, settings: serde_json::Value) -> SavedConnection {
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         icon: None,
         icon_color: None,

@@ -62,6 +62,7 @@ fn session(id: &str) -> AgentSession {
 /// `reflect_saved_agents`, carrying only the persisted fields the backend owns.
 fn seed(id: &str, name: &str, host: &str) -> SavedAgentSeed {
     SavedAgentSeed {
+        favorite_connections: Vec::new(),
         description: None,
         id: id.to_string(),
         name: name.to_string(),
@@ -870,4 +871,50 @@ fn description_is_set_cleared_and_reflected() {
 
     // An unknown id is a no-op.
     store.set_description("nope", Some("x".to_string()));
+}
+
+/// #7230: an agent's starred definition ids are set by `agent.add` /
+/// `agent.update` (duplicates and blanks dropped, order kept), reflected from
+/// the persisted list, and absent from the snapshot when empty.
+#[test]
+fn favorite_connections_are_set_deduplicated_and_reflected() {
+    let store = AgentsStore::new();
+    store.add("a1", "Agent One", config("h1"), settings());
+    assert!(store.snapshot()["agents"][0]
+        .get("favoriteConnections")
+        .is_none());
+
+    store.set_favorite_connections(
+        "a1",
+        vec![
+            "d2".to_string(),
+            "d1".to_string(),
+            "d2".to_string(),
+            String::new(),
+        ],
+    );
+    assert_eq!(
+        store.get("a1").unwrap().favorite_connections,
+        vec!["d2", "d1"]
+    );
+    assert_eq!(
+        store.snapshot()["agents"][0]["favoriteConnections"],
+        json!(["d2", "d1"])
+    );
+
+    store.set_favorite_connections("a1", Vec::new());
+    assert!(store.snapshot()["agents"][0]
+        .get("favoriteConnections")
+        .is_none());
+
+    let mut persisted = seed("a1", "Agent One", "h1");
+    persisted.favorite_connections = vec!["from-disk".to_string()];
+    store.reflect_saved_agents(vec![persisted]);
+    assert_eq!(
+        store.get("a1").unwrap().favorite_connections,
+        vec!["from-disk"]
+    );
+
+    // An unknown id is a no-op.
+    store.set_favorite_connections("nope", vec!["x".to_string()]);
 }

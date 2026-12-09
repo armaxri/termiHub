@@ -64,6 +64,7 @@ fn reopen_store(dir: &Path) -> Arc<CredentialManager> {
 
 fn ssh_with_saved_password(name: &str) -> SavedConnection {
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         id: String::new(),
         name: name.to_string(),

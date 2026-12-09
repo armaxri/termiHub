@@ -47,6 +47,7 @@ import {
   Palette,
   ArrowDownAZ,
   Waypoints,
+  Star,
 } from "lucide-react";
 import { connectionCountsByFolder } from "@/utils/connectionTreeTools";
 import { EmptyFolderHint } from "./EmptyFolderHint";
@@ -77,6 +78,8 @@ import {
 } from "@/components/ui";
 import { ConnectionIcon, FolderIcon } from "@/utils/connectionIcons";
 import { FolderAppearanceDialog } from "./FolderAppearanceDialog";
+import { BulkEditConnectionsDialog } from "./BulkEditConnectionsDialog";
+import { bulkEditLabel, useBulkEditRequest } from "./bulkEditRequest";
 import { Button, Tooltip, SearchInput, EmptyState, SidebarEmptyState } from "@/components/ui";
 import { ConnectionsEmptyState } from "./ConnectionsEmptyState";
 import { REMOTE_AGENTS_PURPOSE } from "./remoteAgentsCopy";
@@ -167,6 +170,13 @@ import {
   treeRowPaddingLeft,
 } from "./TreeRow";
 import { SidebarGroupHeader } from "./SidebarGroupHeader";
+import { FavoriteToggleButton } from "./FavoriteToggleButton";
+import { FavoritesGroup } from "./FavoritesGroup";
+import {
+  favoriteEntries,
+  favoriteToggleLabel,
+  toggleConnectionFavorite,
+} from "@/utils/connectionFavorites";
 import { ConnectionsNewMenu } from "./ConnectionsNewMenu";
 import { ConnectionsTreeMenu } from "./ConnectionsTreeMenu";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
@@ -917,6 +927,11 @@ const ConnectionItem = memo(function ConnectionItem({
                   </span>
                 </Tooltip>
               )}
+              <FavoriteToggleButton
+                starred={connection.favorite === true}
+                onToggle={() => void toggleConnectionFavorite(connection.id)}
+                testId={`connection-favorite-${connection.id}`}
+              />
               {/* Persistence surfacing (#2099): normal desktop-local
                   connections (ssh/docker/wsl/serial/local) are multi-instance
                   and die with the window, so they carry NO persistence marker —
@@ -1075,12 +1090,31 @@ const ConnectionItem = memo(function ConnectionItem({
             </MenuItem>
           )}
           {/* F2 opens the connection's editor (#5181), so Edit carries it. */}
+          {/* On a multi-selection, Edit changes their shared fields at once (#7231). */}
+          {bulkCount > 0 ? (
+            <MenuItem
+              onSelect={() => {
+                const request = useBulkEditRequest.getState();
+                request.open(request.selection);
+              }}
+              data-testid="context-connection-bulk-edit"
+            >
+              <Pencil size={ICON_SIZE.sm} /> {bulkEditLabel(bulkCount)}
+            </MenuItem>
+          ) : (
+            <MenuItem
+              onSelect={() => onEdit(connection.id)}
+              shortcut={localKeyShortcut("treeRow", "rename")}
+              data-testid="context-connection-edit"
+            >
+              <Pencil size={ICON_SIZE.sm} /> Edit
+            </MenuItem>
+          )}
           <MenuItem
-            onSelect={() => onEdit(connection.id)}
-            shortcut={localKeyShortcut("treeRow", "rename")}
-            data-testid="context-connection-edit"
+            onSelect={() => void toggleConnectionFavorite(connection.id)}
+            data-testid="context-connection-favorite"
           >
-            <Pencil size={ICON_SIZE.sm} /> Edit
+            <Star size={ICON_SIZE.sm} /> {favoriteToggleLabel(connection.favorite === true)}
           </MenuItem>
           {jumpHosts.length > 0 && (
             <>
@@ -1386,6 +1420,17 @@ export function ConnectionList() {
     },
     [selectedConnectionIds, flatVisibleConnectionIds]
   );
+
+  // The multi-selection, for the palette's "Edit N connections…" (#7231).
+  const publishBulkSelection = useBulkEditRequest((s) => s.publishSelection);
+  useEffect(() => {
+    publishBulkSelection(
+      selectedConnectionIds.size > 1
+        ? flatVisibleConnectionIds.filter((id) => selectedConnectionIds.has(id))
+        : []
+    );
+  }, [selectedConnectionIds, flatVisibleConnectionIds, publishBulkSelection]);
+  useEffect(() => () => publishBulkSelection([]), [publishBulkSelection]);
 
   // The selected row follows the focused tab's saved connection (#5642).
   const isKnownConnection = useCallback(
@@ -1965,6 +2010,15 @@ export function ConnectionList() {
   const stableToggleFolder = useStableCallback(handleToggleFolder);
   const stableConnect = useStableCallback(handleConnect);
   const stableEdit = useStableCallback(handleEdit);
+  // The pinned Favorites group (#7230). Hidden while filtering: the tree shows
+  // the matches then.
+  const favorites = useMemo(
+    () =>
+      filterQuery.trim() === ""
+        ? favoriteEntries(connections, remoteAgents, agentDefinitions, experimental)
+        : [],
+    [filterQuery, connections, remoteAgents, agentDefinitions, experimental]
+  );
   const stableDelete = useStableCallback(handleDelete);
   const stableDuplicate = useStableCallback(handleDuplicate);
   const stableDeleteFolder = useStableCallback(handleDeleteFolder);
@@ -2329,6 +2383,7 @@ export function ConnectionList() {
           data-testid="connections-filter-empty"
         />
       )}
+      <FavoritesGroup entries={favorites} onConnect={stableConnect} onEdit={stableEdit} />
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
@@ -2600,6 +2655,7 @@ export function ConnectionList() {
         dontAskAgain={deleteConfirm?.undoable ? folderOptOut.dontAskAgain : undefined}
       />
       {insecureFtpDialog}
+      <BulkEditConnectionsDialog />
       <FolderAppearanceDialog
         folder={folders.find((f) => f.id === appearanceFolderId) ?? null}
         onOpenChange={(open) => {

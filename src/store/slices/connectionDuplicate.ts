@@ -47,6 +47,8 @@ function buildCopy(original: SavedConnection, folderId: string | null): SavedCon
     folderId,
     // A copy has never connected: it ranks as unused (#5940).
     lastUsedAt: undefined,
+    // A copy is not starred: Favorites lists what the user starred (#7230).
+    favorite: undefined,
     // Secrets are copied by the backend, never through the frontend.
     config: { ...original.config, config: { ...cfg, password: undefined } },
   };

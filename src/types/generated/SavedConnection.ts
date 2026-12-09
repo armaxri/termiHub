@@ -46,6 +46,12 @@ description?: string,
  */
 lastUsedAt?: number, 
 /**
+ * Starred by the user (#7230): the connection is also listed in the
+ * pinned Favorites group at the top of the connection tree. Absent (not
+ * `false`) when unset, so older files round-trip unchanged.
+ */
+favorite?: boolean, 
+/**
  * Runtime-only: which external file this connection was loaded from.
  * `None` = main connections.json, `Some(path)` = external file.
  *

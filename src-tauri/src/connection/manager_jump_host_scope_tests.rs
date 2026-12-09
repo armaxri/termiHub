@@ -25,6 +25,7 @@ fn ssh(id: &str, host: &str, hops: &[&str]) -> SavedConnection {
         settings["proxyJump"] = json!(hops);
     }
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         icon: None,
         icon_color: None,

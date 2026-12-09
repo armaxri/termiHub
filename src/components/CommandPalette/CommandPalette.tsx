@@ -11,6 +11,8 @@ import {
   Settings,
   Zap,
   FolderOpen,
+  Star,
+  Pencil,
   type LucideIcon,
 } from "lucide-react";
 import { collectLiveTabs, getActiveTab, useAppStore } from "@/store/appStore";
@@ -49,7 +51,14 @@ import "./CommandPalette.css";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
 import { isImeComposing } from "@/utils/imeComposition";
 import { paletteRecents, rememberPaletteEntry } from "./paletteRecents";
+import {
+  ADD_TO_FAVORITES,
+  REMOVE_FROM_FAVORITES,
+  favoriteToggleLabel,
+  toggleConnectionFavorite,
+} from "@/utils/connectionFavorites";
 import { paletteSettings, rankPaletteSettings } from "./paletteSettings";
+import { bulkEditLabel, useBulkEditRequest } from "@/components/Sidebar/bulkEditRequest";
 import type { SettingsCategory } from "@/components/Settings/settingsRegistry";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -163,7 +172,7 @@ type PaletteEntry =
     };
 
 /** The palette's sub-picker, or `"root"` for the root command list. */
-type PaletteMode = "root" | "broadcast" | "browse-files";
+type PaletteMode = "root" | "broadcast" | "browse-files" | "favorite";
 
 /** A sub-picker's back button, search hint and empty line. */
 const PICKERS: Record<
@@ -178,6 +187,11 @@ const PICKERS: Record<
   "browse-files": {
     title: "Browse files on…",
     placeholder: "Pick a connection to browse its files…",
+    empty: "No matching connections.",
+  },
+  favorite: {
+    title: "Toggle favorite…",
+    placeholder: "Pick a connection to add to or remove from favorites…",
     empty: "No matching connections.",
   },
 };
@@ -442,6 +456,9 @@ export function CommandPalette(): React.ReactElement {
     [connections, connectionTypes, fileBrowserEnabled]
   );
 
+  const bulkSelection = useBulkEditRequest((s) => s.selection);
+  const openBulkEdit = useBulkEditRequest((s) => s.open);
+
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<PaletteMode>("root");
   // What was picked lately (#6478), kept in settings and shared by every window
@@ -463,6 +480,18 @@ export function CommandPalette(): React.ReactElement {
         label: a.name,
         automationId: a.id,
       }));
+    }
+    if (mode === "favorite") {
+      // Starred first, so the ones to remove are at hand (#7230).
+      return [...connections]
+        .sort((a, b) => Number(b.favorite === true) - Number(a.favorite === true))
+        .map((conn) => ({
+          kind: "connection",
+          key: `favorite:${conn.id}`,
+          label: conn.name,
+          host: readConfigString(conn.config, "host") ?? "",
+          connection: conn,
+        }));
     }
     if (mode === "browse-files") {
       return browsableConnections.map((conn) => ({
@@ -496,6 +525,34 @@ export function CommandPalette(): React.ReactElement {
       icon: FolderOpen,
       picker: "browse-files",
       run: () => {},
+    });
+    // "Toggle favorite…" stars or unstars a saved connection (#7230).
+    commandEntries.push({
+      kind: "command",
+      key: "command:toggle-favorite",
+      label: PICKERS.favorite.title,
+      accelerator: null,
+      available: connections.length > 0,
+      unavailableReason: "No saved connections",
+      aliases: ["Favourite", "Star", "Unstar", ADD_TO_FAVORITES, REMOVE_FROM_FAVORITES],
+      icon: Star,
+      picker: "favorite",
+      run: () => {},
+    });
+    // "Edit N connections…" for the tree's multi-selection (#7231).
+    commandEntries.push({
+      kind: "command",
+      key: "command:bulk-edit-connections",
+      label:
+        bulkSelection.length > 1
+          ? bulkEditLabel(bulkSelection.length)
+          : "Edit selected connections…",
+      accelerator: null,
+      available: bulkSelection.length > 1,
+      unavailableReason: "Select two or more connections in the tree",
+      aliases: ["Bulk edit", "Edit several connections", "Username", "Jump host", "Icon color"],
+      icon: Pencil,
+      run: () => openBulkEdit(bulkSelection),
     });
     const serviceEntries: PaletteEntry[] = [
       // Start and stop each service from here (#6028, slice 6).
@@ -631,6 +688,8 @@ export function CommandPalette(): React.ReactElement {
     activePanelId,
     recordLabel,
     serviceModels,
+    bulkSelection,
+    openBulkEdit,
   ]);
 
   // Ranked results. An empty root query lists every entry in labelled parts,
@@ -690,6 +749,8 @@ export function CommandPalette(): React.ReactElement {
         requestLaunchWorkspace(entry.workspaceId);
       } else if (entry.kind === "setting") {
         openSettingsTab({ category: entry.category });
+      } else if (mode === "favorite") {
+        void toggleConnectionFavorite(entry.connection.id);
       } else if (mode === "browse-files") {
         const conn = entry.connection;
         browseFilesOf(openTabOfConnection(conn.id), (then) => void guardedConnect(conn, then));
@@ -870,6 +931,8 @@ export function CommandPalette(): React.ReactElement {
             <PaletteTarget text={entry.page} />
             <span className="command-palette__type">Setting</span>
           </>
+        ) : mode === "favorite" ? (
+          <PaletteTarget text={favoriteToggleLabel(entry.connection.favorite === true)} />
         ) : (
           <span className="command-palette__type">
             {/* The type's own name ("SSH"), sentence case like the rest (#6183). */}

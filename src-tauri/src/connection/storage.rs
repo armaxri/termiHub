@@ -463,6 +463,7 @@ mod tests {
             extra: Default::default(),
             version: "2".to_string(),
             children: vec![ConnectionTreeNode::Connection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -503,6 +504,7 @@ mod tests {
                 name: "Work".to_string(),
                 is_expanded: true,
                 children: vec![ConnectionTreeNode::Connection {
+                    favorite: false,
                     extra: Default::default(),
                     icon: None,
                     icon_color: None,
@@ -637,6 +639,7 @@ mod tests {
 
         let flat = FlatConnectionStore {
             connections: vec![SavedConnection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,

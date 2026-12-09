@@ -30,6 +30,7 @@ fn take(recorded: &Recorded) -> Vec<Vec<ConnectionIdChange>> {
 
 fn ssh(id: &str, name: &str, host: &str) -> SavedConnection {
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         icon: None,
         icon_color: None,

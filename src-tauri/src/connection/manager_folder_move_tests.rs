@@ -27,6 +27,7 @@ fn manager(dir: &Path, store: Arc<dyn CredentialStore>) -> (ConnectionManager, R
 
 fn ssh(name: &str, folder_id: Option<&str>) -> SavedConnection {
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         icon: None,
         icon_color: None,

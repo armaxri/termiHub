@@ -93,6 +93,7 @@ fn shared_ssh(
         "password": "typed-but-ignored", "savePassword": true,
     });
     let connection = SavedConnection {
+        favorite: false,
         extra: Default::default(),
         id: id.to_string(),
         name: name.to_string(),

@@ -21,6 +21,7 @@ fn manager(dir: &Path, store: &Arc<RecordingStore>) -> ConnectionManager {
 
 fn ssh(id: &str, name: &str) -> SavedConnection {
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         icon: None,
         icon_color: None,

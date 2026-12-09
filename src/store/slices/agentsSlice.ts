@@ -380,6 +380,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       description: agent.description,
       config: agent.config,
       agentSettings: agent.agentSettings,
+      favoriteConnections: agent.favoriteConnections ?? [],
     });
     persistAgent({
       id: agent.id,
@@ -387,6 +388,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       description: agent.description,
       config: agent.config,
       agentSettings: agent.agentSettings,
+      favoriteConnections: agent.favoriteConnections ?? [],
     }).catch((err) => {
       frontendLog("app_store", `Failed to persist new agent: ${errorMessage(err)}`);
       toast.failure({ title: `Couldn't save agent ${agent.name}`, reason: err });
@@ -394,6 +396,12 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
   },
 
   updateRemoteAgent: (agent) => {
+    // An update that does not carry the starred connections keeps the saved
+    // ones (#7230); an explicit empty list clears them.
+    const favoriteConnections =
+      agent.favoriteConnections ??
+      currentAgentsView().remoteAgents.find((a) => a.id === agent.id)?.favoriteConnections ??
+      [];
     // Optimistic edit in the region (#2409), then persist.
     mirrorAgentIntent("agent.update", {
       id: agent.id,
@@ -401,6 +409,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       description: agent.description,
       config: agent.config,
       agentSettings: agent.agentSettings,
+      favoriteConnections,
     });
     persistAgent({
       id: agent.id,
@@ -408,6 +417,7 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       description: agent.description,
       config: agent.config,
       agentSettings: agent.agentSettings,
+      favoriteConnections,
     }).catch((err) => {
       frontendLog("app_store", `Failed to persist agent update: ${errorMessage(err)}`);
       toast.failure({ title: `Couldn't save agent ${agent.name}`, reason: err });

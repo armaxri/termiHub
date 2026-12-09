@@ -259,6 +259,30 @@ describe("#1472 — agent mutating actions surface errors", () => {
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining("edge2"));
   });
 
+  it("updateRemoteAgent persists the agent's starred connections (#7230)", async () => {
+    const agent = makeAgent({ name: "edge" });
+    seedAgentsRegion({ remoteAgents: [agent] });
+    vi.mocked(persistAgent).mockClear();
+    useAppStore.getState().updateRemoteAgent({ ...agent, favoriteConnections: ["d1"] });
+    useAppStore.getState().updateRemoteAgent({ ...agent, favoriteConnections: [] });
+    await flush();
+    expect(vi.mocked(persistAgent).mock.calls).toEqual([
+      [expect.objectContaining({ id: agent.id, favoriteConnections: ["d1"] })],
+      [expect.objectContaining({ id: agent.id, favoriteConnections: [] })],
+    ]);
+  });
+
+  it("updateRemoteAgent without starred connections keeps the saved ones (#7230)", async () => {
+    const agent = makeAgent({ name: "edge" });
+    seedAgentsRegion({ remoteAgents: [{ ...agent, favoriteConnections: ["d1"] }] });
+    vi.mocked(persistAgent).mockClear();
+    useAppStore.getState().updateRemoteAgent({ ...agent, name: "edge2" });
+    await flush();
+    expect(persistAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "edge2", favoriteConnections: ["d1"] })
+    );
+  });
+
   it("reorderRemoteAgents toasts on a rejected persist", async () => {
     vi.mocked(reorderAgents).mockRejectedValueOnce(new Error("order fail"));
     seedAgentsRegion({ remoteAgents: [makeAgent(), makeAgent()] });

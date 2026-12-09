@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { Ban, Pipette, Smile } from "lucide-react";
+import { Smile } from "lucide-react";
 import { Button, Field, Input } from "@/components/ui";
-import { ColorPickerDialog } from "@/components/Terminal/ColorPickerDialog";
-import { useIconSurfaces } from "@/hooks/useIconSurfaces";
 import { EmojiPickerDialog } from "./EmojiPickerDialog";
-import { ICON_COLOR_PALETTE, isHexIconColor, resolveIconColor } from "@/utils/connectionIconStyle";
+import { IconColorField } from "./IconColorField";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 // The swatch styles live with the editor; imported here so the folder
 // Appearance dialog (#5020) gets them without the editor mounted.
@@ -43,76 +41,10 @@ export function ConnectionIconStyleSettings({
   colorHint = DEFAULT_COLOR_HINT,
   emojiHint = DEFAULT_EMOJI_HINT,
 }: ConnectionIconStyleSettingsProps) {
-  const [customOpen, setCustomOpen] = useState(false);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
-  const surfaces = useIconSurfaces();
-  const customHex = iconColor && isHexIconColor(iconColor) ? iconColor : undefined;
-
-  const swatchClass = (selected: boolean) =>
-    `connection-editor__swatch${selected ? " connection-editor__swatch--selected" : ""}`;
-
   return (
     <>
-      <Field variant="settings" label="Icon color" hint={colorHint}>
-        <>
-          <div
-            className="connection-editor__swatches"
-            role="radiogroup"
-            aria-label="Icon color"
-            data-testid="connection-editor-icon-color"
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={!iconColor}
-              aria-label="Default color"
-              title="Default"
-              className={swatchClass(!iconColor)}
-              onClick={() => onIconColorChange(undefined)}
-              data-testid="icon-color-swatch-default"
-            >
-              <Ban size={ICON_SIZE.sm} aria-hidden="true" />
-            </button>
-            {ICON_COLOR_PALETTE.map((entry) => (
-              <button
-                key={entry.name}
-                type="button"
-                role="radio"
-                aria-checked={iconColor === entry.name}
-                aria-label={entry.label}
-                title={entry.label}
-                className={swatchClass(iconColor === entry.name)}
-                onClick={() => onIconColorChange(entry.name)}
-                data-testid={`icon-color-swatch-${entry.name}`}
-              >
-                <span
-                  className="connection-editor__swatch-dot"
-                  style={{ backgroundColor: resolveIconColor(entry.name, surfaces) }}
-                />
-              </button>
-            ))}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={customHex !== undefined}
-              aria-label={customHex ? `Custom color ${customHex}` : "Custom color"}
-              title="Custom…"
-              className={swatchClass(customHex !== undefined)}
-              onClick={() => setCustomOpen(true)}
-              data-testid="icon-color-swatch-custom"
-            >
-              {customHex ? (
-                <span
-                  className="connection-editor__swatch-dot"
-                  style={{ backgroundColor: resolveIconColor(customHex, surfaces) }}
-                />
-              ) : (
-                <Pipette size={ICON_SIZE.sm} aria-hidden="true" />
-              )}
-            </button>
-          </div>
-        </>
-      </Field>
+      <IconColorField iconColor={iconColor} onChange={onIconColorChange} hint={colorHint} />
 
       <Field
         variant="settings"
@@ -163,12 +95,6 @@ export function ConnectionIconStyleSettings({
         open={emojiPickerOpen}
         onOpenChange={setEmojiPickerOpen}
         onEmojiSelect={(emoji) => onIconEmojiChange(emoji)}
-      />
-      <ColorPickerDialog
-        open={customOpen}
-        onOpenChange={setCustomOpen}
-        currentColor={customHex}
-        onColorChange={(c) => onIconColorChange(c ?? undefined)}
       />
     </>
   );

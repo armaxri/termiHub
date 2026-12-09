@@ -37,6 +37,7 @@ import {
   FolderInput,
   AppWindow,
   Activity,
+  Star,
 } from "lucide-react";
 import {
   CONNECTION_NETWORK_TOOLS,
@@ -51,12 +52,6 @@ import {
   type FolderMoveTarget,
 } from "@/utils/connectionKeyboardMove";
 import { ConnectionIcon, ConnectionTypeIcon } from "@/utils/connectionIcons";
-import {
-  agentGraphicalTabConfig,
-  isAgentTunnelledGraphicalType,
-} from "@/utils/agentGraphicalTunnel";
-import { resolveAgentGraphicalSettings } from "@/utils/agentGraphicalSecret";
-import { holdTypedGraphicalSecret } from "@/utils/graphicalSecret";
 import {
   Button,
   StatusDot,
@@ -74,7 +69,6 @@ import {
 } from "@/components/ui";
 import type { StatusTone } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
-import { connectionTypeDisplayName } from "@/utils/connectionTypeDisplayName";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useAgentSetupStatus, type AgentSetupPhase } from "@/store/agentSetupStatus";
 import { frontendLog } from "@/utils/frontendLog";
@@ -155,7 +149,10 @@ import { findMatchRange } from "@/utils/connectionSearch";
 import type { MatchRange } from "@/utils/textHighlight";
 import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { errorMessage } from "@/utils/errorMessage";
-import { toastConnectCanceled } from "@/utils/connectCanceledToast";
+import { openAgentDefinition } from "@/utils/openAgentDefinition";
+import { FavoriteToggleButton } from "./FavoriteToggleButton";
+import { favoriteToggleLabel, toggleAgentDefinitionFavorite } from "@/utils/connectionFavorites";
+import { useAgentDefinitionStarred } from "@/hooks/useAgentDefinitionStarred";
 import { t, tf } from "@/i18n/catalog";
 import { connectionStateWord, connectionVerb } from "@/utils/connectionStateCopy";
 import { useAgentReconnectCause } from "@/store/agentReconnectCause";
@@ -505,6 +502,8 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
   onRowFocus,
 }: AgentConnectionItemProps) {
   const deleteAgentDef = useAppStore((s) => s.deleteAgentDef);
+  // Starred in this agent's favorites (#7230): a boolean, so other rows don't re-render.
+  const starred = useAgentDefinitionStarred(agentId, definition.id);
   // Why the row matched the filter (#6848).
   const hit = useMemo(
     () => agentDefinitionHighlight(definition, highlightQuery),
@@ -643,6 +642,11 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
               {definition.name}
             </TreeLabel>
           )}
+          <FavoriteToggleButton
+            starred={starred}
+            onToggle={() => toggleAgentDefinitionFavorite(agentId, definition.id)}
+            testId={`agent-definition-favorite-${definition.id}`}
+          />
           {/* Agent-backed persistence (#2086): the ∞ is reserved for sessions
               that live on the remote agent and survive closing termiHub AND
               powering off / restarting this machine. The tooltip states exactly
@@ -779,6 +783,13 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
         >
           <Pencil size={ICON_SIZE.sm} />
           Edit
+        </MenuItem>
+        <MenuItem
+          onSelect={() => toggleAgentDefinitionFavorite(agentId, definition.id)}
+          data-testid="context-agent-def-favorite"
+        >
+          <Star size={ICON_SIZE.sm} />
+          {favoriteToggleLabel(starred)}
         </MenuItem>
         <MenuItem
           onSelect={() => onDuplicate(definition)}
@@ -1925,62 +1936,9 @@ export function AgentNode({
   );
 
   const handleOpenDefinition = useCallback(
-    function openDefinition(def: AgentDefinitionInfo, onOpened?: (tabId: string) => void): void {
-      if (isAgentTunnelledGraphicalType(def.sessionType)) {
-        // VNC/RDP under an agent runs on this computer and tunnels through the
-        // agent's port forwarding (#3241) — a remote-desktop tab, not a session.
-        // Its password comes from this computer's credential store or a prompt,
-        // never from the agent host (#3803).
-        void resolveAgentGraphicalSettings({
-          agentId: agent.id,
-          definitionId: def.id,
-          settings: def.config,
-          requestPassword,
-          label: def.name,
-          transport: connectionTypeDisplayName(def.sessionType),
-        }).then((resolved) => {
-          if (resolved.status === "canceled") {
-            // No tab opens: name the connection and offer to open it again (#5881).
-            toastConnectCanceled(
-              def.name,
-              "prompt",
-              { retry: () => openDefinition(def) },
-              `agent:${agent.id}:${def.id}`
-            );
-            return;
-          }
-          const tabId = addTab(
-            def.name,
-            def.sessionType,
-            agentGraphicalTabConfig(agent.id, def.sessionType, resolved.settings),
-            { contentType: "remote-desktop" }
-          );
-          // A typed password is saved only once the tab connects (#5197).
-          holdTypedGraphicalSecret(tabId, resolved);
-        });
-        return;
-      }
-      const tabId = addTab(
-        def.name,
-        "remote-session",
-        {
-          type: "remote-session",
-          config: {
-            agentId: agent.id,
-            sessionType: def.sessionType as "shell" | "serial",
-            ...(def.config as Record<string, unknown>),
-            persistent: def.persistent,
-            title: def.name,
-            // Link the session to its source definition so reattach can
-            // recover the persistent connectionId from listAgentSessions.
-            definitionId: def.id,
-          },
-        },
-        { terminalOptions: def.terminalOptions }
-      );
-      onOpened?.(tabId);
-    },
-    [agent.id, addTab, requestPassword]
+    (def: AgentDefinitionInfo, onOpened?: (tabId: string) => void) =>
+      openAgentDefinition(agent.id, def, onOpened),
+    [agent.id]
   );
 
   const handleRefresh = useCallback(() => {

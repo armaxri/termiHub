@@ -24,6 +24,7 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/Sidebar/AgentNode.tsx": ["treeRow"],
   "components/Sidebar/ConnectionList.tsx": ["treeRow"],
   "components/Sidebar/FileBrowser.tsx": ["fileList"],
+  "components/Sidebar/FavoritesGroup.tsx": ["treeRow"],
   "components/ServiceListItem/ServiceListItem.tsx": ["serviceRow"],
   "components/Terminal/Tab.tsx": ["tab"],
   "components/Terminal/StripTab.tsx": ["tab"],

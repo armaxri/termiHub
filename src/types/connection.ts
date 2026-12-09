@@ -196,6 +196,11 @@ export interface RemoteAgentDefinition {
   description?: string;
   config: RemoteAgentConfig;
   agentSettings: AgentSettings;
+  /**
+   * Ids of this agent's saved connection definitions the user starred (#7230),
+   * listed in the pinned Favorites group. Absent = none.
+   */
+  favoriteConnections?: string[];
   isExpanded: boolean;
   connectionState: "disconnected" | "connecting" | "connected" | "reconnecting";
   capabilities?: AgentCapabilities;

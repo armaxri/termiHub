@@ -14,6 +14,7 @@ fn unlocked_manager(dir: &Path) -> CredentialManager {
 
 fn conn(id: &str, name: &str, settings: Value) -> SavedConnection {
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         id: id.to_string(),
         name: name.to_string(),
@@ -34,6 +35,7 @@ fn conn(id: &str, name: &str, settings: Value) -> SavedConnection {
 
 fn agent(id: &str, name: &str, credential_ref: Option<&str>) -> SavedRemoteAgent {
     SavedRemoteAgent {
+        favorite_connections: Vec::new(),
         description: None,
         extra: Default::default(),
         id: id.to_string(),

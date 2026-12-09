@@ -107,6 +107,7 @@ impl App {
 
 fn saved(name: &str, type_id: &str, settings: Value) -> SavedConnection {
     SavedConnection {
+        favorite: false,
         extra: Default::default(),
         icon: None,
         icon_color: None,

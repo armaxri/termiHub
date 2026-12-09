@@ -266,6 +266,10 @@ pub enum ConnectionTreeNode {
         /// absent on disk = never used (and in files written before #5940).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         last_used_at: Option<u64>,
+        /// Starred by the user (#7230): listed in the pinned Favorites group at
+        /// the top of the connection tree. Absent on disk = not starred.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        favorite: bool,
         /// Unknown per-node fields, kept verbatim (#3947).
         #[serde(flatten)]
         extra: NodeExtra,
@@ -287,6 +291,13 @@ pub struct SavedRemoteAgent {
     #[cfg_attr(test, ts(optional))]
     pub description: Option<String>,
     pub config: RemoteAgentConfig,
+    /// Ids of this agent's saved connection definitions the user starred
+    /// (#7230), listed in the pinned Favorites group. Kept here, with the
+    /// saved agent, so it works with every agent version and travels with an
+    /// export. Absent when empty, so older files round-trip unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
+    pub favorite_connections: Vec<String>,
     /// Runtime preferences sent to the agent on startup and on live updates.
     #[serde(default)]
     pub agent_settings: AgentSettings,
@@ -623,6 +634,12 @@ pub struct SavedConnection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional, type = "number"))]
     pub last_used_at: Option<u64>,
+    /// Starred by the user (#7230): the connection is also listed in the
+    /// pinned Favorites group at the top of the connection tree. Absent (not
+    /// `false`) when unset, so older files round-trip unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub favorite: bool,
     /// Runtime-only: which external file this connection was loaded from.
     /// `None` = main connections.json, `Some(path)` = external file.
     ///
@@ -714,6 +731,7 @@ mod tests {
             name: "Work".to_string(),
             is_expanded: true,
             children: vec![ConnectionTreeNode::Connection {
+                favorite: false,
                 extra: Default::default(),
                 icon: None,
                 icon_color: None,
@@ -749,6 +767,7 @@ mod tests {
     #[test]
     fn connection_tree_node_connection_serde_round_trip() {
         let node = ConnectionTreeNode::Connection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -774,9 +793,11 @@ mod tests {
                 icon_emoji,
                 description: _,
                 last_used_at,
+                favorite,
                 extra,
             } => {
                 assert!(last_used_at.is_none());
+                assert!(!favorite);
                 assert!(extra.is_empty(), "{extra:?}");
                 assert!(icon_color.is_none() && icon_emoji.is_none());
                 assert_eq!(name, "Local Shell");
@@ -801,6 +822,7 @@ mod tests {
                     name: "Work".to_string(),
                     is_expanded: true,
                     children: vec![ConnectionTreeNode::Connection {
+                        favorite: false,
                         extra: Default::default(),
                         icon: None,
                         icon_color: None,
@@ -813,6 +835,7 @@ mod tests {
                     }],
                 },
                 ConnectionTreeNode::Connection {
+                    favorite: false,
                     extra: Default::default(),
                     icon: None,
                     icon_color: None,
@@ -941,6 +964,7 @@ mod tests {
     #[test]
     fn saved_remote_agent_serde_round_trip() {
         let agent = SavedRemoteAgent {
+            favorite_connections: Vec::new(),
             description: None,
             extra: Default::default(),
             id: "agent-1".to_string(),
@@ -1039,6 +1063,7 @@ mod tests {
     #[test]
     fn serde_produces_correct_json_shape() {
         let node = ConnectionTreeNode::Connection {
+            favorite: false,
             extra: Default::default(),
             icon: None,
             icon_color: None,
@@ -1274,6 +1299,7 @@ mod tests {
     fn saved_connection_without_icon_stays_clean() {
         // A connection with no icon must not emit a stray `icon` key.
         let conn = SavedConnection {
+            favorite: false,
             extra: Default::default(),
             id: "Local".to_string(),
             name: "Local".to_string(),
@@ -1299,6 +1325,7 @@ mod tests {
         // The on-disk `ConnectionTreeNode::Connection` variant must carry `icon`
         // so it persists to disk, not just in memory (#2316).
         let node = ConnectionTreeNode::Connection {
+            favorite: false,
             extra: Default::default(),
             name: "My SSH".to_string(),
             config: make_ssh_config(),
@@ -1328,6 +1355,7 @@ mod tests {
         let mut extra = NodeExtra::new();
         extra.insert("futureField".to_string(), serde_json::json!(1));
         let conn = SavedConnection {
+            favorite: false,
             id: "c".to_string(),
             name: "c".to_string(),
             config: ConnectionConfig {
