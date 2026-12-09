@@ -16,6 +16,7 @@ import type {
   DiagnosticsBundleEntry,
 } from "@/types/diagnostics";
 import { errorMessage } from "@/utils/errorMessage";
+import { MASKED_IDENTIFIERS_NOTE } from "@/utils/exportRedaction";
 import { formatBytes } from "@/utils/formatters";
 import { AgentCrashReportsSection, agentReportKey } from "./AgentCrashReportsSection";
 import { AgentLogsSection } from "./AgentLogsSection";
@@ -185,8 +186,8 @@ export function DiagnosticsExportDialog() {
     >
       <p className="diagnostics__note">
         termiHub never sends diagnostics anywhere. This creates a zip on your computer that you can
-        attach to a bug report. Credentials, host names, IP addresses, usernames and home paths are
-        redacted; terminal session content is never included.
+        attach to a bug report. {MASKED_IDENTIFIERS_NOTE} Terminal session content is never
+        included.
       </p>
       <p className="diagnostics__note">The bundle will contain:</p>
       {entries === null && !error && <p className="diagnostics__note">Gathering files…</p>}

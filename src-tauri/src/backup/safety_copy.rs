@@ -353,6 +353,7 @@ fn current_sections(
             id: spec.id.to_string(),
             schema_version: spec.current_version,
             data: spec.default_doc(),
+            details: None,
         }));
         labels.push(spec.label.to_string());
     }

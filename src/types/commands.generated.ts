@@ -140,6 +140,7 @@ import type { ScrollbackReplay } from "@/types/generated/ScrollbackReplay";
 import type { SerialInputLines } from "@/types/generated/SerialInputLines";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
+import type { SerialPortInfo } from "@/types/generated/SerialPortInfo";
 import type { ServerActivity } from "@/types/generated/ServerActivity";
 import type { ServiceEvent } from "@/types/generated/ServiceEvent";
 import type { SessionHistoryEntry } from "@/types/generated/SessionHistoryEntry";
@@ -524,6 +525,7 @@ export interface Commands {
   list_processes: { args: { sessionId: string }; result: Array<ProcessInfo> };
   list_restored_off: { args: undefined; result: Array<RestoredStart> };
   list_schedules: { args: undefined; result: SchedulerState };
+  list_serial_port_infos: { args: undefined; result: Array<SerialPortInfo> };
   list_serial_ports: { args: undefined; result: Array<string> };
   list_session_owners: { args: undefined; result: Record<string, string> };
   list_spawn_options: { args: undefined; result: SpawnOptions };
@@ -696,6 +698,7 @@ export interface Commands {
     args: { connectionType: string; config: ConnectionConfig; title: string; limit: number };
     result: Array<SessionHistoryEntry>;
   };
+  redact_diagnostic_text: { args: { text: string }; result: string };
   register_schedule_window: { args: undefined; result: unknown };
   release_session: { args: { sessionId: string }; result: boolean };
   reload_external_connections: { args: undefined; result: Array<SavedConnection> };
@@ -755,7 +758,10 @@ export interface Commands {
     args: { scalePercent?: undefined | number; sessionId: string; width: number; height: number };
     result: unknown;
   };
-  remote_desktop_send_clipboard: { args: { sessionId: string; text: string }; result: unknown };
+  remote_desktop_send_clipboard: {
+    args: { sessionId: string; text: string };
+    result: null | boolean;
+  };
   remote_desktop_send_clipboard_image: {
     args: { sessionId: string };
     result: null | ClipboardImageInfo;

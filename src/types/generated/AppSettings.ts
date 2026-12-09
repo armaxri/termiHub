@@ -10,6 +10,7 @@ import type { KeybindingOverrideEntry } from "./KeybindingOverrideEntry";
 import type { LayoutConfig } from "./LayoutConfig";
 import type { LineEnding } from "./LineEnding";
 import type { ReduceMotion } from "./ReduceMotion";
+import type { RememberedSerialDevice } from "./RememberedSerialDevice";
 import type { RestoreLastSessionMode } from "./RestoreLastSessionMode";
 import type { RightClickBehavior } from "./RightClickBehavior";
 import type { SerialPortScanPrefix } from "./SerialPortScanPrefix";
@@ -84,11 +85,12 @@ strongerTerminalContrast?: boolean, powerMonitoringEnabled: boolean, fileBrowser
  */
 closeLiveSessionConfirm?: CloseLiveSessionConfirm, 
 /**
- * What a local or Docker shell tab does when its shell exits normally
- * (exit code 0, not ended by the user or a dropped link) (#6751):
+ * What a local, WSL or Docker shell tab does when its shell exits normally
+ * (exit code 0, or the shell ended at its prompt with its last command's
+ * status; not ended by the user or a dropped link) (#6751, #6992):
  * `"close"` the tab, or `"keep"` it open on its session-end strip.
- * `None` → the frontend default `"close"`. A non-zero exit, a drop or a
- * crash always keeps the tab. Owned by the frontend
+ * `None` → the frontend default `"close"`. Any other non-zero exit, a drop
+ * or a crash always keeps the tab. Owned by the frontend
  * `AppSettings.shellExitTabAction`; the backend only persists it.
  */
 shellExitTabAction?: ShellExitTabAction, 
@@ -421,4 +423,12 @@ statusBarMetrics?: Array<"cpu" | "memory" | "disk" | "swap" | "network">,
  * the frontend `AppSettings.paletteRecents`; the backend only persists it
  * so the "Recent" part survives a restart and is shared by every window.
  */
-paletteRecents?: Array<string>, };
+paletteRecents?: Array<string>, 
+/**
+ * The USB identity last seen per serial port and host (#6969), newest
+ * first, so a renamed adapter is still marked "Same device" after a
+ * restart. The frontend caps the list (least recently seen dropped) and
+ * forgets a deleted agent's entries; `None` → nothing seen yet. Owned by
+ * the frontend; the backend only persists it, and backups leave it out.
+ */
+serialDeviceMemory?: Array<RememberedSerialDevice>, };

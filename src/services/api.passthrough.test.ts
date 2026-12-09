@@ -118,6 +118,7 @@ import {
   setUpdateAutoCheck,
   setFileLogLevel,
   getLogFilePath,
+  redactDiagnosticText,
   sessionLoggingStart,
   sessionLoggingStop,
   sessionLoggingStatus,
@@ -1350,6 +1351,17 @@ describe("api pass-through wrappers (#2975)", () => {
 
       expect(mockedInvoke).toHaveBeenCalledWith("get_log_file_path");
       expect(result).toBe("/logs/app.log");
+    });
+
+    it("redactDiagnosticText forwards the text and returns the redacted text", async () => {
+      mockedInvoke.mockResolvedValue("ssh [user]@[host] (~)");
+
+      const result = await redactDiagnosticText("ssh alice@build-01.example.com (/Users/alice)");
+
+      expect(mockedInvoke).toHaveBeenCalledWith("redact_diagnostic_text", {
+        text: "ssh alice@build-01.example.com (/Users/alice)",
+      });
+      expect(result).toBe("ssh [user]@[host] (~)");
     });
 
     it("sessionLoggingStart forwards args and returns the transcript path", async () => {

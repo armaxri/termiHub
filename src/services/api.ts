@@ -75,6 +75,7 @@ import type { AgentDeployConfig } from "@/types/generated/AgentDeployConfig";
 import type { AgentDeployResult } from "@/types/generated/AgentDeployResult";
 import type { AgentDockerContainersResult } from "@/types/generated/AgentDockerContainersResult";
 import type { AgentSerialPortsResult } from "@/types/generated/AgentSerialPortsResult";
+import type { SerialPortInfo } from "@/types/generated/SerialPortInfo";
 import type { AgentFolderInfo } from "@/types/generated/AgentFolderInfo";
 import type { AgentHostSessionInfo } from "@/types/generated/AgentHostSessionInfo";
 import type { AgentHostSessionsResult } from "@/types/generated/AgentHostSessionsResult";
@@ -1056,8 +1057,11 @@ export async function remoteDesktopReleaseInput(sessionId: SessionId): Promise<v
 export async function remoteDesktopSendClipboard(
   sessionId: SessionId,
   text: string
-): Promise<void> {
-  await invoke("remote_desktop_send_clipboard", { sessionId, text });
+): Promise<boolean> {
+  // `false`: this window does not control the session, so nothing was sent (#6927).
+  return (
+    (await invoke<boolean | null>("remote_desktop_send_clipboard", { sessionId, text })) === true
+  );
 }
 
 /** Read the remote clipboard text, if any. */
@@ -1424,6 +1428,18 @@ export async function listSerialPorts(): Promise<string[]> {
   return await invoke<string[]>("list_serial_ports");
 }
 
+/** A detected serial port with the device behind it (#6932), generated via ts-rs. */
+export type { SerialPortInfo };
+
+/**
+ * List the serial ports to offer, with the device behind each (#6932): one
+ * `cu.*` entry per macOS device, no Bluetooth or debug consoles, and the
+ * device's name, maker and USB ids where the OS reports them.
+ */
+export async function listSerialPortInfos(): Promise<SerialPortInfo[]> {
+  return await invoke<SerialPortInfo[]>("list_serial_port_infos");
+}
+
 /** Result of {@link listAgentSerialPorts}, generated via ts-rs. */
 export type { AgentSerialPortsResult };
 
@@ -1751,6 +1767,14 @@ export async function acknowledgeCrashReports(): Promise<void> {
 /** Read one (already redacted) crash report's text by file name. */
 export async function readCrashReport(name: string): Promise<string> {
   return await invoke<string>("read_crash_report", { name });
+}
+
+/**
+ * Run free text through the diagnostics redactor (#7017): secrets, host names,
+ * IP addresses, usernames and home paths are masked, exactly as in the export.
+ */
+export async function redactDiagnosticText(text: string): Promise<string> {
+  return await invoke<string>("redact_diagnostic_text", { text });
 }
 
 /** List the files a diagnostics export would contain, before anything is written. */

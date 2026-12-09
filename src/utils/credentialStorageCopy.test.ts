@@ -8,6 +8,7 @@ import {
   credentialStorageOffText,
   credentialStorageParagraph,
   modeAwareSaveHelpText,
+  SAVE_OFF_REMOVES_TEXT,
   withModeAwareSaveHelp,
 } from "./credentialStorageCopy";
 
@@ -36,6 +37,13 @@ describe("credentialStorageCopy (#5186)", () => {
     expect(help.startsWith(BASE)).toBe(true);
     expect(help).toContain("protected by your master password using AES-256-GCM");
     expect(help).toContain("once per session");
+  });
+
+  it("says that turning the toggle off removes the saved secret when a store is in use (#6963)", () => {
+    expect(modeAwareSaveHelpText(BASE, "os_keychain")).toContain(SAVE_OFF_REMOVES_TEXT);
+    expect(modeAwareSaveHelpText(BASE, "master_password")).toContain(SAVE_OFF_REMOVES_TEXT);
+    expect(modeAwareSaveHelpText(BASE, "none")).not.toContain(SAVE_OFF_REMOVES_TEXT);
+    expect(modeAwareSaveHelpText(BASE, undefined, true)).not.toContain(SAVE_OFF_REMOVES_TEXT);
   });
 
   it("leaves the help untouched while the mode is unknown", () => {

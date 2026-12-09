@@ -69,6 +69,7 @@ use crate::credential::vault::{VaultExportFile, VaultImportPreview, VaultImportR
 pub mod commit;
 pub mod deferred;
 pub mod export;
+pub mod key_details;
 pub mod pending;
 pub mod plugins;
 pub mod restore;
@@ -86,6 +87,8 @@ mod tests_credential_rollback;
 mod tests_deferred_import;
 #[cfg(test)]
 mod tests_embedded_servers;
+#[cfg(test)]
+mod tests_key_details;
 #[cfg(test)]
 mod tests_named_credentials;
 #[cfg(test)]
@@ -173,6 +176,12 @@ pub struct BackupSection {
     pub schema_version: u32,
     /// The store file's JSON document.
     pub data: serde_json::Value,
+    /// Display-only companion data of the store, kept best-effort: the SSH key
+    /// details (`ssh_known_hosts.meta.json`) of the trusted-host-keys section
+    /// (#6976, see [`key_details`]). Absent in older backups and in every
+    /// other section; an older build ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<serde_json::Value>,
 }
 
 /// What to put in a backup.

@@ -1739,6 +1739,7 @@ mod tests {
             .send_input(InputEvent::Key {
                 code: "KeyA".to_string(),
                 pressed: true,
+                keysym: None,
             })
             .await
             .is_err());
