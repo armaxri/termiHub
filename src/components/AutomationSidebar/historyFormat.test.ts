@@ -16,6 +16,8 @@ import {
   automationRunProgress,
   automationRunStatusLabel,
   automationRunTargets,
+  automationRunTargetParts,
+  automationRunTargetText,
   automationRunTone,
   nextStepAfter,
   whyRunEnded,
@@ -321,6 +323,33 @@ describe("automationRunTriggerParts (#6326): only the name in a trigger is cut",
     const nested = run({ origin: "run-by-automation", startedByName: "Caller" });
     const parts = automationRunTriggerParts(nested);
     expect(parts.before + parts.name + parts.after).toBe(automationRunTrigger(nested));
+  });
+});
+
+describe("automationRunTargetParts (#7246): the row names the terminal", () => {
+  it("names the one terminal a run typed into, cutting only its name", () => {
+    expect(automationRunTargetParts({ targetLabel: "pr-auto-ssh" })).toEqual({
+      before: "on ",
+      name: "pr-auto-ssh",
+      after: "",
+    });
+    expect(automationRunTargetText({ targetLabel: "pr-auto-ssh" })).toBe("on pr-auto-ssh");
+  });
+
+  it("names the first of a fan-out's terminals and counts the rest", () => {
+    const fanOut = { targetLabels: ["web-1", "web-2", "web-3"] };
+    expect(automationRunTargetParts(fanOut)).toEqual({
+      before: "on ",
+      name: "web-1",
+      after: " +2",
+    });
+    expect(automationRunTargetText(fanOut)).toBe("on web-1 +2");
+  });
+
+  it("has no part for an older record that names no terminal", () => {
+    expect(automationRunTargetParts({})).toBeNull();
+    expect(automationRunTargetParts({ targetLabel: "  " })).toBeNull();
+    expect(automationRunTargetText({ targetLabels: [] })).toBeNull();
   });
 });
 

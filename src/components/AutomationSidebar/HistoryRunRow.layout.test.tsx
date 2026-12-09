@@ -129,7 +129,9 @@ describe("the trigger has priority on a narrow row (#6326, hist-r1)", () => {
   it("puts the whole line in its tooltip", () => {
     render(NESTED);
     const line = q("automation-run-time-nested")!.closest(".automation-history__line")!;
-    expect(line.getAttribute("title")).toBe("by History caller ec8811fa · 01:56:15 · Completed");
+    expect(line.getAttribute("title")).toBe(
+      "by History caller ec8811fa · on pr-hist-local-ec8811fa · 01:56:15 · Completed"
+    );
   });
 });
 

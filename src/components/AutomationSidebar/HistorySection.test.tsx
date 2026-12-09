@@ -134,8 +134,9 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(query("automation-run-time-run-2")!.textContent).toBe("02:05");
     const text = query("automation-history-list")!.textContent ?? "";
     expect(text).not.toMatch(/\d+\s*\/\s*\d+|\d+ (of \d+ )?steps?/);
-    // The terminal is in the details: the name keeps the row's width (#6247).
-    expect(text).not.toContain("db-1");
+    // The terminal is a part of the second line (#7246); the name keeps line 1 (#6247).
+    expect(query("automation-run-row-target-run-2")!.textContent).toBe("on db-1");
+    expect(row.querySelector(".automation-history__name")!.textContent).not.toContain("db-1");
     expect(text).not.toContain("terminals");
     expect(text).not.toContain("Started by");
     expect(row.getAttribute("aria-expanded")).toBe("false");
@@ -326,8 +327,8 @@ describe("HistorySection (#5818, slice 9)", () => {
       // A trigger without a name keeps its first word; only the rest may be cut.
       expect(query("automation-run-tag-prefix-r2")!.textContent).toBe("from ");
       expect(query("automation-run-tag-r2")!.textContent).toBe("from palette");
-      // The terminal is in the details, not on the row.
-      expect(query("automation-run-toggle-r1")!.textContent).not.toContain("pr-auto-ssh-1");
+      // The terminal is on the row's second line, after the trigger (#7246).
+      expect(query("automation-run-row-target-r1")!.textContent).toBe("on pr-auto-ssh-1");
     });
 
     it("keeps the time's precision when the filter changes (#6318)", () => {
@@ -466,9 +467,9 @@ describe("HistorySection (#5818, slice 9)", () => {
         ".automation-history__line"
       )!;
       const parts = Array.from(line.querySelectorAll<HTMLElement>(".automation-history__part"));
-      // How it started, time and outcome: never an empty part. The origin
-      // leads, so rows that all completed still read apart (#6700).
-      expect(parts.map((p) => p.dataset.part)).toEqual(["tag", "time", "outcome"]);
+      // How it started, its terminal, time and outcome: never an empty part.
+      // The origin leads, so rows that all completed still read apart (#6700).
+      expect(parts.map((p) => p.dataset.part)).toEqual(["tag", "target", "time", "outcome"]);
       for (const part of parts) {
         // One separator, first, then the part's words: a wrap takes both along,
         // and the line clips the one that leads a line.
@@ -480,6 +481,47 @@ describe("HistorySection (#5818, slice 9)", () => {
       }
       expect(line.textContent).not.toMatch(/·\s*·/);
     }
+  });
+
+  describe("names the terminal each run typed into (#7246)", () => {
+    // One automation, run on two terminals at once: same trigger, same second.
+    const twin = (id: string, targetLabel?: string) =>
+      run({
+        id,
+        automationName: "Deploy smoke",
+        endedAt: new Date(new Date().setHours(18, 18, 5, 0)).toISOString(),
+        targetLabel,
+      });
+    const lineOf = (id: string) =>
+      query(`automation-run-toggle-${id}`)!.querySelector(".automation-history__line")!;
+
+    it("tells two runs of one automation on different terminals apart", () => {
+      render([twin("t1", "pr-auto-ssh"), twin("t2", "pr-auto-local")]);
+      expect(lineOf("t1").textContent).not.toBe(lineOf("t2").textContent);
+      expect(query("automation-run-row-target-t1")!.textContent).toBe("on pr-auto-ssh");
+      expect(query("automation-run-row-target-t2")!.textContent).toBe("on pr-auto-local");
+      expect(lineOf("t1").getAttribute("title")).toBe(
+        "by you · on pr-auto-ssh · 18:18:05 · Completed"
+      );
+    });
+
+    it("cuts a long terminal name in its middle, keeping 'on' and its end", () => {
+      render([twin("t1", "Work/Production database replica frankfurt-2")]);
+      const target = query("automation-run-row-target-t1")!;
+      expect(target.querySelector(".automation-history__terminal-fixed")!.textContent).toBe("on ");
+      const name = target.querySelector(".automation-history__terminal-name")!;
+      expect(name.classList.contains("ui-truncate--middle")).toBe(true);
+      expect(name.textContent).toBe("Work/Production database replica frankfurt-2");
+    });
+
+    it("leaves the part out for an older record without a terminal", () => {
+      render([twin("t1")]);
+      expect(query("automation-run-row-target-t1")).toBeNull();
+      const parts = Array.from(
+        lineOf("t1").querySelectorAll<HTMLElement>(".automation-history__part")
+      );
+      expect(parts.map((p) => p.dataset.part)).toEqual(["tag", "time", "outcome"]);
+    });
   });
 
   it("still says another automation started a run without its caller", () => {

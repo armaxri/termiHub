@@ -218,6 +218,7 @@ export function middleEllipsisProblems(): string[] {
     ".connection-list__group-title",
     ".sidebar-list-item__name",
     ".automation-history__name",
+    ".automation-history__terminal-name",
     ".file-browser-host__label",
     ".file-browser__crumb",
     ".tab__title",

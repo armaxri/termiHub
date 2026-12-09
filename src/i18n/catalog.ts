@@ -1120,6 +1120,9 @@ const en = {
   "automationHistory.tag.onOutputMatch": "on output match",
   "automationHistory.tag.automation": "by another automation",
   "automationHistory.tag.automationNamed": "by {name}",
+  // The terminal a run typed into, on its row, so runs on two terminals read apart (#7246).
+  "automationHistory.target.one": "on {name}",
+  "automationHistory.target.many": "on {name} +{more}",
   "automationHistory.clear.filtered": "Clear runs…",
   "automationHistory.clear.all": "Clear all…",
   // One wording from the header action to the dialog's button, with the count (#6318).

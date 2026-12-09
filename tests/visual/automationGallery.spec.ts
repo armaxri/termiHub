@@ -123,6 +123,8 @@ const STATES = {
     "Edit one whose step runs a deleted automation: see why it cannot run (#6925).",
   "run--history": "Find out what ran, when, where and how it ended.",
   "run--history-filtered": "One automation's runs: tell each run apart without opening it.",
+  "run--history-twins":
+    "One automation ran on two terminals at once: tell which row is which terminal (#7246).",
   "run--history-list-closed":
     "The list was closed for the History: see the automations are still there.",
   "run--history-room": "Look through the recent runs at the smallest window: several at once.",
@@ -317,6 +319,13 @@ const RUNS = [
     endedAt: "2026-09-30T08:00:00Z",
   }),
   nightlyRun("09", "30"),
+];
+
+/** One automation run on two terminals at once: same trigger, same second (#7246). */
+const TWIN_RUNS = [
+  run({ id: "t1", endedAt: "2026-10-01T12:01:14Z", targetLabel: "pr-auto-ssh" }),
+  run({ id: "t2", endedAt: "2026-10-01T12:01:14Z", targetLabel: "pr-auto-local" }),
+  ...RUNS,
 ];
 
 const schedule = (over: Record<string, unknown>) => ({
@@ -1630,7 +1639,8 @@ for (const viewport of WINDOWS) {
         );
         // The name has its own line, so it is not cut at the sidebar's width (#6247).
         await expect(page.locator(id("automation-run-name-r5"))).toHaveText("Deploy staging");
-        await expect(page.locator(id("automation-run-toggle-r5"))).not.toContainText("prod-web");
+        // The row names the terminal it ran on, on line 2 (#7246).
+        await expect(page.locator(id("automation-run-row-target-r5"))).toHaveText("on prod-web");
         // Every row says how it started; one that does not fit beside the time
         // moves to its own line whole, never cut to a stub (#6318).
         await expect(page.locator(id("automation-run-tag-r4"))).toHaveText("on output match");
@@ -1665,6 +1675,34 @@ for (const viewport of WINDOWS) {
         expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
         await expect(page.locator(id("automation-history-clear"))).toHaveText("Clear runs…");
         await shot(page, "run--history-filtered", SIDEBAR);
+      });
+
+      test("history, one automation on two terminals (#7246)", async ({ page }) => {
+        await boot(page, theme, {
+          automationData: { automations: LIBRARY, runs: TWIN_RUNS, schedules: SCHEDULES },
+        });
+        await page.locator(id("automation-history-toggle")).click();
+        await page.locator(id("automation-run-toggle-t2")).waitFor();
+        // Same name, trigger and second: the terminal is what tells them apart.
+        await expect(page.locator(id("automation-run-row-target-t1"))).toHaveText("on pr-auto-ssh");
+        await expect(page.locator(id("automation-run-row-target-t2"))).toHaveText(
+          "on pr-auto-local"
+        );
+        const line = (rid: string) =>
+          page.locator(id(`automation-run-toggle-${rid}`)).locator(".automation-history__line");
+        expect(await line("t1").getAttribute("title")).not.toBe(
+          await line("t2").getAttribute("title")
+        );
+        // "on" is never cut; only the name, in its middle (#7246).
+        for (const rid of ["t1", "t2"]) {
+          const fixed = page
+            .locator(id(`automation-run-row-target-${rid}`))
+            .locator(".automation-history__terminal-fixed");
+          await expect(fixed).toBeVisible();
+          expect(await fixed.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        }
+        expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
+        await shot(page, "run--history-twins", SIDEBAR);
       });
 
       test("history, room for several runs (#6418)", async ({ page }) => {

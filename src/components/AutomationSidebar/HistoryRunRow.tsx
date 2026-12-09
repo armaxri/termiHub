@@ -18,6 +18,8 @@ import { HistoryRunDetails } from "./HistoryRunDetails";
 import {
   automationRunRowOutcome,
   automationRunRowTone,
+  automationRunTargetParts,
+  automationRunTargetText,
   automationRunTrigger,
   automationRunTriggerParts,
   historyRowTime,
@@ -87,12 +89,14 @@ function originMark(origin: AutomationRun["origin"]): {
  * one is cut so the part that tells it apart from the other names stays
  * (`nameKeepEnd`), and shows in full in a tooltip. Filtered or not, the row
  * reads the same (#6318): the name, then how it started ("by you", "from
- * palette", "by History caller") · time · outcome, so rows that all completed
- * still read apart (#6700). A part that does not fit
+ * palette", "by History caller") · the terminal it ran on ("on pr-auto-ssh",
+ * #7246) · time · outcome, so rows that all completed still read apart
+ * (#6700), and so do two runs of one automation on two terminals that ended
+ * together (#7246). A part that does not fit
  * moves to the next line whole, never after a dangling "·". Every outcome is a
  * word with an
  * icon of its own shape, so colour is never the only signal (A-038, #6214);
- * runs of one minute in the whole history show seconds. The terminal and the rest are in the
+ * runs of one minute in the whole history show seconds. The rest is in the
  * details the row discloses.
  */
 export function HistoryRunRow({
@@ -117,6 +121,8 @@ export function HistoryRunRow({
   const OutcomeIcon =
     tone === "warning" && run.status === "completed" ? TriangleAlert : OUTCOME_ICON[run.status];
   const outcome = automationRunRowOutcome(run);
+  // The terminal it typed into (#7246); an older record without one has no part.
+  const target = automationRunTargetParts(run);
 
   // Today's runs by their time alone: the trigger needs the room more (#6326).
   const time = historyRowTime(run.endedAt, undefined, showSeconds);
@@ -154,6 +160,29 @@ export function HistoryRunRow({
             )}
           </span>
         ),
+      },
+      {
+        key: "target",
+        text: automationRunTargetText(run),
+        node: target ? (
+          // Cut like the trigger: only the name, in its middle, so the end
+          // that tells terminals apart ("…-ssh-1" / "…-ssh-2") stays (#7246).
+          <span
+            className="automation-history__terminal"
+            data-testid={`automation-run-row-target-${run.id}`}
+          >
+            <span className="automation-history__terminal-fixed">{target.before}</span>
+            <TruncatedText
+              className="automation-history__terminal-name"
+              keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
+            >
+              {target.name}
+            </TruncatedText>
+            {target.after && (
+              <span className="automation-history__terminal-fixed">{target.after}</span>
+            )}
+          </span>
+        ) : null,
       },
       {
         key: "time",
@@ -245,7 +274,7 @@ export function HistoryRunRow({
               />
             ) : null}
           </span>
-          {/* The second line: outcome · time · trigger, so the name keeps the width
+          {/* The second line: trigger · terminal · time · outcome, so the name keeps the width
               (#6247). Each part carries its own separator and wraps with it as one
               unit; the line clips the separator that would lead a line, so a wrap
               never leaves a "·" dangling or leading (#6318). All of it is in the

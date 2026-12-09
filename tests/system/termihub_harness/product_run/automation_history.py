@@ -89,6 +89,15 @@ def record_problems(runs: Any, expected: Mapping[str, str]) -> list[str]:
     return problems
 
 
+def run_target(run: "dict[str, Any]") -> str:
+    """The terminal a run record names: its ``targetLabel``, else its first ``targetLabels``."""
+    label = run.get("targetLabel") or ""
+    if not label:
+        labels = run.get("targetLabels") or []
+        label = labels[0] if labels else ""
+    return str(label)
+
+
 def row_problems(
     row_text: str,
     name: str,
@@ -99,6 +108,9 @@ def row_problems(
     started_by_name: str = "",
 ) -> list[str]:
     """A history row at rest: the name, the outcome in words, the time and the terminal.
+
+    With ``target`` given, the row must name the run's terminal ("on <target>",
+    #7246), so two runs of one automation that ended together read apart.
 
     With ``origin`` given, the row must also say how the run started
     (``origin_tag``), filtered or not (#6318), before its outcome (#6700): that
@@ -117,6 +129,12 @@ def row_problems(
         problems.append(f"the row does not say {outcome!r}: {shown!r}")
     if target and target not in shown:
         problems.append(f"the row does not name {target!r}: {shown!r}")
+    # The row names its terminal as "on <name>", "+N" for a fan-out (#7246).
+    target_piece = target
+    if target:
+        on_target = re.search(r"\bon " + re.escape(target) + r"(?: \+\d+)?", shown)
+        if on_target:
+            target_piece = on_target.group(0)
     tag = origin_tag(origin, started_by_name) if origin else ""
     if tag and tag not in shown:
         problems.append(f"the row does not say {tag!r}: {shown!r}")
@@ -125,7 +143,7 @@ def row_problems(
     if tag and tag in after_name and outcome in after_name:
         if after_name.find(outcome) < after_name.find(tag):
             problems.append(f"the row leads with {outcome!r}, not {tag!r}: {shown!r}")
-    left = row_leftover_text(shown, [outcome, name, time_text, target, tag])
+    left = row_leftover_text(shown, [outcome, name, time_text, target_piece, tag])
     # Separators (", " before an outcome said only to assistive tech, " · ")
     # are not settings text: only words or numbers are.
     if any(ch.isalnum() for ch in left):
