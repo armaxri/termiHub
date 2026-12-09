@@ -71,7 +71,7 @@ interface FileTypeSettingsProps {
  */
 export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
   const userMappings = useMemo(
     () => settings.fileLanguageMappings ?? {},
@@ -119,30 +119,30 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
     }
 
     const updated = { ...userMappings, [pattern]: language };
-    updateSettings({ ...settings, fileLanguageMappings: updated });
+    updateSettingsWith((s) => ({ ...s, fileLanguageMappings: updated }));
     setNewPattern("");
     setNewLanguage("");
     setAddError(null);
-  }, [newPattern, newLanguage, languageIds, userMappings, settings, updateSettings]);
+  }, [newPattern, newLanguage, languageIds, userMappings, updateSettingsWith]);
 
   const handleRemove = useCallback(
     (pattern: string) => {
       const updated = { ...userMappings };
       delete updated[pattern];
-      updateSettings({
-        ...settings,
+      updateSettingsWith((s) => ({
+        ...s,
         fileLanguageMappings: Object.keys(updated).length > 0 ? updated : undefined,
-      });
+      }));
     },
-    [userMappings, settings, updateSettings]
+    [userMappings, updateSettingsWith]
   );
 
   // Reset all removes every custom mapping, so it asks first (#5375).
   const [confirmingReset, setConfirmingReset] = useState(false);
   const handleResetAll = useCallback(() => {
     setConfirmingReset(false);
-    updateSettings({ ...settings, fileLanguageMappings: undefined });
-  }, [settings, updateSettings]);
+    updateSettingsWith((s) => ({ ...s, fileLanguageMappings: undefined }));
+  }, [updateSettingsWith]);
 
   /** Pre-fill the add form with a built-in row so the user can override it. */
   const handlePrefillOverride = useCallback((pattern: string, language: string) => {

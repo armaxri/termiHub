@@ -113,7 +113,7 @@ export function KeyboardSettings({ visibleFields }: KeyboardSettingsProps) {
   // The overlay shows only this platform (#4711); the exported cheat sheet can
   // still list every platform for sharing.
   const [cheatSheetAllPlatforms, setCheatSheetAllPlatforms] = useState(false);
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const settings = useProjectedSettings();
 
   // Force re-render when overrides change
@@ -126,13 +126,12 @@ export function KeyboardSettings({ visibleFields }: KeyboardSettingsProps) {
 
   const persistOverrides = useCallback(() => {
     const overrideEntries = getOverrides();
-    const newSettings = {
-      ...settings,
+    updateSettingsWith((s) => ({
+      ...s,
       keybindingOverrides: overrideEntries.length > 0 ? overrideEntries : undefined,
-    };
-    updateSettings(newSettings);
+    }));
     forceRender((n) => n + 1);
-  }, [settings, updateSettings]);
+  }, [updateSettingsWith]);
 
   // A reset or import replaces every custom binding, so it asks first when there
   // are any to lose, and offers a 10 s Undo afterwards (#5375).
@@ -201,19 +200,13 @@ export function KeyboardSettings({ visibleFields }: KeyboardSettingsProps) {
 
   const passthroughEnabled = settings.terminalKeyPassthrough !== false;
   const handleTogglePassthrough = useCallback(() => {
-    updateSettings({
-      ...settings,
-      terminalKeyPassthrough: !passthroughEnabled,
-    });
-  }, [settings, passthroughEnabled, updateSettings]);
+    updateSettingsWith((s) => ({ ...s, terminalKeyPassthrough: !passthroughEnabled }));
+  }, [passthroughEnabled, updateSettingsWith]);
 
   const editorDelegationEnabled = settings.editorShortcutDelegation !== false;
   const handleToggleEditorDelegation = useCallback(() => {
-    updateSettings({
-      ...settings,
-      editorShortcutDelegation: !editorDelegationEnabled,
-    });
-  }, [settings, editorDelegationEnabled, updateSettings]);
+    updateSettingsWith((s) => ({ ...s, editorShortcutDelegation: !editorDelegationEnabled }));
+  }, [editorDelegationEnabled, updateSettingsWith]);
 
   const handleResetOne = useCallback(
     (binding: KeyBinding) => {

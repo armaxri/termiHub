@@ -97,7 +97,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   const setCredentialStoreStatus = useAppStore((s) => s.setCredentialStoreStatus);
   const requestUnlock = useAppStore((s) => s.requestUnlock);
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
 
   const [switching, setSwitching] = useState(false);
   const [confirmSwitch, setConfirmSwitch] = useState<CredentialStorageMode | null>(null);
@@ -329,10 +329,10 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
 
   const handleAutoLockChange = useCallback(
     (value: number) => {
-      updateSettings({ ...settings, credentialAutoLockMinutes: value });
+      updateSettingsWith((s) => ({ ...s, credentialAutoLockMinutes: value }));
       setAutoLockTimeout(value === 0 ? null : value);
     },
-    [settings, updateSettings]
+    [updateSettingsWith]
   );
 
   return (

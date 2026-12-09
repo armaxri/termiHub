@@ -17,13 +17,13 @@ import "./MonitoringSettingsFields.css";
  */
 export function MonitoringSettingsFields() {
   const settings = useProjectedSettings();
-  const updateSettings = useAppStore((s) => s.updateSettings);
+  const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
   const shown = resolveStatusBarMetrics(settings.statusBarMetrics);
 
   /** Persist the chip set as an explicit list, kept in display order. */
   const toggleMetric = (metric: StatusBarMetric, checked: boolean) => {
     const next = STATUS_BAR_METRICS.filter((m) => (m === metric ? checked : shown.has(m)));
-    updateSettings({ ...settings, statusBarMetrics: next });
+    updateSettingsWith((s) => ({ ...s, statusBarMetrics: next }));
   };
 
   return (
@@ -38,7 +38,7 @@ export function MonitoringSettingsFields() {
         <Toggle
           checked={settings.monitorLocalShells ?? false}
           onCheckedChange={(checked) =>
-            updateSettings({ ...settings, monitorLocalShells: checked })
+            updateSettingsWith((s) => ({ ...s, monitorLocalShells: checked }))
           }
           data-testid="toggle-monitor-local-shells"
         />
