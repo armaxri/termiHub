@@ -7,7 +7,8 @@ import {
   pinnedCount,
   pinnedGroupCap,
   pinnedGroupCompact,
-  pinnedScrollLeftToReveal,
+  pinnedSettleScrollLeft,
+  tabsOutOfView,
   PINNED_STRIP_SHARE,
 } from "./pinnedTabs";
 
@@ -81,16 +82,40 @@ describe("pinned group in an overflowing strip (#7073)", () => {
     expect(pinnedGroupCompact(500, 0, 120)).toBe(false);
     expect(pinnedGroupCompact(0, 800, 120)).toBe(false);
   });
+});
 
-  it("scrolls the pinned group as little as possible to show a tab whole", () => {
-    const view = { scrollLeft: 100, clientWidth: 200 };
-    // Already in view: stays.
-    expect(pinnedScrollLeftToReveal(view, { left: 120, right: 280 })).toBe(100);
-    // Cut at the start: its start comes to the group's start.
-    expect(pinnedScrollLeftToReveal(view, { left: 40, right: 140 })).toBe(40);
-    // Cut at the end: its end comes to the group's end.
-    expect(pinnedScrollLeftToReveal(view, { left: 260, right: 340 })).toBe(140);
-    // Wider than the group: its start shows.
-    expect(pinnedScrollLeftToReveal(view, { left: 300, right: 600 })).toBe(300);
+describe("over-full pinned group (#7092)", () => {
+  // Ten 40px icons in a 150px group: tab starts every 40px, scroll end at 250.
+  const starts = Array.from({ length: 10 }, (_, i) => i * 40);
+  const at = (scrollLeft: number) => ({ scrollLeft, clientWidth: 150, scrollWidth: 400 });
+
+  it("settles a free scroll on the nearest tab start", () => {
+    expect(pinnedSettleScrollLeft(at(55), starts)).toBe(40);
+    expect(pinnedSettleScrollLeft(at(65), starts)).toBe(80);
+    expect(pinnedSettleScrollLeft(at(120), starts)).toBe(120);
+  });
+
+  it("leaves a group scrolled to its end there, its last tab whole", () => {
+    expect(pinnedSettleScrollLeft(at(250), starts)).toBe(250);
+    expect(pinnedSettleScrollLeft(at(249.5), starts)).toBe(249.5);
+  });
+
+  it("never settles past the scroll end", () => {
+    expect(pinnedSettleScrollLeft(at(235), starts)).toBe(240);
+    // Scroll end at 235: 230 is nearest the start at 240, out of reach.
+    expect(pinnedSettleScrollLeft({ ...at(230), scrollWidth: 385 }, starts)).toBe(235);
+  });
+
+  it("does nothing while the group fits", () => {
+    expect(
+      pinnedSettleScrollLeft({ scrollLeft: 0, clientWidth: 400, scrollWidth: 400 }, starts)
+    ).toBe(0);
+  });
+
+  it("counts the pinned tabs out of view first, then the unpinned ones", () => {
+    const unpinned = ["u1", "u2"];
+    expect(tabsOutOfView([], unpinned)).toBe(unpinned);
+    expect(tabsOutOfView(["p0", "p1"], unpinned)).toEqual(["p0", "p1", "u1", "u2"]);
+    expect(tabsOutOfView(["p0"], [])).toEqual(["p0"]);
   });
 });
