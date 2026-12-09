@@ -20,6 +20,7 @@ use crate::errors::SessionError;
 use crate::files::FileBrowser;
 use crate::monitoring::MonitoringProvider;
 use crate::session::serial::{open_serial_port, parse_serial_config};
+use crate::session::serial_lock::SerialPortLock;
 
 use crate::output::early::EarlyOutput;
 use tokio_util::sync::CancellationToken;
@@ -62,6 +63,9 @@ struct ConnectedState {
     end_cause: EndCauseSlot,
     /// BREAK / DTR / RTS control of the open port (#6753).
     line_control: Arc<SerialLineControl>,
+    /// Exclusive hold on the port (#7109): released when this state is
+    /// dropped, by [`disconnect()`](ConnectionType::disconnect) or otherwise.
+    _port_lock: Option<SerialPortLock>,
     /// Set to `true` by a graceful [`disconnect()`](ConnectionType::disconnect)
     /// before the state is dropped, so the [`Drop`] guard below becomes a no-op.
     /// The graceful path and the guard must never both abort the tasks.
@@ -605,7 +609,7 @@ impl ConnectionType for Serial {
                 parsed.port, parsed.baud_rate
             )),
         );
-        let port_handle = open_serial_port(&parsed)?;
+        let (port_handle, port_lock) = open_serial_port(&parsed)?;
         connect_progress::report(ConnectStage::Session, None);
         let port = Arc::new(port_handle);
         let line_control = Arc::new(
@@ -654,6 +658,7 @@ impl ConnectionType for Serial {
             alive,
             end_cause,
             line_control,
+            _port_lock: Some(port_lock),
             disconnected: false,
         });
 
@@ -1177,6 +1182,7 @@ mod tests {
             alive: Arc::new(AtomicBool::new(true)),
             end_cause: EndCauseSlot::new(),
             line_control: line_control.clone(),
+            _port_lock: None,
             disconnected: false,
         });
         let handed_out = serial.serial_line_control().expect("connected");
@@ -1210,6 +1216,7 @@ mod tests {
             alive: alive.clone(),
             end_cause: EndCauseSlot::new(),
             line_control: null_line_control(),
+            _port_lock: None,
             disconnected: false,
         };
 
@@ -1252,6 +1259,7 @@ mod tests {
             alive: alive.clone(),
             end_cause: EndCauseSlot::new(),
             line_control: null_line_control(),
+            _port_lock: None,
             disconnected: true,
         };
 

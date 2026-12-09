@@ -1,5 +1,6 @@
 import { useServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useServicesAttention } from "@/components/ServicesSidebar/servicesAttention";
+import { useAgentsAttention } from "@/components/Sidebar/agentAttention";
 import {
   Settings,
   FileText,
@@ -77,6 +78,8 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   const pluginUpdates = usePluginUpdateCount();
   // Services in error, not reachable or waiting, not yet seen (#7091).
   const servicesAttention = useServicesAttention();
+  // Remote agents whose connection failed, not yet seen (#7128).
+  const agentsAttention = useAgentsAttention();
   const appAttention = appUpdateAttention(useUpdateChip());
   const settingsName = appAttention ? `Settings, ${appAttention.label.toLowerCase()}` : "Settings";
 
@@ -105,6 +108,12 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                 view={item.view}
                 isActive={sidebarView === item.view && !sidebarCollapsed}
                 onClick={() => setSidebarView(item.view)}
+                {...(item.view === "connections" &&
+                  agentsAttention && {
+                    badge: agentsAttention.count,
+                    badgeLabel: agentsAttention.label,
+                    badgeTone: agentsAttention.tone,
+                  })}
                 {...(item.view === "network-tools" && {
                   badge: downMonitors,
                   badgeLabel: downMonitorLabel(downMonitors),

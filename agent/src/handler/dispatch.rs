@@ -286,7 +286,12 @@ use termihub_core::monitoring::{
 /// each (name, maker, USB ids), macOS `tty.*` twins and Bluetooth / debug
 /// consoles left out. An older desktop ignores it; from an older agent the
 /// desktop shows the bare `ports`.
-const AGENT_PROTOCOL_VERSION: &str = "0.52.0";
+/// Bumped to 0.53.0 for the optional `waiting_for_device` of a
+/// `connection.reconnect` `waiting` step (#7111): an agent-hosted serial
+/// session whose device is unplugged waits for it without using up attempts,
+/// checks every second and reopens it at once when it is back. An older
+/// desktop ignores the field and shows the step as a plain wait.
+const AGENT_PROTOCOL_VERSION: &str = "0.53.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -4306,10 +4311,11 @@ mod tests {
     /// `connection.serialLineState` / `connection.serialLine` (#6761), and 0.50.0 the optional
     /// `errorCode` of `tool.done` and `data.tool_failure` of `tool.run` (#6846),
     /// and 0.51.0 the serial `setBaudRate` action and `state.baudRate` (#6931),
-    /// and 0.52.0 the optional `details` of `serial.list_ports` (#6932).
+    /// and 0.52.0 the optional `details` of `serial.list_ports` (#6932), and
+    /// 0.53.0 the optional `waiting_for_device` of `connection.reconnect` (#7111).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.52.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.53.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and

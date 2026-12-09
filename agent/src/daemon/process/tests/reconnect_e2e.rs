@@ -146,6 +146,7 @@ async fn each_step_reaches_the_attached_worker_as_a_notification() {
             attempt: 0,
             delay_ms: 1000,
             reason: Some("Serial port /dev/ttyUSB0 disconnected.".into()),
+            waiting_for_device: None,
         },
     ));
     let params = next_of(&mut rx, CONNECTION_RECONNECT, Duration::from_secs(5))

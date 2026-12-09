@@ -475,3 +475,30 @@ describe("TabBar tab list, service tabs (#6784)", () => {
     expect(row.querySelector(".tab__state-dot")).toBeNull();
   });
 });
+
+describe("TabBar tab list, remote-desktop tabs (#7112)", () => {
+  afterEach(() => {
+    act(() => useAppStore.setState({ remoteDesktopStates: {} }));
+  });
+
+  it("marks a hidden desktop's row with its session state in the shared words", async () => {
+    const tabs = makeTabs(10, 0);
+    tabs[8] = { ...tabs[8], title: "desk.example", contentType: "remote-desktop" };
+    tabs[9] = { ...tabs[9], title: "lab.example", contentType: "remote-desktop" };
+    useAppStore.setState({ remoteDesktopStates: { t8: "reconnecting", t9: "serverClosed" } });
+    render(tabs);
+    const more = q("tab-bar-more")!;
+    await act(async () => {
+      more.focus();
+      more.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
+      );
+    });
+    const row = (id: string) =>
+      document.querySelector<HTMLElement>(`[data-testid="tab-bar-more-item-${id}"]`)!;
+    expect(row("t8").querySelector(".tab__state-dot--connecting")).not.toBeNull();
+    expect(row("t8").textContent).toContain("Reconnecting");
+    expect(row("t9").querySelector(".tab__state-dot--disconnected")).not.toBeNull();
+    expect(row("t9").textContent).toContain("Session ended");
+  });
+});

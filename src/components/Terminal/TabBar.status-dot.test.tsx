@@ -221,3 +221,55 @@ describe("TabBar — per-tab connection status dot", () => {
     expect(dotFor("t1")?.getAttribute("aria-label")).toBe("Connected");
   });
 });
+
+describe("TabBar — remote-desktop tab state (#7112)", () => {
+  function makeDesktopTab(id: string, isActive: boolean): TerminalTab {
+    return {
+      ...makeTerminalTab(id, isActive),
+      connectionType: "rdp",
+      contentType: "remote-desktop",
+      config: { type: "rdp", config: { host: "desk.example" } },
+    };
+  }
+
+  beforeEach(() => {
+    useAppStore.setState({ remoteDesktopStates: {} });
+  });
+
+  it("draws no mark before the desktop's pane reports a state", async () => {
+    await render([makeDesktopTab("d1", false)]);
+    expect(dotFor("d1")).toBeNull();
+  });
+
+  it.each([
+    ["connecting", "connecting", "Connecting"],
+    ["authenticating", "connecting", "Connecting"],
+    ["active", "connected", "Connected"],
+    ["reconnecting", "connecting", "Reconnecting"],
+    ["connectFailed", "failed", "Connection failed"],
+    ["authFailed", "failed", "Connection failed"],
+    ["disconnected", "disconnected", "Session ended"],
+    ["serverClosed", "disconnected", "Session ended"],
+    ["closed", "disconnected", "Session ended"],
+  ] as const)(
+    "marks a background %s desktop with the %s dot, named %s",
+    async (state, dot, label) => {
+      await render([makeTerminalTab("t1", true), makeDesktopTab("d1", false)]);
+      act(() => useAppStore.getState().setRemoteDesktopState("d1", state));
+      const mark = dotFor("d1");
+      expect(mark?.className).toContain(`tab__state-dot--${dot}`);
+      expect(mark?.getAttribute("aria-label")).toBe(label);
+      expect(mark?.getAttribute("title")).toBe(label);
+    }
+  );
+
+  it("follows the desktop from live to reconnecting to ended", async () => {
+    await render([makeTerminalTab("t1", true), makeDesktopTab("d1", false)]);
+    act(() => useAppStore.getState().setRemoteDesktopState("d1", "active"));
+    expect(dotFor("d1")?.className).toContain("tab__state-dot--connected");
+    act(() => useAppStore.getState().setRemoteDesktopState("d1", "reconnecting"));
+    expect(dotFor("d1")?.getAttribute("aria-label")).toBe("Reconnecting");
+    act(() => useAppStore.getState().setRemoteDesktopState("d1", "serverClosed"));
+    expect(dotFor("d1")?.className).toContain("tab__state-dot--disconnected");
+  });
+});

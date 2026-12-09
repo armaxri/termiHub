@@ -98,6 +98,7 @@ import {
   networkHttpMonitorList,
 } from "@/services/networkApi";
 import { frontendError, frontendLog } from "@/utils/frontendLog";
+import { t, tf } from "@/i18n/catalog";
 import { XServerStatusReport } from "@/types/xserver";
 import { hostChoice } from "@/utils/hostChoice";
 import { PROTOCOL_LABELS } from "@/types/embeddedServer";
@@ -109,6 +110,11 @@ import { AgentVersionBadge } from "@/components/AgentVersionBadge/AgentVersionBa
 import { XServerSetupDialog } from "./XServerSetupDialog";
 import { X11ForwardingChip } from "./X11ForwardingChip";
 import { ConfirmStopSessionDialog } from "@/components/Sidebar/ConfirmStopSessionDialog";
+import {
+  ConfirmAgentShutdownDialog,
+  type PendingAgentShutdown,
+} from "@/components/Sidebar/ConfirmAgentShutdownDialog";
+import { readAgentShutdownImpact, toastAgentShutdown } from "@/components/Sidebar/agentShutdown";
 import { errorMessage } from "@/utils/errorMessage";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -256,6 +262,9 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   // A persistent (background) session the user asked to stop — held for a
   // confirm, since such a session exists so that it survives (#5375). Null when idle.
   const [pendingStop, setPendingStop] = useState<{ name: string; stop: () => void } | null>(null);
+  const [pendingShutdown, setPendingShutdown] = useState<
+    (PendingAgentShutdown & { agentId: string }) | null
+  >(null);
   const persistentSessions = useAppStore((s) => s.persistentSessions);
   const persistentSessionIds = useMemo(
     () => new Set(Object.values(persistentSessions).map((e) => e.sessionId)),
@@ -600,7 +609,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     });
   };
 
-  // Disconnect (detach) — drop the transport but leave persistent daemon-backed
+  // Disconnect — drop the transport but leave persistent daemon-backed
   // remote sessions running so they re-list on the next connect (G9, #1237).
   // Mirrors the agent header's Disconnect intent. The store action rejects on
   // failure and leaves the toast to us (#5278): report it once here, keep the
@@ -620,17 +629,27 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     clearAgentSessionCache(agentId);
   };
 
-  // Shutdown (stop remote) — stop the remote sessions and disconnect, reporting
-  // how many sessions the agent detached/killed as a success toast (G9, #1237).
-  // Mirrors the agent header's Shutdown intent.
-  const handleShutdownAgent = async (agentId: string) => {
-    const detached = await shutdownRemoteAgent(agentId);
-    clearAgentSessionCache(agentId);
-    // toast-policy: dialog-status — says how many of the agent's sessions stopped
-    toast.success(
-      detached > 0
-        ? `Agent shut down — ${detached} session${detached === 1 ? "" : "s"} stopped`
-        : "Agent shut down"
+  // Shut down agent (#7123): the same confirm as the sidebar, with the counts
+  // of what really happens, then report what kept running.
+  const confirmShutdownAgent = () => {
+    const pending = pendingShutdown;
+    setPendingShutdown(null);
+    if (!pending) return;
+    shutdownRemoteAgent(pending.agentId).then(
+      () => {
+        clearAgentSessionCache(pending.agentId);
+        toastAgentShutdown(pending);
+      },
+      (err: unknown) => {
+        frontendError(
+          "open_connections",
+          `Failed to shut down agent ${pending.agentId}: ${errorMessage(err)}`
+        );
+        toast.failure({
+          title: tf("agent.shutdown.failed", { agent: pending.agentName }),
+          reason: err,
+        });
+      }
     );
   };
 
@@ -1143,41 +1162,40 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                   />
                 }
                 actions={
-                  // Two distinct teardown intents mirroring the agent header
-                  // (G9, #1237/#1277). Disconnect detaches the transport but keeps
-                  // persistent remote sessions running; Shutdown stops them and
-                  // reports the count. Both use the async Button for pending/error
-                  // feedback; Shutdown adds a success toast.
+                  // Two distinct teardown intents mirroring the agent row's menu
+                  // (G9, #1237/#1277). Disconnect drops the link; background
+                  // sessions keep running. Shut down agent also stops the agent,
+                  // after the shared confirm that counts what ends (#7123).
                   <div className="oc-row__actions">
-                    <Tooltip
-                      content="Detach transport — keep background sessions running"
-                      side="top"
-                    >
+                    <Tooltip content={t("agent.disconnect.description")} side="top">
                       <Button
                         variant="ghost"
                         size="sm"
                         icon={<Unplug size={ICON_SIZE.sm} />}
                         onClick={() => handleKillAgent(a.id)}
                         errorToast={false}
-                        aria-label={`Disconnect (detach) ${a.name}`}
+                        aria-label={`${t("agent.disconnect.label")} ${a.name}`}
                         data-testid={`oc-agent-disconnect-${a.id}`}
                       >
-                        Disconnect
+                        {t("agent.disconnect.label")}
                       </Button>
                     </Tooltip>
-                    <ConfirmButton
+                    <Button
+                      variant="danger"
+                      size="sm"
                       icon={<Power size={ICON_SIZE.sm} />}
-                      ariaLabel={`Shutdown (stop remote) ${a.name}`}
-                      tooltip="Stop remote sessions and disconnect"
+                      onClick={() =>
+                        setPendingShutdown({
+                          agentId: a.id,
+                          agentName: a.name,
+                          impact: readAgentShutdownImpact(a.id),
+                        })
+                      }
+                      aria-label={tf("agent.shutdown.ariaLabel", { agent: a.name })}
                       data-testid={`oc-agent-shutdown-${a.id}`}
-                      confirmTitle={`Shut down ${a.name}?`}
-                      confirmMessage={`This stops all remote sessions on “${a.name}” and disconnects. This cannot be undone.`}
-                      confirmLabel="Shutdown"
-                      confirmTestId={`oc-agent-shutdown-${a.id}-confirm`}
-                      onConfirm={() => handleShutdownAgent(a.id)}
                     >
-                      Shutdown
-                    </ConfirmButton>
+                      {t("agent.shutdown.label")}
+                    </Button>
                   </div>
                 }
               />
@@ -1565,6 +1583,14 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         testIdBase="confirm-service-lifecycle"
         data-testid="confirm-service-lifecycle-dialog"
       />
+      <ConfirmAgentShutdownDialog
+        pending={pendingShutdown}
+        onConfirm={confirmShutdownAgent}
+        onCancel={() => setPendingShutdown(null)}
+        data-testid={
+          pendingShutdown ? `oc-agent-shutdown-${pendingShutdown.agentId}-confirm` : undefined
+        }
+      />
       <ConfirmStopSessionDialog
         name={pendingStop?.name ?? null}
         onConfirm={() => {
@@ -1601,8 +1627,8 @@ interface ConfirmButtonProps {
 
 /**
  * A danger action button that confirms before running its irreversible teardown
- * (#1343). Shared by the section "Kill All" controls and the agent "Shutdown"
- * action so the confirm-then-run pattern lives in one place. Keeps the trigger
+ * (#1343). Used by the section "Stop all" controls so the confirm-then-run
+ * pattern lives in one place. Keeps the trigger
  * tooltip and the async {@link Button} feedback on the confirmed path.
  */
 function ConfirmButton({
@@ -1833,7 +1859,7 @@ interface ConnectionRowProps {
   /**
    * Custom trailing actions, rendered before the kill button. Used by rows that
    * expose more than one teardown intent (e.g. an agent's Disconnect vs
-   * Shutdown, which omit `onKill`) or extra controls alongside Kill (a
+   * Shut down agent, which omit `onKill`) or extra controls alongside Kill (a
    * monitoring row's Pause / interval / Retry, #5277).
    */
   actions?: React.ReactNode;

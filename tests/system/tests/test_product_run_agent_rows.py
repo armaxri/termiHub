@@ -159,14 +159,15 @@ def test_grade_not_installed_dialog():
 
 def test_grade_connected_actions():
     row = _row(buttons=[_button("New connection"), _button(f"More actions for {NAME}")])
-    entries = ["New folder", "Refresh sessions", "Disconnect (detach)", "Shutdown (stop remote)"]
+    entries = ["New folder", "Refresh sessions", "DisconnectBackground sessions keep running.",
+               "Shut down agent…"]
     assert connected_actions_problems(row, entries) == []
     four = _row(buttons=[_button(x) for x in
-                         ("New folder", "New connection", "Disconnect (detach)", "Shutdown")])
+                         ("New folder", "New connection", "Disconnect", "Shut down")])
     problems = connected_actions_problems(four, [])
     assert any("no '…' menu" in p for p in problems)
     assert any("bare icons" in p for p in problems)
-    assert any("lacks 'Disconnect (detach)'" in p for p in problems)
+    assert any("lacks 'Disconnect'" in p for p in problems)
 
 
 # ── live grade ────────────────────────────────────────────────────────────
@@ -335,7 +336,7 @@ class TestProductRunAgentRows(
             expect="#5851: the connected 'Rows connected …' row with a green dot, '+' and '…' "
             "at the end of the name line; under it 'No connections yet. New connection' as a "
             "link; the open '…' menu lists New folder, Refresh sessions, Running sessions, "
-            "Disconnect (detach), Shutdown (stop remote)",
+            "Disconnect, Shut down agent…",
         ):
             self._close_dialogs()
             agent = self.deploy_and_connect_agent(f"Rows connected {self.tag}",

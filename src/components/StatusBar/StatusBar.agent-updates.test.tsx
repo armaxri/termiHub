@@ -175,4 +175,53 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
 
     expect(useAppStore.getState().sidebarView).toBe("connections");
   });
+
+  it("stays when the only agent failed, with the red dot (#7128)", async () => {
+    useAppStore.setState({ sidebarView: "services" });
+    seedAgentsRegion({
+      remoteAgents: [{ ...agent("down", "disconnected"), lastError: "timed out" }],
+    });
+
+    act(() => renderStatusBar(root));
+    await flushAsync();
+
+    const item = indicator()!;
+    expect(item.textContent).toBe("1 agent failed");
+    expect(item.getAttribute("aria-label")).toBe("1 agent failed — click to open Connections");
+    const dot = container.querySelector('[data-testid="agent-updates-dot"]')!;
+    expect(dot.classList.contains("status-dot--error")).toBe(true);
+
+    act(() => {
+      item.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(useAppStore.getState().sidebarView).toBe("connections");
+  });
+
+  it("counts reconnecting and failed agents next to the connected ones (#7128)", async () => {
+    seedAgentsRegion({
+      remoteAgents: [
+        agent("up", "connected", DESKTOP_VERSION),
+        agent("again", "reconnecting"),
+        { ...agent("down", "disconnected"), lastError: "timed out" },
+      ],
+    });
+
+    act(() => renderStatusBar(root));
+    await flushAsync();
+
+    expect(indicator()!.textContent).toBe("1 agent · 1 reconnecting · 1 failed");
+    const dot = container.querySelector('[data-testid="agent-updates-dot"]')!;
+    expect(dot.classList.contains("status-dot--error")).toBe(true);
+  });
+
+  it("uses the amber dot while an agent reconnects (#7128)", async () => {
+    seedAgentsRegion({ remoteAgents: [agent("again", "reconnecting")] });
+
+    act(() => renderStatusBar(root));
+    await flushAsync();
+
+    expect(indicator()!.textContent).toBe("1 agent reconnecting");
+    const dot = container.querySelector('[data-testid="agent-updates-dot"]')!;
+    expect(dot.classList.contains("status-dot--notice")).toBe(true);
+  });
 });

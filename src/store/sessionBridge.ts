@@ -120,6 +120,11 @@ export interface ProjectedSessionLifecycle {
    * `last_attempt_error`; cleared on success, cancel, give-up and every other
    * resolution. */
   lastAttemptError?: string;
+  /** The port whose serial device the reconnect loop waits for (#7111): the
+   * device is not there, so the loop checks for it every second and reopens it
+   * as soon as it is back. No countdown and no attempt limit while it waits.
+   * Twin of the Rust `waiting_for_device`. */
+  waitingForDevice?: string;
   /** How this session ended (#2615): the exit cause + code the disconnect overlay
    * derives its heading / subheading wording from. Twin of the Rust
    * `SessionLifecycle.exit` (`TerminalExit` — `{ reason, code }`), structurally
@@ -800,6 +805,9 @@ export function projectedToAutoReconnect(
   const cmd = onReconnectCommand ? { onReconnectCommand } : {};
   const reason = projected.lastAttemptError ? { lastAttemptError: projected.lastAttemptError } : {};
   if (phase === "waiting") {
+    const device = projected.waitingForDevice
+      ? { waitingForDevice: projected.waitingForDevice }
+      : {};
     return {
       phase: "waiting",
       attempt,
@@ -808,6 +816,7 @@ export function projectedToAutoReconnect(
       nextAttemptAt: now + delayMs,
       ...cmd,
       ...reason,
+      ...device,
     };
   }
   if (phase === "connecting") {

@@ -1,0 +1,120 @@
+/**
+ * The off-row signs of a failed agent (#7128): what counts as failed, the
+ * acknowledged marks, and the lost-agent toast raised only off-screen.
+ */
+import { describe, it, expect, beforeEach, vi } from "vitest";
+
+const failure = vi.fn((_f: unknown) => "toast-id");
+const dismiss = vi.fn();
+vi.mock("@/components/ui", () => ({
+  toast: { failure: (f: unknown) => failure(f), dismiss: (id: unknown) => dismiss(id) },
+}));
+
+import { useAppStore } from "@/store/appStore";
+import {
+  agentLostToastId,
+  failedAgents,
+  isAgentFailed,
+  noteAgentFailure,
+  showRemoteAgent,
+  useAgentFailures,
+  type AgentFailureTransition,
+} from "./agentAttention";
+import { subscribeRemoteAgentReveal } from "./remoteAgentReveal";
+
+const agent = (id: string, connectionState: string, lastError?: string) =>
+  ({ id, connectionState, lastError }) as never;
+
+const lost = (over: Partial<AgentFailureTransition> = {}): AgentFailureTransition => ({
+  agentId: "a",
+  name: "Build Box",
+  previous: "reconnecting",
+  next: "disconnected",
+  error: "[thub-code:timeout] Connection timed out",
+  userEnd: false,
+  updatePending: false,
+  ...over,
+});
+
+interface FailureArg {
+  id: string;
+  title: string;
+  reason: unknown;
+  action: { label: string; onClick: () => void };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useAgentFailures.setState({ dropped: [], seen: [] });
+  useAppStore.setState({ sidebarView: "services", sidebarCollapsed: false });
+});
+
+describe("which agents failed (#7128)", () => {
+  it("is a reconnect that gave up or a drop, never a plain Not connected", () => {
+    expect(isAgentFailed(agent("a", "disconnected", "timed out"), [])).toBe(true);
+    expect(isAgentFailed(agent("b", "disconnected"), ["b"])).toBe(true);
+    expect(isAgentFailed(agent("c", "disconnected"), [])).toBe(false);
+    // Reconnecting or up again is not failed, whatever was left behind.
+    expect(isAgentFailed(agent("d", "reconnecting", "old"), ["d"])).toBe(false);
+    expect(
+      failedAgents([agent("a", "disconnected", "x"), agent("c", "connected")], []).map(
+        (a: { id: string }) => a.id
+      )
+    ).toEqual(["a"]);
+  });
+});
+
+describe("the lost-agent toast (#7128)", () => {
+  it("names the agent and offers Show agent when Connections does not show", () => {
+    noteAgentFailure(lost());
+    expect(useAgentFailures.getState().dropped).toEqual(["a"]);
+    expect(failure).toHaveBeenCalledTimes(1);
+    const arg = failure.mock.calls[0][0] as FailureArg;
+    expect(arg.id).toBe(agentLostToastId("a"));
+    expect(arg.title).toBe("Lost the connection to “Build Box”");
+    expect(arg.reason).toBe("[thub-code:timeout] Connection timed out");
+    expect(arg.action.label).toBe("Show agent");
+
+    const revealed: string[] = [];
+    const stop = subscribeRemoteAgentReveal((id) => revealed.push(id));
+    arg.action.onClick();
+    stop();
+    expect(useAppStore.getState().sidebarView).toBe("connections");
+    expect(revealed).toEqual(["a"]);
+  });
+
+  it("marks a drop but stays quiet while Connections shows", () => {
+    useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: false });
+    noteAgentFailure(lost({ previous: "connected", error: undefined }));
+    expect(useAgentFailures.getState().dropped).toEqual(["a"]);
+    expect(failure).not.toHaveBeenCalled();
+  });
+
+  it("never toasts a user end, a failed first connect or an update restart", () => {
+    noteAgentFailure(lost({ userEnd: true }));
+    noteAgentFailure(lost({ previous: "connecting" }));
+    expect(useAgentFailures.getState().dropped).toEqual([]);
+    noteAgentFailure(lost({ updatePending: true }));
+    expect(failure).not.toHaveBeenCalled();
+  });
+
+  it("clears the mark and takes the toast down on a new connect", () => {
+    noteAgentFailure(lost());
+    noteAgentFailure(lost({ previous: "disconnected", next: "connecting" }));
+    expect(useAgentFailures.getState().dropped).toEqual([]);
+    expect(dismiss).toHaveBeenCalledWith(agentLostToastId("a"));
+  });
+});
+
+describe("showing an agent (#7128)", () => {
+  it("keeps an open Connections view open, and reveals once the sidebar listens", () => {
+    useAppStore.setState({ sidebarView: "connections", sidebarCollapsed: false });
+    showRemoteAgent("b");
+    expect(useAppStore.getState().sidebarCollapsed).toBe(false);
+    // Nobody listened yet: the request waits for the sidebar.
+    const revealed: string[] = [];
+    const stop = subscribeRemoteAgentReveal((id) => revealed.push(id));
+    stop();
+    expect(revealed).toEqual(["b"]);
+  });
+});
