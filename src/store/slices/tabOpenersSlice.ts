@@ -9,7 +9,7 @@ import {
   setTabContentEntry,
   tabContentFromGroups,
 } from "../layoutHelpers";
-import { resolveEditorSessionKey } from "../tabQueries";
+import { resolveEditorConnectionId, resolveEditorSessionKey } from "../tabQueries";
 import {
   TerminalTab,
   PanelNode,
@@ -560,6 +560,8 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         // two different remote sessions gets two tabs while a reconnect of the
         // same connection refreshes one (#1599).
         const sessionKey = resolveEditorSessionKey(state, isRemote, sessionBrowser);
+        // Its saved connection, so a restart can reopen the file (#7070).
+        const connectionId = resolveEditorConnectionId(state, isRemote, sessionBrowser);
 
         // Look for an existing editor tab for this file on the same session.
         for (const leaf of allLeaves) {
@@ -568,7 +570,11 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
               t.contentType === "editor" &&
               t.editorMeta?.filePath === filePath &&
               t.editorMeta?.isRemote === isRemote &&
-              t.editorMeta?.sessionKey === sessionKey
+              (t.editorMeta?.sessionKey === sessionKey ||
+                // A restored remote tab still waiting for its connection (#7070).
+                (!!connectionId &&
+                  !t.editorMeta?.sessionBrowser &&
+                  t.editorMeta?.connectionId === connectionId))
           );
           if (existing) {
             // Refresh the backing session so a reconnected session works.
@@ -578,6 +584,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
                 ...existing.editorMeta,
                 sessionBrowser,
                 sessionKey,
+                ...(connectionId ? { connectionId } : {}),
               };
             }
             const rootPanel = updateLeaf(state.rootPanel, leaf.id, (l) => ({
@@ -612,6 +619,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
           permissions,
           sessionBrowser,
           sessionKey,
+          ...(connectionId ? { connectionId } : {}),
         };
         const newTab = createTab(fileName, "local", dummyConfig, targetPanelId, "editor");
         newTab.editorMeta = editorMeta;

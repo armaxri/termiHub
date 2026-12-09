@@ -60,6 +60,23 @@ export function resolveEditorSessionKey(
 }
 
 /**
+ * The saved connection of the session backing a remote editor tab (#7070):
+ * the connection id of the terminal tab that owns `sessionBrowser`'s session.
+ * Kept on the editor so a restart can reopen the file by reference. Undefined
+ * for a local tab or a session not opened from a saved connection.
+ */
+export function resolveEditorConnectionId(
+  state: { rootPanel: PanelNode },
+  isRemote: boolean,
+  sessionBrowser?: EditorSessionRef
+): string | undefined {
+  if (!isRemote || !sessionBrowser) return undefined;
+  return getAllLeaves(state.rootPanel)
+    .flatMap((l) => l.tabs)
+    .find((t) => t.sessionId === sessionBrowser.sessionId)?.connectionId;
+}
+
+/**
  * Derive the sudo host label (`user@host:port`) for a session-backed remote
  * editor tab, or `null` when none applies.
  *
