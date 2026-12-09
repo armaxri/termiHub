@@ -71,7 +71,7 @@ Download the latest release for your platform from the [GitHub Releases page](ht
 
 ### Linux x64
 
-Pick either the AppImage (portable, no install) or the Debian package.
+Pick the AppImage (portable, no install), the Debian package or the RPM package.
 
 **AppImage** — download `termiHub-0.1.0-linux-x64.AppImage`, then:
 
@@ -86,6 +86,12 @@ The AppImage needs FUSE 2, which Ubuntu 22.04 and newer do not install by defaul
 
 ```bash
 sudo apt install ./termiHub-0.1.0-linux-x64.deb
+```
+
+**RPM package (`.rpm`)** — for Fedora and other dnf-based systems, download `termiHub-0.1.0-linux-x64.rpm`, then install it with `dnf`, which also installs its dependencies:
+
+```bash
+sudo dnf install ./termiHub-0.1.0-linux-x64.rpm
 ```
 
 ### Linux ARM64 (Raspberry Pi)
