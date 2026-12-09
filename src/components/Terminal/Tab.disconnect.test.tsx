@@ -100,4 +100,26 @@ describe("Tab — Disconnect command (UX-015)", () => {
     // The rest of the terminal context menu is still present.
     expect(document.querySelector('[data-testid="tab-context-rename"]')).not.toBeNull();
   });
+
+  it("labels the item 'End session' for a local shell, not 'Disconnect' (#7077)", () => {
+    root = renderTab({ onDisconnect: () => {} });
+    openMenu();
+    const item = document.querySelector('[data-testid="tab-context-disconnect"]');
+    expect(item?.textContent?.trim()).toBe("End session");
+  });
+
+  it("keeps 'Disconnect' for a session over a link (#7077)", () => {
+    for (const config of [
+      { type: "ssh", config: {} },
+      { type: "serial", config: {} },
+      { type: "remote-session", config: { sessionType: "shell", agentId: "a1" } },
+    ]) {
+      if (root) act(() => root!.unmount());
+      document.body.innerHTML = "";
+      root = renderTab({ tab: makeTab({ config }), onDisconnect: () => {} });
+      openMenu();
+      const item = document.querySelector('[data-testid="tab-context-disconnect"]');
+      expect(item?.textContent?.trim()).toBe("Disconnect");
+    }
+  });
 });

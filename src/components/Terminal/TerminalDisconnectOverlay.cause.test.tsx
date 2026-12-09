@@ -381,5 +381,10 @@ describe("disconnectCauseOf / disconnectCauseLine (#5831)", () => {
     expect(disconnectCauseLine("device")).toBe("The device was disconnected.");
     expect(disconnectCauseLine("ended")).toBe("The session ended normally.");
     expect(disconnectCauseLine("lost")).toBe("The connection was lost.");
+    // #7077: a local process the user ended was ended, not disconnected.
+    expect(disconnectCauseLine("user", { transport: "other" })).toBe("You ended this session.");
+    expect(disconnectCauseLine("user", { transport: "ssh" })).toBe(
+      "You disconnected this session."
+    );
   });
 });

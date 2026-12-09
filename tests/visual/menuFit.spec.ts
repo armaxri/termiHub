@@ -412,6 +412,12 @@ test.describe("every tab kind offers the shared tab menu (#7061)", () => {
       await expect(terminalOnly, `${name}: terminal items`).toHaveCount(
         name === "terminal" ? 1 : 0
       );
+      if (name === "terminal") {
+        // A local shell is ended, not disconnected (#7077).
+        await expect(page.locator("[data-testid='tab-context-disconnect']")).toHaveText(
+          "End session"
+        );
+      }
       await page
         .locator(MENU)
         .first()
