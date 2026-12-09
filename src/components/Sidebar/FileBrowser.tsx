@@ -30,9 +30,9 @@ import {
   ExternalLink,
   FolderInput,
   CopyPlus,
-  Plus,
 } from "lucide-react";
 import { useAppStore, getActiveTab } from "@/store/appStore";
+import { FileBrowserEmptyActions } from "./FileBrowserEmptyActions";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -1089,7 +1089,6 @@ function FileBrowserErrorActions({
 
 export function FileBrowser() {
   const { navigateToCwd, hasCwd, cdToCurrentPath, canCd, placeholder } = useFileBrowserSync();
-  const addLocalShellTab = useAppStore((s) => s.addLocalShellTab);
   // The refresh spinner is static under reduced motion (#4039); the refresh
   // button then carries a steady "Refreshing…" label instead.
   const reducedMotion = usePrefersReducedMotion();
@@ -1946,21 +1945,7 @@ export function FileBrowser() {
         <EmptyState
           icon={<MonitorOff size={ICON_SIZE.md} aria-hidden />}
           title={fileBrowserPlaceholderTitle(placeholder)}
-          action={
-            placeholder.kind === "no-tab" ? (
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Plus size={ICON_SIZE.sm} />}
-                onClick={() => {
-                  addLocalShellTab();
-                }}
-                data-testid="file-browser-placeholder-new-terminal"
-              >
-                New terminal
-              </Button>
-            ) : undefined
-          }
+          action={placeholder.kind === "no-tab" ? <FileBrowserEmptyActions /> : undefined}
           data-testid="file-browser-placeholder"
         />
       </div>
