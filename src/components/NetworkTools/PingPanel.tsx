@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Play, StopCircle } from "lucide-react";
+import { LoaderCircle, Play, StopCircle } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Field, Input, NumberInput } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
@@ -7,6 +7,7 @@ import { exportNetworkResults, pingResultsTable, pingResultsToCsv } from "./expo
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { CopyResultsButton } from "./CopyResultsButton";
 import { pingStatsLines, resultsToText } from "./copyResults";
+import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
@@ -21,7 +22,7 @@ import {
 } from "@/services/networkApi";
 import type { PingResult, PingStats, DiagnosticStatus, NetworkToolRun } from "@/types/network";
 import { LatencyChart } from "./LatencyChart";
-import { deriveLivePingStats } from "./pingStats";
+import { deriveLivePingStats, pingRunningText } from "./pingStats";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { errorMessage } from "@/utils/errorMessage";
 import { parseBackendError } from "@/utils/backendErrorCode";
@@ -58,6 +59,9 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   const [error, setError] = useState<string | null>(null);
   // The failure's machine slug (#6846), read with `error`.
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  // What the running ping targets, as started (#7088): edits to the form while
+  // it runs do not change what the running line says.
+  const [runTarget, setRunTarget] = useState<{ host: string; count: number | null } | null>(null);
 
   const hostRef = useAutofocusSelect<HTMLInputElement>();
   const reportRun = useReportNetworkRun();
@@ -102,6 +106,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
     if (!canStart) return;
 
     reportRun(host);
+    setRunTarget({ host: host.trim(), count: count === "" ? null : Number(count) });
     setStatus("running");
     setResults([]);
     setStats(null);
@@ -210,6 +215,8 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   }, [host, results]);
 
   // Record every finished run to the local history (PROD-032).
+  // The tab shows whether the ping is going, done or failed (#7088).
+  useReportNetworkRunState(status);
   useRecordRunOnFinish("ping", status, () => ({
     params: {
       host,
@@ -355,6 +362,12 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
         </div>
       </div>
 
+      {status === "running" && runTarget && (
+        <div className="network-panel__info network-panel__running" data-testid="ping-running">
+          <LoaderCircle size={ICON_SIZE.sm} aria-hidden className="motion-essential-spinner" />
+          <span>{pingRunningText(runTarget.host, runTarget.count, results.length)}</span>
+        </div>
+      )}
       {tcpFallback && (
         <div className="network-panel__info">
           Using TCP ping — ICMP requires elevated privileges. TTL is not available over TCP.

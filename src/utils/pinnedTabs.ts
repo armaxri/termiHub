@@ -108,17 +108,37 @@ export function pinnedGroupCompact(
 }
 
 /**
- * The scroll offset that shows a pinned tab spanning `left`–`right` (in the
- * pinned group's scroll content) whole, moving as little as possible (#7073).
+ * Where an over-full pinned group comes to rest after a free scroll (wheel,
+ * trackpad; #7092): the nearest tab start, as the scrolling strip does, but a
+ * group scrolled to its end stays there. Its last tab is then whole, and the
+ * group has no end spacer to rest at a tab start past it.
  */
-export function pinnedScrollLeftToReveal(
-  view: { scrollLeft: number; clientWidth: number },
-  tab: { left: number; right: number }
+export function pinnedSettleScrollLeft(
+  view: { scrollLeft: number; clientWidth: number; scrollWidth: number },
+  tabStarts: readonly number[]
 ): number {
-  if (tab.left < view.scrollLeft) return Math.max(0, tab.left);
-  if (tab.right > view.scrollLeft + view.clientWidth) {
-    // A tab wider than the group shows its start.
-    return Math.max(0, Math.min(tab.left, tab.right - view.clientWidth));
+  const end = view.scrollWidth - view.clientWidth;
+  if (end <= 0 || view.scrollLeft >= end - 1) return view.scrollLeft;
+  let best = view.scrollLeft;
+  let distance = Infinity;
+  for (const start of tabStarts) {
+    const d = Math.abs(start - view.scrollLeft);
+    if (d < distance) {
+      best = start;
+      distance = d;
+    }
   }
-  return view.scrollLeft;
+  return Math.min(best, end);
+}
+
+/**
+ * The ids the "N more" tab list counts (#6393): the pinned tabs an over-full
+ * pinned group scrolls away (#7092), then the unpinned ones out of view, in
+ * strip order.
+ */
+export function tabsOutOfView(
+  pinnedHidden: readonly string[],
+  unpinnedHidden: readonly string[]
+): readonly string[] {
+  return pinnedHidden.length === 0 ? unpinnedHidden : [...pinnedHidden, ...unpinnedHidden];
 }
