@@ -1339,6 +1339,25 @@ export function getOverrides(): KeybindingOverrideEntry[] {
 /** Clear all overrides (reset to defaults). */
 export function clearOverrides(): void {
   overrides = [];
+  notifyOverridesReplaced();
+}
+
+const overridesReplacedListeners = new Set<() => void>();
+
+/**
+ * Be told when the whole override set is replaced from outside a view (a
+ * settings reset, #7138), so a view listing the bindings re-renders. Returns an
+ * unsubscribe.
+ */
+export function onOverridesReplaced(listener: () => void): () => void {
+  overridesReplacedListeners.add(listener);
+  return () => {
+    overridesReplacedListeners.delete(listener);
+  };
+}
+
+function notifyOverridesReplaced(): void {
+  for (const listener of overridesReplacedListeners) listener();
 }
 
 /** Set a single override for an action. Pass null combo to remove the override. */

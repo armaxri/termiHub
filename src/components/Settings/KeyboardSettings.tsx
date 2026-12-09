@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { RotateCcw, Download } from "lucide-react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { useAppStore } from "@/store/appStore";
@@ -23,6 +23,7 @@ import {
   isUnboundCombo,
   isValidModifierOnlyCombo,
   releaseBindingFrom,
+  onOverridesReplaced,
 } from "@/services/keybindings";
 import {
   MODIFIER_ONLY_RECORDING_INSTRUCTIONS,
@@ -135,6 +136,8 @@ export function KeyboardSettings({ visibleFields }: KeyboardSettingsProps) {
 
   // Force re-render when overrides change
   const [, forceRender] = useState(0);
+  // A settings reset clears every override from outside this view (#7138).
+  useEffect(() => onOverridesReplaced(() => forceRender((n) => n + 1)), []);
 
   const bindings = getDefaultBindings();
   // Remote Desktop shortcuts are listed only while VNC/RDP are ungated (#5365).
