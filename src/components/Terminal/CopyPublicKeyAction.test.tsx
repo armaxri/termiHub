@@ -27,6 +27,7 @@ import {
   installSessionLifecycleHarness,
 } from "@/test/sessionLifecycleRegionTestHarness";
 import { TerminalConnectionOverlay } from "./TerminalConnectionOverlay";
+import { CredentialReentry } from "./CredentialReentry";
 
 installSessionLifecycleHarness();
 
@@ -127,11 +128,20 @@ describe("rejected key sign-in (#7075)", () => {
     );
   });
 
-  it("offers Copy public key in the re-entry form too", async () => {
+  it("shows it once on the overlay, not again in its re-entry form", async () => {
     await renderRejected(sshTab(KEY));
+    await click("terminal-credential-reentry-open-btn");
+    expect(q("terminal-connection-copy-public-key")).not.toBeNull();
+    expect(q("terminal-credential-reentry-copy-public-key")).toBeNull();
+  });
+
+  it("offers Copy public key in a re-entry form on its own", async () => {
+    const tabId = sshTab(KEY);
+    act(() => root.render(withTooltip(<CredentialReentry tabId={tabId} />)));
     await click("terminal-credential-reentry-open-btn");
     await click("terminal-credential-reentry-copy-public-key");
     expect(readSshPublicKeyMock).toHaveBeenCalledWith("/home/u/.ssh/id_new");
+    expect(writeClipboard).toHaveBeenCalledWith(PUBLIC_KEY);
   });
 
   it("keeps the password hint and offers no key action for password auth", async () => {

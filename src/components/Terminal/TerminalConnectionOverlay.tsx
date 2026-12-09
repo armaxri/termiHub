@@ -615,7 +615,14 @@ export function TerminalConnectionOverlay({
         {/* The server rejected the sign-in (typed `auth_failed` kind): offer
             to enter new credentials inline and reconnect (#3089), as the
             primary action (#6485). */}
-        {errorKind === "auth" && <CredentialReentry tabId={tabId} primary={reentryPrimary} />}
+        {errorKind === "auth" && (
+          // Copy public key shows once, beside the hint, not again in the form.
+          <CredentialReentry
+            tabId={tabId}
+            primary={reentryPrimary}
+            copyPublicKey={copyKeyPath === ""}
+          />
+        )}
         {serialPortMissing && (
           <SerialPortQuickPicks
             tabId={tabId}
