@@ -22,6 +22,7 @@ import {
   ROOT_FOLDER_VALUE,
 } from "@/services/sshConfigImport";
 import { MobaxtermHostKeyList } from "./MobaxtermHostKeyList";
+import { replaceSessions } from "@/services/importLocalPaths";
 import { MobaxtermSessionList } from "./MobaxtermSessionList";
 import { useImportSessionSelection } from "./useImportSessionSelection";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -127,6 +128,17 @@ export function PuttyImportDialog({
     toggleAll,
     setCopyAll,
   } = useImportSessionSelection(importable, present);
+
+  // "Look for them in…" re-pointed missing key files (#7196).
+  const handleSessionsChange = useCallback(
+    (updated: MobaxtermSession[]) =>
+      setState((prev) =>
+        prev.status === "ready"
+          ? { ...prev, sessions: replaceSessions(prev.sessions, updated) }
+          : prev
+      ),
+    []
+  );
 
   const loadPreview = useCallback(
     async (source: Source, isCancelled: () => boolean) => {
@@ -316,6 +328,7 @@ export function PuttyImportDialog({
               onToggle={toggle}
               onToggleAll={toggleAll}
               onCopyAll={setCopyAll}
+              onSessionsChange={handleSessionsChange}
               testIdPrefix="putty-import"
             />
           </>

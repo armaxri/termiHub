@@ -100,6 +100,7 @@ import type { LocalCrashReport } from "@/types/generated/LocalCrashReport";
 import type { LocalProcessCheck } from "@/types/generated/LocalProcessCheck";
 import type { LocalProcessOutcome } from "@/types/generated/LocalProcessOutcome";
 import type { LocalSessionInfo } from "@/types/generated/LocalSessionInfo";
+import type { LocatedKeyFile } from "@/types/generated/LocatedKeyFile";
 import type { LogEntry } from "@/types/generated/LogEntry";
 import type { MobaxtermConfigCandidate } from "@/types/generated/MobaxtermConfigCandidate";
 import type { MobaxtermImportPreview } from "@/types/generated/MobaxtermImportPreview";
@@ -592,6 +593,10 @@ export interface Commands {
   local_write_file: {
     args: { path: string; content: string; exclusive: undefined | boolean };
     result: unknown;
+  };
+  locate_import_key_files: {
+    args: { folder: string; paths: Array<string> };
+    result: Array<LocatedKeyFile>;
   };
   lock_credential_store: { args: undefined; result: unknown };
   mark_credential_storage_chosen: { args: undefined; result: CredentialStoreStatusInfo };

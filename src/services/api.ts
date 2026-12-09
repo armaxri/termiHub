@@ -152,6 +152,7 @@ import {
   MobaxtermConfigCandidate,
   MobaxtermImportPreview,
   PuttyImportPreview,
+  LocatedKeyFile,
   HostKeySelection,
   HostKeyImportResult,
   FileEntry,
@@ -511,6 +512,18 @@ export async function discoverPuttySessions(): Promise<number> {
  */
 export async function previewPuttyImport(path: string | null): Promise<PuttyImportPreview> {
   return await invoke<PuttyImportPreview>("preview_putty_import", { path });
+}
+
+/**
+ * Find the imported key files `paths` by file name in `folder` (#7196), for
+ * the import preview's "Look for them in…". Only checks that a file of that
+ * name exists there; returns one entry per path that was found.
+ */
+export async function locateImportKeyFiles(
+  folder: string,
+  paths: string[]
+): Promise<LocatedKeyFile[]> {
+  return await invoke<LocatedKeyFile[]>("locate_import_key_files", { folder, paths });
 }
 
 /**

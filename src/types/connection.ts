@@ -121,6 +121,8 @@ export type { InventoryHost } from "./generated/InventoryHost";
 export type { MobaxtermConfigCandidate } from "./generated/MobaxtermConfigCandidate";
 export type { MobaxtermImportPreview } from "./generated/MobaxtermImportPreview";
 export type { MobaxtermSession } from "./generated/MobaxtermSession";
+export type { MissingLocalPath } from "./generated/MissingLocalPath";
+export type { LocatedKeyFile } from "./generated/LocatedKeyFile";
 /**
  * MobaXterm host-key import (#4852): one `[SSH_Hostkeys]` entry in the preview
  * (new / trusted / conflict / invalid), a user-approved key sent back for
