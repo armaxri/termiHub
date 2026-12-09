@@ -118,6 +118,14 @@ const en = {
   "connection.heading.securityUnsupported": "The server's security type isn't supported",
   "connection.hint.securityUnsupported":
     "The server only offers sign-in or encryption methods termiHub doesn't support. Ask its administrator to enable a supported one.",
+  // An RDP server that refused the protocols the Security setting offered
+  // (#7108): what to set instead, by the setting that was refused.
+  "connection.hint.securityUnsupported.rdpNla":
+    "The server doesn't accept Network Level Authentication (NLA). Set Security to Auto or TLS, or turn on NLA on the server.",
+  "connection.hint.securityUnsupported.rdpTls":
+    "The server requires Network Level Authentication (NLA). Set Security to Auto or NLA.",
+  "connection.hint.securityUnsupported.rdp":
+    "The server accepts neither TLS nor NLA, only older or other security termiHub doesn't support. Ask its administrator to allow TLS or NLA. Details shows what the server asked for.",
   "connection.hint.securityUnsupported.vnc":
     "The VNC server only offers sign-in or encryption methods termiHub doesn't support. Enable VNC password authentication or VeNCrypt with TLS or X.509 on the server.",
   // Docker attach to a stopped container, and Docker / Podman not running
@@ -1688,11 +1696,11 @@ const en = {
   "choice.securityMode.auto.how": "That is usually NLA; an older server may settle on TLS.",
   "choice.securityMode.auto.example": "Will not connect? Try Auto, then TLS.",
   "choice.securityMode.nla.summary":
-    "Your password is checked before the remote desktop opens. Most Windows servers",
+    "Your password is checked before the remote desktop opens. A server without NLA is refused",
   "choice.securityMode.nla.lead":
     "Network Level Authentication: the server checks who you are before it starts a session.",
   "choice.securityMode.nla.how":
-    "The connection is encrypted with TLS, and a stranger never gets a sign-in screen.",
+    "The connection is encrypted, a stranger never gets a sign-in screen, and termiHub never falls back to a server without NLA.",
   "choice.securityMode.nla.example": "Current Windows and Windows Server use this by default.",
   "choice.securityMode.tls.summary":
     "Encrypted; you sign in on the remote login screen. Try this if NLA is refused",
@@ -1700,11 +1708,6 @@ const en = {
   "choice.securityMode.tls.how":
     "The server starts a session and shows its own login screen before it knows who you are.",
   "choice.securityMode.tls.example": "A server that has NLA turned off, or refuses it.",
-  "choice.securityMode.rdp.summary": "Old, weak encryption; only for old servers",
-  "choice.securityMode.rdp.lead": "RDP's own encryption from before TLS.",
-  "choice.securityMode.rdp.how":
-    "Someone on the network path can read or change it, your password included.",
-  "choice.securityMode.rdp.example": "Only a very old server that offers nothing else.",
   "choice.jumpHostSource.saved.summary": "An SSH connection you saved",
   "choice.jumpHostSource.saved.lead":
     "Saved connection: the hop reuses a saved SSH connection, with its host, user and sign-in.",
