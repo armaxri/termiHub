@@ -674,6 +674,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::putty_import::preview_putty_import,
             commands::putty_import::import_putty_host_keys,
             commands::session::get_connection_types,
+            commands::session::rescan_connection_type,
             commands::session::send_input,
             commands::session::set_session_line_ending,
             commands::session::send_held_initial_command,

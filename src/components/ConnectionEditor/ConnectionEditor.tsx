@@ -151,6 +151,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { requestRemoteAgentReveal } from "@/components/Sidebar/remoteAgentReveal";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { WslNoDistributionsNotice } from "./WslNoDistributionsNotice";
 type EditorCategory = "connection" | "terminal" | "appearance" | "agent";
 
 /** Under a local shell's variables: which value wins (#6995). */
@@ -306,7 +307,7 @@ interface ConnectionEditorDraft {
 export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorProps) {
   const { connections, folders } = useProjectedConnections();
   const connectionTypes = useAppStore((s) => s.connectionTypes);
-  const refreshConnectionTypes = useAppStore((s) => s.refreshConnectionTypes);
+  const rescanConnectionType = useAppStore((s) => s.rescanConnectionType);
   const addConnection = useAppStore((s) => s.addConnection);
   const updateConnection = useAppStore((s) => s.updateConnection);
   const saveConnectionToFile = useAppStore((s) => s.saveConnectionToFile);
@@ -2259,6 +2260,20 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                 }
               : undefined
           }
+          emptySelectNotice={
+            // No distribution installed: say how to get one instead of an
+            // empty, locked select (#6991). Only this computer can re-detect.
+            selectedType === "wsl"
+              ? {
+                  key: "distribution",
+                  node: (
+                    <WslNoDistributionsNotice
+                      onRefresh={isAnyAgentMode ? undefined : () => rescanConnectionType("wsl")}
+                    />
+                  ),
+                }
+              : undefined
+          }
           leadNote={
             // Under the first connection section, where the fields that expand
             // ${VAR} live, not under the Type select (#5560).
@@ -2646,10 +2661,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         onOpenChange={(open) => {
           setGitBashSetupOpen(open);
           // Re-detect on close so a just-installed Git Bash appears in the
-          // shell picker without reopening the editor (#1692).
-          if (!open) void refreshConnectionTypes();
+          // shell picker without reopening the editor (#1692). A rescan, not a
+          // registry re-fetch: the registry caches each type's form (#7001).
+          if (!open) void rescanConnectionType("local");
         }}
-        onInstallGuided={() => void refreshConnectionTypes()}
+        onInstallGuided={() => void rescanConnectionType("local")}
       />
     </div>
   );

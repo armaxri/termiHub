@@ -114,6 +114,41 @@ describe("DirectoryFallbackStrip (#6757)", () => {
     expect(strip()).toBeNull();
   });
 
+  it("shows for a WSL shell and edits its saved connection (#7000)", async () => {
+    getFallback.mockResolvedValueOnce({ missing: "/srv/gone", startedIn: "/home/alice" });
+    const open = vi.spyOn(useAppStore.getState(), "openConnectionEditorTab");
+    useAppStore.setState({ openConnectionEditorTab: open });
+    seedTab({
+      connectionType: "wsl",
+      config: { type: "wsl", config: { distribution: "Ubuntu", startingDirectory: "/srv/gone" } },
+      connectionId: "conn-wsl",
+    });
+    await render();
+    expect(getFallback).toHaveBeenCalledWith("s1");
+    expect(strip()?.textContent).toContain(
+      "/srv/gone does not exist, so the shell started in /home/alice."
+    );
+    expect(button("edit")?.textContent).toBe("Edit connection");
+    act(() => button("edit")?.click());
+    expect(open).toHaveBeenCalledWith(
+      "conn-wsl",
+      undefined,
+      expect.objectContaining({ field: "startingDirectory" })
+    );
+  });
+
+  it("offers no edit for an unsaved WSL terminal, never the workspace (#7000)", async () => {
+    setActiveWorkspaceLocal({ id: "ws-1", name: "Work" });
+    seedTab({
+      connectionType: "wsl",
+      config: { type: "wsl", config: { distribution: "Ubuntu" } },
+      connectionId: undefined,
+    });
+    await render();
+    expect(strip()).not.toBeNull();
+    expect(button("edit")).toBeNull();
+  });
+
   it("says 'the default directory' when home was not a directory either", async () => {
     getFallback.mockResolvedValueOnce({ missing: "/srv/build" });
     await render();
@@ -157,6 +192,48 @@ describe("DirectoryFallbackStrip (#6757)", () => {
       undefined,
       expect.objectContaining({ field: "startingDirectory" })
     );
+  });
+
+  it("shows for a WSL shell on an agent and edits its agent definition (#7008)", async () => {
+    getFallback.mockResolvedValueOnce({ missing: "/srv/gone", startedIn: "/home/alice" });
+    seedTab({
+      connectionType: "remote-session",
+      connectionId: undefined,
+      config: {
+        type: "remote-session",
+        config: {
+          agentId: "agent-win",
+          sessionType: "wsl",
+          distribution: "Ubuntu",
+          startingDirectory: "/srv/gone",
+          definitionId: "def-wsl",
+        },
+      },
+    });
+    const open = vi.fn();
+    useAppStore.setState({ openAgentDefinitionEditorTab: open });
+    await render();
+    expect(getFallback).toHaveBeenCalledWith("s1");
+    expect(strip()?.textContent).toContain(
+      "/srv/gone does not exist, so the shell started in /home/alice."
+    );
+    act(() => button("edit")?.click());
+    expect(open).toHaveBeenCalledWith(
+      "agent-win",
+      "def-wsl",
+      undefined,
+      expect.objectContaining({ field: "startingDirectory" })
+    );
+  });
+
+  it("never asks for an agent session that is neither a shell nor WSL", async () => {
+    seedTab({
+      connectionType: "remote-session",
+      config: { type: "remote-session", config: { agentId: "agent-1", sessionType: "ssh" } },
+    });
+    await render();
+    expect(getFallback).not.toHaveBeenCalled();
+    expect(strip()).toBeNull();
   });
 
   it("Edit workspace opens the workspace whose default directory it was", async () => {

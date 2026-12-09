@@ -4,7 +4,12 @@ import type { AppState, SidebarView } from "../appStore";
 import type { ShellType } from "@/types/terminal";
 import { DEFAULT_LAYOUT, PersistentRunState } from "@/types/connection";
 import { loadConnections, getSettings, getRecoveryWarnings } from "@/services/storage";
-import { listAvailableShells, getDefaultShell, getConnectionTypes } from "@/services/api";
+import {
+  listAvailableShells,
+  getDefaultShell,
+  getConnectionTypes,
+  rescanConnectionType,
+} from "@/services/api";
 import type { ConnectionTypeInfo } from "@/services/api";
 import { onConnectionIdsChanged, onPersistentSessionStateChanged } from "@/services/events";
 import { onThemeChange } from "@/themes";
@@ -49,6 +54,11 @@ export interface StartupSlice {
    * restart. A backend failure leaves the current registry untouched.
    */
   refreshConnectionTypes: () => Promise<void>;
+  /**
+   * Re-detect what the form of `typeId` lists on this computer (the
+   * installed WSL distributions, #6991) and reload the connection types.
+   */
+  rescanConnectionType: (typeId: string) => Promise<void>;
 }
 
 export const createStartupSlice: StateCreator<AppState, [], [], StartupSlice> = (set, get) => ({
@@ -271,6 +281,15 @@ export const createStartupSlice: StateCreator<AppState, [], [], StartupSlice> = 
       set({ connectionTypes });
     } catch (err) {
       frontendLog("app_store", `Failed to refresh connection types: ${errorMessage(err)}`);
+    }
+  },
+
+  rescanConnectionType: async (typeId: string) => {
+    try {
+      const connectionTypes = await rescanConnectionType(typeId);
+      set({ connectionTypes });
+    } catch (err) {
+      frontendLog("app_store", `Failed to rescan ${typeId}: ${errorMessage(err)}`);
     }
   },
 });
