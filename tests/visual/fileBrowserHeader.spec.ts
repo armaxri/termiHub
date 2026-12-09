@@ -12,7 +12,8 @@
  * keeps the root and the "…" beside it, is middle-truncated so its end shows and
  * carries the full path as its tooltip; the "…" has a real hit area and hover
  * background; the root marker (drive icon or "C:") is one colour and weight;
- * Up is disabled and dimmed at a drive root.
+ * Up is disabled and dimmed at a drive root. #7247: a cut segment too narrow
+ * for its first character and "…" draws "…" alone, never a bare stub.
  */
 
 import { join } from "node:path";
@@ -34,7 +35,7 @@ const UNFOLDABLE = ["single-long-narrow", "drive-root-narrow"];
  * whole leaf (#6396), so whether the leaf gives a few pixels depends on the
  * platform's font metrics. Either way the root and "…" stay.
  */
-const TIGHT_LEAVES = ["issue-windows-narrow"];
+const TIGHT_LEAVES = ["issue-windows-narrow", "issue-7247-narrow"];
 const WIDE_LEAVES = [
   "long-leaf",
   "deep-long-leaf-narrow",
@@ -181,7 +182,7 @@ test("the file browser header keeps long paths legible and its actions on one ro
       })
     );
 
-    expect(cells.length, `${theme}: every gallery cell rendered`).toBe(13);
+    expect(cells.length, `${theme}: every gallery cell rendered`).toBe(14);
     for (const c of cells) {
       const where = `${theme} / ${c.id}`;
       expect.soft(c.issues, where).toEqual([]);
@@ -495,4 +496,86 @@ test("the path bar is always exactly one line, down to the minimum sidebar width
   const file = join(SCREENS, "file-browser-header", "one-line-dark.png");
   await gallery.screenshot({ path: file });
   await testInfo.attach("path bar one line (dark)", { path: file, contentType: "image/png" });
+});
+
+test("a cut current folder never shows a bare stub at the minimum width and up (#7247)", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/tests/visual/harness/file-browser-header.html?theme=dark");
+  const gallery = page.locator("[data-testid=file-browser-header-gallery]");
+  await gallery.waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const cell = page.locator("[data-testid=fbg-cell-issue-7247-narrow]");
+  const leafName = "pr-file-browser-menu";
+
+  /** Resize the cell's sidebar and let the collapse and the gap close settle. */
+  const resize = (width: number) =>
+    page.evaluate(async (w) => {
+      const sidebar = document.querySelector<HTMLElement>(
+        "[data-testid=fbg-cell-issue-7247-narrow] .fbg-sidebar"
+      )!;
+      sidebar.style.width = `${w}px`;
+      for (let i = 0; i < 2; i++) {
+        await new Promise<void>((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => r()))
+        );
+        await new Promise((r) => setTimeout(r, 30));
+      }
+    }, width);
+
+  // Every width from the minimum sidebar width up: wherever the leaf is cut,
+  // its head draws "…" (with characters, or alone), never a clipped letter
+  // run into its tail ("pbrowser-menu"). (Under the minimum, which the
+  // sidebar cannot reach, not even the tail fits.)
+  const problems: string[] = [];
+  const ellipsisOnlyAt: number[] = [];
+  for (let w = 200; w <= 280; w++) {
+    await resize(w);
+    problems.push(...(await page.evaluate(middleEllipsisProblems)).map((p) => `${w}px: ${p}`));
+    const state = await cell.evaluate((el) => {
+      const head = el.querySelector<HTMLElement>(".file-browser__crumb-head[data-ellipsis-only]");
+      if (!head) return null;
+      const tail = head.nextElementSibling!.getBoundingClientRect();
+      const nav = el.querySelector("[data-testid=file-browser-current-path]")!;
+      return {
+        // The lone "…" is the head's drawn content, at least its own width.
+        content: getComputedStyle(head, "::after").content,
+        visibility: getComputedStyle(head).visibility,
+        headWidth: head.getBoundingClientRect().width,
+        tailInside: tail.right <= nav.getBoundingClientRect().right + 0.5,
+      };
+    });
+    if (!state) continue;
+    ellipsisOnlyAt.push(w);
+    if (state.content !== '"…"') problems.push(`${w}px: the lone head draws ${state.content}`);
+    if (state.visibility !== "hidden") problems.push(`${w}px: the clipped stub still shows`);
+    if (state.headWidth < 5) problems.push(`${w}px: the lone "…" is clipped`);
+    if (!state.tailInside) problems.push(`${w}px: the tail ends past the bar`);
+  }
+  expect.soft(problems, "no bare stub before a cut folder's tail").toEqual([]);
+  expect(ellipsisOnlyAt.length, "some width leaves the head room for its … alone").toBeGreaterThan(
+    0
+  );
+
+  // The cut leaf keeps its whole name for assistive tech and as its tooltip.
+  const leaf = cell.locator(`[data-testid="file-browser-crumb-${leafName}"]`);
+  await resize(ellipsisOnlyAt[0]);
+  await expect(leaf).toHaveAttribute("aria-label", leafName);
+  await expect(leaf).toHaveAttribute("title", `/home/tester/product-run/${leafName}`);
+  const lone = join(SCREENS, "file-browser-header", "issue-7247-ellipsis-only.png");
+  await cell.screenshot({ path: lone });
+  await testInfo.attach(`#7247 lone "…" at ${ellipsisOnlyAt[0]}px`, {
+    path: lone,
+    contentType: "image/png",
+  });
+
+  // And at the minimum sidebar width itself.
+  await resize(200);
+  expect.soft(await page.evaluate(middleEllipsisProblems), "200px").toEqual([]);
+  const min = join(SCREENS, "file-browser-header", "issue-7247-min-width.png");
+  await cell.screenshot({ path: min });
+  await testInfo.attach("#7247 at the minimum width (200px)", {
+    path: min,
+    contentType: "image/png",
+  });
 });
