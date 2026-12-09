@@ -58,6 +58,8 @@ export interface HandoffTab {
   persistentConnectionId?: string;
   connectionId?: string;
   spawned?: boolean;
+  /** The tab was pinned (#7060); it stays pinned, first in its new strip. */
+  pinned?: boolean;
   /** A moved file editor's metadata (#4412). */
   editorMeta?: EditorTabMeta;
   /**

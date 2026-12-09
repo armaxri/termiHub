@@ -100,6 +100,8 @@ describe("CONTEXT_COMMANDS registry", () => {
         "serial-pulse-dtr",
         // #6161
         "reopen-closed-tab",
+        // #7060
+        "toggle-pin-tab",
         // #6750
         "move-tab-to-panel-left",
         "move-tab-to-panel-right",

@@ -60,6 +60,11 @@ kind?: "remote-desktop" | "file-browser" | "editor" | "network-tool" | "transfer
  */
 color?: string, 
 /**
+ * The tab was pinned with "Pin tab" (#7060): it is restored pinned, first
+ * in its panel. Absent (false) on every tab an older version saved.
+ */
+pinned?: boolean, 
+/**
  * The file an `editor` tab shows (#7057). Never its content: the tab
  * reopens the file from disk.
  */

@@ -1,0 +1,75 @@
+/**
+ * Pinned tabs (#7060): a pinned tab sits at the start of its panel's strip, so
+ * a panel's tabs are always its pinned ones first, then the rest. These helpers
+ * keep that order on every move and tell the bulk-close items what they keep.
+ */
+import type { TerminalTab } from "@/types/terminal";
+
+/** Whether `tab` is pinned. */
+export function isPinned(tab: Pick<TerminalTab, "pinned">): boolean {
+  return tab.pinned === true;
+}
+
+/** How many of `tabs` are pinned. */
+export function pinnedCount(tabs: readonly Pick<TerminalTab, "pinned">[]): number {
+  let n = 0;
+  for (const tab of tabs) if (isPinned(tab)) n++;
+  return n;
+}
+
+/**
+ * The index a moved tab may take in a strip whose other tabs are `others`
+ * (the strip without the moved tab): a pinned tab stays among the pinned ones,
+ * an unpinned tab after them. A drag past the boundary stops at it.
+ */
+export function clampToPinGroup(
+  others: readonly Pick<TerminalTab, "pinned">[],
+  pinned: boolean,
+  index: number
+): number {
+  const boundary = pinnedCount(others);
+  const within = Math.max(0, Math.min(index, others.length));
+  return pinned ? Math.min(within, boundary) : Math.max(within, boundary);
+}
+
+/** What one bulk-close item would close, and how many pinned tabs it keeps. */
+export interface BulkCloseCount {
+  close: number;
+  keepsPinned: number;
+}
+
+/** The counts behind Close others / Close tabs to the right / Close all. */
+export interface BulkCloseCounts {
+  others: BulkCloseCount;
+  right: BulkCloseCount;
+  all: BulkCloseCount;
+}
+
+/**
+ * What each bulk close does for the tab at `index` of a strip of `count` tabs
+ * whose first `pinned` are pinned (the strip's order, see {@link clampToPinGroup}).
+ */
+export function bulkCloseCounts(
+  index: number,
+  count: number,
+  pinned: number,
+  tabPinned: boolean
+): BulkCloseCounts {
+  const unpinned = count - pinned;
+  const othersPinned = tabPinned ? pinned - 1 : pinned;
+  // Pinned tabs right of this one: only a pinned tab has any.
+  const rightPinned = tabPinned ? Math.max(0, pinned - 1 - index) : 0;
+  return {
+    others: { close: tabPinned ? unpinned : unpinned - 1, keepsPinned: othersPinned },
+    right: {
+      close: tabPinned ? unpinned : Math.max(0, count - 1 - index),
+      keepsPinned: rightPinned,
+    },
+    all: { close: unpinned, keepsPinned: pinned },
+  };
+}
+
+/** The hint a bulk-close menu item shows when it leaves pinned tabs open. */
+export function keepsPinnedHint(keepsPinned: number): string | null {
+  return keepsPinned > 0 ? `keeps ${keepsPinned} pinned` : null;
+}
