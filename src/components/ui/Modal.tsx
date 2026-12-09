@@ -228,9 +228,8 @@ export function ModalClose({ children }: { children: React.ReactElement }): Reac
 
 /**
  * The open modals, oldest first (#6183, editor-7). A modal that is not the last
- * one is covered by a dialog opened over it (the schedule editor over the
- * automation editor, a confirmation over an editor); it hides its footer so
- * only the top dialog's actions show.
+ * one is covered by a dialog opened over it (a confirmation over an editor);
+ * it hides its footer so only the top dialog's actions show.
  */
 let openModals: readonly symbol[] = [];
 const modalStackListeners = new Set<() => void>();

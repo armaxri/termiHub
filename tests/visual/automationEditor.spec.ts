@@ -161,14 +161,24 @@ for (const viewport of [
       await check(page, "new-keys-errors");
     });
 
-    test("the schedule editor opens over it, and Escape closes only that", async ({ page }) => {
+    test("the schedule editor opens in its place, and Back or Escape returns to it", async ({
+      page,
+    }) => {
       await openAutomations(page);
       await edit(page, "wf-2");
+      // An unsaved edit that must survive the round trip (#7044).
+      const name = page.locator(id("automation-editor-name"));
+      const edited = `${await name.inputValue()} v2`;
+      await name.fill(edited);
       await page.locator(id("automation-editor-when-toggle")).click();
       await page.locator(id("automation-editor-add-trigger")).click();
       await page.locator(id("automation-editor-add-schedule")).click();
       const schedule = page.locator(id("schedule-editor-dialog"));
       await schedule.waitFor();
+      // In place of the automation editor: one dialog at a time (#7044).
+      await expect(page.locator(DIALOG)).toHaveCount(0);
+      await expect(page.locator('[role="dialog"]')).toHaveCount(1);
+      await expect(page.locator(id("schedule-editor-back"))).toHaveText(/Back to the automation/);
       // A new schedule's name is empty with a hint, and required fields are marked (#7042).
       await expect(page.locator(id("schedule-editor-name"))).toHaveValue("");
       await expect(page.locator(id("schedule-editor-name"))).toHaveAttribute(
@@ -184,12 +194,23 @@ for (const viewport of [
       await settle(page);
       const path = join(SCREENS, "automation-editor", `schedule-${size}.png`);
       await page.screenshot({ path });
+      await test.info().attach(`schedule (${size})`, { path, contentType: "image/png" });
+      // Escape asks about the schedule's edits, then returns to the automation.
       await page.keyboard.press("Escape");
       await page.locator(id("unsaved-changes-just-close")).click();
       await expect(schedule).toBeHidden();
       await expect(page.locator(DIALOG)).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(page.locator(DIALOG)).toBeHidden();
+      await expect(name).toHaveValue(edited);
+      await expect(page.locator(id("automation-editor-add-trigger"))).toBeFocused();
+      await check(page, "schedule-back");
+      // Back does the same.
+      await page.locator(id("automation-editor-add-trigger")).click();
+      await page.locator(id("automation-editor-add-schedule")).click();
+      await schedule.waitFor();
+      await page.locator(id("schedule-editor-back")).click();
+      await expect(schedule).toBeHidden();
+      await expect(name).toHaveValue(edited);
+      await expect(page.locator(id("automation-editor-add-trigger"))).toBeFocused();
     });
 
     test("steps are reordered, deleted and brought back by keyboard alone", async ({ page }) => {

@@ -314,7 +314,10 @@ describe("schedules", () => {
       /Nightly: .*09:10.* on prod-web-1 · Off/
     );
     click("automation-editor-schedule-edit-s-1");
-    expect(openScheduleEditor).toHaveBeenCalledWith({ scheduleId: "s-1" });
+    expect(openScheduleEditor).toHaveBeenCalledWith({
+      scheduleId: "s-1",
+      fromAutomationEditor: { openerTestId: "automation-editor-schedule-edit-s-1" },
+    });
   });
 
   it("open the section and count in its summary", async () => {
@@ -328,6 +331,7 @@ describe("schedules", () => {
     await chooseFrom("automation-editor-add-trigger", "automation-editor-add-schedule");
     expect(openScheduleEditor).toHaveBeenCalledWith({
       action: { kind: "automation", automationId: "a-1" },
+      fromAutomationEditor: { openerTestId: "automation-editor-add-trigger" },
     });
   });
 

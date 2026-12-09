@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ITEM_DESCRIPTION_MAX_LENGTH } from "@/utils/itemDescription";
-import { Info } from "lucide-react";
+import { ArrowLeft, Info } from "lucide-react";
 import { Controller } from "react-hook-form";
 import { useZodEditorForm } from "@/hooks/useZodEditorForm";
 import { useRevealOnSave } from "@/hooks/useRevealedErrors";
@@ -85,6 +85,11 @@ export interface ScheduleEditorDialogProps {
   onEditAutomation?: (automation: Automation) => void;
   /** Start at the connections, to repair them (B-017). */
   startAtConnections?: boolean;
+  /**
+   * Opened in place of another dialog (the automation editor, #7044): Cancel
+   * becomes this Back control, and closing returns to that dialog.
+   */
+  backLabel?: string;
 }
 
 /** What is still to be given before it can be saved, in words (B-032). */
@@ -122,6 +127,7 @@ export function ScheduleEditorDialog({
   onSave,
   onEditAutomation,
   startAtConnections = false,
+  backLabel,
 }: ScheduleEditorDialogProps) {
   // The shared RHF + zod scaffold (UISF2-003): `watched` is a complete, stable
   // snapshot of the form, and `errors` / `canSave` update on the same render as
@@ -294,8 +300,12 @@ export function ScheduleEditorDialog({
           </div>
           {/* Routed through the Modal so a dirty form asks first (UX2-004). */}
           <ModalClose>
-            <Button variant="secondary" data-testid="schedule-editor-cancel">
-              Cancel
+            <Button
+              variant="secondary"
+              icon={backLabel ? <ArrowLeft size={ICON_SIZE.sm} /> : undefined}
+              data-testid={backLabel ? "schedule-editor-back" : "schedule-editor-cancel"}
+            >
+              {backLabel ?? "Cancel"}
             </Button>
           </ModalClose>
           <Button

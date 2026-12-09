@@ -868,9 +868,11 @@ Step = everything WorkflowStep has today, plus:
           </li>
           <li>
             "On a schedule…" opens the existing <code>ScheduleEditorDialog</code> with this
-            automation selected. Once saved, the schedule shows as a link here ("Every day 09:10 on
-            db-1 · Edit"). Schedules stay separate entities, because they carry targets, the
-            confirmation and history.
+            automation selected, in place of the automation editor (#7044): one dialog at a time,
+            the automation's unsaved edits kept, and "Back to the automation" (or Escape) returns to
+            it. Once saved, the schedule shows as a link here ("Every day 09:10 on db-1 · Edit").
+            Schedules stay separate entities, because they carry targets, the confirmation and
+            history.
           </li>
           <li>
             The footer is the same for a new and a stored automation (<a
