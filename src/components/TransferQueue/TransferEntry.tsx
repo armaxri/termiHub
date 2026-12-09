@@ -47,8 +47,9 @@ function statusLabel(entry: TransferEntry): string {
     case "cancelled":
       return "cancelled";
     case "failed":
+      // "failed (3/3)" read like a part count next to the stopped bar (#7100).
       return entry.attempt && entry.maxAttempts
-        ? `failed (${entry.attempt}/${entry.maxAttempts})`
+        ? `failed after ${entry.attempt} ${entry.attempt === 1 ? "try" : "tries"}`
         : "failed";
     case "active":
     default:

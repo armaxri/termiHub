@@ -4,6 +4,8 @@ import { Button, Modal } from "@/components/ui";
 import type { NetworkToolRun } from "@/types/network";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { exportNetworkResults } from "./exportResults";
+import { CopyResultsButton } from "./CopyResultsButton";
+import { resultsToText } from "./copyResults";
 import { runToCsv, runsToJson } from "./runHistory";
 import { formatRunTime, runLocationLabel, RUN_STATUS_LABEL, TOOL_LABEL } from "./runHistoryFormat";
 
@@ -38,6 +40,16 @@ export function NetworkRunDetailDialog({
     Object.fromEntries(row.map((cell, i) => [String(i), cell == null ? null : String(cell)]))
   );
   const trimmed = result != null && result.totalRows > result.rows.length;
+  // The recorded run as text (#7087): what ran, its summary, then its table.
+  const params = Object.entries(run.params)
+    .filter(([, value]) => value != null && value !== "")
+    .map(([key, value]) => `${key}: ${String(value)}`)
+    .join(" · ");
+  const copyText = () =>
+    resultsToText(
+      [`${TOOL_LABEL[run.tool]} run · ${formatRunTime(run.startedAt)}`, params, run.summary],
+      result ?? undefined
+    );
 
   return (
     <Modal
@@ -68,6 +80,11 @@ export function NetworkRunDetailDialog({
           >
             Export JSON
           </Button>
+          <CopyResultsButton
+            getText={copyText}
+            disabled={!result && !run.summary}
+            data-testid="network-run-detail-copy"
+          />
           {onRerun && (
             <Button
               variant="primary"

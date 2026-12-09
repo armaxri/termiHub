@@ -5,6 +5,8 @@ import { Button, ConfirmDialog, Field, Input, NumberInput, Select, Tooltip } fro
 import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, portScanResultsTable, portScanResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
+import { CopyResultsButton } from "./CopyResultsButton";
+import { resultsToText, rowCopies } from "./copyResults";
 import { paramNumber, paramString, useRecordRunOnFinish, useRerunAfterUpdate } from "./runHistory";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import {
@@ -278,6 +280,15 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
     await exportNetworkResults(`port-scan-${host || "results"}`, portScanResultsToCsv(displayed));
   }, [host, displayed]);
 
+  const footer = summary
+    ? `Scanned ${summary.total} ports in ${(summary.elapsedMs / 1000).toFixed(1)}s — ${summary.open} open, ${summary.closed} closed, ${summary.filtered} filtered${status === "canceled" ? " (scan canceled)" : ""}`
+    : status === "running"
+      ? `Scanning… ${results.length} checked, ${liveOpen} open`
+      : null;
+  // Copy holds what Export writes (#7087), after the summary.
+  const copyText = () =>
+    resultsToText([`Port check ${host} · ports ${ports}`, footer], portScanResultsTable(displayed));
+
   // Record every finished scan to the local history (PROD-032).
   useRecordRunOnFinish("port-scanner", status, () => ({
     params: {
@@ -402,6 +413,11 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
           >
             Export
           </Button>
+          <CopyResultsButton
+            getText={copyText}
+            disabled={results.length === 0}
+            data-testid="port-scanner-copy"
+          />
           {status === "running" ? (
             <Button
               variant="danger"
@@ -469,14 +485,14 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
           const r = shownRows[i];
           return r ? portScanRowActions(r.host, r.port, r.state) : [];
         }}
+        rowCopies={(i) => {
+          const r = shownRows[i];
+          return r
+            ? rowCopies(portScanResultsTable([r]).rows[0], { id: "address", text: r.host })
+            : [];
+        }}
         rowLabel={(i) => (shownRows[i] ? `${shownRows[i].host} port ${shownRows[i].port}` : "")}
-        footer={
-          summary
-            ? `Scanned ${summary.total} ports in ${(summary.elapsedMs / 1000).toFixed(1)}s — ${summary.open} open, ${summary.closed} closed, ${summary.filtered} filtered${status === "canceled" ? " (scan canceled)" : ""}`
-            : status === "running"
-              ? `Scanning… ${results.length} checked, ${liveOpen} open`
-              : null
-        }
+        footer={footer}
       />
 
       <NetworkToolHistory

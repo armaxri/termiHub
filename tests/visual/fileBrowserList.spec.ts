@@ -1,7 +1,8 @@
 /**
  * #6648: the sidebar file browser with a populated listing (folders, a
  * symlink, special mode bits, an ACL-marked mode, long names and 529 rows),
- * a multi-selection, the row menu, the Change permissions dialog (special
+ * a multi-selection, the row menu, the delete confirms (#7100: one wording
+ * for the sidebar and the transfer view), the Change permissions dialog (special
  * bits, and a mode it cannot parse), Change owner and Create symlink; and the
  * dual-pane transfer view with both panes listed. Each at the default and the
  * minimum window, in dark and light, audited for layout.
@@ -30,6 +31,7 @@ import type { VisualScenario } from "./harness/mockBackend";
 
 const SIDEBAR = id("sidebar");
 const DIALOG = "[role=dialog]";
+const CONFIRM = id("confirm-delete-dialog");
 const MENU = "[role=menu]";
 const TRANSFER_VIEW = id("transfer-view");
 
@@ -42,6 +44,11 @@ const STATES = {
   owner: "Change a file's owner.",
   symlink: "Create a symlink to a file.",
   "transfer-view": "Copy between this computer and a server: both sides listed side by side.",
+  "delete-folder":
+    "Delete a folder: does it say the folder goes with its contents and cannot be undone?",
+  "delete-many": "Delete several files: which ones go, and is it permanent?",
+  "transfer-delete-remote":
+    "Delete a folder on a server from the transfer view: which host, and is it permanent?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -248,6 +255,41 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(id("symlink-name")).fill("latest-report.pdf");
         await restPointer(page);
         await CAPTURES.shoot(page, "symlink", win, theme, DIALOG);
+      });
+
+      test("delete confirms say what goes, that it is permanent, and where", async ({ page }) => {
+        await openFiles(page, theme);
+        // A danger confirm is an alertdialog (ConfirmDialog), not a plain dialog.
+        const dialog = page.locator(CONFIRM);
+
+        await openRowMenu(page, "projects");
+        await page.locator(id("file-menu-delete")).click();
+        await dialog.waitFor();
+        await expect(dialog).toContainText("Delete “projects”?");
+        await expect(dialog).toContainText("The folder is deleted with everything in it.");
+        await expect(dialog).not.toContainText("directory");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "delete-folder", win, theme, CONFIRM);
+        await page.locator(id("confirm-delete-cancel")).click();
+
+        await page.locator(row(LISTING_NAMES.setuid)).click();
+        await page.locator(row(LISTING_NAMES.report)).click({ modifiers: ["Shift"] });
+        await page.keyboard.press("Delete");
+        await dialog.waitFor();
+        await expect(dialog).toContainText("Delete 3 items?");
+        await expect(dialog).toContainText("This cannot be undone.");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "delete-many", win, theme, CONFIRM);
+        await page.locator(id("confirm-delete-cancel")).click();
+
+        await openTransferView(page, theme);
+        await page.locator(id("transfer-pane-remote-row-projects")).click({ button: "right" });
+        await page.locator(id("transfer-pane-remote-menu-delete")).click();
+        await dialog.waitFor();
+        await expect(dialog).toContainText("Delete “projects” on ");
+        await expect(dialog).toContainText("This cannot be undone.");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "transfer-delete-remote", win, theme, CONFIRM);
       });
 
       test("transfer view with both panes listed", async ({ page }) => {

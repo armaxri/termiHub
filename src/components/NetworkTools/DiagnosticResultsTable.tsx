@@ -4,6 +4,7 @@ import { Ellipsis } from "lucide-react";
 import { Button, ContextMenuRoot, ContextMenuTrigger } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { ResultRowAction } from "@/utils/networkToolActions";
+import type { RowCopy } from "./copyResults";
 import { ResultRowMenu } from "./ResultRowMenu";
 
 interface Column {
@@ -42,6 +43,11 @@ interface DiagnosticResultsTableProps {
    * prefix so suites counting rows by it are unaffected.
    */
   rowActions?: (index: number) => ResultRowAction[];
+  /**
+   * The copy entries of row `index` (#7087): Copy address / Copy value and
+   * Copy row. They open the same menu as `rowActions`, above the actions.
+   */
+  rowCopies?: (index: number) => RowCopy[];
   /** What row `index` is about, for its actions button's name (e.g. its host). */
   rowLabel?: (index: number) => string;
 }
@@ -71,14 +77,17 @@ export function DiagnosticResultsTable({
   cellTestIds = false,
   footerTestId,
   rowActions,
+  rowCopies,
   rowLabel,
 }: DiagnosticResultsTableProps) {
   // One context menu for the whole table, opened for the row last asked:
   // a menu per row would cost a large scan thousands of menu roots.
   const [menuRow, setMenuRow] = useState<number | null>(null);
   if (rows.length === 0 && !footer) return null;
-  const withActions = rowActions !== undefined && rowTestIdPrefix !== undefined;
-  const menuActions = withActions && menuRow !== null ? rowActions(menuRow) : [];
+  const withActions =
+    (rowActions !== undefined || rowCopies !== undefined) && rowTestIdPrefix !== undefined;
+  const menuActions = withActions && menuRow !== null ? (rowActions?.(menuRow) ?? []) : [];
+  const menuCopies = withActions && menuRow !== null ? (rowCopies?.(menuRow) ?? []) : [];
 
   return (
     <div className="network-panel__table-wrapper">
@@ -100,7 +109,10 @@ export function DiagnosticResultsTable({
             <ContextMenuTrigger asChild disabled={!withActions}>
               <tbody>
                 {rows.map((row, i) => {
-                  const actions = withActions ? rowActions(i) : [];
+                  // Only whether the row has a menu matters here; the copies'
+                  // text is built when the menu opens.
+                  const hasMenu =
+                    withActions && (rowCopies !== undefined || (rowActions?.(i).length ?? 0) > 0);
                   return (
                     <tr
                       key={i}
@@ -109,7 +121,7 @@ export function DiagnosticResultsTable({
                         withActions
                           ? (event) => {
                               // A row without actions shows no menu at all.
-                              if (actions.length === 0) event.preventDefault();
+                              if (!hasMenu) event.preventDefault();
                               setMenuRow(i);
                             }
                           : undefined
@@ -129,7 +141,7 @@ export function DiagnosticResultsTable({
                       ))}
                       {withActions && (
                         <td className="network-panel__row-actions">
-                          {actions.length > 0 && (
+                          {hasMenu && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -148,7 +160,13 @@ export function DiagnosticResultsTable({
                 })}
               </tbody>
             </ContextMenuTrigger>
-            {withActions && <ResultRowMenu actions={menuActions} testIdPrefix={rowTestIdPrefix} />}
+            {withActions && (
+              <ResultRowMenu
+                actions={menuActions}
+                copies={menuCopies}
+                testIdPrefix={rowTestIdPrefix}
+              />
+            )}
           </ContextMenuRoot>
         </table>
       )}

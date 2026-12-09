@@ -499,6 +499,12 @@ export interface TerminalTab {
    * Cleared, and stored credentials resolved, the first time the tab shows.
    */
   connectOnShow?: boolean;
+  /**
+   * Pinned with "Pin tab" (#7060): the tab sits at the start of its panel's
+   * strip, shows a pin instead of the close X, and Close others / Close tabs to
+   * the right / Close all leave it open. Saved with the session and workspaces.
+   */
+  pinned?: boolean;
 }
 
 /**
