@@ -12,6 +12,7 @@ import {
   resolveCustomTheme,
 } from "./customThemes";
 import { findRegisteredPluginTheme, isPluginThemeSetting } from "./pluginThemes";
+import { rememberBootTheme } from "./bootTheme";
 
 /**
  * Maps camelCase ThemeColors keys to their corresponding CSS custom
@@ -268,6 +269,8 @@ export function applyTheme(
   currentTheme = resolveTheme(setting, customThemes);
   followsSystem = setting === "system";
   setCssVariables(currentTheme);
+  // The next window or start paints this theme before it loads (#7229).
+  rememberBootTheme(setting, currentTheme);
   // Settings-driven applies (theme switch, custom-theme save, workspace
   // override) notify too, so canvas consumers recolour live (UI2-004).
   notifyThemeChange();

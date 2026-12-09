@@ -476,7 +476,8 @@ pub(crate) fn init_credentials_and_connections_with<R: tauri::Runtime>(
     attach: impl FnOnce(&Arc<CredentialManager>, Option<u32>),
 ) {
     let settings = match SettingsStorage::new(app.handle()) {
-        Ok(storage) => match storage.load_with_recovery() {
+        // A brand-new profile's System theme is saved here (#7229).
+        Ok(storage) => match storage.load_at_boot() {
             Ok(result) => {
                 recovery_warnings.extend(result.warnings);
                 result.data

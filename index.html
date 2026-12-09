@@ -7,7 +7,14 @@
     <title>termiHub</title>
     <!-- Tauri stamps this <style> with the per-load CSP style nonce, which
          src/security/styleNonce.ts applies to runtime <style> elements (#3115). -->
-    <style id="termihub-boot-style">html, body { background-color: #0f1117; }</style>
+    <!-- The boot theme script (src-tauri/src/window/chrome.rs) sets --boot-bg to
+         the startup theme before this renders; dark is the fallback (#7229). -->
+    <style id="termihub-boot-style">
+      html,
+      body {
+        background-color: var(--boot-bg, #0f1117);
+      }
+    </style>
   </head>
 
   <body>
