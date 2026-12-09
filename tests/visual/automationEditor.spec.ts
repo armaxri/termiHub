@@ -169,6 +169,17 @@ for (const viewport of [
       await page.locator(id("automation-editor-add-schedule")).click();
       const schedule = page.locator(id("schedule-editor-dialog"));
       await schedule.waitFor();
+      // A new schedule's name is empty with a hint, and required fields are marked (#7042).
+      await expect(page.locator(id("schedule-editor-name"))).toHaveValue("");
+      await expect(page.locator(id("schedule-editor-name"))).toHaveAttribute(
+        "placeholder",
+        "e.g. Nightly health check"
+      );
+      await expect(schedule.locator(".ui-field__required")).toHaveCount(4);
+      await settle(page);
+      await page.screenshot({
+        path: join(SCREENS, "automation-editor", `schedule-new-${size}.png`),
+      });
       await page.locator(id("schedule-editor-name")).fill("Every morning");
       await settle(page);
       const path = join(SCREENS, "automation-editor", `schedule-${size}.png`);
