@@ -37,7 +37,7 @@ Download the latest release for your platform from the [GitHub Releases page](ht
 
 - **Windows:** Windows 10 version 1809 or later, or Windows 11, on x64. termiHub needs the Microsoft Edge WebView2 Runtime, which Windows 11 and current Windows 10 already have; if it is missing, the installer downloads it (this needs an internet connection).
 - **macOS:** macOS 11 (Big Sur) or later on Apple Silicon. The Intel build declares macOS 10.13 as its minimum, but only current macOS releases are tested.
-- **Linux:** 64-bit (x64 or ARM64) with glibc 2.39 or newer, that is Ubuntu 24.04, Debian 13, Fedora 40, Raspberry Pi OS (64-bit) Trixie or newer, and WebKitGTK 4.1 (the `.deb` and `.rpm` pull it in). On older systems such as Ubuntu 22.04, Debian 12 and Raspberry Pi OS Bookworm termiHub does not start: the loader reports that `GLIBC_2.39` is not found. 32-bit Raspberry Pi OS is not supported. The AppImage also needs FUSE 2 (see the Linux install steps).
+- **Linux:** 64-bit (x64 or ARM64) with glibc 2.35 or newer, that is Ubuntu 22.04, Debian 12, Fedora 36, Raspberry Pi OS (64-bit) Bookworm or newer, and WebKitGTK 4.1 (the `.deb` and `.rpm` pull it in). On older systems such as Ubuntu 20.04, Debian 11 and Raspberry Pi OS Bullseye termiHub does not start: the loader reports that `GLIBC_2.35` is not found. 32-bit Raspberry Pi OS is not supported. The AppImage also needs FUSE 2 (see the Linux install steps).
 <!-- system-requirements:end -->
 
 ### macOS (Apple Silicon & Intel)
@@ -92,7 +92,7 @@ sudo apt install ./termiHub-0.1.0-linux-x64.deb
 
 AppImage is not built for ARM64, so use the Debian package or the RPM package.
 
-Use a 64-bit Raspberry Pi OS (Trixie or newer, see [System requirements](#system-requirements)).
+Use a 64-bit Raspberry Pi OS (Bookworm or newer, see [System requirements](#system-requirements)).
 
 **Debian package (`.deb`)** — download `termiHub-0.1.0-linux-arm64.deb`, then install it with `apt`, which also installs its dependencies:
 
@@ -137,7 +137,7 @@ See [Verifying release artifacts](docs/contributing.md#verifying-release-artifac
 
 - **No Developer ID / Authenticode signature** — macOS shows a Gatekeeper prompt (System Settings → Privacy & Security → Open Anyway) and Windows shows a browser download warning (Keep) and a SmartScreen warning (More info → Run anyway); see the per-platform steps above.
 - **No silent auto-update** — termiHub never installs an update on its own. Where a release carries the signed in-app updater (Windows MSI, macOS app, Linux AppImage), **Settings → Updates → Download and install** downloads the new version and verifies its signature, and **Restart to update** installs it; other installs (`.deb`/`.rpm`, portable copies) take new versions from the [Releases page](https://github.com/armaxri/termiHub/releases). It does **check for updates** on startup (see the privacy note below).
-- **Linux needs a recent glibc** — older distributions such as Ubuntu 22.04 or Debian 12 cannot run the Linux builds; see [System requirements](#system-requirements) for the exact floor.
+- **Linux needs a recent glibc** — older distributions such as Ubuntu 20.04 or Debian 11 cannot run the Linux builds; see [System requirements](#system-requirements) for the exact floor.
 - **Serial port support** requires platform-specific drivers — see [Serial Port Setup](#serial-port-setup).
 - **Telnet connections are unencrypted** by protocol design; avoid them over untrusted networks.
 

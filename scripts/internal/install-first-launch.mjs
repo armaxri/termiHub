@@ -10,10 +10,14 @@
 // binaries need the glibc of the runner they were built on.
 //
 // The Linux glibc floor is LINUX_GLIBC_FLOOR below, and nowhere else by hand:
-// release.yml builds the Linux legs on ubuntu-latest (24.04) and
-// ubuntu-24.04-arm, so `termihub` links against GLIBC_2.39 (measured with
+// release.yml and dev-build.yml build the Linux legs on ubuntu-22.04 and
+// ubuntu-22.04-arm (#7226), whose glibc is 2.35, so `termihub` can link against
+// at most GLIBC_2.35. (On ubuntu-24.04 it needed GLIBC_2.39, measured with
 // `objdump -T usr/bin/termihub | grep GLIBC_` on the dev-build .deb,
-// 2026-12-09). If the Linux build runners change, update the constants here,
+// 2026-12-09.) Measure the 22.04 build the same way: if its newest GLIBC_
+// symbol is older than 2.35, lower the floor to it. The release smokes install
+// and launch the packages on ubuntu-22.04 and ubuntu-22.04-arm, which proves
+// the floor holds. If the Linux build runners change, update the constants here,
 // then paste `node scripts/internal/install-first-launch.mjs --readme` into
 // README.md and fix the CHANGELOG line install-first-launch.test.mjs points at.
 //
@@ -33,14 +37,14 @@
 import { isMainModule } from "./is-main-module.mjs";
 
 /** The oldest glibc the Linux release binaries run on. */
-export const LINUX_GLIBC_FLOOR = "2.39";
+export const LINUX_GLIBC_FLOOR = "2.35";
 
 /** The oldest common distributions that ship LINUX_GLIBC_FLOOR or newer. */
 export const LINUX_SUPPORTED_DISTROS =
-  "Ubuntu 24.04, Debian 13, Fedora 40, Raspberry Pi OS (64-bit) Trixie or newer";
+  "Ubuntu 22.04, Debian 12, Fedora 36, Raspberry Pi OS (64-bit) Bookworm or newer";
 
 /** Common distributions whose glibc is older than LINUX_GLIBC_FLOOR. */
-export const LINUX_TOO_OLD_DISTROS = "Ubuntu 22.04, Debian 12 and Raspberry Pi OS Bookworm";
+export const LINUX_TOO_OLD_DISTROS = "Ubuntu 20.04, Debian 11 and Raspberry Pi OS Bullseye";
 
 /** Marker lines that delimit the Windows install steps embedded in README.md. */
 export const WINDOWS_README_BEGIN = "<!-- windows-first-launch:begin -->";

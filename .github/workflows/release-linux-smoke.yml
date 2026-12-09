@@ -3,7 +3,7 @@ name: Release Linux Smoke
 # Automates the Linux x64 post-release install-smoke test (#478) so it needs no
 # human (#2651). After the "Release" workflow finishes publishing a tag's
 # artifacts, this downloads the just-published Linux x64 AppImage and .deb,
-# installs/extracts each on ubuntu-latest, and runs scripts/smoke-test.sh against
+# installs/extracts each on ubuntu-22.04 and ubuntu-24.04, and runs scripts/smoke-test.sh against
 # the installed binary headlessly under xvfb-run (the same WebKitGTK headless
 # knobs as system-integration.yml). tauri-driver is retired, so smoke-test.sh
 # uses its process-based fallback: launch the app, confirm it stays alive, and
@@ -24,6 +24,12 @@ name: Release Linux Smoke
 # violation and no unhandled frontend error. Last, the .deb is removed and
 # purged and must leave no file behind while user data survives (#6276,
 # scripts/internal/release-smoke-deb-uninstall.sh).
+#
+# Two runner images (#7226): ubuntu-22.04 is the oldest supported system. Its
+# glibc 2.35 is the floor the release binaries are built against
+# (LINUX_GLIBC_FLOOR in scripts/internal/install-first-launch.mjs), so a build that
+# links a newer glibc symbol fails here. ubuntu-24.04 is the current LTS, with
+# the t64 library names (libasound2t64) the .deb's Depends alternatives cover.
 #
 # release.yml calls this as a reusable workflow (workflow_call) after
 # verify-release and before mark-latest (#4281), so a failing smoke keeps the
@@ -79,9 +85,15 @@ permissions:
 
 jobs:
   linux-x64-install-smoke:
-    name: Linux x64 install + smoke (AppImage + .deb)
-    runs-on: ubuntu-latest
+    name: Linux x64 install + smoke (AppImage + .deb, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      # Both images always report: a 22.04-only failure (glibc floor) must not
+      # hide behind a cancelled 24.04 leg, or the other way round.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
 
     env:
       # webkit2gtk headless knobs — identical to system-integration.yml. They let
@@ -175,6 +187,7 @@ jobs:
 
       - name: Relax AppArmor unprivileged-userns restriction (#2646)
         # ubuntu-24.04 blocks unprivileged user namespaces
+        # (ubuntu-22.04 has no such knob, so the guard below makes it a no-op)
         # (kernel.apparmor_restrict_unprivileged_userns=1), which stops WebKitGTK
         # 2.44+ from spawning its bubblewrap-sandboxed web-content process — the app
         # boots but its webview never loads, so the headless GUI-launch smoke below
@@ -392,6 +405,7 @@ jobs:
           DEB_LIFECYCLE: ${{ steps.lifecycle_deb.outcome }}
           DEB_SCENARIO: ${{ steps.scenario_deb.outcome }}
           DEB_UNINSTALL: ${{ steps.uninstall_deb.outcome }}
+          RUNNER_IMAGE: ${{ matrix.os }}
         run: |
           set -euo pipefail
           echo "AppImage smoke outcome:     $APPIMAGE_OUTCOME"
@@ -401,7 +415,7 @@ jobs:
           echo ".deb real-input outcome:    $DEB_SCENARIO"
           echo ".deb uninstall outcome:     $DEB_UNINSTALL"
           {
-            echo "### Linux x64 install-smoke"
+            echo "### Linux x64 install-smoke ($RUNNER_IMAGE)"
             echo ""
             echo "- AppImage smoke: \`$APPIMAGE_OUTCOME\`"
             echo "- .deb smoke: \`$DEB_OUTCOME\`"
@@ -413,7 +427,7 @@ jobs:
           for outcome in "$APPIMAGE_OUTCOME" "$DEB_OUTCOME" "$APPIMAGE_LIFECYCLE" "$DEB_LIFECYCLE" \
             "$DEB_SCENARIO" "$DEB_UNINSTALL"; do
             if [ "$outcome" != "success" ]; then
-              echo "::error::Linux x64 install-smoke failed"
+              echo "::error::Linux x64 install-smoke failed on $RUNNER_IMAGE"
               exit 1
             fi
           done
@@ -422,7 +436,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: linux-x64-install-smoke-logs
+          name: linux-x64-install-smoke-logs-${{ matrix.os }}
           path: |
             appimage-version.log
             appimage-smoke.log

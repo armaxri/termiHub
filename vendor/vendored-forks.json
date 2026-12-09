@@ -261,6 +261,32 @@
       "acknowledged_advisories": []
     },
     {
+      "path": "vendor/serial2-tokio",
+      "crate": "serial2-tokio",
+      "consumed_by": "Cargo.toml [patch.crates-io] (excluded from the workspace)",
+      "parses": "raw byte I/O with attached serial devices (tokio wrapper over serial2)",
+      "upstream_repo": "https://github.com/de-vri-es/serial2-tokio-rs",
+      "upstream_branch": "main",
+      "upstream_path": "",
+      "base_version": "0.1.25",
+      "base_commit": "03648bcbe2956c0eaff4287eaac3d43e293dbcf2",
+      "base_commit_note": "upstream tag v0.1.25",
+      "reviewed_version": "0.1.26",
+      "reviewed_commit": "3e3de635b1b25c19ba6969145bf4ab7b276d2aaf",
+      "deltas": [
+        {
+          "summary": "SerialPort::set_configuration takes &self (Unix and Windows with_raw_mut build a ManuallyDrop serial2::SerialPort view from the raw fd/handle), so a port shared by reader and writer tasks can switch its baud rate; on Windows try_clone cannot do it because the duplicated handle cannot join a second IOCP",
+          "refs": ["https://github.com/armaxri/termiHub/issues/6944"],
+          "upstream_status": "Prepared, not yet submitted: patch and PR text in vendor/serial2-tokio/UPSTREAM.md; the fork retires on the first serial2-tokio release that carries it"
+        }
+      ],
+      "watch": {
+        "crates_io": "serial2-tokio",
+        "osv_ecosystem": "crates.io"
+      },
+      "acknowledged_advisories": []
+    },
+    {
       "path": "vendor/libunftp",
       "crate": "libunftp",
       "consumed_by": "Cargo.toml [patch.crates-io] (excluded from the workspace)",
