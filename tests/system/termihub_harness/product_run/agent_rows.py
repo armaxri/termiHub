@@ -9,8 +9,9 @@ Close for the routine "agent not installed yet" first run (R-094, R-095).
 Now every agent action is an icon button (Connect, Reconnect, Set up agent,
 Cancel; "+" and one "…" menu once connected), the description shares the
 name's text column, the empty states end in a link naming their action, and
-"not installed" is a neutral row state with Set up agent; its dialog names
-the host, shows an info icon and starts on Set up agent.
+"not installed" is a neutral row state whose one next step, Set up agent,
+opens the setup wizard; there is no "Show error" and so no error dialog for
+it (#6692).
 
 :func:`read_agent_row` reads the app over the bridge; the ``*_problems``
 functions grade those readings without an app.
@@ -146,26 +147,19 @@ def not_installed_row_problems(row: dict[str, Any]) -> list[str]:
     return problems
 
 
-def not_installed_dialog_problems(
-    dialog: dict[str, Any], *, host: str, enter_opens_setup: bool
-) -> list[str]:
-    """What is wrong with the "agent not installed" dialog (R-094, R-095); empty when fine.
+def not_installed_steps_problems(*, has_error_step: bool, setup_opens_wizard: bool) -> list[str]:
+    """What is wrong with the next steps of a "not installed" row; empty when fine.
 
-    ``dialog`` holds ``title``, ``icon`` (the icon's ``data-icon``) and
-    ``primary`` (the primary button's text). ``enter_opens_setup`` is whether
-    pressing Enter right after the dialog opened ran Set up agent, i.e. the
-    initial focus is on it.
+    A host without the agent is the normal first run, not an error (#6692): its
+    reason line offers Set up agent and no "Show error" leading to an error
+    dialog (R-094, R-095). ``has_error_step`` is whether the line offers Show
+    error; ``setup_opens_wizard`` whether its Set up agent opened the wizard.
     """
     problems: list[str] = []
-    title = dialog.get("title") or ""
-    if host not in title:
-        problems.append(f"the title {title!r} does not name the host {host!r}")
-    if dialog.get("icon") != "info":
-        problems.append(f"the dialog shows a {dialog.get('icon')!r} icon, not a neutral info one")
-    if dialog.get("primary") != "Set up agent":
-        problems.append(f"the primary action reads {dialog.get('primary')!r}")
-    if not enter_opens_setup:
-        problems.append("the dialog does not start on 'Set up agent' (Enter did not run it)")
+    if has_error_step:
+        problems.append("the not-installed row offers 'Show error', as for a failure (#6692)")
+    if not setup_opens_wizard:
+        problems.append("the row's 'Set up agent' did not open the setup wizard")
     return problems
 
 

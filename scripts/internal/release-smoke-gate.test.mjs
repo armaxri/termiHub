@@ -278,10 +278,16 @@ describe.each(SMOKE_FILES)("%s artifact mode is the dry run's alone (#6271)", (f
 
   it("downloads the published release in tag mode", () => {
     const steps = stepsContaining(text, "gh release download");
-    expect(steps).toHaveLength(1);
-    expect(steps[0]).toMatch(
-      /if \[ "\$ARTIFACTS" = true \]; then\n[^\n]*\n\s+else\n\s+gh release download/
-    );
+    expect(steps.length).toBeGreaterThan(0);
+    for (const step of steps) {
+      expect(step).toMatch(
+        /if \[ "\$ARTIFACTS" = true \]; then\n[^\n]*\n\s+else\n\s+gh release download/
+      );
+    }
+    // One download per job (release-linux-smoke.yml has two jobs since #7227).
+    for (const id of parseWorkflowJobs(text).keys()) {
+      expect(stepsContaining(jobBody(text, id), "gh release download").length).toBeLessThan(2);
+    }
   });
 
   it("skips gh attestation verify only in artifact mode, with a notice", () => {

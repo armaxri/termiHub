@@ -26,6 +26,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCRIPT = path.join(ROOT, "scripts/internal/release-cut.sh");
+const CHANNEL = path.join(ROOT, "scripts/internal/release-channel.sh");
 
 /**
  * Stub `gh`. Logs every call to $GH_LOG and answers from files in $GH_STATE:
@@ -44,6 +45,7 @@ case "$1 $2" in
   "workflow run") ;;
   "run rerun") ;;
   "run view") cat "$st/jobs" ;;
+  "variable get") [ -f "$st/variable" ] || exit 1; cat "$st/variable" ;;
   "run list")
     wf=""
     prev=""
@@ -139,6 +141,8 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
     mkdirSync(path.join(work, "scripts/internal"), { recursive: true });
     copyFileSync(SCRIPT, path.join(work, "scripts/internal/release-cut.sh"));
     chmodSync(path.join(work, "scripts/internal/release-cut.sh"), 0o755);
+    copyFileSync(CHANNEL, path.join(work, "scripts/internal/release-channel.sh"));
+    chmodSync(path.join(work, "scripts/internal/release-channel.sh"), 0o755);
     git(["add", "-A"]);
     git(["commit", "--quiet", "-m", "chore: initial"]);
     git(["remote", "add", "origin", origin]);
@@ -255,6 +259,49 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(remoteHead("chore/release-1.2.3")).toBe("");
       expect(git(["branch", "--list", "chore/*"])).toBe("");
       expect(r.calls.some((c) => c.startsWith("pr create"))).toBe(false);
+    });
+
+    // #7211: a prerelease is never GitHub's Latest, so update checks never see it.
+    describe("release channel (#7211)", () => {
+      const setVariable = (value) => writeFileSync(path.join(state, "variable"), `${value}\n`);
+      const neverTouchesVariables = (calls) =>
+        expect(calls.some((c) => /^variable (set|delete)/.test(c))).toBe(false);
+
+      it("reports a stable release when TERMIHUB_STABLE_RELEASE is unset", () => {
+        const r = run(["prepare", "1.2.3", "--dry-run"]);
+        expect(r.status, r.out).toBe(0);
+        expect(r.calls).toContain("variable get TERMIHUB_STABLE_RELEASE");
+        expect(r.stdout).toContain("release channel: v1.2.3 will be a stable release");
+        expect(r.stderr).not.toContain("WARNING");
+        neverTouchesVariables(r.calls);
+      });
+
+      it("reports a stable release when TERMIHUB_STABLE_RELEASE is true", () => {
+        setVariable("true");
+        const r = run(["prepare", "1.2.3", "--dry-run"]);
+        expect(r.status, r.out).toBe(0);
+        expect(r.stdout).toContain("will be a stable release");
+        expect(r.stderr).not.toContain("WARNING");
+      });
+
+      it("warns, without refusing, when TERMIHUB_STABLE_RELEASE=false makes a prerelease", () => {
+        setVariable("false");
+        const r = run(["prepare", "1.2.3", "--dry-run"]);
+        expect(r.status, r.out).toBe(0);
+        expect(r.stderr).toContain("WARNING: v1.2.3 will be a PRERELEASE");
+        expect(r.stderr).toContain("neither be notified of this release");
+        expect(r.stderr).toContain("gh variable delete TERMIHUB_STABLE_RELEASE");
+        expect(r.stdout).toContain("[dry-run] would run: gh pr create --base main");
+        neverTouchesVariables(r.calls);
+      });
+
+      it("warns that a mistyped TERMIHUB_STABLE_RELEASE fails the Release workflow", () => {
+        setVariable("yes");
+        const r = run(["prepare", "1.2.3", "--dry-run"]);
+        expect(r.status, r.out).toBe(0);
+        expect(r.stderr).toContain("must be 'true', 'false' or unset, not 'yes'");
+        expect(r.stderr).toContain("will fail at Create GitHub Release");
+      });
     });
 
     it("a re-run with the PR open does nothing", () => {
@@ -448,6 +495,18 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.stdout).toContain("git push origin v1.2.3");
       expect(r.stdout).toContain("scripts/internal/release-cut.sh watch 1.2.3");
       expect(r.calls.some((c) => /^(pr merge|release )/.test(c))).toBe(false);
+    });
+
+    it("prints the release channel right before the tag commands (#7211)", () => {
+      mergeReleaseIntoMain();
+      greenPushRuns();
+      setRuns("release-candidate.yml", "9 completed success");
+      writeFileSync(path.join(state, "variable"), "false\n");
+      const r = run(["gate", "1.2.3"]);
+      expect(r.status, r.out).toBe(0);
+      expect(r.stderr).toContain("WARNING: v1.2.3 will be a PRERELEASE");
+      expect(r.stdout).toContain("git push origin v1.2.3");
+      expect(r.calls.some((c) => /^variable (set|delete)/.test(c))).toBe(false);
     });
 
     it("does not dispatch the candidate when a run already exists", () => {

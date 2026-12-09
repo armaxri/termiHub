@@ -98,6 +98,7 @@ ALLOWLIST=(
   "scripts/internal/apply-branch-protection.sh"  # maintainer applies .github/branch-protection.json
   # Release driver (#6274): maintainer tool around git + gh; Git Bash works on Windows.
   "scripts/internal/release-cut.sh"  # prepare / gate / watch a release cut
+  "scripts/internal/release-channel.sh"  # stable/beta channel resolver (release.yml on Linux runners + release-cut.sh, #7211)
   # Native loopback sshd fixture (CI-020, TIN-007): bash on every runner; on
   # Windows it hands over to its PowerShell twin (native-sshd-fixture.ps1),
   # since Win32-OpenSSH provisioning needs PowerShell, not a .cmd.
@@ -132,6 +133,7 @@ ALLOWLIST=(
   # re-signed macOS .app and the Linux packages (release.yml / dev-build.yml,
   # release install smokes, #4243).
   "scripts/internal/verify-rdp-helper-bundle.sh" # CI-only macOS/Linux bundle check (bash)
+  "scripts/internal/verify-package-metadata.sh" # CI-only Linux package metadata check (bash, #7184)
   # Release test-bridge guard (#4122): CI-only gate run by release.yml on every
   # desktop build (Windows leg via `shell: bash`); never run by hand.
   "scripts/internal/assert-no-test-bridge.sh" # CI-only binary grep (bash on every runner)

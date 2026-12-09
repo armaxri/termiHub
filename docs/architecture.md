@@ -1232,21 +1232,38 @@ graph TB
 
     subgraph "Build Artifacts"
         WIN[Windows: .msi / .exe<br/>x64]
-        LINUX[Linux x64: .AppImage / .deb]
+        LINUX[Linux x64: .AppImage / .deb / .rpm]
         LINUXARM[Linux ARM64: .deb / .rpm]
         MAC[macOS: .dmg<br/>x64, ARM64]
     end
 ```
 
-| Platform | Architectures                      | Installer Formats   | Min OS Version            |
-| -------- | ---------------------------------- | ------------------- | ------------------------- |
-| Windows  | x64                                | `.msi`, `.exe`      | Windows 10 1809+ (ConPTY) |
-| Linux    | x64                                | `.AppImage`, `.deb` | WebKitGTK 4.1+            |
-| Linux    | ARM64                              | `.deb`, `.rpm`      | WebKitGTK 4.1+            |
-| macOS    | x64 (Intel), ARM64 (Apple Silicon) | `.dmg`              | macOS 10.15+              |
+| Platform | Architectures                      | Installer Formats           | Min OS Version            |
+| -------- | ---------------------------------- | --------------------------- | ------------------------- |
+| Windows  | x64                                | `.msi`, `.exe`              | Windows 10 1809+ (ConPTY) |
+| Linux    | x64                                | `.AppImage`, `.deb`, `.rpm` | WebKitGTK 4.1+            |
+| Linux    | ARM64                              | `.deb`, `.rpm`              | WebKitGTK 4.1+            |
+| macOS    | x64 (Intel), ARM64 (Apple Silicon) | `.dmg`                      | macOS 10.15+              |
 
 No AppImage is built for Linux ARM64: `linuxdeploy`, the AppImage tool, is
 x86_64-only, so the native ARM64 release runner produces `.deb` and `.rpm` only.
+
+**Package metadata (#7184).** The installers carry the project's metadata, not
+Tauri's template values. `bundle` in `src-tauri/tauri.conf.json` sets the
+publisher (`termiHub`: the MSI Manufacturer and the Apps & features Publisher),
+copyright, homepage, license, category and the short and long descriptions (the
+`.deb` Description, the rpm Summary and Description, the launcher Comment). The
+`.deb` Maintainer comes from `authors` in `src-tauri/Cargo.toml`: the project
+and its URL, never a person or an e-mail address. Tauri names the Linux package
+after the kebab-cased productName, so `src-tauri/tauri.linux.conf.json` sets
+productName to `termihub` on Linux only (`apt remove termihub`); the `.deb`
+conflicts with and replaces, and the rpm obsoletes, the old `termi-hub`. The
+launcher entry comes from `src-tauri/packaging/linux/termihub.desktop.hbs`,
+which keeps the menu name `termiHub` and sets
+`Categories=System;TerminalEmulator;Network;`. `dev-build.yml` and `release.yml`
+run `scripts/internal/verify-package-metadata.sh` on every built `.deb`, `.rpm`
+and AppImage, and `release-windows-smoke.yml` checks the installed MSI's
+Publisher.
 
 **Windows ConPTY host (#4121).** The Windows installers ship Microsoft's
 `conpty.dll` + `OpenConsole.exe` (from the `Microsoft.Windows.Console.ConPTY`
@@ -1579,7 +1596,14 @@ sequenceDiagram
 
 ### Theme System
 
-termiHub supports three theme modes: **Dark** (default, VS Code Dark-inspired), **Light** (VS Code Light-inspired), and **System** (auto-detects OS `prefers-color-scheme`).
+termiHub supports three theme modes: **Dark** (VS Code Dark-inspired), **Light** (VS Code Light-inspired), and **System** (auto-detects OS `prefers-color-scheme`).
+
+**Default theme (#7229).** A brand-new profile starts on **System**; an existing profile keeps its look. The rule lives in `SettingsStorage` (`src-tauri/src/connection/settings.rs`):
+
+- A profile is **brand new** when its config dir has no `settings.json` and none of the files a used profile leaves behind (`connections.json`, `workspaces.json`, `last-session.json`, `session-history.json`, `tunnels.json`, `named_credentials.json`). It loads `AppSettings::first_run()` (`theme: "system"`), and the first boot saves it, so the explicit `"system"` is the first-run marker from then on.
+- An existing profile whose `theme` is unset keeps resolving that to **Dark** (frontend `resolveTheme`, backend `startup_appearance`); nothing rewrites it. An explicit choice is always kept.
+
+**No flash at startup (#7229).** A boot script (`boot_theme_script` in `src-tauri/src/window/chrome.rs`, injected into every webview before `index.html` renders) paints the page in the theme it last applied, kept in `localStorage` by `src/themes/bootTheme.ts`, or before that in the saved theme (System resolved through `prefers-color-scheme`). It sets `--boot-bg` (the `index.html` background) and `--bg-primary`; `main.tsx` then applies a System or built-in theme before React renders. On Windows and Linux the native window background and title bar follow the same saved theme (#7187).
 
 ```mermaid
 flowchart LR

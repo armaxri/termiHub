@@ -37,10 +37,19 @@ members = [
 # unstable options and its `doc-cfg` feature needs nightly, so it cannot sit
 # under the workspace-wide `cargo fmt --all` / `clippy --all-features` gates.
 #
+# `vendor/serial2-tokio` is a [patch.crates-io] fork too (#6944), excluded for
+# the same reason as `vendor/serial2` (upstream rustfmt.toml, nightly doc-cfg).
+#
 # `vendor/libunftp` is a [patch.crates-io] fork too (#4100), excluded for the
 # same reason: it keeps upstream's own rustfmt.toml and lint table, so its
 # sources stay byte-comparable with upstream.
-exclude = ["rdp-sidecar", "vendor/serial2", "vendor/libunftp", "plugin-runner/fuzz"]
+exclude = [
+    "rdp-sidecar",
+    "vendor/serial2",
+    "vendor/serial2-tokio",
+    "vendor/libunftp",
+    "plugin-runner/fuzz",
+]
 resolver = "2"
 
 # Minimum supported Rust version (SUP-011), inherited by every first-party member
@@ -160,10 +169,16 @@ zip = { version = "9.0.3", default-features = false, features = [
 # Delta: on macOS, fall back to a termios speed when the IOSSIOSPEED ioctl is
 # rejected (pseudo-terminals, drivers without custom-speed support), #3701.
 #
+# In-tree fork of `serial2-tokio` 0.1.25 (same register). Delta:
+# `SerialPort::set_configuration` takes `&self`, so an open port shared by the
+# reader and writer tasks can change its baud rate on Windows too (#6944).
+# Retire once an upstream release carries it, see vendor/serial2-tokio/UPSTREAM.md.
+#
 # In-tree fork of `libunftp` 0.25.1 (same register). Delta: serve on a
 # caller-bound listener and filter PROXY-mode peers, so only termiHub's relay
 # reaches the loopback listener (#4100). Retire once an upstream release carries
 # it, see vendor/libunftp/UPSTREAM.md.
 [patch.crates-io]
 serial2 = { path = "vendor/serial2" }
+serial2-tokio = { path = "vendor/serial2-tokio" }
 libunftp = { path = "vendor/libunftp" }

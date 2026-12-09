@@ -84,7 +84,7 @@ describe("dark theme token parity with variables.css (UI-001)", () => {
 
 describe("index.html pre-paint background (UI-001)", () => {
   const match = INDEX_HTML.match(
-    /html,\s*body\s*\{\s*background-color:\s*(#[0-9a-fA-F]{3,8})\s*;?/
+    /html,\s*body\s*\{\s*background-color:\s*var\(--boot-bg,\s*(#[0-9a-fA-F]{3,8})\)\s*;?/
   );
 
   it("declares a pre-paint background color", () => {
