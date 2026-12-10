@@ -37,6 +37,8 @@ export interface RecordingState {
   keys: number;
   /** The user is typing at a password prompt. */
   atPrompt: boolean;
+  /** Chunks whose prompt is still being read ({@link InputRecorder.judging}). */
+  judging: number;
   /** Set when the automation editor is waiting for the recording: its name. */
   intoEditor: string | null;
 }
@@ -160,7 +162,14 @@ export const createRecordingSlice: StateCreator<AppState, [], [], RecordingSlice
   const publish = () => {
     const { recording } = get();
     if (!recording || !recorder) return;
-    set({ recording: { ...recording, keys: recorder.keys, atPrompt: recorder.atPrompt } });
+    set({
+      recording: {
+        ...recording,
+        keys: recorder.keys,
+        atPrompt: recorder.atPrompt,
+        judging: recorder.judging,
+      },
+    });
   };
 
   /** Show `take`, or queue it behind the one that is shown. */
@@ -224,6 +233,7 @@ export const createRecordingSlice: StateCreator<AppState, [], [], RecordingSlice
           tabTitle: tab.title || "Terminal",
           keys: 0,
           atPrompt: false,
+          judging: 0,
           intoEditor: intoEditor ?? null,
         },
       });
