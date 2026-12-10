@@ -5,7 +5,8 @@ position and size, and restores them on the next launch. Rust and vitest tests
 cover the parts and ``tests/visual/restoredMixedWorkspace.spec.ts`` captures a
 restored workspace; this suite drives the whole journey in the real app:
 
-1. Turn "Restore Last Session on Startup" to ``always``.
+1. Turn "Restore Last Session on Startup" to ``always`` in Settings, saved to
+   ``settings.json`` (a live-region patch is lost to the next layout write).
 2. Lay out a renamed local terminal and a saved file in the editor in the left
    panel, and a Ping tool in the right one; give each tab its own color.
 3. Move and resize the main window somewhere it was not.

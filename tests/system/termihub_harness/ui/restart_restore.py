@@ -33,9 +33,11 @@ from ..restart_restore import (
 from ..window_layout import WindowGeometry
 from .base import HarnessMixin
 from .lookups import active_leaf, iter_tabs
-from .settings import SETTINGS_REGION
 
 LAST_SESSION_FILE = "last-session.json"
+#: Settings > Sessions > Startup: "Restore Last Session on Startup".
+RESTORE_MODE_CATEGORY = "sessions"
+RESTORE_MODE_SELECT = "settings-restore-last-session-mode"
 SPLIT_H = "terminal-view-split-horizontal"
 #: One preset swatch per tab (``ColorPickerDialog.tsx``), so each restores its own.
 TAB_COLORS = ("#ef4444", "#22c55e", "#8b5cf6")
@@ -62,18 +64,26 @@ class RestartRestoreUi(HarnessMixin):
         def restart_app(
             self, between: Optional[Callable[[], None]] = None, *, args: Sequence[str] = ()
         ) -> None: ...
-        def projection_dispatch_intent(self, intent: str, payload: Any) -> Any: ...
+        def select_setting(
+            self, category: str, test_id: str, value: str, *, key: str, expected: Any
+        ) -> None: ...
 
     # ── Settings ─────────────────────────────────────────────────────────────
     def restore_last_session_always(self) -> None:
-        """Turn on "Restore Last Session on Startup" for this run (live region)."""
-        self.projection_dispatch_intent(
-            "settings.patch", {"patch": {"restoreLastSessionMode": "always"}}
-        )
-        self.wait(
-            lambda: self.projection_region_cache(SETTINGS_REGION).get("restoreLastSessionMode")
-            == "always",
-            what="restore mode 'always'",
+        """Turn on "Restore Last Session on Startup" in Settings, saved to disk.
+
+        Not a ``settings.patch`` of the live region: that never reaches
+        ``settings.json`` (#4017), and the layout write a sidebar switch makes
+        (opening Files or Network tools) builds on the saved document (#7143).
+        It wrote the saved ``never`` back over the live ``always``, so the app
+        skipped every last-session save and the file stayed empty (#7069).
+        """
+        self.select_setting(
+            RESTORE_MODE_CATEGORY,
+            RESTORE_MODE_SELECT,
+            "always",
+            key="restoreLastSessionMode",
+            expected="always",
         )
 
     # ── Files ────────────────────────────────────────────────────────────────

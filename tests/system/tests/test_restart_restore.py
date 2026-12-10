@@ -348,6 +348,7 @@ def _stub_suite(tmp_path, *, restore_colors: bool = True):
         app = _StubApp(driver)
         config_dir = tmp_path
         settings: dict[str, Any] = {}
+        selected: list[tuple[Any, ...]] = []
 
         def wait(self, predicate, *, timeout=0.0, interval=0.0, what="condition"):
             for _ in range(3):
@@ -358,6 +359,9 @@ def _stub_suite(tmp_path, *, restore_colors: bool = True):
 
         def write_settings_file(self, **fields: Any) -> None:
             self.settings.update(fields)
+
+        def select_setting(self, category, test_id, value, *, key, expected) -> None:
+            self.selected.append((category, test_id, value, key, expected))
 
         def restart_app(self, between=None, *, args=()) -> None:
             between()
@@ -407,6 +411,24 @@ def test_the_mixin_flow_names_colors_the_restart_lost(tmp_path):
     suite.relaunch_restoring()
     with pytest.raises(AssertionError, match="panel 0 tab 0"):
         suite.wait_restored(tabs, geometry)
+
+
+def test_restore_mode_is_chosen_in_settings_so_it_is_saved(tmp_path):
+    # A live-region patch never reaches settings.json (#4017), and a sidebar
+    # switch's layout write then put the saved "never" back, so the app saved no
+    # last session at all (#7069). The mode goes through the Settings select,
+    # which waits until settings.json holds it.
+    suite = _stub_suite(tmp_path)
+    suite.restore_last_session_always()
+    assert suite.selected == [
+        (
+            "sessions",
+            "settings-restore-last-session-mode",
+            "always",
+            "restoreLastSessionMode",
+            "always",
+        )
+    ]
 
 
 def test_quit_cleanly_fails_when_the_app_does_not_exit(tmp_path):
