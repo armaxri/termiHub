@@ -15,6 +15,7 @@
 
 import connectionsWire from "../../../src/test/fixtures/wire/connections.json";
 import type { ConnectionFolder } from "../../../src/types/connection";
+import type { OsAuthInfo } from "../../../src/types/credential";
 import { placeFolder } from "../../../src/utils/folderMove";
 import {
   PLUGIN_JS_PACKAGE,
@@ -1744,11 +1745,22 @@ export function handleCommand(cmd: string, args: Args): unknown {
         channel: "stable",
         outcome: "upToDate",
       };
-    case "get_os_auth_info":
-      return {
-        exportReauth: { available: false },
-        biometricUnlock: { available: false, enabled: false },
+    case "get_os_auth_info": {
+      // The full wire shape: Backup & restore names the method in its refusal
+      // (#7183), so a missing `methodLabel` crashed the Settings panel.
+      const info: OsAuthInfo = {
+        exportReauth: { available: false, methodLabel: "Windows Hello", reason: null },
+        biometricUnlock: {
+          supported: false,
+          enabled: false,
+          methodLabel: "Windows Hello",
+          reason: null,
+          protection: null,
+          osEnforcedAvailable: false,
+        },
       };
+      return info;
+    }
 
     // ── data the sidebars list ──
     case "detect_agent_arch":

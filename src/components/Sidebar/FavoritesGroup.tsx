@@ -218,51 +218,54 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
             return (
               <ContextMenuRoot key={entry.key}>
                 <ContextMenuTrigger asChild>
-                  <TreeItemRow
-                    buttonRef={(el) => {
-                      rows.current[index] = el;
-                    }}
-                    indentPx={treeItemPaddingLeft(0)}
-                    ariaLevel={1}
-                    tabIndex={index === tabStop ? 0 : -1}
-                    described={entry.kind === "agent"}
-                    unavailable={stateWord !== null}
-                    title={`Double-click to connect: ${name}`}
-                    testId={`favorite-item-${entry.key}`}
-                    onClick={() => setActiveIndex(index)}
-                    onDoubleClick={() => open(entry)}
-                    onKeyDown={(e) => handleKeyDown(e, index)}
-                    onFocus={() => setActiveIndex(index)}
-                    aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
-                  >
-                    <ConnectionIcon
-                      config={config}
-                      customIcon={look.icon}
-                      iconColor={look.iconColor}
-                      iconEmoji={look.iconEmoji}
-                      size={ICON_SIZE.md}
-                    />
-                    {entry.kind === "agent" ? (
-                      <span className="connection-tree__text">
-                        <TreeLabel>{name}</TreeLabel>
-                        <span
-                          className="connection-tree__description"
-                          data-testid={`favorite-agent-${entry.key}`}
-                        >
-                          {stateWord === null
-                            ? `On ${entry.agent.name}`
-                            : `On ${entry.agent.name} · ${stateWord}`}
+                  <div className="connection-tree__item-row" role="none">
+                    <TreeItemRow
+                      buttonRef={(el) => {
+                        rows.current[index] = el;
+                      }}
+                      indentPx={treeItemPaddingLeft(0)}
+                      ariaLevel={1}
+                      tabIndex={index === tabStop ? 0 : -1}
+                      described={entry.kind === "agent"}
+                      unavailable={stateWord !== null}
+                      title={`Double-click to connect: ${name}`}
+                      testId={`favorite-item-${entry.key}`}
+                      onClick={() => setActiveIndex(index)}
+                      onDoubleClick={() => open(entry)}
+                      onKeyDown={(e) => handleKeyDown(e, index)}
+                      onFocus={() => setActiveIndex(index)}
+                      aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
+                    >
+                      <ConnectionIcon
+                        config={config}
+                        customIcon={look.icon}
+                        iconColor={look.iconColor}
+                        iconEmoji={look.iconEmoji}
+                        size={ICON_SIZE.md}
+                      />
+                      {entry.kind === "agent" ? (
+                        <span className="connection-tree__text">
+                          <TreeLabel>{name}</TreeLabel>
+                          <span
+                            className="connection-tree__description"
+                            data-testid={`favorite-agent-${entry.key}`}
+                          >
+                            {stateWord === null
+                              ? `On ${entry.agent.name}`
+                              : `On ${entry.agent.name} · ${stateWord}`}
+                          </span>
                         </span>
-                      </span>
-                    ) : (
-                      <TreeLabel>{name}</TreeLabel>
-                    )}
+                      ) : (
+                        <TreeLabel>{name}</TreeLabel>
+                      )}
+                    </TreeItemRow>
+                    {/* Beside the row button, not in it: a button holds no other. */}
                     <FavoriteToggleButton
                       starred
                       onToggle={() => unstar(entry)}
                       testId={`favorite-unstar-${entry.key}`}
                     />
-                  </TreeItemRow>
+                  </div>
                 </ContextMenuTrigger>
                 <ContextMenuContent>
                   <MenuItem

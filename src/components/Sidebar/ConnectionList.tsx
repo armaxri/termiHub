@@ -927,11 +927,6 @@ const ConnectionItem = memo(function ConnectionItem({
                   </span>
                 </Tooltip>
               )}
-              <FavoriteToggleButton
-                starred={connection.favorite === true}
-                onToggle={() => void toggleConnectionFavorite(connection.id)}
-                testId={`connection-favorite-${connection.id}`}
-              />
               {/* Persistence surfacing (#2099): normal desktop-local
                   connections (ssh/docker/wsl/serial/local) are multi-instance
                   and die with the window, so they carry NO persistence marker —
@@ -990,6 +985,12 @@ const ConnectionItem = memo(function ConnectionItem({
                 </span>
               )}
             </TreeItemRow>
+            {/* Beside the row button, not in it: a button holds no other. */}
+            <FavoriteToggleButton
+              starred={connection.favorite === true}
+              onToggle={() => void toggleConnectionFavorite(connection.id)}
+              testId={`connection-favorite-${connection.id}`}
+            />
             {!persistentCapable && (
               <Tooltip content="Connect" side="right">
                 <Button
