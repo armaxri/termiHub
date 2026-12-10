@@ -115,6 +115,14 @@ const CELLS: HeaderCell[] = [
     width: 200,
   },
   { id: "drive-root-narrow", title: "Drive root, narrow", path: "C:/", mode: "local", width: 200 },
+  {
+    // The UI review's folder (#7247): its head was cut to one letter with no "…".
+    id: "issue-7247-narrow",
+    title: "Current folder from #7247, narrow",
+    path: "/home/tester/product-run/pr-file-browser-menu",
+    mode: "session",
+    width: 200,
+  },
 ];
 
 const noop = () => {};

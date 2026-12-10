@@ -156,6 +156,25 @@ describe("CollapsingBreadcrumbs", () => {
     expect(group.style.maxWidth).toMatch(/px$/);
   });
 
+  it("names a cut segment whole and lets its head draw … alone when narrow (#7247)", () => {
+    const leaf = "pr-file-browser-menu";
+    width.value = 120;
+    render(`/home/tester/product-run/${leaf}`);
+    const crumb = container.querySelector<HTMLElement>(
+      `[data-testid="file-browser-crumb-${leaf}"]`
+    )!;
+    const tail = crumb.querySelector<HTMLElement>(".file-browser__crumb-tail");
+    expect(tail).not.toBeNull();
+    // Its visible text is cut, so the whole name is its accessible name and tooltip.
+    expect(crumb.getAttribute("aria-label")).toBe(leaf);
+    expect(crumb.getAttribute("title")).toBe(`/home/tester/product-run/${leaf}`);
+    // The gap-closing hook may mark its head to draw "…" alone, never a bare stub.
+    expect(tail!.dataset.bareHead).toBe("ellipsis");
+    // A segment that is not cut keeps its text as its name.
+    const root = container.querySelector<HTMLElement>('[data-testid="file-browser-crumb-/"]')!;
+    expect(root.getAttribute("aria-label")).toBe("Root folder (/)");
+  });
+
   it("names the full path in the fold's tooltip (#6396)", () => {
     width.value = 200;
     render(LONG_LOCAL);

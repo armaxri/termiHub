@@ -98,6 +98,26 @@ export function ellipsisGap(head: HTMLElement): number {
   return Math.max(0, room - fits);
 }
 
+/**
+ * Whether a cut `head` is too narrow to draw its first character and "…"
+ * (#7247). The browser never ellipsizes a line's first character, so such a
+ * head shows that character clipped and no "…" at all: `pr-file-browser-menu`
+ * read as `pbrowser-menu`, a name that does not exist. `false` when the head
+ * is not cut or the layout cannot be measured (jsdom).
+ */
+export function headTooNarrowForEllipsis(head: HTMLElement): boolean {
+  if (head.scrollWidth <= head.clientWidth) return false;
+  const node = head.firstChild;
+  if (!node || node.nodeType !== Node.TEXT_NODE || node.nextSibling) return false;
+  if (typeof document.createRange !== "function") return false;
+  if (typeof document.createRange().getBoundingClientRect !== "function") return false;
+  const text = node.textContent ?? "";
+  if (text === "") return false;
+  const first = codePointEnds(text)[0];
+  const width = head.getBoundingClientRect().width;
+  return prefixMeter(head, node)(first) + ellipsisWidthIn(head) > width + 0.01;
+}
+
 /** A joint a name may be cut at: a space or a separator (#6413). */
 const JOINT = /[\s./:_-]/u;
 
@@ -319,6 +339,20 @@ export interface CloseEllipsisGapsOptions {
   notify?: (run: () => void) => void;
 }
 
+/**
+ * Mark a head that draws "…" alone (#7247), or clear the mark (`null`). Its
+ * label's CSS hides the clipped first character and draws the "…" in its
+ * place; the head keeps at least that "…"'s width, so it is never clipped.
+ * The tail's gap transform already starts it right after that "…".
+ */
+function writeEllipsisOnly(head: HTMLElement, width: number | null): void {
+  const minWidth = width === null ? "" : `${width.toFixed(6)}px`;
+  if (head.hasAttribute("data-ellipsis-only") !== (width !== null)) {
+    head.toggleAttribute("data-ellipsis-only", width !== null);
+  }
+  if (head.style.minWidth !== minWidth) head.style.minWidth = minWidth;
+}
+
 /** One tail of a batch, between its passes. */
 interface TailMeasure {
   tail: HTMLElement;
@@ -329,6 +363,11 @@ interface TailMeasure {
   cut: HeadCut | null;
   transform: string;
   recut: string | null;
+  /**
+   * The head draws "…" alone (#7247): set for a tail that opts in with
+   * `data-bare-head="ellipsis"`; the width that "…" takes.
+   */
+  ellipsisOnly?: number | null;
 }
 
 /**
@@ -367,12 +406,16 @@ export function closeEllipsisGaps(
     if (m.tails) m.fitting = tailWithHeadRoom(m.head, m.tails);
     if (m.tail.dataset.cut === "word") m.cut = measureHeadCut(m.head);
     if (m.cut) continue;
+    if (m.tail.dataset.bareHead === "ellipsis") {
+      m.ellipsisOnly = headTooNarrowForEllipsis(m.head) ? ellipsisWidthIn(m.head) : null;
+    }
     const gap = ellipsisGap(m.head);
     m.transform = gap > 0.25 ? `translateX(${-gap.toFixed(2)}px)` : "";
   }
   // Writes.
   for (const m of batch) {
     if (m.cut) writeHeadCut(m.cut);
+    if (m.head && m.ellipsisOnly !== undefined) writeEllipsisOnly(m.head, m.ellipsisOnly);
     if (m.tail.style.transform !== m.transform) m.tail.style.transform = m.transform;
   }
   // Reads: what each written head really got.
@@ -401,8 +444,10 @@ export function closeEllipsisGaps(
  * tail's previous sibling). Clears the shift when there is no gap. A tail
  * marked `data-cut="word"` (a name, #6413) has its head cut at a word's end
  * instead, which leaves no gap to close. A tail with an {@link onTailRoom}
- * listener hears which of its name's tails fits. Many tails
- * are measured together with {@link closeEllipsisGaps}.
+ * listener hears which of its name's tails fits. A tail marked
+ * `data-bare-head="ellipsis"` has a head too narrow for its first character
+ * and "…" marked `data-ellipsis-only` (#7247), for its CSS to draw "…" alone.
+ * Many tails are measured together with {@link closeEllipsisGaps}.
  */
 export function closeEllipsisGap(tail: HTMLElement): void {
   closeEllipsisGaps([tail]);
