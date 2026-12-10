@@ -337,6 +337,7 @@ describe("toolbar (R-037)", () => {
           tabTitle: "web-1",
           keys: 0,
           atPrompt: false,
+          judging: 0,
           intoEditor: null,
         },
       })
@@ -353,6 +354,7 @@ describe("toolbar (R-037)", () => {
           tabTitle: "web-1",
           keys: 0,
           atPrompt: false,
+          judging: 0,
           intoEditor: "Deploy",
         },
       })

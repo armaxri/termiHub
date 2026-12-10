@@ -422,6 +422,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
             tabTitle: "prod-web",
             keys: 14,
             atPrompt: false,
+            judging: 0,
             intoEditor: null,
           },
         })

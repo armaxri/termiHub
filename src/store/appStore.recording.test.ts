@@ -176,6 +176,19 @@ describe("what is recorded", () => {
     store().recordInput("a", "\r", (then) => then("Password: "));
     expect(store().recording?.atPrompt).toBe(false);
   });
+
+  it("counts the keys whose prompt is still being read", () => {
+    const answers: ((before: string) => void)[] = [];
+    store().startRecording();
+    expect(store().recording?.judging).toBe(0);
+    store().recordInput("a", "x", (then) => answers.push(then));
+    store().recordInput("a", "\r", (then) => answers.push(then));
+    expect(store().recording?.judging).toBe(2);
+    answers[0]("$ ");
+    expect(store().recording?.judging).toBe(1);
+    answers[1]("$ x");
+    expect(store().recording?.judging).toBe(0);
+  });
 });
 
 describe("stopping", () => {

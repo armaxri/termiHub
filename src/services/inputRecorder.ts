@@ -112,6 +112,14 @@ export class InputRecorder {
     return this.count;
   }
 
+  /**
+   * Chunks whose prompt is still being read. Stopping now records them as "not
+   * known whether a password was asked for", so the system harness waits for 0.
+   */
+  get judging(): number {
+    return this.asked.length;
+  }
+
   /** Whether the user is typing at a password prompt right now. */
   get atPrompt(): boolean {
     return this.open !== null;
