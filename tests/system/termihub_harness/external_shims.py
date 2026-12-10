@@ -517,3 +517,131 @@ def close_file_manager_folder(
             user32.PostMessageW(frame, _WM_CLOSE, 0, 0)
     except (AttributeError, OSError):
         pass
+
+
+# ── macOS: close the Finder windows a hand-off opened ────────────────────────
+#
+# macOS opens folders with ``/usr/bin/open`` and hosted runners refuse Finder
+# automation, so :func:`close_file_manager_folder` cannot ask Finder to close
+# them. Left open, those windows outlive the test: when the class removes its
+# workspace, Finder moves them to the temp folder (titled ``T``), and in the
+# OS-input step that ran later the native drag grade found Finder frontmost
+# mid-drag, one of them its front window. The input guard rightly refused to
+# inject (nightly 48643369627). So the test closes what it opened, through
+# the Accessibility API (the windows' close buttons): no Apple Event, no app
+# addressed by name, and only a window that appeared after the snapshot and is
+# titled with a folder the test opened.
+
+
+def on_screen_window_numbers(platform: str = sys.platform) -> Optional[frozenset[int]]:
+    """Every on-screen window's number (macOS), or ``None`` when it cannot say."""
+    infos = _mac_window_infos(platform)
+    if infos is None:
+        return None
+    return frozenset(int(i.get("kCGWindowNumber", 0)) for i in infos)
+
+
+def new_window_owner_pids(
+    before: frozenset[int], infos: Sequence[dict], exclude: Sequence[int] = ()
+) -> list[int]:
+    """Owner PIDs of the app windows in ``infos`` that are not in ``before``.
+
+    Only ordinary app windows (layer 0, larger than a pixel) count, and never
+    one owned by a PID in ``exclude`` (the test app, the harness itself).
+    """
+    pids: list[int] = []
+    for info in infos:
+        if int(info.get("kCGWindowNumber", 0)) in before:
+            continue
+        if int(info.get("kCGWindowLayer", -1)) != 0:
+            continue
+        bounds = info.get("kCGWindowBounds") or {}
+        if int(bounds.get("Width", 0)) <= 1 or int(bounds.get("Height", 0)) <= 1:
+            continue
+        pid = int(info.get("kCGWindowOwnerPID", -1))
+        if pid > 0 and pid not in exclude and pid not in pids:
+            pids.append(pid)
+    return pids
+
+
+def _mac_window_infos(platform: str = sys.platform) -> Optional[list[dict]]:
+    if platform != "darwin":
+        return None
+    try:
+        import Quartz  # noqa: PLC0415 — macOS-only dependency
+    except ImportError:
+        return None
+    options = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+    return list(Quartz.CGWindowListCopyWindowInfo(options, Quartz.kCGNullWindowID) or [])
+
+
+def _ax_close_windows_titled(pid: int, folders: Sequence[str]) -> int:
+    """Press the close button of ``pid``'s windows titled with one of ``folders``."""
+    try:
+        from ApplicationServices import (  # noqa: PLC0415
+            AXIsProcessTrusted,
+            AXUIElementCopyAttributeValue,
+            AXUIElementCreateApplication,
+            AXUIElementPerformAction,
+            kAXCloseButtonAttribute,
+            kAXPressAction,
+            kAXTitleAttribute,
+            kAXWindowsAttribute,
+        )
+    except ImportError:
+        return 0
+    if not AXIsProcessTrusted():
+        return 0
+    err, windows = AXUIElementCopyAttributeValue(
+        AXUIElementCreateApplication(pid), kAXWindowsAttribute, None
+    )
+    if err or not windows:
+        return 0
+    closed = 0
+    for window in windows:
+        err, title = AXUIElementCopyAttributeValue(window, kAXTitleAttribute, None)
+        if err or not any(title_names_folder(str(title or ""), f) for f in folders):
+            continue
+        err, button = AXUIElementCopyAttributeValue(window, kAXCloseButtonAttribute, None)
+        if not err and button is not None and AXUIElementPerformAction(button, kAXPressAction) == 0:
+            closed += 1
+    return closed
+
+
+def close_new_folder_windows(
+    folders: Sequence[str],
+    before: Optional[frozenset[int]],
+    *,
+    exclude: Sequence[int] = (),
+    timeout: float = 5.0,
+    platform: str = sys.platform,
+) -> int:
+    """Close the file-manager windows on ``folders`` opened since ``before`` (macOS).
+
+    ``before`` is :func:`on_screen_window_numbers` taken ahead of the clicks.
+    Waits up to ``timeout`` for such a window (the hand-off is asynchronous),
+    closes every one, then once more after a short settle for a late one.
+    Best effort, like :func:`close_file_manager_folder`: it never fails the
+    test, and it is a no-op off macOS or without the Accessibility permission.
+    Returns how many windows it closed.
+    """
+    if platform != "darwin" or before is None or not folders:
+        return 0
+    closed = 0
+    quiet_since: Optional[float] = None
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        infos = _mac_window_infos(platform) or []
+        now = sum(
+            _ax_close_windows_titled(pid, folders)
+            for pid in new_window_owner_pids(before, infos, exclude)
+        )
+        closed += now
+        if now:
+            quiet_since = None
+        elif closed:
+            quiet_since = quiet_since or time.monotonic()
+            if time.monotonic() - quiet_since >= 1.0:
+                break
+        time.sleep(0.25)
+    return closed

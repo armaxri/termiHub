@@ -51,9 +51,11 @@ from termihub_harness import (
 from termihub_harness.external_shims import (
     ExplorerTitle,
     close_file_manager_folder,
+    close_new_folder_windows,
     explorer_folder_titles,
     file_manager_folders,
     new_titles_naming,
+    on_screen_window_numbers,
     same_path,
 )
 
@@ -265,8 +267,23 @@ class TestLocalHandoffs(TerminalUi, TabsUi, SidebarUi, FilesUi, ConnectionsUi, S
 
         Toolbar → the current folder; folder row → that folder. On macOS an
         ``.app`` row is revealed in its parent and its executable never runs.
+
+        The Finder windows the clicks open are closed again: left behind, they
+        moved to the temp folder once the workspace was removed and took the
+        focus from the native drag grade in the later OS-input step.
         """
         self._browse_workspace()
+        windows_before = on_screen_window_numbers()
+        try:
+            self._open_in_file_manager_grades()
+        finally:
+            close_new_folder_windows(
+                [str(self.workspace), str(self.workspace / _SUBFOLDER)],
+                windows_before,
+                exclude=(self.app.pid or 0, os.getpid()),
+            )
+
+    def _open_in_file_manager_grades(self) -> None:
         opened = len(self.shims.handoffs("xdg-open"))
         before = explorer_folder_titles()
         self.invoke_file_browser_action(self.OPEN_IN_EXPLORER)

@@ -21,9 +21,12 @@ from termihub_harness.external_shims import (
     ExplorerTitle,
     HandoffShims,
     Invocation,
+    close_new_folder_windows,
     explorer_folder_titles,
     long_path,
     new_titles_naming,
+    new_window_owner_pids,
+    on_screen_window_numbers,
     parse_shell_windows,
     path_from_location_url,
     same_path,
@@ -194,3 +197,50 @@ def test_long_path_keeps_an_existing_folder(tmp_path):
     target.mkdir()
     assert same_path(long_path(str(target)), str(target))
     assert long_path(str(target)).endswith("a long folder name")
+
+
+def _cg_window(number, pid, *, layer=0, width=400, height=300, name=""):
+    return {
+        "kCGWindowNumber": number,
+        "kCGWindowOwnerPID": pid,
+        "kCGWindowLayer": layer,
+        "kCGWindowBounds": {"X": 10, "Y": 40, "Width": width, "Height": height},
+        "kCGWindowName": name,
+    }
+
+
+def test_only_new_app_windows_of_other_processes_are_close_candidates():
+    """The Finder windows a hand-off opened are the new layer-0 windows of a
+    process that is neither the test app nor the harness (nightly 48643369627)."""
+    app_pid, harness_pid, finder_pid, other_pid = 100, 200, 344, 59946
+    before = frozenset({1, 2})
+    infos = [
+        _cg_window(1, other_pid),  # was there before the click: someone else's
+        _cg_window(2, finder_pid),  # an older window of the same app: not new
+        _cg_window(3, app_pid),  # the test instance's own window
+        _cg_window(4, harness_pid),  # a harness partner window
+        _cg_window(5, 340, layer=25),  # menu-bar extra, not an app window
+        _cg_window(6, 341, width=1, height=1),  # a 1x1 helper window
+        _cg_window(7, finder_pid, name="thub_handoff_ab12"),
+        _cg_window(8, finder_pid, name="handoff-subfolder"),
+    ]
+    assert new_window_owner_pids(before, infos, (app_pid, harness_pid)) == [finder_pid]
+    assert new_window_owner_pids(frozenset({1, 2, 7, 8}), infos, (app_pid, harness_pid)) == []
+
+
+def test_finder_window_titles_name_the_opened_folder():
+    """Finder titles a folder window with the folder's name, as Explorer 10 does."""
+    workspace = "/private/var/folders/xy/T/thub_handoff_ab12"
+    assert title_names_folder("thub_handoff_ab12", workspace)
+    assert title_names_folder("handoff-subfolder", f"{workspace}/handoff-subfolder")
+    # The temp folder a window falls back to once the workspace is removed is
+    # not one the test opened, so it is never closed by name.
+    assert not title_names_folder("T", workspace)
+
+
+def test_closing_folder_windows_is_inert_off_macos_or_without_a_snapshot():
+    assert on_screen_window_numbers(platform="linux") is None
+    assert on_screen_window_numbers(platform="win32") is None
+    assert close_new_folder_windows(["/tmp/x"], frozenset(), platform="linux") == 0
+    assert close_new_folder_windows(["/tmp/x"], None, platform="darwin") == 0
+    assert close_new_folder_windows([], frozenset(), platform="darwin") == 0
