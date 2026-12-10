@@ -47,6 +47,7 @@ test.use({ viewport: { width: 1000, height: 900 } });
 interface CellReport {
   id: string;
   path: string;
+  side: string;
   title: string | null;
   collapsed: boolean;
   firstLabel: string;
@@ -55,9 +56,20 @@ interface CellReport {
   issues: string[];
 }
 
+/**
+ * The tooltip's text for a cell (#7186): the visual lane's Desktop Chrome user
+ * agent is Windows, so a local drive path reads natively (`C:\Users\…`).
+ * Remote and POSIX paths are shown verbatim.
+ */
+function nativePath(c: CellReport): string {
+  return c.side === "local" && /^[A-Za-z]:\//.test(c.path) ? c.path.replaceAll("/", "\\") : c.path;
+}
+
 test("transfer panes keep long paths legible with the current folder visible", async ({
   page,
 }, testInfo) => {
+  // nativePath() and the drive menu (#7185) rely on the Windows user agent.
+  expect(await page.evaluate(() => navigator.userAgent)).toContain("Windows");
   for (const theme of THEMES) {
     await page.goto(`/tests/visual/harness/transfer-pane-paths.html?theme=${theme}`);
     const gallery = page.locator("[data-testid=transfer-pane-paths-gallery]");
@@ -96,6 +108,7 @@ test("transfer panes keep long paths legible with the current folder visible", a
         return {
           id: cell.dataset.testid!.replace("tpg-cell-", ""),
           path: cell.dataset.path!,
+          side: cell.dataset.side!,
           title: nav.getAttribute("title"),
           collapsed: nav.hasAttribute("data-collapsed"),
           firstLabel: labels[0] ?? "",
@@ -110,7 +123,7 @@ test("transfer panes keep long paths legible with the current folder visible", a
     for (const c of cells.filter((cell) => !ROOTS.includes(cell.id))) {
       const where = `${theme} / ${c.id}`;
       expect.soft(c.issues, where).toEqual([]);
-      expect.soft(c.title, `${where}: the full path is the tooltip`).toBe(c.path);
+      expect.soft(c.title, `${where}: the full path is the tooltip`).toBe(nativePath(c));
       expect
         .soft(c.leafLabel, `${where}: the current folder stays visible`)
         .toBe(c.path.split("/").pop());

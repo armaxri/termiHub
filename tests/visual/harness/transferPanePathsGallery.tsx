@@ -129,7 +129,12 @@ function listing(path: string): PaneListing {
 
 function Pane({ cell }: { cell: PaneCell }) {
   return (
-    <figure className="tpg-cell" data-testid={`tpg-cell-${cell.id}`} data-path={cell.path}>
+    <figure
+      className="tpg-cell"
+      data-testid={`tpg-cell-${cell.id}`}
+      data-path={cell.path}
+      data-side={cell.side}
+    >
       <figcaption className="tpg-caption">
         {cell.title} · {cell.width}px
       </figcaption>

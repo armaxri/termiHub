@@ -362,6 +362,25 @@ describe("collapseCrumbs", () => {
       undefined
     );
     expect(collapseCrumbs({ available: 83, widths: win, ellipsisWidth })).toEqual({
+      hiddenStart: 1,
+      hiddenEnd: 3,
+      leafCut: true,
+      foldDropped: true,
+    });
+  });
+
+  it("keeps the drive beside a minimum leaf when the fold is dropped (#7252)", () => {
+    // The narrow transfer pane on Windows: no room for "…" + a 64px leaf, but
+    // "C:" 15 + 64 = 79 fits, so the drive stays and the leaf takes the rest.
+    const win = [15, 40, 40, 300];
+    expect(collapseCrumbs({ available: 79, widths: win, ellipsisWidth })).toEqual({
+      hiddenStart: 1,
+      hiddenEnd: 3,
+      leafCut: true,
+      foldDropped: true,
+    });
+    // Only below that does the leaf take the whole row.
+    expect(collapseCrumbs({ available: 78, widths: win, ellipsisWidth })).toEqual({
       hiddenStart: 0,
       hiddenEnd: 3,
       leafCut: true,
