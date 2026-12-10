@@ -42,6 +42,7 @@ fn agent(id: &str, favorites: &[&str]) -> SavedRemoteAgent {
             ..Default::default()
         },
         favorite_connections: favorites.iter().map(|f| f.to_string()).collect(),
+        favorite_connection_details: Default::default(),
         agent_settings: Default::default(),
         extra: Default::default(),
     }
@@ -129,4 +130,44 @@ fn favorites_survive_an_export_import_round_trip() {
     assert!(!favorite_of(&target, "Plain"));
     let agents = target.get_all().unwrap().agents;
     assert_eq!(agents[0].favorite_connections, vec!["def-1"]);
+}
+
+/// #7237: a starred agent connection's last known look is kept with the saved
+/// agent, so the Favorites group can list it after a restart before the agent
+/// connects; an agent without any carries no key.
+#[test]
+fn starred_agent_definition_details_persist_with_the_saved_agent() {
+    use crate::connection::config::FavoriteConnectionDetails;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mgr = manager(dir.path());
+    let mut starred = agent("a1", &["def-1"]);
+    starred.favorite_connection_details.insert(
+        "def-1".to_string(),
+        FavoriteConnectionDetails {
+            name: "Build box".to_string(),
+            session_type: "shell".to_string(),
+            shell: Some("zsh".to_string()),
+            icon: None,
+            icon_color: None,
+            icon_emoji: Some("🛠".to_string()),
+        },
+    );
+    mgr.save_agent(starred).unwrap();
+    mgr.save_agent(agent("a2", &[])).unwrap();
+    drop(mgr);
+
+    let reloaded = manager(dir.path());
+    let agents = reloaded.get_all().unwrap().agents;
+    let details = &agents[0].favorite_connection_details["def-1"];
+    assert_eq!(details.name, "Build box");
+    assert_eq!(details.shell.as_deref(), Some("zsh"));
+    assert_eq!(details.icon_emoji.as_deref(), Some("🛠"));
+    assert!(agents[1].favorite_connection_details.is_empty());
+    let on_disk = std::fs::read_to_string(dir.path().join("connections.json")).unwrap();
+    assert_eq!(
+        on_disk.matches("favoriteConnectionDetails").count(),
+        1,
+        "{on_disk}"
+    );
 }

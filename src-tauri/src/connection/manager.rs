@@ -2281,6 +2281,7 @@ mod tests {
     ) -> SavedRemoteAgent {
         SavedRemoteAgent {
             favorite_connections: Vec::new(),
+            favorite_connection_details: Default::default(),
             description: None,
             extra: Default::default(),
             id: id.to_string(),

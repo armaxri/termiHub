@@ -4,13 +4,28 @@
  * `favoriteConnections` id list, kept with the saved agent on this computer so
  * it works with every agent version and travels with an export.
  *
- * The pinned Favorites group at the top of the connection tree lists both.
+ * The pinned Favorites group at the top of the connection tree lists both. A
+ * starred agent connection also keeps its last known look (name, type, icon) in
+ * the agent's `favoriteConnectionDetails` (#7237), so the group lists it while
+ * the agent is offline, after a restart and before it connects.
  */
 import { useAppStore } from "@/store/appStore";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { currentConnectionsView } from "@/store/connectionsBridge";
-import type { RemoteAgentDefinition, SavedConnection } from "@/types/connection";
+import type {
+  FavoriteConnectionDetails,
+  RemoteAgentDefinition,
+  SavedConnection,
+} from "@/types/connection";
 import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
+import { favoriteDetailsOf, type FavoriteDetailsMap } from "@/utils/agentFavoriteDetails";
+
+export {
+  favoriteDetailsOf,
+  reconcileAgentFavorites,
+  type AgentFavoritesPatch,
+  type FavoriteDetailsMap,
+} from "@/utils/agentFavoriteDetails";
 
 /** Menu and button label that stars an item. */
 export const ADD_TO_FAVORITES = "Add to favorites";
@@ -29,8 +44,20 @@ export type FavoriteEntry =
       kind: "agent";
       key: string;
       agent: RemoteAgentDefinition;
-      definition: AgentDefinitionInfo;
+      definitionId: string;
+      /** What the row shows: the definition's look, or its cached one (#7237). */
+      details: FavoriteConnectionDetails;
+      /** The definition, or `null` while the agent has not reported it yet. */
+      definition: AgentDefinitionInfo | null;
     };
+
+/** The `config` a {@link ConnectionIcon} draws an agent definition's look from. */
+export function favoriteDetailsIconConfig(details: FavoriteConnectionDetails) {
+  return {
+    type: "remote-session",
+    config: { sessionType: details.sessionType, shell: details.shell },
+  };
+}
 
 /** Whether the agent's definition `definitionId` is starred. */
 export function isAgentDefinitionFavorite(
@@ -43,8 +70,9 @@ export function isAgentDefinitionFavorite(
 /**
  * The Favorites group's rows: starred saved connections in tree order, then
  * each agent's starred definitions in agent order and the order they were
- * starred. An agent definition is listed only while the agent's definitions are
- * known (they come from the agent once it has connected).
+ * starred. Once an agent has reported its definitions, a starred one is listed
+ * from them (and one it no longer has is not); before that, from the look kept
+ * with the saved agent (#7237), so it shows while the agent is offline.
  */
 export function favoriteEntries(
   connections: readonly SavedConnection[],
@@ -59,15 +87,79 @@ export function favoriteEntries(
   for (const agent of remoteAgents) {
     const starred = agent.favoriteConnections ?? [];
     if (starred.length === 0) continue;
-    const definitions = agentDefinitions[agent.id] ?? [];
+    const definitions = agentDefinitions[agent.id];
     for (const id of starred) {
-      const definition = definitions.find((d) => d.id === id);
-      if (definition) {
-        entries.push({ kind: "agent", key: `agent:${agent.id}:${id}`, agent, definition });
+      const key = `agent:${agent.id}:${id}`;
+      if (definitions) {
+        const definition = definitions.find((d) => d.id === id);
+        if (definition) {
+          entries.push({
+            kind: "agent",
+            key,
+            agent,
+            definitionId: id,
+            details: favoriteDetailsOf(definition),
+            definition,
+          });
+        }
+        continue;
+      }
+      const details = agent.favoriteConnectionDetails?.[id];
+      if (details) {
+        entries.push({ kind: "agent", key, agent, definitionId: id, details, definition: null });
       }
     }
   }
   return entries;
+}
+
+/** One connection saved on a remote agent, as the "Toggle favorite…" picker lists it. */
+export interface AgentFavoriteCandidate {
+  key: string;
+  agent: RemoteAgentDefinition;
+  definitionId: string;
+  details: FavoriteConnectionDetails;
+  starred: boolean;
+}
+
+/**
+ * The agent connections the palette's "Toggle favorite…" picker offers
+ * (#7237): every definition an agent has reported, and each starred one of an
+ * agent that has not, from its kept look, so it can be unstarred offline too.
+ */
+export function agentFavoriteCandidates(
+  remoteAgents: readonly RemoteAgentDefinition[],
+  agentDefinitions: Readonly<Record<string, readonly AgentDefinitionInfo[]>>
+): AgentFavoriteCandidate[] {
+  const candidates: AgentFavoriteCandidate[] = [];
+  for (const agent of remoteAgents) {
+    const definitions = agentDefinitions[agent.id];
+    if (definitions) {
+      for (const definition of definitions) {
+        candidates.push({
+          key: `agent:${agent.id}:${definition.id}`,
+          agent,
+          definitionId: definition.id,
+          details: favoriteDetailsOf(definition),
+          starred: isAgentDefinitionFavorite(agent, definition.id),
+        });
+      }
+      continue;
+    }
+    for (const id of agent.favoriteConnections ?? []) {
+      const details = agent.favoriteConnectionDetails?.[id];
+      if (details) {
+        candidates.push({
+          key: `agent:${agent.id}:${id}`,
+          agent,
+          definitionId: id,
+          details,
+          starred: true,
+        });
+      }
+    }
+  }
+  return candidates;
 }
 
 /** Star or unstar a saved connection. Resolves once it is saved, or on failure. */
@@ -77,13 +169,27 @@ export async function toggleConnectionFavorite(connectionId: string): Promise<vo
   await useAppStore.getState().updateConnection({ ...connection, favorite: !connection.favorite });
 }
 
-/** Star or unstar a connection saved on a remote agent. */
+/**
+ * Star or unstar a connection saved on a remote agent. Starring keeps the
+ * definition's look with the saved agent (#7237), so it is listed while the
+ * agent is offline; unstarring drops it.
+ */
 export function toggleAgentDefinitionFavorite(agentId: string, definitionId: string): void {
-  const agent = currentAgentsView().remoteAgents.find((a) => a.id === agentId);
+  const view = currentAgentsView();
+  const agent = view.remoteAgents.find((a) => a.id === agentId);
   if (!agent) return;
   const starred = agent.favoriteConnections ?? [];
-  const favoriteConnections = starred.includes(definitionId)
-    ? starred.filter((id) => id !== definitionId)
-    : [...starred, definitionId];
-  useAppStore.getState().updateRemoteAgent({ ...agent, favoriteConnections });
+  const details: FavoriteDetailsMap = { ...agent.favoriteConnectionDetails };
+  let favoriteConnections: string[];
+  if (starred.includes(definitionId)) {
+    favoriteConnections = starred.filter((id) => id !== definitionId);
+    delete details[definitionId];
+  } else {
+    favoriteConnections = [...starred, definitionId];
+    const definition = view.agentDefinitions[agentId]?.find((d) => d.id === definitionId);
+    if (definition) details[definitionId] = favoriteDetailsOf(definition);
+  }
+  useAppStore
+    .getState()
+    .updateRemoteAgent({ ...agent, favoriteConnections, favoriteConnectionDetails: details });
 }

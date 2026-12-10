@@ -14,6 +14,7 @@ import type { CustomLanguageGrammar } from "./generated/CustomLanguageGrammar";
 import type { UpdateSettings } from "./generated/UpdateSettings";
 import type { AppSettings } from "./generated/AppSettings";
 import type { AgentCapabilities } from "./generated/AgentCapabilities";
+import type { FavoriteConnectionDetails } from "./generated/FavoriteConnectionDetails";
 import type { Writability } from "./generated/Writability";
 
 /**
@@ -184,6 +185,7 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
 // `AgentCapabilities` (`src-tauri/src/terminal/agent_manager/types.rs`) via
 // ts-rs (audit DUP-030, #3802).
 export type { AgentCapabilities };
+export type { FavoriteConnectionDetails };
 
 /** A remote agent definition stored in the sidebar as a folder-like entry. */
 export interface RemoteAgentDefinition {
@@ -201,6 +203,11 @@ export interface RemoteAgentDefinition {
    * listed in the pinned Favorites group. Absent = none.
    */
   favoriteConnections?: string[];
+  /**
+   * The last known look of each starred definition (#7237), keyed by its id:
+   * what the Favorites group shows while the agent is offline. Absent = none.
+   */
+  favoriteConnectionDetails?: Record<string, FavoriteConnectionDetails>;
   isExpanded: boolean;
   connectionState: "disconnected" | "connecting" | "connected" | "reconnecting";
   capabilities?: AgentCapabilities;

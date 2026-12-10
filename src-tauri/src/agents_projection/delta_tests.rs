@@ -159,6 +159,7 @@ fn session(id: &str) -> AgentSession {
 fn seed(id: &str, host: &str) -> SavedAgentSeed {
     SavedAgentSeed {
         favorite_connections: Vec::new(),
+        favorite_connection_details: Default::default(),
         description: None,
         id: id.to_string(),
         name: format!("Agent {id}"),

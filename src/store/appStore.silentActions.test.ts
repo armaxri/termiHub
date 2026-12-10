@@ -102,6 +102,7 @@ import {
 } from "@/services/storage";
 import {
   disconnectAgent,
+  listAgentConnections,
   listAgentSessions,
   saveAgentDefinition,
   updateAgentDefinition,
@@ -407,5 +408,100 @@ describe("#1472 — workspace and session mutating actions surface errors", () =
     await useAppStore.getState().clearLastSession();
     await flush();
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining("clear fail"));
+  });
+});
+
+describe("#7237 — an agent's favorites follow the definitions it reports", () => {
+  const shellDef = (id: string, name = `def ${id}`) => ({
+    id,
+    name,
+    sessionType: "shell",
+    config: {},
+    persistent: false,
+    folderId: null,
+  });
+  const look = (name: string) => ({ name, sessionType: "shell" });
+
+  it("refreshAgentSessions drops a starred one the agent no longer has and refreshes the rest", async () => {
+    const agent = makeAgent({
+      favoriteConnections: ["gone", "d1"],
+      favoriteConnectionDetails: { gone: look("def gone"), d1: look("old name") },
+    });
+    seedAgentsRegion({ remoteAgents: [agent] });
+    vi.mocked(listAgentConnections).mockResolvedValueOnce({
+      connections: [shellDef("d1", "new name")],
+      folders: [],
+    });
+    vi.mocked(persistAgent).mockClear();
+    await useAppStore.getState().refreshAgentSessions(agent.id);
+    await flush();
+    expect(persistAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: agent.id,
+        favoriteConnections: ["d1"],
+        favoriteConnectionDetails: { d1: look("new name") },
+      })
+    );
+  });
+
+  it("refreshAgentSessions saves nothing while the favorites are current", async () => {
+    const agent = makeAgent({
+      favoriteConnections: ["d1"],
+      favoriteConnectionDetails: { d1: look("def d1") },
+    });
+    seedAgentsRegion({ remoteAgents: [agent] });
+    vi.mocked(listAgentConnections).mockResolvedValueOnce({
+      connections: [shellDef("d1")],
+      folders: [],
+    });
+    vi.mocked(persistAgent).mockClear();
+    await useAppStore.getState().refreshAgentSessions(agent.id);
+    await flush();
+    expect(persistAgent).not.toHaveBeenCalled();
+  });
+
+  it("deleteAgentDef unstars the deleted connection", async () => {
+    const agent = makeAgent({
+      favoriteConnections: ["d1", "d2"],
+      favoriteConnectionDetails: { d1: look("def d1"), d2: look("def d2") },
+    });
+    seedAgentsRegion({
+      remoteAgents: [agent],
+      agentDefinitions: { [agent.id]: [shellDef("d1"), shellDef("d2")] },
+    });
+    vi.mocked(persistAgent).mockClear();
+    await useAppStore.getState().deleteAgentDef(agent.id, "d1");
+    await flush();
+    expect(persistAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        favoriteConnections: ["d2"],
+        favoriteConnectionDetails: { d2: look("def d2") },
+      })
+    );
+  });
+
+  it("updateAgentDef refreshes a starred connection's kept look", async () => {
+    const agent = makeAgent({
+      favoriteConnections: ["d1"],
+      favoriteConnectionDetails: { d1: look("def d1") },
+    });
+    seedAgentsRegion({
+      remoteAgents: [agent],
+      agentDefinitions: { [agent.id]: [shellDef("d1")] },
+    });
+    vi.mocked(updateAgentDefinition).mockResolvedValueOnce({
+      ...shellDef("d1", "renamed"),
+      iconEmoji: "🔧",
+    });
+    vi.mocked(persistAgent).mockClear();
+    await useAppStore.getState().updateAgentDef(agent.id, { id: "d1", name: "renamed" });
+    await flush();
+    expect(persistAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        favoriteConnectionDetails: {
+          d1: { name: "renamed", sessionType: "shell", iconEmoji: "🔧" },
+        },
+      })
+    );
   });
 });

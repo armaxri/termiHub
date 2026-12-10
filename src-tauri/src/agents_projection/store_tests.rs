@@ -63,6 +63,7 @@ fn session(id: &str) -> AgentSession {
 fn seed(id: &str, name: &str, host: &str) -> SavedAgentSeed {
     SavedAgentSeed {
         favorite_connections: Vec::new(),
+        favorite_connection_details: Default::default(),
         description: None,
         id: id.to_string(),
         name: name.to_string(),
@@ -917,4 +918,48 @@ fn favorite_connections_are_set_deduplicated_and_reflected() {
 
     // An unknown id is a no-op.
     store.set_favorite_connections("nope", vec!["x".to_string()]);
+}
+
+/// #7237: the starred definitions' last known look is set by `agent.add` /
+/// `agent.update`, reflected from the persisted list, and absent from the
+/// snapshot when empty.
+#[test]
+fn favorite_connection_details_are_set_and_reflected() {
+    use crate::connection::config::FavoriteConnectionDetails;
+    use std::collections::BTreeMap;
+
+    let look = |name: &str| FavoriteConnectionDetails {
+        name: name.to_string(),
+        session_type: "serial".to_string(),
+        shell: None,
+        icon: None,
+        icon_color: Some("teal".to_string()),
+        icon_emoji: None,
+    };
+    let store = AgentsStore::new();
+    store.add("a1", "Agent One", config("h1"), settings());
+    assert!(store.snapshot()["agents"][0]
+        .get("favoriteConnectionDetails")
+        .is_none());
+
+    store.set_favorite_connection_details("a1", BTreeMap::from([("d1".to_string(), look("Port"))]));
+    assert_eq!(
+        store.snapshot()["agents"][0]["favoriteConnectionDetails"],
+        json!({ "d1": { "name": "Port", "sessionType": "serial", "iconColor": "teal" } })
+    );
+
+    let mut persisted = seed("a1", "Agent One", "h1");
+    persisted.favorite_connection_details = BTreeMap::from([("d2".to_string(), look("Disk"))]);
+    store.reflect_saved_agents(vec![persisted]);
+    assert_eq!(
+        store.get("a1").unwrap().favorite_connection_details["d2"].name,
+        "Disk"
+    );
+
+    store.set_favorite_connection_details("a1", BTreeMap::new());
+    assert!(store.snapshot()["agents"][0]
+        .get("favoriteConnectionDetails")
+        .is_none());
+    // An unknown id is a no-op.
+    store.set_favorite_connection_details("nope", BTreeMap::new());
 }

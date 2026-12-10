@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::credential::crypto::EncryptedEnvelope;
@@ -276,6 +278,36 @@ pub enum ConnectionTreeNode {
     },
 }
 
+/// The last known look of a starred connection saved on a remote agent
+/// (#7237): enough to list it in the Favorites group while the agent is
+/// offline. The definition itself stays on the agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct FavoriteConnectionDetails {
+    /// The definition's name.
+    pub name: String,
+    /// The definition's session type (`shell`, `serial`, `vnc`, …).
+    pub session_type: String,
+    /// The shell of a shell definition, for its icon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub shell: Option<String>,
+    /// The definition's custom icon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub icon: Option<String>,
+    /// The definition's icon colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub icon_color: Option<String>,
+    /// The definition's emoji icon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub icon_emoji: Option<String>,
+}
+
 /// A saved remote agent definition (SSH transport config only, no ephemeral state).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -298,6 +330,16 @@ pub struct SavedRemoteAgent {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(test, ts(as = "Option<Vec<String>>", optional))]
     pub favorite_connections: Vec<String>,
+    /// The last known look of each starred definition (#7237), keyed by its
+    /// id: what the Favorites group shows while the agent is offline (after a
+    /// restart, before it connects). Refreshed each time the agent reports its
+    /// definitions. Absent when empty, so older files round-trip unchanged.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[cfg_attr(
+        test,
+        ts(as = "Option<BTreeMap<String, FavoriteConnectionDetails>>", optional)
+    )]
+    pub favorite_connection_details: BTreeMap<String, FavoriteConnectionDetails>,
     /// Runtime preferences sent to the agent on startup and on live updates.
     #[serde(default)]
     pub agent_settings: AgentSettings,
@@ -965,6 +1007,7 @@ mod tests {
     fn saved_remote_agent_serde_round_trip() {
         let agent = SavedRemoteAgent {
             favorite_connections: Vec::new(),
+            favorite_connection_details: Default::default(),
             description: None,
             extra: Default::default(),
             id: "agent-1".to_string(),

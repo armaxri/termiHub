@@ -6,6 +6,9 @@
  * - A row shows its star on hover; the row menu offers "Add to favorites" or
  *   "Remove from favorites".
  * - Nothing starred: no Favorites group.
+ * - A connection starred on a remote agent that is offline (#7237) is listed
+ *   from its kept look, muted, with the agent's state; the palette's "Toggle
+ *   favorite…" lists the agents' connections with the agent's name.
  *
  * Screenshots land in screens/connection-favorites/ for human review, in the
  * dark and light themes.
@@ -119,5 +122,110 @@ for (const theme of ["dark", "light"] as const) {
     await page.locator("[data-testid=context-connection-favorite]").click();
     await expect(group(page).locator('[role="treeitem"]')).toHaveText(["staging-db"]);
     await shot(page, testInfo, `starred-${theme}`, `the starred row in Favorites (${theme})`);
+  });
+}
+
+/** An agent row as the `agents` region carries it. */
+function agent(id: string, name: string, connectionState: string, extra = {}) {
+  return {
+    id,
+    name,
+    config: { host: `${id}.example.com`, port: 22, username: "ops", authMethod: "password" },
+    agentSettings: {},
+    isExpanded: false,
+    connectionState,
+    ...extra,
+  };
+}
+
+/** A shell definition saved on an agent. */
+function definition(id: string, name: string, extra = {}) {
+  return {
+    id,
+    name,
+    sessionType: "shell",
+    config: {},
+    persistent: false,
+    folderId: null,
+    ...extra,
+  };
+}
+
+/**
+ * The lab agent is connected with two connections, one starred; the edge
+ * gateway is offline with a starred serial connection known only from its
+ * kept look (#7237).
+ */
+function agentScenario(): VisualScenario {
+  return {
+    ...scenario(["prod-web"]),
+    agentsView: {
+      agents: [
+        agent("agent-lab", "Lab Pi", "connected", { favoriteConnections: ["def-build"] }),
+        agent("agent-edge", "Edge gateway", "disconnected", {
+          favoriteConnections: ["def-port"],
+          favoriteConnectionDetails: {
+            "def-port": { name: "Console port", sessionType: "serial", iconColor: "teal" },
+          },
+        }),
+      ],
+      sessions: {},
+      definitions: {
+        "agent-lab": [
+          definition("def-build", "Build shell", { config: { shell: "bash" } }),
+          definition("def-logs", "Log tail"),
+        ],
+      },
+      folders: {},
+    },
+  };
+}
+
+for (const theme of ["dark", "light"] as const) {
+  test(`an offline agent's starred connection is listed, muted (${theme})`, async ({
+    page,
+  }, testInfo) => {
+    await boot(page, theme, agentScenario());
+    const rows = group(page).locator('[role="treeitem"]');
+    await expect(rows).toHaveCount(3);
+    await expect(
+      page.locator('[data-testid="favorite-agent-agent:agent-lab:def-build"]')
+    ).toHaveText("On Lab Pi");
+    const offline = page.locator('[data-testid="favorite-item-agent:agent-edge:def-port"]');
+    await expect(offline).toContainText("Console port");
+    await expect(
+      page.locator('[data-testid="favorite-agent-agent:agent-edge:def-port"]')
+    ).toHaveText("On Edge gateway · Not connected");
+    await expect(offline).toHaveClass(/connection-tree__item--unavailable/);
+    await shot(page, testInfo, `agent-offline-${theme}`, `an offline agent's favorite (${theme})`);
+  });
+
+  test(`Toggle favorite… lists the agents' connections (${theme})`, async ({ page }, testInfo) => {
+    await boot(page, theme, agentScenario());
+    await page.evaluate(() => {
+      const state = window.__visual.store.getState() as unknown as {
+        setCommandPaletteOpen: (open: boolean) => void;
+      };
+      state.setCommandPaletteOpen(true);
+    });
+    const input = page.locator('[data-testid="command-palette-input"]');
+    await input.fill("toggle favorite");
+    await page.keyboard.press("Enter");
+    await expect(page.locator('[data-testid="command-palette-picker"]')).toContainText(
+      "Toggle favorite…"
+    );
+    const item = (key: string) =>
+      page.locator(`[data-testid="command-palette-item-favorite:${key}"]`);
+    await expect(item("agent:agent-lab:def-build")).toContainText(
+      "Remove from favorites · On Lab Pi"
+    );
+    await expect(item("agent:agent-edge:def-port")).toContainText("On Edge gateway");
+    await expect(item("agent:agent-lab:def-logs")).toContainText("Add to favorites · On Lab Pi");
+    await shot(
+      page,
+      testInfo,
+      `palette-agents-${theme}`,
+      `Toggle favorite… with agents (${theme})`
+    );
   });
 }

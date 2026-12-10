@@ -1,6 +1,8 @@
 /**
  * The palette's "Toggle favorite…" (#7230): a sub-picker of the saved
- * connections, starred ones first, that stars or unstars the picked one.
+ * connections, starred ones first, that stars or unstars the picked one. It
+ * also lists the connections saved on remote agents, with the agent's name
+ * (#7237), including a starred one kept while its agent is offline.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -9,7 +11,10 @@ import { flushAsync } from "@/test/flushAsync";
 import { useAppStore } from "@/store/appStore";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import type { ConnectionTypeInfo } from "@/services/api";
-import type { SavedConnection } from "@/types/connection";
+import type { RemoteAgentDefinition, SavedConnection } from "@/types/connection";
+import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
+import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
+import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { CommandPalette } from "./CommandPalette";
 import { clearPaletteRecents } from "./paletteRecents";
 
@@ -89,12 +94,17 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
 });
+// After the unmount above, so resetting these regions re-renders nothing.
+setupAgentsRegion();
+setupSettingsRegion();
 
 describe("CommandPalette — Toggle favorite… (#7230)", () => {
   it("lists the saved connections, starred first, with what picking does", async () => {
     await render([conn("web", "Web server", "ssh"), conn("db", "Database", "ssh", true)]);
     typeInto("toggle favorite");
     enter();
+    // Picking a root entry remembers it in the settings: let that land.
+    await flushAsync();
     expect(q("command-palette-picker")?.textContent).toContain("Toggle favorite…");
     const items = [...document.querySelectorAll('[data-testid^="command-palette-item-favorite:"]')];
     expect(items.map((i) => i.getAttribute("data-testid"))).toEqual([
@@ -117,6 +127,8 @@ describe("CommandPalette — Toggle favorite… (#7230)", () => {
     await render([conn("web", "Web server", "ssh")]);
     typeInto("toggle favorite");
     enter();
+    // Picking a root entry remembers it in the settings: let that land.
+    await flushAsync();
     enter();
     await flushAsync();
     expect(updateConnection).toHaveBeenCalledWith(
@@ -133,5 +145,119 @@ describe("CommandPalette — Toggle favorite… (#7230)", () => {
     expect(q("command-palette-reason-command:toggle-favorite")?.textContent).toBe(
       "No saved connections"
     );
+  });
+});
+
+function remoteAgent(
+  id: string,
+  connectionState: RemoteAgentDefinition["connectionState"],
+  extra: Partial<RemoteAgentDefinition> = {}
+): RemoteAgentDefinition {
+  return {
+    id,
+    name: `Agent ${id}`,
+    config: { host: "h", port: 22, username: "u", authMethod: "key" },
+    agentSettings: {},
+    isExpanded: false,
+    connectionState,
+    ...extra,
+  } as RemoteAgentDefinition;
+}
+
+function agentDef(id: string, name: string): AgentDefinitionInfo {
+  return { id, name, sessionType: "shell", config: {}, persistent: false, folderId: null };
+}
+
+describe("CommandPalette — Toggle favorite… on agent connections (#7237)", () => {
+  const updateRemoteAgent = vi.fn();
+
+  async function renderWithAgents() {
+    seedSettings({
+      version: "1",
+      externalConnectionFiles: [],
+      powerMonitoringEnabled: false,
+      fileBrowserEnabled: false,
+      experimentalFeaturesEnabled: true,
+    });
+    useAppStore.setState({ updateRemoteAgent });
+    seedAgentsRegion({
+      remoteAgents: [
+        remoteAgent("lab", "connected", { favoriteConnections: ["d2"] }),
+        remoteAgent("box", "disconnected", {
+          favoriteConnections: ["d9"],
+          favoriteConnectionDetails: { d9: { name: "Serial bench", sessionType: "serial" } },
+        }),
+      ],
+      agentDefinitions: { lab: [agentDef("d1", "Bench shell"), agentDef("d2", "Build shell")] },
+    });
+    await render([conn("web", "Web server", "ssh")]);
+    typeInto("toggle favorite");
+    enter();
+    // Picking a root entry remembers it in the settings: let that land.
+    await flushAsync();
+  }
+
+  it("lists agent connections with the agent's name, starred first", async () => {
+    await renderWithAgents();
+    const items = [...document.querySelectorAll('[data-testid^="command-palette-item-favorite:"]')];
+    expect(items.map((i) => i.getAttribute("data-testid"))).toEqual([
+      "command-palette-item-favorite:agent:lab:d2",
+      "command-palette-item-favorite:agent:box:d9",
+      "command-palette-item-favorite:web",
+      "command-palette-item-favorite:agent:lab:d1",
+    ]);
+    expect(items[0].textContent).toContain("Build shell");
+    expect(items[0].textContent).toContain("Remove from favorites · On Agent lab");
+    // Kept while its agent is offline, so it can be unstarred there too.
+    expect(items[1].textContent).toContain("Serial bench");
+    expect(items[1].textContent).toContain("On Agent box");
+    expect(items[3].textContent).toContain("Add to favorites · On Agent lab");
+  });
+
+  it("is found by the agent's name", async () => {
+    await renderWithAgents();
+    typeInto("agent box");
+    const items = [...document.querySelectorAll('[data-testid^="command-palette-item-favorite:"]')];
+    expect(items[0]?.getAttribute("data-testid")).toBe(
+      "command-palette-item-favorite:agent:box:d9"
+    );
+  });
+
+  it("stars an agent connection, keeping its look", async () => {
+    await renderWithAgents();
+    typeInto("bench shell");
+    enter();
+    await flushAsync();
+    expect(updateRemoteAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "lab",
+        favoriteConnections: ["d2", "d1"],
+        favoriteConnectionDetails: { d1: { name: "Bench shell", sessionType: "shell" } },
+      })
+    );
+    expect(useAppStore.getState().commandPaletteOpen).toBe(false);
+  });
+
+  it("unstars an offline agent's connection", async () => {
+    await renderWithAgents();
+    typeInto("serial bench");
+    enter();
+    await flushAsync();
+    expect(updateRemoteAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "box", favoriteConnections: [], favoriteConnectionDetails: {} })
+    );
+  });
+
+  it("leaves agent connections out while experimental features are off", async () => {
+    seedAgentsRegion({
+      remoteAgents: [remoteAgent("lab", "connected")],
+      agentDefinitions: { lab: [agentDef("d1", "Bench shell")] },
+    });
+    await render([conn("web", "Web server", "ssh")]);
+    typeInto("toggle favorite");
+    enter();
+    // Picking a root entry remembers it in the settings: let that land.
+    await flushAsync();
+    expect(q("command-palette-item-favorite:agent:lab:d1")).toBeNull();
   });
 });
