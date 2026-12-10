@@ -24,6 +24,13 @@ SETTINGS_REGION = "settings"
 #: Present once the Settings panel has mounted (see ``open_settings_tab``).
 SETTINGS_PANEL_PROBE = "settings-nav-general"
 
+#: Settings > Sessions > Startup: "Restore Last Session on Startup".
+RESTORE_MODE_CATEGORY = "sessions"
+RESTORE_MODE_SELECT = "settings-restore-last-session-mode"
+#: Settings > Safety prompts: "Ask before closing a live session".
+CLOSE_CONFIRM_CATEGORY = "safety-prompts"
+CLOSE_CONFIRM_SELECT = "settings-close-live-session-confirm"
+
 
 class SettingsUi(HarnessMixin):
     """Open the Settings tab, navigate categories, and toggle experimental flags."""
@@ -205,6 +212,35 @@ class SettingsUi(HarnessMixin):
         self.wait(
             lambda: self.persisted_settings().get(key) == expected,
             what=f"{key}={expected!r} saved to settings.json",
+        )
+
+    def save_restore_last_session_mode(self, mode: str) -> None:
+        """Choose "Restore Last Session on Startup" in Settings, saved to disk.
+
+        Not a ``settings.patch`` of the live region: that never reaches
+        ``settings.json`` (#4017), and the next layout write (a sidebar switch,
+        #7143) builds on the saved document and puts the saved mode back (#7274).
+        """
+        self.select_setting(
+            RESTORE_MODE_CATEGORY,
+            RESTORE_MODE_SELECT,
+            mode,
+            key="restoreLastSessionMode",
+            expected=mode,
+        )
+
+    def save_close_live_session_confirm(self, choice: str) -> None:
+        """Choose "Ask before closing a live session" in Settings, saved to disk.
+
+        Saved like :meth:`save_restore_last_session_mode`, so a later layout
+        write cannot put the saved choice back (#7274).
+        """
+        self.select_setting(
+            CLOSE_CONFIRM_CATEGORY,
+            CLOSE_CONFIRM_SELECT,
+            choice,
+            key="closeLiveSessionConfirm",
+            expected=choice,
         )
 
     def set_setting_toggle(self, category: str, test_id: str, *, key: str, on: bool) -> None:

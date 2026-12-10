@@ -63,10 +63,13 @@ class TestSessionRestoreUi(
         return self.projection_region_cache(SETTINGS_REGION).get("restoreLastSessionMode")
 
     def _set_restore_mode(self, mode: str) -> None:
-        self.projection_dispatch_intent(
-            "settings.patch", {"patch": {"restoreLastSessionMode": mode}}
-        )
-        self.wait(lambda: self._restore_mode() == mode, what=f"restore mode {mode!r}")
+        """Choose the mode in Settings and wait until ``settings.json`` holds it.
+
+        A live-region patch never reaches ``settings.json`` (#4017): the next
+        layout write builds on the saved document and puts the saved mode back,
+        and the relaunch reads the file (#7274).
+        """
+        self.save_restore_last_session_mode(mode)
 
     def _saved_tab_count(self) -> int:
         path = self.config_dir / LAST_SESSION_FILE
@@ -121,13 +124,9 @@ class TestSessionRestoreUi(
             # every tab so the ungraceful kill below cannot race the save.
             self.wait(lambda: self._saved_tab_count() == 3, what="the session to be saved")
 
-            # The `settings.patch` above only switches the live region; startup
-            # reads settings.json, so persist the mode in the down-window too —
-            # otherwise the relaunch falls back to its default and restores
-            # nothing (#4017).
-            self.restart_app(
-                between=lambda: self.write_settings_file(restoreLastSessionMode="always")
-            )
+            # The mode was saved to settings.json above, which startup reads.
+            assert self.persisted_settings().get("restoreLastSessionMode") == "always"
+            self.restart_app()
 
             self.wait(lambda: len(self._groups()) == 2, what="both tab groups restored")
             self.wait(lambda: self._active_group_index() == 0,

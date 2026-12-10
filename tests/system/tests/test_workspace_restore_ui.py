@@ -142,12 +142,6 @@ class TestWorkspaceRestoreUi(
     def _restore_mode(self) -> Any:
         return self.projection_region_cache(SETTINGS_REGION).get("restoreLastSessionMode")
 
-    def _set_restore_mode(self, mode: str) -> None:
-        self.projection_dispatch_intent(
-            "settings.patch", {"patch": {"restoreLastSessionMode": mode}}
-        )
-        self.wait(lambda: self._restore_mode() == mode, what=f"restore mode {mode!r}")
-
     # ── State reads ──────────────────────────────────────────────────────────
     def _groups(self, driver: Optional[Driver] = None) -> list[dict[str, Any]]:
         groups = (driver or self.driver).get_state("tabGroups")
@@ -224,14 +218,15 @@ class TestWorkspaceRestoreUi(
             titles.append(title)
         return titles
 
-    def _build_layout(self, prefix: str) -> list[str]:
+    def _build_layout(self, prefix: str, *, restore_mode: str = "never") -> list[str]:
         """Build a two-group layout of local shells; return every tab title.
 
         Group 1 is a left/right split. The left panel holds two renamed terminals
         and the right panel holds one with its default title. Group 2 holds one
-        renamed terminal. Group 1 is left active.
+        renamed terminal. Group 1 is left active. The app is relaunched first
+        with ``restore_mode`` saved (see :meth:`_fresh_app`).
         """
-        self._fresh_app()
+        self._fresh_app(restore_mode)
         self.close_all_tabs()
         self.ensure_terminal()
         self.wait(lambda: self.leaf_count() == 1, what="a single panel")
@@ -265,6 +260,14 @@ class TestWorkspaceRestoreUi(
         assert [len(leaf["tabs"]) for leaf in _leaves(self._group_tree(0))] == [2, 1]
         return titles
 
+    def _saved_restore_mode(self) -> Any:
+        """``restoreLastSessionMode`` as saved in ``settings.json``."""
+        try:
+            loaded = json.loads((self.config_dir / "settings.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return loaded.get("restoreLastSessionMode") if isinstance(loaded, dict) else None
+
     def _write_restore_mode(self, mode: str) -> None:
         """Persist ``restoreLastSessionMode`` (run while the app is down)."""
         path = self.config_dir / "settings.json"
@@ -279,22 +282,28 @@ class TestWorkspaceRestoreUi(
         data["restoreLastSessionMode"] = mode
         path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
-    def _wipe_session(self) -> None:
-        """Delete the stored last session and set restore mode ``never``.
+    def _wipe_session(self, restore_mode: str = "never") -> None:
+        """Delete the stored last session and save ``restore_mode``.
 
         Runs while the app is down (a ``restart_app`` ``between`` hook).
         """
         (self.config_dir / LAST_SESSION_FILE).unlink(missing_ok=True)
-        self._write_restore_mode("never")
+        self._write_restore_mode(restore_mode)
 
-    def _fresh_app(self) -> None:
-        """Relaunch with no stored session and restore mode ``never``.
+    def _fresh_app(self, restore_mode: str = "never") -> None:
+        """Relaunch with no stored session and ``restore_mode`` in settings.json.
 
         Every journey starts from one tab group in one window. A relaunch gets
         there more reliably than closing live groups and windows one by one.
+        The mode is written to ``settings.json`` while the app is down, so the
+        app boots with it saved. A live-region patch would not be: the next
+        layout write builds on the saved document and puts the saved mode back
+        (#4017, #7274). The Settings editor would add a tab to the layout.
         """
-        self.restart_app(between=self._wipe_session)
-        self.wait(lambda: self._restore_mode() == "never", what="restore mode 'never'")
+        self.restart_app(between=lambda: self._wipe_session(restore_mode))
+        self.wait(
+            lambda: self._restore_mode() == restore_mode, what=f"restore mode {restore_mode!r}"
+        )
         self.wait(lambda: len(self._groups()) == 1, what="a single tab group")
 
     # ── Assertions ───────────────────────────────────────────────────────────
@@ -385,8 +394,9 @@ class TestWorkspaceRestoreUi(
 
     # ── Journeys ─────────────────────────────────────────────────────────────
     def test_last_session_restores_panel_tree_titles_and_active_group(self):
-        titles = self._build_layout(f"ls-{_tag()}")
-        self._set_restore_mode("always")
+        # "always" is saved before the layout is built, so every layout change
+        # is auto-saved and nothing can put a saved "never" back (#7274).
+        titles = self._build_layout(f"ls-{_tag()}", restore_mode="always")
         # Leave the *second* group active, so the restore has to keep the
         # active group rather than fall back to the first one.
         second = self._groups()[1]["id"]
@@ -403,9 +413,9 @@ class TestWorkspaceRestoreUi(
             and set(titles) <= set(saved),
             what="the last session to hold every tab",
         )
-        # The live settings.patch intent does not write settings.json, which
-        # _fresh_app left at "never". Pin "always" on disk for the relaunch.
-        self.restart_app(between=lambda: self._write_restore_mode("always"))
+        # settings.json still holds "always", which the relaunch reads.
+        assert self._saved_restore_mode() == "always"
+        self.restart_app()
 
         self._assert_restored(expected, active_group=1, expected_focus=focus)
         self.delay4user(2, reason="last session restored after restart")
@@ -455,14 +465,13 @@ class TestWorkspaceRestoreUi(
         self.delay4user(2, reason="workspace launched from the sidebar")
 
     def test_multi_window_workspace_respawns_its_second_window(self):
-        self._fresh_app()
+        # "always" makes the main window auto-save the aggregated session,
+        # which the wait before saving uses to see the second window's slice.
+        self._fresh_app("always")
         self.close_all_tabs()
         tag = _tag()
         name = f"ws-mw-{tag}"
 
-        # "always" makes the main window auto-save the aggregated session,
-        # which the wait before saving uses to see the second window's slice.
-        self._set_restore_mode("always")
         # Open the second window first: the "New Window" shortcut goes through
         # the keyboard, which a rename dialog still closing (see _build_layout)
         # would swallow.
