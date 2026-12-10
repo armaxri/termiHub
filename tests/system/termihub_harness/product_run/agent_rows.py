@@ -11,7 +11,7 @@ Cancel; "+" and one "…" menu once connected), the description shares the
 name's text column, the empty states end in a link naming their action, and
 "not installed" is a neutral row state whose one next step, Set up agent,
 opens the setup wizard; there is no "Show error" and so no error dialog for
-it (#6692).
+it (#6692), and the expanded row says it once (#7262).
 
 :func:`read_agent_row` reads the app over the bridge; the ``*_problems``
 functions grade those readings without an app.
@@ -38,6 +38,8 @@ def _ids(agent_id: str) -> dict[str, str]:
         "setup": f"agent-setup-{agent_id}",
         # The reason line's step is the row's one Set up action (#6721).
         "setup_step": f"agent-reason-step-setup-{agent_id}",
+        "empty_setup": f"agent-empty-setup-{agent_id}",
+        "reason": f"agent-reason-{agent_id}",
         "more": f"agent-more-{agent_id}",
     }
 
@@ -63,6 +65,13 @@ def read_agent_row(driver: Any, agent_id: str) -> dict[str, Any]:
         "empty_text": driver.get_text(ids["empty"]).strip() if driver.exists(ids["empty"]) else None,
         "has_reconnect": driver.exists(ids["reconnect"]),
         "has_setup": driver.exists(ids["setup"]) or driver.exists(ids["setup_step"]),
+        # Every Set up agent control the row shows (#7262: one, not two).
+        "setup_controls": [
+            key for key in ("setup", "setup_step", "empty_setup") if driver.exists(ids[key])
+        ],
+        "reason_text": (
+            driver.get_text(ids["reason"]).strip() if driver.exists(ids["reason"]) else None
+        ),
         "has_more": driver.exists(ids["more"]),
     }
 
@@ -144,6 +153,25 @@ def not_installed_row_problems(row: dict[str, Any]) -> list[str]:
         problems.append("the row offers Reconnect instead of the next step")
     if not row.get("has_setup"):
         problems.append("the row offers no 'Set up agent'")
+    return problems
+
+
+def not_installed_once_problems(row: dict[str, Any]) -> list[str]:
+    """What says "not installed" more than once on an expanded row (#7262); empty when once.
+
+    The reason line says it and offers Set up agent (#6721); the empty line
+    under it must not repeat it in other words with a second Set up agent.
+    """
+    problems: list[str] = []
+    controls = row.get("setup_controls") or []
+    if len(controls) > 1:
+        problems.append(f"the row offers Set up agent {len(controls)} times: {controls}")
+    texts = [t for t in (row.get("reason_text"), row.get("empty_text")) if t]
+    sentences = sum(t.lower().count("not installed") for t in texts)
+    if sentences > 1:
+        problems.append(f"the row says 'not installed' {sentences} times: {texts}")
+    if sentences == 0:
+        problems.append("the expanded row does not say the agent is not installed")
     return problems
 
 
