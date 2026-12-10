@@ -2,7 +2,7 @@
 
 use super::*;
 
-fn rect(x: i32, y: i32, width: u32, height: u32) -> ScreenRect {
+const fn rect(x: i32, y: i32, width: u32, height: u32) -> ScreenRect {
     ScreenRect {
         x,
         y,
@@ -158,7 +158,8 @@ fn place_at_point_without_monitors_leaves_placement_to_the_os() {
 #[test]
 fn place_saved_rect_keeps_a_rect_that_is_still_on_screen() {
     let monitors = [monitor(rect(0, 0, 1920, 1080), 1.0)];
-    let (placed, scale) = place_saved_rect(rect(100, 50, 800, 600), &monitors).unwrap();
+    let (placed, scale) =
+        place_saved_rect(rect(100, 50, 800, 600), WindowFrame::NONE, &monitors).unwrap();
     assert_eq!(placed, rect(100, 50, 800, 600));
     assert_eq!(scale, 1.0);
 }
@@ -170,7 +171,8 @@ fn place_saved_rect_follows_the_monitor_under_its_centre() {
         monitor(rect(1920, 0, 2560, 1440), 2.0),
     ];
     // Mostly on the second monitor and hanging off its right edge.
-    let (placed, scale) = place_saved_rect(rect(4000, 100, 1000, 700), &monitors).unwrap();
+    let (placed, scale) =
+        place_saved_rect(rect(4000, 100, 1000, 700), WindowFrame::NONE, &monitors).unwrap();
     assert_eq!(placed, rect(3480, 100, 1000, 700));
     assert_eq!(scale, 2.0);
 }
@@ -179,18 +181,183 @@ fn place_saved_rect_follows_the_monitor_under_its_centre() {
 fn place_saved_rect_from_a_disconnected_monitor_lands_on_the_nearest() {
     // Saved on a monitor left of the primary that is no longer connected.
     let monitors = [monitor(rect(0, 0, 1920, 1080), 1.0)];
-    let (placed, _) = place_saved_rect(rect(-2000, 200, 1200, 800), &monitors).unwrap();
+    let (placed, _) =
+        place_saved_rect(rect(-2000, 200, 1200, 800), WindowFrame::NONE, &monitors).unwrap();
     assert_eq!(placed, rect(0, 200, 1200, 800));
 }
 
 #[test]
 fn place_saved_rect_shrinks_a_rect_larger_than_the_monitor() {
     let monitors = [monitor(rect(0, 25, 1440, 875), 2.0)];
-    let (placed, _) = place_saved_rect(rect(0, 0, 2560, 1600), &monitors).unwrap();
+    let (placed, _) =
+        place_saved_rect(rect(0, 0, 2560, 1600), WindowFrame::NONE, &monitors).unwrap();
     assert_eq!(placed, rect(0, 25, 1440, 875));
 }
 
 #[test]
 fn place_saved_rect_without_monitors_leaves_placement_to_the_os() {
-    assert!(place_saved_rect(rect(0, 0, 800, 600), &[]).is_none());
+    assert!(place_saved_rect(rect(0, 0, 800, 600), WindowFrame::NONE, &[]).is_none());
+}
+
+// ── The whole outer frame fits the work area (#7287) ─────────────────────────
+
+fn frame(width: u32, height: u32, scale: f64) -> WindowFrame {
+    WindowFrame {
+        width,
+        height,
+        scale,
+    }
+}
+
+/// The display shapes of `clamp_problems`' tests in
+/// `tests/system/tests/test_restart_restore.py`: work area, scale, title bar
+/// height (physical).
+const SHAPES: [(ScreenRect, f64, u32); 8] = [
+    // The macos-latest runner: 1024x768, menu bar and Dock.
+    (rect(0, 31, 1024, 679), 1.0, 28),
+    (rect(0, 25, 1280, 775), 1.0, 28),
+    (rect(0, 25, 1440, 875), 1.0, 32),
+    // A Retina MacBook.
+    (rect(0, 50, 2880, 1750), 2.0, 56),
+    // Windows and Linux at 100 %, 125 %, 150 % (a monitor left of the primary).
+    (rect(0, 0, 1920, 1040), 1.0, 31),
+    (rect(0, 0, 1920, 1040), 1.25, 40),
+    (rect(-1920, 0, 1920, 1040), 1.5, 45),
+    (rect(0, 0, 1280, 720), 1.0, 37),
+];
+
+#[test]
+fn place_saved_rect_keeps_the_title_bar_above_the_dock_on_the_small_runner() {
+    // The issue's case: saved at y 85 with a 640 px inner height. The old clamp
+    // fitted only the inner size (y 70, outer bottom 738 under the 710 edge).
+    let monitors = [monitor(rect(0, 31, 1024, 679), 1.0)];
+    let title = frame(0, 28, 1.0);
+    for saved_y in [85, 70] {
+        let (placed, _) = place_saved_rect(rect(82, saved_y, 840, 640), title, &monitors).unwrap();
+        assert_eq!(placed, rect(82, 42, 840, 640));
+        // Outer bottom 42 + 28 + 640 = 710: on the work area's edge.
+    }
+}
+
+#[test]
+fn place_saved_rect_pulls_a_window_at_the_bottom_edge_up_by_its_frame() {
+    for (area, scale, title) in SHAPES {
+        let monitors = [monitor(area, scale)];
+        let f = frame(0, title, scale);
+        let (w, h) = (area.width / 2, area.height / 2);
+        // The inner rect ends on the work area's bottom edge: the title bar
+        // above it pushes the outer frame `title` px past it.
+        let y = (area.bottom() - i64::from(h)) as i32;
+        let (placed, s) = place_saved_rect(rect(area.x + 10, y, w, h), f, &monitors).unwrap();
+        assert_eq!(
+            placed,
+            rect(area.x + 10, y - title as i32, w, h),
+            "{area:?}"
+        );
+        assert_eq!(s, scale);
+        assert_eq!(
+            i64::from(placed.y) + i64::from(title) + i64::from(placed.height),
+            area.bottom()
+        );
+    }
+}
+
+#[test]
+fn place_saved_rect_never_moves_a_window_whose_frame_already_fits() {
+    for (area, scale, title) in SHAPES {
+        let monitors = [monitor(area, scale)];
+        let f = frame(0, title, scale);
+        let (w, h) = (area.width / 2, area.height / 2);
+        // Outer frame flush with the bottom-right corner, and with the top-left.
+        let corner = rect(
+            (area.right() - i64::from(w)) as i32,
+            (area.bottom() - i64::from(h + title)) as i32,
+            w,
+            h,
+        );
+        for saved in [corner, rect(area.x, area.y, w, h)] {
+            let (placed, _) = place_saved_rect(saved, f, &monitors).unwrap();
+            assert_eq!(placed, saved, "{area:?}");
+        }
+    }
+}
+
+#[test]
+fn place_saved_rect_is_idempotent_so_restore_never_creeps() {
+    for (area, scale, title) in SHAPES {
+        let monitors = [monitor(area, scale)];
+        let f = frame(16, title, scale);
+        for saved in [
+            rect(area.x - 300, area.y - 300, area.width / 3, area.height / 3),
+            rect(area.x + 50, area.y + area.height as i32 - 20, 900, 700),
+            rect(area.x, area.y, area.width + 500, area.height + 500),
+        ] {
+            let (once, _) = place_saved_rect(saved, f, &monitors).unwrap();
+            let (twice, _) = place_saved_rect(once, f, &monitors).unwrap();
+            assert_eq!(once, twice, "{area:?} {saved:?}");
+        }
+    }
+}
+
+#[test]
+fn place_saved_rect_shrinks_the_inner_size_so_the_frame_fits() {
+    let monitors = [monitor(rect(0, 25, 1440, 875), 2.0)];
+    let (placed, _) =
+        place_saved_rect(rect(0, 0, 2560, 1600), frame(0, 56, 2.0), &monitors).unwrap();
+    // The outer frame fills the work area; the content is a title bar shorter.
+    assert_eq!(placed, rect(0, 25, 1440, 875 - 56));
+}
+
+#[test]
+fn place_saved_rect_sizes_the_frame_for_the_target_monitor() {
+    // Measured on a 100 % monitor, restored onto a 200 % one: twice the frame.
+    let monitors = [
+        monitor(rect(0, 0, 1920, 1040), 1.0),
+        monitor(rect(1920, 0, 2880, 1750), 2.0),
+    ];
+    let (placed, scale) =
+        place_saved_rect(rect(2000, 1000, 1200, 750), frame(0, 28, 1.0), &monitors).unwrap();
+    assert_eq!(scale, 2.0);
+    assert_eq!(placed, rect(2000, 1750 - 750 - 56, 1200, 750));
+}
+
+#[test]
+fn window_frame_is_the_outer_size_minus_the_inner_size() {
+    let f = window_frame(
+        Some((1936, 1079)),
+        Some((1920, 1040)),
+        1.0,
+        true,
+        FALLBACK_FRAME,
+    );
+    assert_eq!(f, frame(16, 39, 1.0));
+    assert_eq!(f.at_scale(1.0), (16, 39));
+    assert_eq!(f.at_scale(2.0), (32, 78));
+}
+
+#[test]
+fn window_frame_of_an_undecorated_window_is_empty() {
+    let f = window_frame(
+        Some((800, 600)),
+        Some((800, 600)),
+        2.0,
+        false,
+        FALLBACK_FRAME,
+    );
+    assert_eq!(f.at_scale(2.0), (0, 0));
+}
+
+#[test]
+fn window_frame_falls_back_when_the_platform_reports_none() {
+    let fallback = frame(0, 28, 1.0);
+    // Sizes unreadable.
+    assert_eq!(
+        window_frame(None, Some((800, 600)), 2.0, true, fallback),
+        frame(0, 56, 2.0)
+    );
+    // A decorated window that reports no title bar (not mapped yet).
+    assert_eq!(
+        window_frame(Some((800, 600)), Some((800, 600)), 1.5, true, fallback),
+        frame(0, 42, 1.5)
+    );
 }

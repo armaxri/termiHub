@@ -8,7 +8,8 @@
 //! Used by the tab tear-off: find the termiHub window under the release point,
 //! or place a window near that point while keeping it fully on one monitor.
 //! Session restore (#7057) puts a window back at its saved rect, clamped onto
-//! a monitor that is still connected.
+//! a monitor that is still connected with its whole frame, title bar included
+//! (#7287).
 
 /// A point in physical screen coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,20 +173,153 @@ pub fn place_at_point(
     ))
 }
 
+/// A positive, finite scale factor (1 for a bad one).
+fn sane_scale(scale: f64) -> f64 {
+    if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    }
+}
+
+/// The window frame (title bar and borders) around the content: the outer
+/// size minus the inner size, in physical pixels at `scale`.
+///
+/// The saved rect is the outer top-left corner plus the **inner** size, so the
+/// restore needs the frame to know how much room the whole window takes
+/// (#7287). The scale it was measured at lets it be resized for a monitor with
+/// a different scale factor.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WindowFrame {
+    pub width: u32,
+    pub height: u32,
+    /// The scale factor `width` and `height` were measured at.
+    pub scale: f64,
+}
+
+impl WindowFrame {
+    /// No frame: an undecorated window.
+    pub const NONE: WindowFrame = WindowFrame {
+        width: 0,
+        height: 0,
+        scale: 1.0,
+    };
+
+    /// The frame in physical pixels on a monitor at `scale`.
+    pub fn at_scale(self, scale: f64) -> (u32, u32) {
+        let (from, to) = (sane_scale(self.scale), sane_scale(scale));
+        if (from - to).abs() < f64::EPSILON {
+            return (self.width, self.height);
+        }
+        let px = |v: u32| (f64::from(v) * to / from).round().min(f64::from(u32::MAX)) as u32;
+        (px(self.width), px(self.height))
+    }
+}
+
+/// The frame of the platform's standard decorated window, in logical pixels
+/// (`scale` 1): the fallback when the live window reports none (#7287).
+///
+/// - macOS: the 28 pt title bar; the window has no side or bottom border.
+/// - Windows: the 31 px caption plus the resize borders `outer_size` counts
+///   (about 8 px left, right and bottom).
+/// - Linux: a typical server-side or GTK title bar.
+#[cfg(target_os = "macos")]
+pub const FALLBACK_FRAME: WindowFrame = WindowFrame {
+    width: 0,
+    height: 28,
+    scale: 1.0,
+};
+#[cfg(target_os = "windows")]
+pub const FALLBACK_FRAME: WindowFrame = WindowFrame {
+    width: 16,
+    height: 39,
+    scale: 1.0,
+};
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub const FALLBACK_FRAME: WindowFrame = WindowFrame {
+    width: 0,
+    height: 37,
+    scale: 1.0,
+};
+
+// Every platform's standard window has a title bar.
+const _: () = assert!(FALLBACK_FRAME.height > 0);
+
+/// The frame of a live window from its physical `outer` and `inner` sizes at
+/// `scale` (#7287).
+///
+/// An undecorated window has no frame. A decorated window whose sizes cannot
+/// be read, or that reports no title bar at all (some Linux window managers,
+/// or a window not mapped yet), gets `fallback` sized for `scale` instead.
+pub fn window_frame(
+    outer: Option<(u32, u32)>,
+    inner: Option<(u32, u32)>,
+    scale: f64,
+    decorated: bool,
+    fallback: WindowFrame,
+) -> WindowFrame {
+    let scale = sane_scale(scale);
+    if !decorated {
+        return WindowFrame {
+            scale,
+            ..WindowFrame::NONE
+        };
+    }
+    match (outer, inner) {
+        (Some((ow, oh)), Some((iw, ih))) if oh > ih => WindowFrame {
+            width: ow.saturating_sub(iw),
+            height: oh - ih,
+            scale,
+        },
+        _ => {
+            let (width, height) = fallback.at_scale(scale);
+            WindowFrame {
+                width,
+                height,
+                scale,
+            }
+        }
+    }
+}
+
 /// Put a window back at its saved `rect` (#7057): on the monitor that holds
-/// the rect's centre, or the nearest one when that monitor is gone, shrunk and
-/// shifted so it lies fully on that monitor.
+/// the window's centre, or the nearest one when that monitor is gone, shrunk
+/// and shifted so its **whole outer frame** (title bar included, #7287) lies
+/// in that monitor's work area.
+///
+/// `rect` is the saved form: the outer top-left corner plus the inner size,
+/// and so is the result. The frame is added to the inner size, the outer rect
+/// is fitted into the work area, and the frame is taken off again. A window
+/// that already fits is returned unchanged, so a restored window never creeps
+/// from one restart to the next.
 ///
 /// Returns the rect and the chosen monitor's scale factor, or `None` when no
 /// monitor is known (the caller then leaves placement to the OS).
-pub fn place_saved_rect(rect: ScreenRect, monitors: &[MonitorArea]) -> Option<(ScreenRect, f64)> {
+pub fn place_saved_rect(
+    rect: ScreenRect,
+    frame: WindowFrame,
+    monitors: &[MonitorArea],
+) -> Option<(ScreenRect, f64)> {
+    let outer_of = |(fw, fh): (u32, u32)| ScreenRect {
+        width: rect.width.saturating_add(fw),
+        height: rect.height.saturating_add(fh),
+        ..rect
+    };
+    // The monitor under the outer rect's centre, with the frame as measured.
+    let measured = outer_of((frame.width, frame.height));
     let centre = ScreenPoint {
-        x: saturate(f64::from(rect.x) + f64::from(rect.width) / 2.0),
-        y: saturate(f64::from(rect.y) + f64::from(rect.height) / 2.0),
+        x: saturate(f64::from(measured.x) + f64::from(measured.width) / 2.0),
+        y: saturate(f64::from(measured.y) + f64::from(measured.height) / 2.0),
     };
     let monitor = monitor_for_point(monitors, centre)?;
+    let (fw, fh) = frame.at_scale(monitor.scale_factor);
+    let outer = clamp_rect_into(outer_of((fw, fh)), monitor.work_area);
     Some((
-        clamp_rect_into(rect, monitor.work_area),
+        ScreenRect {
+            width: outer.width.saturating_sub(fw).max(1),
+            height: outer.height.saturating_sub(fh).max(1),
+            ..outer
+        },
         monitor.scale_factor,
     ))
 }
