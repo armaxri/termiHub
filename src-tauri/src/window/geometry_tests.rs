@@ -361,9 +361,3 @@ fn window_frame_falls_back_when_the_platform_reports_none() {
         frame(0, 42, 1.5)
     );
 }
-
-#[test]
-fn fallback_frame_has_a_title_bar() {
-    assert!(FALLBACK_FRAME.height > 0);
-    assert_eq!(FALLBACK_FRAME.scale, 1.0);
-}

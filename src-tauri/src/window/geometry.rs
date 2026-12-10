@@ -242,6 +242,9 @@ pub const FALLBACK_FRAME: WindowFrame = WindowFrame {
     scale: 1.0,
 };
 
+// Every platform's standard window has a title bar.
+const _: () = assert!(FALLBACK_FRAME.height > 0);
+
 /// The frame of a live window from its physical `outer` and `inner` sizes at
 /// `scale` (#7287).
 ///
