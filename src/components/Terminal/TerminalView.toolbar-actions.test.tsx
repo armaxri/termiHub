@@ -546,6 +546,7 @@ describe("TerminalView — running actions stay visible as chips (#5756)", () =>
         keys: 1,
         atPrompt: false,
         judging: 0,
+        stopping: false,
         intoEditor: null,
       },
       macroPlayback: {

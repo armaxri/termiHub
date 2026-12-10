@@ -423,6 +423,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
             keys: 14,
             atPrompt: false,
             judging: 0,
+            stopping: false,
             intoEditor: null,
           },
         })
