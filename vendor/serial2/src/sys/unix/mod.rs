@@ -78,7 +78,7 @@ cfg_if! {
 				}
 			}
 
-			fn set_on_file(&self, file: &mut std::fs::File) -> std::io::Result<()> {
+			fn set_on_file(&self, file: &std::fs::File) -> std::io::Result<()> {
 				unsafe {
 					check(libc::ioctl(file.as_raw_fd(), libc::TCSETSW2 as _, &self.termios))?;
 				}
@@ -108,7 +108,7 @@ cfg_if! {
 				}
 			}
 
-			fn set_on_file(&self, file: &mut std::fs::File) -> std::io::Result<()> {
+			fn set_on_file(&self, file: &std::fs::File) -> std::io::Result<()> {
 				#[cfg(target_os = "aix")]
 				if self.rts_cts {
 					return Err(std::io::Error::new(std::io::ErrorKind::Other, "RTS/CTS flow control is not supported on AIX"));
@@ -123,6 +123,21 @@ cfg_if! {
 }
 
 impl SerialPort {
+	pub fn close(self) -> std::io::Result<()> {
+		use std::os::unix::io::IntoRawFd;
+		let fd = self.file.into_raw_fd();
+		// SAFETY: File is guaranteed to have a valid file descriptor,
+		// and by calling `into_raw_fd()` we get sole ownership of it.
+		// NOTE: On most Unix systems, the file descriptor is invalidated even when `close()` reports an error.
+		// This usually includes `EINTR`.
+		// It's better to leak an FD than to close a re-used FD, so we don't retry close.
+		// If we know exactly which `target_os` does need a retry after `EINT` we can add exceptions.
+		unsafe {
+			check(libc::close(fd))?;
+		}
+		Ok(())
+	}
+
 	pub fn open(path: &Path) -> std::io::Result<Self> {
 		use std::os::unix::fs::OpenOptionsExt;
 		let file = std::fs::OpenOptions::new()
@@ -181,7 +196,7 @@ impl SerialPort {
 		Settings::get_from_file(&self.file)
 	}
 
-	pub fn set_configuration(&mut self, settings: &Settings) -> std::io::Result<()> {
+	pub fn set_configuration(&self, settings: &Settings) -> std::io::Result<()> {
 		// On iOS and macOS we set the baud rate with the IOSSIOSPEED ioctl.
 		// But we also need to ensure the `set_on_file()` doesn't fail.
 		// So fill in a safe speed in the termios struct which we will override shortly after.
@@ -196,7 +211,7 @@ impl SerialPort {
 			}
 		}
 
-		apply_settings.set_on_file(&mut self.file)?;
+		apply_settings.set_on_file(&self.file)?;
 
 		// On iOS and macOS, override the speed with the IOSSIOSPEED ioctl.
 		//
@@ -209,7 +224,7 @@ impl SerialPort {
 			if !can_fall_back_to_termios_speed(&error, settings.termios.c_ispeed, settings.termios.c_ospeed) {
 				return Err(error);
 			}
-			settings.set_on_file(&mut self.file)?;
+			settings.set_on_file(&self.file)?;
 		}
 
 		let applied_settings = self.get_configuration()?;
@@ -360,6 +375,7 @@ impl SerialPort {
 		read_pin(&self.file, libc::TIOCM_CD)
 	}
 
+	#[cfg(not(target_os = "emscripten"))]
 	pub fn set_break(&self, enable: bool) -> std::io::Result<()> {
 		unsafe {
 			if enable {
@@ -369,6 +385,12 @@ impl SerialPort {
 			}
 			Ok(())
 		}
+	}
+
+	#[cfg(target_os = "emscripten")]
+	pub fn set_break(&self, _enable: bool) -> std::io::Result<()> {
+		// Emscripten does not implement the persistent break ioctls.
+		Err(std::io::ErrorKind::Unsupported.into())
 	}
 }
 
