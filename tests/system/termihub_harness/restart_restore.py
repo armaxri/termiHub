@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
-from .window_layout import WindowGeometry
+from .window_layout import Rect, WindowGeometry, clamp_rect_into, monitor_for_point
 
 #: The saved ``kind`` of a live tab's ``contentType`` (``workspaceTabKinds.ts``).
 #: A terminal tab is saved without a kind.
@@ -253,35 +253,101 @@ class GeometryTarget:
     height: int
 
 
+def _frame(current: WindowGeometry) -> tuple[int, int]:
+    """The window frame (title bar, borders) around the inner area, physical."""
+    return (
+        max(0, current.outer.width - current.inner.width),
+        max(0, current.outer.height - current.inner.height),
+    )
+
+
+def _fit_offset(start: int, offset: int, room: int) -> int:
+    """``start + offset``, pulled back so a window ``room`` short of the edge still fits."""
+    return start + max(0, min(offset, room))
+
+
+def _nudge(position: int, step: int, low: int, high: int) -> int:
+    """``position`` moved by ``step`` towards whichever side keeps it in ``[low, high]``."""
+    if position + step <= high:
+        return position + step
+    if position - step >= low:
+        return position - step
+    return position
+
+
 def pick_target_geometry(current: WindowGeometry) -> GeometryTarget:
     """A window rect on the current monitor that differs from ``current``.
 
-    It sits :data:`TARGET_OFFSET` into the work area and covers
-    :data:`TARGET_SHARE` of it (at least :data:`MIN_LOGICAL_SIZE`), so the
-    restore's clamp onto a connected monitor leaves it as it is. When that is
-    where the window already is, it moves and shrinks a little more, so the
-    restart has to bring back a geometry the app did not start with.
+    It covers :data:`TARGET_SHARE` of the work area (at least
+    :data:`MIN_LOGICAL_SIZE`) and sits :data:`TARGET_OFFSET` into it, pulled
+    back towards the top-left corner as far as the whole outer frame (title bar
+    included) needs to fit. The restore clamps the saved rect onto the monitor's
+    work area (``place_saved_rect`` in ``geometry.rs``); a rect that already
+    lies inside it is left exactly where it was, on any display. On a small
+    work area (the 1024x768 macOS runner) the fixed offset alone put the
+    minimum-height window's bottom past the Dock, and the clamp rightly moved
+    it up (#7069).
+
+    When that is where the window already is, it moves and shrinks a little
+    more, so the restart has to bring back a geometry the app did not start
+    with. Raises :class:`AssertionError` when even the minimum size does not
+    fit the work area: the check could then not be exact.
     """
     area = current.work_area()
     scale = current.scale if current.scale > 0 else 1.0
-    area_w, area_h = area.width / scale, area.height / scale
+    frame_w, frame_h = _frame(current)
+    # One physical pixel per scale step of slack for rounding the logical size.
+    slack = max(1, round(scale))
+    # The largest logical inner size whose outer frame fits the work area.
+    fit_w = int((area.width - frame_w - slack) / scale)
+    fit_h = int((area.height - frame_h - slack) / scale)
     min_w, min_h = MIN_LOGICAL_SIZE
+    if fit_w < min_w or fit_h < min_h:
+        raise AssertionError(
+            f"the work area {area} cannot hold a {min_w}x{min_h} window with its "
+            f"{frame_w}x{frame_h} frame at scale {scale}"
+        )
 
-    def size(share: float, extent: float, minimum: int) -> int:
-        return int(min(max(minimum, round(extent * share)), max(minimum, extent * 0.9)))
+    def size(share: float, extent: float, minimum: int, fit: int) -> int:
+        return max(minimum, min(round(extent * share), fit))
 
-    width = size(TARGET_SHARE, area_w, min_w)
-    height = size(TARGET_SHARE, area_h, min_h)
-    x = area.x + round(area.width * TARGET_OFFSET)
-    y = area.y + round(area.height * TARGET_OFFSET)
+    width = size(TARGET_SHARE, area.width / scale, min_w, fit_w)
+    height = size(TARGET_SHARE, area.height / scale, min_h, fit_h)
     now_w, now_h = round(current.inner.width / scale), round(current.inner.height / scale)
     if (width, height) == (now_w, now_h):
-        width = width - 40 if width - 40 >= min_w else width + 40
-        height = height - 30 if height - 30 >= min_h else height + 30
+        width = width - 40 if width - 40 >= min_w else min(width + 40, fit_w)
+        height = height - 30 if height - 30 >= min_h else min(height + 30, fit_h)
+
+    # The room the outer frame leaves on each axis, in physical pixels.
+    room_x = area.width - (round(width * scale) + frame_w + slack)
+    room_y = area.height - (round(height * scale) + frame_h + slack)
+    x = _fit_offset(area.x, round(area.width * TARGET_OFFSET), room_x)
+    y = _fit_offset(area.y, round(area.height * TARGET_OFFSET), room_y)
     if (x, y) == (current.outer.x, current.outer.y):
-        x += round(40 * scale)
-        y += round(30 * scale)
+        x = _nudge(x, round(40 * scale), area.x, area.x + room_x)
+        y = _nudge(y, round(30 * scale), area.y, area.y + room_y)
     return GeometryTarget(x, y, width, height)
+
+
+def clamp_problems(saved: SavedGeometry, current: WindowGeometry) -> list[str]:
+    """Whether the restore's clamp would move ``saved`` (empty: it keeps it).
+
+    The restore fits the saved rect (outer corner, inner size) into the work
+    area of the monitor under its centre (``place_saved_rect``). A placed
+    window that the clamp would move cannot come back to the pixel, whatever
+    the app does right, so the check says so before the restart, not after it.
+    """
+    rect = Rect(saved.x, saved.y, saved.width, saved.height)
+    monitor = monitor_for_point(current.monitors, rect.center)
+    if monitor is None:
+        return ["no monitor to restore the window onto"]
+    clamped = clamp_rect_into(rect, monitor.work_area)
+    if clamped == rect:
+        return []
+    return [
+        f"the restore would clamp the window {rect} to {clamped} "
+        f"inside the work area {monitor.work_area}"
+    ]
 
 
 def target_problems(target: GeometryTarget, current: WindowGeometry) -> list[str]:

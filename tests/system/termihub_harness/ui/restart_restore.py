@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence
 from ..restart_restore import (
     SavedGeometry,
     TabRecord,
+    clamp_problems,
     geometry_problems,
     live_tabs,
     pick_target_geometry,
@@ -206,7 +207,12 @@ class RestartRestoreUi(HarnessMixin):
             self.wait(placed, what="the window to move and resize")
         except AssertionError as exc:
             raise AssertionError(f"{exc}; {seen.get('problems')}") from exc
-        return SavedGeometry.from_live(self.live_geometry())
+        live = self.live_geometry()
+        saved = SavedGeometry.from_live(live)
+        # A rect the restore's clamp moves cannot come back to the pixel (#7069).
+        problems = clamp_problems(saved, live)
+        assert not problems, f"the placed window would not restore as it is: {problems}"
+        return saved
 
     # ── Save, quit, relaunch ─────────────────────────────────────────────────
     def wait_session_saved(
@@ -265,4 +271,17 @@ class RestartRestoreUi(HarnessMixin):
         try:
             self.wait(restored, timeout=RESTORE_TIMEOUT, what="the restored layout and window")
         except AssertionError as exc:
-            raise AssertionError(f"{exc}; {seen.get('problems')}") from exc
+            raise AssertionError(
+                f"{exc}; {seen.get('problems')}; {self._geometry_note()}"
+            ) from exc
+
+    def _geometry_note(self) -> str:
+        """The live window and its work area, for a failure message."""
+        try:
+            live = self.live_geometry()
+            return (
+                f"window outer {live.outer}, inner {live.inner}, scale {live.scale}, "
+                f"work area {live.work_area()}"
+            )
+        except Exception as exc:  # noqa: BLE001 - only a diagnostic
+            return f"no window geometry ({exc})"

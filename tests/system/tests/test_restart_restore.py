@@ -17,6 +17,7 @@ from termihub_harness.restart_restore import (
     MIN_LOGICAL_SIZE,
     SavedGeometry,
     TabRecord,
+    clamp_problems,
     geometry_problems,
     kind_of_content,
     kinds_of,
@@ -270,6 +271,92 @@ def test_pick_target_geometry_moves_and_resizes_a_window_already_there():
     assert (second.x, second.y) != (first.x, first.y)
     assert (second.width, second.height) != (first.width, first.height)
     assert (second.width, second.height) >= MIN_LOGICAL_SIZE
+
+
+# The macos-latest runner: a 1024x768 screen at scale 1, a 31 px menu bar and
+# the Dock below a work area 679 px high, and a 28 px title bar. The fixed 8 %
+# offset put the 640 px window's bottom at 725, past the work area's 710; the
+# restore's clamp moved it up to y 70 and the exact check failed (#7069).
+RUNNER = {
+    "outer": (0, 31, 1024, 679),
+    "inner": (0, 59, 1024, 651),
+    "scale": 1.0,
+    "work_area": (0, 31, 1024, 679),
+}
+
+
+def _placed(target, frame: int, scale: float = 1.0, work_area=RUNNER["work_area"]):
+    w, h = round(target.width * scale), round(target.height * scale)
+    return _geometry(
+        outer=(target.x, target.y, w, h + frame),
+        inner=(target.x, target.y + frame, w, h),
+        scale=scale,
+        work_area=work_area,
+    )
+
+
+def test_pick_target_geometry_fits_the_small_runner_work_area():
+    current = _geometry(**RUNNER)
+    target = pick_target_geometry(current)
+    assert (target.width, target.height) == MIN_LOGICAL_SIZE
+    # Pulled up from 31 + 54 so the 668 px outer frame ends inside 710.
+    assert (target.x, target.y) == (82, 41)
+    placed = _placed(target, frame=28)
+    area = placed.work_area()
+    assert placed.outer.inside(area)
+    assert clamp_problems(SavedGeometry.from_live(placed), placed) == []
+
+
+@pytest.mark.parametrize(
+    "work_area, scale, frame",
+    [
+        ((0, 31, 1024, 679), 1.0, 28),
+        ((0, 25, 1280, 775), 1.0, 28),
+        ((0, 25, 1440, 875), 1.0, 32),
+        ((0, 50, 2880, 1750), 2.0, 56),
+        ((0, 0, 1920, 1040), 1.0, 31),
+        ((0, 0, 1920, 1040), 1.25, 40),
+        ((-1920, 0, 1920, 1040), 1.5, 45),
+        ((0, 0, 1280, 720), 1.0, 37),
+    ],
+)
+def test_pick_target_geometry_is_left_alone_by_the_restore_clamp(work_area, scale, frame):
+    x, y, w, h = work_area
+    current = _geometry(
+        outer=(x, y, w, h), inner=(x, y + frame, w, h - frame), scale=scale, work_area=work_area
+    )
+    target = pick_target_geometry(current)
+    placed = _placed(target, frame=frame, scale=scale, work_area=work_area)
+    assert placed.outer.inside(placed.work_area()), (target, placed.outer)
+    assert clamp_problems(SavedGeometry.from_live(placed), placed) == []
+    assert (target.x, target.y) != (current.outer.x, current.outer.y)
+
+
+def test_pick_target_geometry_refuses_a_work_area_too_small_for_an_exact_check():
+    tiny = _geometry(
+        outer=(0, 25, 800, 600), inner=(0, 53, 800, 572), scale=1.0, work_area=(0, 25, 1024, 640)
+    )
+    with pytest.raises(AssertionError, match="cannot hold a 840x640 window"):
+        pick_target_geometry(tiny)
+
+
+def test_pick_target_geometry_nudges_back_inside_when_already_there():
+    first = pick_target_geometry(_geometry(**RUNNER))
+    there = _placed(first, frame=28)
+    second = pick_target_geometry(there)
+    assert (second.x, second.y) != (first.x, first.y)
+    moved = _placed(second, frame=28)
+    assert moved.outer.inside(moved.work_area())
+
+
+def test_clamp_problems_names_the_rect_the_restore_would_move():
+    # The failing nightly's placement: y 85 with a 640 px inner height.
+    current = _geometry(**RUNNER)
+    problems = clamp_problems(SavedGeometry(82, 85, 840, 640), current)
+    assert problems == [
+        "the restore would clamp the window (82, 85) 840x640 to (82, 70) 840x640 "
+        "inside the work area (0, 31) 1024x679"
+    ]
 
 
 def test_target_problems_accepts_the_placed_window():
