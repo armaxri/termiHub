@@ -1,12 +1,12 @@
 # serial2 (termiHub vendored fork)
 
-Vendored fork of [`serial2`](https://github.com/de-vri-es/serial2-rs) `0.2.38`,
+Vendored fork of [`serial2`](https://github.com/de-vri-es/serial2-rs) `0.2.40`,
 the cross-platform serial port crate that `serial2-tokio` (and termiHub's serial
 backend) is built on. The upstream README is kept as `README.upstream.md`.
 
-**Fork base:** upstream `0.2.38`, commit
-[`448a20ece5e6e37236d247ed957042420672029b`](https://github.com/de-vri-es/serial2-rs/commit/448a20ece5e6e37236d247ed957042420672029b)
-(tag `v0.2.38`). The fork is registered in
+**Fork base:** upstream `0.2.40`, commit
+[`6c6e66002a4a1d818f8e77acaff6e6bb2511955e`](https://github.com/de-vri-es/serial2-rs/commit/6c6e66002a4a1d818f8e77acaff6e6bb2511955e)
+(tag `v0.2.40`). The fork is registered in
 [`vendor/vendored-forks.json`](../vendored-forks.json), and a weekly CI job
 reports upstream releases, commits and advisories that the fork does not have
 yet — see `docs/supply-chain.md` → "Vendored forks". Update both when re-basing or
@@ -49,14 +49,14 @@ The delta is small and upstream-compatible; upstreaming it would let the fork be
 retired. The ready-to-submit patch, pull-request text and retirement steps are in
 [`UPSTREAM.md`](UPSTREAM.md) (#3704).
 
-Upstream was reviewed again up to `0.2.39` (commit
-[`ae370aad`](https://github.com/de-vri-es/serial2-rs/commit/ae370aada44d925f32050df91b511f12c033ea6b),
-2026-11-09, #4923): it adds a consuming `SerialPort::close()` that reports the OS close
-error (`586a3ffe`, `c0c218a0`; termiHub drops its ports and never needs the error) and
-makes `set_break` report `Unsupported` on Emscripten (`b9bc9029`; not a termiHub target),
-plus CI, test and release commits. Nothing affects termiHub and none touches the
-`IOSSIOSPEED` path, so nothing was ported and the base stays `0.2.38`; the fallback is
-still not upstream.
+Re-based from `0.2.38` onto `0.2.40` on 2026-12-10 (#6944), because `serial2-tokio`
+0.1.27, which retired termiHub's `serial2-tokio` fork, requires `serial2` 0.2.40.
+`0.2.39` adds a consuming `SerialPort::close()` that reports the OS close error and makes
+`set_break` report `Unsupported` on Emscripten (reviewed earlier, #4923). `0.2.40` lets
+`set_configuration` take `&self` (upstream de-vri-es/serial2-rs#71), which `serial2-tokio`
+0.1.27 builds on; `set_on_file` now takes `&File`, so the fallback calls
+`settings.set_on_file(&self.file)`. Neither release touches the `IOSSIOSPEED` failure path,
+so the fallback is still not upstream.
 
-Everything else is upstream `0.2.38`, under the original BSD-2-Clause /
+Everything else is upstream `0.2.40`, under the original BSD-2-Clause /
 Apache-2.0 licenses (`LICENSE-BSD`, `LICENSE-APACHE`).
