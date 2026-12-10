@@ -6,7 +6,8 @@ and the user had to know to close it themselves.
 
 The setup script now replaces the tab's shell (``exec sh setup.sh``), so the
 session ends with the script's exit code, and the tab shows the session-end
-strip (#5908) at the pane top: "Agent installed" with Close tab on success,
+strip (#5908) at the pane top: "Agent installed" with Connect (#7249) and
+Close tab on success,
 "Agent setup failed" with the reason on a failure. The tab is not closed on
 its own, so the install output (version, path) stays readable.
 
@@ -23,22 +24,41 @@ from termihub_harness.product_run.agent_setup_tab import HEADINGS, setup_tab_pro
 from termihub_harness.product_run.session_end_strip import strip_layout_problems
 
 INSTALLED_TEXT = (
-    'Agent installed Connect "pr-agent-1" from the sidebar. Scrollback is kept. Close tab'
+    'Agent installed "pr-agent-1" is ready to connect. Scrollback is kept. Connect Close tab'
 )
+INSTALLED_BUTTONS = ["Connect", "Close tab"]
 
 
 def _rect(x: float, y: float, w: float, h: float) -> dict[str, float]:
     return {"x": x, "y": y, "width": w, "height": h}
 
 
-def test_grade_an_installed_strip_with_close_tab_passes():
+def test_grade_an_installed_strip_with_connect_and_close_tab_passes():
     assert (
         setup_tab_problems(
             variant="agent-setup-installed",
             text=INSTALLED_TEXT,
-            buttons=["Close tab"],
+            buttons=INSTALLED_BUTTONS,
             keep_clear=1,
         )
+        == []
+    )
+
+
+def test_grade_an_installed_strip_without_connect_fails():
+    # Before #7249: the strip only said to connect from the sidebar.
+    old = 'Agent installed Connect "pr-agent-1" from the sidebar. Scrollback is kept. Close tab'
+    problems = setup_tab_problems(
+        variant="agent-setup-installed", text=old, buttons=["Close tab"], keep_clear=1
+    )
+    assert "the strip sends the user to the sidebar instead of offering Connect" in problems
+    assert any("offers no 'Connect'" in p for p in problems)
+
+
+def test_grade_an_installed_agent_already_connected_needs_no_connect():
+    text = 'Agent installed "pr-agent-1" is connected. Scrollback is kept. Close tab'
+    assert (
+        setup_tab_problems(variant="agent-setup-installed", text=text, buttons=["Close tab"])
         == []
     )
 
@@ -107,7 +127,7 @@ def test_grade_every_outcome_has_a_heading():
 def test_grade_keep_clear_is_optional_when_not_measured():
     assert (
         setup_tab_problems(
-            variant="agent-setup-installed", text=INSTALLED_TEXT, buttons=["Close tab"]
+            variant="agent-setup-installed", text=INSTALLED_TEXT, buttons=INSTALLED_BUTTONS
         )
         == []
     )

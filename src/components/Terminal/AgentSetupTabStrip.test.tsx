@@ -18,6 +18,18 @@ import { useAppStore } from "@/store/appStore";
 import { useAgentSetupStatus, type AgentSetupTab } from "@/store/agentSetupStatus";
 import type { TerminalExitInfo } from "@/types/terminal";
 
+const connectAgent = vi.hoisted(() => vi.fn<(agentId: string) => Promise<boolean>>());
+const revealAgentRow = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/useConnectAgent", () => ({
+  useConnectAgent: () => connectAgent,
+  revealAgentRow,
+}));
+
+const agents = vi.hoisted(() => ({
+  remoteAgents: [] as { id: string; name: string; connectionState: string }[],
+}));
+vi.mock("@/store/useProjectedAgents", () => ({ useProjectedAgents: () => agents }));
+
 vi.mock("@/utils/panelTree", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/utils/panelTree")>()),
   findLeafByTab: () => ({ id: "panel-1" }),
@@ -173,6 +185,9 @@ describe("AgentSetupTabStrip (#5865)", () => {
     root = createRoot(host);
     closeTab.mockReset();
     dismissTerminalDisconnect.mockReset();
+    connectAgent.mockReset();
+    revealAgentRow.mockReset();
+    agents.remoteAgents = [{ id: "agent-1", name: "build-box", connectionState: "disconnected" }];
     useAppStore.setState({ closeTab, dismissTerminalDisconnect });
     useAgentSetupStatus.setState({
       phases: { "agent-1": "installed" },
@@ -200,17 +215,66 @@ describe("AgentSetupTabStrip (#5865)", () => {
 
   const q = (id: string) => host.querySelector<HTMLElement>(`[data-testid='${id}']`);
 
-  it("an installed agent reads 'Agent installed' with Close tab, in a top strip", () => {
+  it("an installed agent reads 'Agent installed' with Connect and Close tab, in a top strip", () => {
     const strip = render(exit(0));
     expect(strip.dataset.variant).toBe("agent-setup-installed");
     expect(strip.classList).toContain("terminal-disconnect-strip");
     expect(strip.classList).toContain("terminal-disconnect-strip--neutral");
     expect(q("agent-setup-tab-strip")?.textContent).toContain("Agent installed");
-    expect(strip.textContent).toContain('Connect "build-box" from the sidebar.');
-    expect(q("agent-setup-tab-close-btn")?.textContent).toBe("Close tab");
+    // The strip's own Connect is the next step, not a trip to the sidebar (#7249).
+    expect(strip.textContent).toContain('"build-box" is ready to connect.');
+    expect(strip.textContent).not.toContain("from the sidebar");
+    const connect = q("agent-setup-tab-connect-btn");
+    expect(connect?.textContent).toBe("Connect");
+    expect(connect?.classList).toContain("ui-btn--primary");
+    const close = q("agent-setup-tab-close-btn");
+    expect(close?.textContent).toBe("Close tab");
+    expect(close?.classList).toContain("ui-btn--secondary");
     expect(q("agent-setup-tab-reason")).toBeNull();
     // The terminal is pushed down below it.
     expect(host.style.getPropertyValue(TOP_NOTICE_INSET_VAR)).toMatch(/^\d+px$/);
+  });
+
+  it("Connect starts the agent's connect, then closes the tab and shows the agent (#7249)", async () => {
+    connectAgent.mockResolvedValue(true);
+    render(exit(0));
+    await act(async () => q("agent-setup-tab-connect-btn")!.click());
+    expect(connectAgent).toHaveBeenCalledWith("agent-1");
+    expect(closeTab).toHaveBeenCalledWith(TAB, "panel-1");
+    expect(revealAgentRow).toHaveBeenCalledWith("agent-1");
+  });
+
+  it("a connect that failed or was declined keeps the setup tab (#7249)", async () => {
+    // useConnectAgent toasts the failure itself and resolves false.
+    connectAgent.mockResolvedValue(false);
+    render(exit(0));
+    await act(async () => q("agent-setup-tab-connect-btn")!.click());
+    expect(connectAgent).toHaveBeenCalledWith("agent-1");
+    expect(closeTab).not.toHaveBeenCalled();
+    expect(revealAgentRow).not.toHaveBeenCalled();
+  });
+
+  it.each(["connected", "connecting", "reconnecting"])(
+    "an agent already %s offers no Connect, and Close tab is the primary (#7249)",
+    (state) => {
+      agents.remoteAgents = [{ id: "agent-1", name: "build-box", connectionState: state }];
+      const strip = render(exit(0));
+      expect(q("agent-setup-tab-connect-btn")).toBeNull();
+      expect(q("agent-setup-tab-close-btn")?.classList).toContain("ui-btn--primary");
+      if (state === "connected") expect(strip.textContent).toContain('"build-box" is connected.');
+    }
+  );
+
+  it("an agent removed meanwhile offers no Connect (#7249)", () => {
+    agents.remoteAgents = [];
+    render(exit(0));
+    expect(q("agent-setup-tab-connect-btn")).toBeNull();
+  });
+
+  it("only an installed agent offers Connect (#7249)", () => {
+    render(exit(1));
+    expect(q("agent-setup-tab-connect-btn")).toBeNull();
+    expect(q("agent-setup-tab-close-btn")?.classList).toContain("ui-btn--primary");
   });
 
   it("only the strip is a toast keep-clear zone", () => {
@@ -220,8 +284,13 @@ describe("AgentSetupTabStrip (#5865)", () => {
     expect(avoid[0]).toBe(strip);
   });
 
-  it("moves focus to Close tab once the shell is gone", () => {
+  it("moves focus to Connect once the shell is gone (#7249)", () => {
     render(exit(0));
+    expect(document.activeElement).toBe(q("agent-setup-tab-connect-btn"));
+  });
+
+  it("moves focus to Close tab when there is nothing to connect", () => {
+    render(exit(1));
     expect(document.activeElement).toBe(q("agent-setup-tab-close-btn"));
   });
 
