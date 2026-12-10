@@ -1211,7 +1211,11 @@ exit with 0 or 1.
 
 One test may cause a crash on purpose, to grade the recovery: the renderer-kill
 grade (`tests/system/tests/test_renderer_recovery.py`, #6374) kills the app's
-web content process. It declares exactly that crash with
+web content process. On macOS that process is found by its responsible process,
+which every test app the runner starts shares, so the harness refuses a renderer
+it cannot tell apart from another test app's, and CI runs this grade in the
+macOS/Windows step that has the desktop to itself (`-n 1`): in the parallel bulk
+step it once killed the other worker's renderer. It declares exactly that crash with
 `@pytest.mark.expected_crash("renderer-gone", detail=<regex>, count=1)`. In that
 test's attempts, the first `count` matching records are reported as expected
 and do not fail the run. Any other crash still fails it, and so does a passing
