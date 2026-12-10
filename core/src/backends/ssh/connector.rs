@@ -26,6 +26,7 @@ use crate::config::SshConfig;
 use crate::connection::{EndCauseSlot, SessionEndCause};
 use crate::errors::{ConnectFailureKind, SessionError};
 
+use super::channel_send::send_while_reading;
 use super::remote_cwd;
 use super::remote_shell::{self, RemoteShell, SetupGate};
 use super::resize_nudge::SshResizeNudge;
@@ -332,7 +333,7 @@ fn note_shell_exit(msg: &russh::ChannelMsg, slot: &ShellExitSlot) -> bool {
 /// reports the shell's exit, recording a status it reports (#5801).
 async fn await_shell_exit(
     early: &mut std::collections::VecDeque<russh::ChannelMsg>,
-    channel: &mut russh::Channel<russh::client::Msg>,
+    channel: &mut russh::ChannelReadHalf,
     slot: &ShellExitSlot,
 ) {
     let deadline = tokio::time::Instant::now() + shell_exit::EXIT_STATUS_GRACE;
@@ -346,11 +347,11 @@ async fn await_shell_exit(
     }
 }
 
-/// The next message for the channel task: one read early (#5134) first, then
-/// the channel's own.
+/// The next message for the channel task: one read early (#5134) or taken in
+/// while a send waited (`channel_send`) first, then the channel's own.
 async fn next_channel_msg(
     early: &mut std::collections::VecDeque<russh::ChannelMsg>,
-    channel: &mut russh::Channel<russh::client::Msg>,
+    channel: &mut russh::ChannelReadHalf,
 ) -> Option<russh::ChannelMsg> {
     match early.pop_front() {
         Some(msg) => Some(msg),
@@ -911,6 +912,9 @@ impl SshConnector for RusshSshConnector {
             tracing::debug!("Windows OpenSSH host: nudging the shell after each resize");
         }
         tokio::spawn(async move {
+            // Read and written apart, so a send never stops the reading
+            // (`channel_send`).
+            let (mut channel_rx, channel_tx) = channel.split();
             // Why the channel ended on its own; `None` for a local close.
             let mut ended_by: Option<SessionEndCause> = None;
             // Whether the server said how the shell exited (#5801), and
@@ -936,7 +940,13 @@ impl SshConnector for RusshSshConnector {
                             echo_filter.arm(&data, std::time::Instant::now());
                         }
                         remote_shell::setup_trace(shell_requested_at, "send (gate burst)", &data);
-                        ok = should_continue_after_send(channel.data(&data[..]).await, "write");
+                        let sent = send_while_reading(
+                            channel_tx.data(&data[..]),
+                            &mut channel_rx,
+                            &mut early_msgs,
+                        )
+                        .await;
+                        ok = should_continue_after_send(sent, "write");
                         if !ok {
                             break;
                         }
@@ -976,8 +986,11 @@ impl SshConnector for RusshSshConnector {
                     .min(cwd_due.unwrap_or(far));
                 tokio::select! {
                     biased;
-                    // Outgoing commands (write / resize / close).
-                    cmd = cmd_rx.recv() => {
+                    // Outgoing commands (write / resize / close), once what
+                    // was taken in while sending is handled: queued input
+                    // must not keep the server's output waiting
+                    // (`channel_send`).
+                    cmd = cmd_rx.recv(), if early_msgs.is_empty() => {
                         match cmd {
                             Some(ChannelCmd::Write(data)) => {
                                 // Held (in order) until the setup has run, or sent now.
@@ -990,20 +1003,26 @@ impl SshConnector for RusshSshConnector {
                                     continue;
                                 };
                                 remote_shell::setup_trace(shell_requested_at, "send (user)", &data);
-                                if !should_continue_after_send(
-                                    channel.data(&data[..]).await,
-                                    "write",
-                                ) {
+                                let sent = send_while_reading(
+                                    channel_tx.data(&data[..]),
+                                    &mut channel_rx,
+                                    &mut early_msgs,
+                                )
+                                .await;
+                                if !should_continue_after_send(sent, "write") {
                                     ended_by = Some(SessionEndCause::IoError);
                                     break;
                                 }
                             }
                             Some(ChannelCmd::Resize(cols, rows)) => {
                                 echo_filter.set_width(u16::try_from(cols).unwrap_or(u16::MAX));
-                                if !should_continue_after_send(
-                                    channel.window_change(cols, rows, 0, 0).await,
-                                    "resize",
-                                ) {
+                                let sent = send_while_reading(
+                                    channel_tx.window_change(cols, rows, 0, 0),
+                                    &mut channel_rx,
+                                    &mut early_msgs,
+                                )
+                                .await;
+                                if !should_continue_after_send(sent, "resize") {
                                     ended_by = Some(SessionEndCause::IoError);
                                     break;
                                 }
@@ -1012,24 +1031,27 @@ impl SshConnector for RusshSshConnector {
                                 if let Some(nudge) =
                                     SshResizeNudge::after_window_change(nudge_after_resize)
                                 {
-                                    if !should_continue_after_send(
-                                        channel.data(nudge).await,
-                                        "resize nudge",
-                                    ) {
+                                    let sent = send_while_reading(
+                                        channel_tx.data(nudge),
+                                        &mut channel_rx,
+                                        &mut early_msgs,
+                                    )
+                                    .await;
+                                    if !should_continue_after_send(sent, "resize nudge") {
                                         ended_by = Some(SessionEndCause::IoError);
                                         break;
                                     }
                                 }
                             }
                             Some(ChannelCmd::Eof) | None => {
-                                let _ = channel.eof().await;
+                                let _ = channel_tx.eof().await;
                                 break;
                             }
                         }
                     }
                     // Incoming data from the server (first what was read
                     // while telling the shell, #5134).
-                    msg = next_channel_msg(&mut early_msgs, &mut channel) => {
+                    msg = next_channel_msg(&mut early_msgs, &mut channel_rx) => {
                         match msg {
                             Some(ChannelMsg::Data { ref data }) => {
                                 remote_shell::setup_trace(shell_requested_at, "recv", data);
@@ -1083,7 +1105,7 @@ impl SshConnector for RusshSshConnector {
             }
             // OpenSSH sends the exit status after the EOF (#5801).
             if ended_by_eof && !exit_reported {
-                await_shell_exit(&mut early_msgs, &mut channel, &exit_status_task).await;
+                await_shell_exit(&mut early_msgs, &mut channel_rx, &exit_status_task).await;
             }
             // Flag a refusal *before* signalling EOF or clearing `alive`, so the
             // reader thread (which exits on either signal) always sees the verdict.

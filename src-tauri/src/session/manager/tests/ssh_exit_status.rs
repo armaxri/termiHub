@@ -22,7 +22,7 @@ use crate::session::registry::build_desktop_registry;
 /// Upper bound for one wait. The exit usually lands within milliseconds.
 pub(super) const CEILING: Duration = Duration::from_secs(20);
 
-const PASSWORD: &str = "exit-status-pass";
+pub(super) const PASSWORD: &str = "exit-status-pass";
 
 /// The throwaway test server's host key is unknown; trust it (process-wide,
 /// first registration wins, same as the other src-tauri SSH tests).
