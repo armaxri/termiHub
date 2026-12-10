@@ -276,8 +276,11 @@
       "deltas": [
         {
           "summary": "SerialPort::set_configuration takes &self (Unix and Windows with_raw_mut build a ManuallyDrop serial2::SerialPort view from the raw fd/handle), so a port shared by reader and writer tasks can switch its baud rate; on Windows try_clone cannot do it because the duplicated handle cannot join a second IOCP",
-          "refs": ["https://github.com/armaxri/termiHub/issues/6944"],
-          "upstream_status": "Prepared, not yet submitted: patch and PR text in vendor/serial2-tokio/UPSTREAM.md; the fork retires on the first serial2-tokio release that carries it"
+          "refs": [
+            "https://github.com/armaxri/termiHub/issues/6944",
+            "https://github.com/de-vri-es/serial2-tokio-rs/pull/26"
+          ],
+          "upstream_status": "Submitted 2026-12-10 as de-vri-es/serial2-tokio-rs#26 (open); the fork retires on the first serial2-tokio release that carries it (then follow vendor/serial2-tokio/UPSTREAM.md -> Retiring the fork)"
         }
       ],
       "watch": {
