@@ -18,6 +18,7 @@ import { useAppStore } from "@/store/appStore";
 import { __emitSessionViewForTest, type ProjectedSessionLifecycle } from "@/store/sessionBridge";
 import { bytesToBase64, terminalDispatcher } from "@/services/events";
 import { promptOfTerminal, readTerminalPrompt } from "@/services/passwordPrompt";
+import { STOP_READ_LIMIT_MS } from "@/services/inputRecorder";
 import type { WaitForUserResult } from "@/services/workflowRunner";
 import {
   __resetSandboxHost,
@@ -809,8 +810,12 @@ describe("The recorder sees a prompt that has arrived (#6070)", () => {
     terminals.block = true;
     arrive("output");
     await typed("secret?");
-    const { secrets } = await stopped();
-    expect(secrets).toEqual([{ start: 0, end: 1, prompt: "" }]);
+    await settle(60);
+    act(() => store().stopRecording());
+    // The read gets a moment to answer (#7263); this one never does.
+    expect(store().recording?.stopping).toBe(true);
+    await settle(STOP_READ_LIMIT_MS + 20);
+    expect(store().recordedTake?.secrets).toEqual([{ start: 0, end: 1, prompt: "" }]);
   });
 
   it("judges a key typed during a repaint by what was there then", async () => {

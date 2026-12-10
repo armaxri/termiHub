@@ -64,6 +64,12 @@ interface Asked {
 /** How long a chunk waits for what it was typed at, before it counts as not known. */
 export const PROMPT_READ_LIMIT_MS = 5000;
 
+/**
+ * How long a Stop waits for the reads still pending (#7263). A read normally
+ * answers within milliseconds; one that has not answered by then stays not known.
+ */
+export const STOP_READ_LIMIT_MS = 1000;
+
 interface OpenRun {
   prompt: string;
   /** Set apart whatever the screen shows (#6025): it is never dropped as an echo. */
@@ -100,6 +106,8 @@ export class InputRecorder {
   private readonly asked: Asked[] = [];
   /** What cannot be told, as one run while nothing else comes between. */
   private unknown: OpenRun | null = null;
+  /** Called once nothing is pending any more ({@link InputRecorder.settle}). */
+  private settled: (() => void) | null = null;
 
   /** `onJudged` is called when a chunk was judged later than it was typed. */
   constructor(
@@ -153,6 +161,32 @@ export class InputRecorder {
     };
   }
 
+  /**
+   * Call `then` once every pending read has answered, or after `limitMs` at the
+   * latest (#7263): a Stop right after Enter must not leave that Enter out as a
+   * possible password only because its read had not returned yet. A read that has
+   * not answered by then stays not known, so its key stays kept apart. Calls
+   * `then` at once when nothing is pending. Returns a function that cancels it.
+   */
+  settle(limitMs: number, then: () => void): () => void {
+    if (this.asked.length === 0) {
+      then();
+      return () => {};
+    }
+    const done = () => {
+      if (this.settled !== done) return;
+      this.settled = null;
+      clock.clearTimeout(timer);
+      then();
+    };
+    this.settled = done;
+    const timer = clock.setTimeout(done, limitMs);
+    return () => {
+      if (this.settled === done) this.settled = null;
+      clock.clearTimeout(timer);
+    };
+  }
+
   /** The recording so far. A pending paste is not part of it. */
   finish(): Recorded {
     for (const asked of this.asked) asked.known = true;
@@ -184,6 +218,7 @@ export class InputRecorder {
     this.open = null;
     this.unknown = null;
     this.readPrompt = null;
+    this.settled = null;
   }
 
   /** Record `entry`, and find out what it was typed at. */
@@ -204,6 +239,7 @@ export class InputRecorder {
       }
       this.drain();
       if (!typing) this.onJudged();
+      if (this.asked.length === 0) this.settled?.();
     };
     if (apart !== undefined || !readPrompt) know(null);
     else readSafely(readPrompt, know);

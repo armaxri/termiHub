@@ -15,6 +15,7 @@ export function useRecordingLabel(): string | null {
   // Re-renders when a session drops or comes back.
   useProjectedSessionLifecycleMaps();
   if (!recording || recording.intoEditor !== null) return null;
+  if (recording.stopping) return t("terminalToolbar.chip.recordingStopping");
   if (effectiveExited(currentSessionView()[recording.tabId])) {
     return t("terminalToolbar.chip.recordingPaused");
   }
