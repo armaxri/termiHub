@@ -44,7 +44,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 #: Version string the ``code`` shim prints for ``code --version``.
 FAKE_CODE_VERSION = "1.99.0-termihub-shim"
@@ -517,28 +517,53 @@ def close_file_manager_folder(
             user32.PostMessageW(frame, _WM_CLOSE, 0, 0)
     except (AttributeError, OSError):
         pass
-
-
-# ── macOS: close the Finder windows a hand-off opened ────────────────────────
+# ── macOS: close the windows a hand-off opened ───────────────────────────────
 #
-# macOS opens folders with ``/usr/bin/open`` and hosted runners refuse Finder
-# automation, so :func:`close_file_manager_folder` cannot ask Finder to close
-# them. Left open, those windows outlive the test: when the class removes its
+# macOS hands folders and URLs to ``/usr/bin/open`` (an absolute path, so no
+# ``PATH`` shim can stand in), and hosted runners refuse Finder automation, so
+# :func:`close_file_manager_folder` cannot ask Finder to close what it opened.
+# Left open, those windows outlive the test: when the class removes its
 # workspace, Finder moves them to the temp folder (titled ``T``), and in the
 # OS-input step that ran later the native drag grade found Finder frontmost
 # mid-drag, one of them its front window. The input guard rightly refused to
-# inject (nightly 48643369627). So the test closes what it opened, through
-# the Accessibility API (the windows' close buttons): no Apple Event, no app
-# addressed by name, and only a window that appeared after the snapshot and is
-# titled with a folder the test opened.
+# inject (nightly 48643369627). The same nightly also still showed the Safari
+# window "Open in Browser" (embedded services) had opened half an hour before,
+# on a server long since stopped ("Failed to open page", #7288).
+#
+# So a test closes what it opened, through the Accessibility API (the windows'
+# close buttons): no Apple Event, no app addressed by name. A window is closed
+# only when all of these hold:
+#
+# * its number was not in the snapshot taken before the clicks (which lists
+#   every window, minimised and other-Space ones included), it is an ordinary
+#   app window, and its process is neither the test app nor the harness;
+# * its Accessibility frame is the frame of such a new window and of no window
+#   that process already had, so a tab opened in an existing browser window
+#   never closes that window;
+# * it shows what the test opened: a folder it opened, or the exact origin
+#   (loopback host and port) of the server it opened in the browser.
+#
+# A developer running the suite on their own Mac keeps every window they had.
 
 
-def on_screen_window_numbers(platform: str = sys.platform) -> Optional[frozenset[int]]:
-    """Every on-screen window's number (macOS), or ``None`` when it cannot say."""
+def window_numbers(platform: str = sys.platform) -> Optional[frozenset[int]]:
+    """Every window's number (macOS), or ``None`` when it cannot say.
+
+    Off-screen windows (minimised, on another Space) are included, so that none
+    of them can later pass for a window a hand-off opened.
+    """
     infos = _mac_window_infos(platform)
     if infos is None:
         return None
     return frozenset(int(i.get("kCGWindowNumber", 0)) for i in infos)
+
+
+def _is_app_window(info: dict) -> bool:
+    """An ordinary app window: layer 0 and larger than a pixel."""
+    if int(info.get("kCGWindowLayer", -1)) != 0:
+        return False
+    bounds = info.get("kCGWindowBounds") or {}
+    return int(bounds.get("Width", 0)) > 1 and int(bounds.get("Height", 0)) > 1
 
 
 def new_window_owner_pids(
@@ -551,17 +576,113 @@ def new_window_owner_pids(
     """
     pids: list[int] = []
     for info in infos:
-        if int(info.get("kCGWindowNumber", 0)) in before:
-            continue
-        if int(info.get("kCGWindowLayer", -1)) != 0:
-            continue
-        bounds = info.get("kCGWindowBounds") or {}
-        if int(bounds.get("Width", 0)) <= 1 or int(bounds.get("Height", 0)) <= 1:
+        if int(info.get("kCGWindowNumber", 0)) in before or not _is_app_window(info):
             continue
         pid = int(info.get("kCGWindowOwnerPID", -1))
         if pid > 0 and pid not in exclude and pid not in pids:
             pids.append(pid)
     return pids
+
+
+Frame = tuple[int, int, int, int]
+
+
+def _cg_frame(info: dict) -> Frame:
+    bounds = info.get("kCGWindowBounds") or {}
+    return (
+        int(round(float(bounds.get("X", 0)))),
+        int(round(float(bounds.get("Y", 0)))),
+        int(round(float(bounds.get("Width", 0)))),
+        int(round(float(bounds.get("Height", 0)))),
+    )
+
+
+def window_frames(
+    before: frozenset[int], infos: Sequence[dict], pid: int
+) -> tuple[list[Frame], list[Frame]]:
+    """``(new, old)`` frames of ``pid``'s windows: not in ``before``, and in it.
+
+    ``old`` holds every window ``pid`` already had, whatever its layer, so an
+    Accessibility window sharing a frame with one of them is never taken as new.
+    """
+    new: list[Frame] = []
+    old: list[Frame] = []
+    for info in infos:
+        if int(info.get("kCGWindowOwnerPID", -1)) != pid:
+            continue
+        if int(info.get("kCGWindowNumber", 0)) in before:
+            old.append(_cg_frame(info))
+        elif _is_app_window(info):
+            new.append(_cg_frame(info))
+    return new, old
+
+
+def is_new_window_frame(
+    frame: Optional[Frame], new: Sequence[Frame], old: Sequence[Frame], slack: int = 1
+) -> bool:
+    """Whether an Accessibility window with ``frame`` is one of the ``new`` windows.
+
+    It must match a new window's frame (within ``slack`` points) and no old
+    one's: a window the process already had is never closed, even when a new
+    window happens to sit exactly on top of it.
+    """
+    if frame is None:
+        return False
+
+    def same(a: Frame, b: Frame) -> bool:
+        return all(abs(x - y) <= slack for x, y in zip(a, b))
+
+    return any(same(frame, f) for f in new) and not any(same(frame, f) for f in old)
+
+
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _origin(url: str) -> Optional[tuple[str, int]]:
+    """``(host, port)`` of an http(s) URL, a bare ``host:port`` read as http."""
+    from urllib.parse import urlsplit
+
+    text = url.strip()
+    if not text:
+        return None
+    if "://" not in text:
+        text = "http://" + text
+    try:
+        parts = urlsplit(text)
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        return None
+    if port is None:
+        port = 443 if parts.scheme.lower() == "https" else 80
+    return parts.hostname.lower(), port
+
+
+def window_shows_url(texts: Sequence[str], url: str) -> bool:
+    """Whether a browser window described by ``texts`` shows ``url``'s origin.
+
+    ``texts`` are what Accessibility says about the window: its title, its
+    document URL (Safari), its address field (Chrome, Firefox). One of them
+    must name the same port and host as ``url``, loopback spellings
+    (``localhost``, ``127.0.0.1``, ``::1``) counting as one host. The port
+    is the test's own free port, so the user's own pages never match; a title
+    alone (``Index of /``, ``Failed to open page``) never does either.
+    """
+    want = _origin(url)
+    if want is None:
+        return False
+    host, port = want
+
+    def same_host(other: str) -> bool:
+        return other == host or (other in _LOOPBACK_HOSTS and host in _LOOPBACK_HOSTS)
+
+    for text in texts:
+        for token in str(text or "").split():
+            got = _origin(token)
+            if got is not None and got[1] == port and same_host(got[0]):
+                return True
+    return False
 
 
 def _mac_window_infos(platform: str = sys.platform) -> Optional[list[dict]]:
@@ -571,40 +692,186 @@ def _mac_window_infos(platform: str = sys.platform) -> Optional[list[dict]]:
         import Quartz  # noqa: PLC0415 — macOS-only dependency
     except ImportError:
         return None
-    options = Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements
+    options = Quartz.kCGWindowListOptionAll | Quartz.kCGWindowListExcludeDesktopElements
     return list(Quartz.CGWindowListCopyWindowInfo(options, Quartz.kCGNullWindowID) or [])
 
 
-def _ax_close_windows_titled(pid: int, folders: Sequence[str]) -> int:
-    """Press the close button of ``pid``'s windows titled with one of ``folders``."""
+def _ax_trusted() -> bool:
+    try:
+        from ApplicationServices import AXIsProcessTrusted  # noqa: PLC0415
+    except ImportError:
+        return False
+    return bool(AXIsProcessTrusted())
+
+
+def _ax_attr(element: Any, name: str) -> Any:
+    from ApplicationServices import AXUIElementCopyAttributeValue  # noqa: PLC0415
+
+    err, value = AXUIElementCopyAttributeValue(element, name, None)
+    return None if err else value
+
+
+def _ax_frame(element: Any) -> Optional[Frame]:
+    """``(x, y, width, height)`` of an AX window, top-left global points."""
+    from ApplicationServices import (  # noqa: PLC0415
+        AXValueGetValue,
+        kAXPositionAttribute,
+        kAXSizeAttribute,
+        kAXValueCGPointType,
+        kAXValueCGSizeType,
+    )
+
+    pos, size = _ax_attr(element, kAXPositionAttribute), _ax_attr(element, kAXSizeAttribute)
+    if pos is None or size is None:
+        return None
+    ok, point = AXValueGetValue(pos, kAXValueCGPointType, None)
+    ok2, extent = AXValueGetValue(size, kAXValueCGSizeType, None)
+    if not (ok and ok2):
+        return None
+    return (
+        int(round(point.x)),
+        int(round(point.y)),
+        int(round(extent.width)),
+        int(round(extent.height)),
+    )
+
+
+#: Roles whose value can hold a browser's address, and how far to look for one.
+_ADDRESS_ROLES = frozenset({"AXTextField", "AXComboBox"})
+_ADDRESS_SEARCH_NODES = 400
+_ADDRESS_SEARCH_DEPTH = 10
+
+
+class AxWindowText:
+    """What Accessibility says about one window, read lazily."""
+
+    def __init__(self, element: Any) -> None:
+        self._element = element
+
+    @property
+    def title(self) -> str:
+        from ApplicationServices import kAXTitleAttribute  # noqa: PLC0415
+
+        return str(_ax_attr(self._element, kAXTitleAttribute) or "")
+
+    def browser_texts(self) -> list[str]:
+        """Title, document URL and address-field values (a bounded walk)."""
+        from ApplicationServices import (  # noqa: PLC0415
+            kAXChildrenAttribute,
+            kAXDocumentAttribute,
+            kAXRoleAttribute,
+            kAXValueAttribute,
+        )
+
+        texts = [self.title, str(_ax_attr(self._element, kAXDocumentAttribute) or "")]
+        queue = [(self._element, 0)]
+        seen = 0
+        while queue and seen < _ADDRESS_SEARCH_NODES:
+            element, depth = queue.pop(0)
+            seen += 1
+            if str(_ax_attr(element, kAXRoleAttribute) or "") in _ADDRESS_ROLES:
+                value = _ax_attr(element, kAXValueAttribute)
+                if isinstance(value, str):
+                    texts.append(value)
+            if depth < _ADDRESS_SEARCH_DEPTH:
+                queue.extend((c, depth + 1) for c in (_ax_attr(element, kAXChildrenAttribute) or []))
+        return texts
+
+
+WindowMatch = Callable[[AxWindowText], bool]
+
+
+@dataclass
+class AxWindow:
+    """One Accessibility window of an app: its frame, its text, its close button."""
+
+    frame: Optional[Frame]
+    text: AxWindowText
+    close: Callable[[], bool]
+
+
+def _ax_app_windows(pid: int) -> list[AxWindow]:
+    """``pid``'s Accessibility windows, or none when they cannot be read."""
     try:
         from ApplicationServices import (  # noqa: PLC0415
-            AXIsProcessTrusted,
-            AXUIElementCopyAttributeValue,
             AXUIElementCreateApplication,
             AXUIElementPerformAction,
             kAXCloseButtonAttribute,
             kAXPressAction,
-            kAXTitleAttribute,
             kAXWindowsAttribute,
         )
     except ImportError:
-        return 0
-    if not AXIsProcessTrusted():
-        return 0
-    err, windows = AXUIElementCopyAttributeValue(
-        AXUIElementCreateApplication(pid), kAXWindowsAttribute, None
-    )
-    if err or not windows:
+        return []
+
+    def closer(window: Any) -> Callable[[], bool]:
+        def close() -> bool:
+            button = _ax_attr(window, kAXCloseButtonAttribute)
+            return button is not None and AXUIElementPerformAction(button, kAXPressAction) == 0
+
+        return close
+
+    windows = _ax_attr(AXUIElementCreateApplication(pid), kAXWindowsAttribute) or []
+    return [AxWindow(_ax_frame(w), AxWindowText(w), closer(w)) for w in windows]
+
+
+def close_matching_new_windows(
+    before: frozenset[int],
+    infos: Sequence[dict],
+    matches: WindowMatch,
+    *,
+    exclude: Sequence[int] = (),
+    app_windows: Callable[[int], Sequence[AxWindow]] = _ax_app_windows,
+) -> int:
+    """One pass: close every new window ``matches`` accepts; return how many.
+
+    ``infos`` is the current window list. A process is looked at only when it
+    owns a new app window and is not in ``exclude``; of its Accessibility
+    windows only those whose frame is a new window's and no old window's are
+    offered to ``matches`` (:func:`is_new_window_frame`).
+    """
+    closed = 0
+    for pid in new_window_owner_pids(before, infos, exclude):
+        new, old = window_frames(before, infos, pid)
+        for window in app_windows(pid):
+            if is_new_window_frame(window.frame, new, old) and matches(window.text):
+                closed += 1 if window.close() else 0
+    return closed
+
+
+def close_new_windows(
+    matches: WindowMatch,
+    before: Optional[frozenset[int]],
+    *,
+    exclude: Sequence[int] = (),
+    timeout: float = 5.0,
+    platform: str = sys.platform,
+) -> int:
+    """Close the windows opened since ``before`` that ``matches`` accepts (macOS).
+
+    ``before`` is :func:`window_numbers` taken ahead of the clicks. Only new
+    app windows of processes outside ``exclude`` are offered to ``matches``
+    (see the section comment above). Waits up to ``timeout`` for such a window
+    (the hand-off is asynchronous), closes every one, then once more after a
+    short settle for a late one. Best effort: it never fails the test, and it
+    is a no-op off macOS, without a snapshot or without the Accessibility
+    permission. Returns how many windows it closed.
+    """
+    if platform != "darwin" or before is None or not _ax_trusted():
         return 0
     closed = 0
-    for window in windows:
-        err, title = AXUIElementCopyAttributeValue(window, kAXTitleAttribute, None)
-        if err or not any(title_names_folder(str(title or ""), f) for f in folders):
-            continue
-        err, button = AXUIElementCopyAttributeValue(window, kAXCloseButtonAttribute, None)
-        if not err and button is not None and AXUIElementPerformAction(button, kAXPressAction) == 0:
-            closed += 1
+    quiet_since: Optional[float] = None
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        infos = _mac_window_infos(platform) or []
+        now = close_matching_new_windows(before, infos, matches, exclude=exclude)
+        closed += now
+        if now:
+            quiet_since = None
+        elif closed:
+            quiet_since = quiet_since or time.monotonic()
+            if time.monotonic() - quiet_since >= 1.0:
+                break
+        time.sleep(0.25)
     return closed
 
 
@@ -618,30 +885,39 @@ def close_new_folder_windows(
 ) -> int:
     """Close the file-manager windows on ``folders`` opened since ``before`` (macOS).
 
-    ``before`` is :func:`on_screen_window_numbers` taken ahead of the clicks.
-    Waits up to ``timeout`` for such a window (the hand-off is asynchronous),
-    closes every one, then once more after a short settle for a late one.
-    Best effort, like :func:`close_file_manager_folder`: it never fails the
-    test, and it is a no-op off macOS or without the Accessibility permission.
-    Returns how many windows it closed.
+    See :func:`close_new_windows`; a window counts when its title names one
+    of ``folders`` (Finder titles a folder window with the folder's name).
     """
-    if platform != "darwin" or before is None or not folders:
+    if not folders:
         return 0
-    closed = 0
-    quiet_since: Optional[float] = None
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        infos = _mac_window_infos(platform) or []
-        now = sum(
-            _ax_close_windows_titled(pid, folders)
-            for pid in new_window_owner_pids(before, infos, exclude)
-        )
-        closed += now
-        if now:
-            quiet_since = None
-        elif closed:
-            quiet_since = quiet_since or time.monotonic()
-            if time.monotonic() - quiet_since >= 1.0:
-                break
-        time.sleep(0.25)
-    return closed
+    return close_new_windows(
+        lambda w: any(title_names_folder(w.title, f) for f in folders),
+        before,
+        exclude=exclude,
+        timeout=timeout,
+        platform=platform,
+    )
+
+
+def close_new_browser_windows(
+    url: str,
+    before: Optional[frozenset[int]],
+    *,
+    exclude: Sequence[int] = (),
+    timeout: float = 10.0,
+    platform: str = sys.platform,
+) -> int:
+    """Close the browser windows on ``url``'s origin opened since ``before`` (macOS).
+
+    See :func:`close_new_windows` and :func:`window_shows_url`. The default
+    ``timeout`` allows for a browser that was not running to start.
+    """
+    if _origin(url) is None:
+        return 0
+    return close_new_windows(
+        lambda w: window_shows_url(w.browser_texts(), url),
+        before,
+        exclude=exclude,
+        timeout=timeout,
+        platform=platform,
+    )

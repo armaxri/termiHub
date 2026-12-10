@@ -19,6 +19,7 @@ hosts shipping a ``curl`` without ``tftp://`` (issue #964).
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import urllib.request
 from pathlib import Path
@@ -35,6 +36,7 @@ from termihub_harness import (
     TerminalUi,
     unique_name,
 )
+from termihub_harness.external_shims import close_new_browser_windows, window_numbers
 from termihub_harness.ui.embedded_services import served_folder
 from termihub_harness.transfers import (
     TftpUnavailable,
@@ -428,16 +430,30 @@ class TestEmbeddedServices(
         Selecting it opens the URL via a Tauri opener plugin (best-effort); we
         assert the item is present for HTTP, selectable, and that the menu closes —
         and that the item is *not* rendered for a non-HTTP (FTP) server.
+
+        On macOS the URL goes to the real default browser (``/usr/bin/open`` takes
+        no ``PATH`` shim). The browser window it opens is closed again, while the
+        server still runs: left behind, it outlived the step as "Failed to open
+        page" and was a candidate for macOS to activate during the later OS-input
+        grades (#7288). Only a window that is new since the click and shows this
+        server's own address is closed, never one the user already had.
         """
-        http = self.create_server(unique_name("ctx-http"), proto="http", port=self.free_port())
+        port = self.free_port()
+        http = self.create_server(unique_name("ctx-http"), proto="http", port=port)
         self.start_server(http["id"])
         self.open_server_menu(http["id"])
         assert self.driver.exists(f"ctx-open-browser-{http['id']}"), "HTTP should offer Open in Browser"
-        self.driver.click(f"ctx-open-browser-{http['id']}")
-        self.wait(
-            lambda: not self.driver.exists(f"ctx-open-browser-{http['id']}"),
-            what="the context menu to close after Open in Browser",
-        )
+        windows_before = window_numbers()
+        try:
+            self.driver.click(f"ctx-open-browser-{http['id']}")
+            self.wait(
+                lambda: not self.driver.exists(f"ctx-open-browser-{http['id']}"),
+                what="the context menu to close after Open in Browser",
+            )
+        finally:
+            close_new_browser_windows(
+                f"http://localhost:{port}", windows_before, exclude=(self.app.pid or 0, os.getpid())
+            )
 
         ftp = self.create_server(unique_name("ctx-ftp"), proto="ftp", port=self.free_port())
         self.start_server(ftp["id"])

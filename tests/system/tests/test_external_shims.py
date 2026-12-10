@@ -18,19 +18,25 @@ import pytest
 
 from termihub_harness.external_shims import (
     FAKE_CODE_VERSION,
+    AxWindow,
     ExplorerTitle,
     HandoffShims,
     Invocation,
+    close_matching_new_windows,
+    close_new_browser_windows,
     close_new_folder_windows,
     explorer_folder_titles,
+    is_new_window_frame,
     long_path,
     new_titles_naming,
     new_window_owner_pids,
-    on_screen_window_numbers,
     parse_shell_windows,
     path_from_location_url,
     same_path,
     title_names_folder,
+    window_frames,
+    window_numbers,
+    window_shows_url,
     write_launcher,
 )
 
@@ -199,12 +205,12 @@ def test_long_path_keeps_an_existing_folder(tmp_path):
     assert long_path(str(target)).endswith("a long folder name")
 
 
-def _cg_window(number, pid, *, layer=0, width=400, height=300, name=""):
+def _cg_window(number, pid, *, layer=0, width=400, height=300, name="", x=10, y=40):
     return {
         "kCGWindowNumber": number,
         "kCGWindowOwnerPID": pid,
         "kCGWindowLayer": layer,
-        "kCGWindowBounds": {"X": 10, "Y": 40, "Width": width, "Height": height},
+        "kCGWindowBounds": {"X": x, "Y": y, "Width": width, "Height": height},
         "kCGWindowName": name,
     }
 
@@ -239,8 +245,146 @@ def test_finder_window_titles_name_the_opened_folder():
 
 
 def test_closing_folder_windows_is_inert_off_macos_or_without_a_snapshot():
-    assert on_screen_window_numbers(platform="linux") is None
-    assert on_screen_window_numbers(platform="win32") is None
+    assert window_numbers(platform="linux") is None
+    assert window_numbers(platform="win32") is None
     assert close_new_folder_windows(["/tmp/x"], frozenset(), platform="linux") == 0
     assert close_new_folder_windows(["/tmp/x"], None, platform="darwin") == 0
     assert close_new_folder_windows([], frozenset(), platform="darwin") == 0
+
+
+# ── #7288: the browser window "Open in Browser" opened ───────────────────────
+
+SERVED = "http://localhost:51234"
+
+
+class _FakeText:
+    def __init__(self, title="", document="", address=""):
+        self.title = title
+        self._texts = [title, document, address]
+
+    def browser_texts(self):
+        return list(self._texts)
+
+
+class _FakeAx:
+    """A browser's Accessibility windows; records which ones were closed."""
+
+    def __init__(self):
+        self.windows = {}
+        self.closed = []
+
+    def add(self, pid, name, frame, **text):
+        def close():
+            self.closed.append(name)
+            return True
+
+        self.windows.setdefault(pid, []).append(AxWindow(frame, _FakeText(**text), close))
+
+    def __call__(self, pid):
+        return self.windows.get(pid, [])
+
+
+def _close_browser_pass(before, infos, ax, exclude=(100, 200)):
+    return close_matching_new_windows(
+        before,
+        infos,
+        lambda w: window_shows_url(w.browser_texts(), SERVED),
+        exclude=exclude,
+        app_windows=ax,
+    )
+
+
+def test_browser_window_shows_only_the_served_origin():
+    assert window_shows_url(["Index of /", "http://localhost:51234/", ""], SERVED)
+    assert window_shows_url(["", "", "localhost:51234/"], SERVED)  # Chrome's address field
+    assert window_shows_url(["127.0.0.1:51234/ - Firefox"], SERVED)  # loopback spellings
+    assert window_shows_url(["http://[::1]:51234/sub/"], SERVED)
+    # Titles alone never match: the user may have any page titled like that.
+    assert not window_shows_url(["Failed to open page", "", ""], SERVED)
+    assert not window_shows_url(["Index of /", "", "localhost"], SERVED)
+    # Another port, a longer port, another host: the user's own pages.
+    assert not window_shows_url(["http://localhost:5123/"], SERVED)
+    assert not window_shows_url(["http://localhost:512345/"], SERVED)
+    assert not window_shows_url(["http://example.com:51234/"], SERVED)
+    assert not window_shows_url(["https://localhost/"], SERVED)
+    assert not window_shows_url(["http://localhost:51234/"], "not a url")
+
+
+def test_a_frame_shared_with_an_old_window_is_never_new():
+    a, b = (10, 40, 800, 600), (60, 90, 800, 600)
+    assert is_new_window_frame(b, [b], [a])
+    assert is_new_window_frame((61, 90, 800, 600), [b], [a])  # rounding slack
+    assert not is_new_window_frame(a, [b], [a])
+    assert not is_new_window_frame(a, [a], [a])  # a new window right on top of an old one
+    assert not is_new_window_frame(None, [b], [])
+    assert not is_new_window_frame(b, [], [])
+
+
+def test_window_frames_split_a_process_into_new_and_old():
+    before = frozenset({1, 2})
+    infos = [
+        _cg_window(1, 500, x=0),
+        _cg_window(2, 500, layer=3, x=5),  # an old panel still counts as old
+        _cg_window(3, 500, x=50),
+        _cg_window(4, 500, layer=25, x=70),  # a new non-app window is not new
+        _cg_window(5, 600, x=90),  # another process
+    ]
+    new, old = window_frames(before, infos, 500)
+    assert new == [(50, 40, 400, 300)]
+    assert old == [(0, 40, 400, 300), (5, 40, 400, 300)]
+
+
+def test_the_users_own_browser_windows_are_never_closed():
+    """The user runs the suite with their own browser open (#7288).
+
+    Their window existed before the click, so it stays even when the hand-off
+    opened the served page as a tab in it; their new window on another page
+    stays too. Only the new window on the served origin is closed.
+    """
+    browser, app, harness = 59946, 100, 200
+    users_old, users_new, ours = (0, 25, 1200, 800), (300, 300, 900, 700), (40, 60, 1000, 700)
+    before = frozenset({10, 11})
+    infos = [
+        _cg_window(10, browser, x=0, y=25, width=1200, height=800),
+        _cg_window(11, browser, x=0, y=25, width=1200, height=800, layer=0),
+        _cg_window(20, browser, x=300, y=300, width=900, height=700),
+        _cg_window(21, browser, x=40, y=60, width=1000, height=700),
+        _cg_window(22, app),
+    ]
+    ax = _FakeAx()
+    # The served page became the user's active tab: same URL, old window.
+    ax.add(browser, "users-old", users_old, title="Index of /", document=SERVED + "/")
+    ax.add(browser, "users-new", users_new, title="Mail", document="https://mail.example/")
+    ax.add(browser, "ours", ours, title="Index of /", document=SERVED + "/")
+    ax.add(app, "app", (10, 40, 400, 300), document=SERVED + "/")
+    assert _close_browser_pass(before, infos, ax, exclude=(app, harness)) == 1
+    assert ax.closed == ["ours"]
+
+
+def test_nothing_is_closed_when_the_hand_off_opened_no_new_window():
+    """A tab in an existing window, or a browser not reachable: nothing new."""
+    browser = 59946
+    before = frozenset({10})
+    infos = [_cg_window(10, browser)]
+    ax = _FakeAx()
+    ax.add(browser, "users", (10, 40, 400, 300), title="x", document=SERVED + "/")
+    assert _close_browser_pass(before, infos, ax) == 0
+    assert ax.closed == []
+
+
+def test_a_new_window_without_the_served_address_stays():
+    """A Safari error page titled "Failed to open page" with no address shown
+    cannot be told from the user's own, so it is left alone."""
+    browser = 59946
+    infos = [_cg_window(30, browser)]
+    ax = _FakeAx()
+    ax.add(browser, "error", (10, 40, 400, 300), title="Failed to open page")
+    assert _close_browser_pass(frozenset(), infos, ax) == 0
+    assert ax.closed == []
+
+
+def test_closing_browser_windows_is_inert_off_macos_or_without_a_snapshot():
+    assert close_new_browser_windows(SERVED, frozenset(), platform="linux") == 0
+    assert close_new_browser_windows(SERVED, frozenset(), platform="win32") == 0
+    assert close_new_browser_windows(SERVED, None, platform="darwin") == 0
+    assert close_new_browser_windows("not a url", frozenset(), platform="darwin") == 0
