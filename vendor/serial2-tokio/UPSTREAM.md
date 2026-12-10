@@ -2,7 +2,14 @@
 
 Prepared submission of this fork's only delta to
 [de-vri-es/serial2-tokio-rs](https://github.com/de-vri-es/serial2-tokio-rs), so the fork can be
-retired (#6944). Nothing has been submitted yet: a maintainer opens the pull request.
+retired (#6944).
+
+- **Status:** submitted 2026-12-10 as
+  [de-vri-es/serial2-tokio-rs#26](https://github.com/de-vri-es/serial2-tokio-rs/pull/26)
+  ("Let SerialPort::set_configuration() take &self"), open and awaiting upstream review.
+- **Drop the fork** once a `serial2-tokio` release includes that change. Merging the pull
+  request is not enough: the workspace consumes the crates.io release. The steps are in
+  [Retiring the fork](#retiring-the-fork).
 
 - **Base:** `main` at `3e3de635b1b25c19ba6969145bf4ab7b276d2aaf` (0.1.26). The patch also applies
   unchanged to `v0.1.25` (`03648bcb`), which termiHub vendors. Checked with `git apply --check`
@@ -58,6 +65,9 @@ A CHANGELOG line, if the maintainer wants one in the PR:
 ```
 
 ## How to submit
+
+Done on 2026-12-10 ([#26](https://github.com/de-vri-es/serial2-tokio-rs/pull/26)). The steps stay
+here in case the pull request has to be re-submitted.
 
 1. Fork `de-vri-es/serial2-tokio-rs` and branch from `main`.
 2. save the diff below as `set-configuration-shared.patch` and `git apply` it (if `main` moved, re-apply by hand: four small hunks).
