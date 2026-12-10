@@ -421,6 +421,13 @@ all and undo on a Windows remote. <kbd>Control</kbd> still sends
 <kbd>Ctrl</kbd>. The toolbar's keyboard hint says **⌘ = Ctrl**, and its **Send
 Windows key** button presses the Windows key.
 
+While the canvas holds the keyboard, the macOS menu's own ⌘ shortcuts do not
+act in termiHub: <kbd>Cmd</kbd>+<kbd>Q</kbd>, <kbd>Cmd</kbd>+<kbd>H</kbd> and
+<kbd>Cmd</kbd>+<kbd>M</kbd> reach the remote as <kbd>Ctrl</kbd>+<kbd>Q</kbd>,
+<kbd>Ctrl</kbd>+<kbd>H</kbd> and <kbd>Ctrl</kbd>+<kbd>M</kbd>, as in Microsoft
+Remote Desktop. To quit, hide or minimise termiHub, release the keyboard first
+with the release chord, or use the menu bar.
+
 To send <kbd>Cmd</kbd> as the Windows (Super) key instead, choose **Windows
 key** in **Settings → Keyboard → ⌘ Command key in remote desktops sends**. The
 setting applies to every remote desktop and takes effect at once. Other
