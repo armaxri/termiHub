@@ -20,6 +20,11 @@ const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** [CSS file under src/, selector that paints --bg-selected and must redirect]. */
 const SELECTED_REDIRECTS: [string, string][] = [
   ["components/Sidebar/ConnectionList.css", ".connection-tree__item--selected"],
+  // A background session's actions beside the selected row's button (#7270).
+  [
+    "components/Sidebar/ConnectionList.css",
+    ".connection-tree__item-row:has(> .connection-tree__item--selected)\n  > .connection-tree__persistent-actions",
+  ],
   ["components/Sidebar/FileBrowser.css", ".file-browser__row-wrapper--selected"],
   ["components/Sidebar/FileBrowser.css", ".file-browser__row-wrapper--drop-valid"],
   ["components/Sidebar/FileBrowser.css", ".file-browser__row-wrapper--drop-valid:hover"],
