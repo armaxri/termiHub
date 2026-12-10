@@ -960,6 +960,20 @@
     padding-right: var(--spacing-xs);
   }
 
+  /* Shown, Attach and Stop take no extra room from the name: the name ends at
+     the first button and the buttons sit edge to edge. Each icon already keeps
+     its button's own inset clear around it, and the focus ring is drawn inside
+     the button. Linux hints glyphs to whole pixels, which widens a name. With
+     the gaps kept, a running row at the minimum width showed only "Nig…". */
+  .connection-tree__item-row:has(> .connection-tree__persistent-actions):is(:hover, :focus-within)
+    > .connection-tree__item {
+    padding-right: 0;
+  }
+
+  .connection-tree__item-row > .connection-tree__persistent-actions {
+    gap: 0;
+  }
+
   /* And its ∞ while they show: the actions and the state dot already say it
      is a background session, and the name keeps a readable start. */
   .connection-tree__item-row:has(> .connection-tree__persistent-actions):is(:hover, :focus-within)
