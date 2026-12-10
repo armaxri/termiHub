@@ -14,9 +14,6 @@ where
     User: UserDetail + 'static,
 {
     pub async fn listen_proxy_protocol(mut self) -> std::result::Result<(), ServerError> {
-        // termiHub fork delta (armaxri/termiHub#4100).
-        let listener = crate::server::ftpserver::bind_control_listener(self.prebound.take(), self.bind_address).await?;
-
         // all sessions use this callback to request for a passive listening port.
         let (switchboard_msg_tx, mut switchboard_msg_rx): (SwitchboardSender<Storage, User>, SwitchboardReceiver<Storage, User>) = channel(1);
         // channel for handling proxy protocol headers
@@ -28,7 +25,7 @@ where
             // - channel messages originating from PASV, to handle the passive listening port
 
             tokio::select! {
-                Ok((tcp_stream, socket_addr)) = listener.accept() => {
+                Ok((tcp_stream, socket_addr)) = self.listener.accept() => {
                     // termiHub fork delta (armaxri/termiHub#4100).
                     // Refuse peers the filter does not allow before reading anything, so their
                     // PROXY header is never trusted.

@@ -1,23 +1,33 @@
-//! Contains code pertaining to the FTP *data* channel
+//! Contains code pertaining to the FTP *data* channel.
+//!
+//! Data-channel transport/TLS setup lives in [`transport`], and transfer logging/metrics helpers
+//! live in [`stats`]. This module owns peer-IP verification, session handoff
+//! ([`spawn_processing`]), and execution of data-transfer commands (`RETR`, `STOR`, `APPE`,
+//! `LIST`, `NLST`, `MLSD`).
 
+mod stats;
+mod transport;
+
+use self::{
+    stats::{HumanBytes, HumanDuration, TransferSpeed, categorize_and_register_error},
+    transport::{DataTlsPolicy, reader, report_tls_error, shutdown_writer, writer},
+};
 use super::{
-    chancomms::{ControlChanMsg, DataChanMsg},
+    chancomms::{ControlChanMsg, DataChanCmd, DataChanMsg},
+    session::SharedSession,
     tls::FtpsConfig,
 };
-use crate::server::session::SharedSession;
 use crate::{
     auth::UserDetail,
+    metrics,
     storage::{Error, ErrorKind, Metadata, StorageBackend},
 };
-
-use crate::server::chancomms::DataChanCmd;
-use std::{path::PathBuf, sync::Arc};
-use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf};
-use tokio::net::TcpStream;
-use tokio::sync::mpsc::{Receiver, Sender};
-use tokio_rustls::TlsAcceptor;
-
-use crate::metrics;
+use std::{net::IpAddr, path::PathBuf, sync::Arc, time::Instant};
+use tokio::{
+    io::AsyncWriteExt,
+    net::TcpStream,
+    sync::mpsc::{Receiver, Sender},
+};
 
 #[derive(Debug)]
 struct DataCommandExecutor<Storage, User>
@@ -31,72 +41,10 @@ where
     pub control_msg_tx: Sender<ControlChanMsg>,
     pub storage: Arc<Storage>,
     pub cwd: PathBuf,
-    pub ftps_mode: FtpsConfig,
+    pub tls_policy: DataTlsPolicy,
     pub logger: slog::Logger,
     pub data_cmd_rx: Option<Receiver<DataChanCmd>>,
     pub data_abort_rx: Option<Receiver<()>>,
-}
-
-use std::fmt;
-use std::pin::Pin;
-use std::task::{Context, Poll};
-use std::time::Instant;
-
-struct MeasuringWriter<W> {
-    writer: W,
-    command: &'static str,
-}
-
-struct MeasuringReader<R> {
-    reader: R,
-    command: &'static str,
-}
-
-impl<W: AsyncWrite + Unpin> AsyncWrite for MeasuringWriter<W> {
-    fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> std::task::Poll<Result<usize, std::io::Error>> {
-        let this = self.get_mut();
-
-        let result = Pin::new(&mut this.writer).poll_write(cx, buf);
-        if let Poll::Ready(Ok(bytes_written)) = &result {
-            metrics::inc_sent_bytes(*bytes_written, this.command);
-        }
-
-        result
-    }
-
-    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        let this = self.get_mut();
-        Pin::new(&mut this.writer).poll_flush(cx)
-    }
-
-    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        let this = self.get_mut();
-        Pin::new(&mut this.writer).poll_shutdown(cx)
-    }
-}
-
-impl<R: AsyncRead + Unpin> AsyncRead for MeasuringReader<R> {
-    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
-        let this = self.get_mut();
-        let result = Pin::new(&mut this.reader).poll_read(cx, buf);
-        if let Poll::Ready(Ok(())) = &result {
-            let bytes_read = buf.filled().len();
-            metrics::inc_received_bytes(bytes_read, this.command);
-        }
-        result
-    }
-}
-
-impl<W> MeasuringWriter<W> {
-    fn new(writer: W, command: &'static str) -> MeasuringWriter<W> {
-        Self { writer, command }
-    }
-}
-
-impl<R> MeasuringReader<R> {
-    fn new(reader: R, command: &'static str) -> MeasuringReader<R> {
-        Self { reader, command }
-    }
 }
 
 impl<Storage, User> DataCommandExecutor<Storage, User>
@@ -168,7 +116,13 @@ where
     async fn exec_retr(self, path: String, start_pos: u64) {
         let path = self.cwd.join(path);
         let tx: Sender<ControlChanMsg> = self.control_msg_tx.clone();
-        let mut output = Self::writer(self.socket, self.ftps_mode, "retr").await;
+        let mut output = match writer(self.socket, self.tls_policy, &self.logger, "retr").await {
+            Ok(writer) => writer,
+            Err(err) => {
+                report_tls_error(&self.logger, &tx, err).await;
+                return;
+            }
+        };
 
         let start_time = Instant::now();
         let result = self
@@ -176,17 +130,7 @@ where
             .get_into((*self.user).as_ref().unwrap(), path.clone(), start_pos, &mut output)
             .await;
 
-        if let Err(err) = output.shutdown().await {
-            match err.kind() {
-                std::io::ErrorKind::BrokenPipe => {
-                    slog::debug!(self.logger, "Output stream was already closed by peer after RETR: {:?}", err);
-                }
-                std::io::ErrorKind::NotConnected => {
-                    slog::debug!(self.logger, "Output stream was already closed after RETR: {:?}", err);
-                }
-                _ => slog::warn!(self.logger, "Could not shutdown output stream after RETR: {:?}", err),
-            }
-        }
+        shutdown_writer(output.as_mut(), &self.logger, "RETR").await;
 
         let duration = start_time.elapsed();
         match result {
@@ -263,17 +207,16 @@ where
     async fn exec_stor(self, path: String, start_pos: u64) {
         let path = self.cwd.join(path);
         let tx = self.control_msg_tx.clone();
+        let input = match reader(self.socket, self.tls_policy, &self.logger, "stor").await {
+            Ok(reader) => reader,
+            Err(err) => {
+                report_tls_error(&self.logger, &tx, err).await;
+                return;
+            }
+        };
 
         let start_time = Instant::now();
-        let put_result = self
-            .storage
-            .put(
-                (*self.user).as_ref().unwrap(),
-                Self::reader(self.socket, self.ftps_mode, "stor").await,
-                path.clone(),
-                start_pos,
-            )
-            .await;
+        let put_result = self.storage.put((*self.user).as_ref().unwrap(), input, path.clone(), start_pos).await;
         let duration = start_time.elapsed();
 
         match put_result {
@@ -322,6 +265,13 @@ where
     async fn exec_appe(self, path: String) {
         let path = self.cwd.join(&path);
         let tx = self.control_msg_tx.clone();
+        let input = match reader(self.socket, self.tls_policy, &self.logger, "appe").await {
+            Ok(reader) => reader,
+            Err(err) => {
+                report_tls_error(&self.logger, &tx, err).await;
+                return;
+            }
+        };
 
         // Get current file size, or 0 if file doesn't exist
         let start_pos = match self.storage.metadata((*self.user).as_ref().unwrap(), &path).await {
@@ -330,15 +280,7 @@ where
         };
 
         let start_time = Instant::now();
-        let put_result = self
-            .storage
-            .put(
-                (*self.user).as_ref().unwrap(),
-                Self::reader(self.socket, self.ftps_mode, "appe").await,
-                path.clone(),
-                start_pos,
-            )
-            .await;
+        let put_result = self.storage.put((*self.user).as_ref().unwrap(), input, path.clone(), start_pos).await;
         let duration = start_time.elapsed();
 
         match put_result {
@@ -381,7 +323,13 @@ where
     async fn exec_list_variant(self, path: Option<String>, command: ListCommand) {
         let path = self.resolve_path(path);
         let tx = self.control_msg_tx.clone();
-        let mut output = Self::writer(self.socket, self.ftps_mode.clone(), command.as_lower_str()).await;
+        let mut output = match writer(self.socket, self.tls_policy, &self.logger, command.as_lower_str()).await {
+            Ok(writer) => writer,
+            Err(err) => {
+                report_tls_error(&self.logger, &tx, err).await;
+                return;
+            }
+        };
 
         let start_time = Instant::now();
 
@@ -400,17 +348,7 @@ where
                 let mut input = cursor;
                 let result = tokio::io::copy(&mut input, &mut output).await;
 
-                if let Err(err) = output.shutdown().await {
-                    match err.kind() {
-                        std::io::ErrorKind::BrokenPipe => {
-                            slog::debug!(self.logger, "Output stream was already closed by peer after {}: {:?}", command.as_str(), err);
-                        }
-                        std::io::ErrorKind::NotConnected => {
-                            slog::debug!(self.logger, "Output stream was already closed after {}: {:?}", command.as_str(), err);
-                        }
-                        _ => slog::warn!(self.logger, "Could not shutdown output stream after {}: {:?}", command.as_str(), err),
-                    }
-                }
+                shutdown_writer(output.as_mut(), &self.logger, command.as_str()).await;
                 let duration = start_time.elapsed();
 
                 match result {
@@ -441,6 +379,9 @@ where
 
                         let err = Error::from(e);
                         categorize_and_register_error(&self.logger, &err, command.as_lower_str());
+                        if let Err(err) = tx.send(ControlChanMsg::ConnectionReset).await {
+                            slog::error!(self.logger, "Could not notify control channel of failed {}: {:?}", command.as_str(), err);
+                        }
                     }
                 }
             }
@@ -469,7 +410,13 @@ where
     async fn exec_mlsd(self, path: Option<String>) {
         let path = self.resolve_path(path);
         let tx = self.control_msg_tx.clone();
-        let mut output = Self::writer(self.socket, self.ftps_mode.clone(), "mlsd").await;
+        let mut output = match writer(self.socket, self.tls_policy, &self.logger, "mlsd").await {
+            Ok(writer) => writer,
+            Err(err) => {
+                report_tls_error(&self.logger, &tx, err).await;
+                return;
+            }
+        };
 
         let start_time = Instant::now();
 
@@ -497,17 +444,7 @@ where
                 let mut input = std::io::Cursor::new(buffer.into_bytes());
                 let result = tokio::io::copy(&mut input, &mut output).await;
 
-                if let Err(err) = output.shutdown().await {
-                    match err.kind() {
-                        std::io::ErrorKind::BrokenPipe => {
-                            slog::debug!(self.logger, "Output stream was already closed by peer after MLSD: {:?}", err);
-                        }
-                        std::io::ErrorKind::NotConnected => {
-                            slog::debug!(self.logger, "Output stream was already closed after MLSD: {:?}", err);
-                        }
-                        _ => slog::warn!(self.logger, "Could not shutdown output stream after MLSD: {:?}", err),
-                    }
-                }
+                shutdown_writer(output.as_mut(), &self.logger, "MLSD").await;
 
                 let duration = start_time.elapsed();
 
@@ -535,7 +472,7 @@ where
                             HumanDuration(duration),
                             err
                         );
-                        if let Err(err) = tx.send(ControlChanMsg::WriteFailed).await {
+                        if let Err(err) = tx.send(ControlChanMsg::ConnectionReset).await {
                             slog::error!(self.logger, "Could not notify control channel of failed MLSD: {:?}", err);
                         }
                     }
@@ -556,40 +493,6 @@ where
                 if let Err(err) = tx.send(ControlChanMsg::StorageError(err)).await {
                     slog::error!(self.logger, "Could not notify control channel of error with MLSD: {:?}", err);
                 }
-            }
-        }
-    }
-
-    #[tracing_attributes::instrument]
-    async fn writer(socket: TcpStream, ftps_mode: FtpsConfig, command: &'static str) -> Box<dyn AsyncWrite + Send + Unpin + Sync> {
-        match ftps_mode {
-            FtpsConfig::Off => Box::new(MeasuringWriter::new(socket, command)) as Box<dyn AsyncWrite + Send + Unpin + Sync>,
-            FtpsConfig::Building { .. } => panic!("Illegal state"),
-            FtpsConfig::On { tls_config } => {
-                let io = async move {
-                    let acceptor: TlsAcceptor = tls_config.into();
-                    let tls_stream = acceptor.accept(socket).await.unwrap();
-                    MeasuringWriter::new(tls_stream, command)
-                }
-                .await;
-                Box::new(io) as Box<dyn AsyncWrite + Send + Unpin + Sync>
-            }
-        }
-    }
-
-    #[tracing_attributes::instrument]
-    async fn reader(socket: TcpStream, ftps_mode: FtpsConfig, command: &'static str) -> Box<dyn AsyncRead + Send + Unpin + Sync> {
-        match ftps_mode {
-            FtpsConfig::Off => Box::new(MeasuringReader::new(socket, command)) as Box<dyn AsyncRead + Send + Unpin + Sync>,
-            FtpsConfig::Building { .. } => panic!("Illegal state"),
-            FtpsConfig::On { tls_config } => {
-                let io = async move {
-                    let acceptor: TlsAcceptor = tls_config.into();
-                    let tls_stream = acceptor.accept(socket).await.unwrap();
-                    MeasuringReader::new(tls_stream, command)
-                }
-                .await;
-                Box::new(io) as Box<dyn AsyncRead + Send + Unpin + Sync>
             }
         }
     }
@@ -615,8 +518,10 @@ where
 /// logger: logger set up with needed context for use by the data channel.
 /// session_arc: the user session that is also shared with the control channel.
 /// socket: the data socket we'll be working with.
+/// peer_ip: optional client IP for the data connection when already known from a PROXY header or
+/// accepted prebound connection rather than the socket's direct peer address.
 #[tracing_attributes::instrument]
-pub async fn spawn_processing<Storage, User>(logger: slog::Logger, session_arc: SharedSession<Storage, User>, mut socket: TcpStream)
+pub async fn spawn_processing<Storage, User>(logger: slog::Logger, session_arc: SharedSession<Storage, User>, mut socket: TcpStream, peer_ip: Option<IpAddr>)
 where
     Storage: StorageBackend<User> + 'static,
     Storage::Metadata: Metadata,
@@ -628,33 +533,39 @@ where
     let command_executor = {
         let mut session = session_arc.lock().await;
 
-        match socket.peer_addr() {
-            Ok(datachan_addr) => {
-                let controlchan_ip = session.source.ip();
-                if controlchan_ip != datachan_addr.ip() {
-                    if let Err(err) = socket.shutdown().await {
-                        slog::error!(
-                            logger,
-                            "Couldn't close datachannel for IP ({}) that does not match the IP({}) of the control channel: {:?}",
-                            datachan_addr.ip(),
-                            controlchan_ip,
-                            err
-                        )
-                    } else {
-                        slog::warn!(
-                            logger,
-                            "Closing datachannel for IP ({}) that does not match the IP({}) of the control channel.",
-                            datachan_addr.ip(),
-                            controlchan_ip
-                        )
-                    }
+        let datachan_ip = match peer_ip {
+            Some(ip) => ip,
+            None => match socket.peer_addr() {
+                Ok(datachan_addr) => datachan_addr.ip(),
+                Err(err) => {
+                    slog::error!(logger, "Couldn't determine data channel address: {:?}", err);
                     return;
                 }
+            },
+        };
+        // Canonical forms: on a dual-stack listener an IPv4 client is an IPv4-mapped IPv6
+        // address on the control channel and a plain IPv4 one on an active data channel.
+        // Using `client_addr()` compares against the PROXY header client IP in proxy protocol
+        // mode rather than the proxy socket IP.
+        let (controlchan_ip, datachan_ip) = canonical_peer_ips(session.client_addr().ip(), datachan_ip);
+        if controlchan_ip != datachan_ip {
+            if let Err(err) = socket.shutdown().await {
+                slog::error!(
+                    logger,
+                    "Couldn't close datachannel for IP ({}) that does not match the IP({}) of the control channel: {:?}",
+                    datachan_ip,
+                    controlchan_ip,
+                    err
+                )
+            } else {
+                slog::warn!(
+                    logger,
+                    "Closing datachannel for IP ({}) that does not match the IP({}) of the control channel.",
+                    datachan_ip,
+                    controlchan_ip
+                )
             }
-            Err(err) => {
-                slog::error!(logger, "Couldn't determine data channel address: {:?}", err);
-                return;
-            }
+            return;
         }
 
         let username = session.username.as_ref().cloned().unwrap_or_else(|| String::from("unknown"));
@@ -681,13 +592,19 @@ where
             }
         };
         let ftps_mode = if session.data_tls { session.ftps_config.clone() } else { FtpsConfig::Off };
+        let tls_policy = DataTlsPolicy {
+            ftps_mode,
+            session_reuse: session.ftps_session_reuse,
+            cmd_tls_established: session.cmd_tls.was_established(),
+            control_cert_chain: session.cert_chain.clone(),
+        };
         let command_executor = DataCommandExecutor {
             user: session.user.clone(),
             socket,
             control_msg_tx,
             storage: Arc::clone(&session.storage),
             cwd: session.cwd.clone(),
-            ftps_mode,
+            tls_policy,
             logger,
             data_abort_rx: Some(data_abort_rx),
             data_cmd_rx: Some(data_cmd_rx),
@@ -703,110 +620,6 @@ where
     tokio::spawn(command_executor.execute(session_arc));
 }
 
-use std::time::Duration;
-
-struct HumanDuration(Duration);
-
-impl fmt::Display for HumanDuration {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let total_secs = self.0.as_secs();
-
-        let hours = total_secs / 3600;
-        let minutes = (total_secs % 3600) / 60;
-        let seconds = total_secs % 60;
-        let millis = self.0.subsec_millis();
-
-        if hours > 0 {
-            write!(f, "{}h {}m {}s {}ms", hours, minutes, seconds, millis)
-        } else if minutes > 0 {
-            write!(f, "{}m {}s {}ms", minutes, seconds, millis)
-        } else if seconds > 0 {
-            write!(f, "{}s {}ms", seconds, millis)
-        } else {
-            write!(f, "{}ms", millis)
-        }
-    }
-}
-
-struct HumanBytes(u64);
-
-impl fmt::Display for HumanBytes {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        const KIB: u64 = 1024;
-        const MIB: u64 = KIB * 1024;
-        const GIB: u64 = MIB * 1024;
-        const TIB: u64 = GIB * 1024;
-
-        if self.0 >= TIB {
-            write!(f, "{:.2} TiB", (self.0 as f64) / (TIB as f64))
-        } else if self.0 >= GIB {
-            write!(f, "{:.2} GiB", (self.0 as f64) / (GIB as f64))
-        } else if self.0 >= MIB {
-            write!(f, "{:.2} MiB", (self.0 as f64) / (MIB as f64))
-        } else if self.0 >= KIB {
-            write!(f, "{:.2} KiB", (self.0 as f64) / (KIB as f64))
-        } else {
-            write!(f, "{} B", self.0)
-        }
-    }
-}
-
-struct TransferSpeed(f64);
-
-impl fmt::Display for TransferSpeed {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let kb_per_second = self.0 / 1024.0;
-        if kb_per_second < 1.0 {
-            return write!(f, "{:.2} B/s", self.0);
-        }
-
-        let mb_per_second = kb_per_second / 1024.0;
-        if mb_per_second < 1.0 {
-            return write!(f, "{:.2} KB/s", kb_per_second);
-        }
-
-        let gb_per_second = mb_per_second / 1024.0;
-        if gb_per_second < 1.0 {
-            return write!(f, "{:.2} MB/s", mb_per_second);
-        }
-
-        write!(f, "{:.2} GB/s", gb_per_second)
-    }
-}
-
-// Collapse the StorageError kind into a client-error, server-error or unknown-error.
-// The PermissionDenied is seperated because it depends on specifics whether it is a server or client error
-// Unknown errors should not happen but need to be handled
-fn categorize_and_register_error(logger: &slog::Logger, err: &Error, command: &'static str) {
-    match err.kind() {
-        ErrorKind::PermanentFileNotAvailable => metrics::inc_transferred(command, "client-error"),
-        ErrorKind::TransientFileNotAvailable | ErrorKind::LocalError => metrics::inc_transferred(command, "server-error"),
-        ErrorKind::PermissionDenied => metrics::inc_transferred(command, "permission-error"),
-        ErrorKind::ConnectionClosed => {
-            if let Some(io_error) = err.get_io_error() {
-                match io_error.kind() {
-                    std::io::ErrorKind::ConnectionReset => metrics::inc_transferred(command, "client-interrupted"),
-                    std::io::ErrorKind::BrokenPipe => {
-                        // Clients like Cyberduck appear to close the connection prematurely for chunked downloading, generating many "errors"
-                        if command != "retr" {
-                            metrics::inc_transferred(command, "client-interrupted");
-                        }
-                    }
-                    std::io::ErrorKind::ConnectionAborted => metrics::inc_transferred(command, "network-error"), // Could be a network issue
-                    _ => {
-                        slog::debug!(logger, "Unmapped ConnectionClosed io error: {:?}", io_error);
-                        metrics::inc_transferred(command, "server-error")
-                    }
-                }
-            }
-        }
-        _ => {
-            slog::debug!(logger, "Unmapped error: {:?}", err);
-            metrics::inc_transferred(command, "unknown-error")
-        }
-    }
-}
-
 #[derive(Debug)]
 enum ListCommand {
     List,
@@ -820,10 +633,48 @@ impl ListCommand {
             ListCommand::Nlst => "NLST",
         }
     }
+
     fn as_lower_str(&self) -> &'static str {
         match self {
             ListCommand::List => "list",
             ListCommand::Nlst => "nlst",
         }
+    }
+}
+
+pub(crate) fn canonical_peer_ips(control: IpAddr, data: IpAddr) -> (IpAddr, IpAddr) {
+    (control.to_canonical(), data.to_canonical())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::canonical_peer_ips;
+    use std::net::IpAddr;
+
+    #[test]
+    fn canonical_peer_ips_matches_ipv4_and_ipv4_mapped_ipv6() {
+        let mapped: IpAddr = "::ffff:127.0.0.1".parse().unwrap();
+        let plain: IpAddr = "127.0.0.1".parse().unwrap();
+
+        let (control, data) = canonical_peer_ips(mapped, plain);
+        assert_eq!(control, data);
+        assert_eq!(control, plain);
+
+        let (control, data) = canonical_peer_ips(plain, mapped);
+        assert_eq!(control, data);
+        assert_eq!(data, plain);
+    }
+
+    #[test]
+    fn canonical_peer_ips_rejects_different_hosts_and_address_families() {
+        let mapped_a: IpAddr = "::ffff:10.0.0.1".parse().unwrap();
+        let plain_b: IpAddr = "10.0.0.2".parse().unwrap();
+        let (control, data) = canonical_peer_ips(mapped_a, plain_b);
+        assert_ne!(control, data);
+
+        let v6_loopback: IpAddr = "::1".parse().unwrap();
+        let v4_loopback: IpAddr = "127.0.0.1".parse().unwrap();
+        let (control, data) = canonical_peer_ips(v6_loopback, v4_loopback);
+        assert_ne!(control, data);
     }
 }

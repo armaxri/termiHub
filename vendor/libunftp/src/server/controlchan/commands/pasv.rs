@@ -9,7 +9,6 @@
 use crate::{
     auth::UserDetail,
     server::{
-        ControlChanErrorKind,
         chancomms::SwitchboardSender,
         controlchan::{
             Reply, ReplyCode,
@@ -41,11 +40,12 @@ where
     Storage: StorageBackend<User> + 'static,
 {
     async fn build_reply(&self, args: &CommandContext<Storage, User>, port: u16) -> Result<Reply, ControlChanError> {
-        let conn_addr = match args.local_addr {
-            std::net::SocketAddr::V4(addr) => *addr.ip(),
-            std::net::SocketAddr::V6(_) => {
-                slog::error!(args.logger, "local address is ipv6! we only listen on ipv4, so this shouldn't happen");
-                return Err(ControlChanErrorKind::InternalServerError.into());
+        // An IPv4 client of a dual-stack listener has an IPv4-mapped IPv6 local address.
+        let conn_addr = match args.local_addr.ip().to_canonical() {
+            std::net::IpAddr::V4(ip) => ip,
+            std::net::IpAddr::V6(_) => {
+                slog::warn!(args.logger, "PASV is not supported for IPv6 control connections");
+                return Ok(Reply::new(ReplyCode::CantOpenDataConnection, "PASV is not supported for IPv6 connections"));
             }
         };
         Ok(make_pasv_reply(&args.logger, args.passive_host.clone(), &conn_addr, port).await)
@@ -81,11 +81,11 @@ pub async fn make_pasv_reply(logger: &slog::Logger, passive_host: PassiveHost, c
                 Err(e) => {
                     slog::warn!(logger, "make_pasv_reply: Could not look up host for pasv reply: {}", e);
 
-                    return Reply::new_with_string(ReplyCode::CantOpenDataConnection, format!("Could not resolve DNS address '{}'", dns_name));
+                    return Reply::new(ReplyCode::CantOpenDataConnection, format!("Could not resolve DNS address '{}'", dns_name));
                 }
                 Ok(mut ip_iter) => loop {
                     match ip_iter.next() {
-                        None => return Reply::new_with_string(ReplyCode::CantOpenDataConnection, format!("Could not resolve DNS address '{}'", dns_name)),
+                        None => return Reply::new(ReplyCode::CantOpenDataConnection, format!("Could not resolve DNS address '{}'", dns_name)),
                         Some(std::net::SocketAddr::V4(ip)) => break ip.ip().octets(),
                         Some(std::net::SocketAddr::V6(_)) => continue,
                     }
@@ -94,7 +94,7 @@ pub async fn make_pasv_reply(logger: &slog::Logger, passive_host: PassiveHost, c
         }
     };
     slog::info!(logger, "Listening on passive port {}:{}", conn_ip, port);
-    Reply::new_with_string(
+    Reply::new(
         ReplyCode::EnteringPassiveMode,
         format!("Entering Passive Mode ({},{},{},{},{},{})", octets[0], octets[1], octets[2], octets[3], p1, p2),
     )

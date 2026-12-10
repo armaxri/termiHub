@@ -6,7 +6,7 @@ mod mode;
 pub mod options;
 
 use super::{
-    controlchan,
+    controlchan::{self, handler::SiteCommand},
     failed_logins::FailedLoginsCache,
     ftpserver::{error::ServerError, error::ShutdownError, options::FtpsRequired, options::SiteCommandHandler, options::SiteMd5},
     shutdown,
@@ -15,7 +15,7 @@ use super::{
 use crate::auth::anonymous::AnonymousAuthenticator;
 use crate::notification::{DataListener, PresenceListener, nop::NopListener};
 use crate::options::ActivePassiveMode;
-use crate::options::{FailedLoginsPolicy, FtpsClientAuth, TlsFlags};
+use crate::options::{FailedLoginsPolicy, FtpsClientAuth, FtpsSessionReuse, TlsFlags};
 use crate::server::shutdown::Notifier;
 use crate::server::switchboard::Switchboard;
 use crate::server::tls;
@@ -76,17 +76,20 @@ where
     ftps_mode: FtpsConfig,
     ftps_required_control_chan: FtpsRequired,
     ftps_required_data_chan: FtpsRequired,
+    ftps_session_reuse: FtpsSessionReuse,
     idle_session_timeout: std::time::Duration,
     listener_mode: ListenerMode,
     logger: slog::Logger,
     site_md5: SiteMd5,
-    site_handlers: Arc<HashMap<String, Arc<dyn SiteCommandHandler<Storage, User>>>>,
+    site_handlers: Arc<HashMap<String, SiteCommand<Storage, User>>>,
     shutdown: Pin<Box<dyn Future<Output = options::Shutdown> + Send + Sync>>,
     failed_logins_policy: Option<FailedLoginsPolicy>,
+    failed_logins: Option<Arc<FailedLoginsCache>>,
+    service_sweeper_started: tokio::sync::OnceCell<()>,
     active_passive_mode: ActivePassiveMode,
     connection_helper: Option<OsString>,
     connection_helper_args: Vec<OsString>,
-    binder: Arc<std::sync::Mutex<Option<Box<dyn crate::options::Binder>>>>,
+    binder: Option<options::SharedBinder>,
     // termiHub fork delta (armaxri/termiHub#4100).
     // See `ServerBuilder::proxy_protocol_peer_filter`.
     #[cfg_attr(not(feature = "proxy_protocol"), allow(dead_code))]
@@ -112,6 +115,7 @@ where
     ftps_mode: FtpsConfig,
     ftps_required_control_chan: FtpsRequired,
     ftps_required_data_chan: FtpsRequired,
+    ftps_session_reuse: FtpsSessionReuse,
     ftps_tls_flags: TlsFlags,
     ftps_client_auth: FtpsClientAuth,
     ftps_trust_store: PathBuf,
@@ -119,7 +123,7 @@ where
     listener_mode: ListenerMode,
     logger: slog::Logger,
     site_md5: SiteMd5,
-    site_handlers: HashMap<String, Arc<dyn SiteCommandHandler<Storage, User>>>,
+    site_handlers: HashMap<String, SiteCommand<Storage, User>>,
     configuration_error: Option<String>,
     shutdown: Pin<Box<dyn Future<Output = options::Shutdown> + Send + Sync>>,
     failed_logins_policy: Option<FailedLoginsPolicy>,
@@ -170,6 +174,7 @@ where
             logger: slog::Logger::root(slog_stdlog::StdLog {}.fuse(), slog::o!()),
             ftps_required_control_chan: options::DEFAULT_FTPS_REQUIRE,
             ftps_required_data_chan: options::DEFAULT_FTPS_REQUIRE,
+            ftps_session_reuse: FtpsSessionReuse::default(),
             ftps_tls_flags: TlsFlags::default(),
             ftps_client_auth: FtpsClientAuth::default(),
             ftps_trust_store: options::DEFAULT_FTPS_TRUST_STORE.into(),
@@ -244,6 +249,7 @@ where
             ftps_mode: self.ftps_mode,
             ftps_required_control_chan: self.ftps_required_control_chan,
             ftps_required_data_chan: self.ftps_required_data_chan,
+            ftps_session_reuse: self.ftps_session_reuse,
             ftps_tls_flags: self.ftps_tls_flags,
             ftps_client_auth: self.ftps_client_auth,
             ftps_trust_store: self.ftps_trust_store,
@@ -307,6 +313,7 @@ where
             logger: slog::Logger::root(slog_stdlog::StdLog {}.fuse(), slog::o!()),
             ftps_required_control_chan: options::DEFAULT_FTPS_REQUIRE,
             ftps_required_data_chan: options::DEFAULT_FTPS_REQUIRE,
+            ftps_session_reuse: FtpsSessionReuse::default(),
             ftps_tls_flags: TlsFlags::default(),
             ftps_client_auth: FtpsClientAuth::default(),
             ftps_trust_store: options::DEFAULT_FTPS_TRUST_STORE.into(),
@@ -377,7 +384,13 @@ where
             },
             FtpsConfig::On { tls_config } => FtpsConfig::On { tls_config },
         };
-        let binder = Arc::new(std::sync::Mutex::new(self.binder));
+        if matches!(ftps_mode, FtpsConfig::On { .. }) && self.ftps_session_reuse == FtpsSessionReuse::Required && !ftps_mode.resumption_enabled() {
+            return Err(ServerError::configuration(
+                "FTPS session reuse is set to `Required`, so at least one TLS session resumption mechanism must be enabled (TlsFlags::RESUMPTION_SESS_ID or TlsFlags::RESUMPTION_TICKETS, or a session_storage/ticketer on a manual rustls::ServerConfig), or disable reuse enforcement with ftps_session_reuse(false)",
+            ));
+        }
+        let binder = self.binder.map(|b| Arc::new(tokio::sync::Mutex::new(b)));
+        let failed_logins = self.failed_logins_policy.as_ref().map(|policy| FailedLoginsCache::new(policy.clone()));
         Ok(Server {
             storage: self.storage,
             greeting: self.greeting,
@@ -392,6 +405,7 @@ where
             ftps_mode,
             ftps_required_control_chan: self.ftps_required_control_chan,
             ftps_required_data_chan: self.ftps_required_data_chan,
+            ftps_session_reuse: self.ftps_session_reuse,
             idle_session_timeout: self.idle_session_timeout,
             listener_mode: self.listener_mode,
             logger: self.logger,
@@ -399,6 +413,8 @@ where
             site_handlers: Arc::new(self.site_handlers),
             shutdown: self.shutdown,
             failed_logins_policy: self.failed_logins_policy,
+            failed_logins,
+            service_sweeper_started: tokio::sync::OnceCell::new(),
             active_passive_mode: self.active_passive_mode,
             connection_helper: self.connection_helper,
             connection_helper_args: self.connection_helper_args,
@@ -427,8 +443,16 @@ where
         self
     }
 
-    /// Enables FTPS by configuring the raw FtpsConfig. Needs the `experimental` feature to
-    /// be switched on.
+    /// Enables FTPS by configuring a raw `rustls::ServerConfig`. Needs the `experimental` feature
+    /// to be switched on.
+    ///
+    /// For each control connection, `libunftp` always clones the provided `ServerConfig` to isolate
+    /// TLS resumption state per control connection (regardless of the
+    /// [`ftps_session_reuse`](Self::ftps_session_reuse) policy): any cache-capable
+    /// `session_storage` (`can_cache() == true`) is replaced with an isolated per-connection
+    /// in-memory cache (so a custom `StoresServerSessions` implementation will not be used), any
+    /// enabled `ticketer` is wrapped with a per-connection scope token, and `max_early_data_size`
+    /// is forced to `0`.
     ///
     /// # Example
     ///
@@ -477,6 +501,54 @@ where
     {
         self.ftps_required_control_chan = for_control_chan.into();
         self.ftps_required_data_chan = for_data_chan.into();
+        self
+    }
+
+    /// Configures whether FTPS data connections must resume the TLS session established on the
+    /// active control connection.
+    ///
+    /// Requiring session reuse (the default, [`FtpsSessionReuse::Required`]) prevents FTPS data
+    /// connection stealing by ensuring that the peer connecting to a data port shares the TLS
+    /// session secret of the authenticated control channel. If you need to support legacy FTP
+    /// clients that do not resume TLS sessions on data connections, pass
+    /// [`FtpsSessionReuse::Optional`] or `false`.
+    ///
+    /// When [`FtpsSessionReuse::Required`] is active alongside FTPS, at least one TLS resumption
+    /// mechanism ([`TlsFlags::RESUMPTION_SESS_ID`] or [`TlsFlags::RESUMPTION_TICKETS`], or a
+    /// cache-capable `session_storage` or enabled `ticketer` on a manual `rustls::ServerConfig`)
+    /// must be enabled; otherwise [`build`](Self::build) returns a configuration error.
+    ///
+    /// To prevent cross-connection resumption, each control connection always gets isolated
+    /// resumption state: cache-capable `session_storage` is replaced with a per-connection
+    /// in-memory cache (any custom `StoresServerSessions` supplied via `ftps_manual` will not be
+    /// used), any enabled `ticketer` is wrapped with a per-connection scope token, and
+    /// `max_early_data_size` is forced to `0`. Note that if [`TlsFlags::RESUMPTION_TICKETS`] is
+    /// enabled, `rustls` prefers tickets over `session_storage` for clients that support them and
+    /// rotates ticket keys every 6 hours, so tickets expire after roughly 6–12 hours on very
+    /// long-lived control connections. [`TlsFlags::default`] therefore enables
+    /// [`TlsFlags::RESUMPTION_SESS_ID`] without [`TlsFlags::RESUMPTION_TICKETS`].
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// use libunftp::ServerBuilder;
+    /// use libunftp::options::FtpsSessionReuse;
+    /// use unftp_sbe_fs::Filesystem;
+    ///
+    /// let server = ServerBuilder::new(Box::new(|| Filesystem::new("/tmp").unwrap()))
+    ///     .ftps("/srv/unftp/server.certs", "/srv/unftp/server.key")
+    ///     .ftps_session_reuse(FtpsSessionReuse::Optional);
+    ///
+    /// // A bool can also be passed (`true` = Required, `false` = Optional):
+    /// let server = ServerBuilder::new(Box::new(|| Filesystem::new("/tmp").unwrap()))
+    ///     .ftps("/srv/unftp/server.certs", "/srv/unftp/server.key")
+    ///     .ftps_session_reuse(false);
+    /// ```
+    pub fn ftps_session_reuse<R>(mut self, policy: R) -> Self
+    where
+        R: Into<FtpsSessionReuse>,
+    {
+        self.ftps_session_reuse = policy.into();
         self
     }
 
@@ -553,6 +625,9 @@ where
     ///
     /// Each item is sent as one line of the reply, so it must not contain a carriage return (`\r`)
     /// or a line feed (`\n`). If one does, [`build`](Self::build) returns an error.
+    ///
+    /// The text replaces the reply to `HELP` with or without an argument, except `HELP SITE`,
+    /// which lists the `SITE` subcommands registered with [`site_command`](Self::site_command).
     ///
     /// # Example
     ///
@@ -873,15 +948,24 @@ where
     /// normalised to uppercase internally.
     ///
     /// Names must contain only ASCII letters, digits, `-`, or `_`. Subcommands cannot be
-    /// registered more than once, and the built-in `SITE MD5` cannot be replaced. Invalid or
-    /// duplicate registrations are reported by [`build`](Self::build).
+    /// registered more than once, and the built-in `SITE MD5` and `SITE HELP` cannot be replaced.
+    /// Invalid or duplicate registrations, and help text containing a line break, are reported by
+    /// [`build`](Self::build).
+    ///
+    /// Each registered subcommand is advertised as `SITE <NAME>` in the
+    /// [RFC 2389](https://www.rfc-editor.org/rfc/rfc2389#section-3.2) `FEAT` reply. Authenticated
+    /// clients can list the subcommands with `HELP SITE` and describe one with `HELP SITE <NAME>`,
+    /// using the text from [`SiteCommandHandler::help`](options::SiteCommandHandler::help).
+    ///
+    /// A handler that logs can receive the application’s logger when it is constructed and
+    /// attach the context’s session trace ID to its log records.
     ///
     /// # Example
     ///
     /// ```rust
     /// use async_trait::async_trait;
     /// use libunftp::ServerBuilder;
-    /// use libunftp::options::{Reply, ReplyCode, SiteCommandContext, SiteCommandHandler};
+    /// use libunftp::options::{Reply, ReplyCode, SiteCommandContext, SiteCommandHandler, SiteCommandHelp};
     /// use unftp_core::auth::UserDetail;
     /// use unftp_core::storage::{Metadata, StorageBackend};
     /// use unftp_sbe_fs::Filesystem;
@@ -897,7 +981,11 @@ where
     ///     User: UserDetail + 'static,
     /// {
     ///     async fn handle(&self, ctx: &SiteCommandContext<Storage, User>) -> Reply {
-    ///         Reply::new(ReplyCode::CommandOkay, &ctx.arguments)
+    ///         Reply::new(ReplyCode::CommandOkay, ctx.arguments())
+    ///     }
+    ///
+    ///     fn help(&self) -> SiteCommandHelp {
+    ///         SiteCommandHelp::new("Reply with the arguments").with_usage("<text>")
     ///     }
     /// }
     ///
@@ -914,9 +1002,17 @@ where
         let valid = !key.is_empty() && key.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
         if !valid {
             self.configuration_error.get_or_insert_with(|| format!("Invalid SITE command name: {key:?}"));
-        } else if key == "MD5" {
+            return self;
+        }
+        if key == "MD5" || key == "HELP" {
             self.configuration_error
-                .get_or_insert_with(|| "Cannot replace built-in SITE command MD5".to_string());
+                .get_or_insert_with(|| format!("Cannot replace built-in SITE command {key}"));
+            return self;
+        }
+        let help = handler.help();
+        if let Some(line) = help_line_break(&help) {
+            self.configuration_error
+                .get_or_insert_with(|| format!("HELP text for SITE command {key} contains a line break: {line:?}"));
         } else {
             match self.site_handlers.entry(key) {
                 std::collections::hash_map::Entry::Occupied(entry) => {
@@ -925,7 +1021,10 @@ where
                         .get_or_insert_with(|| format!("Cannot register SITE command {key} more than once"));
                 }
                 std::collections::hash_map::Entry::Vacant(entry) => {
-                    entry.insert(Arc::new(handler));
+                    entry.insert(SiteCommand {
+                        handler: Box::new(handler),
+                        help,
+                    });
                 }
             }
         }
@@ -1027,48 +1126,69 @@ where
     #[tracing_attributes::instrument]
     pub async fn listen<T: Into<String> + Debug>(self, bind_address: T) -> std::result::Result<(), ServerError> {
         let bind_address: SocketAddr = bind_address.into().parse()?;
-        self.listen_on(bind_address, None).await
+        let listener = tokio::net::TcpListener::bind(bind_address).await?;
+        self.listen_with_listener(listener).await
     }
 
-    // termiHub fork delta (armaxri/termiHub#4100).
-    /// Runs the server like [`listen`](Server::listen), but accepts control connections (and, in
-    /// PROXY protocol mode, all connections) on a listener the caller has already bound.
+    /// Runs the FTP server using an already bound control listener.
     ///
-    /// The caller owns the socket from the start: there is no window between picking a free
-    /// port and libunftp binding it in which another process could take the port, and the
-    /// caller knows the bound address before the server runs. In pooled mode the passive
-    /// listeners are bound on the listener's IP, as with [`listen`](Server::listen).
+    /// Use this when your application needs to control socket setup or know the bound
+    /// address before starting the server. Integration tests can bind to port zero,
+    /// read the OS-assigned address with `local_addr()`, and hand off the same socket.
+    /// The port stays reserved throughout the handoff, so parallel tests do not have
+    /// to coordinate port numbers or race another process to rebind the port.
     ///
-    /// # Example
+    /// An embedded application can also configure socket options before binding or pass
+    /// in a listener supplied by its supervisor. The server takes ownership and handles
+    /// accepting connections and shutdown as it does with [`Self::listen`].
+    /// This works in legacy, pooled, and PROXY protocol modes. In pooled mode, the
+    /// server binds the configured passive data ports separately.
     ///
-    /// ```rust
+    /// # Examples
+    ///
+    /// Start on an OS-assigned loopback port and connect a test client.
+    ///
+    /// ```no_run
     /// use libunftp::ServerBuilder;
+    /// use tokio::net::{TcpListener, TcpStream};
     /// use unftp_sbe_fs::Filesystem;
-    /// use tokio::runtime::Runtime;
     ///
-    /// let mut rt = Runtime::new().unwrap();
-    /// rt.spawn(async {
-    ///     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    ///     println!("serving on {}", listener.local_addr().unwrap());
-    ///     let server = ServerBuilder::new(Box::new(|| Filesystem::new("/srv/ftp").unwrap())).build().unwrap();
-    ///     server.listen_with_listener(listener).await
-    /// });
-    /// // ...
-    /// drop(rt);
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let listener = TcpListener::bind("127.0.0.1:0").await?;
+    /// let addr = listener.local_addr()?;
+    /// let server = ServerBuilder::new(Box::new(|| Filesystem::new("/srv/ftp").unwrap()))
+    ///     .build()?;
+    /// let server_task = tokio::spawn(server.listen_with_listener(listener));
+    /// let client = TcpStream::connect(addr).await?;
+    /// // Run the FTP assertions using client.
+    /// drop(client);
+    /// server_task.abort();
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// Set the socket's accept backlog before handing it to the server.
+    ///
+    /// ```no_run
+    /// use libunftp::ServerBuilder;
+    /// use tokio::net::TcpSocket;
+    /// use unftp_sbe_fs::Filesystem;
+    ///
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let socket = TcpSocket::new_v4()?;
+    /// socket.bind("127.0.0.1:2121".parse()?)?;
+    /// let listener = socket.listen(128)?;
+    /// let server = ServerBuilder::new(Box::new(|| Filesystem::new("/srv/ftp").unwrap()))
+    ///     .build()?;
+    /// server.listen_with_listener(listener).await?;
+    /// # Ok(())
+    /// # }
     /// ```
     pub async fn listen_with_listener(self, listener: tokio::net::TcpListener) -> std::result::Result<(), ServerError> {
-        let bind_address = listener.local_addr()?;
-        self.listen_on(bind_address, Some(listener)).await
-    }
-
-    // termiHub fork delta (armaxri/termiHub#4100).
-    // Shared body of `listen` and `listen_with_listener`: binds `bind_address` unless a
-    // `prebound` listener is passed (see `bind_control_listener`).
-    async fn listen_on(self, bind_address: SocketAddr, prebound: Option<tokio::net::TcpListener>) -> std::result::Result<(), ServerError> {
         let logger = self.logger.clone();
         let shutdown_notifier = Arc::new(shutdown::Notifier::new());
 
-        let failed_logins = self.failed_logins_policy.as_ref().map(|policy| FailedLoginsCache::new(policy.clone()));
+        let failed_logins = self.failed_logins.clone();
 
         let listen_future = match self.listener_mode {
             #[cfg(feature = "proxy_protocol")]
@@ -1077,10 +1197,10 @@ where
                 switchboard.start_scavenger(shutdown_notifier.clone());
                 Box::pin(
                     listen_prebound::PreboundListener {
-                        bind_address,
-                        prebound,
+                        listener,
                         logger: self.logger.clone(),
                         external_control_port,
+                        // termiHub fork delta (armaxri/termiHub#4100).
                         peer_filter: self.proxy_peer_filter.clone(),
                         options: (&self).into(),
                         switchboard,
@@ -1095,10 +1215,10 @@ where
                 switchboard.start_scavenger(shutdown_notifier.clone());
                 Box::pin(
                     listen_prebound::PreboundListener {
-                        bind_address,
-                        prebound,
+                        listener,
                         logger: self.logger.clone(),
                         external_control_port: None,
+                        // termiHub fork delta (armaxri/termiHub#4100).
                         peer_filter: None,
                         options: (&self).into(),
                         switchboard,
@@ -1110,8 +1230,7 @@ where
             }
             ListenerMode::Legacy => Box::pin(
                 listen::Listener {
-                    bind_address,
-                    prebound,
+                    listener,
                     logger: self.logger.clone(),
                     options: (&self).into(),
                     shutdown_topic: shutdown_notifier.clone(),
@@ -1145,9 +1264,58 @@ where
     ///
     /// Use this method instead of [`listen`](Server::listen) if you want to listen for and accept
     /// new connections yourself, instead of using libunftp to do it.
-    pub async fn service(self, tcp_stream: tokio::net::TcpStream) -> std::result::Result<(), crate::server::ControlChanError> {
-        let failed_logins = self.failed_logins_policy.as_ref().map(|policy| FailedLoginsCache::new(policy.clone()));
-        let options: chosen::OptionsHolder<Storage, User> = (&self).into();
+    /// A server can service multiple connections concurrently. Each call completes when its
+    /// connection closes; spawn a task per connection to keep accepting new ones.
+    /// Connections serviced by the same server share its failed-login policy state and any
+    /// configured [`Binder`](crate::options::Binder).
+    ///
+    /// Listener-only builder options (`pooled_listener_mode`, `proxy_protocol_mode`,
+    /// `connection_helper`, and `shutdown_indicator`) apply only to [`listen`](Server::listen)
+    /// and are ignored by this method.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// use libunftp::ServerBuilder;
+    /// use std::sync::Arc;
+    /// use tokio::net::TcpListener;
+    /// use unftp_sbe_fs::Filesystem;
+    ///
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let root = std::env::temp_dir();
+    /// let server = Arc::new(ServerBuilder::new(Box::new(move || Filesystem::new(root.clone()).unwrap())).build()?);
+    /// let listener = TcpListener::bind("127.0.0.1:2121").await?;
+    /// loop {
+    ///     let (stream, _) = listener.accept().await?;
+    ///     let server = Arc::clone(&server);
+    ///     tokio::spawn(async move {
+    ///         if let Err(error) = server.service(stream).await {
+    ///             eprintln!("Control connection failed: {error}");
+    ///         }
+    ///     });
+    /// }
+    /// # }
+    /// ```
+    pub async fn service(&self, tcp_stream: tokio::net::TcpStream) -> std::result::Result<(), crate::server::ControlChanError> {
+        let failed_logins = self.failed_logins.clone();
+        if let Some(cache) = &failed_logins {
+            self.service_sweeper_started
+                .get_or_init(|| async {
+                    let cache = Arc::downgrade(cache);
+                    let logger = self.logger.clone();
+                    tokio::spawn(async move {
+                        loop {
+                            tokio::time::sleep(Duration::from_secs(10)).await;
+                            let Some(cache) = cache.upgrade() else {
+                                break;
+                            };
+                            cache.sweep_expired(&logger).await;
+                        }
+                    });
+                })
+                .await;
+        }
+        let options: chosen::OptionsHolder<Storage, User> = self.into();
         let shutdown_notifier = Arc::new(shutdown::Notifier::new());
         let shutdown_listener = shutdown_notifier.subscribe().await;
         slog::debug!(self.logger, "Servicing control connection from");
@@ -1202,6 +1370,7 @@ where
             logger: server.logger.new(slog::o!()),
             ftps_required_control_chan: server.ftps_required_control_chan,
             ftps_required_data_chan: server.ftps_required_data_chan,
+            ftps_session_reuse: server.ftps_session_reuse,
             site_md5: server.site_md5,
             site_handlers: server.site_handlers.clone(),
             data_listener: server.data_listener.clone(),
@@ -1233,6 +1402,7 @@ where
             .field("ftps_mode", &self.ftps_mode)
             .field("ftps_required_control_chan", &self.ftps_required_control_chan)
             .field("ftps_required_data_chan", &self.ftps_required_data_chan)
+            .field("ftps_session_reuse", &self.ftps_session_reuse)
             .field("ftps_tls_flags", &self.ftps_tls_flags)
             .field("ftps_trust_store", &self.ftps_trust_store)
             .field("idle_session_timeout", &self.idle_session_timeout)
@@ -1262,20 +1432,11 @@ where
             .field("ftps_mode", &self.ftps_mode)
             .field("ftps_required_control_chan", &self.ftps_required_control_chan)
             .field("ftps_required_data_chan", &self.ftps_required_data_chan)
+            .field("ftps_session_reuse", &self.ftps_session_reuse)
             .field("idle_session_timeout", &self.idle_session_timeout)
             .field("listener_mode", &self.listener_mode)
             .field("failed_logins_policy", &self.failed_logins_policy)
             .finish()
-    }
-}
-
-// termiHub fork delta (armaxri/termiHub#4100).
-// Every listener mode binds its control listener through this, so
-// `Server::listen_with_listener` can hand in one the caller already bound.
-async fn bind_control_listener(prebound: Option<tokio::net::TcpListener>, bind_address: SocketAddr) -> std::io::Result<tokio::net::TcpListener> {
-    match prebound {
-        Some(listener) => Ok(listener),
-        None => tokio::net::TcpListener::bind(bind_address).await,
     }
 }
 
@@ -1298,10 +1459,19 @@ impl From<u16> for ListenerMode {
     }
 }
 
+/// Returns the first help line containing a CR or LF that would break the `HELP SITE` reply.
+fn help_line_break(help: &options::SiteCommandHelp) -> Option<String> {
+    std::iter::once(help.summary())
+        .chain(help.usage())
+        .find(|line| line.contains(['\r', '\n']))
+        .or_else(|| help.description().lines().find(|line| line.contains('\r')))
+        .map(str::to_string)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::options::{Reply, ReplyCode, SiteCommandContext};
+    use crate::options::{Reply, ReplyCode, SiteCommandContext, SiteCommandHelp};
     use async_trait::async_trait;
     use unftp_sbe_fs::Filesystem;
 
@@ -1316,7 +1486,11 @@ mod tests {
         User: UserDetail + 'static,
     {
         async fn handle(&self, ctx: &SiteCommandContext<Storage, User>) -> Reply {
-            Reply::new(ReplyCode::CommandOkay, &ctx.arguments)
+            Reply::new(ReplyCode::CommandOkay, ctx.arguments())
+        }
+
+        fn help(&self) -> SiteCommandHelp {
+            SiteCommandHelp::new("Do nothing")
         }
     }
 
@@ -1352,6 +1526,52 @@ mod tests {
     }
 
     #[test]
+    fn site_command_rejects_help_at_build() {
+        let result = builder().site_command("help", NoopHandler).build();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("HELP"));
+    }
+
+    #[derive(Debug)]
+    struct HelpHandler(SiteCommandHelp);
+
+    #[async_trait]
+    impl<Storage, User> SiteCommandHandler<Storage, User> for HelpHandler
+    where
+        Storage: StorageBackend<User> + 'static,
+        Storage::Metadata: Metadata,
+        User: UserDetail + 'static,
+    {
+        async fn handle(&self, ctx: &SiteCommandContext<Storage, User>) -> Reply {
+            Reply::new(ReplyCode::CommandOkay, ctx.arguments())
+        }
+
+        fn help(&self) -> SiteCommandHelp {
+            self.0.clone()
+        }
+    }
+
+    #[test]
+    fn site_command_rejects_help_with_line_breaks_at_build() {
+        let invalid = [
+            SiteCommandHelp::new("Show\r\n214 the hash"),
+            SiteCommandHelp::new("Show the hash").with_usage("<path>\n"),
+            SiteCommandHelp::new("Show the hash").with_description("ok\nnot\rok"),
+            SiteCommandHelp::new("Show the hash").with_description("ends with a carriage return\r"),
+        ];
+        for help in invalid {
+            let result = builder().site_command("HASH", HelpHandler(help.clone())).build();
+            assert!(result.is_err(), "{help:?}");
+            assert!(result.unwrap_err().to_string().contains("line break"));
+        }
+
+        let valid = SiteCommandHelp::new("Show the hash")
+            .with_usage("<path>")
+            .with_description("Uses SHA-256.\r\n\nSee RFC 6234.\n");
+        assert!(builder().site_command("HASH", HelpHandler(valid)).build().is_ok());
+    }
+
+    #[test]
     fn site_command_rejects_invalid_names_at_build() {
         for name in ["", "TWO WORDS", "NONASCIIé", "LINE\rBREAK"] {
             let result = builder().site_command(name, NoopHandler).build();
@@ -1369,8 +1589,54 @@ mod tests {
         assert!(result.unwrap_err().to_string().contains("user_detail_provider"));
     }
 
+    #[test]
+    fn ftps_session_reuse_defaults_to_required_and_accepts_bool() {
+        assert_eq!(FtpsSessionReuse::default(), FtpsSessionReuse::Required);
+        assert_eq!(FtpsSessionReuse::from(true), FtpsSessionReuse::Required);
+        assert_eq!(FtpsSessionReuse::from(false), FtpsSessionReuse::Optional);
+    }
+
+    #[test]
+    fn ftps_session_reuse_requires_resumption_mechanism() {
+        let certs = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/resources/ftps/server.pem");
+        let key = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/resources/ftps/server.key");
+
+        let err = builder()
+            .ftps(certs, key)
+            .ftps_tls_flags(TlsFlags::V1_2)
+            .build()
+            .expect_err("building with required session reuse and no resumption flags should fail");
+        assert!(err.to_string().contains("session reuse"));
+
+        assert!(
+            builder()
+                .ftps(certs, key)
+                .ftps_tls_flags(TlsFlags::V1_2)
+                .ftps_session_reuse(false)
+                .build()
+                .is_ok()
+        );
+
+        assert!(
+            builder()
+                .ftps(certs, key)
+                .ftps_tls_flags(TlsFlags::V1_2)
+                .ftps_session_reuse(FtpsSessionReuse::Optional)
+                .build()
+                .is_ok()
+        );
+
+        assert!(
+            builder()
+                .ftps(certs, key)
+                .ftps_tls_flags(TlsFlags::V1_2 | TlsFlags::RESUMPTION_SESS_ID)
+                .build()
+                .is_ok()
+        );
+    }
+
     // termiHub fork delta (armaxri/termiHub#4100).
-    // Tests for `listen_with_listener` and `proxy_protocol_peer_filter`.
+    // Tests for `proxy_protocol_peer_filter`.
 
     /// Start a PROXY protocol server on a prebound loopback listener with `filter`, send one
     /// control connection with a PROXY header and return what the server answered.
