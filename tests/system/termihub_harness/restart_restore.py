@@ -332,21 +332,31 @@ def pick_target_geometry(current: WindowGeometry) -> GeometryTarget:
 def clamp_problems(saved: SavedGeometry, current: WindowGeometry) -> list[str]:
     """Whether the restore's clamp would move ``saved`` (empty: it keeps it).
 
-    The restore fits the saved rect (outer corner, inner size) into the work
-    area of the monitor under its centre (``place_saved_rect``). A placed
-    window that the clamp would move cannot come back to the pixel, whatever
-    the app does right, so the check says so before the restart, not after it.
+    The restore fits the window's whole outer frame, title bar included, into
+    the work area of the monitor under its centre (``place_saved_rect``,
+    #7287): the saved rect (outer corner, inner size) grows by the live
+    window's frame, is clamped, and loses the frame again. A placed window
+    that the clamp would move cannot come back to the pixel, whatever the app
+    does right, so the check says so before the restart, not after it.
     """
-    rect = Rect(saved.x, saved.y, saved.width, saved.height)
-    monitor = monitor_for_point(current.monitors, rect.center)
+    frame_w, frame_h = _frame(current)
+    outer = Rect(saved.x, saved.y, saved.width + frame_w, saved.height + frame_h)
+    monitor = monitor_for_point(current.monitors, outer.center)
     if monitor is None:
         return ["no monitor to restore the window onto"]
-    clamped = clamp_rect_into(rect, monitor.work_area)
-    if clamped == rect:
+    clamped = clamp_rect_into(outer, monitor.work_area)
+    if clamped == outer:
         return []
+    rect = Rect(saved.x, saved.y, saved.width, saved.height)
+    moved = Rect(
+        clamped.x,
+        clamped.y,
+        max(1, clamped.width - frame_w),
+        max(1, clamped.height - frame_h),
+    )
     return [
-        f"the restore would clamp the window {rect} to {clamped} "
-        f"inside the work area {monitor.work_area}"
+        f"the restore would clamp the window {rect} to {moved} "
+        f"(frame {frame_w}x{frame_h}) inside the work area {monitor.work_area}"
     ]
 
 

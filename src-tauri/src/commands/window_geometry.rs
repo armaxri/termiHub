@@ -6,12 +6,15 @@
 //! [`placement_for_saved`] and moves the calling (main) window through
 //! [`restore_window_geometry`]. Either way the saved rect is clamped onto a
 //! monitor that is still connected by the pure
-//! [`crate::window::geometry::place_saved_rect`].
+//! [`crate::window::geometry::place_saved_rect`], with the whole outer frame
+//! (title bar included) inside the work area (#7287).
 
 use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
 
 use crate::commands::window_drop::{monitor_areas, WindowPlacement};
-use crate::window::geometry::{place_saved_rect, ScreenRect};
+use crate::window::geometry::{
+    place_saved_rect, window_frame, ScreenRect, WindowFrame, FALLBACK_FRAME,
+};
 use crate::workspace::config::WorkspaceWindowGeometry;
 
 /// The live geometry of `window`, or `None` when it is minimized or hidden
@@ -42,8 +45,23 @@ fn saved_rect(geometry: &WorkspaceWindowGeometry) -> ScreenRect {
     }
 }
 
+/// The frame (title bar, borders) of `window`: its outer size minus its inner
+/// size, or the platform's standard frame when it reports none (#7287).
+fn live_frame(window: &WebviewWindow) -> WindowFrame {
+    let outer = window.outer_size().ok().map(|s| (s.width, s.height));
+    let inner = window.inner_size().ok().map(|s| (s.width, s.height));
+    window_frame(
+        outer,
+        inner,
+        window.scale_factor().unwrap_or(1.0),
+        window.is_decorated().unwrap_or(true),
+        FALLBACK_FRAME,
+    )
+}
+
 /// Where a window restored with `geometry` opens, clamped onto the monitors
-/// `source` can see. `None` when no monitor is known or the saved size is
+/// `source` can see. The new window is built like `source`, so `source`'s frame
+/// stands in for its own when fitting the whole window into the work area. `None` when no monitor is known or the saved size is
 /// empty; the OS then places the window.
 pub(crate) fn placement_for_saved(
     source: &WebviewWindow,
@@ -52,7 +70,11 @@ pub(crate) fn placement_for_saved(
     if geometry.width == 0 || geometry.height == 0 {
         return None;
     }
-    let (rect, scale) = place_saved_rect(saved_rect(geometry), &monitor_areas(source))?;
+    let (rect, scale) = place_saved_rect(
+        saved_rect(geometry),
+        live_frame(source),
+        &monitor_areas(source),
+    )?;
     Some(WindowPlacement {
         x: f64::from(rect.x) / scale,
         y: f64::from(rect.y) / scale,
@@ -63,7 +85,8 @@ pub(crate) fn placement_for_saved(
 
 /// Put the **calling** window back where it was saved (#7057): the main window
 /// on session restore or workspace launch. The rect is clamped onto a monitor
-/// that is still connected; a window that was maximized is maximized again.
+/// that is still connected, title bar included; a window that was maximized
+/// is maximized again.
 /// Without a known monitor the window keeps its current place.
 #[tauri::command]
 pub fn restore_window_geometry(
@@ -73,7 +96,12 @@ pub fn restore_window_geometry(
     if geometry.width == 0 || geometry.height == 0 {
         return Ok(());
     }
-    let Some((rect, _)) = place_saved_rect(saved_rect(&geometry), &monitor_areas(&window)) else {
+    let placed = place_saved_rect(
+        saved_rect(&geometry),
+        live_frame(&window),
+        &monitor_areas(&window),
+    );
+    let Some((rect, _)) = placed else {
         return Ok(());
     };
     if window.is_maximized().unwrap_or(false) {

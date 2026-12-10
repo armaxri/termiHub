@@ -353,10 +353,51 @@ def test_clamp_problems_names_the_rect_the_restore_would_move():
     # The failing nightly's placement: y 85 with a 640 px inner height.
     current = _geometry(**RUNNER)
     problems = clamp_problems(SavedGeometry(82, 85, 840, 640), current)
+    # The whole outer frame, 28 px title bar included, fits (#7287).
     assert problems == [
-        "the restore would clamp the window (82, 85) 840x640 to (82, 70) 840x640 "
-        "inside the work area (0, 31) 1024x679"
+        "the restore would clamp the window (82, 85) 840x640 to (82, 42) 840x640 "
+        "(frame 0x28) inside the work area (0, 31) 1024x679"
     ]
+
+
+def test_clamp_problems_counts_the_title_bar():
+    # The old inner-only clamp's result: the inner bottom meets 710, but the
+    # outer frame ends at 738, under the Dock (#7287).
+    current = _geometry(**RUNNER)
+    assert clamp_problems(SavedGeometry(82, 70, 840, 640), current) != []
+    # Outer frame flush with the work area's bottom: left alone.
+    assert clamp_problems(SavedGeometry(82, 42, 840, 640), current) == []
+
+
+@pytest.mark.parametrize(
+    "work_area, scale, frame",
+    [
+        ((0, 31, 1024, 679), 1.0, 28),
+        ((0, 25, 1280, 775), 1.0, 28),
+        ((0, 25, 1440, 875), 1.0, 32),
+        ((0, 50, 2880, 1750), 2.0, 56),
+        ((0, 0, 1920, 1040), 1.0, 31),
+        ((0, 0, 1920, 1040), 1.25, 40),
+        ((-1920, 0, 1920, 1040), 1.5, 45),
+        ((0, 0, 1280, 720), 1.0, 37),
+    ],
+)
+def test_clamp_problems_mirrors_the_rust_bottom_edge_cases(work_area, scale, frame):
+    # The same shapes and cases as geometry_tests.rs (#7287).
+    x, y, w, h = work_area
+    current = _geometry(
+        outer=(x, y, w, h), inner=(x, y + frame, w, h - frame), scale=scale, work_area=work_area
+    )
+    half_w, half_h = w // 2, h // 2
+    bottom = y + h
+    # Inner rect on the bottom edge: moved up by the title bar.
+    problems = clamp_problems(SavedGeometry(x + 10, bottom - half_h, half_w, half_h), current)
+    moved = f"to ({x + 10}, {bottom - half_h - frame}) {half_w}x{half_h}"
+    assert problems and moved in problems[0], problems
+    # Outer frame flush with the bottom-right corner, or the top-left: kept.
+    corner = SavedGeometry(x + w - half_w, bottom - half_h - frame, half_w, half_h)
+    assert clamp_problems(corner, current) == []
+    assert clamp_problems(SavedGeometry(x, y, half_w, half_h), current) == []
 
 
 def test_target_problems_accepts_the_placed_window():
