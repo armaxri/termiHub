@@ -1301,6 +1301,9 @@ for (const viewport of WINDOWS) {
           failedStepIndex: 1,
           startedAt: "2026-10-01T11:54:58Z",
           error: "nobody pressed Continue within 5 minutes; nothing more was typed",
+          // What the runner records for this end (#7158): the history's
+          // "What to do" line comes from the failure kind, not the text.
+          failure: { kind: "waitTimedOut", minutes: 5 },
         });
         await boot(page, theme, { automationData: { ...running, runs: [ended] } });
         await page.locator(id("automation-failed-password")).click();

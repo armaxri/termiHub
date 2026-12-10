@@ -157,6 +157,24 @@ describe("ConnectionList — Favorites group (#7230)", () => {
     );
   });
 
+  it("keeps each star beside its row button, never inside it", async () => {
+    seedConnectionsRegion({
+      connections: [makeConnection({ id: "a" }), makeConnection({ id: "b", favorite: true })],
+    });
+    await render();
+
+    // A button may not hold another: the star is the row button's sibling.
+    for (const id of [
+      "connection-favorite-a",
+      "connection-favorite-b",
+      "favorite-unstar-saved:b",
+    ]) {
+      const star = q(id)!;
+      expect(star.parentElement!.closest("button")).toBeNull();
+      expect(star.closest(".connection-tree__item-row")).not.toBeNull();
+    }
+  });
+
   it("connects on Enter and unstars on Delete from the keyboard", async () => {
     const updateConnection = vi.fn(() => Promise.resolve("b"));
     useAppStore.setState({ updateConnection } as never);

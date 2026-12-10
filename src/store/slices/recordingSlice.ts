@@ -12,6 +12,7 @@ import { newId } from "@/services/transport/ids";
 import {
   InputRecorder,
   recordedParts,
+  STOP_READ_LIMIT_MS,
   type Recorded,
   type RecordingSlot,
 } from "@/services/inputRecorder";
@@ -37,6 +38,10 @@ export interface RecordingState {
   keys: number;
   /** The user is typing at a password prompt. */
   atPrompt: boolean;
+  /** Chunks whose prompt is still being read ({@link InputRecorder.judging}). */
+  judging: number;
+  /** Stop was asked for: the last reads get a moment to answer (#7263). Typing is not recorded. */
+  stopping: boolean;
   /** Set when the automation editor is waiting for the recording: its name. */
   intoEditor: string | null;
 }
@@ -160,7 +165,14 @@ export const createRecordingSlice: StateCreator<AppState, [], [], RecordingSlice
   const publish = () => {
     const { recording } = get();
     if (!recording || !recorder) return;
-    set({ recording: { ...recording, keys: recorder.keys, atPrompt: recorder.atPrompt } });
+    set({
+      recording: {
+        ...recording,
+        keys: recorder.keys,
+        atPrompt: recorder.atPrompt,
+        judging: recorder.judging,
+      },
+    });
   };
 
   /** Show `take`, or queue it behind the one that is shown. */
@@ -224,6 +236,8 @@ export const createRecordingSlice: StateCreator<AppState, [], [], RecordingSlice
           tabTitle: tab.title || "Terminal",
           keys: 0,
           atPrompt: false,
+          judging: 0,
+          stopping: false,
           intoEditor: intoEditor ?? null,
         },
       });
@@ -235,20 +249,22 @@ export const createRecordingSlice: StateCreator<AppState, [], [], RecordingSlice
     },
 
     recordInput: (tabId, data, readPrompt) => {
-      if (get().recording?.tabId !== tabId || !recorder) return;
+      const { recording } = get();
+      if (recording?.tabId !== tabId || recording.stopping || !recorder) return;
       recorder.push(data, readPrompt, waitIn(tabId));
       publish();
     },
 
     reserveRecordedPaste: (tabId, readPrompt) => {
-      if (get().recording?.tabId !== tabId || !recorder) return null;
+      const { recording } = get();
+      if (recording?.tabId !== tabId || recording.stopping || !recorder) return null;
       const own = recorder;
       const slot = own.reserve(readPrompt, waitIn(tabId));
       return {
         cancel: slot.cancel,
         fill: (data) => {
           // A paste that lands after Stop is not part of the recording.
-          if (recorder !== own) return;
+          if (recorder !== own || get().recording?.stopping) return;
           slot.fill(data);
           publish();
         },
@@ -257,19 +273,28 @@ export const createRecordingSlice: StateCreator<AppState, [], [], RecordingSlice
 
     stopRecording: (ended = "stopped") => {
       const { recording } = get();
-      if (!recording || !recorder) return;
-      const recorded = recorder.finish();
-      recorder = null;
-      const forEditor = recording.intoEditor !== null;
-      frontendLog("recording", `stopped (${ended}) chunks=${recorded.chunks.length}`);
-      if (recorded.chunks.length === 0 && !forEditor) {
+      if (!recording || recording.stopping || !recorder) return;
+      const own = recorder;
+      const finish = () => {
+        // Canceled, or another recording runs meanwhile.
+        if (recorder !== own) return;
+        const recorded = own.finish();
+        recorder = null;
+        const forEditor = recording.intoEditor !== null;
+        frontendLog("recording", `stopped (${ended}) chunks=${recorded.chunks.length}`);
+        if (recorded.chunks.length === 0 && !forEditor) {
+          set({ recording: null });
+          // toast-policy: explains-outcome — recording stops without a take, and this says why
+          toast.info("Nothing was typed, so nothing was recorded");
+          return;
+        }
         set({ recording: null });
-        // toast-policy: explains-outcome — recording stops without a take, and this says why
-        toast.info("Nothing was typed, so nothing was recorded");
-        return;
-      }
-      set({ recording: null });
-      present({ ...recorded, id: newId("take"), tabTitle: recording.tabTitle, ended, forEditor });
+        present({ ...recorded, id: newId("take"), tabTitle: recording.tabTitle, ended, forEditor });
+      };
+      // A key typed a moment ago may still be read (#7263): judging it unknown now
+      // would leave out a plain Enter as a possible password.
+      if (own.judging > 0) set({ recording: { ...recording, stopping: true } });
+      own.settle(STOP_READ_LIMIT_MS, finish);
     },
 
     cancelRecording: () => {

@@ -603,6 +603,18 @@
   display: flex;
   align-items: center;
   width: 100%;
+  container: tree-row / inline-size;
+}
+
+/* The name's hover reserve: one action slot (Connect or the star). */
+.connection-tree__item-row > .connection-tree__item {
+  --row-hover-reserve: calc(var(--control-height-sm) + var(--spacing-xs));
+}
+
+/* Connect and the star both lay over the row's end: two slots. */
+.connection-tree__item-row:has(> .connection-tree__connect):has(> .connection-tree__favorite-toggle)
+  > .connection-tree__item {
+  --row-hover-reserve: calc(2 * (var(--control-height-sm) + var(--spacing-xs)));
 }
 
 /*
@@ -623,15 +635,21 @@
  * the name keeps the whole row: a reserve there cost the sibling cut its room.
  * A label too short to split has no observer, so plain padding does there.
  */
-.connection-tree__item-row:has(> .connection-tree__connect):is(:hover, :focus-within)
+.connection-tree__item-row:is(
+    :has(> .connection-tree__connect),
+    :has(> .connection-tree__favorite-toggle):not(:has(.connection-tree__item--persistent))
+  ):is(:hover, :focus-within)
   .connection-tree__label.ui-truncate--middle::after {
   content: "";
-  flex: 0 0 calc(var(--control-height-sm) + var(--spacing-xs));
+  flex: 0 0 var(--row-hover-reserve);
 }
 
-.connection-tree__item-row:has(> .connection-tree__connect):is(:hover, :focus-within)
+.connection-tree__item-row:is(
+    :has(> .connection-tree__connect),
+    :has(> .connection-tree__favorite-toggle):not(:has(.connection-tree__item--persistent))
+  ):is(:hover, :focus-within)
   .connection-tree__label:not(.ui-truncate--middle) {
-  padding-right: calc(var(--control-height-sm) + var(--spacing-xs));
+  padding-right: var(--row-hover-reserve);
 }
 
 .connection-tree__connect {
@@ -828,39 +846,126 @@
   pointer-events: none;
 }
 
-/* Hover-action buttons (Start / Attach / Stop) */
+/*
+ * Hover-action buttons (Start / Attach / Stop). Beside the row button, never
+ * inside it (#7270: a button holds no other), in the row's flow after it, so
+ * the name gives them room as before. Shown while the row is hovered or
+ * focused: focus on the row reveals them, and Tab then reaches each one.
+ */
 .connection-tree__persistent-actions {
   display: none;
+  align-self: stretch;
   align-items: center;
   gap: var(--spacing-xxs);
-  margin-left: auto;
+  padding-right: var(--spacing-sm);
   flex-shrink: 0;
 }
 
-.connection-tree__item--persistent:hover .connection-tree__persistent-actions {
+.connection-tree__item-row:is(:hover, :focus-within) > .connection-tree__persistent-actions {
   display: flex;
 }
 
-/* The row's star (#7230): shown while the row is hovered or focused. */
-.connection-tree__favorite-toggle {
-  display: none;
-  align-items: center;
-  margin-left: auto;
-  flex-shrink: 0;
+/* The actions sit outside the row button, so they take its state's ground:
+   the row reads as one row, hovered or selected, wherever the pointer is. */
+.connection-tree__item-row:has(> .connection-tree__persistent-actions):not(
+    :has(> .connection-tree__item--selected)
+  ):hover
+  > :is(.connection-tree__item, .connection-tree__persistent-actions) {
+  --text-secondary: var(--text-secondary-on-selection);
+  background-color: var(--bg-hover);
 }
 
-.connection-tree__item:is(:hover, :focus-within) .connection-tree__favorite-toggle,
+/* Shown, they keep the gap they had inside the row button: the name ends one
+   small step before them, not the row's full end padding. */
+.connection-tree__item-row:has(> .connection-tree__persistent-actions):is(:hover, :focus-within)
+  > .connection-tree__item {
+  padding-right: var(--spacing-xs);
+}
+
+/* The ring is drawn inside the button, as on the shared row actions (#6853):
+   outside, it reached onto the name and the rows above and below. */
+.connection-tree__persistent-actions .ui-btn:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.connection-tree__item-row:has(> .connection-tree__item--selected)
+  > .connection-tree__persistent-actions {
+  --text-secondary: var(--text-secondary-on-selection);
+  --text-muted: var(--text-muted-on-selection);
+  background-color: var(--selected-row-bg);
+}
+
+.connection-tree__item-row:has(> .connection-tree__item--selected):hover
+  > :is(.connection-tree__item, .connection-tree__persistent-actions) {
+  background-color: var(--selected-row-hover-bg);
+}
+
+/*
+ * The row's star (#7230): beside the row button, never inside it (a button
+ * holds no other), laid over the row's end like Connect and shown while the
+ * row is hovered or focused. The name keeps its slot free (the hover reserve
+ * above), so showing it never re-cuts the name under the pointer (#6495).
+ */
+.connection-tree__favorite-toggle {
+  position: absolute;
+  right: var(--spacing-sm);
+  display: none;
+  align-items: center;
+}
+
 .connection-tree__item-row:is(:hover, :focus-within) .connection-tree__favorite-toggle {
   display: flex;
 }
 
 /* Left of the row's hover Connect button, which overlays the row's end. */
 .connection-tree__item-row:has(> .connection-tree__connect) .connection-tree__favorite-toggle {
-  margin-right: calc(var(--control-height-sm) + var(--spacing-xs));
+  right: calc(var(--spacing-sm) + var(--control-height-sm) + var(--spacing-xs));
+}
+
+/* A background session's Start/Attach/Stop stay in the row, left of the star. */
+.connection-tree__item-row:has(> .connection-tree__favorite-toggle)
+  > .connection-tree__persistent-actions {
+  padding-right: calc(var(--spacing-sm) + var(--control-height-sm) + var(--spacing-xs));
 }
 
 .connection-tree__favorite-toggle--starred .ui-btn {
   color: var(--text-accent);
+}
+
+/* A narrow row keeps its name over a second hover action, as the agent row
+   keeps its name over its marker (#6721): the star steps back while Connect
+   shows, and stays in the row's menu and the palette. */
+@container tree-row (max-width: 239px) {
+  .connection-tree__item-row:has(> .connection-tree__connect):has(
+      > .connection-tree__favorite-toggle
+    )
+    > .connection-tree__item {
+    --row-hover-reserve: calc(var(--control-height-sm) + var(--spacing-xs));
+  }
+
+  .connection-tree__item-row:has(> .connection-tree__connect):is(:hover, :focus-within)
+    > .connection-tree__favorite-toggle {
+    display: none;
+  }
+
+  /* So does a background session's row over its Start, Attach and Stop (#7270). */
+  .connection-tree__item-row:has(> .connection-tree__persistent-actions):is(:hover, :focus-within)
+    > .connection-tree__favorite-toggle {
+    display: none;
+  }
+
+  .connection-tree__item-row > .connection-tree__persistent-actions,
+  .connection-tree__item-row:has(> .connection-tree__favorite-toggle)
+    > .connection-tree__persistent-actions {
+    padding-right: var(--spacing-xs);
+  }
+
+  /* And its ∞ while they show: the actions and the state dot already say it
+     is a background session, and the name keeps a readable start. */
+  .connection-tree__item-row:has(> .connection-tree__persistent-actions):is(:hover, :focus-within)
+    .connection-tree__persistent-badge {
+    display: none;
+  }
 }
 
 /* The Saved header's "New ▾" (#5848): text, icon and caret, kept compact. */

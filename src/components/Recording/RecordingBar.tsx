@@ -32,8 +32,13 @@ export function RecordingBar() {
         <Button variant="ghost" size="sm" onClick={cancel} data-testid="recording-bar-cancel">
           Discard and return
         </Button>
-        <Button size="sm" onClick={() => stopRecording()} data-testid="recording-bar-return">
-          Stop and return
+        <Button
+          size="sm"
+          onClick={() => stopRecording()}
+          disabled={recording.stopping}
+          data-testid="recording-bar-return"
+        >
+          {recording.stopping ? t("terminalToolbar.chip.recordingStopping") : "Stop and return"}
         </Button>
       </div>
     );

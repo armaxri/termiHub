@@ -104,6 +104,57 @@ def test_macos_unbundled_debug_app_shares_its_parents_responsibility():
     assert find_renderer_pids("darwin", APP, 100.0, procs, responsible.get) == [1300]
 
 
+def test_macos_never_names_a_sibling_test_apps_renderer():
+    # Regression (nightly 2026-12-10): two xdist workers each ran a debug app
+    # under the runner's responsibility, both started before either page
+    # loaded. The shared-responsibility rule named the other worker's
+    # WebContent too, so the renderer grade killed it and crashed an
+    # unrelated serial test's app. With a rival app nothing is killed by
+    # that rule.
+    runner = 77
+    sibling = 1007
+    responsible = {APP: runner, sibling: runner, 1300: runner, 1301: runner}
+    procs = [
+        Proc(APP, 1, "termihub", created=100.0),
+        Proc(sibling, 1, "termihub", created=100.1),
+        Proc(1300, 1, MACOS_WEBCONTENT, created=101.0),  # APP's
+        Proc(1301, 1, MACOS_WEBCONTENT, created=101.2),  # the sibling's
+    ]
+    assert find_renderer_pids("darwin", APP, 100.0, procs, responsible.get) == []
+    assert find_renderer_pids("darwin", sibling, 100.1, procs, responsible.get) == []
+
+
+def test_macos_keeps_directly_owned_renderers_beside_a_rival():
+    runner = 77
+    sibling = 1007
+    responsible = {APP: runner, sibling: runner, 1300: APP, 1301: runner}
+    procs = [
+        Proc(APP, 1, "termihub", created=100.0),
+        Proc(sibling, 1, "termihub", created=100.1),
+        Proc(1300, 1, MACOS_WEBCONTENT, created=101.0),
+        Proc(1301, 1, MACOS_WEBCONTENT, created=101.2),
+    ]
+    assert find_renderer_pids("darwin", APP, 100.0, procs, responsible.get) == [1300]
+
+
+def test_macos_never_names_the_responsible_apps_own_renderer():
+    # The maintainer runs the harness inside an installed termiHub: it is the
+    # test app's responsible process and owns WebContent services of its own.
+    responsible = {APP: OTHER_APP, OTHER_APP: OTHER_APP, 2300: OTHER_APP}
+    procs = [
+        Proc(OTHER_APP, 1, "termiHub", created=10.0),
+        Proc(APP, OTHER_APP, "termihub", created=100.0),
+        Proc(2300, 1, MACOS_WEBCONTENT, created=101.0),  # the installed app's new window
+    ]
+    assert find_renderer_pids("darwin", APP, 100.0, procs, responsible.get) == []
+
+
+def test_macos_an_app_missing_from_the_snapshot_gets_no_shared_renderer():
+    responsible = {APP: 77, 1300: 77}
+    procs = [Proc(1300, 1, MACOS_WEBCONTENT, created=101.0)]
+    assert find_renderer_pids("darwin", APP, 100.0, procs, responsible.get) == []
+
+
 def test_the_app_itself_is_never_a_renderer():
     procs = [Proc(APP, 1, "msedgewebview2.exe", ("x", "--type=renderer"))]
     assert find_renderer_pids("win32", APP, 0.0, procs) == []

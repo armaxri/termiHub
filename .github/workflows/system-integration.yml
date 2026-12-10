@@ -799,7 +799,7 @@ jobs:
         # the summary, with each retried attempt's traceback (#4829). Not applied
         # to per-PR CI. The OS-input suites are excluded too and run in the next
         # step on their own (#5031).
-        run: ./tests/system/pytest.sh -m integration -k "not (test_agent_reconnect_ui or test_layout_scrollback_ui or test_native_capture_grades or test_native_paint_grades or test_terminal_glyph_geometry or test_os_input_keyboard or test_os_input_pointer or test_os_input_tearoff or test_os_input_macos_app or test_os_input_native_drag or test_portable_profile)" -n "$TERMIHUB_XDIST_WORKERS" --dist loadscope -v --durations=25 --reruns 2 --reruns-delay 1 -r aR --rerun-show-tracebacks
+        run: ./tests/system/pytest.sh -m integration -k "not (test_agent_reconnect_ui or test_layout_scrollback_ui or test_native_capture_grades or test_native_paint_grades or test_terminal_glyph_geometry or test_os_input_keyboard or test_os_input_pointer or test_os_input_tearoff or test_os_input_macos_app or test_os_input_macos_menu_keys or test_os_input_native_drag or test_portable_profile or test_renderer_recovery)" -n "$TERMIHUB_XDIST_WORKERS" --dist loadscope -v --durations=25 --reruns 2 --reruns-delay 1 -r aR --rerun-show-tracebacks
 
       - name: Run the OS-input grades (macOS/Windows, desktop to themselves)
         # The OS-input suites (test_os_input_*.py, #4935) inject GLOBAL input:
@@ -818,6 +818,12 @@ jobs:
         # test_portable_profile.py (#5766) runs here too, not in the bulk step:
         # on Windows it diffs the real %APPDATA% / %LOCALAPPDATA%, which any
         # other worker's app also writes to (macOS skips it; it is manual there).
+        # test_renderer_recovery.py (#6374) runs here too: it SIGKILLs the app's
+        # WebKit WebContent process, which macOS attributes only by responsible
+        # process, shared by every test app the runner starts. In the bulk step
+        # it killed the other worker's renderer and crashed that worker's test
+        # (nightly 2026-12-10, a serial test); the harness now refuses an
+        # ambiguous renderer, and here no other test app is running.
         #
         # !cancelled(): runs even when the bulk step failed, so a bulk red never
         # hides these grades. --reruns 0 (#6148): a grade is honest on its first
@@ -830,7 +836,7 @@ jobs:
         shell: bash
         env:
           TERMIHUB_SKIP_GUARD_LANE: ${{ matrix.os == 'macos-latest' && 'os-input-macos' || 'os-input-windows' }}
-        run: ./tests/system/pytest.sh -m integration tests/test_os_input_desktop.py tests/test_os_input_keyboard.py tests/test_os_input_pointer.py tests/test_os_input_tearoff.py tests/test_os_input_macos_app.py tests/test_os_input_native_drag.py tests/test_portable_profile.py -n 1 --dist loadscope -v --durations=25 --reruns 0 -r aR
+        run: ./tests/system/pytest.sh -m integration tests/test_os_input_desktop.py tests/test_os_input_keyboard.py tests/test_os_input_pointer.py tests/test_os_input_tearoff.py tests/test_os_input_macos_app.py tests/test_os_input_macos_menu_keys.py tests/test_os_input_native_drag.py tests/test_portable_profile.py tests/test_renderer_recovery.py -n 1 --dist loadscope -v --durations=25 --reruns 0 -r aR
 
       - name: macOS Quit delivery probe (debug bundle)
         # The macOS release smoke quits the installed app by clicking its own

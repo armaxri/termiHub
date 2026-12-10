@@ -215,6 +215,16 @@
   }
 }
 
+/* A narrower pane keeps its current folder legible over the "This PC" drive
+   menu (#7185): the menu leaves the row, and another drive is still a typed
+   path away (click the bar or Cmd/Ctrl+L). The drive itself stays the bar's
+   first segment while it fits (#7252). */
+@container transfer-pane (max-width: 239px) {
+  .transfer-pane__path .file-browser__path-drives {
+    display: none;
+  }
+}
+
 /* Narrow panes drop the Modified column, then Size, header and cells alike. */
 @container transfer-pane (max-width: 279px) {
   .transfer-pane__columns .transfer-pane__col--modified,

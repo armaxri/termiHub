@@ -540,7 +540,15 @@ describe("TerminalView — running actions stay visible as chips (#5756)", () =>
     useAppStore.setState({
       cancelMacroPlayback,
       toggleRecording,
-      recording: { tabId: "t1", tabTitle: "a", keys: 1, atPrompt: false, intoEditor: null },
+      recording: {
+        tabId: "t1",
+        tabTitle: "a",
+        keys: 1,
+        atPrompt: false,
+        judging: 0,
+        stopping: false,
+        intoEditor: null,
+      },
       macroPlayback: {
         macroId: "m1",
         macroName: "Deploy",

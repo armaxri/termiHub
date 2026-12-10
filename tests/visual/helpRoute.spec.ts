@@ -116,7 +116,8 @@ for (const viewport of [
         // The harness runs a development build: its notes are the release list.
         await expect(page.locator(id("settings-menu-release-notes"))).toHaveText(/Release notes/);
         await expect(page.locator(id("settings-menu-report-problem"))).toBeVisible();
-        // The reporting tools sit together under Help (#7020).
+        // The reporting tools sit together under Help (#7020); the window items
+        // (#7187) follow the Help group after a separator and close the menu.
         const ids = await menu
           .locator("[data-testid^='settings-menu-']")
           .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
@@ -130,6 +131,8 @@ for (const viewport of [
           "settings-menu-export-diagnostics",
           "settings-menu-report-problem",
           "settings-menu-about",
+          "settings-menu-new-window",
+          "settings-menu-quit",
         ]);
         await page.screenshot({ path: shot("gear-menu") });
         await menu.screenshot({ path: shot("gear-menu-help-group") });

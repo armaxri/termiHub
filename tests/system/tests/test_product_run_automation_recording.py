@@ -178,6 +178,13 @@ class TestProductRunAutomationRecording(
         self.wait(lambda: self.driver.exists(CHIP), what="the Recording chip")
 
     def _stop(self) -> None:
+        # Stop only once the app knows what each key was typed at: a key whose
+        # screen read is still pending is recorded as a possible password (run
+        # 20261210T002632Z: a quick Stop after "true\r" left the Enter out).
+        self.wait(
+            lambda: ((self.driver.get_state("recording") or {}).get("judging") or 0) == 0,
+            what="the recorder to judge every key",
+        )
         self.driver.click(CHIP)
         self.wait(lambda: self.driver.exists(SAVE_DIALOG), what="the save dialog")
 
