@@ -241,10 +241,11 @@ trait PortConfiguration {
     fn with_baud_rate(settings: &mut Self::Settings, baud_rate: u32) -> std::io::Result<()>;
 }
 
-/// `set_configuration` takes `&self` in the vendored `serial2-tokio` fork
-/// (#6944), so the port is reconfigured while the reader and writer tasks
-/// share it. On Windows this is `SetCommState` on the open handle, on Unix
-/// `tcsetattr` (and macOS's `IOSSIOSPEED`) on the open descriptor.
+/// `set_configuration` takes `&self` since `serial2-tokio` 0.1.27 (upstreamed
+/// from termiHub's former fork, #6944), so the port is reconfigured while the
+/// reader and writer tasks share it. On Windows this is `SetCommState` on the
+/// open handle, on Unix `tcsetattr` (and macOS's `IOSSIOSPEED`) on the open
+/// descriptor.
 impl PortConfiguration for serial2_tokio::SerialPort {
     type Settings = serial2_tokio::Settings;
     fn get_configuration(&self) -> std::io::Result<Self::Settings> {

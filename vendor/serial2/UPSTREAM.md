@@ -5,11 +5,13 @@ Prepared submission of this fork's only code delta to
 retired (#3704). Nothing has been submitted yet: a maintainer opens the upstream issue
 and pull request (see [How to submit](#how-to-submit)).
 
-- **Base:** upstream `v0.2.38`, commit `448a20ece5e6e37236d247ed957042420672029b` (also the
-  tip of upstream `main` when this was prepared, 2026-09-27).
+- **Base:** upstream `v0.2.40`, commit `6c6e66002a4a1d818f8e77acaff6e6bb2511955e` (also the
+  tip of upstream `main` on 2026-12-10). Prepared against `v0.2.38` on 2026-09-27 and re-based
+  when termiHub retired its `serial2-tokio` fork (#6944): 0.2.40 makes `set_configuration` and
+  `set_on_file` take `&self`, so the fallback now calls `settings.set_on_file(&self.file)`.
 - **Upstream search:** no open or closed issue/PR covers `IOSSIOSPEED` failing on
   pseudo-terminals (the related history is upstream #39, which introduced the ioctl).
-- **Verified:** the patch below applies cleanly to `v0.2.38` (`git apply --check`), and
+- **Verified:** the patch below applies cleanly to `v0.2.40` (`git apply --check`), and
   `cargo test --features unix` passes on macOS with it. Without it, upstream's own
   `tests/pair.rs` (`open_pair`) fails on macOS.
 
@@ -51,7 +53,7 @@ and pull request (see [How to submit](#how-to-submit)).
 
 ## The patch
 
-Against `v0.2.38`. It is the fork's delta without the termiHub-specific
+Against `v0.2.40`. It is the fork's delta without the termiHub-specific
 `termiHub fork delta (armaxri/termiHub#3701)` comment markers. The vendored copy's
 other differences from upstream are packaging only and are **not** part of the
 submission: `README.md` (fork notes; upstream's is kept as `README.upstream.md`), this
@@ -160,11 +162,11 @@ index 2faaf68..ed314d4 100644
 +	}
 +}
 diff --git a/src/sys/unix/mod.rs b/src/sys/unix/mod.rs
-index 22f73bf..7fb0a9c 100644
+index 7020d16..c183006 100644
 --- a/src/sys/unix/mod.rs
 +++ b/src/sys/unix/mod.rs
-@@ -199,8 +199,18 @@ impl SerialPort {
- 		apply_settings.set_on_file(&mut self.file)?;
+@@ -214,8 +214,18 @@ impl SerialPort {
+ 		apply_settings.set_on_file(&self.file)?;
 
  		// On iOS and macOS, override the speed with the IOSSIOSPEED ioctl.
 +		//
@@ -178,7 +180,7 @@ index 22f73bf..7fb0a9c 100644
 +			if !can_fall_back_to_termios_speed(&error, settings.termios.c_ispeed, settings.termios.c_ospeed) {
 +				return Err(error);
 +			}
-+			settings.set_on_file(&mut self.file)?;
++			settings.set_on_file(&self.file)?;
 +		}
 
  		let applied_settings = self.get_configuration()?;

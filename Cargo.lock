@@ -6545,7 +6545,7 @@ dependencies = [
 
 [[package]]
 name = "serial2"
-version = "0.2.38"
+version = "0.2.40"
 dependencies = [
  "cfg-if",
  "libc",
@@ -6554,7 +6554,9 @@ dependencies = [
 
 [[package]]
 name = "serial2-tokio"
-version = "0.1.25"
+version = "0.1.27"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "382d944d93262aac7bfa38cefe561ba1e51dc028a77ea6531503de26793dae8b"
 dependencies = [
  "libc",
  "serial2",
