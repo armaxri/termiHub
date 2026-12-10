@@ -657,58 +657,60 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
                 ∞
               </span>
             )}
-            {definition.persistent ? (
-              <span className="connection-tree__persistent-actions">
-                {!runState || runState === "stopped" || runState === "error" ? (
-                  <Tooltip content="Start session" side="top">
+          </TreeItemRow>
+          {/* Beside the row button, not in it (#7270): a button holds no other.
+                Left of the star, in the row's flow; Tab reaches each one. */}
+          {definition.persistent ? (
+            <span className="connection-tree__persistent-actions">
+              {!runState || runState === "stopped" || runState === "error" ? (
+                <Tooltip content="Start session" side="top">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    icon={<Play size={ICON_SIZE.xs} />}
+                    aria-label="Start session"
+                    data-testid={`persistent-start-${definition.id}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onStartPersistent(agentId, definition);
+                    }}
+                  />
+                </Tooltip>
+              ) : isRunning ? (
+                <>
+                  <Tooltip content="Attach new tab" side="top">
                     <Button
                       variant="ghost"
                       size="xs"
                       iconOnly
-                      icon={<Play size={ICON_SIZE.xs} />}
-                      aria-label="Start session"
-                      data-testid={`persistent-start-${definition.id}`}
+                      icon={<Link size={ICON_SIZE.xs} />}
+                      aria-label="Attach new tab"
+                      data-testid={`persistent-attach-${definition.id}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        onStartPersistent(agentId, definition);
+                        onAttachPersistent(agentId, definition);
                       }}
                     />
                   </Tooltip>
-                ) : isRunning ? (
-                  <>
-                    <Tooltip content="Attach new tab" side="top">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        iconOnly
-                        icon={<Link size={ICON_SIZE.xs} />}
-                        aria-label="Attach new tab"
-                        data-testid={`persistent-attach-${definition.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onAttachPersistent(agentId, definition);
-                        }}
-                      />
-                    </Tooltip>
-                    <Tooltip content="Stop session" side="top">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        iconOnly
-                        icon={<Square size={ICON_SIZE.xs} />}
-                        aria-label="Stop session"
-                        data-testid={`persistent-stop-${definition.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onStopPersistent(agentId, definition);
-                        }}
-                      />
-                    </Tooltip>
-                  </>
-                ) : null}
-              </span>
-            ) : null}
-          </TreeItemRow>
+                  <Tooltip content="Stop session" side="top">
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
+                      icon={<Square size={ICON_SIZE.xs} />}
+                      aria-label="Stop session"
+                      data-testid={`persistent-stop-${definition.id}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStopPersistent(agentId, definition);
+                      }}
+                    />
+                  </Tooltip>
+                </>
+              ) : null}
+            </span>
+          ) : null}
           {/* Beside the row button, not in it: a button holds no other. */}
           <FavoriteToggleButton
             starred={starred}

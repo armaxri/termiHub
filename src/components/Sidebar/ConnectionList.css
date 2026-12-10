@@ -846,17 +846,43 @@
   pointer-events: none;
 }
 
-/* Hover-action buttons (Start / Attach / Stop) */
+/*
+ * Hover-action buttons (Start / Attach / Stop). Beside the row button, never
+ * inside it (#7270: a button holds no other), in the row's flow after it, so
+ * the name gives them room as before. Shown while the row is hovered or
+ * focused: focus on the row reveals them, and Tab then reaches each one.
+ */
 .connection-tree__persistent-actions {
   display: none;
+  align-self: stretch;
   align-items: center;
   gap: var(--spacing-xxs);
-  margin-left: auto;
+  padding-right: var(--spacing-sm);
   flex-shrink: 0;
 }
 
-.connection-tree__item--persistent:hover .connection-tree__persistent-actions {
+.connection-tree__item-row:is(:hover, :focus-within) > .connection-tree__persistent-actions {
   display: flex;
+}
+
+/* The actions sit outside the row button, so they take its state's ground:
+   the row reads as one row, hovered or selected, wherever the pointer is. */
+.connection-tree__item-row:has(> .connection-tree__persistent-actions):not(
+    :has(> .connection-tree__item--selected)
+  ):hover
+  > :is(.connection-tree__item, .connection-tree__persistent-actions) {
+  --text-secondary: var(--text-secondary-on-selection);
+  background-color: var(--bg-hover);
+}
+
+.connection-tree__item-row:has(> .connection-tree__item--selected)
+  > .connection-tree__persistent-actions {
+  background-color: var(--selected-row-bg);
+}
+
+.connection-tree__item-row:has(> .connection-tree__item--selected):hover
+  > :is(.connection-tree__item, .connection-tree__persistent-actions) {
+  background-color: var(--selected-row-hover-bg);
 }
 
 /*
@@ -883,8 +909,8 @@
 
 /* A background session's Start/Attach/Stop stay in the row, left of the star. */
 .connection-tree__item-row:has(> .connection-tree__favorite-toggle)
-  .connection-tree__persistent-actions {
-  margin-right: calc(var(--control-height-sm) + var(--spacing-xs));
+  > .connection-tree__persistent-actions {
+  padding-right: calc(var(--spacing-sm) + var(--control-height-sm) + var(--spacing-xs));
 }
 
 .connection-tree__favorite-toggle--starred .ui-btn {
