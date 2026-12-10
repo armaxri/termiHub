@@ -933,58 +933,60 @@ const ConnectionItem = memo(function ConnectionItem({
                   no ∞, no hourglass, no state dot. The ∞ lives only on agent
                   persistent shells (see AgentNode.tsx). The row shows the name
                   only; the type is the icon (#5757). */}
-              {persistentCapable && !isPersistentTransitioning && (
-                <span className="connection-tree__persistent-actions">
-                  {isPersistentStopped ? (
-                    <Tooltip content="Start session" side="top">
+            </TreeItemRow>
+            {/* Beside the row button, not in it (#7270): a button holds no other.
+                Left of the star, in the row's flow; Tab reaches each one. */}
+            {persistentCapable && !isPersistentTransitioning && (
+              <span className="connection-tree__persistent-actions">
+                {isPersistentStopped ? (
+                  <Tooltip content="Start session" side="top">
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
+                      icon={<Play size={ICON_SIZE.xs} />}
+                      aria-label="Start session"
+                      data-testid={`persistent-start-${connection.id}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleStartPersistent();
+                      }}
+                    />
+                  </Tooltip>
+                ) : (
+                  <>
+                    <Tooltip content="Attach new tab" side="top">
                       <Button
                         variant="ghost"
                         size="xs"
                         iconOnly
-                        icon={<Play size={ICON_SIZE.xs} />}
-                        aria-label="Start session"
-                        data-testid={`persistent-start-${connection.id}`}
+                        icon={<Link size={ICON_SIZE.xs} />}
+                        aria-label="Attach new tab"
+                        data-testid={`persistent-attach-${connection.id}`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleStartPersistent();
+                          handleAttachPersistent();
                         }}
                       />
                     </Tooltip>
-                  ) : (
-                    <>
-                      <Tooltip content="Attach new tab" side="top">
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          iconOnly
-                          icon={<Link size={ICON_SIZE.xs} />}
-                          aria-label="Attach new tab"
-                          data-testid={`persistent-attach-${connection.id}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleAttachPersistent();
-                          }}
-                        />
-                      </Tooltip>
-                      <Tooltip content="Stop session" side="top">
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          iconOnly
-                          icon={<Square size={ICON_SIZE.xs} />}
-                          aria-label="Stop session"
-                          data-testid={`persistent-stop-${connection.id}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleStopPersistent();
-                          }}
-                        />
-                      </Tooltip>
-                    </>
-                  )}
-                </span>
-              )}
-            </TreeItemRow>
+                    <Tooltip content="Stop session" side="top">
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        iconOnly
+                        icon={<Square size={ICON_SIZE.xs} />}
+                        aria-label="Stop session"
+                        data-testid={`persistent-stop-${connection.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleStopPersistent();
+                        }}
+                      />
+                    </Tooltip>
+                  </>
+                )}
+              </span>
+            )}
             {/* Beside the row button, not in it: a button holds no other. */}
             <FavoriteToggleButton
               starred={connection.favorite === true}

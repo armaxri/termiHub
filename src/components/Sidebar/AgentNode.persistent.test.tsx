@@ -201,6 +201,42 @@ describe("AgentNode — persistent-session row actions (#5322)", () => {
     expect(remoteTabs()).toHaveLength(0);
   });
 
+  // #7270: a button holds no other. Each action is its own control beside the
+  // row button, in the tab order, so keyboard and screen-reader users reach it.
+  it.each([
+    ["stopped", undefined, ["start"]],
+    ["running", runningEntry(), ["attach", "stop"]],
+  ] as const)(
+    "keeps the %s row's actions beside the row button, each in the tab order",
+    async (_state, entry, actions) => {
+      seed(entry);
+      await render();
+      const rowEl = row();
+      expect(rowEl.querySelector("button")).toBeNull();
+      for (const action of actions) {
+        const button = q(`persistent-${action}-${DEF_ID}`);
+        expect(button.tagName).toBe("BUTTON");
+        expect(button.parentElement!.closest("button")).toBeNull();
+        expect(button.closest(".connection-tree__item-row")).toBe(rowEl.parentElement);
+        expect(button.tabIndex).toBe(0);
+        expect(button.getAttribute("aria-label")).not.toBe("");
+      }
+      // Keys on an action stay with it: the row's Delete (confirm delete) does not fire.
+      const first = q(`persistent-${actions[0]}-${DEF_ID}`);
+      act(() => {
+        first.focus();
+        first.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+      });
+      expect(document.activeElement).toBe(first);
+      expect(document.body.textContent).not.toContain("Delete connection");
+      // Control: the same key on the row itself asks to delete the connection.
+      act(() => {
+        rowEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+      });
+      expect(document.body.textContent).toContain("Delete connection");
+    }
+  );
+
   it("Start is offered again after the session stopped or errored", async () => {
     seed({ ...runningEntry(), state: "error", errorMessage: "boom" });
     await render();

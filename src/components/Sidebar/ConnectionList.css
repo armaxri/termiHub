@@ -846,17 +846,58 @@
   pointer-events: none;
 }
 
-/* Hover-action buttons (Start / Attach / Stop) */
+/*
+ * Hover-action buttons (Start / Attach / Stop). Beside the row button, never
+ * inside it (#7270: a button holds no other), in the row's flow after it, so
+ * the name gives them room as before. Shown while the row is hovered or
+ * focused: focus on the row reveals them, and Tab then reaches each one.
+ */
 .connection-tree__persistent-actions {
   display: none;
+  align-self: stretch;
   align-items: center;
   gap: var(--spacing-xxs);
-  margin-left: auto;
+  padding-right: var(--spacing-sm);
   flex-shrink: 0;
 }
 
-.connection-tree__item--persistent:hover .connection-tree__persistent-actions {
+.connection-tree__item-row:is(:hover, :focus-within) > .connection-tree__persistent-actions {
   display: flex;
+}
+
+/* The actions sit outside the row button, so they take its state's ground:
+   the row reads as one row, hovered or selected, wherever the pointer is. */
+.connection-tree__item-row:has(> .connection-tree__persistent-actions):not(
+    :has(> .connection-tree__item--selected)
+  ):hover
+  > :is(.connection-tree__item, .connection-tree__persistent-actions) {
+  --text-secondary: var(--text-secondary-on-selection);
+  background-color: var(--bg-hover);
+}
+
+/* Shown, they keep the gap they had inside the row button: the name ends one
+   small step before them, not the row's full end padding. */
+.connection-tree__item-row:has(> .connection-tree__persistent-actions):is(:hover, :focus-within)
+  > .connection-tree__item {
+  padding-right: var(--spacing-xs);
+}
+
+/* The ring is drawn inside the button, as on the shared row actions (#6853):
+   outside, it reached onto the name and the rows above and below. */
+.connection-tree__persistent-actions .ui-btn:focus-visible {
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.connection-tree__item-row:has(> .connection-tree__item--selected)
+  > .connection-tree__persistent-actions {
+  --text-secondary: var(--text-secondary-on-selection);
+  --text-muted: var(--text-muted-on-selection);
+  background-color: var(--selected-row-bg);
+}
+
+.connection-tree__item-row:has(> .connection-tree__item--selected):hover
+  > :is(.connection-tree__item, .connection-tree__persistent-actions) {
+  background-color: var(--selected-row-hover-bg);
 }
 
 /*
@@ -883,8 +924,8 @@
 
 /* A background session's Start/Attach/Stop stay in the row, left of the star. */
 .connection-tree__item-row:has(> .connection-tree__favorite-toggle)
-  .connection-tree__persistent-actions {
-  margin-right: calc(var(--control-height-sm) + var(--spacing-xs));
+  > .connection-tree__persistent-actions {
+  padding-right: calc(var(--spacing-sm) + var(--control-height-sm) + var(--spacing-xs));
 }
 
 .connection-tree__favorite-toggle--starred .ui-btn {
@@ -904,6 +945,25 @@
 
   .connection-tree__item-row:has(> .connection-tree__connect):is(:hover, :focus-within)
     > .connection-tree__favorite-toggle {
+    display: none;
+  }
+
+  /* So does a background session's row over its Start, Attach and Stop (#7270). */
+  .connection-tree__item-row:has(> .connection-tree__persistent-actions):is(:hover, :focus-within)
+    > .connection-tree__favorite-toggle {
+    display: none;
+  }
+
+  .connection-tree__item-row > .connection-tree__persistent-actions,
+  .connection-tree__item-row:has(> .connection-tree__favorite-toggle)
+    > .connection-tree__persistent-actions {
+    padding-right: var(--spacing-xs);
+  }
+
+  /* And its ∞ while they show: the actions and the state dot already say it
+     is a background session, and the name keeps a readable start. */
+  .connection-tree__item-row:has(> .connection-tree__persistent-actions):is(:hover, :focus-within)
+    .connection-tree__persistent-badge {
     display: none;
   }
 }
