@@ -21,10 +21,14 @@ const { rememberSerialDevices } = await import("../../../src/utils/serialPorts")
 // `pluginUpdates` seeds the plugin update check's results (#6901), so a spec can
 // show the Plugins badge and chip without a network check.
 const { usePluginUpdateStore } = await import("../../../src/plugins/pluginUpdateStore");
+// `flushWrites` writes the debounced writes that wait (the layout after a
+// sidebar switch), so a spec can start counting IPC after they are done.
+const { flushDebouncedWrites } = await import("../../../src/utils/debouncedWrites");
 (window as unknown as { __visual: unknown }).__visual = {
   store: useAppStore,
   pluginUpdates: usePluginUpdateStore,
   emit,
   applyTheme,
   rememberSerialDevices,
+  flushWrites: flushDebouncedWrites,
 };

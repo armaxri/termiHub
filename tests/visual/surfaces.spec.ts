@@ -1172,9 +1172,9 @@ function toolbar(page: Page, index: number) {
 
 /**
  * Commands the app sends on its own timer, not because of an action: the
- * services poll and the debounced settings save after a sidebar resize.
+ * services poll's log lines.
  */
-const BACKGROUND_COMMANDS = ["record_frontend_log", "save_settings"];
+const BACKGROUND_COMMANDS = ["record_frontend_log"];
 
 /**
  * What an action visibly did: the IPC commands it sent (intents by kind), the
@@ -1213,11 +1213,17 @@ async function invokedCount(page: Page): Promise<number> {
   return page.evaluate(() => (window.__VISUAL_INVOKED__ ?? []).length);
 }
 
-/** Fresh app with `view` open at `width`. */
+/**
+ * Fresh app with `view` open at `width`, with no write still waiting: opening
+ * the view starts the debounced layout write (300 ms; `get_settings`,
+ * `save_settings`, `settings.replace`), which would otherwise land inside
+ * whichever action's IPC window comes next.
+ */
 async function bootSidebar(page: Page, view: string, width: number | "min"): Promise<void> {
   await boot(page);
   await showSidebar(page, view);
   await store(page, "setSidebarWidth", width === "min" ? await sidebarMinWidth(page) : width);
+  await page.evaluate(() => window.__visual.flushWrites());
   await settle(page);
 }
 
