@@ -195,6 +195,28 @@ describe("ConnectionList — desktop-local persistent controls", () => {
     expect(stopPersistentSession).toHaveBeenCalledWith("ssh-1");
   });
 
+  // #7270: a button holds no other. Each action is its own control beside the
+  // row button, in the tab order, so keyboard and screen-reader users reach it.
+  it.each([
+    ["stopped", {}, ["start"]],
+    ["running", { "ssh-1": entry("running") }, ["attach", "stop"]],
+  ] as const)(
+    "keeps the %s row's actions beside the row button, each in the tab order",
+    async (_state, sessions, actions) => {
+      await render(sessions);
+      const rowEl = q("connection-item-ssh-1")!;
+      expect(rowEl.querySelector("button")).toBeNull();
+      for (const action of actions) {
+        const button = q(`persistent-${action}-ssh-1`)!;
+        expect(button.tagName).toBe("BUTTON");
+        expect(button.parentElement!.closest("button")).toBeNull();
+        expect(button.closest(".connection-tree__item-row")).toBe(rowEl.parentElement);
+        expect(button.tabIndex).toBe(0);
+      }
+      expect(container.querySelector("button button")).toBeNull();
+    }
+  );
+
   it("cancelling the Stop confirmation leaves the session running (#5375)", async () => {
     const stopPersistentSession = vi.fn(() => Promise.resolve());
     await render({ "ssh-1": entry("running") }, { stopPersistentSession });
