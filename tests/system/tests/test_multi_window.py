@@ -26,16 +26,14 @@ Windows default shell (PowerShell) needs no Git Bash.
 
 from __future__ import annotations
 
-import json
 import sys
 import uuid
 
 import pytest
 
-from termihub_harness import SystemTest, TerminalUi, WindowsUi
+from termihub_harness import SettingsUi, SystemTest, TerminalUi, WindowsUi
 from termihub_harness.bridge import Driver
 from termihub_harness.projection import ProjectionHarness
-from termihub_harness.ui.settings import SETTINGS_REGION
 from termihub_harness.ui.terminal import NEW_TERMINAL
 from termihub_harness.ui.windows import (
     CLOSE_DIALOG,
@@ -57,24 +55,19 @@ def _marker(tag: str) -> str:
     return f"MW_{tag}_{uuid.uuid4().hex[:8]}"
 
 
-def _ask_before_every_close(test: ProjectionHarness) -> None:
+def _ask_before_every_close(test: SettingsUi) -> None:
     """Make every close of a live session ask, whatever runs in it.
 
     Under the default "Only when a program is running", a window whose shells
     all sit idle at their prompt closes without the decision dialog (#6805).
-    The journeys below are about that dialog, so they ask for it always.
+    The journeys below are about that dialog, so they ask for it always. Chosen
+    in Settings and saved to ``settings.json``: a live-region patch is put back
+    by the next layout write (#7274).
     """
-    test.projection_dispatch_intent(
-        "settings.patch", {"patch": {"closeLiveSessionConfirm": "always"}}
-    )
-    test.wait(
-        lambda: test.projection_region_cache(SETTINGS_REGION).get("closeLiveSessionConfirm")
-        == "always",
-        what="the close confirm to ask always",
-    )
+    test.save_close_live_session_confirm("always")
 
 
-class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
+class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SettingsUi, SystemTest):
     """Open → move a live tab → restart/restore → close-with-live-tabs, in order.
 
     Methods run in definition order against one app, but each re-establishes the
@@ -126,36 +119,16 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
         session_id, tab_id = self._live_tab_in(window)
         return window, session_id, tab_id
 
-    def _set_live_restore_mode(self, mode: str) -> None:
-        """Switch the running app's ``restoreLastSessionMode`` (settings region).
+    def _save_restore_mode(self, mode: str) -> None:
+        """Choose ``restoreLastSessionMode`` in Settings and wait until it is saved.
 
         The harness seeds ``never`` (#6261), and under ``never`` the app keeps
         no session at all: ``saveLastSession`` skips the write. A test that waits
-        on ``last-session.json`` must opt in first.
+        on ``last-session.json`` must opt in first. A live-region patch would
+        not reach ``settings.json`` (#4017), so the next layout write put the
+        saved ``never`` back and the relaunch read ``never`` too (#7274).
         """
-        self.projection_dispatch_intent(
-            "settings.patch", {"patch": {"restoreLastSessionMode": mode}}
-        )
-        self.wait(
-            lambda: self.projection_region_cache(SETTINGS_REGION).get("restoreLastSessionMode")
-            == mode,
-            what=f"restore mode {mode!r}",
-        )
-
-    def _write_restore_mode(self, mode: str) -> None:
-        """Persist ``restoreLastSessionMode`` (run while the app is down)."""
-        path = self.config_dir / "settings.json"
-        data: dict = {}
-        if path.exists():
-            try:
-                loaded = json.loads(path.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    data = loaded
-            except (OSError, ValueError):
-                data = {}
-        data.setdefault("version", "1")
-        data["restoreLastSessionMode"] = mode
-        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        self.save_restore_last_session_mode(mode)
 
     # ── Journeys ─────────────────────────────────────────────────────────────
     def test_new_window_opens_an_addressable_second_window(self):
@@ -206,7 +179,7 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
         # switching the mode alone does not trigger one (#6277). So always move a
         # fresh live tab in after the switch, even into a window left over from
         # an earlier test.
-        self._set_live_restore_mode("always")
+        self._save_restore_mode("always")
         second = self._second_window()
         self._live_tab_in(second)
         label = second.window_label
@@ -221,7 +194,8 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
             what=f"last-session.json to record window {label!r} with its tab",
         )
 
-        self.restart_app(between=lambda: self._write_restore_mode("always"))
+        # settings.json already holds "always", so the relaunch restores.
+        self.restart_app()
 
         # The relaunched main window respawns the saved secondary window and
         # seeds it with its tab groups.
@@ -286,7 +260,7 @@ class TestMultiWindow(ProjectionHarness, WindowsUi, TerminalUi, SystemTest):
     sys.platform == "darwin",
     reason="macOS keeps the app alive in the Dock after the last window (MT-WIN-01, test_os_input_macos_app.py)",
 )
-class TestLastWindowQuitPolicy(ProjectionHarness, TerminalUi, SystemTest):
+class TestLastWindowQuitPolicy(ProjectionHarness, TerminalUi, SettingsUi, SystemTest):
     """Linux/Windows: closing the last window quits the app (#1903).
 
     Its own suite (its own app), because the journey ends with the app gone.
