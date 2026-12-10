@@ -2896,21 +2896,26 @@ export function AgentNode({
             </p>
           ) : rowPresentation.action === "setup" ? (
             // No agent on the host yet (#5851): name the host and the next step.
-            <p
-              className="agent-node__hint"
-              style={{ paddingLeft: 32 }}
-              data-testid={`agent-empty-${agent.id}`}
-            >
-              The agent is not installed on {agent.config.host} yet.{" "}
-              <button
-                type="button"
-                className="agent-node__link"
-                onClick={() => openSetupDialog()}
-                data-testid={`agent-empty-setup-${agent.id}`}
+            // The reason line above already says it with its own Set up agent
+            // (#6721), so say it once: this line only stands in without one
+            // (#7262).
+            reasonOffersSetup ? null : (
+              <p
+                className="agent-node__hint"
+                style={{ paddingLeft: 32 }}
+                data-testid={`agent-empty-${agent.id}`}
               >
-                Set up agent
-              </button>
-            </p>
+                The agent is not installed on {agent.config.host} yet.{" "}
+                <button
+                  type="button"
+                  className="agent-node__link"
+                  onClick={() => openSetupDialog()}
+                  data-testid={`agent-empty-setup-${agent.id}`}
+                >
+                  Set up agent
+                </button>
+              </p>
+            )
           ) : (
             // One connect affordance (#5980): the row's own Connect action.
             // A second "Connect" link here made the expanded row differ from
