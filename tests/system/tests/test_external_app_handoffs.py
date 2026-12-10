@@ -55,8 +55,8 @@ from termihub_harness.external_shims import (
     explorer_folder_titles,
     file_manager_folders,
     new_titles_naming,
-    on_screen_window_numbers,
     same_path,
+    window_numbers,
 )
 
 pytestmark = pytest.mark.integration
@@ -273,7 +273,7 @@ class TestLocalHandoffs(TerminalUi, TabsUi, SidebarUi, FilesUi, ConnectionsUi, S
         focus from the native drag grade in the later OS-input step.
         """
         self._browse_workspace()
-        windows_before = on_screen_window_numbers()
+        windows_before = window_numbers()
         try:
             self._open_in_file_manager_grades()
         finally:
