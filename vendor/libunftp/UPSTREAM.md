@@ -3,7 +3,8 @@
 Upstream submissions for [bolcom/libunftp](https://github.com/bolcom/libunftp) (moved to
 [Cloudinvoke/libunftp](https://github.com/Cloudinvoke/libunftp) on 2026-10-30), so the fork can
 be retired. Both deltas were submitted on 2026-10-06 (maintainer-approved). The two deltas are
-independent. Since the re-base on 0.24.0 (2026-11-09, #5119) the fork carries only the second.
+independent. Since the re-base on 0.24.0 (2026-11-09, #5119) the fork carries only the second,
+and since the re-base on 0.27.0 (2026-12-10, #7282) only its peer filter half.
 
 1. [PROXY header EOF fix](#1-proxy-header-eof-fix-4099) (#4099): a bug fix. **Merged and
    released:** pull request [libunftp#582](https://github.com/bolcom/libunftp/pull/582) landed as
@@ -11,9 +12,10 @@ independent. Since the re-base on 0.24.0 (2026-11-09, #5119) the fork carries on
    re-based on 0.24.0 (#5119). Kept below as history.
 2. [Prebound listener and PROXY peer filter](#2-prebound-listener-and-proxy-peer-filter-4100)
    (#4100): an API proposal. **Submitted 2026-10-06:** issue
-   [libunftp#581](https://github.com/bolcom/libunftp/issues/581); the pull request waits for the
-   maintainers to welcome the direction. Still open, without replies, on 2026-12-02 (#5809); the
-   fork cannot retire before it lands.
+   [libunftp#581](https://github.com/bolcom/libunftp/issues/581). **Half released:** upstream
+   added `Server::listen_with_listener` as `3d259de7` in libunftp 0.26.0 (2026-12-08); the fork
+   re-based on 0.27.0 and dropped its copy (#7282). The PROXY peer filter is still fork-only, so
+   the fork cannot retire before it lands.
 
 ## 1. PROXY header EOF fix (#4099)
 
@@ -205,63 +207,43 @@ differences from upstream are packaging only and are **not** part of the submiss
 An additive API proposal: no behaviour change for existing callers. termiHub uses it so that
 each session's loopback libunftp server only serves connections termiHub's relay opened.
 
-- **Status: issue submitted 2026-10-06** as
-  [libunftp#581](https://github.com/bolcom/libunftp/issues/581) (the text below). The pull
-  request is not opened yet: it waits for a maintainer to welcome the direction (step 1 of
-  [How to submit](#how-to-submit-1)).
-
-- **Base:** prepared against upstream `0.23.1`, commit
-  `8d3f28c20c53acdd3c9a939957e4727e18e18af0` (tip of `master` on 2026-10-06). The fork now sits
-  on `0.25.1` (`aacff49`, #5809); the patch still applies unchanged.
+- **Status: half of it is upstream.** Issue
+  [libunftp#581](https://github.com/bolcom/libunftp/issues/581) was submitted 2026-10-06. On
+  2026-12-08 a maintainer implemented the first half, `Server::listen_with_listener`, as
+  `3d259de7` ("Accept a prebound FTP control listener") and released it in libunftp 0.26.0. Its
+  signature is the one proposed (`listen_with_listener(self, listener: tokio::net::TcpListener)`)
+  and every listener mode (legacy, pooled, proxy) serves on the listener it is given. The fork
+  re-based on 0.27.0 (#7282) dropped its own `listen_with_listener`, `listen_on` and
+  `bind_control_listener` and uses upstream's. The issue is still open: the second half,
+  `ServerBuilder::proxy_protocol_peer_filter`, is not upstream and is the fork's only delta.
+- **Base:** the patch below is against `libunftp-0.27.0`, commit
+  `9284d325e7de3f7b367a5ccb90df45d9b595552a` (2026-12-10), and applies unchanged to `master` at
+  `a2e96ac` (`git apply --check`). The first version of the patch (both halves, against
+  `0.23.1`) is in the git history of this file.
 - **Overlap with later upstream work:** `d91ddb3a` ("Pass the PROXY header client address to
-  auth", libunftp#610, after 0.25.1) and `559db61a` (the same address in `STAT`) change what
+  auth", libunftp#610, in 0.26.0) and `559db61a` (the same address in `STAT`) change what
   libunftp does with a header it has parsed: the client address it names goes to the
   authenticator, the failed-logins policy and `STAT`. They do not decide which peers may send a
-  header, so the peer filter proposed here is still missing upstream and the two do not
-  conflict. `4eb3c57c` (0.25.0, bounded header read) also leaves the accept loop alone. Worth
-  naming in the issue as a follow-on: with #610, a forged header from a local process now also
-  picks the address the authenticator and the failed-logins policy see.
-- **Upstream search:** no issue or pull request proposes a pre-bound listener or an accept
-  filter. Related: #208 and #429 (PROXY header handling in the accept loop).
-- **Verified:** the patch below applies cleanly to `libunftp-0.23.1` (`git apply --check`),
-  passes `cargo clippy --lib -- -D warnings` and `cargo fmt --check` with upstream's
-  `rustfmt.toml`, and `cargo test --lib` passes (71 tests, including the two new ones). On
-  2026-11-09 (#5119) it also applies cleanly to `libunftp-0.24.0` and to `master` at `e9230bf`
-  (`git apply --check`), and the re-based fork's `cargo test --lib` passes (74 tests). On
-  2026-12-02 (#5809) it applies cleanly to `libunftp-0.25.1` and to `master` at `f5b7350`, and
-  the fork re-based on 0.25.1 passes `cargo test --lib` (77 tests).
+  header, so the peer filter is still missing upstream and the two do not conflict. With #610,
+  a forged header from a local process also picks the address the authenticator and the
+  failed-logins policy see, which makes the filter more useful. `4eb3c57c` (0.25.0, bounded
+  header read) and `3d259de7` also leave the accept loop's header handling alone.
+- **Verified:** the patch applies cleanly to `libunftp-0.27.0` and to `master` at `a2e96ac`
+  (`git apply --check`). The fork (0.27.0 plus the patch) passes `cargo test --lib` (99 tests,
+  including the two peer filter tests), `cargo clippy --all-targets -- -D warnings` and
+  `cargo fmt --check` with upstream's `rustfmt.toml`.
 
-### Suggested issue
+### Suggested comment on libunftp#581
 
-**Title:** `Proposal: Server::listen_with_listener and a peer filter for PROXY protocol mode`
-
-**Body:**
-
-> In PROXY protocol mode, libunftp trusts the PROXY header of every connection it accepts. That
-> is fine when only the proxy can reach the listening port. But when the proxy runs on the same
-> host and libunftp listens on loopback (a common sidecar or embedded setup), every local
-> process can connect to the port directly, send its own header and claim any client address.
-> That spoofs the IP in logs and in `Credentials::source_ip`, and the passive-data switchboard
-> key (source IP + reserved port). It also bypasses anything the proxy enforces, such as limits
-> on control-line length.
+> Thanks for adding `listen_with_listener` in 0.26.0. We moved to it and dropped our own copy.
 >
-> Today there is no way to restrict who the listener serves:
->
-> 1. `Server::listen` always binds the address itself. A caller that wants a free port has to
->    bind, release and pass the address, and another process can take the port in between. The
->    caller also cannot hand in a socket it configured itself.
-> 2. `listen_proxy_protocol` accepts every connection and parses its header. There is no hook
->    between `accept` and the header read.
->
-> **Proposal** (both additive, defaults unchanged):
+> The second half of the proposal is still open: a peer filter for PROXY protocol mode. A
+> PROXY listener trusts the header each connection starts with. When the proxy runs on the
+> same host and libunftp listens on loopback, every local process can connect to the port
+> directly and claim any client address. Since #610 that address also reaches the
+> authenticator and the failed-logins policy.
 >
 > ```rust
-> impl<Storage, User> Server<Storage, User> {
->     /// Like `listen`, but accepts on a listener the caller already bound.
->     pub async fn listen_with_listener(self, listener: tokio::net::TcpListener)
->         -> Result<(), ServerError>;
-> }
->
 > impl<Storage, User> ServerBuilder<Storage, User> {
 >     /// PROXY protocol mode only: called with each accepted connection's peer address
 >     /// before anything is read. `false` logs and closes the connection.
@@ -272,49 +254,40 @@ each session's loopback libunftp server only serves connections termiHub's relay
 > }
 > ```
 >
-> With both, a same-host proxy can bind libunftp's listener itself, bind each outbound socket to
-> a known local address before connecting, and only allow the addresses it bound. A simpler use
-> is `.proxy_protocol_peer_filter(|peer| allowed_proxies.contains(&peer.ip()))` for a proxy on
-> another host.
+> With `listen_with_listener`, a same-host proxy can bind libunftp's listener itself, bind each
+> outbound socket to a known local address before connecting, and only allow the addresses it
+> bound. A proxy on another host can use
+> `.proxy_protocol_peer_filter(|peer| allowed_proxies.contains(&peer.ip()))`.
 >
-> `listen_with_listener` works in every listener mode (legacy, pooled, proxy): each mode takes
-> its control listener from one helper that uses the prebound listener if there is one. It also
-> removes the bind-release-rebind race for callers that pick a port with `:0`.
->
-> I have a patch with tests ready and will open a pull request if this direction is welcome.
+> The patch with tests is ready against 0.27.0. Shall I open a pull request?
 
 ### Suggested pull request
 
-**Title:** `Add Server::listen_with_listener and ServerBuilder::proxy_protocol_peer_filter`
+**Title:** `Add ServerBuilder::proxy_protocol_peer_filter`
 
 **Description:**
 
-> Implements #&lt;issue&gt;.
+> Implements the second half of #581.
 >
-> - `Server::listen_with_listener(tokio::net::TcpListener)`: `listen` and it share one body
->   (`listen_on`). The legacy, pooled and proxy listeners get their control listener from
->   `bind_control_listener`, which uses the prebound listener if one was passed and binds
->   `bind_address` otherwise. Behaviour of `listen` is unchanged.
 > - `ServerBuilder::proxy_protocol_peer_filter`: stored as `Option<Arc<dyn Fn(SocketAddr) ->
 bool + Send + Sync>>` and passed to the proxy listener. Right after `accept`, a peer the
 >   filter refuses is logged (`warn`) and dropped, so no header-reading task is spawned for it.
 >   Without a filter, nothing changes.
-> - Tests: a proxy-mode server on a prebound loopback listener answers `220` to a peer the
->   filter allows, and closes a refused peer without sending a byte.
+> - Tests: a proxy-mode server on a prebound loopback listener (`listen_with_listener`) answers
+>   `220` to a peer the filter allows, and closes a refused peer without sending a byte.
 
 ### The patch
 
-Against `libunftp-0.23.1` (applies unchanged to `libunftp-0.24.0`, `libunftp-0.25.1` and to
-`master` at `f5b7350`).
-It is the fork's code delta for #4100 without the termiHub-specific
-`termiHub fork delta (armaxri/termiHub#4100).` marker lines.
+Against `libunftp-0.27.0` (applies unchanged to `master` at `a2e96ac`). It is the fork's code
+delta for #4100 without the termiHub-specific `termiHub fork delta (armaxri/termiHub#4100).`
+marker lines.
 
 <details>
-<summary>libunftp-listen-with-listener-and-peer-filter.patch (5 files, +164 −5)</summary>
+<summary>libunftp-proxy-protocol-peer-filter.patch (3 files, +107 −1)</summary>
 
 ````diff
 diff --git a/src/server/ftpserver.rs b/src/server/ftpserver.rs
-index 9439038..5e7950d 100644
+index 4ec79f5..e613168 100644
 --- a/src/server/ftpserver.rs
 +++ b/src/server/ftpserver.rs
 @@ -29,6 +29,10 @@ use std::{
@@ -328,17 +301,17 @@ index 9439038..5e7950d 100644
  /// An instance of an FTP(S) server. It aggregates an [`Authenticator`](unftp_core::auth::Authenticator)
  /// implementation that will be used for authentication, and a [`StorageBackend`](unftp_core::storage::StorageBackend)
  /// implementation that will be used as the virtual file system.
-@@ -81,6 +85,9 @@ where
+@@ -85,6 +89,9 @@ where
      connection_helper: Option<OsString>,
      connection_helper_args: Vec<OsString>,
-     binder: Arc<std::sync::Mutex<Option<Box<dyn crate::options::Binder>>>>,
+     binder: Option<options::SharedBinder>,
 +    // See `ServerBuilder::proxy_protocol_peer_filter`.
 +    #[cfg_attr(not(feature = "proxy_protocol"), allow(dead_code))]
 +    proxy_peer_filter: Option<ProxyPeerFilter>,
  }
 
  /// Used to create [`Server`]s.
-@@ -116,6 +123,8 @@ where
+@@ -122,6 +129,8 @@ where
      connection_helper: Option<OsString>,
      connection_helper_args: Vec<OsString>,
      binder: Option<Box<dyn crate::options::Binder>>,
@@ -347,7 +320,7 @@ index 9439038..5e7950d 100644
  }
 
  impl<Storage> ServerBuilder<Storage, DefaultUser>
-@@ -167,6 +176,7 @@ where
+@@ -175,6 +184,7 @@ where
              connection_helper: None,
              connection_helper_args: Vec::new(),
              binder: None,
@@ -355,7 +328,7 @@ index 9439038..5e7950d 100644
          }
      }
 
-@@ -242,6 +252,7 @@ where
+@@ -252,6 +262,7 @@ where
              connection_helper: self.connection_helper,
              connection_helper_args: self.connection_helper_args,
              binder: self.binder,
@@ -363,7 +336,7 @@ index 9439038..5e7950d 100644
          }
      }
  }
-@@ -300,6 +311,7 @@ where
+@@ -312,6 +323,7 @@ where
              connection_helper: None,
              connection_helper_args: Vec::new(),
              binder: None,
@@ -371,7 +344,7 @@ index 9439038..5e7950d 100644
          }
      }
 
-@@ -382,6 +394,7 @@ where
+@@ -404,6 +416,7 @@ where
              connection_helper: self.connection_helper,
              connection_helper_args: self.connection_helper_args,
              binder,
@@ -379,7 +352,7 @@ index 9439038..5e7950d 100644
          })
      }
 
-@@ -723,6 +736,39 @@ where
+@@ -838,6 +851,39 @@ where
          self
      }
 
@@ -419,104 +392,28 @@ index 9439038..5e7950d 100644
      /// Allows telling libunftp when and how to shutdown gracefully.
      ///
      /// The passed argument is a future that resolves when libunftp should shut down. The future
-@@ -936,8 +982,44 @@ where
-     ///
-     #[tracing_attributes::instrument]
-     pub async fn listen<T: Into<String> + Debug>(self, bind_address: T) -> std::result::Result<(), ServerError> {
--        let logger = self.logger.clone();
-         let bind_address: SocketAddr = bind_address.into().parse()?;
-+        self.listen_on(bind_address, None).await
-+    }
-+
-+    /// Runs the server like [`listen`](Server::listen), but accepts control connections (and, in
-+    /// PROXY protocol mode, all connections) on a listener the caller has already bound.
-+    ///
-+    /// The caller owns the socket from the start: there is no window between picking a free
-+    /// port and libunftp binding it in which another process could take the port, and the
-+    /// caller knows the bound address before the server runs. In pooled mode the passive
-+    /// listeners are bound on the listener's IP, as with [`listen`](Server::listen).
-+    ///
-+    /// # Example
-+    ///
-+    /// ```rust
-+    /// use libunftp::ServerBuilder;
-+    /// use unftp_sbe_fs::Filesystem;
-+    /// use tokio::runtime::Runtime;
-+    ///
-+    /// let mut rt = Runtime::new().unwrap();
-+    /// rt.spawn(async {
-+    ///     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-+    ///     println!("serving on {}", listener.local_addr().unwrap());
-+    ///     let server = ServerBuilder::new(Box::new(|| Filesystem::new("/srv/ftp").unwrap())).build().unwrap();
-+    ///     server.listen_with_listener(listener).await
-+    /// });
-+    /// // ...
-+    /// drop(rt);
-+    /// ```
-+    pub async fn listen_with_listener(self, listener: tokio::net::TcpListener) -> std::result::Result<(), ServerError> {
-+        let bind_address = listener.local_addr()?;
-+        self.listen_on(bind_address, Some(listener)).await
-+    }
-+
-+    // Shared body of `listen` and `listen_with_listener`: binds `bind_address` unless a
-+    // `prebound` listener is passed (see `bind_control_listener`).
-+    async fn listen_on(self, bind_address: SocketAddr, prebound: Option<tokio::net::TcpListener>) -> std::result::Result<(), ServerError> {
-+        let logger = self.logger.clone();
-         let shutdown_notifier = Arc::new(shutdown::Notifier::new());
-
-         let failed_logins = self.failed_logins_policy.as_ref().map(|policy| FailedLoginsCache::new(policy.clone()));
-@@ -950,8 +1032,10 @@ where
-                 Box::pin(
-                     listen_prebound::PreboundListener {
-                         bind_address,
-+                        prebound,
+@@ -1150,6 +1196,7 @@ where
+                         listener,
                          logger: self.logger.clone(),
                          external_control_port,
 +                        peer_filter: self.proxy_peer_filter.clone(),
                          options: (&self).into(),
                          switchboard,
                          shutdown_topic: shutdown_notifier.clone(),
-@@ -966,8 +1050,10 @@ where
-                 Box::pin(
-                     listen_prebound::PreboundListener {
-                         bind_address,
-+                        prebound,
+@@ -1166,6 +1213,7 @@ where
+                         listener,
                          logger: self.logger.clone(),
                          external_control_port: None,
 +                        peer_filter: None,
                          options: (&self).into(),
                          switchboard,
                          shutdown_topic: shutdown_notifier.clone(),
-@@ -979,6 +1065,7 @@ where
-             ListenerMode::Legacy => Box::pin(
-                 listen::Listener {
-                     bind_address,
-+                    prebound,
-                     logger: self.logger.clone(),
-                     options: (&self).into(),
-                     shutdown_topic: shutdown_notifier.clone(),
-@@ -1133,6 +1220,15 @@ where
-     }
- }
-
-+// Every listener mode binds its control listener through this, so
-+// `Server::listen_with_listener` can hand in one the caller already bound.
-+async fn bind_control_listener(prebound: Option<tokio::net::TcpListener>, bind_address: SocketAddr) -> std::io::Result<tokio::net::TcpListener> {
-+    match prebound {
-+        Some(listener) => Ok(listener),
-+        None => tokio::net::TcpListener::bind(bind_address).await,
-+    }
-+}
-+
- #[derive(Clone, Copy, Debug)]
- pub(in crate::server) enum ListenerMode {
-     Legacy,
-@@ -1222,4 +1318,52 @@ mod tests {
-         assert!(result.is_err());
-         assert!(result.unwrap_err().to_string().contains("user_detail_provider"));
+@@ -1580,4 +1628,52 @@ mod tests {
+                 .is_ok()
+         );
      }
 +
-+    // Tests for `listen_with_listener` and `proxy_protocol_peer_filter`.
++    // Tests for `proxy_protocol_peer_filter`.
 +
 +    /// Start a PROXY protocol server on a prebound loopback listener with `filter`, send one
 +    /// control connection with a PROXY header and return what the server answered.
@@ -564,45 +461,11 @@ index 9439038..5e7950d 100644
 +        assert!(reply.is_empty(), "refused peer was served: {:?}", String::from_utf8_lossy(&reply));
 +    }
  }
-diff --git a/src/server/ftpserver/listen.rs b/src/server/ftpserver/listen.rs
-index e729c90..e083953 100644
---- a/src/server/ftpserver/listen.rs
-+++ b/src/server/ftpserver/listen.rs
-@@ -19,6 +19,8 @@ where
-     User: UserDetail,
- {
-     pub bind_address: SocketAddr,
-+    // Set by `Server::listen_with_listener`.
-+    pub prebound: Option<TcpListener>,
-     pub logger: slog::Logger,
-     pub options: OptionsHolder<Storage, User>,
-     pub shutdown_topic: Arc<shutdown::Notifier>,
-@@ -37,13 +39,14 @@ where
-         let Listener {
-             logger,
-             bind_address,
-+            prebound,
-             options,
-             shutdown_topic,
-             failed_logins,
-             connection_helper,
-             connection_helper_args,
-         } = self;
--        let listener = TcpListener::bind(bind_address).await?;
-+        let listener = super::bind_control_listener(prebound, bind_address).await?;
-         loop {
-             let shutdown_listener = shutdown_topic.subscribe().await;
-             match listener.accept().await {
 diff --git a/src/server/ftpserver/listen_prebound.rs b/src/server/ftpserver/listen_prebound.rs
-index aaff8bf..1331568 100644
+index ca1f68c..c9d4788 100644
 --- a/src/server/ftpserver/listen_prebound.rs
 +++ b/src/server/ftpserver/listen_prebound.rs
-@@ -28,9 +28,14 @@ where
-     User: UserDetail,
- {
-     pub bind_address: SocketAddr,
-+    // Set by `Server::listen_with_listener`.
-+    pub prebound: Option<tokio::net::TcpListener>,
+@@ -28,6 +28,9 @@ where
      pub logger: slog::Logger,
      #[cfg_attr(not(feature = "proxy_protocol"), allow(dead_code))]
      pub external_control_port: Option<u16>,
@@ -612,38 +475,16 @@ index aaff8bf..1331568 100644
      pub options: OptionsHolder<Storage, User>,
      pub switchboard: Switchboard<Storage, User>,
      pub shutdown_topic: Arc<shutdown::Notifier>,
-diff --git a/src/server/ftpserver/mode/pooled.rs b/src/server/ftpserver/mode/pooled.rs
-index 55cd867..7a883f8 100644
---- a/src/server/ftpserver/mode/pooled.rs
-+++ b/src/server/ftpserver/mode/pooled.rs
-@@ -55,7 +55,7 @@ where
-     User: UserDetail + 'static,
- {
-     pub async fn listen_pooled(mut self) -> std::result::Result<(), ServerError> {
--        let control_listener = tokio::net::TcpListener::bind(self.bind_address).await?;
-+        let control_listener = crate::server::ftpserver::bind_control_listener(self.prebound.take(), self.bind_address).await?;
-
-         let mut passive_listeners: Vec<tokio::net::TcpListener> = Vec::new();
-         let listener_ip = control_listener.local_addr()?.ip();
 diff --git a/src/server/ftpserver/mode/proxy.rs b/src/server/ftpserver/mode/proxy.rs
-index e52774b..46a3920 100644
+index 4de7ca3..dcc208d 100644
 --- a/src/server/ftpserver/mode/proxy.rs
 +++ b/src/server/ftpserver/mode/proxy.rs
-@@ -14,7 +14,7 @@ where
-     User: UserDetail + 'static,
- {
-     pub async fn listen_proxy_protocol(mut self) -> std::result::Result<(), ServerError> {
--        let listener = tokio::net::TcpListener::bind(self.bind_address).await?;
-+        let listener = crate::server::ftpserver::bind_control_listener(self.prebound.take(), self.bind_address).await?;
-
-         // all sessions use this callback to request for a passive listening port.
-         let (switchboard_msg_tx, mut switchboard_msg_rx): (SwitchboardSender<Storage, User>, SwitchboardReceiver<Storage, User>) = channel(1);
-@@ -27,7 +27,14 @@ where
+@@ -25,7 +25,14 @@ where
              // - channel messages originating from PASV, to handle the passive listening port
 
              tokio::select! {
--                Ok((tcp_stream, _socket_addr)) = listener.accept() => {
-+                Ok((tcp_stream, socket_addr)) = listener.accept() => {
+-                Ok((tcp_stream, _socket_addr)) = self.listener.accept() => {
++                Ok((tcp_stream, socket_addr)) = self.listener.accept() => {
 +                    // Refuse peers the filter does not allow before reading anything, so their
 +                    // PROXY header is never trusted.
 +                    if let Some(filter) = &self.peer_filter && !filter(socket_addr) {
@@ -660,26 +501,26 @@ index e52774b..46a3920 100644
 
 ### How to submit
 
-1. Open the issue above on `bolcom/libunftp` and note its number. Wait for a maintainer to agree
-   with the direction (it adds public API), or open the pull request right away and link it.
-2. Fork `bolcom/libunftp` and branch from `master` (check that `master` still has no equivalent
-   API; if the listener code moved, re-apply by hand).
-3. Save the diff above as `listen-with-listener.patch` and apply it with
-   `git apply listen-with-listener.patch`.
+1. Post the comment above on [libunftp#581](https://github.com/bolcom/libunftp/issues/581), or
+   open the pull request right away and link it there.
+2. Fork `Cloudinvoke/libunftp` and branch from `master` (check that `master` still has no peer
+   filter or accept hook; if the listener code moved, re-apply by hand).
+3. Save the diff above as `proxy-protocol-peer-filter.patch` and apply it with
+   `git apply proxy-protocol-peer-filter.patch`.
 4. Run `cargo test -p libunftp --lib`, `cargo clippy -p libunftp -- -D warnings` and
    `cargo fmt --check`. Upstream may also want an entry in `CHANGELOG.md`.
-5. Open the pull request with the title and description above, filling in the issue number.
-6. Record both links in `vendor/vendored-forks.json` (the delta's `refs`), in
+5. Open the pull request with the title and description above.
+6. Record the link in `vendor/vendored-forks.json` (the delta's `refs`), in
    `docs/supply-chain.md` → "Upstreaming status", and on termiHub #4100.
 
-If upstream picks a different API (for example a general accept hook for all modes, or a
-`listen_with_listener` that takes a `std::net::TcpListener`), adapt `start_backend` and
-`BackendDialer` in `core/src/embedded_servers/` to it; the termiHub side only needs "serve on
-my listener" and "refuse peers I did not open".
+If upstream picks a different API (for example a general accept hook for all modes), adapt
+`start_backend` and `BackendDialer` in `core/src/embedded_servers/` to it; the termiHub side only
+needs "refuse peers I did not open".
 
 ## Retiring the fork
 
-Once a `libunftp` release contains the #4100 delta (or an equivalent; #4099 is already in 0.24.0):
+Once a `libunftp` release contains the PROXY peer filter (or an equivalent; #4099 is in 0.24.0
+and `listen_with_listener` in 0.26.0):
 
 1. Remove the `[patch.crates-io]` entry for `libunftp` and `vendor/libunftp` from the `exclude`
    list in the root `Cargo.toml`, bump the `core/Cargo.toml` `libunftp` requirement to that
