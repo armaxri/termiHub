@@ -3,7 +3,8 @@
  * with the tab's next steps. A timeout reads "Timed out connecting to …" with
  * Edit connection; an SSH agent that is not ready reads "SSH agent not ready."
  * with Copy start command, and its Show error dialog carries the start command
- * to copy and Edit connection. 800x600 and 1280x800, dark and light.
+ * to copy and Edit connection. An expanded agent whose host has no agent yet
+ * says so once, with one Set up agent (#7262). 800x600 and 1280x800, dark and light.
  * Screenshots and `index.json` land in screens/agent-failures/ for review.
  */
 
@@ -38,6 +39,8 @@ const STATES = {
   rows: "Why did these agents not connect, and what do I do about it?",
   "agent-not-ready":
     "The SSH agent was not ready: the full error, the start command to copy, Edit connection.",
+  "not-installed":
+    "An expanded agent whose host has no agent yet: is it said once, with one Set up agent?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -45,6 +48,12 @@ const ERRORS = {
   "agent-edge": "[thub-code:timeout] Connection timed out after 10s",
   "agent-down":
     "[thub-code:agent_auth_failed] SSH agent connect failed: No such file or directory (os error 2)",
+};
+
+/** #7262: the edge agent's host has no agent yet. */
+const NOT_INSTALLED_ERRORS = {
+  ...ERRORS,
+  "agent-edge": "[thub-code:agent_missing] termihub-agent: not found",
 };
 
 async function settle(page: Page): Promise<void> {
@@ -56,11 +65,19 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function boot(page: Page, theme: string): Promise<void> {
+async function boot(
+  page: Page,
+  theme: string,
+  errors: Record<string, string> = ERRORS,
+  expanded: string[] = []
+): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript((agentErrors) => {
-    window.__VISUAL_SCENARIO__ = { populated: true, agentErrors };
-  }, ERRORS);
+  await page.addInitScript(
+    ({ agentErrors, agentErrorsExpanded }) => {
+      window.__VISUAL_SCENARIO__ = { populated: true, agentErrors, agentErrorsExpanded };
+    },
+    { agentErrors: errors, agentErrorsExpanded: expanded }
+  );
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator(id("sidebar")).waitFor();
@@ -129,6 +146,26 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("connection-error-copy-command"))).toBeVisible();
         await expect(page.locator(id("connection-error-edit"))).toBeVisible();
         await shot(page, "agent-not-ready", '[role="dialog"]');
+      });
+
+      test("not-installed", async ({ page }) => {
+        await boot(page, theme, NOT_INSTALLED_ERRORS, ["agent-edge"]);
+        await expect(page.locator(id("agent-node-agent-edge"))).toHaveClass(
+          /connection-list__group--expanded/
+        );
+        const reason = page.locator(id("agent-reason-agent-edge"));
+        await expect(reason).toContainText("not installed on agent-edge.example.com");
+        await expect(page.locator(id("agent-reason-step-setup-agent-edge"))).toHaveText(
+          "Set up agent"
+        );
+        // Said once (#7262): no second "not installed … yet" line, one Set up agent.
+        await expect(page.locator(id("agent-empty-agent-edge"))).toHaveCount(0);
+        await expect(page.locator(id("agent-empty-setup-agent-edge"))).toHaveCount(0);
+        await expect(page.locator(id("agent-setup-agent-edge"))).toHaveCount(0);
+        await expect(page.locator(id("agent-node-agent-edge"))).toContainText("not installed", {
+          ignoreCase: true,
+        });
+        await shot(page, "not-installed", id("sidebar"));
       });
     });
   }

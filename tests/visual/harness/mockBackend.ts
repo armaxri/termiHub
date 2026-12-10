@@ -93,6 +93,8 @@ export interface VisualScenario {
   agentsView?: unknown;
   /** Each listed agent's last connect error, by agent id (#6591). */
   agentErrors?: Record<string, string>;
+  /** Agents with `agentErrors` to show expanded (#7262: the expanded not-installed row). */
+  agentErrorsExpanded?: string[];
   /** Agents whose link dropped and is being reconnected, expanded (#7125). */
   agentReconnecting?: string[];
   /** Live sessions on each agent, by agent id (#7039: the update strip's session list). */
@@ -1331,7 +1333,12 @@ function regionView(region: string, populated: boolean): unknown {
         ...AGENTS_VIEW,
         agents: AGENTS_VIEW.agents.map((a) =>
           agentErrors[a.id]
-            ? { ...a, connectionState: "disconnected", lastError: agentErrors[a.id] }
+            ? {
+                ...a,
+                connectionState: "disconnected",
+                lastError: agentErrors[a.id],
+                isExpanded: !!window.__VISUAL_SCENARIO__?.agentErrorsExpanded?.includes(a.id),
+              }
             : a
         ),
       };
