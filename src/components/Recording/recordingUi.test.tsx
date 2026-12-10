@@ -142,6 +142,17 @@ describe("the chip's words", () => {
     expect(store().recording).not.toBeNull();
     expect(label()).toBe("Stop recording (not connected)");
   });
+
+  it("say that it stops while the last key's read is pending (#7263)", () => {
+    let answer = (_: string) => {};
+    start();
+    act(() => store().recordInput("a", "\r", (then) => ((answer = then), undefined)));
+    act(() => store().stopRecording());
+    expect(label()).toBe("Stopping…");
+    act(() => answer("$ "));
+    expect(label()).toBe("none");
+    expect(store().recordedTake?.secrets).toEqual([]);
+  });
 });
 
 describe("the bar", () => {

@@ -1737,6 +1737,7 @@ const en = {
   "recording.promptNote":
     "Password prompt: what you type now is kept out of the recording. When saving you decide whether to store it.",
   "terminalToolbar.chip.recordingPaused": "Stop recording (not connected)",
+  "terminalToolbar.chip.recordingStopping": "Stopping…",
   "terminalToolbar.chip.playback": "Stop “{name}” ({percent} % typed)",
   "terminalToolbar.chip.playbackSeveral": "Stop “{name}” in {count} terminals",
   // ── What a bare-word choice means (choiceHelp.ts, #6036) ────────────────

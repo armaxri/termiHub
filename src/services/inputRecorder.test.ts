@@ -3,6 +3,7 @@ import {
   InputRecorder,
   PROMPT_READ_LIMIT_MS,
   recordedParts,
+  STOP_READ_LIMIT_MS,
   withoutSecrets,
 } from "./inputRecorder";
 import type { PromptReader } from "./passwordPrompt";
@@ -329,5 +330,79 @@ describe("what is typed at a password prompt", () => {
     const recorder = new InputRecorder(() => 0);
     recorder.push("a");
     expect(recorder.finish().secrets).toEqual([]);
+  });
+});
+
+describe("settling before Stop (#7263)", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("waits for a read that answers within the bound", () => {
+    vi.useFakeTimers();
+    let answer = (_: string) => {};
+    const recorder = new InputRecorder(() => 0);
+    recorder.push("true", (then) => then("$ "));
+    recorder.push("\r", (then) => ((answer = then), undefined));
+    const settled = vi.fn();
+    recorder.settle(STOP_READ_LIMIT_MS, settled);
+    expect(settled).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(STOP_READ_LIMIT_MS / 2);
+    answer("$ true");
+    expect(settled).toHaveBeenCalledTimes(1);
+    const recorded = recorder.finish();
+    expect(recorded.secrets).toEqual([]);
+    expect(recordedParts(recorded)).toEqual([
+      {
+        kind: "keys",
+        chunks: [
+          { data: "true", delayMs: 0 },
+          { data: "\r", delayMs: 0 },
+        ],
+      },
+    ]);
+    vi.advanceTimersByTime(STOP_READ_LIMIT_MS);
+    expect(settled).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps a key apart whose read never answers", () => {
+    vi.useFakeTimers();
+    const recorder = new InputRecorder(() => 0);
+    recorder.push("true", (then) => then("$ "));
+    recorder.push("\r", () => {});
+    const settled = vi.fn();
+    recorder.settle(STOP_READ_LIMIT_MS, settled);
+    vi.advanceTimersByTime(STOP_READ_LIMIT_MS - 1);
+    expect(settled).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(settled).toHaveBeenCalledTimes(1);
+    expect(recorder.finish().secrets).toEqual([{ start: 1, end: 2, prompt: "" }]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("settles at once with nothing pending", () => {
+    vi.useFakeTimers();
+    const recorder = new InputRecorder(() => 0);
+    recorder.push("ls\r", (then) => then("$ "));
+    const settled = vi.fn();
+    recorder.settle(STOP_READ_LIMIT_MS, settled);
+    expect(settled).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("calls nothing once canceled or dropped", () => {
+    vi.useFakeTimers();
+    for (const end of ["cancel", "dispose"] as const) {
+      let answer = (_: string) => {};
+      const recorder = new InputRecorder(() => 0);
+      recorder.push("\r", (then) => ((answer = then), undefined));
+      const settled = vi.fn();
+      const cancel = recorder.settle(STOP_READ_LIMIT_MS, settled);
+      if (end === "cancel") cancel();
+      else recorder.dispose();
+      answer("$ ");
+      vi.advanceTimersByTime(PROMPT_READ_LIMIT_MS);
+      expect(settled).not.toHaveBeenCalled();
+      recorder.dispose();
+    }
   });
 });

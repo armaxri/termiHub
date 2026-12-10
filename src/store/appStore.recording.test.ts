@@ -19,6 +19,7 @@ import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import { useAppStore } from "./appStore";
 import { automationLibraryState } from "./slices/automationStoreState";
 import { recordingSteps, type SaveTakeRequest } from "./slices/recordingSlice";
+import { STOP_READ_LIMIT_MS } from "@/services/inputRecorder";
 import { __emitSessionViewForTest, type ProjectedSessionLifecycle } from "./sessionBridge";
 
 let version = 1000;
@@ -215,6 +216,71 @@ describe("stopping", () => {
     store().recordInput("a", "x");
     store().toggleRecording();
     expect(store().recordedTake).not.toBeNull();
+  });
+});
+
+describe("a Stop right after Enter (#7263)", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  /** Start, type `true` and an Enter whose read has not answered yet, and Stop. */
+  function stopBeforeTheRead(): (before: string) => void {
+    vi.useFakeTimers();
+    let answer = (_: string) => {};
+    store().startRecording();
+    store().recordInput("a", "true", (then) => then("$ "));
+    store().recordInput("a", "\r", (then) => ((answer = then), undefined));
+    store().stopRecording();
+    return answer;
+  }
+
+  it("waits for the Enter's read: it stays one keys part with its Enter", () => {
+    const answer = stopBeforeTheRead();
+    expect(store().recording).toMatchObject({ stopping: true, judging: 1 });
+    expect(store().recordedTake).toBeNull();
+    // Typed while stopping is not part of the take.
+    store().recordInput("a", "late");
+    expect(store().reserveRecordedPaste("a")).toBeNull();
+    vi.advanceTimersByTime(STOP_READ_LIMIT_MS / 2);
+    answer("$ true");
+    expect(store().recording).toBeNull();
+    expect(store().recordedTake?.secrets).toEqual([]);
+    expect(recordingSteps(store().recordedTake!, false)).toEqual([
+      {
+        kind: "type-keys",
+        chunks: [
+          { data: "true", delayMs: 0 },
+          { data: "\r", delayMs: 0 },
+        ],
+        timing: "recorded",
+        recorded: true,
+      },
+    ]);
+  });
+
+  it("keeps the Enter apart when its read never answers", () => {
+    stopBeforeTheRead();
+    vi.advanceTimersByTime(STOP_READ_LIMIT_MS - 1);
+    expect(store().recordedTake).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(store().recording).toBeNull();
+    expect(store().recordedTake?.secrets).toEqual([{ start: 1, end: 2, prompt: "" }]);
+  });
+
+  it("stops at once with nothing pending", () => {
+    vi.useFakeTimers();
+    store().startRecording();
+    store().recordInput("a", "ls\r", (then) => then("$ "));
+    store().stopRecording();
+    expect(store().recording).toBeNull();
+    expect(store().recordedTake?.chunks).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps nothing when the recording is canceled while stopping", () => {
+    stopBeforeTheRead();
+    store().cancelRecording();
+    vi.advanceTimersByTime(STOP_READ_LIMIT_MS);
+    expect(store()).toMatchObject({ recording: null, recordedTake: null });
   });
 });
 

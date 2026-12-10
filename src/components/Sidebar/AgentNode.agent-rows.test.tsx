@@ -260,9 +260,9 @@ describe("AgentNode — agent rows (#5851)", () => {
       // One Set up action (#6721): the reason line's, no icon beside the name.
       expect(q(`agent-setup-${AGENT_ID}`)).toBeNull();
       expect(q(`agent-reason-step-setup-${AGENT_ID}`)?.textContent).toBe("Set up agent");
-      expect(q(`agent-empty-${AGENT_ID}`)?.textContent).toBe(
-        "The agent is not installed on build-01.example.com yet. Set up agent"
-      );
+      // Said once (#7262): no second "not installed … yet" line under the reason.
+      expect(q(`agent-empty-${AGENT_ID}`)).toBeNull();
+      expect(q(`agent-empty-setup-${AGENT_ID}`)).toBeNull();
 
       act(() => q(`agent-reason-step-setup-${AGENT_ID}`)!.click());
       expect(document.querySelector('[data-testid="setup-dialog-open"]')).not.toBeNull();
@@ -273,6 +273,22 @@ describe("AgentNode — agent rows (#5851)", () => {
       expect(q(`agent-state-${AGENT_ID}`)?.className).toContain("status-dot--disabled");
       expect(q(`agent-reason-step-setup-${AGENT_ID}`)).not.toBeNull();
       expect(q(`agent-setup-${AGENT_ID}`)).toBeNull();
+    });
+
+    it("an expanded not-installed agent says it once, with one Set up agent (#7262)", () => {
+      renderAgent(makeAgent({ lastError: "[thub-code:agent_missing] not found" }));
+      const setups = Array.from(document.querySelectorAll("button")).filter(
+        (b) => b.textContent === "Set up agent" || b.getAttribute("aria-label") === "Set up agent"
+      );
+      expect(setups.map((b) => b.getAttribute("data-testid"))).toEqual([
+        `agent-reason-step-setup-${AGENT_ID}`,
+      ]);
+      const sentences = (document.body.textContent ?? "").match(/not installed on/g) ?? [];
+      expect(sentences).toHaveLength(1);
+      expect(q(`agent-reason-${AGENT_ID}`)?.textContent).toContain(
+        "not installed on build-01.example.com"
+      );
+      expect(q(`agent-empty-${AGENT_ID}`)).toBeNull();
     });
 
     it("any other failure is still red + Reconnect", async () => {

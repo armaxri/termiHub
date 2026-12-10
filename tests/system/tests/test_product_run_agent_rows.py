@@ -17,7 +17,8 @@ The grade, against the run's native sshd:
    shows the agent's row;
 3. connecting an agent whose host has no agent yet: the dialog names the host,
    shows an info icon and Enter runs Set up agent; the row stays neutral
-   ("Agent not installed", Set up agent), its empty line names the host;
+   ("Agent not installed", Set up agent), its reason line names the host and
+   says it once, with one Set up agent (#7262);
 4. a connected agent with nothing saved: "+" and one "…" menu (New folder,
    Disconnect, Shutdown in it), and "No connections yet. New connection".
 
@@ -48,6 +49,7 @@ from termihub_harness.product_run.agent_deploy import AgentDeployUi, reap_agents
 from termihub_harness.product_run.agent_rows import (
     connected_actions_problems,
     empty_state_problems,
+    not_installed_once_problems,
     not_installed_steps_problems,
     not_installed_row_problems,
     read_agent_row,
@@ -144,6 +146,21 @@ def test_grade_not_installed_row():
     assert any("red" in p for p in problems)
     assert any("Reconnect" in p for p in problems)
     assert any("no 'Set up agent'" in p for p in problems)
+
+
+def test_grade_not_installed_said_once():
+    reason = "The termiHub agent is not installed on 127.0.0.1. Set up agent"
+    once = _row(has_setup=True)
+    once.update(reason_text=reason, empty_text=None, setup_controls=["setup_step"])
+    assert not_installed_once_problems(once) == []
+    # The #7262 shape: the empty line repeats it with a second Set up agent.
+    twice = dict(once, empty_text="The agent is not installed on 127.0.0.1 yet. Set up agent",
+                 setup_controls=["setup_step", "empty_setup"])
+    problems = not_installed_once_problems(twice)
+    assert any("Set up agent 2 times" in p for p in problems)
+    assert any("'not installed' 2 times" in p for p in problems)
+    silent = dict(once, reason_text=None)
+    assert any("does not say" in p for p in not_installed_once_problems(silent))
 
 
 def test_grade_not_installed_steps():
@@ -273,10 +290,10 @@ class TestProductRunAgentRows(
             "agent-rows.not-installed",
             "An agent whose host has no agent yet: a neutral row whose one next step is Set "
             "up agent, no Show error and no dialog opened by itself (#5851, R-094, R-095, "
-            "#6184, #6692)",
+            "#6184, #6692, #7262)",
             expect="#5851/#6692: the row with a grey dot and 'The termiHub agent is not "
-            "installed on 127.0.0.1.' over Set up agent (no Show error); Set up agent opens "
-            "the setup wizard",
+            "installed on 127.0.0.1.' over Set up agent (no Show error), said once with one Set "
+            "up agent (#7262); Set up agent opens the setup wizard",
         ):
             native = self.need_native()
             name = f"Missing agent {self.tag}"
@@ -312,11 +329,15 @@ class TestProductRunAgentRows(
             self._expand(agent["id"])
             row = read_agent_row(self.driver, agent["id"])
             self.evidence(f"row dot {row['dot_class']!r} {row['dot_label']!r}; "
-                          f"empty {row['empty_text']!r}")
+                          f"reason {row['reason_text']!r}; empty {row['empty_text']!r}; "
+                          f"Set up agent controls {row['setup_controls']}")
             self.shot(label="row")
             problems += not_installed_row_problems(row)
-            problems += empty_state_problems(row["empty_text"], state="not-installed",
-                                             host=SSH_HOST)
+            # #7262: the reason line says it once, naming the host; no second
+            # "not installed … yet" line with its own Set up agent under it.
+            problems += not_installed_once_problems(row)
+            if SSH_HOST not in (row["reason_text"] or ""):
+                problems.append(f"the reason line does not name the host {SSH_HOST!r}")
             assert not problems, "; ".join(problems)
 
     def test_40_connected_agent_actions(self, _reap_agent):

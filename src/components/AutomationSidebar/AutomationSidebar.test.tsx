@@ -338,6 +338,7 @@ describe("toolbar (R-037)", () => {
           keys: 0,
           atPrompt: false,
           judging: 0,
+          stopping: false,
           intoEditor: null,
         },
       })
@@ -355,6 +356,7 @@ describe("toolbar (R-037)", () => {
           keys: 0,
           atPrompt: false,
           judging: 0,
+          stopping: false,
           intoEditor: "Deploy",
         },
       })
