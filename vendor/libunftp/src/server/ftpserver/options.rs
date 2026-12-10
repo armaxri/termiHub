@@ -1,12 +1,8 @@
 //! Contains code pertaining to the setup options that can be given to the [`ServerBuilder`](crate::ServerBuilder)
 
-use crate::auth::UserDetail;
-pub use crate::server::controlchan::reply::{Reply, ReplyCode};
-use crate::storage::{Metadata, StorageBackend};
 use async_trait::async_trait;
 use bitflags::bitflags;
 use std::ops::RangeInclusive;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use std::{
@@ -16,6 +12,8 @@ use std::{
     net::{IpAddr, Ipv4Addr},
 };
 use tokio::net::TcpSocket;
+pub use unftp_core::controlchan::{InvalidReplyLine, Reply, ReplyCode, ReplyLine};
+pub use unftp_core::site::{SiteCommandContext, SiteCommandHandler, SiteCommandHelp};
 
 // Once we're sure about the types of these I think its good to expose it to the API user so that
 // he/she can see what our server defaults are.
@@ -26,13 +24,26 @@ pub(crate) const DEFAULT_PASSIVE_PORTS: RangeInclusive<u16> = 49152..=65535;
 pub(crate) const DEFAULT_FTPS_REQUIRE: FtpsRequired = FtpsRequired::None;
 pub(crate) const DEFAULT_FTPS_TRUST_STORE: &str = "./trusted.pem";
 
-/// A helper trait to customize how the server binds to ports
+/// A helper trait to customize how the server binds passive-mode data sockets.
+///
+/// When configured via [`ServerBuilder::binder`](crate::ServerBuilder::binder), libunftp calls
+/// [`Binder::bind`] instead of binding a [`TcpSocket`] directly when handling `PASV` and `EPSV`
+/// commands in legacy listener mode.
+///
+/// This was introduced for sandboxed environments such as FreeBSD Capsicum capability mode, where
+/// direct `bind(2)` syscalls are forbidden and sockets must be bound through a privileged helper
+/// (for example Casper's `cap_net` service). It can also be used to apply custom socket options or
+/// port-allocation strategies.
 #[async_trait]
 pub trait Binder: Debug + Send {
     /// Create a [`tokio::net::TcpSocket`] and bind it to the given address, with a port in the
     /// given range.
     async fn bind(&mut self, local_addr: IpAddr, passive_ports: RangeInclusive<u16>) -> io::Result<TcpSocket>;
 }
+
+// Shared handle to a server's optional Binder, allowing every session to invoke `Binder::bind`
+// (`&mut self`) safely across concurrent connections without taking ownership from the server.
+pub(crate) type SharedBinder = Arc<tokio::sync::Mutex<Box<dyn Binder>>>;
 
 /// The option to [ServerBuilder::passive_host](crate::ServerBuilder::passive_host). It allows the user to specify how the IP address
 /// communicated in the _PASV_ response is determined.
@@ -118,9 +129,12 @@ bitflags! {
         const V1_2               = 0b00000001;
         /// Enables TLS version 1.3
         const V1_3               = 0b00000010;
-        /// Enables TLS session resumption via means of sever side session IDs.
+        /// Enables TLS session resumption via server-side session storage (TLS 1.2 session IDs
+        /// and TLS 1.3 stateful tickets).
         const RESUMPTION_SESS_ID = 0b00001000;
-        /// Enables TLS session resumption via means tickets ([rfc5077](https://tools.ietf.org/html/rfc5077))
+        /// Enables TLS session resumption via stateless session tickets
+        /// ([RFC 5077](https://www.rfc-editor.org/rfc/rfc5077) for TLS 1.2,
+        /// [RFC 9846](https://www.rfc-editor.org/rfc/rfc9846) §2.2 and §4.7.1 for TLS 1.3).
         const RESUMPTION_TICKETS = 0b00010000;
         /// Enables the latest safe TLS versions i.e. 1.2 and 1.3
         const LATEST_VERSIONS = Self::V1_2.bits() | Self::V1_3.bits();
@@ -131,7 +145,10 @@ impl Default for TlsFlags {
     fn default() -> TlsFlags {
         // Switch TLS 1.3 off by default since we still see a PUT bug with lftp when switching
         // session resumption on along with TLS 1.3.
-        TlsFlags::V1_2 | TlsFlags::RESUMPTION_SESS_ID | TlsFlags::RESUMPTION_TICKETS
+        // Use per-control-connection server-side storage rather than stateless tickets by default:
+        // it supports both TLS 1.2 session IDs and TLS 1.3 stateful tickets without expiring after
+        // rustls's 6-12h ticket key rotation on long-lived control connections.
+        TlsFlags::V1_2 | TlsFlags::RESUMPTION_SESS_ID
     }
 }
 
@@ -164,6 +181,50 @@ impl From<bool> for FtpsClientAuth {
     }
 }
 
+/// The option to [`ServerBuilder::ftps_session_reuse`](crate::ServerBuilder::ftps_session_reuse).
+///
+/// Controls whether FTPS data connections must resume the TLS session established on the active
+/// control connection. Requiring session reuse mitigates FTPS connection-stealing attacks where a
+/// third party races the client to connect to an open passive data port.
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
+pub enum FtpsSessionReuse {
+    /// Require every TLS data connection to resume the active control connection's TLS session.
+    ///
+    /// This is the default. At least one TLS session resumption mechanism
+    /// ([`TlsFlags::RESUMPTION_SESS_ID`] or [`TlsFlags::RESUMPTION_TICKETS`]) must be enabled when
+    /// FTPS is configured.
+    #[default]
+    Required,
+    /// Allow TLS data connections to either resume the active control connection's TLS session or
+    /// negotiate a fresh TLS handshake.
+    ///
+    /// Resumption state remains isolated per control connection, so a data connection can never
+    /// resume another control connection's TLS session.
+    Optional,
+}
+
+impl From<bool> for FtpsSessionReuse {
+    fn from(require: bool) -> Self {
+        match require {
+            true => FtpsSessionReuse::Required,
+            false => FtpsSessionReuse::Optional,
+        }
+    }
+}
+
+impl Display for FtpsSessionReuse {
+    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+        write!(
+            f,
+            "{}",
+            match self {
+                FtpsSessionReuse::Required => "TLS session reuse required on data connections",
+                FtpsSessionReuse::Optional => "TLS session reuse optional on data connections",
+            }
+        )
+    }
+}
+
 /// The options for [ServerBuilder::sitemd5](crate::ServerBuilder::sitemd5).
 /// Allow MD5 either to be used by all, logged in users only or no one.
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
@@ -175,150 +236,6 @@ pub enum SiteMd5 {
     Accounts,
     /// Disabled
     None, // would be nice to have a per-user setting also.
-}
-
-/// Context passed to a custom [`SiteCommandHandler`]. Custom SITE commands are dispatched only
-/// after the client has authenticated successfully.
-///
-/// The context is a snapshot of the session taken when the command is dispatched. It is
-/// `#[non_exhaustive]` so that fields can be added without breaking handlers; outside libunftp,
-/// build one with [`SiteCommandContext::new`].
-#[non_exhaustive]
-pub struct SiteCommandContext<Storage, User>
-where
-    Storage: StorageBackend<User> + 'static,
-    Storage::Metadata: Metadata,
-    User: UserDetail + 'static,
-{
-    /// The SITE subcommand name, normalised to uppercase, e.g. for `SITE FOO bar baz` this is `"FOO"`.
-    pub command: String,
-    /// The arguments provided after the SITE subcommand name, e.g. for `SITE FOO bar baz` this
-    /// will be `"bar baz"`.
-    pub arguments: String,
-    /// The username of the authenticated user.
-    pub username: Option<String>,
-    /// The storage back-end instance for the session.
-    pub storage: Arc<Storage>,
-    /// The authenticated user's details.
-    pub user: Arc<Option<User>>,
-    /// The logger associated with the session.
-    pub logger: slog::Logger,
-    /// The session's current working directory, as set by `CWD` and `CDUP`. Resolve relative paths
-    /// in [`arguments`](Self::arguments) against it, as the built-in commands do.
-    pub cwd: PathBuf,
-    /// The IP address of the client. In proxy protocol mode this is the client's address as
-    /// reported by the proxy, not the proxy's own address.
-    pub source_ip: IpAddr,
-    /// Identifies the session in log statements and in
-    /// [`EventMeta::trace_id`](crate::notification::EventMeta::trace_id).
-    pub trace_id: String,
-}
-
-impl<Storage, User> SiteCommandContext<Storage, User>
-where
-    Storage: StorageBackend<User> + 'static,
-    Storage::Metadata: Metadata,
-    User: UserDetail + 'static,
-{
-    /// Creates a context, for example to unit test a [`SiteCommandHandler`].
-    ///
-    /// The remaining fields describe a session with no authenticated user, a working directory of
-    /// `/`, an unspecified source IP address and an empty trace ID. Assign them directly to describe
-    /// a different session.
-    ///
-    /// # Parameters
-    ///
-    /// - `command`: the SITE subcommand name; it is normalised to uppercase.
-    /// - `arguments`: the text following the subcommand name.
-    /// - `storage`: the storage back-end the handler should use.
-    /// - `logger`: the logger the handler should use.
-    ///
-    /// # Example
-    ///
-    /// ```rust
-    /// use libunftp::options::SiteCommandContext;
-    /// use std::sync::Arc;
-    /// use unftp_core::auth::DefaultUser;
-    /// use unftp_sbe_fs::Filesystem;
-    ///
-    /// let storage = Arc::new(Filesystem::new(std::env::temp_dir()).unwrap());
-    /// let logger = slog::Logger::root(slog::Discard, slog::o!());
-    /// let mut ctx = SiteCommandContext::<Filesystem, DefaultUser>::new("send", "file.txt", storage, logger);
-    /// ctx.username = Some("alice".to_string());
-    /// ctx.cwd = "/orders".into();
-    /// assert_eq!(ctx.command, "SEND");
-    /// ```
-    pub fn new(command: impl Into<String>, arguments: impl Into<String>, storage: Arc<Storage>, logger: slog::Logger) -> Self {
-        SiteCommandContext {
-            command: command.into().to_ascii_uppercase(),
-            arguments: arguments.into(),
-            username: None,
-            storage,
-            user: Arc::new(None),
-            logger,
-            cwd: PathBuf::from("/"),
-            source_ip: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
-            trace_id: String::new(),
-        }
-    }
-}
-
-impl<Storage, User> std::fmt::Debug for SiteCommandContext<Storage, User>
-where
-    Storage: StorageBackend<User> + 'static,
-    Storage::Metadata: Metadata,
-    User: UserDetail + 'static,
-{
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.debug_struct("SiteCommandContext")
-            .field("command", &self.command)
-            .field("arguments", &self.arguments)
-            .field("username", &self.username)
-            .field("cwd", &self.cwd)
-            .field("source_ip", &self.source_ip)
-            .field("trace_id", &self.trace_id)
-            .finish_non_exhaustive()
-    }
-}
-
-/// Handler for a custom `SITE` subcommand registered via
-/// [`ServerBuilder::site_command`](crate::ServerBuilder::site_command).
-///
-/// Implement this trait to handle a custom `SITE` subcommand. The handler receives a
-/// [`SiteCommandContext`] and must return a [`Reply`].
-///
-/// # Example
-///
-/// ```rust
-/// use async_trait::async_trait;
-/// use libunftp::options::{Reply, ReplyCode, SiteCommandContext, SiteCommandHandler};
-/// use unftp_core::auth::UserDetail;
-/// use unftp_core::storage::{Metadata, StorageBackend};
-///
-/// #[derive(Debug)]
-/// struct EchoHandler;
-///
-/// #[async_trait]
-/// impl<Storage, User> SiteCommandHandler<Storage, User> for EchoHandler
-/// where
-///     Storage: StorageBackend<User> + 'static,
-///     Storage::Metadata: Metadata,
-///     User: UserDetail + 'static,
-/// {
-///     async fn handle(&self, ctx: &SiteCommandContext<Storage, User>) -> Reply {
-///         Reply::new(ReplyCode::CommandOkay, &ctx.arguments)
-///     }
-/// }
-/// ```
-#[async_trait]
-pub trait SiteCommandHandler<Storage, User>: Send + Sync + std::fmt::Debug
-where
-    Storage: StorageBackend<User> + 'static,
-    Storage::Metadata: Metadata,
-    User: UserDetail + 'static,
-{
-    /// Called when the client issues the `SITE <NAME> [arguments]` command.
-    async fn handle(&self, context: &SiteCommandContext<Storage, User>) -> Reply;
 }
 
 /// Tells how graceful shutdown should happen. An instance of this struct should be returned from

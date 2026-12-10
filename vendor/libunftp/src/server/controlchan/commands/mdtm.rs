@@ -1,3 +1,7 @@
+//! The RFC 3659 Modification Time (`MDTM`) command.
+//!
+//! See [RFC 3659 section 3](https://www.rfc-editor.org/rfc/rfc3659.html#section-3).
+
 use crate::{
     auth::UserDetail,
     server::{
@@ -11,11 +15,11 @@ use crate::{
     storage::{Metadata, StorageBackend},
 };
 use async_trait::async_trait;
-use chrono::{DateTime, offset::Utc};
 use std::{path::PathBuf, sync::Arc};
+use time::{format_description::FormatItem, macros::format_description};
 use tokio::sync::mpsc::Sender;
 
-const RFC3659_TIME: &str = "%Y%m%d%H%M%S";
+const RFC3659_TIME: &[FormatItem<'_>] = format_description!("[year][month][day][hour][minute][second]");
 
 #[derive(Debug)]
 pub struct Mdtm {
@@ -65,15 +69,21 @@ where
                     };
 
                     if let Some(mtime) = modification_time {
-                        slog::info!(logger, "MDTM: Successfully fetched modification time for path {:?}", path);
-                        if let Err(err) = tx_success
-                            .send(ControlChanMsg::CommandChannelReply(Reply::new_with_string(
-                                ReplyCode::FileStatus,
-                                DateTime::<Utc>::from(mtime).format(RFC3659_TIME).to_string(),
-                            )))
-                            .await
-                        {
-                            slog::warn!(logger, "MDTM: Could not send internal message to notify of MDTM success: {}", err);
+                        let formatted = super::utc_from_system_time(mtime).and_then(|mtime| mtime.format(RFC3659_TIME).ok());
+                        let reply = match formatted {
+                            Some(mtime) => {
+                                slog::info!(logger, "MDTM: Successfully fetched modification time for path {:?}", path);
+                                Reply::new(ReplyCode::FileStatus, mtime)
+                            }
+                            None => {
+                                slog::warn!(logger, "MDTM: could not format modification time for path {:?}", path);
+                                // RFC 3659 section 3.2: when modification time information is
+                                // unavailable for the named entity, a 550 reply should be sent.
+                                Reply::new(ReplyCode::FileError, "Modification time is out of range")
+                            }
+                        };
+                        if let Err(err) = tx_success.send(ControlChanMsg::CommandChannelReply(reply)).await {
+                            slog::warn!(logger, "MDTM: Could not send internal message to notify of MDTM result: {}", err);
                         }
                     }
                 }

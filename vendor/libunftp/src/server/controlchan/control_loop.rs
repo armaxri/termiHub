@@ -17,14 +17,15 @@ use crate::{
             error::ControlChanError,
             error::ControlChanErrorKind,
             ftps::{FtpsControlChanEnforcerMiddleware, FtpsDataChanEnforcerMiddleware},
-            handler::{CommandContext, CommandHandler},
+            handler::{CommandContext, CommandHandler, SiteCommand},
             log::LoggingMiddleware,
             middleware::ControlChanMiddleware,
             notify::EventDispatcherMiddleware,
+            transport::{ControlChannel, ControlStream, accept_tls, downgrade_tls},
         },
         failed_logins::FailedLoginsCache,
-        ftpserver::options::{FtpsRequired, PassiveHost, SiteCommandHandler, SiteMd5},
-        session::SharedSession,
+        ftpserver::options::{FtpsRequired, FtpsSessionReuse, PassiveHost, SharedBinder, SiteMd5},
+        session::{ControlChannelTls, SharedSession},
         shutdown,
         tls::FtpsConfig,
     },
@@ -32,10 +33,8 @@ use crate::{
 };
 use async_trait::async_trait;
 use futures_util::{SinkExt, StreamExt};
-use rustls::ServerConnection;
 use std::{collections::HashMap, net::SocketAddr, ops::RangeInclusive, sync::Arc, time::Duration};
 use tokio::{
-    io::{AsyncRead, AsyncReadExt, AsyncWrite},
     net::TcpStream,
     sync::{
         Mutex,
@@ -43,46 +42,12 @@ use tokio::{
     },
     task::JoinHandle,
 };
-use tokio_util::codec::{Decoder, Framed};
+use tokio_util::codec::Decoder;
 
-trait AsyncReadAsyncWriteSendUnpin: AsyncRead + AsyncWrite + Send + Unpin {}
-
-impl<T: AsyncRead + AsyncWrite + Send + Unpin> AsyncReadAsyncWriteSendUnpin for T {}
-
-type ControlChannel = Framed<Box<dyn AsyncReadAsyncWriteSendUnpin>, FtpCodec>;
-
-/// Runs the server side of the TLS handshake on the control connection after the 234 reply to
-/// `AUTH TLS`. Returns the secured connection and the client's certificate chain, if it sent one.
-///
-/// Bytes the client sent after the `AUTH TLS` line that the codec has already read (the start of
-/// the handshake, sent together with the command) are handed to the TLS acceptor, not dropped.
-async fn accept_tls(
-    channel: ControlChannel,
-    ftps_config: &FtpsConfig,
-) -> std::io::Result<(Box<dyn AsyncReadAsyncWriteSendUnpin>, Option<Vec<unftp_core::auth::ClientCert>>)> {
-    let acceptor: tokio_rustls::TlsAcceptor = match ftps_config {
-        FtpsConfig::On { tls_config } => tls_config.clone().into(),
-        _ => panic!("Could not create TLS acceptor. Illegal program state"),
-    };
-    let parts = channel.into_parts();
-    if parts.read_buf.is_empty() {
-        Ok(secured(acceptor.accept(parts.io).await?))
-    } else {
-        let (read, write) = tokio::io::split(parts.io);
-        let io = tokio::io::join(std::io::Cursor::new(parts.read_buf).chain(read), write);
-        Ok(secured(acceptor.accept(io).await?))
-    }
-}
-
-fn secured<IO>(stream: tokio_rustls::server::TlsStream<IO>) -> (Box<dyn AsyncReadAsyncWriteSendUnpin>, Option<Vec<unftp_core::auth::ClientCert>>)
-where
-    IO: AsyncRead + AsyncWrite + Send + Unpin + 'static,
-{
-    let connection: &ServerConnection = stream.get_ref().1;
-    let cert_chain = connection
-        .peer_certificates()
-        .map(|certs| certs.iter().map(|c| unftp_core::auth::ClientCert(c.as_ref().to_vec())).collect());
-    (Box::new(stream), cert_chain)
+enum ControlChannelTransition {
+    None,
+    UpgradeToTls,
+    DowngradeToPlaintext,
 }
 
 #[derive(Debug, Clone)]
@@ -103,12 +68,13 @@ where
     pub logger: slog::Logger,
     pub ftps_required_control_chan: FtpsRequired,
     pub ftps_required_data_chan: FtpsRequired,
+    pub ftps_session_reuse: FtpsSessionReuse,
     pub site_md5: SiteMd5,
-    pub site_handlers: Arc<HashMap<String, Arc<dyn SiteCommandHandler<Storage, User>>>>,
+    pub site_handlers: Arc<HashMap<String, SiteCommand<Storage, User>>>,
     pub data_listener: Arc<dyn DataListener>,
     pub presence_listener: Arc<dyn PresenceListener>,
     pub active_passive_mode: ActivePassiveMode,
-    pub binder: Arc<std::sync::Mutex<Option<Box<dyn crate::options::Binder>>>>,
+    pub binder: Option<SharedBinder>,
 }
 
 /// Does TCP processing when an FTP client connects
@@ -134,6 +100,7 @@ where
         ftps_config,
         ftps_required_control_chan,
         ftps_required_data_chan,
+        ftps_session_reuse,
         collect_metrics,
         idle_session_timeout,
         logger,
@@ -147,23 +114,25 @@ where
         ..
     } = config;
 
+    // Give this control connection its own isolated TLS resumption state so that its data
+    // connections can only ever resume a TLS session established on this control connection.
+    let ftps_config = ftps_config.for_control_connection();
     let tls_configured = matches!(ftps_config, FtpsConfig::On { .. });
     let storage_features = storage.supported_features();
     let (control_msg_tx, mut control_msg_rx): (Sender<ControlChanMsg>, Receiver<ControlChanMsg>) = channel(1);
     let local_addr = tcp_stream.local_addr()?;
     let mut session: Session<Storage, User> = Session::new(Arc::new(storage), tcp_stream.peer_addr()?)
         .ftps(ftps_config.clone())
+        .ftps_session_reuse(ftps_session_reuse)
         .metrics(collect_metrics)
         .control_msg_tx(control_msg_tx.clone())
         .control_connection(control_connection)
         .failed_logins(failed_logins);
-    if let Some(b) = binder.lock().unwrap().take() {
+    if let Some(b) = binder {
         session = session.binder(b);
     }
 
-    let mut logger = logger.new(
-        slog::o!("trace-id" => format!("{}", session.trace_id), "source" => format!("{}", session.control_connection.map(|p| p.source).unwrap_or(session.source))),
-    );
+    let mut logger = logger.new(slog::o!("trace-id" => format!("{}", session.trace_id), "source" => format!("{}", session.client_addr())));
 
     let shared_session: SharedSession<Storage, User> = Arc::new(Mutex::new(session));
 
@@ -181,12 +150,21 @@ where
         sitemd5,
         site_handlers,
         help_text,
+        active_passive_mode,
     };
 
     let event_chain = EventDispatcherMiddleware::new(data_listener, presence_listener, event_chain);
 
     let event_chain = ActivePassiveEnforcerMiddleware {
         mode: active_passive_mode,
+        next: event_chain,
+    };
+
+    // The data-channel TLS check must run after authentication so that unauthenticated
+    // data commands get 530 rather than 534.
+    let event_chain = FtpsDataChanEnforcerMiddleware {
+        session: shared_session.clone(),
+        ftps_requirement: ftps_required_data_chan,
         next: event_chain,
     };
 
@@ -198,12 +176,6 @@ where
     let event_chain = FtpsControlChanEnforcerMiddleware {
         session: shared_session.clone(),
         ftps_requirement: ftps_required_control_chan,
-        next: event_chain,
-    };
-
-    let event_chain = FtpsDataChanEnforcerMiddleware {
-        session: shared_session.clone(),
-        ftps_requirement: ftps_required_data_chan,
         next: event_chain,
     };
 
@@ -219,7 +191,7 @@ where
     };
 
     let codec = FtpCodec::new();
-    let cmd_and_reply_stream: Framed<Box<dyn AsyncReadAsyncWriteSendUnpin>, FtpCodec> = codec.framed(Box::new(tcp_stream));
+    let cmd_and_reply_stream: ControlChannel = codec.framed(ControlStream::plain(tcp_stream));
     let (mut reply_sink, mut command_source) = cmd_and_reply_stream.split();
 
     reply_sink.send(Reply::new(ReplyCode::ServiceReady, config.greeting)).await?;
@@ -281,21 +253,34 @@ where
                     }
 
                     let auth_tls = matches!(event, Event::Command(Command::Auth { protocol: AuthParam::Tls }));
-
-                    // TODO: Handle Event::InternalMsg(InternalMsg::PlaintextControlChannel)
+                    let clear_cmd_chan = matches!(event, Event::Command(Command::Ccc));
 
                     let handle_result = match event_chain.handle(event).await {
                         Err(e) => Err(e),
                         Ok(reply) => {
-                            let start_tls = auth_tls
+                            let transition = if auth_tls
                                 && matches!(
                                     reply,
                                     Reply::CodeAndMsg {
                                         code: ReplyCode::AuthOkayNoDataNeeded,
                                         ..
                                     }
-                                );
-                            reply_sink.send(reply).await.map(|()| start_tls)
+                                ) {
+                                ControlChannelTransition::UpgradeToTls
+                            } else if clear_cmd_chan
+                                && matches!(
+                                    reply,
+                                    Reply::CodeAndMsg {
+                                        code: ReplyCode::CommandOkay,
+                                        ..
+                                    }
+                                )
+                            {
+                                ControlChannelTransition::DowngradeToPlaintext
+                            } else {
+                                ControlChannelTransition::None
+                            };
+                            reply_sink.send(reply).await.map(|()| transition)
                         }
                     };
 
@@ -304,8 +289,8 @@ where
                             slog::warn!(logger, "Event handler chain error: {:?}. Closing control connection", chan_err);
                             return;
                         }
-                        Ok(false) => {}
-                        Ok(true) => {
+                        Ok(ControlChannelTransition::None) => {}
+                        Ok(ControlChannelTransition::UpgradeToTls) => {
                             // The 234 reply to AUTH TLS is out and the client starts the TLS
                             // handshake right after reading it, so TLS starts here, before
                             // anything else is read from the plain connection.
@@ -326,6 +311,28 @@ where
                             command_source = src;
 
                             if let Err(chan_err) = event_chain.handle(Event::InternalMsg(ControlChanMsg::SecureControlChannel)).await {
+                                slog::warn!(logger, "Event handler chain error: {:?}. Closing control connection", chan_err);
+                                return;
+                            }
+                        }
+                        Ok(ControlChannelTransition::DowngradeToPlaintext) => {
+                            // The 200 reply to CCC is out over TLS; shut down the TLS layer on
+                            // the socket while leaving the underlying TCP stream open in plaintext
+                            // (RFC 4217 §5).
+                            slog::info!(logger, "Downgrading control channel to plaintext after CCC");
+                            let channel = reply_sink.reunite(command_source).expect("halves of the same control channel");
+                            let io = match downgrade_tls(channel).await {
+                                Ok(downgraded) => downgraded,
+                                Err(err) => {
+                                    slog::warn!(logger, "Closing control channel. Could not downgrade from TLS: {}", err);
+                                    return;
+                                }
+                            };
+                            let (sink, src) = FtpCodec::new().framed(io).split();
+                            reply_sink = sink;
+                            command_source = src;
+
+                            if let Err(chan_err) = event_chain.handle(Event::InternalMsg(ControlChanMsg::PlaintextControlChannel)).await {
                                 slog::warn!(logger, "Event handler chain error: {:?}. Closing control connection", chan_err);
                                 return;
                             }
@@ -384,8 +391,9 @@ where
     storage_features: u32,
     tx_proxy_loop: Option<SwitchboardSender<Storage, User>>,
     sitemd5: SiteMd5,
-    site_handlers: Arc<HashMap<String, Arc<dyn SiteCommandHandler<Storage, User>>>>,
+    site_handlers: Arc<HashMap<String, SiteCommand<Storage, User>>>,
     help_text: Option<Arc<[String]>>,
+    active_passive_mode: ActivePassiveMode,
 }
 
 impl<Storage, User> PrimaryEventHandler<Storage, User>
@@ -423,15 +431,15 @@ where
             ExitControlLoop => Ok(Reply::none()),
             SecureControlChannel => {
                 let mut session = self.session.lock().await;
-                session.cmd_tls = true;
+                session.cmd_tls = ControlChannelTls::Active;
                 Ok(Reply::none())
             }
             PlaintextControlChannel => {
                 let mut session = self.session.lock().await;
-                session.cmd_tls = false;
+                session.cmd_tls = ControlChannelTls::Cleared;
                 Ok(Reply::none())
             }
-            MkDirSuccess { path } => Ok(Reply::new_with_string(ReplyCode::DirCreated, path)),
+            MkDirSuccess { path } => Ok(Reply::new(ReplyCode::DirCreated, path)),
             MkdirFail => Ok(Reply::new(ReplyCode::FileError, "Failed to create directory")),
             RenameSuccess { .. } => Ok(Reply::new(ReplyCode::FileActionOkay, "Renamed")),
             AuthSuccess { .. } => {
@@ -490,15 +498,17 @@ where
             Command::Stru { structure } => Box::new(commands::Stru::new(structure)),
             Command::Mode { mode } => Box::new(commands::Mode::new(mode)),
             Command::Help => Box::new(commands::Help::new(self.help_text.clone())),
+            Command::HelpSite { command } => Box::new(commands::HelpSite::new(command)),
             Command::Noop => Box::new(commands::Noop),
             Command::Pasv => Box::new(commands::Pasv::new()),
             Command::Epsv => Box::new(commands::Epsv::new()),
             Command::Port { addr } => Box::new(commands::Port::new(addr)),
+            Command::Eprt { addr } => Box::new(commands::Eprt::new(addr)),
             Command::Retr { .. } => Box::new(commands::Retr),
             Command::Stor { .. } => Box::new(commands::Stor),
             Command::List { .. } => Box::new(commands::List),
             Command::Nlst { .. } => Box::new(commands::Nlst),
-            Command::Feat => Box::new(commands::Feat),
+            Command::Feat => Box::new(commands::Feat::new(self.active_passive_mode)),
             Command::Pwd => Box::new(commands::Pwd),
             Command::Cwd { path } => Box::new(commands::Cwd::new(path)),
             Command::Cdup => Box::new(commands::Cdup),

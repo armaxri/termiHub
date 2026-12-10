@@ -6,6 +6,7 @@
 
 mod abor;
 mod acct;
+mod active_common;
 mod allo;
 mod appe;
 mod auth;
@@ -13,9 +14,11 @@ mod ccc;
 mod cdup;
 mod cwd;
 mod dele;
+mod eprt;
 mod epsv;
 mod feat;
 mod help;
+mod help_site;
 mod list;
 mod md5;
 mod mdtm;
@@ -59,9 +62,11 @@ pub use ccc::Ccc;
 pub use cdup::Cdup;
 pub use cwd::Cwd;
 pub use dele::Dele;
+pub use eprt::Eprt;
 pub use epsv::Epsv;
 pub use feat::Feat;
 pub use help::Help;
+pub use help_site::HelpSite;
 pub use list::List;
 pub use mdtm::Mdtm;
 pub use mkd::Mkd;
@@ -93,3 +98,23 @@ pub use stru::{Stru, StruParam};
 pub use syst::Syst;
 pub use type_::Type;
 pub use user::User;
+
+fn utc_from_system_time(system_time: std::time::SystemTime) -> Option<time::UtcDateTime> {
+    match system_time.duration_since(std::time::SystemTime::UNIX_EPOCH) {
+        Ok(duration) => time::UtcDateTime::UNIX_EPOCH.checked_add(time::Duration::try_from(duration).ok()?),
+        Err(error) => time::UtcDateTime::UNIX_EPOCH.checked_sub(time::Duration::try_from(error.duration()).ok()?),
+    }
+}
+
+#[cfg(test)]
+mod timestamp_tests {
+    use super::*;
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn out_of_range_modified_time_has_no_utc_date() {
+        let year_10000 = SystemTime::UNIX_EPOCH + Duration::from_secs(253_402_300_800);
+        assert!(utc_from_system_time(year_10000).is_none());
+        assert!(utc_from_system_time(SystemTime::UNIX_EPOCH).is_some());
+    }
+}

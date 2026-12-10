@@ -3434,11 +3434,12 @@ flowchart LR
   again (for IPv4 clients), which gives the same guarantee as libunftp's own data-channel IP
   check outside proxy mode.
 - **Relay-only loopback hop.** libunftp trusts the PROXY header of every connection it accepts,
-  and its loopback port is reachable by every local process. Two additions in the vendored
-  libunftp fork close this (#4100). The relay binds each session's loopback listener itself and
-  hands it to libunftp (`Server::listen_with_listener`), so no other process can take the port
-  between picking and binding it. And libunftp only serves connections whose peer address the
-  relay recorded (`ServerBuilder::proxy_protocol_peer_filter`). The relay's `BackendDialer`
+  and its loopback port is reachable by every local process. Two APIs close this (#4100). The
+  relay binds each session's loopback listener itself and hands it to libunftp
+  (`Server::listen_with_listener`, upstream since libunftp 0.26.0), so no other process can take
+  the port between picking and binding it. And libunftp only serves connections whose peer
+  address the relay recorded (`ServerBuilder::proxy_protocol_peer_filter`, the vendored fork's
+  only delta since the 0.27.0 re-base, #7282). The relay's `BackendDialer`
   binds each outbound socket (control and data) to an ephemeral loopback port, records that
   address, and only then connects. The filter allows each recorded address once. Any other
   connection is closed before libunftp reads a byte, and is logged (`CONTROL` / `rejected`,

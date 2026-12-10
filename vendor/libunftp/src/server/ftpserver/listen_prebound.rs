@@ -14,10 +14,7 @@ use crate::{
     },
     storage::StorageBackend,
 };
-use std::{
-    net::{IpAddr, SocketAddr},
-    sync::Arc,
-};
+use std::{net::IpAddr, sync::Arc};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::oneshot;
 
@@ -27,10 +24,7 @@ where
     Storage: StorageBackend<User>,
     User: UserDetail,
 {
-    pub bind_address: SocketAddr,
-    // termiHub fork delta (armaxri/termiHub#4100).
-    // Set by `Server::listen_with_listener`.
-    pub prebound: Option<tokio::net::TcpListener>,
+    pub listener: tokio::net::TcpListener,
     pub logger: slog::Logger,
     #[cfg_attr(not(feature = "proxy_protocol"), allow(dead_code))]
     pub external_control_port: Option<u16>,
@@ -76,7 +70,7 @@ where
     pub(crate) async fn dispatch_data_connection(&mut self, mut tcp_stream: tokio::net::TcpStream, connection: SocketAddrPair) {
         match self.switchboard.get_session_by_connection_pair(&connection).await {
             Some(session) => {
-                spawn_processing(self.logger.clone(), session, tcp_stream).await;
+                spawn_processing(self.logger.clone(), session, tcp_stream, Some(connection.source.ip())).await;
                 self.switchboard.unregister_by_connection_pair(&connection);
             }
             None => {
@@ -90,32 +84,36 @@ where
 
     async fn select_and_register_passive_port(&mut self, session_arc: SharedSession<Storage, User>, tx: oneshot::Sender<Result<Reply, PortAllocationError>>) {
         slog::info!(self.logger, "Received internal message to allocate data port");
-        // 1. reserve a port
-        // 2. put the session_arc and tx in the hashmap with srcip+dstport as key
-        // 3. put expiry time in LIFO list
-        // 4. send reply to the client: "Entering Passive Mode ({},{},{},{},{},{})"
 
-        let port = self.switchboard.reserve(session_arc.clone()).await;
-        let session = session_arc.lock().await;
-        if let Some(connection) = session.control_connection {
-            let destination_ip = match connection.destination.ip() {
-                IpAddr::V4(ip) => ip,
-                IpAddr::V6(_) => panic!("Won't happen since PASV only does IP V4."),
-            };
-
-            let result = match port {
-                Ok(port) => Ok(super::controlchan::commands::make_pasv_reply(&self.logger, self.options.passive_host.clone(), &destination_ip, port).await),
-                Err(_) => Err(PortAllocationError),
-            };
-
-            if tx.send(result).is_err() {
-                slog::error!(self.logger, "Could not send port allocation reply to PASV handler");
-            }
-        } else {
+        let connection = session_arc.lock().await.control_connection;
+        let Some(connection) = connection else {
             slog::error!(self.logger, "Could not allocate port for session without connection details");
             if tx.send(Err(PortAllocationError)).is_err() {
                 slog::error!(self.logger, "Could not send port allocation error to PASV handler");
             }
+            return;
+        };
+
+        // Refuse IPv6 before reserving a switchboard entry; PASV cannot encode an IPv6 address.
+        let destination_ip = match connection.destination.ip().to_canonical() {
+            IpAddr::V4(ip) => ip,
+            IpAddr::V6(_) => {
+                slog::warn!(self.logger, "PASV is not supported on an IPv6 control connection");
+                if tx.send(Err(PortAllocationError)).is_err() {
+                    slog::error!(self.logger, "Could not send port allocation error to PASV handler");
+                }
+                return;
+            }
+        };
+
+        let port = self.switchboard.reserve(session_arc.clone()).await;
+        let result = match port {
+            Ok(port) => Ok(super::controlchan::commands::make_pasv_reply(&self.logger, self.options.passive_host.clone(), &destination_ip, port).await),
+            Err(_) => Err(PortAllocationError),
+        };
+
+        if tx.send(result).is_err() {
+            slog::error!(self.logger, "Could not send port allocation reply to PASV handler");
         }
     }
 }

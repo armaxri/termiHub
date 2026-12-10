@@ -3,8 +3,10 @@
 
 use super::{chancomms::ControlChanMsg, tls::FtpsConfig};
 use crate::metrics;
+use crate::options::FtpsSessionReuse;
 use crate::server::chancomms::DataChanCmd;
 use crate::server::failed_logins::FailedLoginsCache;
+use crate::server::ftpserver::options::SharedBinder;
 use crate::server::switchboard::SocketAddrPair;
 use crate::server::switchboard::SwitchboardKey;
 use std::{
@@ -48,6 +50,32 @@ pub enum SessionState {
     New,
     WaitPass,
     WaitCmd,
+}
+
+// Tracks the TLS lifecycle on the control channel across `AUTH TLS` and `CCC`.
+#[derive(PartialEq, Eq, Debug, Clone, Copy)]
+pub enum ControlChannelTls {
+    // Control channel has never been upgraded to TLS.
+    Plain,
+    // Control channel is currently protected with TLS (`AUTH TLS` completed).
+    Active,
+    // Control channel was upgraded via `AUTH TLS` and later downgraded to plaintext via `CCC`
+    // (RFC 4217 section 5).
+    Cleared,
+}
+
+impl ControlChannelTls {
+    pub fn is_active(self) -> bool {
+        self == Self::Active
+    }
+
+    pub fn was_established(self) -> bool {
+        matches!(self, Self::Active | Self::Cleared)
+    }
+
+    pub fn is_cleared(self) -> bool {
+        self == Self::Cleared
+    }
 }
 
 // The session shared via an asynchronous lock
@@ -96,8 +124,10 @@ where
     // Tells if FTPS/TLS security is available to the session or not. The variables cmd_tls and
     // data_tls tells if the channels are actually encrypted or not.
     pub ftps_config: FtpsConfig,
-    // True if the command channel is in secure mode at the moment. Changed by AUTH and CCC commands.
-    pub cmd_tls: bool,
+    // Controls whether TLS data connections must resume the control connection's TLS session.
+    pub ftps_session_reuse: FtpsSessionReuse,
+    // TLS lifecycle state of the command channel. Changed by AUTH and CCC commands.
+    pub cmd_tls: ControlChannelTls,
     // True if the data channel is in secure mode at the moment. Changed by the PROT command.
     pub data_tls: bool,
     // True if metrics for prometheus are updated.
@@ -113,7 +143,7 @@ where
     // The failed logins cache can monitor successive failed logins and apply a policy to deter brute force attacks.
     pub failed_logins: Option<Arc<FailedLoginsCache>>,
     // An optional functor that can bind a socket
-    pub binder: Option<Box<dyn crate::options::Binder>>,
+    pub binder: Option<SharedBinder>,
 }
 
 impl<Storage, User> Session<Storage, User>
@@ -140,7 +170,8 @@ where
             rename_from: None,
             state: SessionState::New,
             ftps_config: FtpsConfig::Off,
-            cmd_tls: false,
+            ftps_session_reuse: FtpsSessionReuse::default(),
+            cmd_tls: ControlChannelTls::Plain,
             data_tls: false,
             collect_metrics: false,
             start_pos: 0,
@@ -156,6 +187,11 @@ where
         self
     }
 
+    pub fn ftps_session_reuse(mut self, policy: FtpsSessionReuse) -> Self {
+        self.ftps_session_reuse = policy;
+        self
+    }
+
     pub fn metrics(mut self, collect_metrics: bool) -> Self {
         if collect_metrics {
             metrics::inc_session();
@@ -164,7 +200,7 @@ where
         self
     }
 
-    pub fn binder(mut self, binder: Box<dyn crate::options::Binder>) -> Self {
+    pub fn binder(mut self, binder: SharedBinder) -> Self {
         self.binder = Some(binder);
         self
     }
@@ -178,6 +214,12 @@ where
     pub(crate) fn control_connection(mut self, conn: Option<SocketAddrPair>) -> Self {
         self.control_connection = conn;
         self
+    }
+
+    // The address of the client: in proxy protocol mode the source address given in the PROXY
+    // header, otherwise the peer address of the control connection.
+    pub(crate) fn client_addr(&self) -> SocketAddr {
+        self.control_connection.map_or(self.source, |pair| pair.source)
     }
 
     pub fn failed_logins(mut self, failed_logins: Option<Arc<FailedLoginsCache>>) -> Self {

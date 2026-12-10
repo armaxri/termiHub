@@ -8,6 +8,23 @@ use crate::server::controlchan::{
 use pretty_assertions::assert_eq;
 
 #[test]
+fn parse_eprt_cmd() {
+    assert_eq!(
+        parse("EPRT |2|::1|49152|\r\n").unwrap(),
+        Command::Eprt {
+            addr: "|2|::1|49152|".to_string()
+        }
+    );
+    assert_eq!(
+        parse("eprt !1!127.0.0.1!1234!\r\n").unwrap(),
+        Command::Eprt {
+            addr: "!1!127.0.0.1!1234!".to_string()
+        }
+    );
+    assert_eq!(parse("EPRT\r\n"), Err(ParseError::from(ParseErrorKind::InvalidCommand)));
+}
+
+#[test]
 fn parse_user_cmd_crnl() {
     let input = "USER Dolores\r\n";
     assert_eq!(parse(input).unwrap(), Command::User { username: "Dolores".into() });
@@ -161,6 +178,26 @@ fn parse_help() {
 
     let input = "HELP bla\r\n";
     assert_eq!(parse(input).unwrap(), Command::Help);
+
+    let input = "HELP SITES\r\n";
+    assert_eq!(parse(input).unwrap(), Command::Help);
+}
+
+#[test]
+fn parse_help_site() {
+    let all = Command::HelpSite { command: None };
+    let hash = Command::HelpSite {
+        command: Some("HASH".to_string()),
+    };
+    for input in ["HELP SITE\r\n", "help site\r\n", "HELP  SITE \r\n", "SITE HELP\r\n"] {
+        assert_eq!(parse(input), Ok(all.clone()), "{input:?}");
+    }
+    for input in ["HELP SITE HASH\r\n", "help site hash\r\n", "SITE HELP HASH\r\n", "site help hash\r\n"] {
+        assert_eq!(parse(input), Ok(hash.clone()), "{input:?}");
+    }
+    for input in ["HELP SITE HASH extra\r\n", "SITE HELP HASH extra\r\n"] {
+        assert_eq!(parse(input), Err(ParseErrorKind::InvalidCommand.into()), "{input:?}");
+    }
 }
 
 #[test]
@@ -566,6 +603,18 @@ fn parse_auth() {
 
     let input = "AUTH tls\r\n";
     assert_eq!(parse(input), Ok(Command::Auth { protocol: AuthParam::Tls }));
+}
+
+#[test]
+fn parse_ccc() {
+    let input = "CCC\r\n";
+    assert_eq!(parse(input), Ok(Command::Ccc));
+
+    let input = "ccc\r\n";
+    assert_eq!(parse(input), Ok(Command::Ccc));
+
+    let input = "CCC extra\r\n";
+    assert_eq!(parse(input), Err(ParseError::from(ParseErrorKind::InvalidCommand)));
 }
 
 #[test]

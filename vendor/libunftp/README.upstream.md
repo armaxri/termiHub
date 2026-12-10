@@ -1,19 +1,20 @@
-# [libunftp](https://github.com/bolcom/libunftp)
+# [libunftp](https://github.com/Cloudinvoke/libunftp)
 
 [![Crate Version](https://img.shields.io/crates/v/libunftp.svg)](https://crates.io/crates/libunftp)
 [![API Docs](https://docs.rs/libunftp/badge.svg)](https://docs.rs/libunftp)
-[![Build Status](https://github.com/bolcom/libunftp/actions/workflows/rust.yml/badge.svg?branch=master)](https://github.com/bolcom/libunftp/actions/workflows/rust.yml)
+[![Build Status](https://github.com/Cloudinvoke/libunftp/actions/workflows/rust.yml/badge.svg?branch=master)](https://github.com/Cloudinvoke/libunftp/actions/workflows/rust.yml)
 [![Crate License](https://img.shields.io/crates/l/libunftp.svg)](https://crates.io/crates/libunftp)
 [![Follow on Telegram](https://img.shields.io/badge/Follow%20on-Telegram-brightgreen.svg)](https://t.me/unftp)
 
 When you need to FTP, but don't want to.
 
-![logo](logo.png)
+![unFTP logo](https://raw.githubusercontent.com/Cloudinvoke/libunftp/master/logo.png)
 
-[**Website**](https://unftp.rs) | [**API Docs**](https://docs.rs/libunftp) | [**unFTP**](https://github.com/bolcom/unFTP)
+[**Website**](https://unftp.rs) | [**API Docs**](https://docs.rs/libunftp) | [**unFTP**](https://github.com/Cloudinvoke/unFTP)
 
-The libunftp library drives [unFTP](https://github.com/bolcom/unFTP). It's an extensible, async, cloud orientated FTP(S)
-server implementation in [Rust](https://rust-lang.org) brought to you by the [bol.com techlab](https://techlab.bol.com).
+The libunftp library drives [unFTP](https://github.com/Cloudinvoke/unFTP). It's an extensible, async, cloud orientated FTP(S)
+server implementation in [Rust](https://rust-lang.org), maintained under [CloudInvoke](https://github.com/Cloudinvoke)
+by [Hannes de Jager](https://github.com/hannesdejager) and [Rob klein Gunnewiek](https://github.com/robklg).
 
 Because of its plug-able authentication (e.g. PAM, JSON File, Generic REST) and storage
 backends (e.g. local filesystem, [Google Cloud Storage](https://cloud.google.com/storage)) it's
@@ -24,14 +25,14 @@ possible.
 
 Feature highlights:
 
-* 42 Supported FTP commands (see [commands directory](./src/server/controlchan/commands)) and growing
+* 43 supported FTP commands (see the [commands directory](https://github.com/Cloudinvoke/libunftp/tree/master/src/server/controlchan/commands)) and growing
 * Ability to implement own storage back-ends
 * Ability to implement own authentication back-ends
 * Ability to implement own `SITE` commands
   (see [`ServerBuilder::site_command`](https://docs.rs/libunftp/latest/libunftp/struct.ServerBuilder.html#method.site_command))
 * Explicit FTPS (TLS)
 * Mutual TLS (Client certificates)
-* TLS session resumption
+* TLS session resumption with enforced per-session data-channel reuse (default for FTPS)
 * Prometheus integration (enabled by default, can be disabled)
 * Structured Logging
 * [Proxy Protocol](https://www.haproxy.com/blog/haproxy/proxy-protocol/) support (enabled by default, can be disabled)
@@ -78,9 +79,9 @@ To use a specific provider, enable the corresponding feature in your `Cargo.toml
 
 ```toml
 [dependencies]
-libunftp = { version = "0.24.0", features = ["ring"] }  # Use ring
+libunftp = { version = "0.27.0", default-features = false, features = ["ring"] }  # Use ring
 # or
-libunftp = { version = "0.24.0", features = ["aws_lc_rs"] }  # Use aws-lc-rs (default)
+libunftp = { version = "0.27.0", features = ["aws_lc_rs"] }  # Use aws-lc-rs (default)
 ```
 
 The default provider is `aws-lc-rs` for backward compatibility. Choose the provider that best fits your needs:
@@ -96,22 +97,22 @@ The following feature flags are included in the default features but can be disa
   sessions, and transfers using the `.metrics()` method on the server builder. **Enabled by default.**
 
 - `proxy_protocol`: Enables [Proxy Protocol](https://www.haproxy.com/blog/haproxy/proxy-protocol/) support. This allows
-  the server to receive client connection information (IP address and port) when behind a proxy or load balancer. *
-  *Enabled by default.**
+  the server to receive client connection information (IP address and port) when behind a proxy or load balancer.
+  **Enabled by default.**
 
 To disable these features and reduce dependencies, use `default-features = false` and explicitly enable only what you
 need:
 
 ```toml
 [dependencies]
-libunftp = { version = "0.24.0", default-features = false, features = ["aws_lc_rs"] }
+libunftp = { version = "0.27.0", default-features = false, features = ["aws_lc_rs"] }
 ```
 
 Or enable all features explicitly:
 
 ```toml
 [dependencies]
-libunftp = { version = "0.24.0", features = ["all"] }
+libunftp = { version = "0.27.0", features = ["all"] }
 ```
 
 ## Prerequisites
@@ -132,8 +133,8 @@ add. Here we choose the [file system back-end](https://crates.io/crates/unftp-sb
 
 ```toml
 [dependencies]
-libunftp = "0.24.0"
-unftp-sbe-fs = "0.4.0"
+libunftp = "0.27.0"
+unftp-sbe-fs = "0.4.2"
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -153,7 +154,7 @@ pub async fn main() {
         .build()
         .unwrap();
 
-    server.listen("127.0.0.1:2121").await;
+    server.listen("127.0.0.1:2121").await.unwrap();
 }
 ```
 
@@ -165,15 +166,15 @@ lftp -p 2121 localhost
 
 For more help refer to:
 
-- the [examples](./examples) directory.
+- the [examples](https://github.com/Cloudinvoke/libunftp/tree/master/examples) directory.
 - the [API Documentation](https://docs.rs/libunftp).
-- [unFTP server](https://github.com/bolcom/unFTP), a server from the bol.com techlab that is built on top of libunftp.
+- [unFTP server](https://github.com/Cloudinvoke/unFTP), a server built on top of libunftp.
 - this [blog post](https://blog.abstractinvoke.com/05-07-unftp.html) about libunftp and unFTP.
 
 ## Getting help and staying informed
 
 Support is given on a best effort basis. You are welcome to engage us
-on [the discussions page](https://github.com/bolcom/libunftp/discussions)
+on [the discussions page](https://github.com/Cloudinvoke/libunftp/discussions)
 or create a Github issue.
 
 You can also follow news and talk to us on [Telegram](https://t.me/unftp)
@@ -185,7 +186,11 @@ Thank you for your interest in contributing to libunftp!
 Please feel free to create a Github issue if you encounter any problems.
 
 Want to submit a feature request or develop your own storage or authentication back-end? Then head over to
-our [contribution guide (CONTRIBUTING.md)](CONTRIBUTING.md).
+our [contribution guide](https://github.com/Cloudinvoke/libunftp/blob/master/CONTRIBUTING.md).
+
+Real-client FTP/FTPS compatibility checks are opt-in: run `make test-interop`.
+See the [interoperability test guide](tests/real_clients/README.md) for prerequisites,
+coverage, and the reasons behind the protocol and TLS assertions.
 
 ## License
 

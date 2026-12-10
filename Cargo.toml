@@ -165,10 +165,10 @@ zip = { version = "9.0.3", default-features = false, features = [
 # Delta: on macOS, fall back to a termios speed when the IOSSIOSPEED ioctl is
 # rejected (pseudo-terminals, drivers without custom-speed support), #3701.
 #
-# In-tree fork of `libunftp` 0.25.1 (same register). Delta: serve on a
-# caller-bound listener and filter PROXY-mode peers, so only termiHub's relay
-# reaches the loopback listener (#4100). Retire once an upstream release carries
-# it, see vendor/libunftp/UPSTREAM.md.
+# In-tree fork of `libunftp` 0.27.0 (same register). Delta: filter PROXY-mode
+# peers, so only termiHub's relay reaches the loopback listener it binds and
+# hands to upstream's `listen_with_listener` (#4100). Retire once an upstream
+# release carries it, see vendor/libunftp/UPSTREAM.md.
 [patch.crates-io]
 serial2 = { path = "vendor/serial2" }
 libunftp = { path = "vendor/libunftp" }

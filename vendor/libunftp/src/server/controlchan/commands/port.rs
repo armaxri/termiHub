@@ -19,23 +19,19 @@
 use crate::{
     auth::UserDetail,
     server::{
-        ControlChanMsg,
-        chancomms::DataChanCmd,
         controlchan::{
             Reply, ReplyCode,
             error::ControlChanError,
             handler::{CommandContext, CommandHandler},
         },
         datachan,
-        session::SharedSession,
     },
     storage::{Metadata, StorageBackend},
 };
 use async_trait::async_trait;
 use std::io;
-use std::net::{Ipv4Addr, SocketAddrV4};
+use std::net::{IpAddr, Ipv4Addr, SocketAddrV4};
 use tokio::net::TcpStream;
-use tokio::sync::mpsc::{Receiver, Sender, channel};
 
 #[derive(Debug)]
 pub struct Port {
@@ -45,26 +41,6 @@ pub struct Port {
 impl Port {
     pub fn new(addr: String) -> Self {
         Port { addr }
-    }
-
-    // modifies the session by adding channels that are used to communicate with the data connection
-    // processing loop.
-    #[tracing_attributes::instrument]
-    async fn setup_inter_loop_comms<S, U>(&self, session: SharedSession<S, U>, control_loop_tx: Sender<ControlChanMsg>)
-    where
-        U: UserDetail + 'static,
-        S: StorageBackend<U> + 'static,
-        S::Metadata: Metadata,
-    {
-        let (cmd_tx, cmd_rx): (Sender<DataChanCmd>, Receiver<DataChanCmd>) = channel(1);
-        let (data_abort_tx, data_abort_rx): (Sender<()>, Receiver<()>) = channel(1);
-
-        let mut session = session.lock().await;
-        session.data_cmd_tx = Some(cmd_tx);
-        session.data_cmd_rx = Some(cmd_rx);
-        session.data_abort_tx = Some(data_abort_tx);
-        session.data_abort_rx = Some(data_abort_rx);
-        session.control_msg_tx = Some(control_loop_tx);
     }
 }
 
@@ -91,6 +67,20 @@ where
         let port = ((bytes[4] as u16) << 8) | bytes[5] as u16;
         let addr = SocketAddrV4::new(Ipv4Addr::new(bytes[0], bytes[1], bytes[2], bytes[3]), port);
 
+        // RFC 2577 (the FTP bounce attack): a PORT naming another host, or a well-known port,
+        // would let a client make the server connect to a third party and learn from the reply
+        // whether a port there is open. So nothing is connected to but the client itself.
+        let client_ip = session.lock().await.client_addr().ip().to_canonical();
+        if IpAddr::V4(*addr.ip()) != client_ip || addr.port() < 1024 {
+            slog::warn!(
+                logger,
+                "Refusing PORT {}: it must name the address of the client ({}) and a port of 1024 or above",
+                addr,
+                client_ip
+            );
+            return Ok(Reply::new(ReplyCode::ParameterSyntaxError, "Illegal PORT command"));
+        }
+
         let stream: io::Result<TcpStream> = TcpStream::connect(addr).await;
 
         let stream = match stream {
@@ -101,8 +91,8 @@ where
             Ok(s) => s,
         };
 
-        self.setup_inter_loop_comms(session.clone(), tx).await;
-        datachan::spawn_processing(logger, session, stream).await;
+        super::active_common::setup_inter_loop_comms(session.clone(), tx).await;
+        datachan::spawn_processing(logger, session, stream, None).await;
 
         Ok(Reply::new(ReplyCode::CommandOkay, "PORT command successful"))
     }

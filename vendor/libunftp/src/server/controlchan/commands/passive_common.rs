@@ -13,6 +13,7 @@ use crate::{
 };
 use async_trait::async_trait;
 use std::{fmt::Debug, io, net::SocketAddr, ops::RangeInclusive, time::Duration};
+use tokio::io::AsyncWriteExt;
 use tokio::net::TcpSocket;
 use tokio::sync::{
     mpsc::{Receiver, Sender, channel},
@@ -20,6 +21,7 @@ use tokio::sync::{
 };
 
 const BIND_RETRIES: u8 = 10;
+const PASSIVE_ACCEPT_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[async_trait]
 pub(crate) trait LegacyReplyProducer<Storage, User>: Send + Sync + Debug
@@ -32,7 +34,9 @@ where
 
 #[tracing_attributes::instrument]
 pub(crate) fn try_port_range(local_addr: SocketAddr, passive_ports: RangeInclusive<u16>) -> io::Result<TcpSocket> {
-    let ip = local_addr.ip();
+    // A dual-stack control connection has an IPv4-mapped local address. Bind an IPv4 socket for it so the
+    // passive port is bound to the same address that the PASV reply advertises.
+    let ip = local_addr.ip().to_canonical();
     let rng_length = passive_ports.end() - passive_ports.start() + 1;
 
     let mut socket: io::Result<TcpSocket> = Err(io::Error::new(io::ErrorKind::InvalidInput, "Bind retries cannot be 0"));
@@ -49,6 +53,10 @@ pub(crate) fn try_port_range(local_addr: SocketAddr, passive_ports: RangeInclusi
             std::net::IpAddr::V4(_) => TcpSocket::new_v4()?,
             std::net::IpAddr::V6(_) => TcpSocket::new_v6()?,
         };
+        // Lets the port be bound again while an earlier connection on it is in TIME_WAIT (#526). On
+        // Windows it would also let it be bound while another session is listening on it, and
+        // Windows allows a bind over TIME_WAIT without it.
+        #[cfg(not(windows))]
         s.set_reuseaddr(true)?;
         if s.bind(std::net::SocketAddr::new(ip, port as u16)).is_ok() {
             socket = Ok(s);
@@ -89,9 +97,10 @@ where
     S::Metadata: Metadata,
     T: LegacyReplyProducer<S, U>,
 {
-    let listener = match args.session.lock().await.binder {
-        Some(ref mut binder) => binder.bind(args.local_addr.ip(), args.passive_ports.clone()).await,
-        _ => try_port_range(args.local_addr, args.passive_ports.clone()),
+    let binder = args.session.lock().await.binder.clone();
+    let listener = match binder {
+        Some(binder) => binder.lock().await.bind(args.local_addr.ip().to_canonical(), args.passive_ports.clone()).await,
+        None => try_port_range(args.local_addr, args.passive_ports.clone()),
     };
     let listener = match listener {
         Err(_) => return Ok(Reply::new(ReplyCode::CantOpenDataConnection, "No data connection established")),
@@ -102,17 +111,47 @@ where
     let port = listener.local_addr()?.port();
 
     let reply = cmd.build_reply(&args, port).await?;
-    if reply.is_positive() {
+    let can_accept_connection = match &reply {
+        Reply::None => true,
+        Reply::CodeAndMsg { code, .. } | Reply::MultiLine { code, .. } => (200..=399).contains(&(*code as u32)),
+    };
+    if can_accept_connection {
         setup_inter_loop_comms(args.session.clone(), args.tx_control_chan.clone()).await;
+        let control_ip = args.session.lock().await.client_addr().ip();
         // Open the data connection in a new task and process it.
         // We cannot await this since we first need to let the client know where to connect :-)
         tokio::spawn(async move {
             // Timeout if the client doesn't connect to the socket in a while, to avoid leaving the socket hanging open permanently.
-            let r = tokio::time::timeout(Duration::from_secs(15), listener.accept()).await;
-            match r {
-                Ok(Ok((socket, _socket_addr))) => datachan::spawn_processing(args.logger, args.session, socket).await,
-                Ok(Err(e)) => slog::error!(args.logger, "Error waiting for data connection: {}", e),
-                Err(_) => slog::warn!(args.logger, "Client did not connect to data port in time"),
+            // Keep accepting until the deadline if a peer from a mismatched IP races the client.
+            let deadline = tokio::time::Instant::now() + PASSIVE_ACCEPT_TIMEOUT;
+            loop {
+                match tokio::time::timeout_at(deadline, listener.accept()).await {
+                    Ok(Ok((mut socket, peer_addr))) => {
+                        let (controlchan_ip, datachan_ip) = datachan::canonical_peer_ips(control_ip, peer_addr.ip());
+                        if controlchan_ip != datachan_ip {
+                            slog::warn!(
+                                args.logger,
+                                "Closing datachannel for IP ({}) that does not match the IP({}) of the control channel.",
+                                datachan_ip,
+                                controlchan_ip
+                            );
+                            if let Err(err) = socket.shutdown().await {
+                                slog::debug!(args.logger, "Couldn't close rejected datachannel socket: {:?}", err);
+                            }
+                            continue;
+                        }
+                        datachan::spawn_processing(args.logger, args.session, socket, None).await;
+                        break;
+                    }
+                    Ok(Err(e)) => {
+                        slog::error!(args.logger, "Error waiting for data connection: {}", e);
+                        break;
+                    }
+                    Err(_) => {
+                        slog::warn!(args.logger, "Client did not connect to data port in time");
+                        break;
+                    }
+                }
             }
         });
     }
@@ -141,5 +180,42 @@ where
         Ok(Ok(reply)) => Ok(reply),
         Ok(Err(_)) => Ok(Reply::new(ReplyCode::CantOpenDataConnection, "Could not allocate passive port")),
         Err(_) => Ok(Reply::new(ReplyCode::CantOpenDataConnection, "Internal error: Channel closed")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::try_port_range;
+    use std::net::{Ipv4Addr, SocketAddr};
+    use tokio::{io::AsyncReadExt, net::TcpStream};
+
+    // Two sessions must never get the same passive port: the second listener would take or reset
+    // the first session's data connection.
+    #[tokio::test]
+    async fn a_listening_passive_port_is_not_handed_out_again() {
+        let local_addr = SocketAddr::from((Ipv4Addr::LOCALHOST, 21));
+        let first = try_port_range(local_addr, 0..=0).unwrap();
+        let port = first.local_addr().unwrap().port();
+        let _listener = first.listen(1).unwrap();
+
+        assert!(try_port_range(local_addr, port..=port).is_err());
+    }
+
+    // A session's passive port closes its data connection first, which leaves the port in
+    // TIME_WAIT. The next session must still be able to get it (#526).
+    #[tokio::test]
+    async fn a_passive_port_in_time_wait_is_handed_out_again() {
+        let local_addr = SocketAddr::from((Ipv4Addr::LOCALHOST, 21));
+        let listener = try_port_range(local_addr, 0..=0).unwrap().listen(1).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut client = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await.unwrap();
+        let (server_side, _) = listener.accept().await.unwrap();
+        drop(server_side);
+        assert_eq!(client.read(&mut [0; 1]).await.unwrap(), 0);
+        drop(client);
+        drop(listener);
+
+        let rebound = try_port_range(local_addr, port..=port).unwrap().listen(1).unwrap();
+        assert_eq!(rebound.local_addr().unwrap().port(), port);
     }
 }

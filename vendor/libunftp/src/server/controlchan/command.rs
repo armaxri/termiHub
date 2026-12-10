@@ -37,11 +37,21 @@ pub enum Command {
         mode: ModeParam,
     },
     Help,
+    /// `HELP SITE [<NAME>]`, or its alias `SITE HELP [<NAME>]`.
+    HelpSite {
+        /// The SITE subcommand to describe, normalised to uppercase. `None` lists all of them.
+        command: Option<String>,
+    },
     Noop,
     Pasv,
     Epsv,
     Port {
         /// The address to use to make an active connection to the client
+        addr: String,
+    },
+    /// Extended active-mode address (RFC 2428).
+    Eprt {
+        /// The address specification supplied by the client.
         addr: String,
     },
     Retr {
