@@ -372,7 +372,10 @@ fn active_mode_and_ftps_are_refused() {
     let reply = control.cmd("PORT 192,0,2,1,0,25");
     assert!(reply.starts_with("502"), "bounce PORT: {reply}");
     let reply = control.cmd(&format!("EPRT |1|127.0.0.1|{port}|"));
-    assert!(reply.starts_with("500") || reply.starts_with("502"), "EPRT: {reply}");
+    assert!(
+        reply.starts_with("500") || reply.starts_with("502"),
+        "EPRT: {reply}"
+    );
     // Give a (wrongly) started active connect time to arrive.
     std::thread::sleep(Duration::from_millis(200));
     match target.accept() {
