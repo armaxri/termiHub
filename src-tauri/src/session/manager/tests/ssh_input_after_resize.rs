@@ -8,13 +8,14 @@
 //! A Windows OpenSSH host also gets the resize nudge (#6364) right behind each
 //! resize, before the typed line; any other host gets exactly what was sent.
 
-use super::ssh_exit_status::{open_tab, server, server_identified_as, CEILING};
+use super::ssh_exit_status::{open_tab, server, server_identified_as, CEILING, PASSWORD};
 use super::*;
 
 use std::time::{Duration, Instant};
 
 use termihub_core::backends::ssh::ki_test_server::{ShellEvent, TcpServer};
 use termihub_core::backends::ssh::resize_nudge::RESIZE_NUDGE;
+use termihub_core::backends::ssh::Ssh;
 
 use crate::session::registry::build_desktop_registry;
 
@@ -33,6 +34,62 @@ async fn a_line_typed_behind_a_resize_reaches_the_shell_whole_and_after_it() {
 async fn a_windows_openssh_host_gets_the_nudge_behind_each_resize() {
     let server = server_identified_as("SSH-2.0-OpenSSH_for_Windows_9.5").await;
     type_behind_resizes(server, true).await;
+}
+
+/// Lines typed faster than the session sends them, each echoed by the
+/// shell: far more echoes than russh queues for one channel (100) come back
+/// before the session has sent the last line (it hung after about 220 here).
+const BURST: usize = 5000;
+
+/// A burst of typed lines all reaches a shell that echoes every one
+/// (#6364's nudge made this the daily Windows red, run 48514747856).
+///
+/// The session's channel task took queued input before the server's output,
+/// so with input queued it read nothing; once the library's buffer for the
+/// channel was full its connection task waited for room there and stopped
+/// taking the task's sends, and the task waited on a send: the session hung.
+/// Each line is queued straight on the backend, faster than any send.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_burst_of_lines_the_shell_echoes_all_reaches_it() {
+    let server = server().await;
+    let mut backend = Ssh::new();
+    backend
+        .connect(serde_json::json!({
+            "host": "127.0.0.1",
+            "port": server.addr.port(),
+            "username": "exit-status-user",
+            "authMethod": "password",
+            "password": PASSWORD,
+            "shellIntegration": false,
+        }))
+        .await
+        .expect("the SSH session opens");
+    // Whatever the shell prints is read, as the terminal would.
+    let mut output = backend.subscribe_output();
+    tokio::spawn(async move { while output.recv().await.is_some() {} });
+
+    let mut expected = Vec::new();
+    for n in 0..BURST {
+        let line = format!("echo BURST:{n}\r");
+        backend.write(line.as_bytes()).expect("type");
+        expected.push(ShellEvent::Input(line.into_bytes()));
+    }
+
+    let deadline = Instant::now() + CEILING;
+    loop {
+        let seen = server.observed.lock().unwrap().shell_events.clone();
+        if seen.len() >= expected.len() {
+            assert_eq!(seen, expected);
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the shell saw {} of {} lines",
+            seen.len(),
+            expected.len()
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }
 
 /// Resize and type `ROUNDS` times; the shell must see exactly that, in order,
