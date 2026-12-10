@@ -129,7 +129,7 @@ if [ -n "$CONFIG" ]; then
 fi
 
 case "$(uname -s)" in
-Darwin) APP_SUFFIX="bundle/macos/termiHub.app/Contents/MacOS/termiHub" ;;
+Darwin) APP_SUFFIX="bundle/macos/termiHub.app/Contents/MacOS/termihub" ;;
 MINGW* | MSYS* | CYGWIN*) APP_SUFFIX="termihub.exe" ;;
 *) APP_SUFFIX="termihub" ;;
 esac

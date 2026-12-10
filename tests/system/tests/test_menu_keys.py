@@ -25,6 +25,7 @@ from termihub_harness.menu_keys import (
     quit_target_refusal,
     remote_verdict,
     report,
+    same_file,
     verdict,
 )
 
@@ -274,6 +275,73 @@ def test_guard_follows_symlinks(build, tmp_path):
     link = tmp_path / "link-to-build"
     os.symlink(build, link)
     assert guard(build, exe=str(link)) is None
+
+
+def _case_insensitive(folder) -> bool:
+    probe = folder / "CaseProbe"
+    probe.write_text("")
+    try:
+        return (folder / "caseprobe").exists()
+    finally:
+        probe.unlink()
+
+
+def test_guard_allows_the_same_file_by_a_different_case_path(tmp_path):
+    # The nightly (#6953): psutil reports MacOS/termihub (the on-disk name),
+    # the harness launched MacOS/termiHub. On a case-insensitive volume
+    # (macOS' default) that is the same file, so it is the test build; on a
+    # case-sensitive one "termiHub" is not that file, so the guard refuses.
+    macos = tmp_path / "termiHub.app" / "Contents" / "MacOS"
+    macos.mkdir(parents=True)
+    (macos / "termihub").write_text("")
+    refusal = guard(str(macos / "termihub"), expected_exe=str(macos / "termiHub"))
+    if _case_insensitive(tmp_path):
+        assert refusal is None
+    else:
+        assert refusal is not None and "not the test build" in refusal
+
+
+def test_guard_refuses_a_different_case_name_that_is_another_file(tmp_path):
+    # Two files whose names differ only in case can exist only on a
+    # case-sensitive volume; there they must never be taken for each other.
+    macos = tmp_path / "MacOS"
+    macos.mkdir()
+    (macos / "termihub").write_text("a")
+    (macos / "termiHub").write_text("b")
+    refusal = guard(str(macos / "termihub"), expected_exe=str(macos / "termiHub"))
+    if len(list(macos.iterdir())) == 2:
+        assert refusal is not None and "not the test build" in refusal
+    else:  # case-insensitive: both names are the one file
+        assert refusal is None
+
+
+def test_guard_refuses_a_different_file_even_with_identical_content(build, tmp_path):
+    copy = tmp_path / "copy" / "termihub"
+    copy.parent.mkdir()
+    copy.write_text("")
+    assert "not the test build" in guard(build, exe=str(copy))
+
+
+def test_guard_refuses_an_installed_app_spelled_in_another_case(tmp_path):
+    installed = tmp_path / "Applications" / "termiHub.app" / "Contents" / "MacOS" / "termihub"
+    installed.parent.mkdir(parents=True)
+    installed.write_text("")
+    # The guard is told "applications"; the binary resolves under "Applications".
+    refusal = guard(str(installed), installed_dirs=(str(tmp_path / "applications"),))
+    if _case_insensitive(tmp_path):
+        assert refusal is not None and "installed app" in refusal
+    else:  # a different folder on a case-sensitive volume
+        assert refusal is None
+
+
+def test_same_file_without_stat_ignores_case_only_on_case_insensitive_volumes(tmp_path):
+    # Neither path exists, so identity cannot decide; case is ignored only
+    # where the volume ignores it.
+    a = str(tmp_path / "gone" / "termihub")
+    b = str(tmp_path / "gone" / "termiHub")
+    assert same_file(a, a)
+    assert same_file(a, b) == _case_insensitive(tmp_path)
+    assert not same_file(a, str(tmp_path / "gone" / "other"))
 
 
 def test_guard_refuses_a_process_this_harness_did_not_launch(build):

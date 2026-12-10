@@ -44,7 +44,11 @@ def _app_binary_suffix() -> str:
     """The per-platform path of the app binary *within* a ``target/<profile>`` dir."""
     system = platform.system()
     if system == "Darwin":
-        return "bundle/macos/termiHub.app/Contents/MacOS/termiHub"
+        # The bundle's executable keeps the cargo binary's on-disk name
+        # (``termihub``), not the product name: on a case-sensitive volume
+        # ``MacOS/termiHub`` would not exist, and the kernel reports the
+        # lowercase name for the running process (#6953).
+        return "bundle/macos/termiHub.app/Contents/MacOS/termihub"
     if system == "Windows":
         return "termihub.exe"
     return "termihub"
