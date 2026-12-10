@@ -6,6 +6,7 @@
 
 pub mod agent_forward;
 pub mod auth;
+mod channel_send;
 pub mod cmd_hook;
 pub mod connector;
 pub mod exec;
