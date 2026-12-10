@@ -72,6 +72,7 @@ from .network_tools import NetworkToolsUi
 from .passwordprompt import PasswordPromptUi
 from .plugins import PluginsUi
 from .remote_desktop import RemoteDesktopUi
+from .restart_restore import RestartRestoreUi
 from .settings import SETTINGS_REGION, SettingsUi
 from .shell_fs import ShellFsUi
 from .sftp import SftpUi
@@ -110,6 +111,7 @@ __all__ = [
     "NetworkToolsUi",
     "PluginsUi",
     "RemoteDesktopUi",
+    "RestartRestoreUi",
     "EmbeddedServicesUi",
     "ShellFsUi",
     "AutomationSidebarUi",
