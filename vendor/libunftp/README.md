@@ -52,8 +52,17 @@ Earlier deltas that are now upstream, and so dropped at the 0.24.0 re-base (#511
 - `src/server/ftpserver.rs` tests: a prebound proxy-mode server answers a
   peer the filter allows and closes one it refuses without a byte.
 
-The delta touches only `src/server/ftpserver.rs` and `src/server/ftpserver/`;
-every other file under `src/` is byte-identical to the 0.25.1 release.
+- `src/server/controlchan/commands/size.rs` (#6869): upstream `4bac1621`
+  (libunftp#627, released in 0.26.0), applied as is: `SIZE` replies
+  `550 Not a plain file` for a path that is not a regular file (a directory, or
+  a symlink, since the fs backend's metadata does not follow links) instead of
+  `213` with its stat length (RFC 3659 4.2). Covered by
+  `size_reports_regular_files_and_refuses_directories` in
+  `core/src/embedded_servers/ftp_server/relay_tests.rs`.
+
+The #4100 delta touches only `src/server/ftpserver.rs` and
+`src/server/ftpserver/`; `size.rs` is upstream's file as of `4bac1621`; every
+other file under `src/` is byte-identical to the 0.25.1 release.
 
 All fork changes are marked `termiHub fork delta (armaxri/termiHub#…)`.
 
@@ -91,6 +100,43 @@ Of the commits after 0.25.1, none is ported:
   not `Credentials::source_ip`. It does not overlap libunftp#581: it changes
   what is done with a parsed header, the fork's delta decides which peers get
   their header parsed (see `UPSTREAM.md`).
+
+Reviewed further up to
+[`c8ede156`](https://github.com/Cloudinvoke/libunftp/commit/c8ede156372f9c2f1cc9d165c0f45f522b6ae685)
+(2026-12-07, #6869). termiHub's server is passive-only (libunftp's default
+`ActivePassiveMode::PassiveOnly`, so `PORT` gets `502` before its handler
+runs), plain FTP (no `.ftps()`, so `AUTH TLS` / `PROT` get `502`), behind the
+relay on a 127.0.0.1 listener, with the `unftp-sbe-fs` `Filesystem` backend.
+`active_mode_and_ftps_are_refused` in `relay_tests.rs` pins that, and a
+change that enables active mode or FTPS must port the commits marked so below
+first. Only `4bac1621` is ported:
+
+| Commit     | Subject                                                          | Decision                                                                                                                                                                                                                                  |
+| ---------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `47357814` | Enable GitHub sponsorship                                        | Not applicable: `.github` only                                                                                                                                                                                                            |
+| `ad5b9d78` | don't panic if send fails                                        | Not applicable: `unftp-sbe-fs`'s FreeBSD capsicum backend (`cap_fs.rs`); termiHub uses the plain `Filesystem` backend from crates.io                                                                                                      |
+| `11903fb6` | add little comment                                               | Not applicable: comment in `cap_fs.rs`                                                                                                                                                                                                    |
+| `8a7a023a` | Test canceled filesystem listings                                | Not applicable: test in `cap_fs.rs`                                                                                                                                                                                                       |
+| `3822c8ec` | Compare the canonical addresses of the control and data channels | Not applicable: fixes active mode on a dual-stack (`[::]`) listener; termiHub's listener is IPv4 127.0.0.1 and the relay opens control and data connections from the same IPv4 loopback address. Port with active mode                    |
+| `eaeefb03` | Log canonical data channel IP and link PR #616                   | Not applicable: log text of `3822c8ec`                                                                                                                                                                                                    |
+| `e70c2f13` | Run workspace tests on Windows and macOS in CI                   | Not applicable: CI and tests; its `datachan.rs` part only moves `3822c8ec` into a helper                                                                                                                                                  |
+| `75db4eda` | Use unique filenames in rename integration tests                 | Not applicable: tests (not vendored)                                                                                                                                                                                                      |
+| `097fce9f` | Support extended active FTP connections                          | Not applicable: new `EPRT` command (active mode); termiHub is passive-only, `EPRT` gets `500`. Port with active mode                                                                                                                      |
+| `b0f7af33` | Refuse a PORT that names another address or a port below 1024    | Not applicable: RFC 2577 bounce protection inside the `PORT` handler, which `PassiveOnly` never reaches (`502`, nothing connects; tested). Port with active mode                                                                          |
+| `607bf44a` | Align data-channel peer IP check with PROXY header               | Not applicable: needs `Session::client_addr` from unported `d91ddb3a`; in the fork both sides of the check are the relay's loopback address, and the switchboard already matches a data connection by its PROXY-header client IP and port |
+| `c026a514` | make Server::service take &self                                  | Not applicable: `Server::service` API, termiHub uses `listen_with_listener`                                                                                                                                                               |
+| `90d5f1d9` | Share failed-login state across service calls                    | Not applicable: `Server::service` with a failed-logins policy; termiHub sets none and runs its own `LoginThrottle` shared across sessions (CORE2-003)                                                                                     |
+| `673bbdf6` | Share configured Binder across connections                       | Not applicable: `Server::service` with a custom `Binder`; termiHub sets none                                                                                                                                                              |
+| `4bac1621` | Return 550 from SIZE for non-regular files                       | **Ported** (see above)                                                                                                                                                                                                                    |
+| `1e5900b3` | Document Metadata::is_file SIZE contract and update changelog    | Not applicable: docs in `unftp-core` (a crates.io dependency) and the changelog                                                                                                                                                           |
+| `f1440dfb` | Enforce TLS session reuse on FTPS data channels                  | Not applicable: FTPS is not enabled. Port with FTPS                                                                                                                                                                                       |
+| `4f838504` | Address co-author review feedback on FTPS session reuse          | Not applicable: FTPS is not enabled. Port with FTPS                                                                                                                                                                                       |
+| `258a1366` | Enforce TLS policy for all data transfers                        | Not applicable: FTPS is not enabled (with no TLS configured there is no policy to enforce). Port with FTPS                                                                                                                                |
+| `c8ede156` | Match allowed_ip_ranges for IPv4-mapped client addresses         | Not applicable: `unftp-auth-jsonfile`, which termiHub does not use                                                                                                                                                                        |
+
+Upstream has since released 0.26.0 and 0.27.0, which add a prebound control
+listener (`3d259de1`) and may let the #4100 delta shrink; re-basing on them is
+a separate change.
 
 The 0.24.0 breaking change `9cbe7219` / `60652e4e` (`DataEvent::Got` / `Put`
 paths now include the working directory) does not affect termiHub: its

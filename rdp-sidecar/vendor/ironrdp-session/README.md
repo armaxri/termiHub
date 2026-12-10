@@ -85,6 +85,15 @@ Reviewed up to upstream master
 | `1e527875` | feat: use zrip for QOIZ zstd compression and decompression      | Not needed: alternative QOIZ backend; the sidecar does not enable the `qoi`/`qoiz` features                          |
 | `950b0b10` | feat(web): add display_updates session extension (#2366)        | Not needed: new `encode_suppress_output` API for the web client; `request_full_redraw` sends the same PDUs as before |
 
+Reviewed further up to upstream master
+[`b327c18c`](https://github.com/Devolutions/IronRDP/commit/b327c18c7bac00db8ab95397a067ff2608311e90)
+(2026-12-07) in [#6869]:
+
+| Commit     | Subject                                                              | Decision                                                                                                                                                                                                                                         |
+| ---------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `5d3130bd` | feat(web): decode EGFX H.264 with WebCodecs (#2551)                  | Not needed: adds `ActiveStage::poll_graphics_pipeline` for an asynchronous EGFX H.264 decoder; the sidecar registers no graphics pipeline (`ironrdp-egfx`)                                                                                       |
+| `b327c18c` | fix(svc): decompress static channel chunks before reassembly (#2602) | Not needed: static channel chunks are only compressed when the client negotiates bulk compression, and the sidecar connects with `compression_type: None` (`src/rdp.rs`); the fix also needs the matching `ironrdp-svc` API, which is not forked |
+
 The registry-normalized `Cargo.toml` also gains a header comment and a
 `[package.metadata.cargo-machete]` entry that ignores `qoicoubeh`: its library is named `qoi`,
 so machete's name scan cannot see the `qoi::` uses behind the `qoi` feature.
@@ -93,6 +102,7 @@ Everything else is byte-for-byte upstream 0.13.0.
 
 [#6284]: https://github.com/armaxri/termiHub/issues/6284
 [#6289]: https://github.com/armaxri/termiHub/issues/6289
+[#6869]: https://github.com/armaxri/termiHub/issues/6869
 
 ---
 

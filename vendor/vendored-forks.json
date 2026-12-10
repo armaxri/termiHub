@@ -98,7 +98,7 @@
       "base_commit": "b13befa0db86f48f523a0b2b007e399f9811e0ec",
       "base_commit_note": "upstream tag ironrdp-rdpsnd-v0.11.0 (re-based from 0.9.0 for #5117)",
       "reviewed_version": "0.11.0",
-      "reviewed_commit": "90d07834c674981cb35b50ad3e8634cf978825cb",
+      "reviewed_commit": "fc998f1c621d099c385479fdc2000681f98f989a",
       "deltas": [
         {
           "summary": "Training Confirm echoes the server's wPackSize (whole PDU size) instead of the data length, so GNOME Remote Desktop sends audio; port of unreleased upstream f86e3c49 (IronRDP#2294). The 0.9.0 fork's other deltas (concrete AudioFormat in wave, server-chosen compressed formats, malformed-PDU tolerance, pre-v8 Wave playback) are upstream since 0.10.0; the sidecar handler uses upstream's choose_formats",
@@ -128,7 +128,7 @@
       "base_commit": "b13befa0db86f48f523a0b2b007e399f9811e0ec",
       "base_commit_note": "upstream tag ironrdp-pdu-v0.11.0 (re-based from 0.9.0 for #5117)",
       "reviewed_version": "0.11.0",
-      "reviewed_commit": "90d07834c674981cb35b50ad3e8634cf978825cb",
+      "reviewed_commit": "4a8058580e1968e0a0894ff292c39cafbbac9c26",
       "deltas": [
         {
           "summary": "Licensing secrets, client user/machine names and certificate material withheld from Debug, so a debug/trace sidecar log can be shared; port of unreleased upstream 5c4dcfa7 (IronRDP#2344). The 0.9.0 fork's other deltas (6-byte Share Control Header, #4461 robustness fixes, licensing RSA modulus check) are all in 0.11.0",
@@ -148,6 +148,14 @@
             "https://github.com/armaxri/termiHub/issues/6284"
           ],
           "upstream_status": "Fixed on upstream master (6cdd9cc2, 2026-11-15; 8fa6bdea, 2026-11-30), unreleased; the fork retires on the next ironrdp-pdu release"
+        },
+        {
+          "summary": "A Window List capability set with wndSupportLevel 3 (TS_WINDOW_LEVEL_SUPPORTED | TS_WINDOW_LEVEL_SUPPORTED_EX, sent by FreeRDP-based servers such as WSLg) decodes as the extended level instead of failing the capability exchange; port of unreleased upstream 0da9d48e (IronRDP#2570)",
+          "refs": [
+            "https://github.com/armaxri/termiHub/issues/6869",
+            "https://github.com/Devolutions/IronRDP/commit/0da9d48eccb560a8cab1e27cf527ddacdcb7aabf"
+          ],
+          "upstream_status": "Fixed on upstream master (0da9d48e, 2026-12-03), unreleased; the fork retires on the next ironrdp-pdu release"
         }
       ],
       "watch": {
@@ -168,7 +176,7 @@
       "base_commit": "0bd400f97fe01ef417e94aab846af84474ad88fb",
       "base_commit_note": "upstream tag ironrdp-session-v0.13.0 (forked for #6284)",
       "reviewed_version": "0.13.0",
-      "reviewed_commit": "90d07834c674981cb35b50ad3e8634cf978825cb",
+      "reviewed_commit": "b327c18c7bac00db8ab95397a067ff2608311e90",
       "deltas": [
         {
           "summary": "x224::Processor keeps a slow-path pointer shape update that VirtualBox VRDP declares with totalLength 24 whole instead of splitting the MCS user data at byte 24 as concatenated PDUs, so a VirtualBox session survives its first pointer shape; port of the ironrdp-session half of unreleased upstream 6cdd9cc2 (IronRDP#1536), whose ironrdp-pdu half is in the ironrdp-pdu fork.",
@@ -301,7 +309,7 @@
       "base_commit": "aacff4986f92e140502e7429e0dbc363cb62e55a",
       "base_commit_note": "upstream tag libunftp-0.25.1 (the crates.io release commit, re-based 2026-12-02, #5809)",
       "reviewed_version": "0.25.1",
-      "reviewed_commit": "f5b7350eb694529f6eab71f263400a24117456cd",
+      "reviewed_commit": "c8ede156372f9c2f1cc9d165c0f45f522b6ae685",
       "deltas": [
         {
           "summary": "Server::listen_with_listener (serve on a caller-bound TcpListener, all listener modes) and ServerBuilder::proxy_protocol_peer_filter (PROXY-mode accept filter on the peer address, applied before the header is read), so termiHub's relay is the only process its loopback listener serves",
@@ -311,6 +319,14 @@
             "https://github.com/bolcom/libunftp/issues/581",
             "https://github.com/armaxri/termiHub/issues/5809"
           ]
+        },
+        {
+          "summary": "SIZE replies 550 for a path that is not a regular file (a directory, a symlink) instead of 213 with its stat length (RFC 3659 4.2); port of upstream 4bac1621 (libunftp#627), released in 0.26.0",
+          "refs": [
+            "https://github.com/armaxri/termiHub/issues/6869",
+            "https://github.com/Cloudinvoke/libunftp/commit/4bac1621cd9c7f0fa29b00f61682f8b38407b050"
+          ],
+          "upstream_status": "Upstream since libunftp 0.26.0; dropped on the next re-base"
         }
       ],
       "watch": {

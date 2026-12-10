@@ -33,8 +33,8 @@ sidecar lockfile does not carry); the `ironrdp-connector` logging part is not ne
 `termiHub fork (#5117)` at the `Withheld` helper. Test:
 `licensing_secrets_are_withheld_from_debug` in the sidecar's `src/pdu_fork_tests.rs`.
 
-Drop the fork once an `ironrdp-pdu` release containing `5c4dcfa7`, `6cdd9cc2` and `8fa6bdea` is
-adopted.
+Drop the fork once an `ironrdp-pdu` release containing `5c4dcfa7`, `6cdd9cc2`, `8fa6bdea` and
+`0da9d48e` is adopted.
 
 ### Change 2: two parsing fixes from upstream master ([#5809])
 
@@ -58,6 +58,18 @@ each commit is applied as is (`src/rdp/headers.rs`); tests are in the sidecar's
   servers such as gnome-remote-desktop send the Enhanced Security Server Redirection PDU with
   PDU version 1, which 0.11.0 refused; the sidecar follows redirections since #5137. Every other
   Share Control PDU still needs version 1. Test: `server_redirection_with_pdu_version_one_decodes`.
+
+### Change 3: FreeRDP's combined window support level ([#6869])
+
+A port of upstream
+[`0da9d48e`](https://github.com/Devolutions/IronRDP/commit/0da9d48eccb560a8cab1e27cf527ddacdcb7aabf)
+("fix(pdu): accept FreeRDP's combined window support level", IronRDP#2570), unreleased.
+FreeRDP-based servers (WSLg, and other servers built on FreeRDP's server library) send a Window
+List capability set with `wndSupportLevel` 3 (`TS_WINDOW_LEVEL_SUPPORTED |
+TS_WINDOW_LEVEL_SUPPORTED_EX`), which 0.11.0 refused, failing the whole Demand Active decode. It
+now decodes as `SupportedEx`; any other unknown level is still refused. The `crates/ironrdp-pdu`
+part of the commit is applied as is (`src/rdp/capability_sets/window_list.rs`). Test:
+`freerdp_combined_window_support_level_decodes` in the sidecar's `src/pdu_fork_tests.rs`.
 
 ### Re-base onto 0.11.0 ([#5117])
 
@@ -90,6 +102,18 @@ are not ported:
 - `90d07834` (follow server redirections through RDSTLS): a new `rdp::rdstls` module that only
   the upstream connector and client use; the sidecar does not negotiate RDSTLS.
 
+Reviewed further up to IronRDP
+[`4a805858`](https://github.com/Devolutions/IronRDP/commit/4a8058580e1968e0a0894ff292c39cafbbac9c26)
+(2026-12-07, [#6869]). Besides `0da9d48e` (change 3), not ported:
+
+- `e8dc29ad` (ignore channel name bytes after the null terminator, IronRDP#2643): only the side
+  that decodes a Client Network Data block, a server, reads channel names from the peer. The
+  sidecar's channel names are its own `ChannelName::from_static` constants, and the Server Network
+  Data it decodes carries channel IDs only.
+- `4a805858` (reject out-of-range Progressive encoder inputs, IronRDP#2627): encoder-side checks
+  only, and decoding is unchanged; the sidecar never encodes RemoteFX Progressive (it does not
+  register `ironrdp-egfx`).
+
 Everything else is byte-for-byte upstream 0.11.0.
 
 [#3611]: https://github.com/armaxri/termiHub/issues/3611
@@ -97,6 +121,7 @@ Everything else is byte-for-byte upstream 0.11.0.
 [#4923]: https://github.com/armaxri/termiHub/issues/4923
 [#5117]: https://github.com/armaxri/termiHub/issues/5117
 [#5809]: https://github.com/armaxri/termiHub/issues/5809
+[#6869]: https://github.com/armaxri/termiHub/issues/6869
 
 ---
 
@@ -434,11 +459,12 @@ bottom line is to avoid type definitions that allow for the same thing to be rep
 different ways, i.e: different "type-level values", because the library will not return or "emit"
 both at the same time; it’s as if one of the two value was implicitly "dead"[^deranged-note].
 
-[^deranged-note]: Note that [`RangedU32::new_static`][RangedU32_new_static] from [`deranged`][deranged]
-(ranged integers library) could help here, but in this case the end result is not ergonomic and still
-error-prone as it’s natural to reach for [`RangedU32::get`][RangedU32_get] instead when comparing the
-value. This approach would work if a lint was emitted when the compiler detects that the condition
-operand will always evaluate to `false`. Built-in ranged integers would be great here.
+[^deranged-note]:
+    Note that [`RangedU32::new_static`][RangedU32_new_static] from [`deranged`][deranged]
+    (ranged integers library) could help here, but in this case the end result is not ergonomic and still
+    error-prone as it’s natural to reach for [`RangedU32::get`][RangedU32_get] instead when comparing the
+    value. This approach would work if a lint was emitted when the compiler detects that the condition
+    operand will always evaluate to `false`. Built-in ranged integers would be great here.
 
 Another approach would be for `Unknown` not to hold the original value at all, ensuring it can never
 overlap with another variant. In this case, users would need to wait for the library to be updated

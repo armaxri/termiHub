@@ -65,6 +65,12 @@ Reviewed upstream `crates/ironrdp-rdpsnd` up to IronRDP
 (bound dynamic channel messages and report RDPSND backpressure, IronRDP#2441): it changes
 `src/server.rs`, the server side of the channel, and the sidecar is a client. Not ported.
 
+Reviewed further up to IronRDP
+[`fc998f1c`](https://github.com/Devolutions/IronRDP/commit/fc998f1c621d099c385479fdc2000681f98f989a)
+(2026-12-04, [#6869]): `fc998f1c` (serve audio output over AUDIO_PLAYBACK_DVC, IronRDP#2610)
+changes the server (`src/server.rs`) and adds `DvcEncode` to two server-to-client PDUs so a server
+can send them; the sidecar is a client and registers only the static `RDPSND` channel. Not ported.
+
 Everything else is byte-for-byte upstream 0.11.0.
 
 [#1773]: https://github.com/armaxri/termiHub/issues/1773
@@ -74,6 +80,7 @@ Everything else is byte-for-byte upstream 0.11.0.
 [#4923]: https://github.com/armaxri/termiHub/issues/4923
 [#5117]: https://github.com/armaxri/termiHub/issues/5117
 [#5809]: https://github.com/armaxri/termiHub/issues/5809
+[#6869]: https://github.com/armaxri/termiHub/issues/6869
 
 ---
 
