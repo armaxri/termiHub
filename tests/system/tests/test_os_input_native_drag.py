@@ -73,6 +73,8 @@ APP_SIZE = (900, 620)
 #: Gap kept between the app window, a partner window and the screen edges.
 MARGIN = 20
 PAYLOAD = "native payload\n"
+#: How long a harness-owned app must stay active before a drag starts.
+ACTIVE_SETTLE = 1.0
 
 
 def quote_path(path: str) -> str:
@@ -137,17 +139,36 @@ class TestNativeFileDrag(
         partner active and macOS then handed the focus to Finder mid-drag, so the
         frontmost check refused the next move. Real clicks leave only
         harness-owned apps to fall back to; the partner stays active for the drag.
+
+        A harness-owned app must then *stay* active for :data:`ACTIVE_SETTLE`
+        seconds, not just be active at one sample: an activation still on its
+        way (macOS settling on another app after the previous class's app was
+        killed) shows up here, before the press, rather than as a refused move
+        mid-drag. Leftover file-manager windows were what it settled on; the
+        hand-off grade now closes the ones it opens (nightly 48643369627).
         """
         osi = self.os_input()
         start = self._partner_center(source.pid)
         self.os_click(click, screen=self.os_activate())
         osi.click(*start)
         owned = {osi.pid, source.pid}
-        time.sleep(0.5)
+        active_since: list[float] = []
+
+        def stayed_active() -> bool:
+            if osi.frontmost_pid() not in owned:
+                active_since.clear()
+                return False
+            if not active_since:
+                active_since.append(time.monotonic())
+            return time.monotonic() - active_since[0] >= ACTIVE_SETTLE
+
         self.wait(
-            lambda: osi.frontmost_pid() in owned,
-            timeout=5.0,
-            what=f"a harness-owned app ({sorted(owned)}) to stay active before the drag",
+            stayed_active,
+            timeout=5.0 + ACTIVE_SETTLE,
+            what=(
+                f"a harness-owned app ({sorted(owned)}) to stay active for "
+                f"{ACTIVE_SETTLE}s before the drag"
+            ),
         )
         return start
 
