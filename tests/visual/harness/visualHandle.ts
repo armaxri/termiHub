@@ -29,4 +29,9 @@ export interface VisualHandle {
     }[],
     host?: string
   ): void;
+  /**
+   * Write the debounced writes that wait (the layout write a sidebar switch
+   * starts, 300 ms later) now, and wait until they are done.
+   */
+  flushWrites(): Promise<void>;
 }
