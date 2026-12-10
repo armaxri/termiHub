@@ -2,7 +2,7 @@
 //! fork carried on 0.9.0 (#4461, #4923) and that are upstream since 0.11.0, plus
 //! the deltas the 0.11.0 fork still carries (licensing secrets withheld from
 //! `Debug`, #4923 / #5117; the VRDP pointer and version-1 redirection fixes,
-//! #5809). The vendored crate's own unit tests need
+//! #5809; the FreeRDP window support level, #6869). The vendored crate's own unit tests need
 //! dev-dependencies the excluded sidecar graph does not lock, so the behaviour
 //! is exercised here through the `ironrdp_pdu` crate the sidecar actually links.
 
@@ -11,6 +11,7 @@ use ironrdp_pdu::gcc::{
     ServerCoreData, ServerCoreOptionalData, ServerGccBlocks, ServerNetworkData, ServerSecurityData,
 };
 use ironrdp_pdu::pointer::{ColorPointerAttribute, Point16, PointerAttribute, PointerUpdateData};
+use ironrdp_pdu::rdp::capability_sets::{CapabilitySet, WindowSupportLevel};
 use ironrdp_pdu::rdp::headers::{BasicSecurityHeader, BasicSecurityHeaderFlags};
 use ironrdp_pdu::rdp::headers::{ServerDeactivateAll, VRDP_POINTER_DECLARED_LENGTH};
 use ironrdp_pdu::rdp::headers::{
@@ -398,4 +399,24 @@ fn server_redirection_with_pdu_version_one_decodes() {
     assert_eq!(deactivate_all[2], 0x16);
     deactivate_all[2] = 0x06;
     assert!(decode::<ShareControlHeader>(&deactivate_all).is_err());
+}
+
+/// Upstream 0da9d48e (IronRDP#2570, #6869): FreeRDP-based servers send a Window
+/// List capability set with wndSupportLevel 3 (`TS_WINDOW_LEVEL_SUPPORTED |
+/// TS_WINDOW_LEVEL_SUPPORTED_EX`). It must decode as the extended level instead
+/// of failing the capability exchange in the server's Demand Active PDU; any
+/// other unknown level is still refused.
+#[test]
+fn freerdp_combined_window_support_level_decodes() {
+    // capabilitySetType 0x0018 (Window List), lengthCapability 11, then
+    // wndSupportLevel (u32), numIconCaches (u8), numIconCacheEntries (u16).
+    let capability = |level: u8| [0x18, 0x00, 0x0B, 0x00, level, 0, 0, 0, 0x03, 0x0C, 0x00];
+
+    let decoded: CapabilitySet = decode(capability(3).as_slice()).expect("level 3 decodes");
+    let CapabilitySet::WindowList(window_list) = decoded else {
+        panic!("expected a Window List capability set");
+    };
+    assert_eq!(window_list.support_level, WindowSupportLevel::SupportedEx);
+
+    assert!(decode::<CapabilitySet>(capability(4).as_slice()).is_err());
 }

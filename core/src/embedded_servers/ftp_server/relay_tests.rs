@@ -325,6 +325,72 @@ fn passive_store_list_and_retrieve_work_through_the_relay() {
     server.stop();
 }
 
+/// `SIZE` answers `213` with the length for a regular file and `550` for a
+/// directory, instead of the directory's stat length: upstream libunftp
+/// `4bac1621` (RFC 3659 4.2), ported into the fork (#6869).
+#[test]
+fn size_reports_regular_files_and_refuses_directories() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    std::fs::write(dir.path().join("file.txt"), b"twelve bytes").expect("write file");
+    std::fs::create_dir(dir.path().join("sub")).expect("create dir");
+    let server = RunningServer::start(dir.path(), None);
+    let mut control = Control::connect(server.addr);
+    control.login("anonymous", "x");
+
+    assert_eq!(control.cmd("SIZE file.txt").trim_end(), "213 12");
+    for path in ["sub", "."] {
+        let reply = control.cmd(&format!("SIZE {path}"));
+        assert!(reply.starts_with("550"), "SIZE {path}: {reply}");
+    }
+    let reply = control.cmd("SIZE missing.txt");
+    assert!(reply.starts_with("550"), "{reply}");
+    assert!(control.cmd("NOOP").starts_with("200"));
+    server.stop();
+}
+
+/// The embedded server is passive-only plain FTP: `PORT` and `EPRT` are
+/// refused without the server connecting anywhere, and `AUTH TLS` / `PROT`
+/// are refused. This is why upstream libunftp's PORT/EPRT restrictions
+/// (`b0f7af33`, `097fce9f`) and its FTPS data-channel TLS fixes (`f1440dfb`,
+/// `4f838504`, `258a1366`) do not reach termiHub (#6869); a change that
+/// enables active mode or FTPS must port them first.
+#[test]
+fn active_mode_and_ftps_are_refused() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let server = RunningServer::start(dir.path(), None);
+    let mut control = Control::connect(server.addr);
+    control.login("anonymous", "x");
+
+    // A listener the server would have to connect to for an active transfer.
+    let target = std::net::TcpListener::bind("127.0.0.1:0").expect("bind target");
+    target.set_nonblocking(true).expect("nonblocking");
+    let port = target.local_addr().expect("target addr").port();
+    let port_arg = format!("127,0,0,1,{},{}", port >> 8, port & 0xff);
+    let reply = control.cmd(&format!("PORT {port_arg}"));
+    assert!(reply.starts_with("502"), "PORT: {reply}");
+    // Another host on a privileged port (the FTP bounce shape).
+    let reply = control.cmd("PORT 192,0,2,1,0,25");
+    assert!(reply.starts_with("502"), "bounce PORT: {reply}");
+    let reply = control.cmd(&format!("EPRT |1|127.0.0.1|{port}|"));
+    assert!(
+        reply.starts_with("500") || reply.starts_with("502"),
+        "EPRT: {reply}"
+    );
+    // Give a (wrongly) started active connect time to arrive.
+    std::thread::sleep(Duration::from_millis(200));
+    match target.accept() {
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+        other => panic!("the server connected to the PORT target: {other:?}"),
+    }
+
+    let reply = control.cmd("AUTH TLS");
+    assert!(reply.starts_with("502"), "AUTH TLS: {reply}");
+    let reply = control.cmd("PROT P");
+    assert!(reply.starts_with("502"), "PROT P: {reply}");
+    assert!(control.cmd("NOOP").starts_with("200"));
+    server.stop();
+}
+
 // ── Shutdown ──────────────────────────────────────────────────────────────────
 
 /// Shutdown with a logged-in session stops the relay and libunftp promptly,
