@@ -288,10 +288,22 @@ class TestProductRunAgentUpdateNotice(
             self.wait(lambda: set(self.tab_ids()) - before or None, what="the agent shell tab")
             self.switch_to_connections_sidebar()
             self.wait_agent_update_banner(agent_id)
-            note = self.driver.get_text(f"{self.UPDATE_BANNER_NOTE}-{agent_id}")
+            # The strip counts the session once the agent's session list has it;
+            # the strip shows before that (run 20261210T002632Z read the idle
+            # note too early), so wait for the count, then grade the exact text.
+            note_id = f"{self.UPDATE_BANNER_NOTE}-{agent_id}"
+            expected = "Waits for 1 open session to close."
+            try:
+                self.wait(
+                    lambda: self.driver.get_text(note_id).strip() == expected,
+                    what="the strip to count the open session",
+                )
+            except AssertionError:
+                pass  # graded on the exact text below, which names what it shows
+            note = self.driver.get_text(note_id)
             self.evidence(f"note: {note!r}")
             # The strip counts the session; its collapsed list names it (#5953, #7039).
-            assert note.strip() == "Waits for 1 open session to close.", note
+            assert note.strip() == expected, note
             apply = self.driver.get_text(f"{self.UPDATE_BANNER_APPLY}-{agent_id}").strip()
             assert apply == APPLY_DEFERRED_LABEL, apply
             assert len(self.agent_update_banner_session_names(agent_id)) == 1
