@@ -87,7 +87,7 @@ done
 # app_binary_candidates). Keep in sync if that resolution changes.
 
 case "$(uname -s)" in
-    Darwin)               BINARY_SUFFIX="bundle/macos/termiHub.app/Contents/MacOS/termiHub" ;;
+    Darwin)               BINARY_SUFFIX="bundle/macos/termiHub.app/Contents/MacOS/termihub" ;;
     MINGW*|MSYS*|CYGWIN*) BINARY_SUFFIX="termihub.exe" ;;
     *)                    BINARY_SUFFIX="termihub" ;;
 esac

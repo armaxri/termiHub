@@ -201,6 +201,67 @@ def pasteboard_changed(before: Optional[int], after: Optional[int]) -> bool:
     return before is not None and after is not None and after != before
 
 
+def _case_insensitive_dir(path: str) -> bool:
+    """Whether the volume holding ``path`` ignores case in file names.
+
+    Probed on the nearest existing ancestor whose name has a letter: the same
+    entry under its swapped-case name resolves to the same file only on a
+    case-insensitive volume. Anything unprobeable counts as case-sensitive.
+    """
+    current = os.path.abspath(path)
+    while True:
+        parent, name = os.path.split(current)
+        if not name:
+            return False
+        if name.swapcase() != name and os.path.lexists(current):
+            try:
+                return os.path.samefile(current, os.path.join(parent, name.swapcase()))
+            except OSError:
+                return False
+        current = parent
+
+
+def same_file(a: str, b: str) -> bool:
+    """Whether two paths name the same file.
+
+    Both are resolved first (symlinks followed). When both exist, the answer is
+    the file identity (``st_dev``/``st_ino``), so a path spelled in a different
+    case on a case-insensitive volume (macOS' default) still matches: the
+    kernel reports a bundle's executable by its on-disk name (``termihub``)
+    while the harness may have launched it as ``termiHub``. When either cannot
+    be stat'ed, the resolved paths must be equal, ignoring case only where the
+    volume is case-insensitive.
+    """
+    real_a, real_b = os.path.realpath(a), os.path.realpath(b)
+    try:
+        return os.path.samefile(real_a, real_b)
+    except OSError:
+        pass
+    if real_a == real_b:
+        return True
+    return real_a.casefold() == real_b.casefold() and _case_insensitive_dir(real_a)
+
+
+def _is_inside(real: str, folder: str) -> bool:
+    """Whether the resolved path ``real`` lies inside ``folder`` (or is it).
+
+    Compared by path prefix and, for every ancestor, by file identity, so a
+    different-case spelling of an install folder on a case-insensitive volume
+    is still caught. ``/Applications-dev`` is not inside ``/Applications``.
+    """
+    root = os.path.realpath(folder)
+    if real == root or real.startswith(root.rstrip(os.sep) + os.sep):
+        return True
+    current = real
+    while True:
+        if same_file(current, root):
+            return True
+        parent = os.path.dirname(current)
+        if parent == current:
+            return False
+        current = parent
+
+
 def quit_target_refusal(
     *,
     pid: Optional[int],
@@ -215,9 +276,10 @@ def quit_target_refusal(
 
     ⌘Q is posted to one process only (``CGEventPostToPid``), and that process
     must be the test instance this harness launched: the backend's PID is the
-    app fixture's, the process runs the binary the harness built (resolved
-    paths), that binary is not an installed termiHub, and the process descends
-    from this pytest process. Any doubt refuses.
+    app fixture's, the process runs the binary the harness built (the same file
+    by identity, see :func:`same_file`), that binary is not an installed
+    termiHub, and the process descends from this pytest process. Any doubt
+    refuses.
     """
     if pid is None or app_pid is None:
         return "the test instance is not running"
@@ -226,12 +288,12 @@ def quit_target_refusal(
     if not exe or not expected_exe:
         return f"cannot tell which binary pid {pid} runs"
     real = os.path.realpath(exe)
+    expected = os.path.realpath(expected_exe)
     for folder in installed_dirs:
-        root = os.path.realpath(folder)
-        if real == root or real.startswith(root.rstrip(os.sep) + os.sep):
+        if _is_inside(real, folder):
             return f"pid {pid} runs an installed app ({real}), not a test build"
-    if real != os.path.realpath(expected_exe):
-        return f"pid {pid} runs {real}, not the test build {os.path.realpath(expected_exe)}"
+    if not same_file(real, expected):
+        return f"pid {pid} runs {real}, not the test build {expected}"
     if harness_pid not in ancestors:
         return f"pid {pid} was not launched by this harness (pid {harness_pid})"
     return None
