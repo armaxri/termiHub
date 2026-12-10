@@ -1,0 +1,438 @@
+"""App-free checks of the live restart comparisons (#7069).
+
+``termihub_harness.restart_restore`` reads tabs, colors and window geometry out
+of the app's state and the saved ``last-session.json`` for
+``test_restart_restore_ui.py``. These tests pin that arithmetic without an app
+or display.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+
+from termihub_harness.restart_restore import (
+    MIN_LOGICAL_SIZE,
+    SavedGeometry,
+    TabRecord,
+    geometry_problems,
+    kind_of_content,
+    kinds_of,
+    live_tabs,
+    normalize_color,
+    pick_target_geometry,
+    saved_group_tabs,
+    saved_tabs,
+    saved_window_geometry,
+    tab_problems,
+    target_problems,
+)
+from termihub_harness.ui.restart_restore import RestartRestoreUi
+from termihub_harness.window_layout import WindowGeometry
+
+
+def _rect(x: int, y: int, w: int, h: int) -> dict[str, int]:
+    return {"x": x, "y": y, "width": w, "height": h}
+
+
+def _geometry(
+    *,
+    outer=(100, 80, 2560, 1656),
+    inner=(100, 136, 2560, 1600),
+    scale: float = 2.0,
+    work_area=(0, 50, 2880, 1750),
+) -> WindowGeometry:
+    return WindowGeometry.from_bridge(
+        {
+            "label": "main",
+            "scaleFactor": scale,
+            "outer": _rect(*outer),
+            "inner": _rect(*inner),
+            "monitors": [
+                {"scaleFactor": scale, "workArea": _rect(*work_area), "bounds": _rect(*work_area)}
+            ],
+        }
+    )
+
+
+LIVE_ROOT: dict[str, Any] = {
+    "type": "split",
+    "direction": "horizontal",
+    "children": [
+        {
+            "type": "leaf",
+            "id": "p1",
+            "tabs": [
+                {"id": "t1", "title": "rr-shell", "contentType": "terminal"},
+                {
+                    "id": "t2",
+                    "title": "rr_x.txt",
+                    "contentType": "editor",
+                    "editorMeta": {"filePath": "/home/u/rr_x.txt", "isRemote": False},
+                },
+            ],
+        },
+        {
+            "type": "leaf",
+            "id": "p2",
+            "tabs": [{"id": "t3", "title": "Ping", "contentType": "network-diagnostic"}],
+        },
+    ],
+}
+
+SAVED_DOC: dict[str, Any] = {
+    "version": "1",
+    "activeGroupIndex": 0,
+    "tabGroups": [
+        {
+            "name": "Main",
+            "layout": {
+                "type": "split",
+                "direction": "horizontal",
+                "children": [
+                    {
+                        "type": "leaf",
+                        "tabs": [
+                            {"title": "rr-shell", "color": "#EF4444"},
+                            {
+                                "title": "rr_x.txt",
+                                "kind": "editor",
+                                "color": "#22c55e",
+                                "editor": {"filePath": "/home/u/rr_x.txt"},
+                            },
+                        ],
+                    },
+                    {
+                        "type": "leaf",
+                        "tabs": [{"title": "Ping", "kind": "network-tool", "color": "#8b5cf6"}],
+                    },
+                ],
+            },
+        }
+    ],
+    "windows": [{"id": "main", "geometry": {"x": 230, "y": 190, "width": 1786, "height": 1280}}],
+}
+
+COLORS = {"t1": "#ef4444", "t2": "#22C55E", "t3": "#8b5cf6"}
+
+
+# ── Tabs ─────────────────────────────────────────────────────────────────────
+def test_kind_of_content_maps_live_content_types_to_saved_kinds():
+    assert kind_of_content("terminal") == "terminal"
+    assert kind_of_content("network-diagnostic") == "network-tool"
+    assert kind_of_content("editor") == "editor"
+    assert kind_of_content(None) == "terminal"
+    assert kind_of_content("something-new") == "something-new"
+
+
+def test_normalize_color_trims_and_lowercases():
+    assert normalize_color(" #EF4444 ") == "#ef4444"
+    assert normalize_color("") is None
+    assert normalize_color(None) is None
+    assert normalize_color(7) is None
+
+
+def test_live_tabs_reads_each_panel_in_tree_order():
+    tabs = live_tabs(LIVE_ROOT, COLORS)
+    assert tabs == [
+        [
+            TabRecord("rr-shell", "terminal", "#ef4444"),
+            TabRecord("rr_x.txt", "editor", "#22c55e", "/home/u/rr_x.txt"),
+        ],
+        [TabRecord("Ping", "network-tool", "#8b5cf6")],
+    ]
+    assert kinds_of(tabs) == {"terminal", "editor", "network-tool"}
+
+
+def test_live_tabs_without_colors_leaves_them_unset():
+    tabs = live_tabs(LIVE_ROOT, None)
+    assert all(tab.color is None for panel in tabs for tab in panel)
+
+
+def test_live_tabs_of_a_single_leaf_and_of_nothing():
+    leaf = {"type": "leaf", "tabs": [{"id": "a", "title": "x", "contentType": "terminal"}]}
+    assert live_tabs(leaf, {}) == [[TabRecord("x", "terminal")]]
+    assert live_tabs(None, {}) == []
+
+
+def test_saved_tabs_match_the_live_tabs_they_were_saved_from():
+    assert saved_group_tabs(SAVED_DOC) == [live_tabs(LIVE_ROOT, COLORS)]
+
+
+def test_saved_tabs_default_kind_is_terminal_and_ignore_junk():
+    layout = {"type": "leaf", "tabs": [{"title": "t"}, "junk", {"kind": "editor"}]}
+    assert saved_tabs(layout) == [[TabRecord("t", "terminal"), TabRecord("", "editor")]]
+    assert saved_group_tabs(None) == []
+    assert saved_group_tabs({"tabGroups": ["junk"]}) == []
+
+
+def test_tab_problems_is_empty_for_the_same_tabs():
+    tabs = live_tabs(LIVE_ROOT, COLORS)
+    assert tab_problems(tabs, live_tabs(LIVE_ROOT, COLORS)) == []
+
+
+def test_tab_problems_names_a_lost_color_and_a_wrong_kind():
+    want = live_tabs(LIVE_ROOT, COLORS)
+    got = [
+        [TabRecord("rr-shell", "terminal"), want[0][1]],
+        [TabRecord("Ping", "terminal", "#8b5cf6")],
+    ]
+    problems = tab_problems(want, got)
+    assert len(problems) == 2
+    assert "panel 0 tab 0" in problems[0] and "color=#ef4444" in problems[0]
+    assert "panel 1 tab 0" in problems[1] and "network-tool" in problems[1]
+
+
+def test_tab_problems_names_missing_panels_and_tabs():
+    want = live_tabs(LIVE_ROOT, COLORS)
+    assert tab_problems(want, want[:1]) == ["1 panels, want 2"]
+    problems = tab_problems(want, [want[0][:1], want[1]])
+    assert problems and "panel 0: 1 tabs" in problems[0]
+
+
+# ── Saved geometry ───────────────────────────────────────────────────────────
+def test_saved_window_geometry_reads_the_main_window():
+    assert saved_window_geometry(SAVED_DOC) == SavedGeometry(230, 190, 1786, 1280)
+
+
+@pytest.mark.parametrize(
+    "doc",
+    [
+        None,
+        {},
+        {"windows": []},
+        {"windows": [{"id": "win-2", "geometry": {"x": 1, "y": 1, "width": 1, "height": 1}}]},
+        {"windows": [{"id": "main"}]},
+        {"windows": [{"id": "main", "geometry": {"x": 1}}]},
+    ],
+)
+def test_saved_window_geometry_is_none_without_a_main_geometry(doc):
+    assert saved_window_geometry(doc) is None
+
+
+def test_saved_geometry_keeps_maximized():
+    raw = {"x": 0, "y": 0, "width": 10, "height": 10, "maximized": True}
+    assert SavedGeometry.from_saved(raw).maximized is True
+
+
+def test_saved_geometry_from_live_is_outer_corner_and_inner_size():
+    live = _geometry()
+    assert SavedGeometry.from_live(live) == SavedGeometry(100, 80, 2560, 1600)
+
+
+def test_geometry_problems_is_exact_by_default():
+    want = SavedGeometry(230, 190, 1786, 1280)
+    assert geometry_problems(want, want, what="w") == []
+    problems = geometry_problems(want, SavedGeometry(231, 190, 1786, 1279), what="w")
+    assert problems == ["w: x is 231, want 230", "w: height is 1279, want 1280"]
+    assert geometry_problems(want, SavedGeometry(231, 190, 1786, 1279), what="w", tol=1) == []
+
+
+def test_geometry_problems_names_a_missing_geometry_and_maximized():
+    want = SavedGeometry(0, 0, 10, 10)
+    assert geometry_problems(want, None, what="w") == ["w: no geometry, want (0, 0) 10x10"]
+    assert geometry_problems(want, SavedGeometry(0, 0, 10, 10, True), what="w") == [
+        "w: maximized is True, want False"
+    ]
+
+
+# ── Target geometry ──────────────────────────────────────────────────────────
+def test_pick_target_geometry_lies_inside_the_work_area():
+    current = _geometry()
+    target = pick_target_geometry(current)
+    area = current.work_area()
+    assert (target.x, target.y) == (230, 190)
+    assert (target.width, target.height) == (893, 640)
+    # The outer frame (title bar included) still fits, so the restore's clamp
+    # onto the monitor leaves the rect as it is.
+    frame = current.outer.height - current.inner.height
+    assert target.x + target.width * current.scale <= area.right
+    assert target.y + target.height * current.scale + frame <= area.bottom
+
+
+def test_pick_target_geometry_never_goes_below_the_minimum_size():
+    small = _geometry(
+        outer=(0, 0, 800, 600), inner=(0, 28, 800, 572), scale=1.0, work_area=(0, 0, 1024, 740)
+    )
+    target = pick_target_geometry(small)
+    assert (target.width, target.height) >= MIN_LOGICAL_SIZE
+
+
+def test_pick_target_geometry_moves_and_resizes_a_window_already_there():
+    first = pick_target_geometry(_geometry())
+    there = _geometry(
+        outer=(first.x, first.y, first.width * 2, first.height * 2 + 56),
+        inner=(first.x, first.y + 56, first.width * 2, first.height * 2),
+    )
+    second = pick_target_geometry(there)
+    assert (second.x, second.y) != (first.x, first.y)
+    assert (second.width, second.height) != (first.width, first.height)
+    assert (second.width, second.height) >= MIN_LOGICAL_SIZE
+
+
+def test_target_problems_accepts_the_placed_window():
+    target = pick_target_geometry(_geometry())
+    placed = _geometry(
+        outer=(target.x, target.y, target.width * 2, target.height * 2 + 56),
+        inner=(target.x, target.y + 56, target.width * 2 + 1, target.height * 2),
+    )
+    assert target_problems(target, placed) == []
+
+
+def test_target_problems_names_a_window_that_did_not_move_or_resize():
+    target = pick_target_geometry(_geometry())
+    problems = target_problems(target, _geometry())
+    assert any(p.startswith("the window is at (100, 80)") for p in problems)
+    assert any(p.startswith("the window width is 2560") for p in problems)
+    assert any(p.startswith("the window height is 1600") for p in problems)
+
+
+# ── The mixin's save / quit / relaunch flow against a stub app ───────────────
+class _StubDriver:
+    """Answers the bridge verbs ``RestartRestoreUi`` uses, from plain state."""
+
+    def __init__(self, geometry: dict[str, Any]) -> None:
+        self.geometry = geometry
+        self.state: dict[str, Any] = {"rootPanel": LIVE_ROOT, "tabColors": dict(COLORS)}
+        self.exited = False
+
+    def window_geometry(self) -> dict[str, Any]:
+        return self.geometry
+
+    def move_window(self, x: int, y: int) -> None:
+        dx, dy = x - self.geometry["outer"]["x"], y - self.geometry["outer"]["y"]
+        for key in ("outer", "inner"):
+            self.geometry[key]["x"] += dx
+            self.geometry[key]["y"] += dy
+
+    def resize_window(self, width: float, height: float) -> None:
+        scale = self.geometry["scaleFactor"]
+        frame = self.geometry["outer"]["height"] - self.geometry["inner"]["height"]
+        self.geometry["inner"].update(width=round(width * scale), height=round(height * scale))
+        self.geometry["outer"].update(
+            width=round(width * scale), height=round(height * scale) + frame
+        )
+
+    def get_state(self, key: str) -> Any:
+        return self.state.get(key)
+
+    def exit_app(self) -> None:
+        self.exited = True
+
+
+class _StubApp:
+    def __init__(self, driver: _StubDriver) -> None:
+        self.driver = driver
+
+    def launch_env(self) -> dict[str, str]:
+        return {}
+
+    def wait_exited(self, timeout: float) -> bool:
+        return self.driver.exited
+
+
+def _stub_suite(tmp_path, *, restore_colors: bool = True):
+
+    bridge = {
+        "label": "main",
+        "scaleFactor": 2.0,
+        "outer": _rect(100, 80, 2560, 1656),
+        "inner": _rect(100, 136, 2560, 1600),
+        "monitors": [{"scaleFactor": 2.0, "workArea": _rect(0, 50, 2880, 1750)}],
+    }
+
+    class Suite(RestartRestoreUi):
+        driver = _StubDriver(bridge)
+        app = _StubApp(driver)
+        config_dir = tmp_path
+        settings: dict[str, Any] = {}
+        selected: list[tuple[Any, ...]] = []
+
+        def wait(self, predicate, *, timeout=0.0, interval=0.0, what="condition"):
+            for _ in range(3):
+                value = predicate()
+                if value:
+                    return value
+            raise AssertionError(f"timed out waiting for {what}")
+
+        def write_settings_file(self, **fields: Any) -> None:
+            self.settings.update(fields)
+
+        def select_setting(self, category, test_id, value, *, key, expected) -> None:
+            self.selected.append((category, test_id, value, key, expected))
+
+        def restart_app(self, between=None, *, args=()) -> None:
+            between()
+            # The relaunched app restores the tabs (fresh ids) and the window.
+            self.driver.exited = False
+            if not restore_colors:
+                self.driver.state["tabColors"] = {}
+
+        def save(self) -> None:
+            doc = json.loads(json.dumps(SAVED_DOC))
+            live = SavedGeometry.from_live(self.live_geometry())
+            doc["windows"][0]["geometry"] = {
+                "x": live.x, "y": live.y, "width": live.width, "height": live.height
+            }
+            (tmp_path / "last-session.json").write_text(json.dumps(doc), encoding="utf-8")
+
+    return Suite()
+
+
+def test_the_mixin_flow_passes_when_the_app_restores_everything(tmp_path):
+    suite = _stub_suite(tmp_path)
+    tabs = suite.tab_records()
+    geometry = suite.place_window()
+    assert geometry == SavedGeometry(230, 190, 1786, 1280)
+    suite.save()
+    suite.wait_session_saved(tabs, geometry)
+    suite.quit_cleanly()
+    suite.relaunch_restoring()
+    assert suite.settings == {"restoreLastSessionMode": "always"}
+    suite.wait_restored(tabs, geometry)
+
+
+def test_the_mixin_flow_waits_for_the_window_in_the_saved_session(tmp_path):
+    suite = _stub_suite(tmp_path)
+    tabs = suite.tab_records()
+    suite.save()  # saved before the move: the old rect
+    geometry = suite.place_window()
+    with pytest.raises(AssertionError, match="the saved window: x is 100, want 230"):
+        suite.wait_session_saved(tabs, geometry)
+
+
+def test_the_mixin_flow_names_colors_the_restart_lost(tmp_path):
+    suite = _stub_suite(tmp_path, restore_colors=False)
+    tabs = suite.tab_records()
+    geometry = suite.place_window()
+    suite.quit_cleanly()
+    suite.relaunch_restoring()
+    with pytest.raises(AssertionError, match="panel 0 tab 0"):
+        suite.wait_restored(tabs, geometry)
+
+
+def test_restore_mode_is_chosen_in_settings_so_it_is_saved(tmp_path):
+    # A live-region patch never reaches settings.json (#4017), and a sidebar
+    # switch's layout write then put the saved "never" back, so the app saved no
+    # last session at all (#7069). The mode goes through the Settings select,
+    # which waits until settings.json holds it.
+    suite = _stub_suite(tmp_path)
+    suite.restore_last_session_always()
+    assert suite.selected == [
+        (
+            "sessions",
+            "settings-restore-last-session-mode",
+            "always",
+            "restoreLastSessionMode",
+            "always",
+        )
+    ]
+
+
+def test_quit_cleanly_fails_when_the_app_does_not_exit(tmp_path):
+    suite = _stub_suite(tmp_path)
+    suite.driver.exit_app = lambda: None
+    with pytest.raises(AssertionError, match="did not quit"):
+        suite.quit_cleanly()
