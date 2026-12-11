@@ -89,6 +89,7 @@ fn table() -> Vec<WireProgress> {
                                     eta_secs,
                                     attempt,
                                     max_attempts,
+                                    in_place: false,
                                 });
                             }
                         }
@@ -119,6 +120,7 @@ fn priors() -> Vec<Option<WireProgress>> {
         eta_secs: Some(7),
         attempt,
         max_attempts: 5,
+        in_place: true,
     };
     vec![
         None,

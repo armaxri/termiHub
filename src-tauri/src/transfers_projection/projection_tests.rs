@@ -426,6 +426,7 @@ fn wire_progress(
         eta_secs: None,
         attempt: 0,
         max_attempts: 0,
+        in_place: false,
     }
 }
 

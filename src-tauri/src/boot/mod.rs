@@ -1241,6 +1241,7 @@ fn seed_rehydrated_transfers(
             }),
             attempt: None,
             max_attempts: None,
+            in_place: false,
             updated_at: r.updated_at_ms,
         };
         queue.insert(r.transfer_id, entry);
