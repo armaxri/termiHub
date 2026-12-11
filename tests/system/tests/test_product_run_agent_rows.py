@@ -47,6 +47,10 @@ from termihub_harness import (
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.agent_deploy import AgentDeployUi, reap_agents_under
 from termihub_harness.product_run.agent_rows import (
+    expand_agent_row,
+    expanded_row_ready,
+    expanded_row_wait_label,
+    not_installed_empty_line_problems,
     connected_actions_problems,
     empty_state_problems,
     not_installed_once_problems,
@@ -161,6 +165,72 @@ def test_grade_not_installed_said_once():
     assert any("'not installed' 2 times" in p for p in problems)
     silent = dict(once, reason_text=None)
     assert any("does not say" in p for p in not_installed_once_problems(silent))
+
+
+class _FakeRows:
+    """A driver over one agent row: its elements, the node's class, a toggle that toggles."""
+
+    def __init__(self, agent_id: str, *, expanded: bool, shown: set[str]) -> None:
+        self.agent_id = agent_id
+        self.expanded = expanded
+        self.shown = {f"{key}-{agent_id}" for key in shown}
+        self.clicks: list[str] = []
+
+    def exists(self, test_id: str) -> bool:
+        return test_id in self.shown
+
+    def get_attribute(self, test_id: str, name: str) -> str | None:
+        if test_id != f"agent-node-{self.agent_id}" or name != "class":
+            return None
+        return "connection-list__group" + (
+            " connection-list__group--expanded" if self.expanded else ""
+        )
+
+    def click(self, test_id: str) -> None:
+        self.clicks.append(test_id)
+        if test_id == f"agent-name-{self.agent_id}":
+            self.expanded = not self.expanded
+
+
+def test_expanded_not_installed_row_needs_no_empty_line():
+    # #7262: the reason line says it once; no empty line renders in this state.
+    row = _FakeRows("a1", expanded=True, shown={"agent-name", "agent-reason"})
+    assert expanded_row_ready(row, "a1", state="not-installed")
+    # Already expanded: a click on the toggle would collapse it again.
+    expand_agent_row(row, "a1")
+    assert row.clicks == []
+    assert expanded_row_ready(row, "a1", state="not-installed")
+
+
+def test_collapsed_not_installed_row_is_expanded_first():
+    # The reason line also shows on a collapsed row: it is no sign of expansion.
+    row = _FakeRows("a1", expanded=False, shown={"agent-name", "agent-reason"})
+    assert not expanded_row_ready(row, "a1", state="not-installed")
+    expand_agent_row(row, "a1")
+    assert row.clicks == ["agent-name-a1"]
+    assert expanded_row_ready(row, "a1", state="not-installed")
+    # Without its reason line the row has nothing to grade yet.
+    bare = _FakeRows("a1", expanded=True, shown={"agent-name"})
+    assert not expanded_row_ready(bare, "a1", state="not-installed")
+
+
+def test_expanded_row_in_other_states_still_waits_for_its_empty_line():
+    waiting = _FakeRows("a1", expanded=True, shown={"agent-name"})
+    assert not expanded_row_ready(waiting, "a1", state="empty")
+    shown = _FakeRows("a1", expanded=True, shown={"agent-name", "agent-empty"})
+    assert expanded_row_ready(shown, "a1", state="empty")
+    assert expanded_row_wait_label("empty") == "the agent's empty line"
+    assert expanded_row_wait_label("not-installed") == "the expanded row's reason line"
+
+
+def test_grade_not_installed_shows_no_empty_line():
+    reason = "The termiHub agent is not installed on 127.0.0.1. Set up agent"
+    once = _row(has_setup=True)
+    once.update(reason_text=reason, empty_text=None, setup_controls=["setup_step"])
+    assert not_installed_empty_line_problems(once) == []
+    # Any second line under the reason line is the #7262 shape, whatever it says.
+    second = dict(once, empty_text="Not connected.")
+    assert any("second line" in p for p in not_installed_empty_line_problems(second))
 
 
 def test_grade_not_installed_steps():
