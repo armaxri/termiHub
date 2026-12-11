@@ -123,7 +123,9 @@ PER_PR_LANE = "automated"
 # .claude/CLAUDE.md and the harness `*Ui` mixins). A category "covers" a feature
 # when the category name contains any of the feature's substrings.
 FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
-    "local shell": ("local_shell", "shell_commands", "enter_submits"),
+    # release_smoke_appimage (#7348): a local shell started from the shipped
+    # AppImage gets the host's environment, not the image's (#7305).
+    "local shell": ("local_shell", "shell_commands", "enter_submits", "release_smoke_appimage"),
     "ssh": ("ssh", "hostkey", "host_key", "known_hosts"),
     "serial": ("serial",),
     "telnet": ("telnet",),
