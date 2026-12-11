@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 
-import { describeFileOpFailure, fileOpFailureKind, listingFailureMessage } from "./fileOpError";
+import {
+  describeFileOpFailure,
+  fileOpFailureKind,
+  hasSeparateDetail,
+  listingFailureMessage,
+} from "./fileOpError";
 import { isAlreadyExistsError } from "./fileDragMove";
 
 /** The IPC envelope a typed file-operation failure rejects with (#6592). */
@@ -16,7 +21,7 @@ describe("fileOpError (#6592)", () => {
       ["too_large", "too_large"],
       ["disk_full", "disk_full"],
       ["connection_lost", "connection_lost"],
-      ["agent_transport_closed", "connection_lost"],
+      ["agent_transport_closed", "agent_reconnecting"],
       ["timeout", "timeout"],
       ["agent_timeout", "timeout"],
       ["not_supported", "not_supported"],
@@ -41,6 +46,7 @@ describe("fileOpError (#6592)", () => {
         "too_large",
         "disk_full",
         "connection_lost",
+        "agent_transport_closed",
         "timeout",
         "not_supported",
         "remote_error",
@@ -80,6 +86,27 @@ describe("fileOpError (#6592)", () => {
     expect(describeFileOpFailure("delete", "a.txt", envelope("disk_full", "full")).title).toBe(
       'Couldn\'t delete "a.txt": the disk is full.'
     );
+  });
+
+  it("words a change the reconnecting agent refused, without the raw agent error (#7346)", () => {
+    const refused = envelope(
+      "agent_transport_closed",
+      "Remote agent error: The agent is reconnecting, so the request was not sent. Try again once the agent is connected."
+    );
+    const failure = describeFileOpFailure("delete", "a.txt", refused);
+    expect(failure).toEqual({
+      kind: "agent_reconnecting",
+      title: 'Couldn\'t delete "a.txt": the agent is reconnecting.',
+      detail: "Try again once the agent is connected.",
+    });
+    expect(hasSeparateDetail(failure)).toBe(true);
+    expect(listingFailureMessage(refused)).toBe(
+      "Couldn't open this folder: the agent is reconnecting. Try again once the agent is connected."
+    );
+    // A link that dropped under the request is the same state for the user.
+    expect(
+      describeFileOpFailure("rename", "a.txt", envelope("agent_transport_closed", "lost")).title
+    ).not.toContain("Remote agent error");
   });
 
   it("keeps an untyped failure's words as the detail", () => {

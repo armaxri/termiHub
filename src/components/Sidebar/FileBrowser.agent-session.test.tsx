@@ -89,7 +89,11 @@ function entry(name: string, isDirectory = false): FileEntry {
 }
 
 /** Make an agent-hosted `sessionType` tab active on an agent that can browse it. */
-function seedAgentSession(sessionType: "ssh" | "docker", sessionId: string) {
+function seedAgentSession(
+  sessionType: "ssh" | "docker",
+  sessionId: string,
+  connectionState: "connected" | "reconnecting" = "connected"
+) {
   const tab: TerminalTab = {
     id: "tab-1",
     sessionId,
@@ -111,7 +115,7 @@ function seedAgentSession(sessionType: "ssh" | "docker", sessionId: string) {
         id: "agent-1",
         name: "Build host",
         config: { host: "build.example.com", port: 22, username: "ci", authMethod: "key" },
-        connectionState: "connected",
+        connectionState,
         isExpanded: false,
         capabilities: {
           connectionTypes: [
@@ -277,5 +281,80 @@ describe("FileBrowser — agent-hosted sessions (#3242)", () => {
         "/srv/data/inner.txt -> /local/target/data/inner.txt",
       ])
     );
+  });
+
+  describe("while the session's agent reconnects (#7346)", () => {
+    const REASON = "The agent is reconnecting. Changes are available again once it is connected.";
+    const CHANGES = ["cut", "move-to", "copy-to", "rename", "delete"];
+    const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const disabled = (id: string) => byId(id)?.getAttribute("aria-disabled") === "true";
+
+    async function browse(connectionState: "connected" | "reconnecting") {
+      installBackend({
+        session_list_files: () => [entry("app.log"), entry("data", true)],
+        session_delete_file: () => undefined,
+      });
+      seedAgentSession("ssh", "ssh-on-agent", connectionState);
+      await renderBrowser();
+    }
+
+    async function openRowMenu(name: string) {
+      await act(async () => {
+        (byId(`file-row-${name}`) as HTMLElement).dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true })
+        );
+      });
+      await flushAsync();
+    }
+
+    it("says why changes are unavailable and disables them in the row menu", async () => {
+      await browse("reconnecting");
+
+      expect(byId("file-browser-agent-reconnecting")?.textContent).toBe(REASON);
+      await openRowMenu("app.log");
+      expect(byId("agent-reconnecting-menu-note")?.textContent).toBe(REASON);
+      for (const action of CHANGES) {
+        expect(disabled(`context-file-${action}`), action).toBe(true);
+      }
+      // Reading stays: the agent queues it until the link is back.
+      expect(disabled("context-file-download")).toBe(false);
+      expect(disabled("context-file-copy")).toBe(false);
+    });
+
+    it("offers every change, with no status line, once the agent is connected", async () => {
+      await browse("connected");
+
+      expect(byId("file-browser-agent-reconnecting")).toBeNull();
+      await openRowMenu("app.log");
+      expect(byId("agent-reconnecting-menu-note")).toBeNull();
+      for (const action of CHANGES) {
+        expect(disabled(`context-file-${action}`), action).toBe(false);
+      }
+    });
+
+    it("stops the Delete key before its confirmation", async () => {
+      await browse("reconnecting");
+      const row = byId("file-row-app.log") as HTMLElement;
+      await act(async () => row.click());
+      await act(async () => {
+        row.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+      });
+      await flushAsync();
+
+      expect(document.querySelector('[role="alertdialog"], [role="dialog"]')).toBeNull();
+      expect(backend.callsTo("session_delete_file")).toHaveLength(0);
+    });
+
+    it("asks to confirm the Delete key once the agent is connected", async () => {
+      await browse("connected");
+      const row = byId("file-row-app.log") as HTMLElement;
+      await act(async () => row.click());
+      await act(async () => {
+        row.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+      });
+      await flushAsync();
+
+      expect(document.querySelector('[role="alertdialog"], [role="dialog"]')).not.toBeNull();
+    });
   });
 });

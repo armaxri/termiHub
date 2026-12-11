@@ -1977,6 +1977,17 @@ const en = {
   "agent.delete.stopFailed": "Couldn't stop what “{agent}” runs, so it was not deleted",
   "settings.save.failed": "Couldn't save settings",
   "settings.save.failed.named": "Couldn't save “{setting}”",
+  // ── An agent that is reconnecting (#7346) ────────────────────────────────
+  // Why a change action (delete, rename, new folder, kill, edit…) is disabled
+  // on every surface of the agent: menu note, tooltip, status line, notice.
+  "agent.reconnecting.changesUnavailable":
+    "The agent is reconnecting. Changes are available again once it is connected.",
+  // The reason line of a change the backend refused because the link was down.
+  "agent.reconnecting.requestNotSent":
+    "The agent is reconnecting, so this was not done. Try again once it is connected.",
+  // The reason clause of a failed file operation ("Couldn't delete "a": …").
+  "agent.reconnecting.fileOpReason": "the agent is reconnecting",
+  "agent.reconnecting.retryHint": "Try again once the agent is connected.",
   // ── Terminal input a live session did not take (#7317, #7345) ────────────
   // The toast's description is the reason the backend or the agent gave.
   "terminal.inputNotSent.title": "Input wasn't sent",
