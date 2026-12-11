@@ -90,29 +90,32 @@ describe("updateSettingsWith (#7034)", () => {
     expect(saved[1].workflowLocalProcessEnabled).toBe(true);
   });
 
-  it("reflects only the fields a save changed into the region (#7320)", async () => {
-    // The whole-document `settings.replace` this used to send took a field the
-    // backend had just written and folded (the X server consent) back out of
-    // the region; the next save, built on that view, removed it from disk.
+  it("sends nothing to the region after a save (#7337)", async () => {
+    // `save_settings` folds the persisted document into the region on the
+    // backend. A copy sent from here was a second writer of the region, built
+    // from this window's view: as a whole document it took a field the backend
+    // had just written and folded (the X server consent) back out (#7320).
     teardown();
     const harness = installSettingsHarness(settingsDoc());
     teardown = harness.teardown;
     const { release } = deferredSaves();
+    const store = useAppStore.getState();
 
-    const done = useAppStore
-      .getState()
-      .updateSettingsWith((latest) => ({ ...latest, workflowLocalProcessEnabled: true }));
+    // A changed field, then a removed one (which used to send the document).
+    const changed = store.updateSettingsWith((latest) => ({
+      ...latest,
+      workflowLocalProcessEnabled: true,
+    }));
     release[0]();
-    await done;
+    await changed;
+    const removed = store.updateSettingsWith((latest) => {
+      const { workflowLocalProcessEnabled: _dropped, ...rest } = latest;
+      return rest;
+    });
+    release[1]();
+    await removed;
 
-    const sent = harness.transport.dispatched.filter((i) => i.kind.startsWith("settings."));
-    expect(sent.map((i) => i.kind)).toEqual(["settings.patch"]);
-    const patch = (sent[0].payload as { patch: Record<string, unknown> }).patch;
-    expect(patch.workflowLocalProcessEnabled).toBe(true);
-    // Not the document: fields this save did not touch are not sent.
-    expect(patch).not.toHaveProperty("version");
-    expect(patch).not.toHaveProperty("externalConnectionFiles");
-    expect(patch).not.toHaveProperty("provideXServerAutomatically");
+    expect(harness.transport.dispatched).toEqual([]);
   });
 
   it("saves at once when nothing is in flight", async () => {

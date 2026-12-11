@@ -33,9 +33,13 @@
 //! | `settings.patch`   | `{ patch: {…} }`    | shallow-merge top-level keys into the document |
 //! | `settings.reset`   | `{}`                | reset the document to the default baseline     |
 //!
-//! `replace` mirrors `updateSettings` / `saveSettings` (a whole-document save);
-//! `patch` mirrors the targeted `{ ...current.settings, <field> }` spreads
-//! (`updateShellIntegration`, the layout persists); `reset` resets to defaults.
+//! The intents carry a client's optimistic view of a change that a persist
+//! command is about to make: `patch` the Settings panel's live preview of
+//! edited fields and the `updateShellIntegration` field write, `replace` a
+//! preview that removes a field (a patch cannot), `reset` the default baseline.
+//! They change the region only, never the persisted document. A save is not
+//! sent as an intent (#7337): `save_settings` folds the persisted document
+//! ([`fold_settings_from_manager`]), and that fold is what every client renders.
 //!
 //! # Authoritative
 //!
@@ -78,11 +82,10 @@ pub fn publish_settings(projector: &Projector, store: &SettingsStore) -> Vec<Pro
 /// region diff out to every subscriber (#2386, prerequisite for #2227).
 ///
 /// This is the server-authority counterpart to the `settings.*` intents
-/// [`register_settings_intents`] registers: the whole-document save the frontend
-/// currently mirrors via a `settings.replace` intent is reflected here **at the
-/// source** — the instant a `save_settings` lands in the persisted
-/// [`ConnectionManager`] authority — with no client round-trip required for the
-/// store to be correct.
+/// [`register_settings_intents`] registers: a whole-document save is reflected
+/// here **at the source** — the instant a `save_settings` lands in the persisted
+/// [`ConnectionManager`] authority — with no client round-trip. The frontend
+/// sends no intent after a save (#7337).
 ///
 /// It reflects the manager's **whole** post-save document (via
 /// [`ConnectionManager::get_settings_resolved`] serialized to its camelCase view
