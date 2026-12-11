@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl as openUrl } from "@/services/openExternalUrl";
 import { useAppStore } from "@/store/appStore";
 import { listAvailableShells } from "@/services/api";
 import { GIT_FOR_WINDOWS_DOWNLOAD_URL, GIT_FOR_WINDOWS_WINGET_COMMAND } from "@/utils/gitBashSetup";

@@ -285,11 +285,14 @@ export default tseslint.config(
               message:
                 "Only readTextFile/writeTextFile on a native-dialog pick are granted (#3115); use the local_* commands in @/services/api.",
             },
+            // No opener permission is granted at all (#3115, #7347): the
+            // plugin starts the launcher with the app's environment, which
+            // from an AppImage is the image's. Links and folders go through
+            // the backend instead.
             {
               name: "@tauri-apps/plugin-opener",
-              allowImportNames: ["openUrl"],
               message:
-                "Only openUrl (http/https/mailto) is granted (#3115); open a folder with localOpenFolder from @/services/api.",
+                "The webview has no opener permission (#7347). Open a link with safeOpenExternal from @/utils/safeOpenExternal (or openExternalUrl from @/services/openExternalUrl); open a folder with localOpenFolder from @/services/api.",
             },
           ],
         },

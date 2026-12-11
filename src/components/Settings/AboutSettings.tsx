@@ -9,7 +9,7 @@ import {
   ScrollText,
   Shield,
 } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl } from "@/services/openExternalUrl";
 import { useAppInfo } from "@/hooks/useAppInfo";
 import { frontendLog } from "@/utils/frontendLog";
 import { Button } from "@/components/ui";
@@ -42,7 +42,7 @@ export function AboutSettings() {
 
   const handleGitHub = async () => {
     try {
-      await openUrl(GITHUB_URL);
+      await openExternalUrl(GITHUB_URL);
     } catch (err) {
       frontendLog("about", `Failed to open GitHub URL: ${errorMessage(err)}`);
       throw err;
@@ -51,7 +51,7 @@ export function AboutSettings() {
 
   const handleLicense = async () => {
     try {
-      await openUrl(LICENSE_URL);
+      await openExternalUrl(LICENSE_URL);
     } catch (err) {
       frontendLog("about", `Failed to open license URL: ${errorMessage(err)}`);
       throw err;
@@ -60,7 +60,7 @@ export function AboutSettings() {
 
   const handlePrivacy = async () => {
     try {
-      await openUrl(PRIVACY_URL);
+      await openExternalUrl(PRIVACY_URL);
     } catch (err) {
       frontendLog("about", `Failed to open privacy URL: ${errorMessage(err)}`);
       throw err;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl } from "@/services/openExternalUrl";
 import { getThirdPartyNotices } from "@/services/api";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
@@ -55,7 +55,7 @@ export function ThirdPartyNoticesDialog({ open, onOpenChange }: ThirdPartyNotice
 
   const handleViewOnline = async () => {
     try {
-      await openUrl(THIRD_PARTY_LICENSES_URL);
+      await openExternalUrl(THIRD_PARTY_LICENSES_URL);
     } catch (err) {
       frontendLog("about", `Failed to open third-party licenses URL: ${errorMessage(err)}`);
       throw err;

@@ -38,6 +38,12 @@ export interface FileBrowserActionsInput {
   fileManagerLabel: string;
   /** Tooltip of Paste when the clipboard holds entries, else `null` (Paste disabled). */
   pasteTooltip: string | null;
+  /**
+   * Why changes on the host are unavailable right now, or `null`: the
+   * session's agent is reconnecting (#7346). New ▸ Folder and Paste are then
+   * disabled; Paste shows the reason as its tooltip.
+   */
+  changesUnavailable?: string | null;
   /** The bookmarks sub-menu node for the overflow menu. */
   bookmarksMenu: React.ReactNode;
   /** The folder Back opens, or `null` (#7101). */
@@ -87,6 +93,7 @@ export const isRootPath = isRootDir;
  */
 export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBrowserAction[] {
   const refreshing = input.isLoading;
+  const blocked = !!input.changesUnavailable;
   const actions: FileBrowserAction[] = [
     {
       id: "back",
@@ -171,6 +178,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
           label: "Folder",
           icon: <FolderPlus size={ICON_SIZE.sm} />,
           onClick: input.onNewFolder,
+          disabled: blocked,
           opensField: true,
           testId: "file-browser-new-folder",
           group: "create",
@@ -194,10 +202,10 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
     {
       id: "paste",
       label: "Paste",
-      tooltip: input.pasteTooltip ?? "Paste",
+      tooltip: input.changesUnavailable ?? input.pasteTooltip ?? "Paste",
       icon: <ClipboardPaste size={ICON_SIZE.sm} />,
       onClick: input.onPaste,
-      disabled: input.pasteTooltip === null,
+      disabled: input.pasteTooltip === null || blocked,
       testId: "file-browser-paste",
       group: "create",
       // Contextual: an icon only while there is something to paste.

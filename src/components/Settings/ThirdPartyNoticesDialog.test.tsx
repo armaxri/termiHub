@@ -10,7 +10,7 @@ vi.mock("@/utils/frontendLog", () => ({
 const { invoke } = await import("@tauri-apps/api/core");
 const mockedInvoke = vi.mocked(invoke);
 
-const { openUrl } = await import("@tauri-apps/plugin-opener");
+const { openExternalUrl: openUrl } = await import("@/services/openExternalUrl");
 const mockedOpenUrl = vi.mocked(openUrl);
 
 let container: HTMLDivElement;

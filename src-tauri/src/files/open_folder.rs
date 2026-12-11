@@ -141,29 +141,8 @@ pub fn open_with_host_env(
     dir: &Path,
     host: &termihub_core::util::host_env::HostEnv,
 ) -> std::io::Result<()> {
-    use std::process::Stdio;
-
-    let mut last_error = std::io::Error::new(
-        std::io::ErrorKind::NotFound,
-        "no program to open folders with was found",
-    );
-    for mut command in host_open_commands(dir, host) {
-        command
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        match command.spawn() {
-            Ok(mut child) => {
-                // Reap the launcher when it ends; it may outlive this call.
-                std::thread::spawn(move || {
-                    let _ = child.wait();
-                });
-                return Ok(());
-            }
-            Err(e) => last_error = e,
-        }
-    }
-    Err(last_error)
+    // The same launch as an external link (#7347).
+    crate::utils::open_external::spawn_first(host_open_commands(dir, host))
 }
 
 #[cfg(test)]

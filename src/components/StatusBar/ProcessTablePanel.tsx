@@ -12,6 +12,11 @@ import type { KillSignal, ProcessInfo } from "@/types/monitoring";
 import { t, tf } from "@/i18n/catalog";
 import { frontendLog } from "@/utils/frontendLog";
 import { parseBackendError } from "@/utils/backendErrorCode";
+import {
+  agentChangesUnavailableReason,
+  refuseAgentChangeWhileReconnecting,
+  useSessionAgentReconnecting,
+} from "@/utils/agentReconnectingGate";
 import { getPlatform } from "@/utils/platform";
 import {
   DEFAULT_KILL_SIGNAL,
@@ -93,6 +98,9 @@ export function ProcessTablePanel({
   const [killTarget, setKillTarget] = useState<ProcessInfo | null>(null);
   const [killSignal, setKillSignal] = useState<KillSignal>(DEFAULT_KILL_SIGNAL);
   const terminateOnly = isTerminateOnlyHost(connectionType, getPlatform());
+  // The session's agent is reconnecting (#7346): it refuses a kill, so the
+  // buttons are disabled and say why, as on the agent's other surfaces.
+  const killBlocked = useSessionAgentReconnecting(sessionId);
 
   const refresh = useCallback(
     async (initial: boolean) => {
@@ -152,6 +160,11 @@ export function ProcessTablePanel({
 
   const confirmKill = async () => {
     if (!killTarget) return;
+    // The confirm was open when the agent's link dropped.
+    if (refuseAgentChangeWhileReconnecting(killBlocked)) {
+      setKillTarget(null);
+      return;
+    }
     const { pid, name } = killTarget;
     const signal = killSignal;
     await killProcess(sessionId, pid, signal);
@@ -202,84 +215,103 @@ export function ProcessTablePanel({
             data-testid="monitoring-processes-error"
           />
         ) : (
-          <div className="process-table" role="table" aria-label="Processes">
-            <div className="process-table__head" role="row">
-              <span className="process-table__col process-table__col--pid" role="columnheader">
-                PID
-              </span>
-              <span className="process-table__col process-table__col--name" role="columnheader">
-                Name
-              </span>
-              <span className="process-table__col process-table__col--user" role="columnheader">
-                User
-              </span>
-              <button
-                type="button"
-                className="process-table__col process-table__col--num process-table__sort"
-                role="columnheader"
-                onClick={() => onSort("cpu")}
-                data-testid="process-sort-cpu"
+          <>
+            {killBlocked && (
+              // A disabled button shows no tooltip everywhere: say it in text too.
+              <p
+                className="process-table__notice"
+                role="status"
+                data-testid="process-table-agent-reconnecting"
               >
-                {`CPU%${sortIndicator("cpu")}`}
-              </button>
-              <button
-                type="button"
-                className="process-table__col process-table__col--num process-table__sort"
-                role="columnheader"
-                onClick={() => onSort("mem")}
-                data-testid="process-sort-mem"
-              >
-                {`MEM%${sortIndicator("mem")}`}
-              </button>
-              <span className="process-table__col process-table__col--action" role="columnheader">
-                <span className="sr-only">Actions</span>
-              </span>
-            </div>
-            <div className="process-table__body">
-              {sorted.map((p) => (
-                <div
-                  key={p.pid}
-                  className="process-table__row"
-                  role="row"
-                  data-testid={`process-row-${p.pid}`}
+                {agentChangesUnavailableReason()}
+              </p>
+            )}
+            <div className="process-table" role="table" aria-label="Processes">
+              <div className="process-table__head" role="row">
+                <span className="process-table__col process-table__col--pid" role="columnheader">
+                  PID
+                </span>
+                <span className="process-table__col process-table__col--name" role="columnheader">
+                  Name
+                </span>
+                <span className="process-table__col process-table__col--user" role="columnheader">
+                  User
+                </span>
+                <button
+                  type="button"
+                  className="process-table__col process-table__col--num process-table__sort"
+                  role="columnheader"
+                  onClick={() => onSort("cpu")}
+                  data-testid="process-sort-cpu"
                 >
-                  <span className="process-table__col process-table__col--pid" role="cell">
-                    {p.pid}
-                  </span>
-                  <span
-                    className="process-table__col process-table__col--name"
-                    role="cell"
-                    title={p.name}
+                  {`CPU%${sortIndicator("cpu")}`}
+                </button>
+                <button
+                  type="button"
+                  className="process-table__col process-table__col--num process-table__sort"
+                  role="columnheader"
+                  onClick={() => onSort("mem")}
+                  data-testid="process-sort-mem"
+                >
+                  {`MEM%${sortIndicator("mem")}`}
+                </button>
+                <span className="process-table__col process-table__col--action" role="columnheader">
+                  <span className="sr-only">Actions</span>
+                </span>
+              </div>
+              <div className="process-table__body">
+                {sorted.map((p) => (
+                  <div
+                    key={p.pid}
+                    className="process-table__row"
+                    role="row"
+                    data-testid={`process-row-${p.pid}`}
                   >
-                    {p.name}
-                  </span>
-                  <span className="process-table__col process-table__col--user" role="cell">
-                    {p.user || "—"}
-                  </span>
-                  <span className="process-table__col process-table__col--num" role="cell">
-                    {p.cpuPercent.toFixed(1)}
-                  </span>
-                  <span className="process-table__col process-table__col--num" role="cell">
-                    {p.memoryPercent.toFixed(1)}
-                  </span>
-                  <span className="process-table__col process-table__col--action" role="cell">
-                    <Button
-                      variant="danger"
-                      size="xs"
-                      iconOnly
-                      aria-label={`Kill ${p.name} (pid ${p.pid})`}
-                      icon={<Skull size={ICON_SIZE.sm} />}
-                      onClick={() => {
-                        setKillSignal(DEFAULT_KILL_SIGNAL);
-                        setKillTarget(p);
-                      }}
-                      data-testid={`process-kill-${p.pid}`}
-                    />
-                  </span>
-                </div>
-              ))}
+                    <span className="process-table__col process-table__col--pid" role="cell">
+                      {p.pid}
+                    </span>
+                    <span
+                      className="process-table__col process-table__col--name"
+                      role="cell"
+                      title={p.name}
+                    >
+                      {p.name}
+                    </span>
+                    <span className="process-table__col process-table__col--user" role="cell">
+                      {p.user || "—"}
+                    </span>
+                    <span className="process-table__col process-table__col--num" role="cell">
+                      {p.cpuPercent.toFixed(1)}
+                    </span>
+                    <span className="process-table__col process-table__col--num" role="cell">
+                      {p.memoryPercent.toFixed(1)}
+                    </span>
+                    <span className="process-table__col process-table__col--action" role="cell">
+                      <Tooltip
+                        content={agentChangesUnavailableReason()}
+                        side="left"
+                        disabled={!killBlocked}
+                      >
+                        <Button
+                          variant="danger"
+                          size="xs"
+                          iconOnly
+                          aria-label={`Kill ${p.name} (pid ${p.pid})`}
+                          icon={<Skull size={ICON_SIZE.sm} />}
+                          disabled={killBlocked}
+                          onClick={() => {
+                            setKillSignal(DEFAULT_KILL_SIGNAL);
+                            setKillTarget(p);
+                          }}
+                          data-testid={`process-kill-${p.pid}`}
+                        />
+                      </Tooltip>
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          </>
         )}
       </Modal>
 

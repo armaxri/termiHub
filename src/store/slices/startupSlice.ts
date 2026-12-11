@@ -22,6 +22,7 @@ import { ensureSettingsSubscribed } from "@/store/settingsBridge";
 import { ensureConnectProgressSubscribed } from "@/store/connectProgressBridge";
 import { ensureSshHostKeyTrustSubscribed } from "@/store/sshHostKeyTrustBridge";
 import { ensureInitialCommandHeldSubscribed } from "@/store/initialCommandHeldBridge";
+import { ensureInputRefusedSubscribed } from "@/services/inputNotSentNotice";
 import { toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
@@ -105,6 +106,8 @@ export const createStartupSlice: StateCreator<AppState, [], [], StartupSlice> = 
       void ensureSshHostKeyTrustSubscribed();
       // A held initial command shows its tab's Send now notice (#5509).
       void ensureInitialCommandHeldSubscribed();
+      // Input an agent refused shows "Input wasn't sent" on its tab's window (#7345).
+      void ensureInputRefusedSubscribed();
       // The agent list is region-authoritative (#2409): the backend seeds the
       // `agents` region from the persisted list at startup and re-folds it on the
       // `load_connections_and_folders` above (#2403), so prime the region

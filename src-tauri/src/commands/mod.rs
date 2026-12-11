@@ -21,6 +21,7 @@ pub mod logs;
 pub mod mobaxterm_import;
 pub mod named_credential;
 pub mod network;
+pub mod open_external;
 pub mod os_auth;
 pub mod plugin;
 pub mod plugin_fetch;

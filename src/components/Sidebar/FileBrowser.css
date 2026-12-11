@@ -452,6 +452,17 @@
   word-break: break-word;
 }
 
+/* The session's agent is reconnecting: why its change actions are disabled
+   (#7346). A quiet status line, not an error. */
+.file-browser__agent-reconnecting {
+  margin: 0;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  font-size: var(--font-size-xs);
+  color: var(--text-primary);
+  background: var(--bg-banner-warning);
+  border-bottom: 1px solid var(--border-secondary);
+}
+
 /* Loading state */
 .file-browser__loading {
   display: flex;
