@@ -3246,12 +3246,17 @@ STREAM` and `MDTM` are supported, and `SIZE` + `MDTM` fingerprint the remote
   `agent/src/daemon/files_rpc.rs`, advertised by the daemon's
   `CAP2_FILE_REPLACE` bit), where the session's SFTP browser answers them
   with the same posix-rename plan as a direct SFTP upload.
+  A Docker container does it with two `docker exec` scripts (#7360,
+  `core/src/backends/docker/transfer.rs`): one plans the upload before any
+  byte is written (it creates the partial to prove the folder allows it), the
+  other copies the replaced file's mode (and, where allowed, its owner) onto
+  the partial and `mv -f`s it over the destination.
   Where that is not possible — no posix-rename, a symlinked or hard-linked
   destination, a file that is not writable on an agent host, a folder that
-  refuses the partial, an FTP server that will not rename over a file, a
-  Docker end, an agent without `fileReplace`, a Docker, WSL or FTP session
-  the agent itself opens to another machine, or a session daemon started by an
-  agent from before #7370 — the transfer writes in place as before, its row is
+  refuses the partial, an FTP server that will not rename over a file, an
+  agent without `fileReplace`, a Docker, WSL or FTP session the agent itself
+  opens to another machine, or a session daemon started by an agent from
+  before #7370 — the transfer writes in place as before, its row is
   flagged `inPlace`, and its Cancel control says the remote file may be left
   partly written. Either way a cancel removes only what the transfer created
   (the partial, or a destination that was not there), never the user's file.

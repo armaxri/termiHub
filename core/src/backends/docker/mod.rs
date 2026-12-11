@@ -49,8 +49,11 @@ pub use self::reaper::{reap_orphaned_containers, MANAGED_LABEL};
 pub use self::reattach::{
     check_reattach_identity, reattach_transfer_target, short_container_id, ReattachError,
 };
+#[cfg(all(test, unix))]
+pub(crate) use self::transfer::host_exec::HostExec;
 pub use self::transfer::{
     docker_transfer_target_of, ContainerCaps, DockerTransferTarget, ExecReader, ExecWriter,
+    UploadPlan,
 };
 
 use self::file_browser::DockerFileBrowser;
