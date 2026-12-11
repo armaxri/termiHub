@@ -49,6 +49,16 @@ pub const DEFAULT_MONITORING_INTERVAL_MS: u64 = 2000;
 /// bounded by the live monitors, and the UI draws exactly this many points.
 pub const MONITOR_HISTORY_CAPACITY: usize = 90;
 
+/// How many **closed** monitors keep their last-known stats (#7329, REL-28).
+///
+/// The cache primes a reconnect: a monitor that is opened again under its key
+/// shows the last sample at once. The key is the session id, which is new for
+/// every session, so an unbounded cache grew by one entry per closed session
+/// for the life of the app and was serialised into every region snapshot. A
+/// reconnect only ever follows a recent close, so the newest few are kept.
+/// Live monitors always keep theirs and do not count.
+pub const RETAINED_STATS_CACHE: usize = 32;
+
 /// One retained sample in a monitor's history ring (#3204): the full
 /// [`SystemStats`] the collector produced (including its `source` and
 /// `unavailableMetrics`, #3202) plus its ordinal on the current connection.
@@ -154,6 +164,9 @@ impl MonitorEntry {
 struct Inner {
     monitors: HashMap<String, MonitorEntry>,
     stats_cache: HashMap<String, SystemStats>,
+    /// The keys of `stats_cache` that have no live monitor, oldest first: the
+    /// retained entries [`RETAINED_STATS_CACHE`] bounds (#7329).
+    retained_cache: VecDeque<String>,
     /// Keys of `monitors` touched since the last [`SystemMonitorStore::drain_delta`]
     /// (PERF-006). A superset of the actually-changed keys is always safe: an
     /// unchanged key contributes an empty sub-diff and never reorders the rest.
@@ -181,6 +194,32 @@ enum HistoryDirty {
 }
 
 impl Inner {
+    /// `key`'s cached stats now belong to no live monitor: it becomes the
+    /// newest retained entry, and the oldest ones beyond
+    /// [`RETAINED_STATS_CACHE`] are evicted (#7329).
+    fn retain_cache(&mut self, key: &str) {
+        self.retained_cache.retain(|k| k != key);
+        if self.stats_cache.contains_key(key) {
+            self.retained_cache.push_back(key.to_string());
+        }
+        self.evict_retained_cache();
+    }
+
+    /// `key` has a live monitor again: its cached stats are no longer one of
+    /// the retained (evictable) entries.
+    fn unretain_cache(&mut self, key: &str) {
+        self.retained_cache.retain(|k| k != key);
+    }
+
+    fn evict_retained_cache(&mut self) {
+        while self.retained_cache.len() > RETAINED_STATS_CACHE {
+            if let Some(oldest) = self.retained_cache.pop_front() {
+                self.stats_cache.remove(&oldest);
+                self.dirty_cache.insert(oldest);
+            }
+        }
+    }
+
     /// Replace (or with `None`, remove) one ring and mark it for a whole
     /// republish.
     fn reset_history(&mut self, key: &str, ring: Option<VecDeque<MonitorHistorySample>>) {
@@ -338,6 +377,7 @@ impl SystemMonitorStore {
         entry.interval_ms = interval_ms.unwrap_or(DEFAULT_MONITORING_INTERVAL_MS);
         inner.monitors.insert(key.to_string(), entry);
         inner.dirty_monitors.insert(key.to_string());
+        inner.unretain_cache(key);
         // A (re)connect is a fresh session — its `sampleCount` restarts at 0 —
         // so the history ring restarts too rather than graphing across the gap.
         inner.reset_history(key, Some(VecDeque::new()));
@@ -391,6 +431,11 @@ impl SystemMonitorStore {
             entry.stats = Some(stats);
         }
         inner.dirty_monitors.insert(key.to_string());
+        if retained.is_none() {
+            // No live monitor (a late sample after its close): one of the
+            // retained entries, bounded like them (#7329).
+            inner.retain_cache(key);
+        }
         if let Some(sample) = retained {
             inner.push_history(key, sample, self.history_capacity);
         }
@@ -449,12 +494,14 @@ impl SystemMonitorStore {
 
     /// `monitor.close` — disconnect one monitor and drop its entry and history
     /// ring. The stats cache is retained so a later reconnect can prime
-    /// instantly (mirrors `disconnectMonitoring`, which keeps the cache).
+    /// instantly (mirrors `disconnectMonitoring`, which keeps the cache), for
+    /// the newest [`RETAINED_STATS_CACHE`] closed monitors (#7329).
     /// Idempotent.
     pub fn close(&self, key: &str) {
         let mut inner = self.lock();
         inner.monitors.remove(key);
         inner.dirty_monitors.insert(key.to_string());
+        inner.retain_cache(key);
         if inner.history.contains_key(key) {
             inner.reset_history(key, None);
         }
@@ -500,6 +547,17 @@ impl SystemMonitorStore {
         }
         inner.monitors = monitors;
         inner.stats_cache = stats_cache;
+        // The cache entries without a monitor are the retained ones; a
+        // snapshot carries no close order, so they are bounded in key order.
+        let mut retained: Vec<String> = inner
+            .stats_cache
+            .keys()
+            .filter(|key| !inner.monitors.contains_key(*key))
+            .cloned()
+            .collect();
+        retained.sort();
+        inner.retained_cache = retained.into();
+        inner.evict_retained_cache();
     }
 
     /// Drain the dirty-key sets, serializing each touched entry's current value

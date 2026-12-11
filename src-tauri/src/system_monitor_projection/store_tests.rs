@@ -8,9 +8,11 @@ use serde_json::json;
 
 use termihub_core::monitoring::{MonitorStatus, MonitorStatusReason, SystemStats};
 
+use std::collections::HashMap;
+
 use super::{
     HistoryDelta, MonitorHistorySample, SystemMonitorStore, DEFAULT_MONITORING_INTERVAL_MS,
-    MONITOR_HISTORY_CAPACITY,
+    MONITOR_HISTORY_CAPACITY, RETAINED_STATS_CACHE,
 };
 
 /// A deterministic sample for a host.
@@ -569,7 +571,10 @@ fn closed_monitors_keep_only_the_newest_cached_stats() {
 
     let expected: Vec<String> = (8..total).map(|i| format!("s{i:03}")).collect();
     assert_eq!(cached_keys(&store), expected);
-    assert!(store.cached_stats("s000").is_none(), "the oldest is evicted");
+    assert!(
+        store.cached_stats("s000").is_none(),
+        "the oldest is evicted"
+    );
     // The newest closed monitor still primes a reconnect.
     let newest = format!("s{:03}", total - 1);
     store.open(&newest, None, None);
@@ -600,12 +605,18 @@ fn a_reopened_monitor_is_live_again_and_not_evicted_as_closed() {
     for i in 0..RETAINED_STATS_CACHE {
         open_sample_close(&store, &format!("s{i:03}"), 1.0);
     }
-    assert!(store.cached_stats("back").is_some(), "live monitors are kept");
+    assert!(
+        store.cached_stats("back").is_some(),
+        "live monitors are kept"
+    );
     // Closed again, it is the newest closed one and stays.
     store.close("back");
     assert!(store.cached_stats("back").is_some());
     assert_eq!(cached_keys(&store).len(), RETAINED_STATS_CACHE);
-    assert!(store.cached_stats("s000").is_none(), "the oldest went instead");
+    assert!(
+        store.cached_stats("s000").is_none(),
+        "the oldest went instead"
+    );
 }
 
 #[test]

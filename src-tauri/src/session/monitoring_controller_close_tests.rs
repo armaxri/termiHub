@@ -203,10 +203,9 @@ async fn forgetting_a_session_leaves_other_sessions_monitors_alone() {
 
     assert_eq!(tasks.lock().await.len(), 1);
     assert!(
-        other_aborted.try_recv().is_err_and(|e| matches!(
-            e,
-            tokio::sync::oneshot::error::TryRecvError::Empty
-        )),
+        other_aborted
+            .try_recv()
+            .is_err_and(|e| matches!(e, tokio::sync::oneshot::error::TryRecvError::Empty)),
         "the other session's push task still runs"
     );
 }
