@@ -498,6 +498,7 @@ def test_the_conftest_hook_reds_a_run_with_an_unexpected_skip(
 
 
 _WORKFLOW = Path(sg.__file__).resolve().parents[3] / ".github/workflows/system-integration.yml"
+_SMOKE_WORKFLOW = _WORKFLOW.with_name("post-merge-smoke.yml")
 
 
 def _workflow_lanes() -> set[str]:
@@ -506,6 +507,9 @@ def _workflow_lanes() -> set[str]:
     for line in _WORKFLOW.read_text(encoding="utf-8").splitlines():
         if f"{sg.LANE_ENV}:" in line:
             lanes.update(re.findall(r"(?:&&|\|\|) '([a-z0-9-]+)'", line))
+    # The post-merge smoke (#7310) names its one lane as a plain value.
+    for line in _SMOKE_WORKFLOW.read_text(encoding="utf-8").splitlines():
+        lanes.update(re.findall(rf"^\s*{sg.LANE_ENV}: ([a-z0-9-]+)\s*$", line))
     return lanes
 
 
@@ -513,7 +517,7 @@ def test_every_workflow_lane_is_known_and_no_fragment_names_an_unknown_lane():
     """A lane typo in a fragment would silently admit or budget nothing; a
     workflow lane no fragment names would run with a budget of 0 by accident."""
     workflow = _workflow_lanes()
-    assert {"bulk-linux", "bulk-windows", "os-input-macos", "display-linux"} <= workflow
+    assert {"bulk-linux", "bulk-windows", "os-input-macos", "display-linux", "smoke-linux"} <= workflow
     assert sg.load_allowlist().lanes == workflow
 
 

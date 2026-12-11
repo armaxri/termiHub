@@ -214,6 +214,7 @@ class TestFavorites(FavoritesUi, ConnectionsUi, SidebarUi, SettingsUi, SystemTes
             self.require_stable_connection(cls.plain)
         return cls.starred, cls.plain
 
+    @pytest.mark.smoke
     def test_10_a_star_lists_the_connection_and_is_stored(self):
         starred, plain = self._names()
         assert not self.driver.exists(FAVORITES_GROUP), "the group shows with nothing starred"

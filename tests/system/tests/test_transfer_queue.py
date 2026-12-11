@@ -511,6 +511,7 @@ class TestTransferQueuePanel(TransferQueueReads, SystemTest):
         self.wait_for_row_state("active")
         assert self.driver.exists(PAUSE)
 
+    @pytest.mark.smoke
     def test_failed_row_offers_retry_and_remove(self):
         """A `failed` row surfaces its attempt counter, Retry and Remove."""
         self.emit_progress(

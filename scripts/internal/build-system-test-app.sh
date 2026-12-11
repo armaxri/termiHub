@@ -9,9 +9,14 @@
 # the pre-SEC-005 command. It built a develop app without the test bridge, so
 # every suite failed with "no app connected to the bridge" for two weeks (#3664).
 #
-# Usage: scripts/internal/build-system-test-app.sh [--debug | --release]
+# Usage: scripts/internal/build-system-test-app.sh [--debug | --release] [--no-bundle]
 #   --debug     Debug profile (target/debug; faster build). What CI uses.
 #   --release   Release profile (target/release). The default.
+#   --no-bundle Build the binary only, no installer bundles (.deb, .rpm,
+#               AppImage, .msi). For Linux and Windows, where the harness
+#               launches target/<profile>/termihub itself; Dev Build's reusable
+#               test app uses it (#7310). Not for macOS: the harness launches
+#               the .app bundle there, so the flag is refused.
 #
 # What the recipe needs, and why:
 #   --features test-bridge + VITE_TEST_BRIDGE=1 (SEC-005): the WebSocket test
@@ -49,11 +54,19 @@
 set -euo pipefail
 
 PROFILE_FLAGS=()
+BUNDLE_FLAGS=()
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
     --debug) PROFILE_FLAGS=(--debug) ;;
     --release) PROFILE_FLAGS=() ;;
+    --no-bundle)
+        if [ "$(uname -s)" = "Darwin" ]; then
+            echo "--no-bundle is not for macOS: the harness launches the .app bundle" >&2
+            exit 1
+        fi
+        BUNDLE_FLAGS=(--no-bundle)
+        ;;
     --help | -h)
         # Print the contiguous comment header (skip the shebang, stop at the
         # first non-comment line) with the leading "# " stripped.
@@ -103,4 +116,4 @@ MINGW* | MSYS* | CYGWIN*)
 esac
 # An empty digest (no sidecar built) embeds none: core/build.rs ignores it.
 TERMIHUB_RDP_HELPER_SHA256="$RDP_HELPER_SHA256" VITE_TEST_BRIDGE=1 pnpm tauri build ${PROFILE_FLAGS[@]+"${PROFILE_FLAGS[@]}"} \
-    ${CONFIG_FLAGS[@]+"${CONFIG_FLAGS[@]}"} --features "mock-remote-desktop test-bridge"
+    ${BUNDLE_FLAGS[@]+"${BUNDLE_FLAGS[@]}"} ${CONFIG_FLAGS[@]+"${CONFIG_FLAGS[@]}"} --features "mock-remote-desktop test-bridge"

@@ -662,6 +662,183 @@ jobs:
           path: ${{ matrix.artifact_name }}
           if-no-files-found: error
 
+  # ── 3d. The reusable Linux test app (#7310) — a workflow artifact, never a
+  #        release asset ─────────────────────────────────────────────────────
+  # The three `test-app-*` jobs stage the desktop app built WITH the test bridge
+  # so the real-app lanes can download it instead of building it (the nightly's
+  # Linux leg spends about 38 minutes on setup before its first test):
+  #   * the post-merge smoke (post-merge-smoke.yml), dispatched below;
+  #   * the dispatchable product run (product-run.yml).
+  # They are deliberately outside the release path:
+  #   * publish-release does not need them, so a red test build never holds
+  #     back the dev release, and a red release build never holds back the smoke;
+  #   * the artifact is `test-app-linux-x64`. publish-release downloads only
+  #     `app-*` and `agent-*`, and dev-release-publish.sh refuses any file that
+  #     is not a dev installer or an agent binary, so a build with the test
+  #     bridge cannot reach the release page (test-app-artifact.test.mjs and
+  #     dev-release-publish.test.mjs pin both).
+  # develop only: main gets no smoke, so it needs no test app.
+
+  # Did this push change app or test code? A docs-only push builds no test app
+  # and starts no smoke. Fail-open: see scripts/internal/test-app-artifact.mjs.
+  test-app-changes:
+    name: Test App - changed?
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      relevant: ${{ steps.changed.outputs.relevant }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+
+      # Dependency-free script: no pnpm install needed.
+      - name: Classify the push
+        id: changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: >-
+          node scripts/internal/test-app-artifact.mjs changed
+          --repo "$GITHUB_REPOSITORY" --before "$BEFORE" --head "$GITHUB_SHA"
+
+  test-app-build:
+    name: Test App - linux-x64 (debug, test bridge)
+    needs: test-app-changes
+    # Second fail-open layer: `!cancelled()` and `!= 'false'` build the test app
+    # also when the classification job itself failed.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/develop' && needs.test-app-changes.outputs.relevant != 'false' }}
+    # The SAME image as the jobs that run this binary (post-merge-smoke.yml,
+    # product-run.yml): it links the image's glibc and WebKitGTK. Pinned, not
+    # `ubuntu-latest`, so an image rollout cannot split builder and runners.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          cache: "true"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          # Its own entry: this is the only debug, uninstrumented build of the
+          # app that runs on every develop push, and warm it is what makes a
+          # smoke after each merge affordable. The sidecar is workspace-excluded
+          # (own target dir), so it is listed too.
+          shared-key: test-app-linux-x64
+          workspaces: |
+            . -> target
+            rdp-sidecar -> target
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
+
+      - name: Make apt retry downloads
+        uses: ./.github/actions/apt-retries
+
+      # The Tauri build deps of build-app, plus libasound2-dev: the RDP sidecar
+      # links ALSA on Linux, and build-system-test-app.sh skips it without.
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libasound2-dev \
+            patchelf
+
+      - name: Install frontend dependencies
+        # --ignore-scripts, as in build-app (CI2-007, #4360).
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # The one recipe the nightly uses too (test bridge, mock remote desktop,
+      # RDP sidecar with its scripted server, embedded sidecar digest), without
+      # the installer bundles: the harness launches target/debug/termihub.
+      - name: Build the test app (debug, test bridge, no bundles)
+        run: scripts/internal/build-system-test-app.sh --debug --no-bundle
+
+      # The product run deploys this machine's dev agent through the setup
+      # wizard; the smoke does not use it. Cheap here: core is already built.
+      - name: Build the dev agent (debug)
+        run: cargo build --locked -p termihub-agent
+
+      # Paths are kept relative to the repository root, so unpacking in a
+      # checkout puts every file where the harness looks for it. The app is not
+      # renamed to a release-like name on purpose.
+      - name: Pack the test app
+        run: |
+          set -euo pipefail
+          files=(
+            target/debug/termihub
+            target/debug/termihub-agent
+            rdp-sidecar/target/debug/termihub-rdp-helper
+            rdp-sidecar/target/debug/examples/rdp_test_server
+          )
+          for f in "${files[@]}"; do
+            [ -x "$f" ] || { echo "::error::test app file missing: $f"; exit 1; }
+          done
+          printf '{"sha": "%s", "run_id": "%s", "image": "%s"}\n' \
+            "$GITHUB_SHA" "$GITHUB_RUN_ID" "${ImageOS:-unknown}" > test-app-info.json
+          tar --zstd -cf "$RUNNER_TEMP/test-app-linux-x64.tar.zst" test-app-info.json "${files[@]}"
+          ls -l "$RUNNER_TEMP/test-app-linux-x64.tar.zst"
+
+      - name: Upload the test app (workflow artifact only)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: test-app-linux-x64
+          path: ${{ runner.temp }}/test-app-linux-x64.tar.zst
+          if-no-files-found: error
+          # Already zstd. Two weeks: the daily smoke dispatch and the weekly
+          # product run take the newest one, also after a stretch of pushes that
+          # changed no app or test code.
+          compression-level: 0
+          retention-days: 14
+
+  # Start the post-merge smoke on this run's test app. A dispatch, because the
+  # smoke must outlive this run: a newer push cancels Dev Build (#3325), and a
+  # smoke that already started still finishes and names its commit. Its own
+  # job: the only one here with actions: write, and it runs no repository code.
+  test-app-smoke-dispatch:
+    name: Test App - start the post-merge smoke
+    needs: test-app-build
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch post-merge-smoke.yml on develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh workflow run post-merge-smoke.yml --repo "$GITHUB_REPOSITORY" --ref develop
+          -f dev_build_run_id="$GITHUB_RUN_ID"
+
   # ── 4. Publish the release once every build succeeded (#4471) ───────────
   # This is the ONLY job that touches the dev release. Every build job above
   # only stages workflow artifacts, so a red build leaves the previous
@@ -694,15 +871,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download all staged artifacts
+      # By name, never "everything in the run": the run may also hold the
+      # test-bridge build (`test-app-linux-x64`, job test-app-build), which must
+      # not be published (#7310).
+      - name: Download the staged app installers
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
+          pattern: app-*
+          path: artifacts/
+          merge-multiple: true
+
+      - name: Download the staged agent binaries
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: agent-*
           path: artifacts/
           merge-multiple: true
 
       # Fail (do not publish) when any required artifact is missing (CI-021,
       # #4471): the primary installer per desktop platform and every agent
-      # binary, including the Windows agents (#4302).
+      # binary, including the Windows agents (#4302). Also fails on a file that
+      # is neither a dev installer nor an agent binary (#7310).
       - name: Check required artifacts
         run: scripts/internal/dev-release-publish.sh check-artifacts artifacts/
 

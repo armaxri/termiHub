@@ -193,6 +193,7 @@ class TestBulkEdit(BulkEditUi, ConnectionsUi, SidebarUi, SystemTest):
         )
         return before, load_store(self.config_dir)
 
+    @pytest.mark.smoke
     def test_10_bulk_edit_stores_only_the_changed_field(self):
         names, shell = self._connections()
         before, after = self._edit_username()

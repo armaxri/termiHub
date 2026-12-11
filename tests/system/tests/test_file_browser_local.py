@@ -349,6 +349,7 @@ class TestFileBrowserLocal(
         self.switch_to_connections_sidebar()
 
     # ── Right-click context menu (PR #59) ───────────────────────────────────
+    @pytest.mark.smoke
     def test_file_context_menu_offers_edit_rename_delete(self):
         self._fresh_temp_browser()
         name = f"e2e_fb_{unique_name('ctx')}.txt"

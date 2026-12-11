@@ -289,7 +289,7 @@ headless. The retired operator harness (`scripts/internal/verify-agent-reconnect
 
 ### On-demand full product run (#5518)
 
-The product run replaces hand-run product tests. It is **triggered by hand only**, never scheduled and never part of a CI lane: tests marked `product_run` are deselected unless pytest gets `--product-run`, and the test inventory counts them as manual.
+The product run replaces hand-run product tests. It is **triggered by hand only**, never part of the per-PR or nightly lanes: tests marked `product_run` are deselected unless pytest gets `--product-run`, and the test inventory counts them as manual. A runner can execute it unattended on dispatch; see [Product run in CI](#product-run-in-ci-7310).
 
 ```bash
 ./scripts/internal/product-run.sh            # opens the live progress page
@@ -342,6 +342,46 @@ flowchart LR
   ```
 
   Coordinator note: the scripts only prepare requests; the coordinator spawns the reviewers. A reviewer must not have built or fixed the surface, so pick one who authored none of the PRs in its `touched_prs`, and use a fresh reviewer every round.
+
+#### Product run in CI (#7310)
+
+[`product-run.yml`](../.github/workflows/product-run.yml) runs
+`scripts/internal/product-run.sh --unattended --no-open` on an `ubuntu-24.04`
+runner under Xvfb, with the test app Dev Build staged (see
+[Post-merge smoke](#post-merge-smoke-7310)), so it builds nothing. Human steps
+and steps whose setup input is missing are reported as **not tested**; a failed
+step fails the job. The job summary lists the counts and every step that did not
+pass; the page, `results.json`, the screenshots and the UI-review hand-off are
+uploaded as the `product-run` artifact.
+
+It is **dispatch-only for now**: the product run had never run on a runner, so
+it is proven by hand first.
+
+```bash
+gh workflow run product-run.yml --ref develop
+```
+
+Once a dispatched run is green, give it its weekly slot by adding this lane to
+`LANES` in `scripts/internal/scheduled-lanes.mjs` (and `product run (#7310)` to
+the comment of that cron in `.github/workflows/scheduled-dispatch.yml`):
+
+```js
+{
+  // The unattended product run (#7310), Saturdays after the release dry run.
+  file: "product-run.yml",
+  cadence: "weekly",
+  cron: "11 8 * * 6",
+  dispatch: true,
+  ownSchedule: false,
+  sources: [DEVELOP_DISPATCH],
+},
+```
+
+`scheduled-dispatch.yml` then dispatches it and the heartbeat watches it. Do not
+add a `schedule:` to `product-run.yml` itself: a cron fires only from `main`'s
+copy of the file and would run `main`'s YAML (#4847). The test
+`test-app-artifact.test.mjs` asserts that the lane is not registered yet; change
+that assertion in the same commit.
 
 - **Writing a phase:** a `SystemTest` suite with `ProductRunUi` first in its bases (`termihub_harness/product_run`) wraps each check in `with self.step(id, title, expect=...)`. A failed step fails only that step; the test fails at the end of its call phase. See `tests/system/tests/test_product_run.py`.
 
@@ -1080,6 +1120,72 @@ list that issue in
 [`tests/system/skip-trackers-settled.json`](../tests/system/skip-trackers-settled.json)
 with one sentence on why the skip stays. `--list` prints the citations without
 asking GitHub.
+
+### Post-merge smoke (#7310)
+
+The static guards below bind test ids, UI copy and store keys per PR. They cannot
+see a change in behaviour. The **Post-merge Smoke (Linux)** lane
+([`post-merge-smoke.yml`](../.github/workflows/post-merge-smoke.yml)) runs a
+small set of real-app tests after each merge, so behaviour drift shows within
+the hour with a short commit range instead of in the next nightly.
+
+- **What runs:** `pytest -m "integration and smoke"`, the tests marked
+  `@pytest.mark.smoke`: one or two per major surface, each in a suite that needs
+  no Docker fixture, no agent and no extra runner tool.
+- **What it costs:** about 10 runner-minutes. It builds nothing: Dev Build's
+  `test-app-build` job builds the debug app with the test bridge once per
+  relevant develop push and stages it as the workflow artifact
+  `test-app-linux-x64` (never a release asset). The smoke downloads it and checks
+  out the commit it was built from.
+- **When it runs:** Dev Build dispatches it after a develop push that changed app
+  or test code (`scripts/internal/test-app-artifact.mjs changed`; a docs-only
+  push builds no test app). It is also a daily lane in
+  `scripts/internal/scheduled-lanes.mjs`, so the heartbeat reports it when it is
+  dark or red. Dev Build is `cancel-in-progress`: when merges follow each other
+  faster than the test app builds, the smoke grades the newest commit that got
+  one.
+- **Gates:** skip-guard lane `smoke-linux` with a skip budget of 0, and
+  `--reruns 1` with a rerun budget of 1.
+
+| Surface            | Smoke test                                                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Connect            | `test_local_shell.py::test_terminal_runs_commands`                                                                       |
+| Connection editor  | `test_connection_crud.py::test_save_and_connect_opens_terminal`, `::test_duplicate_name_shows_error`                     |
+| File editor        | `test_editor.py::test_dirty_dot_appears_on_edit_and_clears_on_save`                                                      |
+| Settings           | `test_settings.py::test_opens_a_settings_tab`                                                                            |
+| Restore            | `test_session_restore_ui.py::test_tabs_split_and_groups_are_restored_after_restart`                                      |
+| Backup and restore | `test_backup_restore.py::test_backup_and_restore_bring_back_a_connection_and_the_theme`                                  |
+| Credentials        | `test_os_credential_store.py::test_saved_password_lands_in_the_os_credential_store`                                      |
+| Updates            | `test_update_check_hermetic.py::test_no_automatic_check_then_check_now_reads_the_feed`                                   |
+| File browser       | `test_file_browser_local.py::test_file_context_menu_offers_edit_rename_delete`                                           |
+| Transfer queue     | `test_transfer_queue.py::test_failed_row_offers_retry_and_remove`                                                        |
+| Tabs and splits    | `test_tab_management.py::test_new_terminal_adds_an_active_tab`, `test_split_views.py::test_split_creates_a_second_panel` |
+| Favourites         | `test_favorites.py::test_10_a_star_lists_the_connection_and_is_stored`                                                   |
+| Bulk edit          | `test_bulk_edit.py::test_10_bulk_edit_stores_only_the_changed_field`                                                     |
+| Network tools      | `test_network_tools.py::test_sidebar_shows_all_quick_actions`                                                            |
+| Automations        | `test_workflow_automation.py::test_send_command_reaches_terminal`                                                        |
+| Export             | `test_export_import.py::test_encrypted_mode_shows_fields_and_warning`                                                    |
+| App lifecycle      | `test_app_lifecycle.py::test_restart_reacquires_bridge`                                                                  |
+
+Not in the smoke, because they need a container or an agent: SSH and SFTP
+transfers, the master-password store against an SSH login, and agent deploy and
+update. The nightly keeps grading them.
+
+**Changing the set.** Mark a test with `@pytest.mark.smoke` and list its module in
+`SURFACES` of
+[`test_smoke_selection.py`](../tests/system/tests/test_smoke_selection.py). That
+test runs per PR without the app and fails when the set leaves its bounds (15 to
+30 tests, at most 2 per suite class), marks a test the lane would not select, or
+pulls in a fixture. Pick a test that stands on its own: the lane runs it without
+the rest of its suite.
+
+**Reusing the test app elsewhere.** Resolve the Dev Build run with
+`node scripts/internal/test-app-artifact.mjs resolve`, check out the `sha` it
+prints, download `test-app-linux-x64` from that `run_id` and unpack it in the
+checkout. It holds `target/debug/termihub`, `target/debug/termihub-agent` and the
+RDP sidecar with its scripted server. Run it on `ubuntu-24.04`, the image it was
+built on. The resolver accepts only a `push` run of `dev-build.yml` on the branch
+in this repository, because the consumer executes what it downloads.
 
 ### Harness binding guard: test ids, UI copy and store keys
 

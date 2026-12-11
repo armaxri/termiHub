@@ -253,6 +253,7 @@ MACHINERY_CATEGORIES = frozenset(
         "process_sampler",
         "product_run",
         "product_run_capture_guard",
+        "product_run_ci_summary",
         "product_run_machinery",
         "product_run_phase3_machinery",
         "product_run_review",
@@ -270,6 +271,8 @@ MACHINERY_CATEGORIES = frozenset(
         "shell_artifacts",
         "shell_fs",
         "skip_guard",
+        # test_smoke_selection.py bounds the post-merge smoke subset (#7310).
+        "smoke_selection",
         "store_versions",
         "system_timing_script",
         "testid_drift",

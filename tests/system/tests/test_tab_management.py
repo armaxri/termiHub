@@ -29,6 +29,7 @@ class TestTabManagement(TerminalUi, TabsUi, SystemTest):
         self.close_all_tabs()
         self.ensure_terminal()
 
+    @pytest.mark.smoke
     def test_new_terminal_adds_an_active_tab(self):
         self._reset()
         before = self.tab_ids()
