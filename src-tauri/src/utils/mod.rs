@@ -5,6 +5,8 @@ pub mod agent_logs;
 pub mod app_dirs;
 /// Run a blocking host probe off the main thread (#6423).
 pub mod blocking_probe;
+/// Ending a child with everything it started: Windows job objects (#7335).
+pub(crate) mod child_job;
 pub mod config_paths;
 /// Exclusive OS lock on the portable `data/` dir so the same portable folder
 /// cannot run twice and clobber its own config (#3100).

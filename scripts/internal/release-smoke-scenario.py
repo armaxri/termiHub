@@ -55,6 +55,7 @@ import importlib.util
 import os
 import re
 import secrets
+import signal
 import subprocess
 import sys
 import time
@@ -381,6 +382,9 @@ end run"""
 
 
 class Scenario:
+    # Names the scenario in its error annotations.
+    label = "real-input scenario"
+
     def __init__(self, args: argparse.Namespace, os_input: ModuleType) -> None:
         self.args = args
         self.osi_mod = os_input
@@ -419,6 +423,7 @@ class Scenario:
         osi = self.osi = self.osi_mod.for_pid(self.pid)
         if self.pid != self.proc.pid:
             osi.allow_pid(self.proc.pid)
+        self.after_launch()
         windows = wait_for(lambda: osi.windows(), STEP_TIMEOUT, "app window", self.alive)
         # Let the first render settle: the shortcut handler is installed by React.
         time.sleep(3)
@@ -444,6 +449,7 @@ class Scenario:
                     f"file holds: {read_marker(self.marker)!r})"
                 )
         self.ok(f"typed into a real shell and read back {self.nonce!r} from {self.marker.name}")
+        self.in_terminal(osi)
         osi.type_text("exit\n")
         time.sleep(2)
 
@@ -463,6 +469,16 @@ class Scenario:
         elapsed = time.monotonic() - started
         note = "" if elapsed <= SCENARIO_BUDGET else f" (over the {SCENARIO_BUDGET:.0f}s budget)"
         print(f"  real-input part took {elapsed:.1f}s{note}")
+
+    def after_launch(self) -> None:
+        """Hook: the app is up and ``self.pid`` is known. Nothing by default."""
+
+    def in_terminal(self, osi) -> None:
+        """Hook: the local terminal holds the focus and runs a real shell.
+
+        A scenario built on this one (release-smoke-appimage.py) types its own
+        commands here, before the shell is ended. Nothing by default.
+        """
 
     def _marker_written(self, timeout: float) -> bool:
         deadline = time.monotonic() + timeout
@@ -503,6 +519,14 @@ class Scenario:
     def stop(self) -> None:
         if self.alive():
             assert self.proc is not None
+            if self.pid and self.pid != self.proc.pid:
+                # The launched process is a launcher that waits for the app (an
+                # AppImage's runtime): killing only the launcher would leave
+                # the app running. While the launcher lives, the pid is the app's.
+                try:
+                    os.kill(self.pid, signal.SIGKILL)
+                except OSError:
+                    pass
             self.proc.kill()
             self.proc.wait(timeout=15)
         try:
@@ -525,9 +549,17 @@ def parse_args(argv: Iterable[str]) -> argparse.Namespace:
     return parser.parse_args(list(argv))
 
 
-def main(argv: Optional[Iterable[str]] = None) -> int:
+def main(
+    argv: Optional[Iterable[str]] = None,
+    scenario_cls: Optional[type] = None,
+    parse: Optional[Callable[[Iterable[str]], argparse.Namespace]] = None,
+) -> int:
+    """Run the scenario. ``scenario_cls`` and ``parse`` let a script built on
+    this one (release-smoke-appimage.py) run its own subclass and options."""
+    scenario_cls = scenario_cls or Scenario
+    label = scenario_cls.label
     try:
-        args = parse_args(sys.argv[1:] if argv is None else argv)
+        args = (parse or parse_args)(sys.argv[1:] if argv is None else argv)
     except SystemExit as exc:
         return int(exc.code or 0) and 2
     exe = Path(args.exe)
@@ -549,9 +581,9 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     reason = os_input.unavailable_reason()
     if reason is not None:
         if args.require_input:
-            print(f"::error::real-input scenario cannot run here: {reason}")
+            print(f"::error::{label} cannot run here: {reason}")
             return 1
-        print(f"::notice::real-input scenario skipped on this runner: {reason}")
+        print(f"::notice::{label} skipped on this runner: {reason}")
         return 0
     if sys.platform.startswith("linux"):
         # Focus and activation are window-manager jobs; a bare Xvfb has none.
@@ -561,7 +593,7 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     else:
         wm = None
 
-    scenario = Scenario(args, os_input)
+    scenario = scenario_cls(args, os_input)
     failure = ""
     try:
         scenario.run()
@@ -573,9 +605,9 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
             wm.stop()  # type: ignore[attr-defined]
     errors = scenario.check_log()
     for line in errors:
-        print(f"::error::real-input scenario: the app logged: {line.strip()}")
+        print(f"::error::{label}: the app logged: {line.strip()}")
     if failure:
-        print(f"::error::real-input scenario: {failure}")
+        print(f"::error::{label}: {failure}")
     print(f"\n{len(scenario.passed)} check(s) passed")
     return 1 if failure or errors else 0
 

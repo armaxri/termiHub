@@ -29,7 +29,11 @@
 #          and a second launch of the same copy is refused: it reports "termiHub
 #          is already running from this folder" naming the data folder, exits 1
 #          once its error dialog is dismissed, and the first copy keeps running
-#          (MT-APP-04, #3100).
+#          (MT-APP-04, #3100). The copy may be an .AppImage FILE with the marker
+#          beside it (#7348): the data folder is then the one beside the file,
+#          not one inside the image, and the app is a child of the launched
+#          runtime, so the dialog and the kills go to the launched process's
+#          descendants too.
 #
 # Used by the release install-smoke workflows (Linux AppImage + .deb under
 # xvfb + dbus-run-session, macOS .app). The Windows smoke runs the PowerShell
@@ -87,7 +91,8 @@
 #                through System Events before the bare relaunch and require it
 #                to be un-minimised afterwards. A minimise System Events refuses
 #                is reported as skipped; a window still minimised is a failure.
-#   --portable-exe  the executable of a portable copy of the app: a
+#   --portable-exe  the executable of a portable copy of the app (or an
+#                .AppImage file): a
 #                portable.marker file must sit next to it (next to the .app on
 #                macOS, in usr/bin for an extracted AppImage's AppRun). Its data/
 #                folder is deleted first. The second launch's
@@ -159,7 +164,8 @@ if [ -n "$PORTABLE_EXE" ]; then
   [ -x "$PORTABLE_EXE" ] || die "--portable-exe '$PORTABLE_EXE' is not an executable file"
   # Where the app looks for the marker (utils/portable.rs): next to its binary,
   # or next to the .app on macOS. An extracted AppImage's AppRun starts the
-  # binary in usr/bin.
+  # binary in usr/bin. An .AppImage file is its own base: the marker and data/
+  # sit beside the file (#7316), which is the default below.
   PORTABLE_BASE="$(dirname "$PORTABLE_EXE")"
   case "$PORTABLE_EXE" in
     */Contents/MacOS/*) PORTABLE_BASE="$(dirname "$(dirname "$(dirname "$PORTABLE_BASE")")")" ;;
@@ -204,11 +210,31 @@ fail() { echo "::error::app lifecycle smoke: $1"; FAILED=$((FAILED + 1)); }
 skip() { echo "::warning::app lifecycle smoke skipped a check: $1"; SKIPPED=$((SKIPPED + 1)); }
 section() { printf '\n--- %s ---\n' "$1"; }
 
+# descendants <pid>: every process under <pid>, deepest first. An .AppImage
+# file's runtime starts the app as its child and waits for it, so the app's
+# windows belong to a descendant of the launched pid, and killing the launched
+# pid alone would leave the app running.
+descendants() {
+  local kid
+  for kid in $(pgrep -P "$1" 2>/dev/null || true); do
+    descendants "$kid"
+    echo "$kid"
+  done
+}
+
+# kill_tree <pid>: SIGKILL <pid> and everything under it.
+kill_tree() {
+  local pid
+  for pid in $(descendants "$1") "$1"; do
+    kill -KILL "$pid" 2>/dev/null || true
+  done
+}
+
 LAUNCHED=()
 cleanup() {
   local pid
   for pid in "${LAUNCHED[@]+"${LAUNCHED[@]}"}"; do
-    kill -KILL "$pid" 2>/dev/null || true
+    kill_tree "$pid"
   done
   if [ -f "$LOG" ]; then cp "$LOG" "$OUT/app.log" 2>/dev/null || true; fi
   rm -rf "$WORK/ws"
@@ -746,8 +772,8 @@ portable_double_launch() {
     pass "portable: the first copy took the data-dir lock ($data)"
   else
     fail "portable: the first copy did not log its banner and '$PORTABLE_LOCKED' within ${IPC_TIMEOUT}s"
-    cat "$OUT/launch-portable1.log"
-    kill -KILL "$first" 2>/dev/null || true
+    tail -n 40 "$OUT/launch-portable1.log"
+    kill_tree "$first"
     return 0
   fi
   launch portable2
@@ -771,12 +797,23 @@ portable_double_launch() {
     fi
   else
     fail "portable: the second launch did not report '$PORTABLE_HELD'"
-    cat "$OUT/launch-portable2.log"
+    tail -n 40 "$OUT/launch-portable2.log"
   fi
   if alive "$second"; then
-    # Its error dialog is up; dismiss it the way a user clicks OK.
+    # Its error dialog is up; dismiss it the way a user clicks OK. The dialog
+    # belongs to the app, which is the launched process or (an .AppImage file)
+    # a process under it. A window close only succeeds on the process that owns
+    # the dialog, so the first success ends the search; a plain SIGTERM is
+    # "delivered" to any process, so it goes to all of them.
+    local owner dismissed=false
     for ((i = 0; i < 10; i++)); do
-      dismiss_dialog "$second" && break
+      for owner in "$second" $(descendants "$second"); do
+        if dismiss_dialog "$owner" 2>/dev/null; then
+          dismissed=true
+          [ "$CLOSE" = sigterm ] || break
+        fi
+      done
+      [ "$dismissed" = true ] && break
       alive "$second" || break
       sleep 1
     done
@@ -790,17 +827,17 @@ portable_double_launch() {
     fi
   elif [ "$refused" = true ]; then
     skip "portable: the refused launch's error dialog could not be dismissed; killing it"
-    kill -KILL "$second" 2>/dev/null || true
+    kill_tree "$second"
   else
     fail "portable: the second launch kept running"
-    kill -KILL "$second" 2>/dev/null || true
+    kill_tree "$second"
   fi
   if alive "$first"; then
     pass "portable: the first copy is still running"
   else
     fail "portable: the first copy (pid $first) is gone"
   fi
-  kill -KILL "$first" 2>/dev/null || true
+  kill_tree "$first"
   wait_exit "$first" "$EXIT_TIMEOUT" || true
 }
 

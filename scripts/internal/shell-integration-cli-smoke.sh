@@ -10,7 +10,11 @@
 #     `sudo` / `pkexec` shims on PATH fail the run if either is ever invoked;
 #   * install records the registration (registered + the binary's own path) in
 #     settings.json and writes the XDG launcher + the Nautilus script for a
-#     configured entry; uninstall removes both and clears the registration.
+#     configured entry; uninstall removes both and clears the registration;
+#   * every Exec= line of the launcher starts the given file. For an .AppImage
+#     file (#7316, #7348: run it with APPIMAGE_EXTRACT_AND_RUN=1 where there is
+#     no FUSE) that is the file itself, never the executable inside the mounted
+#     or extracted image, which is gone or renamed at the next start.
 #
 # Safe to run on a developer machine: HOME, XDG_DATA_HOME, XDG_CONFIG_HOME and
 # TERMIHUB_CONFIG_DIR all point into a throwaway sandbox that is deleted on
@@ -155,6 +159,22 @@ run install-shell-integration "Shell integration installed."
 desktop="$(grep -lsF "X-TermiHub-Managed=true" "$apps"/termihub-*.desktop || true)"
 [ -n "$desktop" ] || die "no managed XDG launcher under $apps"
 grep -qF "$bin" "$desktop" || die "XDG launcher does not invoke $bin"
+# Every Exec= line starts the given file itself (quoted, as registry.rs writes
+# it), and nothing in the launcher or the script names an AppImage's image.
+launchers=()
+while IFS= read -r file; do launchers+=("$file"); done <<<"$desktop"
+execs="$(grep -h '^Exec=' "${launchers[@]}" || true)"
+[ -n "$execs" ] || die "the XDG launcher has no Exec= line"
+while IFS= read -r line; do
+  case "$line" in
+    "Exec=\"$bin\" "*) ;;
+    *) die "an Exec= line does not start $bin: $line" ;;
+  esac
+done <<<"$execs"
+if grep -HnE '/\.mount_|/appimage_extracted_' "${launchers[@]}" "$scripts/Open in termiHub Smoke"; then
+  die "a registered launcher names an AppImage's mounted or extracted image"
+fi
+grep -qF "$bin" "$scripts/Open in termiHub Smoke" || die "Nautilus script does not invoke $bin"
 [ -x "$scripts/Open in termiHub Smoke" ] || die "Nautilus script missing or not executable"
 
 # 3. Uninstall: exits 0, removes every surface and clears the registration.
