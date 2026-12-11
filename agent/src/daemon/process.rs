@@ -20,6 +20,7 @@ use crate::daemon::files_rpc::{
     self, FileFrame, FileJob, FileRequest, FileResponse, UploadStep, Uploads,
 };
 use crate::daemon::heartbeat::{self, Heartbeat};
+use crate::daemon::input_writer::{InputSender, InputWriter};
 use crate::daemon::monitoring_rpc::{
     self, MonitorCommand, MonitoringEvent, MonitoringOp, MonitoringRequest,
 };
@@ -348,8 +349,6 @@ async fn run_daemon_session(config: DaemonConfig) -> anyhow::Result<()> {
 
 /// Commands sent from the agent reader task to the main loop.
 enum AgentCommand {
-    /// Raw input bytes for the connection.
-    Input(Vec<u8>),
     /// Resize the terminal.
     Resize(u16, u16),
     /// Agent requested detach.
@@ -443,7 +442,7 @@ async fn daemon_loop(
 /// mid-reopen.
 async fn daemon_loop_with_reopen(
     session_id: &str,
-    mut connection: Box<dyn ConnectionType>,
+    connection: Box<dyn ConnectionType>,
     mut output_rx: OutputReceiver,
     listener: &mut impl WorkerAcceptor,
     buffer_size: usize,
@@ -452,6 +451,12 @@ async fn daemon_loop_with_reopen(
 ) -> anyhow::Result<()> {
     let mut reopen = reopen;
     let mut ring_buffer = RingBuffer::new(buffer_size);
+    // Input reaches the backend through its own writer thread (#7295): a PTY
+    // write blocks while the program stops reading, and this loop is the only
+    // drain of that program's output. Shared so the writer can call
+    // `ConnectionType::write`; taken back exclusively to disconnect.
+    let mut connection: Arc<dyn ConnectionType> = Arc::from(connection);
+    let mut input_writer = Some(InputWriter::spawn(connection.clone()));
     // The attached worker's outbound queue (#3890): the loop only enqueues, a
     // writer task writes under a progress deadline, so a worker that stops
     // reading can never block this loop.
@@ -608,9 +613,7 @@ async fn daemon_loop_with_reopen(
                     "No worker attached for {:?}, ending session and exiting",
                     detached_timeout.unwrap_or_default()
                 );
-                if let Err(e) = connection.disconnect().await {
-                    warn!("Disconnect error: {e}");
-                }
+                disconnect_shared(&mut connection, &mut input_writer).await;
                 return Ok(());
             }
 
@@ -794,11 +797,6 @@ async fn daemon_loop_with_reopen(
             // Commands from the agent reader task
             cmd = agent_cmd_rx.recv() => {
                 match cmd {
-                    Some(AgentCommand::Input(data)) => {
-                        if let Err(e) = connection.write(&data) {
-                            warn!("Connection write error: {e}");
-                        }
-                    }
                     Some(AgentCommand::Resize(cols, rows)) => {
                         if let Err(e) = connection.resize(cols, rows) {
                             warn!("Connection resize error: {e}");
@@ -811,9 +809,8 @@ async fn daemon_loop_with_reopen(
                     }
                     Some(AgentCommand::Kill) => {
                         info!("Agent requested kill");
-                        if let Err(e) = connection.disconnect().await {
-                            warn!("Disconnect error: {e}");
-                        }
+                        abort_reader(&mut reader_task);
+                        disconnect_shared(&mut connection, &mut input_writer).await;
                         send_exited_async(&mut agent_writer, None, None).await;
                         return Ok(());
                     }
@@ -1069,8 +1066,13 @@ async fn daemon_loop_with_reopen(
 
         // Spawn reader task for agent commands
         let tx = agent_cmd_tx.clone();
+        let Some(input) = input_writer.as_ref().map(InputWriter::sender) else {
+            // Unreachable: the writer is only taken to disconnect, and the
+            // loop returns right after.
+            continue;
+        };
         reader_task = Some(tokio::spawn(async move {
-            agent_reader_loop(read_half, tx, gen).await;
+            agent_reader_loop(read_half, tx, input, gen).await;
         }));
     }
 }
@@ -1345,7 +1347,16 @@ fn notify_evicted(agent_writer: &mut Option<WorkerSink>) {
 /// `gen` is the connection generation assigned when this connection was
 /// accepted; it is included in `Disconnected` so the main loop can ignore
 /// stale disconnects from previous connections.
-async fn agent_reader_loop(mut reader: BoxedReader, tx: mpsc::Sender<AgentCommand>, gen: u64) {
+///
+/// Input goes straight to the session's [`InputSender`] (#7295), in order; a
+/// full input queue parks this reader before its next frame, which is the
+/// backpressure the worker feels on its own (timed) socket write.
+async fn agent_reader_loop(
+    mut reader: BoxedReader,
+    tx: mpsc::Sender<AgentCommand>,
+    input: InputSender,
+    gen: u64,
+) {
     // Armed once the agent advertises heartbeat support (#3140); a
     // pre-heartbeat agent never does, so it is never probed or reaped.
     let mut watchdog: Option<Heartbeat> = None;
@@ -1366,7 +1377,12 @@ async fn agent_reader_loop(mut reader: BoxedReader, tx: mpsc::Sender<AgentComman
         match next {
             Ok(Some(frame)) => {
                 let cmd = match frame.msg_type {
-                    MSG_INPUT => AgentCommand::Input(frame.payload),
+                    MSG_INPUT => {
+                        if input.send(frame.payload).await.is_err() {
+                            return; // the session is ending
+                        }
+                        continue;
+                    }
                     MSG_RESIZE => {
                         if let Some((cols, rows)) = protocol::decode_resize(&frame.payload) {
                             debug!("Resize to {cols}x{rows}");
@@ -1588,6 +1604,30 @@ async fn sleep_until_opt(deadline: Option<tokio::time::Instant>) {
     match deadline {
         Some(deadline) => tokio::time::sleep_until(deadline).await,
         None => std::future::pending().await,
+    }
+}
+
+/// Disconnect the session's backend, first stopping the input writer so the
+/// connection can be taken exclusively (#7295). A writer that cannot be
+/// stopped, even after interrupting the backend's I/O, leaves the connection
+/// shared: the daemon then exits without the disconnect, which closes the
+/// backend with the process.
+async fn disconnect_shared(
+    connection: &mut Arc<dyn ConnectionType>,
+    input_writer: &mut Option<InputWriter>,
+) {
+    if let Some(mut writer) = input_writer.take() {
+        if !writer.shutdown(connection.as_ref()).await {
+            warn!("The input writer did not stop; ending without a disconnect");
+        }
+    }
+    match Arc::get_mut(connection) {
+        Some(exclusive) => {
+            if let Err(e) = exclusive.disconnect().await {
+                warn!("Disconnect error: {e}");
+            }
+        }
+        None => warn!("The connection is still shared; ending without a disconnect"),
     }
 }
 
@@ -1961,7 +2001,8 @@ pub(crate) mod tests {
         let (tx, mut rx) = mpsc::channel::<AgentCommand>(64);
         let reader: BoxedReader = Box::new(server);
         let handle = tokio::spawn(async move {
-            agent_reader_loop(reader, tx, 7).await;
+            let (input, _queue) = InputSender::test_pair(1024);
+            agent_reader_loop(reader, tx, input, 7).await;
         });
 
         let cmd = rx
@@ -1988,7 +2029,8 @@ pub(crate) mod tests {
         let (tx, mut rx) = mpsc::channel::<AgentCommand>(64);
         let reader: BoxedReader = Box::new(server);
         let handle = tokio::spawn(async move {
-            agent_reader_loop(reader, tx, 9).await;
+            let (input, _queue) = InputSender::test_pair(1024);
+            agent_reader_loop(reader, tx, input, 9).await;
         });
 
         // Advance far past any mid-frame timeout; with no first byte there is no
