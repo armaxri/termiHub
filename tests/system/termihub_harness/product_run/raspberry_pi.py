@@ -1,0 +1,333 @@
+"""The product run's Raspberry Pi leg: agent, serial adapter, unplug by sysfs (#470, #473).
+
+``tests/test_product_run_raspberry_pi.py`` drives the app against the real Pi
+named by ``raspberry_pi`` in ``product-run.local.json``. Everything it decides
+from text (terminal rows, ``/proc/meminfo``, sysfs reads, the agent cache) lives
+here as plain functions, unit-tested in the normal lane
+(``tests/test_product_run_raspberry_pi_helpers.py``).
+
+**Unplug without hands.** With ``raspberry_pi.serial_device`` set, the run
+unplugs and replugs the USB-serial adapter on the Pi by unbinding and binding
+its USB device in sysfs (``/sys/bus/usb/drivers/usb/{unbind,bind}``), which
+the kernel treats like a pulled cable: the tty node goes away and comes back
+under the same name. That needs passwordless ``sudo`` on the Pi. Before it
+touches anything, :class:`PiUsbReplug` resolves the device behind the tty and
+refuses unless it is a single USB device (not a hub) whose name is a plain
+``<bus>-<port>`` path and whose vendor id matches what the app listed for the
+port. A ``finally`` always binds it again. ``raspberry_pi.serial_replug``
+chooses: ``auto`` (default: sysfs when it is available, else ask the
+operator), ``sysfs`` (fail the step when it is not) or ``manual`` (always ask).
+
+The ssh calls are read-only towards this Mac: key auth with ``BatchMode``, the
+known-hosts file only read (``StrictHostKeyChecking=yes``, no updates), never
+an agent or a password.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Iterable, Mapping, Optional, Sequence
+
+#: The release asset the app downloads and deploys for a Linux aarch64 host.
+PI_AGENT_ASSET = "termihub-agent-linux-arm64"
+
+#: ``raspberry_pi.serial_replug`` values.
+REPLUG_MODES = ("auto", "sysfs", "manual")
+
+#: A USB device's sysfs name: ``<bus>-<port>[.<port>…]`` (no interface suffix).
+_USB_DEVICE = re.compile(r"^\d+-\d+(?:\.\d+)*$")
+#: A tty device the run may resolve: ``/dev/ttyUSB0``, ``/dev/ttyACM1``.
+_TTY_DEVICE = re.compile(r"^/dev/tty[A-Za-z]+[0-9]+$")
+#: The hub device class (``bDeviceClass``); a hub is never unbound.
+_HUB_CLASS = "09"
+
+#: How long one ssh call to the Pi may take.
+SSH_TIMEOUT = 25.0
+
+
+def replug_mode(value: Any) -> str:
+    """``raspberry_pi.serial_replug`` normalised; ``auto`` when unset."""
+    mode = str(value or "auto").strip().lower()
+    if mode not in REPLUG_MODES:
+        raise ValueError(
+            f"raspberry_pi.serial_replug is {value!r}; use one of {', '.join(REPLUG_MODES)}"
+        )
+    return mode
+
+
+# ── text the steps grade ──────────────────────────────────────────────────────
+def occurrences(text: str, marker: str) -> int:
+    """How often ``marker`` appears in ``text`` (soft-wrap joins ignored)."""
+    return (text or "").count(marker) if marker else 0
+
+
+def meminfo_total_kb(text: str) -> Optional[int]:
+    """``MemTotal`` from ``/proc/meminfo`` text, in kB, or ``None``."""
+    match = re.search(r"^MemTotal:\s+(\d+)\s*kB\s*$", text or "", re.MULTILINE)
+    return int(match.group(1)) if match else None
+
+
+def pi_memory_problems(
+    stats: Mapping[str, object], pi_total_kb: Optional[int], local_total_kb: Optional[int]
+) -> list[str]:
+    """Whether the monitoring sample's memory total is the Pi's, not this Mac's.
+
+    ``pi_total_kb`` is the Pi's ``MemTotal`` (read through the agent shell),
+    ``local_total_kb`` this machine's. The sample must be within 2 % of the
+    Pi's and, when both are known and differ by more than 10 %, clearly not
+    the local machine's.
+    """
+    value = stats.get("memoryTotalKb")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        return [f"memoryTotalKb is {value!r}, not a real total"]
+    problems: list[str] = []
+    if pi_total_kb:
+        if abs(value - pi_total_kb) > 0.02 * pi_total_kb:
+            problems.append(
+                f"memoryTotalKb {int(value)} is not the Pi's MemTotal {pi_total_kb} kB"
+            )
+    else:
+        problems.append("the Pi's MemTotal could not be read")
+    if (
+        local_total_kb
+        and pi_total_kb
+        and abs(local_total_kb - pi_total_kb) > 0.10 * pi_total_kb
+        and abs(value - local_total_kb) <= 0.02 * local_total_kb
+    ):
+        problems.append(f"memoryTotalKb {int(value)} is this machine's memory, not the Pi's")
+    return problems
+
+
+_TOP_HEADER = re.compile(r"^top - ")
+_TOP_COLUMNS = re.compile(r"^\s*PID\s+USER\b")
+
+
+def top_screen_problems(rows: Sequence[str], cols: int, height: int) -> list[str]:
+    """What is wrong with a ``top`` screen read from the terminal's viewport.
+
+    ``rows`` are the visible rows (right-trimmed text), ``cols`` x ``height``
+    the terminal grid. A redrawn ``top`` has one ``top -`` summary line at the
+    top, one ``Tasks:`` line, one ``PID USER`` column header within the first
+    rows, no row wider than the grid, and process rows down to the bottom of
+    the screen. A garbled redraw (old frame left behind, doubled or wrapped
+    lines) breaks one of those.
+    """
+    problems: list[str] = []
+    rows = [r.rstrip() for r in rows]
+    if len(rows) != height:
+        problems.append(f"{len(rows)} rows on screen, the grid has {height}")
+    first = next((i for i, r in enumerate(rows) if r.strip()), None)
+    if first is None:
+        return problems + ["the screen is empty"]
+    if not _TOP_HEADER.match(rows[first]):
+        problems.append(f"the first row is {rows[first][:40]!r}, not top's summary line")
+    for name, pattern in (("'top -' summary", _TOP_HEADER), ("PID USER header", _TOP_COLUMNS)):
+        count = sum(1 for r in rows if pattern.match(r))
+        if count != 1:
+            problems.append(f"{count} {name} lines (a clean redraw has one)")
+    tasks = sum(1 for r in rows if r.startswith(("Tasks:", "Threads:")))
+    if tasks != 1:
+        problems.append(f"{tasks} 'Tasks:' lines (a clean redraw has one)")
+    wide = [i for i, r in enumerate(rows) if len(r) > cols]
+    if wide:
+        problems.append(f"rows {wide[:5]} are wider than the {cols}-column grid")
+    header = next((i for i, r in enumerate(rows) if _TOP_COLUMNS.match(r)), None)
+    if header is not None:
+        if header > 10:
+            problems.append(f"the PID USER header is on row {header}, below the summary area")
+        below = [r for r in rows[header + 1 :] if r.strip()]
+        want = max(0, height - header - 3)
+        if len(below) < want:
+            problems.append(
+                f"{len(below)} process rows under the header; the screen has room for"
+                f" {height - header - 1} (top did not fill the new size)"
+            )
+    return problems
+
+
+def grid_changed(before: Mapping[str, Any], after: Mapping[str, Any]) -> bool:
+    """Whether a ``measure_terminal`` grid (``{"cols", "rows"}``) changed size."""
+    return (before.get("cols"), before.get("rows")) != (after.get("cols"), after.get("rows"))
+
+
+def newest_cached_agent(home: Path, asset: str = PI_AGENT_ASSET) -> Optional[Path]:
+    """The newest ``asset`` binary in the app's agent cache under ``home``.
+
+    The app caches downloads under ``dirs::cache_dir()/termihub/agent-binaries``
+    (``~/Library/Caches`` on macOS, ``~/.cache`` on Linux); the run's app has a
+    scratch ``HOME``, so the cache is inside the run dir.
+    """
+    found = [p for p in home.rglob(asset) if p.is_file() and p.stat().st_size > 0]
+    return max(found, key=lambda p: p.stat().st_mtime) if found else None
+
+
+def sha256_of_line(text: str) -> Optional[str]:
+    """The hex digest of a ``sha256sum`` output line, or ``None``."""
+    match = re.search(r"\b([0-9a-f]{64})\b", text or "")
+    return match.group(1) if match else None
+
+
+def serial_identity_problems(
+    entries: Iterable[Mapping[str, Any]],
+    device: str,
+    *,
+    vendor: str = "0403",
+    product: str = "6001",
+    serial: Optional[str] = None,
+    require_serial: bool = True,
+) -> list[str]:
+    """Whether settings' ``serialDeviceMemory`` holds ``device``'s USB identity.
+
+    The app remembers each listed port's USB ids (#6932); an entry for the
+    agent host (``host`` set) must carry ``vendor`` / ``product``, a serial
+    number (``require_serial``) and, when given, exactly ``serial``.
+    """
+    entry = next(
+        (e for e in entries if isinstance(e, Mapping) and e.get("path") == device and e.get("host")),
+        None,
+    )
+    if entry is None:
+        return [f"no remembered USB identity for {device} on the agent host"]
+    problems = []
+    got = f"{entry.get('vendorId')}:{entry.get('productId')}"
+    if got != f"{vendor}:{product}":
+        problems.append(f"{device} is USB {got}, expected {vendor}:{product}")
+    if require_serial and not str(entry.get("serialNumber") or "").strip():
+        problems.append(f"{device} has no USB serial number")
+    if serial and entry.get("serialNumber") != serial:
+        problems.append(f"{device} serial is {entry.get('serialNumber')!r}, expected {serial!r}")
+    return problems
+
+
+# ── sysfs replug ──────────────────────────────────────────────────────────────
+def ssh_argv(pi: Mapping[str, Any], command: str) -> list[str]:
+    """The ssh call that runs ``command`` on the Pi (key auth, known hosts read only)."""
+    key = str(pi.get("key_path") or "").strip()
+    if not key:
+        raise ValueError("raspberry_pi.key_path is needed to reach the Pi without a password")
+    return [
+        "ssh",
+        "-o", "BatchMode=yes",
+        "-o", "ConnectTimeout=10",
+        "-o", "StrictHostKeyChecking=yes",
+        "-o", "UpdateHostKeys=no",
+        "-o", "IdentitiesOnly=yes",
+        "-o", "IdentityAgent=none",
+        "-i", key,
+        "-p", str(int(pi.get("port") or 22)),
+        f"{pi['user']}@{pi['host']}",
+        command,
+    ]
+
+
+def resolve_command(device: str) -> str:
+    """The read-only shell line that names the USB device behind ``device``."""
+    if not _TTY_DEVICE.match(device):
+        raise ValueError(f"{device!r} is not a /dev/tty<name><n> device path")
+    name = device.rsplit("/", 1)[-1]
+    return (
+        f"p=$(readlink -f /sys/class/tty/{name}/device) || exit 3; "
+        'u=$(dirname "$(dirname "$p")"); '
+        'echo "usb=$(basename "$u")"; '
+        'echo "vid=$(cat "$u/idVendor" 2>/dev/null)"; '
+        'echo "pid=$(cat "$u/idProduct" 2>/dev/null)"; '
+        'echo "serial=$(cat "$u/serial" 2>/dev/null)"; '
+        'echo "class=$(cat "$u/bDeviceClass" 2>/dev/null)"; '
+        'if sudo -n true 2>/dev/null; then echo sudo=yes; else echo sudo=no; fi'
+    )
+
+
+def parse_resolve(output: str) -> dict[str, str]:
+    """``key=value`` lines of :func:`resolve_command`'s output."""
+    found: dict[str, str] = {}
+    for line in (output or "").splitlines():
+        key, sep, value = line.strip().partition("=")
+        if sep and key in ("usb", "vid", "pid", "serial", "class", "sudo"):
+            found[key] = value.strip()
+    return found
+
+
+def replug_problem(info: Mapping[str, str], *, vendor: Optional[str] = None) -> Optional[str]:
+    """Why the run must not unbind the resolved device, or ``None`` when it may."""
+    usb = info.get("usb", "")
+    if not _USB_DEVICE.match(usb):
+        return f"the tty does not sit on a plain USB device (sysfs name {usb!r})"
+    if info.get("class") == _HUB_CLASS:
+        return f"USB device {usb} is a hub; it is never unbound"
+    if not re.fullmatch(r"[0-9a-f]{4}", info.get("vid", "")):
+        return f"USB device {usb} has no vendor id"
+    if vendor and info.get("vid") != vendor.lower():
+        return f"USB device {usb} is vendor {info.get('vid')}, not the listed {vendor}"
+    if info.get("sudo") != "yes":
+        return "passwordless sudo is not available on the Pi"
+    return None
+
+
+def sysfs_command(action: str, usb: str) -> str:
+    """The shell line that unbinds or binds USB device ``usb`` (validated)."""
+    if action not in ("unbind", "bind"):
+        raise ValueError(f"unknown sysfs action {action!r}")
+    if not _USB_DEVICE.match(usb):
+        raise ValueError(f"{usb!r} is not a USB device name")
+    return f"echo {usb} | sudo -n tee /sys/bus/usb/drivers/usb/{action} >/dev/null"
+
+
+@dataclass
+class PiUsbReplug:
+    """Unplug / replug the adapter behind ``device`` on the Pi by sysfs."""
+
+    pi: Mapping[str, Any]
+    device: str
+    usb: Optional[str] = None
+    info: Optional[dict[str, str]] = None
+    unplugged: bool = False
+
+    def _ssh(self, command: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ssh_argv(self.pi, command),
+            capture_output=True,
+            text=True,
+            timeout=SSH_TIMEOUT,
+            check=False,
+        )
+
+    def probe(self, *, vendor: Optional[str] = None) -> Optional[str]:
+        """Resolve the device; ``None`` when unplug/replug can be automated, else why not."""
+        try:
+            done = self._ssh(resolve_command(self.device))
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            return f"cannot reach the Pi by ssh: {exc}"
+        if done.returncode != 0:
+            return f"cannot resolve {self.device} on the Pi: {(done.stderr or done.stdout).strip()[:200]}"
+        self.info = parse_resolve(done.stdout)
+        problem = replug_problem(self.info, vendor=vendor)
+        if problem is None:
+            self.usb = self.info["usb"]
+        return problem
+
+    def _run(self, action: str) -> None:
+        assert self.usb, "probe() first"
+        done = self._ssh(sysfs_command(action, self.usb))
+        if done.returncode != 0:
+            raise AssertionError(
+                f"sysfs {action} of USB {self.usb} failed: {(done.stderr or done.stdout).strip()[:200]}"
+            )
+
+    def unplug(self) -> None:
+        self.unplugged = True
+        self._run("unbind")
+
+    def replug(self) -> None:
+        self._run("bind")
+        self.unplugged = False
+
+    def restore(self) -> None:
+        """Bind the device again if this object unbound it (best effort, for ``finally``)."""
+        if self.unplugged and self.usb:
+            try:
+                self.replug()
+            except (AssertionError, OSError, subprocess.TimeoutExpired):
+                pass
