@@ -139,6 +139,9 @@ termihub-core = { path = "../core", features = [
     "ssh-test-support",
     "fixture-test-support",
     "shell-test-support",
+    # The ranged transfer executor the desktop drives agent uploads with, run
+    # against the real agent binary (#7361, tests/file_replace_integration.rs).
+    "local-transfer",
 ] }
 # `start_paused` for the coordinated-update ack/timeout tests (#1351): the 10 s
 # window is asserted on virtual time, so the tests are instant and immune to
