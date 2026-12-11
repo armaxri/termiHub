@@ -1,37 +1,59 @@
 #!/usr/bin/env bash
 #
-# Release driver for the maintainer (#6274): prepare -> gate -> print the tag command.
+# Release driver for the maintainer (#6274): prepare -> gate -> print the tag
+# command -> watch -> backmerge.
 #
-# Usage: scripts/internal/release-cut.sh <prepare|gate|watch> <X.Y.Z> [--dry-run] [--pr <N>]
+# Usage: scripts/internal/release-cut.sh <prepare|gate|watch|backmerge> <X.Y.Z>
+#                                        [--dry-run] [--pr <N>]
 #
 #   prepare <X.Y.Z>  On a clean develop that equals origin/develop, check that
 #                    origin/main is an ancestor (#6273), that no docs/changes
 #                    fragment is left (#6272) while docs/changes/README.md is still
 #                    there (#7216), that every version source is X.Y.Z
 #                    (release-check.sh --versions-only) and that CHANGELOG.md has a
-#                    "## [X.Y.Z]" section. Then date that heading, cut
+#                    "## [X.Y.Z]" section. It also refuses (#7311) without a green
+#                    release dry run newer than the last change to the release
+#                    workflows, the Tauri bundle configs (updater key), the
+#                    release/updater scripts (stable channel) and the updater
+#                    secrets, without a green nightly System Integration on
+#                    develop, and without a green Update Rehearsal
+#                    (release-cut-readiness.mjs). Then date that heading, cut
 #                    chore/release-X.Y.Z, commit "chore: release vX.Y.Z", push it,
 #                    verify the push with ls-remote and open the PR into main.
-#                    Re-running reuses the pushed branch and the open PR.
+#                    The push runs the pre-push hook (ci-local.sh --quick, a few
+#                    minutes) and shows its output; if it fails, prepare switches
+#                    back to develop and deletes the local branch, so fix the
+#                    cause and re-run. Re-running reuses the pushed branch and
+#                    the open PR.
 #   gate <X.Y.Z>     Require the release PR to be MERGED and take its merge commit.
-#                    Wait for that commit's Code Quality, Dev Build and Security
-#                    Audit push runs (re-running a cancelled one), dispatch
-#                    release-candidate.yml on main if no run exists on the commit,
-#                    wait for it, run release-integration-gate.mjs and print the
-#                    two tag commands.
+#                    Dispatch update-rehearsal.yml on main if no run exists on the
+#                    commit. Wait for that commit's Code Quality, Build, Dev Build
+#                    and Security Audit push runs (re-running a cancelled one),
+#                    dispatch release-candidate.yml on main if no run exists on
+#                    the commit, wait for the Update Rehearsal and the Release
+#                    Candidate, run release-integration-gate.mjs (which requires
+#                    all six) and print the two tag commands.
 #                    prepare and gate both print the release channel
 #                    (release-channel.sh, TERMIHUB_STABLE_RELEASE): a WARNING when
 #                    the tag would be a prerelease that update checks never see.
 #   watch <X.Y.Z>    Follow the Release run of tag vX.Y.Z and summarise Verify
 #                    Integration Lanes, Verify Release Assets, Publish Release, the
-#                    five install smokes and Mark Latest Release.
+#                    five install smokes and Mark Latest Release. On a green run
+#                    it prints the after-release steps, the back-merge first.
+#   backmerge <X.Y.Z>
+#                    After the release: on a clean develop that equals
+#                    origin/develop, merge origin/main into
+#                    chore/back-merge-X.Y.Z with a merge commit, push it and open
+#                    the PR into develop (#6273: without it the next prepare
+#                    refuses on ancestry). A conflict or a failed push aborts,
+#                    switches back to develop and deletes the local branch.
 #
 #   --dry-run        Run every read-only check and print each change instead of
 #                    making it. Never waits: gate and watch report one pass.
 #   --pr <N>         gate: use PR <N> instead of looking up chore/release-X.Y.Z.
 #   -h, --help       Show this help and exit.
 #
-# It NEVER tags, merges, creates or edits a release, or changes repository
+# It NEVER tags, merges a PR, creates or edits a release, or changes repository
 # settings: the tag commands and the branch-protection line are only printed.
 # Needs git, node and an authenticated gh. Test knobs: RELEASE_CUT_POLL (seconds
 # between polls, default 60), RELEASE_CUT_TIMEOUT (seconds per wait, default
@@ -47,7 +69,7 @@ POLL="${RELEASE_CUT_POLL:-60}"
 TIMEOUT="${RELEASE_CUT_TIMEOUT:-21600}"
 
 usage() {
-  sed -n '3,38p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,60p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 die() {
@@ -137,6 +159,43 @@ check_main_ancestry() {
   return 1
 }
 
+# Undo a branch this run cut but could not deliver ($1), say why ($2...) and
+# stop. Leaves develop checked out with a clean tree and no local branch, which
+# is exactly what a re-run needs. Nothing reached origin.
+abort_branch() {
+  local branch="$1"
+  shift
+  git merge --abort 2>/dev/null || true
+  git restore --quiet --staged --worktree -- . 2>/dev/null || true
+  git switch --quiet develop || die "$* (and could not switch back to develop)"
+  git branch --quiet -D "$branch" 2>/dev/null || true
+  die "$*" "Switched back to develop and deleted the local ${branch}; nothing was pushed." \
+    "Fix the cause and re-run."
+}
+
+# Push the current branch $1 and verify it on origin. Not --quiet: the pre-push
+# hook (scripts/hooks/pre-push -> ci-local.sh --quick) runs for minutes and its
+# output is the only explanation of a refusal (#7311, R-12).
+push_branch() {
+  local branch="$1" remote_head local_head
+  if [ "$DRY_RUN" = true ]; then
+    echo "[dry-run] would run: git push -u origin ${branch}"
+    return 0
+  fi
+  info "pushing ${branch} (the pre-push hook runs the quick local checks first)"
+  git push -u origin "$branch" \
+    || abort_branch "$branch" "git push of ${branch} failed (see the output above)."
+  remote_head="$(git ls-remote --heads origin "refs/heads/${branch}" | cut -f1)"
+  local_head="$(git rev-parse HEAD)"
+  if [ -z "$remote_head" ]; then
+    abort_branch "$branch" "the push of ${branch} is not visible on origin."
+  fi
+  [ "$remote_head" = "$local_head" ] \
+    || die "origin/${branch} is ${remote_head}, not the pushed ${local_head}; someone else" \
+      "pushed it. Compare them before going on."
+  info "pushed ${branch} at ${local_head}"
+}
+
 cmd_prepare() {
   local branch="chore/release-${VERSION}" tag="v${VERSION}" title="chore: release v${VERSION}"
 
@@ -188,6 +247,16 @@ cmd_prepare() {
       "fix: add '## [${VERSION}] - Unreleased' with the curated entries on develop"
   fi
 
+  # Entry conditions (#7311): a fresh green release dry run, a green nightly
+  # System Integration and a green Update Rehearsal on develop. Read-only.
+  local readiness=0
+  node scripts/internal/release-cut-readiness.mjs || readiness=$?
+  case "$readiness" in
+    0) ;;
+    1) PREFLIGHT_FAILED=1 ;;
+    *) die "could not read the release dry run and the develop lanes (see above)" ;;
+  esac
+
   [ "$PREFLIGHT_FAILED" -eq 0 ] || die "preflight failed; nothing was changed"
   info "preflight passed"
   report_channel
@@ -220,8 +289,16 @@ cmd_prepare() {
     info "${branch} is already pushed (${remote_head}); only opening the PR"
   else
     if git rev-parse --verify --quiet "refs/heads/${branch}" >/dev/null; then
-      die "a local ${branch} exists but was never pushed; delete it (git branch -D ${branch})" \
-        "and re-run"
+      # Left by an interrupted run. Only the release commit on top of develop is
+      # safe to throw away; anything else is someone's work.
+      local extra
+      extra="$(git log --format=%s "develop..${branch}")"
+      if [ -n "$extra" ] && [ "$extra" != "$title" ]; then
+        die "a local ${branch} exists, was never pushed and holds other commits; look at it" \
+          "(git log develop..${branch}), delete it (git branch -D ${branch}) and re-run"
+      fi
+      info "a local ${branch} from an interrupted run was never pushed; cutting it again"
+      change git branch --quiet -D "$branch"
     fi
     local today="${RELEASE_CUT_DATE:-$(date +%F)}"
     change git switch --quiet -c "$branch"
@@ -237,19 +314,12 @@ cmd_prepare() {
         rm -f "$tmp"
       fi
       change git add CHANGELOG.md
-      change git commit --quiet -m "$title"
+      change git commit --quiet -m "$title" \
+        || abort_branch "$branch" "the commit '${title}' failed (a commit hook?)"
     else
       info "CHANGELOG.md [${VERSION}] already carries a date; no commit needed"
     fi
-    change git push --quiet -u origin "$branch"
-    if [ "$DRY_RUN" = false ]; then
-      remote_head="$(git ls-remote --heads origin "refs/heads/${branch}" | cut -f1)"
-      local local_head
-      local_head="$(git rev-parse HEAD)"
-      [ "$remote_head" = "$local_head" ] \
-        || die "push not visible on origin (${remote_head:-none} != ${local_head}); push again"
-      info "pushed ${branch} at ${local_head}"
-    fi
+    push_branch "$branch"
     change git switch --quiet develop
   fi
 
@@ -297,29 +367,31 @@ newest_run() {
     --json databaseId,status,conclusion --jq '.[] | "\(.databaseId) \(.status) \(.conclusion)"'
 }
 
+# Dispatch workflow $1 on main unless a workflow_dispatch run of it already
+# exists on $SHA. Called once per workflow, before its wait_green.
+ensure_dispatched() {
+  local wf="$1" line main_tip
+  line="$(newest_run "$wf" workflow_dispatch)" || die "could not list runs of ${wf}"
+  [ -z "$line" ] || return 0
+  main_tip="$(git ls-remote --heads origin refs/heads/main | cut -f1)"
+  [ "$main_tip" = "$SHA" ] \
+    || die "main moved on (${main_tip}) since the release merge ${SHA}; ${wf}" \
+      "dispatched on main would grade the newer tip. Release the new tip or dispatch on" \
+      "the release commit by hand."
+  info "${wf}: no run on ${SHA}; dispatching it on main"
+  change gh workflow run "$wf" --ref main
+}
+
 # Wait until the newest $2-event run of workflow $1 on $SHA is green. A cancelled
-# run is re-run once per run id; a failed one is fatal. With $3 = dispatch, a
-# missing run is dispatched on main (once).
+# run is re-run once per run id; a failed one is fatal.
 wait_green() {
-  local wf="$1" event="$2" mode="${3:-}" waited=0 rerun_ids=" " dispatched=false
+  local wf="$1" event="$2" waited=0 rerun_ids=" "
   local line id status conclusion
   while :; do
     line="$(newest_run "$wf" "$event")" || die "could not list runs of ${wf}"
     read -r id status conclusion <<<"${line:-}"
     if [ -z "${id:-}" ]; then
-      if [ "$mode" = dispatch ] && [ "$dispatched" = false ]; then
-        local main_tip
-        main_tip="$(git ls-remote --heads origin refs/heads/main | cut -f1)"
-        [ "$main_tip" = "$SHA" ] \
-          || die "main moved on (${main_tip}) since the release merge ${SHA}; a candidate" \
-            "dispatched on main would grade the newer tip. Release the new tip or dispatch on" \
-            "the release commit by hand."
-        info "${wf}: no run on ${SHA}; dispatching it on main"
-        change gh workflow run "$wf" --ref main
-        dispatched=true
-      else
-        info "${wf}: no ${event} run on ${SHA} yet"
-      fi
+      info "${wf}: no ${event} run on ${SHA} yet"
     elif [ "$status" != completed ]; then
       info "${wf}: run ${id} is ${status}"
     else
@@ -375,10 +447,18 @@ cmd_gate() {
     || die "the merge commit ${SHA} of PR #${number} is not on origin/main"
   info "PR #${number} merged as ${SHA}"
 
+  # The six lanes release-integration-gate.mjs requires on this commit. The
+  # rehearsal needs nothing from the push runs, so it starts first and runs
+  # alongside them. The candidate installs the commit's Dev Build (#5178), so it
+  # is dispatched only once the push runs are green.
+  ensure_dispatched update-rehearsal.yml
   wait_green code-quality.yml push
+  wait_green build.yml push
   wait_green dev-build.yml push
   wait_green security-audit.yml push
-  wait_green release-candidate.yml workflow_dispatch dispatch
+  ensure_dispatched release-candidate.yml
+  wait_green update-rehearsal.yml workflow_dispatch
+  wait_green release-candidate.yml workflow_dispatch
 
   local token repo
   if [ "$DRY_RUN" = true ]; then
@@ -436,6 +516,92 @@ cmd_watch() {
   info "Release run ${id} concluded '${conclusion}': ${url}"
   summarise_release "$id"
   [ "$conclusion" = success ] || exit 1
+  print_after_release
+}
+
+# The steps that follow a green Release run. The back-merge comes first: the
+# dated changelog commit and the merge commit exist only on main, and without
+# them on develop the next prepare refuses on ancestry (#6273).
+print_after_release() {
+  echo ""
+  echo "Next (after the release):"
+  echo "  1. Merge main back into develop (merge commit, never squash or rebase):"
+  echo "       scripts/internal/release-cut.sh backmerge ${VERSION}"
+  echo "     then merge the PR it opens: gh pr merge <PR> --merge"
+  echo "  2. Start the next cycle on develop: CHANGELOG.md keeps an empty '## [Unreleased]'"
+  echo "     above '## [${VERSION}]', and new work goes into docs/changes fragments."
+  echo "  3. If main's pending branch protection was applied for this release, promote it in"
+  echo "     .github/branch-protection.json (move branches.main.pending.protection to"
+  echo "     branches.main.protection, delete branches.main.pending) in a PR into develop."
+  echo "  4. Post-Release Verification: docs/contributing.md"
+}
+
+# ---------------------------------------------------------------------------
+# backmerge
+
+cmd_backmerge() {
+  local branch="chore/back-merge-${VERSION}" title="chore: merge main back into develop after v${VERSION}"
+  [ "$(git rev-parse --abbrev-ref HEAD)" = develop ] \
+    || die "not on develop (on '$(git rev-parse --abbrev-ref HEAD)'); run: git switch develop"
+  [ -z "$(git status --porcelain --untracked-files=no)" ] \
+    || die "the working tree has uncommitted changes; commit or stash them first"
+  git fetch --quiet origin develop main || die "git fetch origin failed"
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/develop)" ] \
+    || die "develop is not equal to origin/develop; fix: git pull --ff-only"
+  if git merge-base --is-ancestor origin/main HEAD; then
+    info "origin/main is already an ancestor of develop; nothing to merge back"
+    return 0
+  fi
+
+  local open_pr
+  open_pr="$(gh pr list --head "$branch" --base develop --state open --json number,url \
+    --jq '.[] | "\(.number) \(.url)"')" || die "could not list pull requests"
+  if [ -n "$open_pr" ]; then
+    info "the back-merge PR #${open_pr% *} is already open: ${open_pr#* }"
+    echo "Next: gh pr merge ${open_pr% *} --merge"
+    return 0
+  fi
+
+  if [ -n "$(git ls-remote --heads origin "refs/heads/${branch}" | cut -f1)" ]; then
+    info "${branch} is already pushed; only opening the PR"
+  else
+    if git rev-parse --verify --quiet "refs/heads/${branch}" >/dev/null; then
+      info "a local ${branch} from an interrupted run was never pushed; cutting it again"
+      change git branch --quiet -D "$branch"
+    fi
+    info "merging origin/main ($(git rev-parse --short origin/main)) into ${branch}"
+    change git switch --quiet -c "$branch"
+    # git's own "Merge ..." message: commitlint skips it only with the capital M.
+    change git merge --quiet --no-ff --no-edit origin/main \
+      || abort_branch "$branch" "origin/main does not merge cleanly into develop." \
+        "Resolve it by hand: git switch -c ${branch} origin/develop && git merge origin/main," \
+        "fix the conflicts, commit with git's default message, push and open a PR into develop."
+    push_branch "$branch"
+    change git switch --quiet develop
+  fi
+
+  local body
+  body="$(mktemp)"
+  cat >"$body" <<EOF
+Merges \`main\` back into \`develop\` after the v${VERSION} release (#6273).
+
+The release commit (the dated \`## [${VERSION}]\` changelog heading) and the release
+merge commit exist only on \`main\`. Until they are on \`develop\`, the next
+\`release-cut.sh prepare\` refuses because \`origin/main\` is not an ancestor.
+
+- Merge with a merge commit (\`gh pr merge <PR> --merge\`), never squash or rebase.
+
+Opened by \`scripts/internal/release-cut.sh backmerge ${VERSION}\`.
+EOF
+  if [ "$DRY_RUN" = true ]; then
+    echo "[dry-run] would run: gh pr create --base develop --head ${branch} --title \"${title}\""
+    sed 's/^/[dry-run]   | /' "$body"
+  else
+    gh pr create --base develop --head "$branch" --title "$title" --body-file "$body"
+  fi
+  rm -f "$body"
+  echo ""
+  echo "Next: when the PR is green: gh pr merge <PR> --merge"
 }
 
 # Print the release-critical jobs of run $1, and the re-run line for failed smokes.
@@ -486,7 +652,7 @@ while [ "$#" -gt 0 ]; do
       PR="$2"
       shift 2
       ;;
-    prepare | gate | watch)
+    prepare | gate | watch | backmerge)
       [ -z "$SUBCOMMAND" ] || die "only one subcommand at a time"
       SUBCOMMAND="$1"
       shift
@@ -516,4 +682,5 @@ case "$SUBCOMMAND" in
   prepare) cmd_prepare ;;
   gate) cmd_gate ;;
   watch) cmd_watch ;;
+  backmerge) cmd_backmerge ;;
 esac
