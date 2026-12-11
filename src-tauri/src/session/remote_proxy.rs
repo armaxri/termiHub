@@ -1051,6 +1051,7 @@ mod files_params {
             connection_id: Some(connection_id.to_string()),
             old_path: from.to_string(),
             new_path: to.to_string(),
+            ..FilesRenameParams::default()
         }
     }
 

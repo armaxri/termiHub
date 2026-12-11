@@ -310,7 +310,13 @@ use termihub_core::monitoring::{
 /// name one session, forward stream, monitored host or tool run stay in
 /// order, and so do each resource's notifications. A desktop of any version
 /// matches responses by id.
-const AGENT_PROTOCOL_VERSION: &str = "0.56.0";
+/// Bumped to 0.57.0 for the additive `replace` / `plan` params of
+/// `connection.files.rename` and the matching `capabilities.fileReplace`
+/// flag (#7361): an upload writes a hidden partial and the agent moves it
+/// over the destination in one step, so a stopped upload never leaves the
+/// file half written. An older desktop never sends them; an older agent is
+/// never sent them and its uploads write in place.
+const AGENT_PROTOCOL_VERSION: &str = "0.57.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -1226,6 +1232,7 @@ fn register_initialize(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
                 serial_port_rescan: true,
                 host_addresses: true,
                 file_truncate: true,
+                file_replace: true,
             },
         };
         result.to_wire_value(&negotiated_version).map_err(|e| {
@@ -2314,8 +2321,15 @@ fn register_files_rename(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow:
                 .map_err(|e| invalid_params("connection.files.rename", e))?;
 
             let browser =
-                resolve_file_browser(&session_manager, &connection_store, p.connection_id).await?;
+                resolve_file_browser(&session_manager, &connection_store, p.connection_id.clone())
+                    .await?;
 
+            if p.replace {
+                return file_ranges::replace(browser.as_ref(), &p).await;
+            }
+            if p.plan {
+                return Err(rpc_err(errors::INVALID_PARAMS, "plan needs replace"));
+            }
             browser
                 .rename(&p.old_path, &p.new_path)
                 .await
@@ -4390,7 +4404,7 @@ mod tests {
     /// requests served side by side (#7343, #7344).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.56.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.57.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and

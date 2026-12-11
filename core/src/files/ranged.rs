@@ -16,6 +16,7 @@
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 
+use super::replace::ReplacePlan;
 use crate::errors::FileError;
 
 /// Largest slice one [`RangedFileAccess`] call moves. Equal to the transfer
@@ -45,6 +46,10 @@ pub const MAX_RANGE_BYTES: u32 = 256 * 1024;
 ///   `len` past the current size fails without changing it) and never
 ///   follows a symlink in `path`'s place or touches a directory, device or
 ///   pipe.
+/// - [`replace_plan`](Self::replace_plan) and
+///   [`replace_file`](Self::replace_file) let an upload write a hidden sibling
+///   and move it over the destination in one step (#7361), so a stopped
+///   upload never leaves the destination half written.
 #[async_trait::async_trait]
 pub trait RangedFileAccess: Send + Sync {
     /// Read at most `len` bytes of `path` from `offset`.
@@ -85,6 +90,29 @@ pub trait RangedFileAccess: Send + Sync {
         let _ = (path, len);
         Err(FileError::NotSupported)
     }
+
+    /// Decide how an upload to `dest` writes it, before any byte is written
+    /// (#7361): staged in the hidden sibling `partial`, which is then created
+    /// (a resumed upload's partial is kept), or in place. In place whenever
+    /// moving a file over `dest` would not be the same as writing it: `dest`
+    /// is a symbolic link, has another hard link, is not a writable regular
+    /// file, or its folder does not take the partial.
+    ///
+    /// The default answers [`FileError::NotSupported`]: the backend cannot
+    /// replace a file in one step, and every upload writes in place.
+    async fn replace_plan(&self, dest: &str, partial: &str) -> Result<ReplacePlan, FileError> {
+        let _ = (dest, partial);
+        Err(FileError::NotSupported)
+    }
+
+    /// Move the finished `partial` over `dest` in one step (#7361), keeping
+    /// the permission bits of the file it replaces. Answers
+    /// [`FileError::NotSupported`] — the default — when that is not possible;
+    /// on any error `dest` is unchanged and `partial` is still there.
+    async fn replace_file(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        let _ = (partial, dest);
+        Err(FileError::NotSupported)
+    }
 }
 
 /// The error a [`RangedFileAccess::shorten`] reports for a `len` past the
@@ -109,7 +137,7 @@ pub fn offset_mismatch(path: &str, present: u64, offset: u64) -> FileError {
     ))
 }
 
-fn io_error(e: std::io::Error, path: &str) -> FileError {
+pub(super) fn io_error(e: std::io::Error, path: &str) -> FileError {
     match e.kind() {
         std::io::ErrorKind::NotFound => FileError::NotFound(path.to_string()),
         std::io::ErrorKind::PermissionDenied => FileError::PermissionDenied(path.to_string()),

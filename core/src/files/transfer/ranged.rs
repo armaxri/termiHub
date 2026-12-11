@@ -28,7 +28,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tracing::debug;
 
 use crate::errors::FileError;
-use crate::files::{FileEntry, RangedFileAccess};
+use crate::files::{FileEntry, RangedFileAccess, ReplacePlan};
 
 use super::attempt::{
     apply_partial_gate, drive_transfer, emit, guard_probe, guard_stall, local_fingerprint,
@@ -63,6 +63,28 @@ pub trait RangedTransferTarget: RangedFileAccess {
     /// upload restarts from zero and the row says why.
     async fn truncate(&self, path: &str, len: u64) -> Result<(), FileError> {
         let _ = (path, len);
+        Err(FileError::NotSupported)
+    }
+
+    /// Decide how an upload to `dest` writes it, before any byte is written
+    /// (#7361): staged in the hidden sibling `partial`, which the far side
+    /// then creates, or in place. See
+    /// [`RangedFileAccess::replace_plan`], which is what the far side runs.
+    ///
+    /// The default answers [`FileError::NotSupported`]: the far side cannot
+    /// replace a file in one step (an agent from before protocol 0.57.0), so
+    /// the upload writes in place.
+    async fn plan_replace(&self, dest: &str, partial: &str) -> Result<ReplacePlan, FileError> {
+        let _ = (dest, partial);
+        Err(FileError::NotSupported)
+    }
+
+    /// Move the finished `partial` over `dest` in one step (#7361), keeping
+    /// the permission bits of the file it replaces. Only called for an upload
+    /// [`plan_replace`](Self::plan_replace) staged. The default answers
+    /// [`FileError::NotSupported`].
+    async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        let _ = (partial, dest);
         Err(FileError::NotSupported)
     }
 
