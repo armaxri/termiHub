@@ -38,6 +38,7 @@ use super::capabilities::{refresh_agent_capabilities, SharedCapabilities};
 use super::files_only::FilesOnlyRoutes;
 use super::io_lanes::{AgentIoSender, CloseBudgetOnDrop, DataCredit, IoBudget, IoLanes, Next};
 use super::session_exit::SessionExitRoutes;
+use super::stale_requests::caller_gave_up;
 use super::stdout_reader::{frame, Frame};
 use super::{
     dispatch_agent_notification, emit_agent_state, emit_agent_state_with_error, evicted_remote_ids,
@@ -106,9 +107,10 @@ fn start_write<L>(
 /// correctness/safety hazard — stale keystrokes would land in a remote shell the
 /// user saw as disconnected — so `SessionInput` is dropped outright. `SessionResize`
 /// is coalesced to the latest dimensions per session so the recovered PTY is sized
-/// correctly without replaying every intermediate drag. Every other command
-/// (registrations, requests, agent-forward, disconnect) is control and is preserved
-/// in its original order. The send-side gate (`send_session_input` while
+/// correctly without replaying every intermediate drag. A `Request` whose caller
+/// already gave up (it timed out during the outage) is dropped too (#7318). Every
+/// other command (registrations, requests still awaited, agent-forward, disconnect)
+/// is control and is preserved in its original order. The send-side gate (`send_session_input` while
 /// `reconnecting`) already drops the bulk of the input; this handles the residue
 /// that slipped in before the flag was set and enforces the resize policy.
 pub(super) fn filter_reconnect_backlog(drained: Vec<AgentIoCommand>) -> Vec<AgentIoCommand> {
@@ -138,6 +140,15 @@ pub(super) fn filter_reconnect_backlog(drained: Vec<AgentIoCommand>) -> Vec<Agen
                     resize_order.push(session_id.clone());
                 }
                 latest_resize.insert(session_id, (cols, rows));
+            }
+            AgentIoCommand::Request {
+                method,
+                response_tx,
+                ..
+            } if caller_gave_up(&response_tx) => {
+                // Its caller timed out during the outage and told the user it
+                // failed: running it now would be behind the user's back (#7318).
+                info!(method = %method, "request dropped after reconnect: its caller gave up");
             }
             other => kept.push(other),
         }
@@ -363,6 +374,13 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                 _ => None,
                             };
                             let _ = reply.send(token);
+                        }
+                        AgentIoCommand::Request { method, response_tx, .. }
+                            if caller_gave_up(&response_tx) =>
+                        {
+                            // Queued so long that its caller timed out: never
+                            // send what nobody waits for (#7318).
+                            info!(method = %method, "request not sent: its caller gave up");
                         }
                         AgentIoCommand::Request { method, params, response_tx } => {
                             request_id += 1;
