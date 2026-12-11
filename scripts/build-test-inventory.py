@@ -261,6 +261,7 @@ MACHINERY_CATEGORIES = frozenset(
         "product_run_settle",
         "profile_defaults",
         "projection",
+        "quit_click_and_late_close",
         "real_host_helpers",
         "relaunch",
         "rerun_budget",
