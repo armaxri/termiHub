@@ -238,3 +238,28 @@ fn a_stopped_container_ends_the_output_stream_with_its_status() {
         Err(mpsc::TryRecvError::Disconnected)
     ));
 }
+
+#[test]
+fn a_lost_session_daemon_ends_the_output_stream() {
+    // #7300: the agent lost the session's daemon without an exit (killed,
+    // panicked, reaped as wedged). It reports the session as ended with the
+    // existing `io_error` cause and no exit code, so the tab ends — on every
+    // desktop since 0.38.0 — instead of staying "Connected".
+    let (mut routes, mut outputs, slot, rx) = registered("s1");
+
+    let handled = route(
+        &mut routes,
+        &mut outputs,
+        CONNECTION_EXIT,
+        json!({ "session_id": "s1", "exit_code": null, "end_cause": "io_error" }),
+    );
+
+    assert!(handled);
+    assert_eq!(slot.end_cause(), Some(SessionEndCause::IoError));
+    assert_eq!(slot.exit_status(), None, "no process status is known");
+    assert!(!outputs.contains_key("s1"), "the output route is dropped");
+    assert!(matches!(
+        rx.try_recv(),
+        Err(mpsc::TryRecvError::Disconnected)
+    ));
+}
