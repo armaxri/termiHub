@@ -1155,4 +1155,81 @@ mod tests {
             "reflected path should be escaped: {html}"
         );
     }
+
+    // ── #7315: the served folder is the limit, links included (SEC-04) ─────────
+
+    /// A router over `shared/`, with a secret next to it (`outside/secret.txt`)
+    /// and, in the root, a link to that file (`leak.txt`), a link to its folder
+    /// (`away`), a real file (`real.txt`) and a link to it (`alias.txt`).
+    #[cfg(unix)]
+    fn router_with_links(directory_listing: bool) -> (tempfile::TempDir, Router) {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().expect("create temp dir");
+        let root = dir.path().join("shared");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::create_dir_all(&outside).expect("outside");
+        std::fs::write(outside.join("secret.txt"), "not shared").expect("secret");
+        std::fs::write(root.join("real.txt"), "shared").expect("real");
+        symlink(outside.join("secret.txt"), root.join("leak.txt")).expect("link to file");
+        symlink(&outside, root.join("away")).expect("link to folder");
+        symlink(root.join("real.txt"), root.join("alias.txt")).expect("link inside");
+        let tracking_state = TrackingState {
+            stats: AtomicServerStats::new(),
+            auth_enabled: false,
+        };
+        let router = build_router(root, directory_listing, tracking_state, None, "Test Realm");
+        (dir, router)
+    }
+
+    /// `ServeDir` follows links, so a file behind a link out of the shared
+    /// folder used to be served (only the listing handler refused it).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_file_behind_a_link_that_leaves_the_root_is_refused() {
+        for directory_listing in [true, false] {
+            for uri in [
+                "/leak.txt",
+                "/away/secret.txt",
+                // The same file, spelled with a percent-escape.
+                "/le%61k.txt",
+            ] {
+                let (_dir, router) = router_with_links(directory_listing);
+                let (status, body) = get(router, uri).await;
+                assert_eq!(
+                    status,
+                    StatusCode::FORBIDDEN,
+                    "{uri} (listing {directory_listing})"
+                );
+                assert!(!body.contains("not shared"), "{uri} leaked the file");
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_folder_behind_a_link_that_leaves_the_root_is_not_listed() {
+        let (_dir, router) = router_with_links(true);
+        let (status, body) = get(router, "/away/").await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(!body.contains("secret.txt"));
+    }
+
+    /// A link that stays inside the shared folder is still served, as is a
+    /// plain file; a missing path is still a 404.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_link_inside_the_root_is_still_served() {
+        for directory_listing in [true, false] {
+            for uri in ["/alias.txt", "/real.txt"] {
+                let (_dir, router) = router_with_links(directory_listing);
+                let (status, body) = get(router, uri).await;
+                assert_eq!(status, StatusCode::OK, "{uri}");
+                assert_eq!(body, "shared");
+            }
+            let (_dir, router) = router_with_links(directory_listing);
+            let (status, _) = get(router, "/missing.txt").await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+        }
+    }
 }

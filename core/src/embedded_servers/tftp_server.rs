@@ -1999,4 +1999,252 @@ mod tests {
         }
         assert_eq!(acks, MAX_RETRIES as usize);
     }
+
+    // ── #7315: an upload never destroys the file it replaces (SEC-03) ──────────
+
+    /// What the folder held under the uploaded name before the upload began.
+    const ORIGINAL: &[u8] = b"the last good config backup";
+
+    /// The names in `dir`, sorted.
+    fn names_in(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .expect("read dir")
+            .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// Run `handle_wrq` for `filename` under `root` against a client that never
+    /// sends anything, to its end.
+    async fn wrq_from_a_silent_client(root: &Path, filename: &str) -> Result<TransferEnd> {
+        let client = UdpSocket::bind("127.0.0.1:0").await.expect("bind client");
+        let peer = client.local_addr().expect("client addr");
+        let stats = AtomicServerStats::new();
+        let shutdown = ShutdownSignal::new();
+        let progress = stats.activity.begin_transfer("WRQ", None, None);
+        handle_wrq(
+            root,
+            filename,
+            peer,
+            "127.0.0.1",
+            1024 * 1024,
+            &stats,
+            &progress,
+            &shutdown,
+        )
+        .await
+    }
+
+    /// Run `handle_rrq` for `filename` under `root` against a client that never
+    /// acknowledges anything, to its end.
+    async fn rrq_from_a_silent_client(root: &Path, filename: &str) -> Result<TransferEnd> {
+        let client = UdpSocket::bind("127.0.0.1:0").await.expect("bind client");
+        let peer = client.local_addr().expect("client addr");
+        let stats = AtomicServerStats::new();
+        let shutdown = ShutdownSignal::new();
+        let progress = stats.activity.begin_transfer("RRQ", None, None);
+        handle_rrq(
+            root,
+            filename,
+            peer,
+            "127.0.0.1",
+            1024 * 1024,
+            &stats,
+            &progress,
+            &shutdown,
+        )
+        .await
+    }
+
+    /// TFTP has no login: one WRQ naming an existing file, followed by silence,
+    /// used to delete that file once the retry budget ran out.
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_wrq_deletes_nothing() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(dir.path().join("router.cfg"), ORIGINAL).expect("seed");
+
+        let outcome = wrq_from_a_silent_client(dir.path(), "router.cfg").await;
+
+        assert!(
+            matches!(outcome, Ok(TransferEnd::TimedOut)),
+            "expected TimedOut, got {outcome:?}"
+        );
+        assert!(
+            std::fs::read(dir.path().join("router.cfg")).ok().as_deref() == Some(ORIGINAL),
+            "a WRQ that sends no data must leave the existing file untouched"
+        );
+        assert_eq!(names_in(dir.path()), ["router.cfg"], "no temp file left");
+    }
+
+    /// A device whose upload drops halfway keeps its previous good copy.
+    #[test]
+    fn an_aborted_wrq_keeps_the_file_it_would_replace() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(dir.path().join("router.cfg"), ORIGINAL).expect("seed");
+        let (client, server_addr, _shutdown, handle) =
+            start_wrq(dir.path().to_path_buf(), "router.cfg", u64::MAX);
+        client
+            .send_to(&data_packet(1, &[0x11u8; BLOCK_SIZE]), server_addr)
+            .expect("send DATA 1");
+        let mut buf = [0u8; 516];
+        let (n, _) = client.recv_from(&mut buf).expect("recv ACK 1");
+        assert_eq!(&buf[..n], &make_ack(1));
+        assert!(
+            std::fs::read(dir.path().join("router.cfg")).ok().as_deref() == Some(ORIGINAL),
+            "a running upload must not write onto the file it replaces"
+        );
+        client
+            .send_to(&error_packet(0, "link lost"), server_addr)
+            .expect("send ERROR");
+
+        let end = handle.join().expect("transfer thread").expect("transfer");
+        assert_eq!(end, TransferEnd::CancelledByClient);
+        assert!(
+            std::fs::read(dir.path().join("router.cfg")).ok().as_deref() == Some(ORIGINAL),
+            "an aborted upload must leave the existing file untouched"
+        );
+        assert_eq!(names_in(dir.path()), ["router.cfg"], "no temp file left");
+    }
+
+    /// An upload stopped by the server shutting down keeps the original too.
+    #[test]
+    fn a_wrq_cut_by_shutdown_keeps_the_file_it_would_replace() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(dir.path().join("router.cfg"), ORIGINAL).expect("seed");
+        let (client, server_addr, shutdown, handle) =
+            start_wrq(dir.path().to_path_buf(), "router.cfg", u64::MAX);
+        client
+            .send_to(&data_packet(1, &[0x22u8; BLOCK_SIZE]), server_addr)
+            .expect("send DATA 1");
+        let mut buf = [0u8; 516];
+        let _ = client.recv_from(&mut buf).expect("recv ACK 1");
+        shutdown.trigger();
+
+        let end = handle.join().expect("transfer thread").expect("transfer");
+        assert_eq!(end, TransferEnd::Aborted);
+        assert!(
+            std::fs::read(dir.path().join("router.cfg")).ok().as_deref() == Some(ORIGINAL),
+            "an upload cut by shutdown must leave the existing file untouched"
+        );
+        assert_eq!(names_in(dir.path()), ["router.cfg"], "no temp file left");
+    }
+
+    /// A finished upload replaces the file, and only then.
+    #[test]
+    fn a_completed_wrq_replaces_the_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(dir.path().join("router.cfg"), ORIGINAL).expect("seed");
+        let (client, server_addr, _shutdown, handle) =
+            start_wrq(dir.path().to_path_buf(), "router.cfg", u64::MAX);
+        client
+            .send_to(&data_packet(1, b"new config"), server_addr)
+            .expect("send DATA 1");
+        let mut buf = [0u8; 516];
+        let (n, _) = client.recv_from(&mut buf).expect("recv ACK 1");
+        assert_eq!(&buf[..n], &make_ack(1));
+
+        let end = handle.join().expect("transfer thread").expect("transfer");
+        assert_eq!(end, TransferEnd::Completed);
+        assert_eq!(
+            std::fs::read(dir.path().join("router.cfg")).expect("read"),
+            b"new config"
+        );
+        assert_eq!(names_in(dir.path()), ["router.cfg"], "no temp file left");
+    }
+
+    // ── #7315: the served folder is the limit, links included (SEC-04) ─────────
+
+    /// A served root with a secret next to it: `outside/secret.txt`, and in the
+    /// root a link to that file (`leak.txt`), a link to its folder (`away`), a
+    /// real file (`real.txt`) and a link to it (`alias.txt`).
+    #[cfg(unix)]
+    fn root_with_links() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path().join("shared");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::create_dir_all(&outside).expect("outside");
+        std::fs::write(outside.join("secret.txt"), b"not shared").expect("secret");
+        std::fs::write(root.join("real.txt"), b"shared").expect("real");
+        symlink(outside.join("secret.txt"), root.join("leak.txt")).expect("link to file");
+        symlink(&outside, root.join("away")).expect("link to folder");
+        symlink(root.join("real.txt"), root.join("alias.txt")).expect("link inside");
+        (dir, root, outside)
+    }
+
+    #[cfg(unix)]
+    #[tokio::test(start_paused = true)]
+    async fn rrq_through_a_link_that_leaves_the_root_is_denied() {
+        let (_dir, root, _outside) = root_with_links();
+        for name in ["leak.txt", "away/secret.txt"] {
+            let outcome = rrq_from_a_silent_client(&root, name).await;
+            assert!(
+                matches!(outcome, Ok(TransferEnd::Denied(_))),
+                "{name}: expected Denied, got {outcome:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rrq_through_a_link_inside_the_root_is_served() {
+        let (_dir, root, _outside) = root_with_links();
+        let (client, peer) = rrq_client();
+        let (_shutdown, handle) = start_rrq(root, "alias.txt", peer, 1024);
+        let mut buf = [0u8; 516];
+        let (n, server_addr) = client.recv_from(&mut buf).expect("recv DATA 1");
+        assert_eq!(&buf[4..n], b"shared");
+        client
+            .send_to(&make_ack(1), server_addr)
+            .expect("send ACK 1");
+        let end = handle.join().expect("transfer thread").expect("transfer");
+        assert_eq!(end, TransferEnd::Completed);
+    }
+
+    /// On a writable server anyone can send a WRQ: a link in the root must not
+    /// let it overwrite (or, before #7315, truncate and delete) a file outside.
+    #[cfg(unix)]
+    #[tokio::test(start_paused = true)]
+    async fn wrq_through_a_link_that_leaves_the_root_is_denied_and_writes_nothing() {
+        let (_dir, root, outside) = root_with_links();
+        for name in ["leak.txt", "away/secret.txt", "away/new.txt"] {
+            let outcome = wrq_from_a_silent_client(&root, name).await;
+            assert!(
+                matches!(outcome, Ok(TransferEnd::Denied(_))),
+                "{name}: expected Denied, got {outcome:?}"
+            );
+        }
+        assert_eq!(
+            std::fs::read(outside.join("secret.txt")).expect("secret"),
+            b"not shared"
+        );
+        assert_eq!(names_in(&outside), ["secret.txt"]);
+    }
+
+    /// A link that stays inside the root still works: the upload replaces the
+    /// file it points at, and the link stays a link.
+    #[cfg(unix)]
+    #[test]
+    fn wrq_through_a_link_inside_the_root_replaces_its_target() {
+        let (_dir, root, _outside) = root_with_links();
+        let (client, server_addr, _shutdown, handle) =
+            start_wrq(root.clone(), "alias.txt", u64::MAX);
+        client
+            .send_to(&data_packet(1, b"updated"), server_addr)
+            .expect("send DATA 1");
+        let mut buf = [0u8; 516];
+        let _ = client.recv_from(&mut buf).expect("recv ACK 1");
+        let end = handle.join().expect("transfer thread").expect("transfer");
+        assert_eq!(end, TransferEnd::Completed);
+        assert_eq!(
+            std::fs::read(root.join("real.txt")).expect("real"),
+            b"updated"
+        );
+        assert!(std::fs::symlink_metadata(root.join("alias.txt"))
+            .expect("alias")
+            .file_type()
+            .is_symlink());
+    }
 }
