@@ -362,6 +362,7 @@ impl FeatureChannels {
         self.files.set_ranges_supported(false);
         self.files.set_realpath_supported(false);
         self.files.set_truncate_supported(false);
+        self.files.set_replace_supported(false);
         self.files.fail_all();
         self.serial_line.set_supported(false);
         self.serial_line.fail_all();
@@ -389,6 +390,11 @@ impl FeatureChannels {
             flags & CAP_FILES != 0
                 && flags & CAP_FILE_RANGES != 0
                 && flags2 & CAP2_FILE_TRUNCATE != 0,
+        );
+        self.files.set_replace_supported(
+            flags & CAP_FILES != 0
+                && flags & CAP_FILE_RANGES != 0
+                && flags2 & CAP2_FILE_REPLACE != 0,
         );
         self.serial_line
             .set_supported(flags2 & CAP2_SERIAL_LINE != 0);

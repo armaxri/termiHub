@@ -35,6 +35,7 @@
       "embeddedServerActivity": false,
       "fileCreateNew": true,
       "fileRanges": false,
+      "fileReplace": true,
       "fileTruncate": true,
       "hostAddresses": true,
       "hostFileAttributeOps": {
@@ -68,6 +69,7 @@
       "embeddedServerActivity": false,
       "fileCreateNew": false,
       "fileRanges": false,
+      "fileReplace": false,
       "fileTruncate": false,
       "hostAddresses": false,
       "maxSessions": 4,

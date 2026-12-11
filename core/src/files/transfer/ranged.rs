@@ -20,6 +20,15 @@
 //! write states the offset it expects, and the far side refuses it when the
 //! file does not hold exactly that many bytes, so a chunk can never be spliced
 //! at the wrong place.
+//!
+//! **Replacing a file (#7361).** Where the far side can rename over a file
+//! ([`RangedTransferTarget::plan_replace`]), an upload writes a hidden sibling
+//! (`.<name>.<id>.termihub-part`) and moves it over the destination only once
+//! every byte has arrived, exactly as the SFTP executor does. A cancel or a
+//! failure then removes only that partial; the file that was there is never
+//! truncated or deleted. Where it cannot — an older agent, a symbolic link,
+//! a file with another hard link, a folder that takes no new file — the
+//! upload writes in place as before and the row says so.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -28,13 +37,13 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tracing::debug;
 
 use crate::errors::FileError;
-use crate::files::{FileEntry, RangedFileAccess};
+use crate::files::{FileEntry, RangedFileAccess, ReplacePlan};
 
 use super::attempt::{
     apply_partial_gate, drive_transfer, emit, guard_probe, guard_stall, local_fingerprint,
     local_partial_size, open_local_dest, open_local_read, probe_timed_out, rehydrate_start_offset,
     settle_attempt, stop_reason, trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd,
-    PartialProbe, Probed, ProgressReporter, ResumeCursor, StopReason, STALL_TIMEOUT,
+    PartialProbe, Probed, ProgressReporter, RemoteDest, ResumeCursor, StopReason, STALL_TIMEOUT,
 };
 use super::registry::{TransferHandle, TransferRegistry};
 use super::state::TransferEvent;
@@ -63,6 +72,28 @@ pub trait RangedTransferTarget: RangedFileAccess {
     /// upload restarts from zero and the row says why.
     async fn truncate(&self, path: &str, len: u64) -> Result<(), FileError> {
         let _ = (path, len);
+        Err(FileError::NotSupported)
+    }
+
+    /// Decide how an upload to `dest` writes it, before any byte is written
+    /// (#7361): staged in the hidden sibling `partial`, which the far side
+    /// then creates, or in place. See
+    /// [`RangedFileAccess::replace_plan`], which is what the far side runs.
+    ///
+    /// The default answers [`FileError::NotSupported`]: the far side cannot
+    /// replace a file in one step (an agent from before protocol 0.57.0), so
+    /// the upload writes in place.
+    async fn plan_replace(&self, dest: &str, partial: &str) -> Result<ReplacePlan, FileError> {
+        let _ = (dest, partial);
+        Err(FileError::NotSupported)
+    }
+
+    /// Move the finished `partial` over `dest` in one step (#7361), keeping
+    /// the permission bits of the file it replaces. Only called for an upload
+    /// [`plan_replace`](Self::plan_replace) staged. The default answers
+    /// [`FileError::NotSupported`].
+    async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        let _ = (partial, dest);
         Err(FileError::NotSupported)
     }
 
@@ -302,12 +333,15 @@ async fn gate_resume(
 async fn run_attempts(
     target: &dyn RangedTransferTarget,
     direction: TransferDirection,
-    remote_path: &str,
+    remote: &RemoteDest,
     local: &LocalEnd,
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
 ) -> AttemptsResult {
+    // A download reads the remote file; an upload writes the partial when it
+    // is staged (#7361).
+    let remote_path = remote.path();
     let mut attempt = 0u32;
     loop {
         if handle.is_cancelled() {
@@ -319,7 +353,7 @@ async fn run_attempts(
         let gated = gate_resume(target, direction, remote_path, local, cursor, handle, sink).await;
         let result = match gated {
             Probed::Done(()) => {
-                run_one(target, direction, remote_path, local, cursor, handle, sink).await
+                run_one(target, direction, remote, local, cursor, handle, sink).await
             }
             Probed::Cancelled => {
                 handle.transition(TransferEvent::Cancel);
@@ -351,7 +385,7 @@ async fn run_attempts(
 async fn run_one(
     target: &dyn RangedTransferTarget,
     direction: TransferDirection,
-    remote_path: &str,
+    remote: &RemoteDest,
     local: &LocalEnd,
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
@@ -367,6 +401,7 @@ async fn run_one(
     );
     let stop_handle = handle.clone();
     let offset = cursor.offset;
+    let remote_path = remote.path();
     let attempt_fut = async {
         match direction {
             TransferDirection::Download => {
@@ -386,7 +421,7 @@ async fn run_one(
                     .map_err(|e| RangedTransferError::remote("move the download into place", e))
             }
             TransferDirection::Upload => {
-                upload_attempt(
+                let outcome = upload_attempt(
                     target,
                     local.path(),
                     remote_path,
@@ -394,7 +429,16 @@ async fn run_one(
                     |t| reporter.report(t),
                     move || stop_reason(&stop_handle),
                 )
-                .await
+                .await?;
+                // Only a completed upload replaces the destination.
+                if let (AttemptOutcome::Completed { .. }, Some((work, dest))) =
+                    (outcome, remote.rename())
+                {
+                    target.replace(work, dest).await.map_err(|e| {
+                        RangedTransferError::remote("move the upload into place", e)
+                    })?;
+                }
+                Ok(outcome)
             }
         }
     };
@@ -411,24 +455,51 @@ async fn run_one(
 }
 
 /// Best-effort cleanup of a partial destination on cancel. Either direction
-/// removes only what the transfer created, never a file the user had (#7299).
-///
-/// An upload writes the remote file in place: the agent protocol has no
-/// rename that replaces a file yet. So a cancel removes the remote file only
-/// when it was not there before the upload (`existed`).
+/// removes only what the transfer created, never a file the user had (#7299):
+/// an upload's own partial, or a destination that was not there before an
+/// in-place upload.
 async fn cleanup_partial(
     target: &dyn RangedTransferTarget,
     direction: TransferDirection,
-    remote_path: &str,
-    existed: bool,
+    remote: &RemoteDest,
     local: &LocalEnd,
 ) {
     match direction {
         TransferDirection::Download => local.discard().await,
-        TransferDirection::Upload if existed => {}
         TransferDirection::Upload => {
-            if let Err(e) = target.remove_file(remote_path).await {
+            let Some(path) = remote.removable() else {
+                return;
+            };
+            if let Err(e) = target.remove_file(path).await {
                 debug!(error = %e, "could not remove partial ranged upload (best-effort)");
+            }
+        }
+    }
+}
+
+/// How a write to `path` on `target` is done (#7361): staged where the far
+/// side can replace the file in one step, in place otherwise. Anything the
+/// plan cannot settle — an older agent, a refused or failed request — writes
+/// in place, and only a destination that was not there may be removed.
+pub(super) async fn plan_write(
+    target: &dyn RangedTransferTarget,
+    path: &str,
+    transfer_id: &str,
+) -> RemoteDest {
+    let staged = RemoteDest::staged(path, transfer_id);
+    match target.plan_replace(path, staged.path()).await {
+        Ok(ReplacePlan::Staged) => staged,
+        Ok(ReplacePlan::InPlace { existed }) => RemoteDest::InPlace {
+            dest: path.to_string(),
+            existed,
+        },
+        Err(e) => {
+            debug!(error = %e, "the far side cannot replace a file; writing in place");
+            // Unknown counts as there.
+            let existed = !matches!(target.stat(path).await, Err(FileError::NotFound(_)));
+            RemoteDest::InPlace {
+                dest: path.to_string(),
+                existed,
             }
         }
     }
@@ -474,19 +545,28 @@ pub async fn run_ranged_transfer(
         }
     };
     let total = baseline.map(|fp| fp.size).unwrap_or_default();
-    // Whether an upload's destination was already there (#7299): a cancel
-    // must not delete it. Unknown counts as there.
-    let existed = match direction {
-        TransferDirection::Download => true,
+    // Decide how an upload writes its destination before any byte is
+    // (#7361). Bounded and cancel-aware (#4672); anything unsettled writes in
+    // place and keeps whatever is there. A download only reads the remote.
+    let untouched = || RemoteDest::InPlace {
+        dest: remote_path.clone(),
+        existed: true,
+    };
+    let remote = match direction {
+        TransferDirection::Download => untouched(),
         TransferDirection::Upload => {
-            let stat = target.stat(&remote_path);
-            !matches!(
-                guard_probe(stat, &handle, STALL_TIMEOUT).await,
-                Probed::Done(Err(FileError::NotFound(_)))
-            )
+            let plan = plan_write(target, &remote_path, &handle.transfer_id);
+            match guard_probe(plan, &handle, STALL_TIMEOUT).await {
+                Probed::Done(remote) => remote,
+                // Cancelled while the far side was planning: it may have
+                // created the partial already. Nothing is written any more,
+                // and the cancel cleanup removes that partial only.
+                Probed::Cancelled => RemoteDest::staged(&remote_path, &handle.transfer_id),
+                Probed::TimedOut => untouched(),
+            }
         }
     };
-    handle.set_in_place(direction == TransferDirection::Upload);
+    handle.set_in_place(remote.in_place() && direction == TransferDirection::Upload);
     let offset = rehydrate_start_offset(start_offset, &handle, baseline, BACKEND);
     handle.set_metrics(offset, total, 0);
     emit(&handle, &sink, TransferPhase::Transferring, None, None);
@@ -496,7 +576,7 @@ pub async fn run_ranged_transfer(
         total,
         baseline,
     };
-    let (remote_path, local, handle, sink) = (&remote_path, &local, &handle, &sink);
+    let (remote, local, handle, sink) = (&remote, &local, &handle, &sink);
     drive_transfer(
         handle,
         &registry,
@@ -504,19 +584,11 @@ pub async fn run_ranged_transfer(
         BACKEND,
         cursor,
         |mut cursor| async move {
-            let result = run_attempts(
-                target,
-                direction,
-                remote_path,
-                local,
-                &mut cursor,
-                handle,
-                sink,
-            )
-            .await;
+            let result =
+                run_attempts(target, direction, remote, local, &mut cursor, handle, sink).await;
             (result, cursor)
         },
-        || cleanup_partial(target, direction, remote_path, existed, local),
+        || cleanup_partial(target, direction, remote, local),
     )
     .await;
 }

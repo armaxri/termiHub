@@ -339,6 +339,8 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 | Desktop Version | Agent Version | Compatible?                                                                                                                              |
 | --------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.58.0        | Yes (the desktop requests 0.24.0; session-less requests wait only for what they work on, see [Ordering](#ordering))                      |
+| 0.24.0          | 0.57.0        | Yes (the desktop requests 0.24.0; `fileReplace` stages an agent-hosted upload, so a cancelled upload keeps the original)                 |
 | 0.24.0          | 0.56.0        | Yes (the desktop requests 0.24.0; independent requests run side by side and are answered in completion order, see [Ordering](#ordering)) |
 | 0.24.0          | 0.55.0        | Yes (the desktop requests 0.24.0; session output is written while a request is in flight, see [Ordering](#ordering))                     |
 | 0.24.0          | 0.54.0        | Yes (the desktop requests 0.24.0; `agent.cancel_deferred_update` cancels the wait for a deferred update)                                 |
@@ -439,6 +441,10 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                               |
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                     |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                      |
+
+**0.58.0 (behaviour, minor)** — no new message. Requests that name no session, forward stream, monitored host or tool run no longer share one lane (#7365). **A session-less request waits only for the earlier requests that work on the same thing:** the files or the processes reached through the same `connection_id` (or the agent host), the same tunnel, the same service instance, or the saved connections. On the agent host and in the saved-connection store, requests that only read run side by side; a request that changes something still runs after every earlier request of its lane and before every later one. Listings that read what no session-less request changes (`health.check`, [`connection.list`](#connectionlist), `tool.list`, …) run beside anything. Before, one slow request — a large [`connection.files.read`](#connectionfilesread), a `tunnel.start` that connects slowly — kept every other file-browser pane, the saved-connections tree, tunnels and services waiting. Settings, updates and methods the agent does not know keep the shared lane. The bounds are unchanged (64 running, 257 held); see [Ordering](#ordering) for the table. There is **no capability flag and nothing to negotiate**: responses were already written in completion order (0.56.0) and matched by `id`, and no request passes an earlier one of its own lane. An older agent serves these requests one at a time, which a desktop reads the same way. **An SSH session the agent hosts stages uploads too (#7370):** [`connection.files.rename`](#connectionfilesrename) with `replace` / `plan` is now forwarded to the session daemon, so an upload into such a session writes a hidden partial and swaps it into place, where it wrote in place and answered `-32013` to the plan in 0.57.0. The request and its fallbacks are those of 0.57.0; a desktop needs no change. The desktop still requests `0.24.0`.
+
+**0.57.0 (additive, minor)** — [`connection.files.rename`](#connectionfilesrename) gains the optional `replace` and `plan` params (#7361), and the `initialize` result gains `capabilities.fileReplace: true` to advertise them. With `replace: true` the agent moves a finished partial over the destination in one step, keeping the permission bits of the file it replaces; with `plan: true` as well it moves nothing and answers whether that is possible. An upload into an agent-hosted session therefore writes `.<name>.<id>.termihub-part` and swaps it into place once every byte has arrived: a cancel, a failure or a lost connection never leaves the destination half written, and a cancel removes only the partial. A destination that is a symbolic link, has another hard link or is not writable, a folder that takes no new file, and a session whose backend cannot rename over a file keep the in-place write. An older desktop never sends the params; an older agent would ignore them and rename, so the desktop sends them only to an agent that advertises `fileReplace` and writes in place otherwise.
 
 **0.56.0 (behaviour, minor)** — no new message. The agent no longer serves requests one at a time (#7343, #7344). **Independent requests run side by side:** a request waits only for the earlier requests of the same session, forward stream, monitored host or tool run, and for nothing else. Before, one slow request — a [`connection.create`](#connectioncreate) waiting for the user's one-time code — kept every later request waiting, so the other terminals on the agent took no input. **Responses are written in completion order**, not request order; they carry the request's `id`, which is how a desktop of every version matches them. **Every notification that no request in flight concerns is written at once:** port-forward data, monitoring data, tool events and a session's exit or state change, not only session output as in 0.55.0. The order of each resource's requests and notifications is unchanged, and a request's own resource still waits for its response; see [Ordering](#ordering). There is **no capability flag and nothing to negotiate**. An older agent serves requests in order and holds more notifications, which a desktop reads the same way; an older desktop already sends requests without waiting for earlier answers and reads responses by id. The desktop still requests `0.24.0`.
 
@@ -646,6 +652,7 @@ On a successful `initialize`, the agent records the client (`client`, `client_ve
 | `capabilities.connectionDescription`      | `boolean`              | Saved connection definitions store a one-line `description` (0.42.0+; absent = `false`, the desktop hides the Description field)                                                                       |
 | `capabilities.serialPortRescan`           | `boolean`              | [`serial.list_ports`](#seriallist_ports) re-enumerates the host's serial ports on demand (0.34.0+; absent = `false`, the desktop keeps the `availableSerialPorts` snapshot)                            |
 | `capabilities.hostAddresses`              | `boolean`              | [`host.addresses`](#hostaddresses) lists the host's IPv4 addresses (0.46.0+; absent = `false`, the desktop lets the address of a file server be typed)                                                 |
+| `capabilities.fileReplace`                | `boolean`              | [`connection.files.rename`](#connectionfilesrename) honors `replace` / `plan`: an upload is staged and swapped into place (0.57.0+; absent = `false`, never send them)                                 |
 | `capabilities.fileTruncate`               | `boolean`              | [`connection.files.truncate`](#connectionfilestruncate) shortens a file so a crashed upload resumes from its checkpoint (0.41.0+; absent = `false`)                                                    |
 | `capabilities.fileCreateNew`              | `boolean`              | [`write_range`](#connectionfileswrite_range) honors `create_new` as an exclusive create on the agent host's own file system (0.30.0+; absent = `false`, never send the flag)                           |
 
@@ -2694,11 +2701,13 @@ Rename or move a file or directory.
 }
 ```
 
-| Param           | Type      | Description                                                     |
-| --------------- | --------- | --------------------------------------------------------------- |
-| `connection_id` | `string?` | Connection to scope the operation to. Omit for local filesystem |
-| `old_path`      | `string`  | Current path                                                    |
-| `new_path`      | `string`  | New path                                                        |
+| Param           | Type       | Description                                                                                                |
+| --------------- | ---------- | ---------------------------------------------------------------------------------------------------------- |
+| `connection_id` | `string?`  | Connection to scope the operation to. Omit for local filesystem                                            |
+| `old_path`      | `string`   | Current path                                                                                               |
+| `new_path`      | `string`   | New path                                                                                                   |
+| `replace`       | `boolean?` | Move `old_path` over `new_path` in one step (0.57.0+, see below). Send only to an agent with `fileReplace` |
+| `plan`          | `boolean?` | With `replace`: move nothing, answer whether the replace is possible (0.57.0+). `-32602` without `replace` |
 
 **Errors:**
 
@@ -2706,6 +2715,77 @@ Rename or move a file or directory.
 - `-32011` Permission denied
 - `-32012` File operation failed
 - `-32013` File browsing not supported
+
+#### Replacing a file in one step (`replace`, 0.57.0+)
+
+An upload that writes straight into its destination truncates it at the first byte, so a cancel, a failure or a lost connection leaves neither the old file nor the new one. With `replace: true` (#7361) the desktop instead writes a hidden sibling of the destination — `.<name>.<transfer id>.termihub-part`, with [`write_range`](#connectionfileswrite_range) — and asks the agent to move it over the destination when every byte has arrived. Until then the destination holds what it held before, and a cancel removes only the partial.
+
+The upload takes two requests around its `write_range` slices:
+
+```mermaid
+sequenceDiagram
+    participant D as Desktop
+    participant A as Agent
+    D->>A: rename {old_path: partial, new_path: dest, replace, plan}
+    alt the destination can be replaced by a rename
+        A-->>D: {staged: true}
+        D->>A: write_range(partial, …) for every chunk
+        D->>A: rename {old_path: partial, new_path: dest, replace}
+        A-->>D: {} (dest now holds the upload)
+    else symbolic link, other hard link, not writable, folder takes no file
+        A-->>D: {staged: false, existed}
+        D->>A: write_range(dest, …) for every chunk (in place, as before 0.57.0)
+    end
+```
+
+**Plan** (`replace: true, plan: true`) — asked before the first byte is written. Nothing is moved. The agent answers `staged: true` and creates `old_path` (empty; a partial a resumed upload already wrote is kept as it is), or `staged: false` when moving a file over `new_path` would not be the same as writing it:
+
+- `new_path` is a symbolic link (a rename would replace the link, not the file it points at), a directory or a special file;
+- `new_path` has more than one hard link (a rename would split it from its other names);
+- `new_path` is not writable (a rename would get around its write protection);
+- its folder does not let the agent create `old_path`, or something that is not a regular file holds that name.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "connection.files.rename",
+  "params": {
+    "old_path": "/srv/.report.pdf.3f9a1c2e.termihub-part",
+    "new_path": "/srv/report.pdf",
+    "replace": true,
+    "plan": true
+  },
+  "id": 22
+}
+```
+
+```json
+{
+  "jsonrpc": "2.0",
+  "result": { "staged": true, "existed": true },
+  "id": 22
+}
+```
+
+| Result Field | Type      | Description                                                                                                                        |
+| ------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `staged`     | `boolean` | `true`: write `old_path`, then replace. `false`: write `new_path` itself                                                           |
+| `existed`    | `boolean` | With `staged: false`: something is at `new_path` now, so a cancelled in-place upload must not delete it. Always `true` when staged |
+
+**Replace** (`replace: true`) — `rename(2)` of `old_path` over `new_path`, after the partial is flushed to disk and given the permission bits of the file it replaces (a file written in place would have kept them). The result is `{}`. The checks of the plan are made again: a `new_path` that has become a symbolic link, a directory, a special file or a file with another hard link is refused with `-32013` and nothing is touched. On any error `new_path` is unchanged and `old_path` is still there.
+
+| Backend                    | `replace`                                                                                            |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Agent host / local session | `rename(2)` within the destination's folder                                                          |
+| SSH session                | `posix-rename@openssh.com` on the session's SFTP server, through the session daemon (0.58.0+, #7370) |
+| Docker, WSL, FTP session   | Not supported (`-32013` to both the plan and the replace)                                            |
+
+**Sessions the agent opens to another machine (0.58.0+, #7370).** Such a session runs its file browser in the session daemon, and the agent forwards the plan and the replace to it. An SSH session answers them as a direct SFTP upload does: `staged: true` when the server offers `posix-rename@openssh.com`, `new_path` is not a symbolic link and has no other hard link (read from the folder listing), and its folder takes the partial; `staged: false` otherwise. The replace copies the mode of the replaced file onto the partial and renames it over `new_path` in one request. A Docker, WSL or FTP session still answers `-32013`, and so does:
+
+- an agent older than 0.58.0, for every session of this kind;
+- a session whose daemon was started by an agent older than 0.58.0 and outlived the agent's update: the daemon does not advertise the two calls, so the agent does not send them. The session stages uploads once it has been closed and opened again.
+
+An upload into such a session writes in place. A desktop reads `-32013`, or any other failure of the plan, as "write in place". It sends `replace` only to an agent that advertises `capabilities.fileReplace`: an older agent ignores the unknown params and would perform a plain rename.
 
 ---
 
@@ -4458,7 +4538,7 @@ Notifications are messages from the agent to the desktop with **no `id` field**.
 
 ### Ordering
 
-This section is the contract for the order in which an agent serves requests and writes responses and notifications (0.56.0+, #7343, #7344). The two earlier contracts are at its end.
+This section is the contract for the order in which an agent serves requests and writes responses and notifications (0.56.0+, #7343, #7344; the lanes of session-less requests 0.58.0+, #7365). The earlier contracts are at its end.
 
 #### Requests
 
@@ -4467,16 +4547,41 @@ The agent runs **independent requests side by side**. A request waits only for t
 | A request that …                                                                                             | runs …                                                                                       |
 | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
 | names a resource in its params: `session_id`, `stream_id`, `host` or `runId` (the first of these it carries) | after the earlier requests that name the same resource, in the order they were read          |
-| names none of them (saved connections, files, services, tunnels, settings, listings)                         | after the earlier requests that name none, in the order they were read                       |
-| is [`connection.create`](#connectioncreate) or [`tool.run`](#toolrun)                                        | at once, beside anything                                                                     |
+| names none of them and has a lane in the table below                                                         | after the earlier requests of that lane it is ordered with (see below)                       |
+| names none of them and has no lane (settings, updates, a method the agent does not know)                     | after the earlier requests that have no lane, in the order they were read                    |
+| is [`connection.create`](#connectioncreate) or [`tool.run`](#toolrun), or only reads (see below)             | at once, beside anything                                                                     |
 | is [`ssh.keyboard_interactive.respond`](#sshkeyboard_interactiverespond)                                     | at once, ahead of everything: it only resolves a waiting prompt                              |
 | is [`initialize`](#initialize) or [`agent.shutdown`](#agentshutdown), or cannot be read (see below)          | alone: after every request read before it has finished, and before any request read after it |
 
 So the input a desktop sends to one session ([`connection.write`](#connectionwrite), `connection.resize`), and the bytes it sends on one forward stream, are applied in the order they were sent, and a session's input never waits for a request of another session. A `connection.create` that waits minutes for a one-time code delays nothing but itself.
 
+##### Session-less requests (0.58.0+)
+
+A request that names no resource is ordered with the requests that work on the same thing, and with nothing else:
+
+| Lane                                           | Requests that only read                                                                                                                                                                                                                                 | Requests that change something                                                                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The files of one `connection_id`               | `connection.files.list`, `.read`, `.read_range`, `.stat`, `.realpath`                                                                                                                                                                                   | `connection.files.write`, `.write_range`, `.truncate`, `.delete`, `.rename`, `.mkdir`, `.set_permissions`, `.set_owner`, `.create_symlink`, `.copy` |
+| The processes of one `connection_id`           | `connection.processes.list`                                                                                                                                                                                                                             | `connection.processes.kill`                                                                                                                         |
+| One tunnel (`tunnelId`)                        | `tunnel.status`                                                                                                                                                                                                                                         | `tunnel.start`, `tunnel.stop`                                                                                                                       |
+| One service instance (`instanceId`/`serverId`) | `service.status`, `embedded_server.activity`                                                                                                                                                                                                            | `service.start`, `service.stop`, `service.pause`, `service.resume`, `embedded_server.clear_activity`                                                |
+| The saved connections                          | `connections.list`                                                                                                                                                                                                                                      | `connections.create`, `.update`, `.delete`, `connections.folders.create`, `.update`, `.delete`                                                      |
+| No lane (the shared one)                       | —                                                                                                                                                                                                                                                       | `agent.settingsUpdate`, `agent.request_update`, `agent.request_deferred_update`, `agent.cancel_deferred_update`, any method the agent does not know |
+| None: beside anything                          | `health.check`, `connection.list`, `connection.list_host_sessions`, `connection.types`, `agent.list_connections`, `agent.crash_reports.*`, `agent.logs.*`, `tool.list`, `service.list`, `docker.list_containers`, `serial.list_ports`, `host.addresses` | —                                                                                                                                                   |
+
+Within a lane:
+
+- **A request that changes something** runs after every earlier request of its lane has finished, and no later request of the lane starts before it has. The chunks of an upload ([`connection.files.write_range`](#connectionfileswrite_range)) and the rename that ends it are applied in the order they were sent, and a listing sent after a `mkdir` sees the folder.
+- **Requests that only read run side by side** in two lanes: the agent host's own files and processes (no `connection_id`) and the saved connections. A reader still waits for every earlier request of its lane that changes something, so it never sees the state from before a change that was sent ahead of it.
+- **The requests of one `connection_id` run one at a time,** readers too, in the order they were read: a session's file and process requests are served by its session daemon, in order.
+- **A file or process request without `connection_id`** (or with `null`) belongs to the agent host's lane. A saved local connection and a local session reach the same file system through a lane of their own: requests in two lanes have no order between them, even when both reach the same file.
+- **A request whose lane id is missing or not a string** (`tunnel.start` without `tunnelId`, a numeric `connection_id`) has no lane and runs on the shared one. The agent answers it with the error it always did.
+
+`agent.shutdown` keeps running alone: it waits for the requests in flight, including a `connection.create` that still waits for a one-time code, and does not cancel them. A desktop that wants to leave sooner closes the connection, which abandons them.
+
 - **Responses are written in completion order,** not request order. Each carries its request's `id`; a client matches responses by `id` and must not assume the next response belongs to the oldest open request.
-- **Requests of different resources have no order between them.** A client that needs one request to take effect before another that names a different resource (or none) waits for the first response before sending the second.
-- **The agent bounds what it holds.** At most 64 requests run at once and at most 257 are held, running or waiting; past that the agent stops reading until one finishes. Nothing is dropped.
+- **Requests of different resources or lanes have no order between them.** A client that needs one request to take effect before another that is not ordered with it — a `service.stop` of one instance before the `service.start` of another on the same port — waits for the first response before sending the second.
+- **The agent bounds what it holds.** At most 64 requests run at once and at most 257 are held, running or waiting; past that the agent stops reading until one finishes. Nothing is dropped. The lanes share these two bounds; none has a queue of its own.
 - **A request the agent cannot read** — not a JSON-RPC object, positional `params`, or a resource id that is not a string — runs alone, as every request did before 0.56.0.
 
 #### Notifications
@@ -4495,10 +4600,11 @@ A desktop therefore must not assume that a response precedes the notifications o
 
 #### Earlier agents
 
+- **0.56.0 and 0.57.0 (#7343)** served every request that names no resource on one lane, one at a time, in the order it read them: a slow file request delayed the saved connections, tunnels and services.
 - **0.55.0 (#7301)** served requests one at a time, in the order it read them (only `ssh.keyboard_interactive.respond` was dispatched during another request). During a request it wrote the prompt notifications and the `connection.output` of sessions the request did not concern; every other notification waited for the response.
 - **Before 0.55.0** the agent wrote nothing but the prompt notifications until the response was out.
 
-A desktop needs no knowledge of which of the three it talks to: it sends requests without waiting for earlier answers, matches responses by `id`, and routes notifications by the resource they name.
+A desktop needs no knowledge of which of them it talks to: it sends requests without waiting for earlier answers, matches responses by `id`, and routes notifications by the resource they name.
 
 ### `connection.output`
 

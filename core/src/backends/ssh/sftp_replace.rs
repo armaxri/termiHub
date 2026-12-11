@@ -35,17 +35,7 @@ use crate::errors::FileError;
 /// The OpenSSH extension that renames over an existing file.
 pub const POSIX_RENAME: &str = "posix-rename@openssh.com";
 
-/// How an upload to a remote path writes it (#7299).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReplacePlan {
-    /// Write the partial beside the destination, then
-    /// [`replace_with`](SftpFileBrowser::replace_with) it over the destination.
-    Staged,
-    /// Write the destination itself. `existed`: a file was there when the
-    /// upload was planned, so a stopped upload may leave it partly written,
-    /// and a cancel must not remove it.
-    InPlace { existed: bool },
-}
+pub use crate::files::ReplacePlan;
 
 /// A raw SFTP session on a channel of its own, with the extensions the server
 /// advertised.

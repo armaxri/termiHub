@@ -41,6 +41,9 @@ struct MemRanged {
     truncatable: bool,
     /// Length of every trim requested, in order.
     trims: Mutex<Vec<u64>>,
+    /// Whether this end renames over a file (#7361); `false` is the
+    /// `RangedTransferTarget::plan_replace` default, an older agent.
+    replaces: bool,
 }
 
 impl MemRanged {
@@ -194,6 +197,31 @@ impl RangedTransferTarget for MemRanged {
             .get_mut(path)
             .ok_or_else(|| FileError::NotFound(path.into()))?;
         file.data.truncate(len as usize);
+        Ok(())
+    }
+
+    async fn plan_replace(
+        &self,
+        _dest: &str,
+        partial: &str,
+    ) -> Result<crate::files::ReplacePlan, FileError> {
+        if !self.replaces {
+            return Err(FileError::NotSupported);
+        }
+        let mut files = self.files.lock().expect("files");
+        files.entry(partial.to_string()).or_insert(MockFile {
+            data: Vec::new(),
+            mtime: 0,
+        });
+        Ok(crate::files::ReplacePlan::Staged)
+    }
+
+    async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        let mut files = self.files.lock().expect("files");
+        let file = files
+            .remove(partial)
+            .ok_or_else(|| FileError::NotFound(partial.into()))?;
+        files.insert(dest.to_string(), file);
         Ok(())
     }
 
@@ -705,3 +733,7 @@ async fn an_end_without_realpath_keeps_the_lexical_check() {
 /// (#5355).
 #[path = "remote_copy_across_tests.rs"]
 mod across;
+
+/// Copies onto an agent end that renames over a file (#7361).
+#[path = "remote_copy_ranged_replace_tests.rs"]
+mod replace;

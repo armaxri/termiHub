@@ -310,7 +310,23 @@ use termihub_core::monitoring::{
 /// name one session, forward stream, monitored host or tool run stay in
 /// order, and so do each resource's notifications. A desktop of any version
 /// matches responses by id.
-const AGENT_PROTOCOL_VERSION: &str = "0.56.0";
+/// Bumped to 0.57.0 for the additive `replace` / `plan` params of
+/// `connection.files.rename` and the matching `capabilities.fileReplace`
+/// flag (#7361): an upload writes a hidden partial and the agent moves it
+/// over the destination in one step, so a stopped upload never leaves the
+/// file half written. An older desktop never sends them; an older agent is
+/// never sent them and its uploads write in place.
+/// Bumped to 0.58.0 for a behaviour change with no new message (#7365):
+/// requests that name no session, forward stream, monitored host or tool
+/// run no longer share one lane. Each waits only for the earlier requests
+/// that work on the same thing — one connection's files or processes, one
+/// tunnel, one service instance, the saved connections — and read-only
+/// listings run beside anything. No request passes an earlier one of its
+/// own lane, and responses were already matched by id. The same version
+/// forwards the `replace` / `plan` of `connection.files.rename` to session
+/// daemons (#7370), so an SSH session the agent hosts stages uploads; the
+/// request is 0.57.0's.
+const AGENT_PROTOCOL_VERSION: &str = "0.58.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -1226,6 +1242,7 @@ fn register_initialize(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
                 serial_port_rescan: true,
                 host_addresses: true,
                 file_truncate: true,
+                file_replace: true,
             },
         };
         result.to_wire_value(&negotiated_version).map_err(|e| {
@@ -2314,8 +2331,15 @@ fn register_files_rename(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow:
                 .map_err(|e| invalid_params("connection.files.rename", e))?;
 
             let browser =
-                resolve_file_browser(&session_manager, &connection_store, p.connection_id).await?;
+                resolve_file_browser(&session_manager, &connection_store, p.connection_id.clone())
+                    .await?;
 
+            if p.replace {
+                return file_ranges::replace(browser.as_ref(), &p).await;
+            }
+            if p.plan {
+                return Err(rpc_err(errors::INVALID_PARAMS, "plan needs replace"));
+            }
             browser
                 .rename(&p.old_path, &p.new_path)
                 .await
@@ -4386,11 +4410,14 @@ mod tests {
     /// and 0.52.0 the optional `details` of `serial.list_ports` (#6932),
     /// 0.53.0 the optional `waiting_for_device` of `connection.reconnect` (#7111),
     /// 0.54.0 `agent.cancel_deferred_update` (#7126), 0.55.0 session
-    /// output written while a request is in flight (#7301), and 0.56.0
-    /// requests served side by side (#7343, #7344).
+    /// output written while a request is in flight (#7301), 0.56.0
+    /// requests served side by side (#7343, #7344), 0.57.0 the
+    /// replacing `connection.files.rename` with its `fileReplace`
+    /// capability (#7361), and 0.58.0 session-less requests ordered only
+    /// with what they work on (#7365).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.56.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.58.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and

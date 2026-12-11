@@ -7,6 +7,7 @@ pub mod local;
 pub mod partial;
 pub mod paste_guard;
 pub mod ranged;
+pub mod replace;
 pub mod shared_fs;
 pub mod transfer;
 pub mod utils;
@@ -14,6 +15,7 @@ pub mod utils;
 pub use browser::FileBrowser;
 pub use local::LocalFileBrowser;
 pub use ranged::{RangedFileAccess, MAX_RANGE_BYTES};
+pub use replace::ReplacePlan;
 
 use serde::{Deserialize, Serialize};
 

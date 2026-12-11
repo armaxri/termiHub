@@ -39,8 +39,9 @@ use termihub_core::files::transfer::{ProgressSink, TransferDirection};
 use termihub_core::files::{FileAttributeOps, FileBrowser, FileEntry, RangedFileAccess};
 use termihub_core::protocol::methods::{
     FilesDeleteParams, FilesMkdirParams, FilesReadRangeParams, FilesReadRangeResult,
-    FilesStatParams, FilesWriteRangeParams, CONNECTION_FILES_DELETE, CONNECTION_FILES_MKDIR,
-    CONNECTION_FILES_READ_RANGE, CONNECTION_FILES_STAT, CONNECTION_FILES_WRITE_RANGE,
+    FilesRenameParams, FilesStatParams, FilesWriteRangeParams, CONNECTION_FILES_DELETE,
+    CONNECTION_FILES_MKDIR, CONNECTION_FILES_READ_RANGE, CONNECTION_FILES_RENAME,
+    CONNECTION_FILES_STAT, CONNECTION_FILES_WRITE_RANGE,
 };
 
 use crate::files::transfer::persist::PersistedGraphicalTarget;
@@ -442,6 +443,14 @@ pub(crate) trait AgentRequests: Send + Sync {
     fn supports_file_truncate(&self, _agent_id: &str) -> bool {
         false
     }
+
+    /// Whether the agent moves a finished partial over a file in one step
+    /// (`capabilities.fileReplace`, protocol 0.57.0, #7361). `false` when
+    /// the agent is older or not connected: such an agent would ignore
+    /// `replace`, so it is never sent one and the upload writes in place.
+    fn supports_file_replace(&self, _agent_id: &str) -> bool {
+        false
+    }
 }
 
 impl AgentRequests for Arc<dyn AgentRpcClient> {
@@ -462,6 +471,11 @@ impl AgentRequests for Arc<dyn AgentRpcClient> {
     fn supports_file_truncate(&self, agent_id: &str) -> bool {
         self.get_capabilities(agent_id)
             .is_some_and(|caps| caps.file_ranges && caps.file_truncate)
+    }
+
+    fn supports_file_replace(&self, agent_id: &str) -> bool {
+        self.get_capabilities(agent_id)
+            .is_some_and(|caps| caps.file_ranges && caps.file_replace)
     }
 }
 
@@ -594,6 +608,32 @@ impl RangedTransferTarget for AgentHostFiles {
             )
             .await?;
         crate::session::remote_proxy::confirm_truncated(reply, path, len)
+    }
+
+    /// `connection.files.rename` with `replace` and `plan` on the agent
+    /// host's own file system (protocol 0.57.0, #7361), for an agent that
+    /// advertises `fileReplace`; an older agent is never asked and the
+    /// upload writes in place.
+    async fn plan_replace(
+        &self,
+        dest: &str,
+        partial: &str,
+    ) -> Result<termihub_core::files::ReplacePlan, FileError> {
+        if !self.agents.supports_file_replace(&self.agent_id) {
+            return Err(FileError::NotSupported);
+        }
+        let params = FilesRenameParams::replace_plan(None, dest, partial);
+        let reply = self.call(CONNECTION_FILES_RENAME, params).await?;
+        crate::session::remote_proxy::replace_plan(reply)
+    }
+
+    /// Move the finished partial over `dest` in one step (#7361).
+    async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        if !self.agents.supports_file_replace(&self.agent_id) {
+            return Err(FileError::NotSupported);
+        }
+        let params = FilesRenameParams::replace(None, partial, dest);
+        self.call(CONNECTION_FILES_RENAME, params).await.map(|_| ())
     }
 }
 

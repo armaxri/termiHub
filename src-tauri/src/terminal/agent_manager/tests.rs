@@ -346,6 +346,7 @@ fn capabilities_round_trip_serialization() {
         connection_description: false,
         serial_port_rescan: false,
         file_truncate: false,
+        file_replace: false,
         host_addresses: false,
         agent_version: String::new(),
         available_shells: vec!["/bin/sh".to_string()],
@@ -972,6 +973,7 @@ fn make_agent_connection_with_tx(command_tx: UnboundedSender<AgentIoCommand>) ->
             connection_description: false,
             serial_port_rescan: false,
             file_truncate: false,
+            file_replace: false,
             host_addresses: false,
             agent_version: String::new(),
         }
@@ -1182,6 +1184,7 @@ pub(super) fn make_wedged_agent_connection() -> (AgentConnection, tokio::task::J
             connection_description: false,
             serial_port_rescan: false,
             file_truncate: false,
+            file_replace: false,
             host_addresses: false,
             agent_version: String::new(),
         }

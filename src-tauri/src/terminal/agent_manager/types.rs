@@ -149,6 +149,13 @@ pub struct AgentCapabilities {
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub file_truncate: bool,
+    /// Whether the agent moves a finished partial over a file in one step
+    /// (`connection.files.rename` with `replace`, protocol 0.57.0, #7361),
+    /// which an agent-hosted upload stages its bytes for. `false` for older
+    /// agents, whose uploads write the destination in place.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub file_replace: bool,
     /// Whether the agent lists its host's network addresses (`host.addresses`,
     /// protocol 0.46.0, #6086), which the file server editor offers to choose
     /// from. `false` for older agents, for which the address is typed.

@@ -454,6 +454,13 @@ pub struct Capabilities {
     /// 0.46.0, #6086). Absent (read as `false`) on older agents, for which the
     /// address is typed.
     pub host_addresses: bool,
+    /// Whether [`CONNECTION_FILES_RENAME`] honors
+    /// [`FilesRenameParams::replace`]: moving a finished partial over a file
+    /// in one step, so an agent-hosted upload never leaves its destination
+    /// half written (protocol 0.57.0, #7361). Absent (read as `false`) on
+    /// older agents, which would ignore the unknown field: the desktop never
+    /// sends it to them and their uploads write in place.
+    pub file_replace: bool,
 }
 
 /// One prompt of a [`KbdInteractivePromptNotification`] round.
@@ -1483,11 +1490,93 @@ pub struct FilesDeleteParams {
     pub is_directory: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Params for [`CONNECTION_FILES_RENAME`].
+///
+/// With [`replace`](Self::replace) (protocol 0.57.0, #7361) the rename is the
+/// last step of a staged upload: `old_path` is the hidden partial the upload
+/// wrote, `new_path` the file it takes the place of.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FilesRenameParams {
     pub connection_id: Option<String>,
     pub old_path: String,
     pub new_path: String,
+    /// Move `old_path` over `new_path` in one step, keeping the permission
+    /// bits of the file it replaces (protocol 0.57.0, #7361). The agent
+    /// answers `-32013` without touching anything when that is not the same
+    /// as writing `new_path`: it is a symbolic link, has another hard link or
+    /// is not a regular file, or the session cannot rename over a file.
+    /// Omitted when `false`, so the request is unchanged for older agents;
+    /// send it only to an agent that advertises
+    /// [`Capabilities::file_replace`], since an older one ignores it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replace: bool,
+    /// With `replace`: move nothing, only answer whether the replace is
+    /// possible ([`FilesReplacePlanResult`]), creating `old_path` (empty, or
+    /// kept as it is) to prove its folder takes it. Asked before the first
+    /// byte of an upload is written.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plan: bool,
+}
+
+impl FilesRenameParams {
+    /// Ask whether an upload to `dest` can be staged in `partial` (#7361).
+    pub fn replace_plan(connection_id: Option<String>, dest: &str, partial: &str) -> Self {
+        Self {
+            plan: true,
+            ..Self::replace(connection_id, partial, dest)
+        }
+    }
+
+    /// Move the finished `partial` over `dest` in one step (#7361).
+    pub fn replace(connection_id: Option<String>, partial: &str, dest: &str) -> Self {
+        Self {
+            connection_id,
+            old_path: partial.to_string(),
+            new_path: dest.to_string(),
+            replace: true,
+            plan: false,
+        }
+    }
+}
+
+/// Result of [`CONNECTION_FILES_RENAME`] with `replace` and `plan` (#7361):
+/// how the upload writes its destination.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FilesReplacePlanResult {
+    /// The partial is ready and can be moved over the destination when the
+    /// upload is done. `false`: write the destination itself.
+    pub staged: bool,
+    /// A file is at the destination now, so a cancelled in-place upload must
+    /// not remove it.
+    pub existed: bool,
+}
+
+impl From<crate::files::ReplacePlan> for FilesReplacePlanResult {
+    fn from(plan: crate::files::ReplacePlan) -> Self {
+        use crate::files::ReplacePlan;
+        match plan {
+            ReplacePlan::Staged => Self {
+                staged: true,
+                existed: true,
+            },
+            ReplacePlan::InPlace { existed } => Self {
+                staged: false,
+                existed,
+            },
+        }
+    }
+}
+
+impl From<FilesReplacePlanResult> for crate::files::ReplacePlan {
+    fn from(result: FilesReplacePlanResult) -> Self {
+        if result.staged {
+            Self::Staged
+        } else {
+            Self::InPlace {
+                existed: result.existed,
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -3196,6 +3285,7 @@ mod tests {
                 serial_port_rescan: true,
                 file_truncate: true,
                 host_addresses: true,
+                file_replace: true,
                 available_shells: vec!["/bin/bash".to_string(), "/bin/zsh".to_string()],
                 available_serial_ports: vec!["/dev/ttyUSB0".to_string()],
                 docker_available: false,
@@ -3240,6 +3330,7 @@ mod tests {
         assert_eq!(v["capabilities"]["hostAddresses"], true);
         // #5736: the agent serves `connection.files.truncate`.
         assert_eq!(v["capabilities"]["fileTruncate"], true);
+        assert_eq!(v["capabilities"]["fileReplace"], true);
         assert!(v["capabilities"]["availableDockerImages"]
             .as_array()
             .unwrap()
@@ -4367,6 +4458,56 @@ mod tests {
         let params: FilesRenameParams = serde_json::from_value(json).unwrap();
         assert_eq!(params.old_path, "/a.txt");
         assert_eq!(params.new_path, "/b.txt");
+        assert!(!params.replace && !params.plan, "absent reads as false");
+        // A plain rename is unchanged on the wire for older agents.
+        assert_eq!(
+            serde_json::to_value(&params).unwrap()["replace"],
+            Value::Null
+        );
+    }
+
+    #[test]
+    fn files_rename_replace_wire_shape() {
+        let v = serde_json::to_value(FilesRenameParams::replace_plan(
+            Some("sess-1".into()),
+            "/srv/a.txt",
+            "/srv/.a.txt.t1.termihub-part",
+        ))
+        .unwrap();
+        assert_eq!(
+            v,
+            json!({
+                "connection_id": "sess-1",
+                "old_path": "/srv/.a.txt.t1.termihub-part",
+                "new_path": "/srv/a.txt",
+                "replace": true,
+                "plan": true,
+            })
+        );
+        let v = serde_json::to_value(FilesRenameParams::replace(None, "/p", "/d")).unwrap();
+        assert_eq!(
+            v,
+            json!({"connection_id": null, "old_path": "/p", "new_path": "/d", "replace": true})
+        );
+    }
+
+    #[test]
+    fn files_replace_plan_result_maps_to_the_plan() {
+        use crate::files::ReplacePlan;
+        for plan in [
+            ReplacePlan::Staged,
+            ReplacePlan::InPlace { existed: true },
+            ReplacePlan::InPlace { existed: false },
+        ] {
+            let wire = serde_json::to_value(FilesReplacePlanResult::from(plan)).unwrap();
+            let back: FilesReplacePlanResult = serde_json::from_value(wire).unwrap();
+            assert_eq!(ReplacePlan::from(back), plan);
+        }
+        let v = serde_json::to_value(FilesReplacePlanResult::from(ReplacePlan::InPlace {
+            existed: false,
+        }))
+        .unwrap();
+        assert_eq!(v, json!({"staged": false, "existed": false}));
     }
 
     #[test]

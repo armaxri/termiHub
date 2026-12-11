@@ -21,7 +21,7 @@ use crate::io::transport::NotificationSender;
 use termihub_core::connection::{Capabilities, ConnectionType, OutputReceiver, SettingsSchema};
 use termihub_core::errors::{FileError, SessionError};
 use termihub_core::files::paste_guard::{ensure_paste_allowed, real_path, PathCanonicalizer};
-use termihub_core::files::{FileBrowser, FileEntry, RangedFileAccess};
+use termihub_core::files::{FileBrowser, FileEntry, RangedFileAccess, ReplacePlan};
 
 /// An in-memory file tree standing in for the session backend's browser (an
 /// SFTP channel, a `docker exec`, an FTP control connection).
@@ -39,6 +39,14 @@ struct FakeFiles {
     /// Resolves real paths on the local filesystem, like an agent-hosted
     /// local or SSH session's backend (#5333).
     resolves: bool,
+    /// Moves a partial over a file in one step, like SFTP with
+    /// `posix-rename@openssh.com` (#7370).
+    replaces: bool,
+    /// Paths a rename must not replace: a symbolic link, a file with another
+    /// hard link.
+    linked: StdMutex<Vec<String>>,
+    /// Replace plans and replaces that reached the backend.
+    replace_calls: AtomicUsize,
 }
 
 #[async_trait::async_trait]
@@ -99,6 +107,32 @@ impl RangedFileAccess for FakeFiles {
         }
         file.truncate(len as usize);
         Ok(file.len() as u64)
+    }
+    async fn replace_plan(&self, dest: &str, partial: &str) -> Result<ReplacePlan, FileError> {
+        self.replace_calls.fetch_add(1, Ordering::SeqCst);
+        if !self.replaces {
+            return Err(FileError::NotSupported);
+        }
+        let mut files = self.files.lock().unwrap();
+        let existed = files.contains_key(dest);
+        if self.linked.lock().unwrap().iter().any(|p| p == dest) {
+            return Ok(ReplacePlan::InPlace { existed });
+        }
+        // A resumed upload's partial is kept.
+        files.entry(partial.into()).or_default();
+        Ok(ReplacePlan::Staged)
+    }
+    async fn replace_file(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        self.replace_calls.fetch_add(1, Ordering::SeqCst);
+        if !self.replaces {
+            return Err(FileError::NotSupported);
+        }
+        let mut files = self.files.lock().unwrap();
+        let data = files
+            .remove(partial)
+            .ok_or_else(|| FileError::NotFound(partial.into()))?;
+        files.insert(dest.into(), data);
+        Ok(())
     }
 }
 
@@ -851,5 +885,173 @@ async fn a_pre_truncate_daemon_is_never_asked_to_shorten() {
         .await
         .expect("answered at once, without a request");
     assert!(matches!(shortened, Err(FileError::NotSupported)));
+    assert_eq!(requests.load(Ordering::SeqCst), 0, "nothing was sent");
+}
+
+/// An upload into a daemon-hosted session is staged through the session's
+/// own backend (#7370): the plan creates the partial, the chunks land in it
+/// while the destination keeps every byte, and the replace moves it over the
+/// destination in one step. A destination a rename must not replace is
+/// planned in place.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_daemon_session_stages_an_upload_through_its_backend() {
+    let endpoint = unique_endpoint("replace");
+    let files = Arc::new(FakeFiles {
+        ranges: true,
+        replaces: true,
+        ..FakeFiles::default()
+    });
+    files
+        .files
+        .lock()
+        .unwrap()
+        .insert("/srv/a.txt".into(), b"the original".to_vec());
+    files.linked.lock().unwrap().push("/srv/link.txt".into());
+    let _out = spawn_daemon(&endpoint, Some(files.clone())).await;
+    let client = DaemonClient::connect("s".into(), endpoint, notification_tx())
+        .await
+        .expect("worker attaches");
+    let browser = client.file_browser().expect("file capability");
+    let ranged = browser.ranged().expect("ranges advertised");
+    let partial = "/srv/.a.txt.t1.termihub-part";
+
+    assert_eq!(
+        ranged.replace_plan("/srv/a.txt", partial).await.unwrap(),
+        ReplacePlan::Staged
+    );
+    assert!(
+        files.files.lock().unwrap().contains_key(partial),
+        "the plan created the partial"
+    );
+    ranged.write_range(partial, 0, b"the new ").await.unwrap();
+    ranged.write_range(partial, 8, b"content").await.unwrap();
+    assert_eq!(
+        files.files.lock().unwrap()["/srv/a.txt"],
+        b"the original",
+        "untouched until the replace"
+    );
+
+    ranged.replace_file(partial, "/srv/a.txt").await.unwrap();
+    {
+        let stored = files.files.lock().unwrap();
+        assert_eq!(stored["/srv/a.txt"], b"the new content");
+        assert!(!stored.contains_key(partial), "the partial moved");
+    }
+
+    // What a rename must not replace is written in place; nothing is created.
+    assert_eq!(
+        ranged
+            .replace_plan("/srv/link.txt", "/srv/.link.txt.t2.termihub-part")
+            .await
+            .unwrap(),
+        ReplacePlan::InPlace { existed: false }
+    );
+    assert!(!files
+        .files
+        .lock()
+        .unwrap()
+        .contains_key("/srv/.link.txt.t2.termihub-part"));
+    // A failed replace keeps its typed error across the socket.
+    assert!(matches!(
+        ranged
+            .replace_file("/srv/.gone.termihub-part", "/srv/a.txt")
+            .await,
+        Err(FileError::NotFound(_))
+    ));
+    assert_eq!(
+        files.files.lock().unwrap()["/srv/a.txt"],
+        b"the new content"
+    );
+}
+
+/// A backend that cannot rename over a file (FTP, Docker, WSL) answers
+/// `NotSupported` through the daemon, so the upload writes in place.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_daemon_backend_that_cannot_replace_is_not_supported() {
+    let endpoint = unique_endpoint("no-replace");
+    let files = Arc::new(FakeFiles {
+        ranges: true,
+        ..FakeFiles::default()
+    });
+    let _out = spawn_daemon(&endpoint, Some(files.clone())).await;
+    let client = DaemonClient::connect("s".into(), endpoint, notification_tx())
+        .await
+        .expect("worker attaches");
+    let browser = client.file_browser().expect("file capability");
+    let ranged = browser.ranged().expect("ranges advertised");
+
+    assert!(matches!(
+        ranged.replace_plan("/a", "/.a.t.termihub-part").await,
+        Err(FileError::NotSupported)
+    ));
+    assert!(matches!(
+        ranged.replace_file("/.a.t.termihub-part", "/a").await,
+        Err(FileError::NotSupported)
+    ));
+    assert_eq!(
+        files.replace_calls.load(Ordering::SeqCst),
+        2,
+        "the backend itself answered"
+    );
+    assert!(
+        files.files.lock().unwrap().is_empty(),
+        "nothing was created"
+    );
+}
+
+/// A daemon from before #7370 (it survives agent upgrades) advertises
+/// truncate but not the replacing rename: the worker answers `NotSupported`
+/// at once, without a request the daemon would drop, and the upload writes
+/// in place as it did before.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pre_replace_daemon_is_never_asked_to_replace() {
+    let endpoint = unique_endpoint("pre-replace");
+    let mut listener = DaemonListener::bind(&endpoint).await.expect("bind");
+    let requests = Arc::new(AtomicUsize::new(0));
+    let seen = requests.clone();
+    tokio::spawn(async move {
+        let (mut reader, mut writer) = listener.accept().await.expect("accept");
+        let intent = protocol::read_frame_async(&mut reader).await;
+        assert!(matches!(intent, Ok(Some(f)) if f.msg_type == MSG_ATTACH_INTENT));
+        protocol::write_frame_async(
+            &mut writer,
+            protocol::MSG_CAPABILITIES,
+            &[
+                protocol::CAP_FILES | protocol::CAP_FILE_RANGES | protocol::CAP_FILE_REALPATH,
+                protocol::CAP2_FILE_TRUNCATE,
+            ],
+        )
+        .await
+        .unwrap();
+        protocol::write_frame_async(&mut writer, MSG_READY, &[])
+            .await
+            .unwrap();
+        while let Ok(Some(frame)) = protocol::read_frame_async(&mut reader).await {
+            if frame.msg_type == protocol::MSG_FILE_REQUEST {
+                seen.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        listener.cleanup();
+    });
+
+    let client = DaemonClient::connect("s".into(), endpoint, notification_tx())
+        .await
+        .expect("worker attaches");
+    let browser = client.file_browser().expect("files advertised");
+    let ranged = browser.ranged().expect("ranges advertised");
+    let planned = tokio::time::timeout(
+        Duration::from_secs(5),
+        ranged.replace_plan("/a", "/.a.t.termihub-part"),
+    )
+    .await
+    .expect("answered at once, without a request");
+    assert!(matches!(planned, Err(FileError::NotSupported)));
+    let replaced = tokio::time::timeout(
+        Duration::from_secs(5),
+        ranged.replace_file("/.a.t.termihub-part", "/a"),
+    )
+    .await
+    .expect("answered at once, without a request");
+    assert!(matches!(replaced, Err(FileError::NotSupported)));
     assert_eq!(requests.load(Ordering::SeqCst), 0, "nothing was sent");
 }
