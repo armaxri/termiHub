@@ -535,3 +535,126 @@ fn the_drained_history_delta_is_append_only_between_resets() {
         [(_, HistoryDelta::Reset(None))]
     ));
 }
+
+// ── The retained stats cache is bounded (#7329, REL-28) ──────────────────────
+
+/// Open, sample and close one monitor per session id, as closing tabs does.
+fn open_sample_close(store: &SystemMonitorStore, key: &str, cpu: f64) {
+    store.open(key, None, None);
+    store.opened(key);
+    store.stats(key, sample("host", cpu));
+    store.close(key);
+}
+
+fn cached_keys(store: &SystemMonitorStore) -> Vec<String> {
+    let mut keys: Vec<String> = store.snapshot()["statsCache"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect();
+    keys.sort();
+    keys
+}
+
+#[test]
+fn closed_monitors_keep_only_the_newest_cached_stats() {
+    // The key is the session id, new for every session: without a bound the
+    // cache, and every region snapshot with it, grew for the life of the app.
+    let store = SystemMonitorStore::new();
+    let total = RETAINED_STATS_CACHE + 8;
+    for i in 0..total {
+        open_sample_close(&store, &format!("s{i:03}"), i as f64);
+    }
+
+    let expected: Vec<String> = (8..total).map(|i| format!("s{i:03}")).collect();
+    assert_eq!(cached_keys(&store), expected);
+    assert!(store.cached_stats("s000").is_none(), "the oldest is evicted");
+    // The newest closed monitor still primes a reconnect.
+    let newest = format!("s{:03}", total - 1);
+    store.open(&newest, None, None);
+    assert_eq!(
+        store.get(&newest).unwrap().stats.unwrap().cpu_usage_percent,
+        (total - 1) as f64
+    );
+}
+
+#[test]
+fn a_live_monitor_never_loses_its_cached_stats() {
+    let store = SystemMonitorStore::new();
+    store.open("live", None, None);
+    store.opened("live");
+    store.stats("live", sample("host", 7.0));
+    for i in 0..RETAINED_STATS_CACHE * 2 {
+        open_sample_close(&store, &format!("s{i:03}"), 1.0);
+    }
+    assert_eq!(store.cached_stats("live").unwrap().cpu_usage_percent, 7.0);
+    assert_eq!(cached_keys(&store).len(), RETAINED_STATS_CACHE + 1);
+}
+
+#[test]
+fn a_reopened_monitor_is_live_again_and_not_evicted_as_closed() {
+    let store = SystemMonitorStore::new();
+    open_sample_close(&store, "back", 9.0);
+    store.open("back", None, None);
+    for i in 0..RETAINED_STATS_CACHE {
+        open_sample_close(&store, &format!("s{i:03}"), 1.0);
+    }
+    assert!(store.cached_stats("back").is_some(), "live monitors are kept");
+    // Closed again, it is the newest closed one and stays.
+    store.close("back");
+    assert!(store.cached_stats("back").is_some());
+    assert_eq!(cached_keys(&store).len(), RETAINED_STATS_CACHE);
+    assert!(store.cached_stats("s000").is_none(), "the oldest went instead");
+}
+
+#[test]
+fn an_evicted_cache_entry_is_removed_from_the_region() {
+    let store = SystemMonitorStore::new();
+    for i in 0..RETAINED_STATS_CACHE {
+        open_sample_close(&store, &format!("s{i:03}"), 1.0);
+    }
+    let _ = store.drain_delta();
+
+    open_sample_close(&store, "one-more", 2.0);
+    let delta = store.drain_delta();
+    let removed: Vec<&str> = delta
+        .stats_cache
+        .iter()
+        .filter(|(_, value)| value.is_none())
+        .map(|(key, _)| key.as_str())
+        .collect();
+    assert_eq!(removed, vec!["s000"], "the eviction reaches subscribers");
+}
+
+#[test]
+fn samples_for_monitors_that_are_not_open_are_bounded_too() {
+    // A late sample for a monitor that already closed only refreshes the cache.
+    let store = SystemMonitorStore::new();
+    for i in 0..RETAINED_STATS_CACHE + 5 {
+        store.stats(&format!("late{i:03}"), sample("host", 1.0));
+    }
+    assert_eq!(cached_keys(&store).len(), RETAINED_STATS_CACHE);
+    assert!(store.cached_stats("late000").is_none());
+}
+
+#[test]
+fn a_replace_keeps_the_cache_of_its_monitors_and_bounds_the_rest() {
+    let source = SystemMonitorStore::new();
+    source.open("live", Some("host-a".to_string()), None);
+    source.opened("live");
+    source.stats("live", sample("host-a", 42.0));
+    let view = source.snapshot();
+    let monitors = serde_json::from_value(view["monitors"].clone()).unwrap();
+    let mut stats_cache: HashMap<String, SystemStats> =
+        serde_json::from_value(view["statsCache"].clone()).unwrap();
+    for i in 0..RETAINED_STATS_CACHE + 10 {
+        stats_cache.insert(format!("old{i:03}"), sample("host", 1.0));
+    }
+
+    let store = SystemMonitorStore::new();
+    store.replace(monitors, stats_cache, HashMap::new());
+
+    assert!(store.cached_stats("live").is_some());
+    assert_eq!(cached_keys(&store).len(), RETAINED_STATS_CACHE + 1);
+}

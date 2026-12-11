@@ -165,3 +165,72 @@ async fn a_close_against_an_agent_that_never_confirms_still_aborts_the_push_task
         .expect_err("an aborted task drops its sender");
     assert!(tasks.lock().await.is_empty());
 }
+
+// ── A closed session leaves nothing behind (#7329, REL-28) ───────────────────
+
+/// A session that is closed without the frontend stopping its monitor first:
+/// the push task and the agent override go with it.
+#[tokio::test(start_paused = true)]
+async fn a_closed_session_drops_its_push_task_and_its_agent_monitor() {
+    let (sessions, tasks, overrides): (Sessions, Tasks, Overrides) = Default::default();
+    let controller = MonitoringController::new(&sessions, &tasks, &overrides);
+    let agent = agent_refusing_unsubscribe(0);
+    let (mut stats, aborted) =
+        start_agent_monitor("closed-session", &agent, &controller, &overrides).await;
+
+    controller.forget_closed_session("sess").await;
+
+    tokio::time::timeout(Duration::from_secs(3), aborted)
+        .await
+        .expect("push task aborted promptly")
+        .expect_err("an aborted task drops its sender");
+    assert!(tasks.lock().await.is_empty(), "no push task left");
+    assert!(overrides.lock().await.is_empty(), "no override left");
+    assert!(agent.monitoring_routes.lock().unwrap().is_empty());
+    assert!(stats.recv().await.is_none(), "the status driver ended");
+    assert_eq!(unsubscribes(&agent), 1, "the agent's monitor was stopped");
+}
+
+#[tokio::test]
+async fn forgetting_a_session_leaves_other_sessions_monitors_alone() {
+    let (sessions, tasks, overrides): (Sessions, Tasks, Overrides) = Default::default();
+    let controller = MonitoringController::new(&sessions, &tasks, &overrides);
+    let (task, mut other_aborted) = pending_task();
+    controller.spawn_and_register("other", task).await;
+
+    controller.forget_closed_session("sess").await;
+    controller.forget_closed_session("never-monitored").await;
+
+    assert_eq!(tasks.lock().await.len(), 1);
+    assert!(
+        other_aborted.try_recv().is_err_and(|e| matches!(
+            e,
+            tokio::sync::oneshot::error::TryRecvError::Empty
+        )),
+        "the other session's push task still runs"
+    );
+}
+
+/// A session that ended by itself (its stream closed) is never "closed" by the
+/// frontend's monitor stop: its finished push task must not stay registered
+/// for the rest of the process.
+#[tokio::test]
+async fn a_finished_push_task_is_dropped_when_the_next_monitor_starts() {
+    let (sessions, tasks, overrides): (Sessions, Tasks, Overrides) = Default::default();
+    let controller = MonitoringController::new(&sessions, &tasks, &overrides);
+    for i in 0..20 {
+        controller
+            .spawn_and_register(&format!("ended-{i}"), async {})
+            .await;
+    }
+    // Let the twenty no-op tasks finish.
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+
+    let (task, _aborted) = pending_task();
+    controller.spawn_and_register("live", task).await;
+
+    let registered: Vec<String> = tasks.lock().await.keys().cloned().collect();
+    assert_eq!(registered, vec!["live".to_string()], "{registered:?}");
+}
