@@ -7,7 +7,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { platform, tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -16,7 +16,7 @@ const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), "native-
 const HAS_PWSH = spawnSync("pwsh", ["-NoProfile", "-Command", "exit 0"]).status === 0;
 // The suites that write a config stand a shell script in for sshd.exe (its
 // `-t` check), which Windows cannot run; there the real sshd is the judge.
-const HAS_FAKE_SSHD = HAS_PWSH && process.platform !== "win32";
+const HAS_FAKE_SSHD = HAS_PWSH && platform() !== "win32";
 
 /** Define the named functions of the fixture, then run `body`. */
 function run(functions, body) {
