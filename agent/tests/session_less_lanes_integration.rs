@@ -35,6 +35,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use serde_json::{json, Value};
 use tempfile::TempDir;
+use termihub_core::backends::local_shell_scratch_env::ScratchShellEnv;
 
 mod common;
 
@@ -67,6 +68,10 @@ impl StdioAgent {
         let stderr = std::fs::File::create(home.path().join("agent.stderr")).expect("stderr file");
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_termihub-agent"));
         cmd.arg("--stdio")
+            // The suite saves a local connection: whatever shell the agent
+            // might start gets the scratch shell environment (#6759). First,
+            // so this agent's own scratch home and XDG folders below win.
+            .envs(ScratchShellEnv::shared().vars())
             // Never the developer's real home, config, state or history.
             .env("HOME", home.path())
             .env("XDG_CONFIG_HOME", home.path().join(".config"))
