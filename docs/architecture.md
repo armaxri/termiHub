@@ -1110,7 +1110,7 @@ collector task.
 
 - **Lifecycle.** `monitor.open` (a connect or reconnect) starts an empty ring — the
   sample count restarts, so a reconnect is not graphed as continuous. `monitor.close`
-  drops the ring (the last-known `statsCache` entry is kept, as before). A sample for
+  drops the ring (the last-known `statsCache` entry is kept, as before, for the 32 most recently closed monitors, #7329). A sample for
   a key with no live entry is not retained, so rings exist only for live monitors.
 - **Append-only wire traffic.** A sample is published as one
   `add /history/<key>/<index>`, plus one `remove /history/<key>/0` per eviction once
