@@ -883,14 +883,14 @@ graph TB
     end
 
     subgraph "Session Daemon 1"
-        SD1_Socket["Unix Socket&lt;br/&gt;/tmp/termihub/alice/session-abc.sock"]
+        SD1_Socket["Unix Socket&lt;br/&gt;~/.termihub/&lt;host-tag&gt;/session-abc.sock"]
         SD1_PTY[PTY Master]
         SD1_Buffer["Ring Buffer&lt;br/&gt;(configurable)"]
         SD1_Shell["/bin/bash"]
     end
 
     subgraph "Session Daemon 2"
-        SD2_Socket["Unix Socket&lt;br/&gt;/tmp/termihub/alice/session-def.sock"]
+        SD2_Socket["Unix Socket&lt;br/&gt;~/.termihub/&lt;host-tag&gt;/session-def.sock"]
         SD2_PTY[PTY Master]
         SD2_Buffer["Ring Buffer&lt;br/&gt;(configurable)"]
         SD2_Shell["/bin/zsh"]
@@ -911,7 +911,7 @@ graph TB
 <ol>
 <li>
 <p><strong>Session creation</strong>: The agent forks a session daemon process. The daemon:
-   - Creates a Unix domain socket at a well-known path (e.g., <code>/tmp/termihub/&lt;user&gt;/session-&lt;id&gt;.sock</code>)
+   - Creates a Unix domain socket at a well-known path (e.g., <code>~/.termihub/&lt;host-tag&gt;/session-&lt;id&gt;.sock</code>, or <code>/tmp/termihub-&lt;uid&gt;/</code> when the home directory cannot be used — see <code>core::ipc::runtime_dir</code>, #7298)
    - Allocates a PTY pair (<code>openpty</code>)
    - Spawns the shell as a child process attached to the PTY slave
    - Enters a loop: read from PTY master → store in ring buffer (configurable size, default 1 MiB) + forward to connected agent (if any)</p>
@@ -926,7 +926,7 @@ graph TB
 <p><strong>Agent dies</strong>: The daemon detects the socket disconnect. It continues running, buffering all PTY output. The shell process is unaffected (it's a child of the daemon, not the agent).</p>
 </li>
 <li>
-<p><strong>Agent restarts</strong>: The agent scans <code>/tmp/termihub/&lt;user&gt;/</code> for existing daemon sockets. For each socket found, it reconnects, gets a buffer replay, and resumes management.</p>
+<p><strong>Agent restarts</strong>: The agent reconnects to the daemon sockets recorded in its state file (sessions from pre-#7298 agents keep their old <code>/tmp/termihub/uid-&lt;uid&gt;/</code> paths there). For each socket found, it reconnects, gets a buffer replay, and resumes management.</p>
 </li>
 <li>
 <p><strong>Shell exits</strong>: The daemon detects the child process exit, records the exit code, notifies the agent (if connected), cleans up the socket file, and exits.</p>
@@ -985,7 +985,7 @@ graph TB
 <tbody>
 <tr>
 <td>Session daemon sockets</td>
-<td><code>/tmp/termihub/&lt;user&gt;/session-*.sock</code></td>
+<td><code>~/.termihub/&lt;host-tag&gt;/session-*.sock</code> (fallback <code>/tmp/termihub-&lt;uid&gt;/</code>), directory <code>0700</code>, verified owner/mode/not-a-symlink</td>
 <td>Unix sockets</td>
 </tr>
 <tr>
@@ -1033,7 +1033,7 @@ graph TB
       &quot;title&quot;: &quot;cargo build&quot;,
       &quot;parent_connection_id&quot;: &quot;conn-1&quot;,
       &quot;created_at&quot;: &quot;2026-02-19T08:30:00Z&quot;,
-      &quot;daemon_socket&quot;: &quot;/tmp/termihub/alice/session-abc-123.sock&quot;,
+      &quot;daemon_socket&quot;: &quot;/home/alice/.termihub/1a2b3c4d/session-abc-123.sock&quot;,
       &quot;config&quot;: { &quot;shell&quot;: &quot;/bin/bash&quot;, &quot;cols&quot;: 120, &quot;rows&quot;: 40, &quot;ring_buffer_size&quot;: 1048576 }
     },
     &quot;def-456&quot;: {
