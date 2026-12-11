@@ -173,8 +173,11 @@ import { SidebarGroupHeader } from "./SidebarGroupHeader";
 import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { FavoritesGroup } from "./FavoritesGroup";
 import {
+  bulkFavoriteLabel,
+  bulkFavoriteUnstars,
   favoriteEntries,
   favoriteToggleLabel,
+  setConnectionsFavorite,
   toggleConnectionFavorite,
 } from "@/utils/connectionFavorites";
 import { ConnectionsNewMenu } from "./ConnectionsNewMenu";
@@ -1113,12 +1116,17 @@ const ConnectionItem = memo(function ConnectionItem({
               <Pencil size={ICON_SIZE.sm} /> Edit
             </MenuItem>
           )}
-          <MenuItem
-            onSelect={() => void toggleConnectionFavorite(connection.id)}
-            data-testid="context-connection-favorite"
-          >
-            <Star size={ICON_SIZE.sm} /> {favoriteToggleLabel(connection.favorite === true)}
-          </MenuItem>
+          {/* On a multi-selection, the star acts on all of it too (#7307). */}
+          {bulkCount > 0 ? (
+            <BulkFavoriteMenuItem />
+          ) : (
+            <MenuItem
+              onSelect={() => void toggleConnectionFavorite(connection.id)}
+              data-testid="context-connection-favorite"
+            >
+              <Star size={ICON_SIZE.sm} /> {favoriteToggleLabel(connection.favorite === true)}
+            </MenuItem>
+          )}
           {jumpHosts.length > 0 && (
             <>
               <MenuSeparator />
@@ -1193,6 +1201,27 @@ const ConnectionItem = memo(function ConnectionItem({
     </>
   );
 });
+
+/**
+ * "Add N to favorites" for the tree's multi-selection (#7307), or "Remove N
+ * from favorites" once all of it is starred. It acts on the selection the tree
+ * publishes: its visible rows, as Edit N connections… does. Rendered only
+ * while the menu is open, so the rows do not follow the selection themselves.
+ */
+function BulkFavoriteMenuItem() {
+  const ids = useBulkEditRequest((s) => s.selection);
+  const { connections } = useProjectedConnections();
+  const selected = connections.filter((c) => ids.includes(c.id));
+  const unstars = bulkFavoriteUnstars(selected);
+  return (
+    <MenuItem
+      onSelect={() => void setConnectionsFavorite(ids, !unstars)}
+      data-testid="context-connection-favorite"
+    >
+      <Star size={ICON_SIZE.sm} /> {bulkFavoriteLabel(ids.length, unstars)}
+    </MenuItem>
+  );
+}
 
 /** "Paste" into a folder or the top level (#6841); disabled until something is copied. */
 function PasteMenuItem({
