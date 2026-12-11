@@ -249,10 +249,15 @@ describe("the builder and its consumers", () => {
   });
 
   it("only develop builds a test app, and only a relevant push", () => {
-    for (const id of ["test-app-changes", "test-app-build", "test-app-smoke-dispatch"]) {
-      expect(jobBody(DEV_BUILD, id), id).toMatch(/^ {4}if: github\.ref == 'refs\/heads\/develop'/m);
+    for (const id of ["test-app-changes", "test-app-smoke-dispatch"]) {
+      expect(jobBody(DEV_BUILD, id), id).toMatch(
+        /^ {4}if: github\.ref == 'refs\/heads\/develop'$/m
+      );
     }
-    expect(build).toContain("needs.test-app-changes.outputs.relevant != 'false'");
+    // Fail-open: a failed classification still builds; a skipped one (main) does not.
+    expect(build).toMatch(
+      /^ {4}if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/develop' && needs\.test-app-changes\.outputs\.relevant != 'false' \}\}$/m
+    );
   });
 
   it("only the dispatch job may start a workflow, and it runs no repository code", () => {

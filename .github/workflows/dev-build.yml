@@ -712,8 +712,9 @@ jobs:
   test-app-build:
     name: Test App - linux-x64 (debug, test bridge)
     needs: test-app-changes
-    # `!= 'false'`: a failed classification still builds (second fail-open layer).
-    if: github.ref == 'refs/heads/develop' && needs.test-app-changes.outputs.relevant != 'false'
+    # Second fail-open layer: `!cancelled()` and `!= 'false'` build the test app
+    # also when the classification job itself failed.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/develop' && needs.test-app-changes.outputs.relevant != 'false' }}
     # The SAME image as the jobs that run this binary (post-merge-smoke.yml,
     # product-run.yml): it links the image's glibc and WebKitGTK. Pinned, not
     # `ubuntu-latest`, so an image rollout cannot split builder and runners.
