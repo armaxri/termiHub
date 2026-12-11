@@ -157,3 +157,34 @@ async fn it_does_not_say_authenticating_while_it_dials() {
         "it said Authenticating before the host answered: {states:?}"
     );
 }
+
+/// The dialed RDP socket carries core's shared TCP keepalive (#7302), so a
+/// server that vanishes mid-session fails the read within the policy's bound
+/// instead of leaving a frozen desktop that stays "Active".
+#[tokio::test]
+async fn the_dialed_socket_has_tcp_keepalive() {
+    use termihub_core::net::TcpKeepalivePolicy;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let accept = tokio::spawn(async move { listener.accept().await.unwrap() });
+
+    let tcp = super::dial_tcp("127.0.0.1", port).await.expect("dial");
+    let sock = socket2::SockRef::from(&tcp);
+    assert!(sock.keepalive().unwrap(), "SO_KEEPALIVE must be on");
+    #[cfg(unix)]
+    {
+        assert_eq!(sock.keepalive_time().unwrap(), TcpKeepalivePolicy::IDLE);
+        assert_eq!(
+            sock.keepalive_interval().unwrap(),
+            TcpKeepalivePolicy::INTERVAL
+        );
+        assert_eq!(
+            sock.keepalive_retries().unwrap(),
+            TcpKeepalivePolicy::RETRIES
+        );
+    }
+    #[cfg(not(unix))]
+    let _ = TcpKeepalivePolicy::RETRIES;
+    let _server = accept.await.unwrap();
+}

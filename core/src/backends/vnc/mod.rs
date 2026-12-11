@@ -1145,6 +1145,9 @@ impl GraphicalBackend for Vnc {
 }
 
 #[cfg(test)]
+mod dead_peer_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use vnc::{PixelFormat, Rect};
