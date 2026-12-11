@@ -221,3 +221,54 @@ async fn session_output_is_delivered_whether_the_agent_holds_it_during_a_request
     assert!(manager.is_connected(AGENT), "the connection stays healthy");
     manager.disconnect_agent(AGENT).expect("disconnect");
 }
+
+/// The desktop works with an agent that answers out of request order
+/// (#7343). An agent from protocol 0.56.0 on runs independent requests side
+/// by side and answers each when it is done, so a quick request sent after a
+/// slow one is answered first. Responses are matched by id — as every
+/// desktop has done since requests were multiplexed — so each caller gets
+/// the answer to its own request, and input sent meanwhile still goes out.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn responses_out_of_request_order_reach_their_own_callers() {
+    let (server, _app, manager) = connected(InitBehavior::Answer).await;
+
+    // Two slow requests the agent holds open, sent one after the other.
+    let mut slow = Vec::new();
+    for tag in ["first", "second"] {
+        let m = manager.clone();
+        slow.push(tokio::task::spawn_blocking(move || {
+            m.send_request(AGENT, "fake.defer", json!({ "tag": tag }))
+        }));
+        assert!(
+            eventually(|| server.requests_for("fake.defer").len() == slow.len()).await,
+            "the slow request reaches the agent"
+        );
+    }
+
+    // Input typed while they wait is still written to the agent.
+    let m = manager.clone();
+    tokio::task::spawn_blocking(move || {
+        m.send_session_input(AGENT, "remote-typing", b"typed while waiting")
+    })
+    .await
+    .expect("input join")
+    .expect("input accepted");
+    assert!(
+        eventually(|| !server.requests_for("connection.write").is_empty()).await,
+        "the input reaches the agent"
+    );
+
+    // A quick request is answered first; the slow ones then, newest first.
+    let quick = request(&manager, "fake.answer_deferred", json!({ "tag": "quick" })).await;
+    assert_eq!(quick["tag"], "quick");
+    for (task, tag) in slow.into_iter().zip(["first", "second"]) {
+        let answer = tokio::time::timeout(STEP, task)
+            .await
+            .expect("the slow request settles")
+            .expect("request join")
+            .expect("request answered");
+        assert_eq!(answer["tag"], tag, "a caller got another request's answer");
+    }
+    assert!(manager.is_connected(AGENT), "the connection stays healthy");
+    manager.disconnect_agent(AGENT).expect("disconnect");
+}
