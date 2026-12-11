@@ -249,6 +249,27 @@ mod docker {
                 tracing::debug!(error = %e, "could not remove partial Docker copy (best-effort)");
             }
         }
+
+        /// Staged where the container can move a partial over the
+        /// destination (#7360), in place otherwise.
+        async fn plan_write(&self, path: &str, transfer_id: &str) -> RemoteDest {
+            use crate::backends::docker::UploadPlan;
+            let staged = RemoteDest::staged(path, transfer_id);
+            match self.target.plan_upload(path, staged.path()).await {
+                UploadPlan::Staged => staged,
+                UploadPlan::InPlace { existed } => RemoteDest::InPlace {
+                    dest: path.to_string(),
+                    existed,
+                },
+            }
+        }
+
+        async fn replace(&self, partial: &str, dest: &str) -> Result<(), String> {
+            self.target
+                .replace_with(partial, dest)
+                .await
+                .map_err(|e| e.to_string())
+        }
     }
 
     struct DockerLink {
