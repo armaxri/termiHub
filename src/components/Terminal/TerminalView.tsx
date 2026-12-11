@@ -175,6 +175,15 @@ export function TerminalView() {
     sessionLoggingStatus(activeSessionId)
       .then((status) => {
         if (cancelled) return;
+        // The transcript stopped receiving output (disk full, file gone): say
+        // so, once per session, instead of logging silently into nothing (#7304).
+        if (status?.writeError) {
+          toast.failure({
+            title: "Couldn't write the session log",
+            reason: `${status.path}: ${status.writeError}`,
+            id: `session-log-write-error-${activeSessionId}`,
+          });
+        }
         setLoggingSessions((prev) => {
           const isLogging = prev.has(activeSessionId);
           if (!!status === isLogging) return prev;

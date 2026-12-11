@@ -35,6 +35,11 @@ fn s(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
+/// Where the download `id` to `local` keeps its bytes until it is done (#7299).
+fn part_of(local: &Path, id: &str) -> std::path::PathBuf {
+    crate::files::partial::partial_path(local, id)
+}
+
 /// A sink recording every emitted progress event.
 fn recording_sink() -> (ProgressSink, Arc<Mutex<Vec<TransferProgress>>>) {
     let events = Arc::new(Mutex::new(Vec::new()));
@@ -96,7 +101,7 @@ fn local_mtime(path: &Path) -> Option<u64> {
 }
 
 /// A download relaunched from its checkpoint: a mock server with `options`
-/// serving `served` (at `mtime`), a local partial holding `partial`, and a
+/// serving `served` (at `mtime`), the download's partial holding `partial`, and a
 /// handle carrying the persisted `total` / `persisted_mtime`. Returns the
 /// server, the final local bytes, the handle and the recorded events.
 async fn relaunch_download(
@@ -116,7 +121,7 @@ async fn relaunch_download(
     server.put(REMOTE, served, mtime);
     let dir = tempfile::tempdir().expect("tempdir");
     let local = dir.path().join("data.bin");
-    std::fs::write(&local, partial).expect("seed partial");
+    std::fs::write(part_of(&local, "ftp-dl"), partial).expect("seed partial");
     let reg = TransferRegistry::new();
     let handle = relaunch_handle(
         &reg,
@@ -453,7 +458,8 @@ async fn download_relaunch_trims_a_partial_past_the_checkpoint_and_resumes() {
     server.put(REMOTE, &data, MTIME);
     let dir = tempfile::tempdir().expect("tempdir");
     let local = dir.path().join("data.bin");
-    std::fs::write(&local, &data[..CHUNK_SIZE * 2 + 3]).expect("seed partial");
+    std::fs::write(part_of(&local, "ftp-dl-past"), &data[..CHUNK_SIZE * 2 + 3])
+        .expect("seed partial");
     let reg = TransferRegistry::new();
     let handle = relaunch_handle(
         &reg,
@@ -540,10 +546,10 @@ async fn upload_relaunch_past_the_checkpoint_restarts_with_a_reason() {
 
 /// A download of a folder path fails: `RETR` on a directory is refused (a real
 /// server answers `550`, like the mock for a path that is not a file), so the
-/// transfer ends `Failed` after its retries and never lands any content. The
-/// executor has already created the local file by then, so an empty file can be
-/// left at the chosen path. That is why `session_download` refuses a folder up
-/// front and the frontend copies folders file by file (#3944).
+/// transfer ends `Failed` after its retries and never lands any content: the
+/// executor only ever created its own partial (#7299). `session_download` still
+/// refuses a folder up front and the frontend copies folders file by file
+/// (#3944).
 #[tokio::test]
 async fn download_of_a_folder_path_fails_and_lands_no_content() {
     let server = MockFtpServer::start(MockFtpOptions::default()).await;
@@ -587,6 +593,72 @@ async fn download_of_a_folder_path_fails_and_lands_no_content() {
 
     reg.cancel("ftp-dir");
     run.await.expect("executor task");
+}
+
+/// A download that fails for good leaves the file it would have replaced
+/// exactly as it was (#7299): nothing is written under the real name before
+/// the transfer has completed.
+#[tokio::test]
+async fn a_failed_download_keeps_the_file_it_would_replace() {
+    const ORIGINAL: &[u8] = b"the good copy the user already had";
+    let server = MockFtpServer::start(MockFtpOptions::default()).await;
+    server.put("/pub/inner.bin", &content(64), MTIME);
+    let dir = tempfile::tempdir().expect("tempdir");
+    let local = dir.path().join("data.bin");
+    std::fs::write(&local, ORIGINAL).expect("seed original");
+    let reg = TransferRegistry::new();
+    let handle = reg.enqueue(
+        "ftp-keep",
+        "ftp-session",
+        TransferDirection::Download,
+        "data.bin",
+        "/pub",
+        0,
+    );
+    let (sink, _events) = recording_sink();
+
+    // `RETR` on a folder is refused, so every attempt fails after the local
+    // destination has been opened.
+    let run = tokio::spawn(run_ftp_transfer(
+        server.config(),
+        FtpDirection::Download,
+        "/pub".to_string(),
+        s(&local),
+        handle.clone(),
+        reg.clone(),
+        sink,
+        0,
+    ));
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        while !matches!(
+            handle.state(),
+            TransferState::Failed {
+                retryable: false,
+                ..
+            }
+        ) {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the download fails for good");
+    assert!(
+        std::fs::read(&local).expect("read original") == ORIGINAL,
+        "a failed download must not truncate the file it would replace"
+    );
+
+    reg.cancel("ftp-keep");
+    run.await.expect("executor task");
+    assert!(std::fs::read(&local).expect("read original") == ORIGINAL);
+    let left: Vec<_> = std::fs::read_dir(dir.path())
+        .expect("list")
+        .map(|e| e.expect("entry").file_name())
+        .collect();
+    assert_eq!(
+        left.len(),
+        1,
+        "no temp file left after the cancel: {left:?}"
+    );
 }
 
 // --- Cancel while the probe is parked (#4672) ---

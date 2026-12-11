@@ -37,8 +37,8 @@ use super::attempt::{
     apply_partial_gate, close_writer, drive_transfer, emit, guard_probe, guard_stall,
     handle_attempt_error, local_fingerprint, local_partial_size, map_copy_outcome, open_local_dest,
     open_local_read, probe_timed_out, rehydrate_start_offset, settle_attempt, stop_reason,
-    trim_remote_partial, AttemptOutcome, AttemptsResult, PartialProbe, Probed, ProgressReporter,
-    ResumeCursor, StopReason, RELEASE_TIMEOUT,
+    trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd, PartialProbe, Probed,
+    ProgressReporter, ResumeCursor, StopReason, RELEASE_TIMEOUT,
 };
 use super::registry::{TransferHandle, TransferRegistry};
 use super::state::TransferEvent;
@@ -214,7 +214,7 @@ async fn run_attempts(
     browser: &Arc<SftpFileBrowser>,
     direction: TransferDirection,
     remote_path: &str,
-    local_path: &str,
+    local: &LocalEnd,
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
@@ -275,13 +275,13 @@ async fn run_attempts(
                     TransferDirection::Download => (
                         channel.remote_fingerprint(remote_path).await,
                         PartialProbe::measured(if offset > 0 {
-                            local_partial_size(local_path, offset).await
+                            local_partial_size(local.path(), offset).await
                         } else {
                             None
                         }),
                     ),
                     TransferDirection::Upload => (
-                        local_fingerprint(local_path).await,
+                        local_fingerprint(local.path()).await,
                         if offset > 0 {
                             trim_remote_partial(
                                 channel.remote_file_size(remote_path).await,
@@ -331,20 +331,24 @@ async fn run_attempts(
         let attempt_fut = async {
             match direction {
                 TransferDirection::Download => {
-                    download_attempt(
+                    let outcome = download_attempt(
                         &channel,
                         remote_path,
-                        local_path,
+                        local.path(),
                         cursor.offset,
                         |t| reporter.report(t),
                         move || stop_reason(&stop_handle),
                     )
-                    .await
+                    .await?;
+                    // Only a completed download replaces the destination.
+                    local.finish(outcome).await.map_err(|e| {
+                        SftpTransferError::Ssh(format!("move the download into place: {e}"))
+                    })
                 }
                 TransferDirection::Upload => {
                     upload_attempt(
                         &channel,
-                        local_path,
+                        local.path(),
                         remote_path,
                         cursor.offset,
                         |t| reporter.report(t),
@@ -380,19 +384,16 @@ async fn run_attempts(
     }
 }
 
-/// Best-effort cleanup of a partial destination on cancel.
+/// Best-effort cleanup of a partial destination on cancel. A download removes
+/// only its own partial, never the destination (#7299).
 async fn cleanup_partial(
     browser: &Arc<SftpFileBrowser>,
     direction: TransferDirection,
     remote_path: &str,
-    local_path: &str,
+    local: &LocalEnd,
 ) {
     match direction {
-        TransferDirection::Download => {
-            if let Err(e) = tokio::fs::remove_file(local_path).await {
-                debug!(error = %e, "could not remove partial SFTP download (best-effort)");
-            }
-        }
+        TransferDirection::Download => local.discard().await,
         TransferDirection::Upload => match browser.open_dedicated_channel().await {
             Ok(ch) => {
                 if let Err(e) = ch.remove_partial(remote_path).await {
@@ -430,6 +431,12 @@ pub async fn run_sftp_transfer(
     resume_mode: ResumeMode,
     start_offset: u64,
 ) {
+    let local = LocalEnd::new(
+        direction == TransferDirection::Download,
+        &local_path,
+        &handle.transfer_id,
+    )
+    .await;
     // Establish the source identity + total up front so progress/ETA are
     // meaningful and a later resume can detect a changed source (PARITY-004).
     // The probe is cancel-aware and bounded (#4672): a cancel or a dead
@@ -468,8 +475,8 @@ pub async fn run_sftp_transfer(
         total,
         baseline,
     };
-    let (browser, remote_path, local_path, handle, sink) =
-        (&browser, &remote_path, &local_path, &handle, &sink);
+    let (browser, remote_path, local, handle, sink) =
+        (&browser, &remote_path, &local, &handle, &sink);
     drive_transfer(
         handle,
         &registry,
@@ -481,7 +488,7 @@ pub async fn run_sftp_transfer(
                 browser,
                 direction,
                 remote_path,
-                local_path,
+                local,
                 &mut cursor,
                 handle,
                 sink,
@@ -490,7 +497,7 @@ pub async fn run_sftp_transfer(
             .await;
             (result, cursor)
         },
-        || cleanup_partial(browser, direction, remote_path, local_path),
+        || cleanup_partial(browser, direction, remote_path, local),
     )
     .await;
 }

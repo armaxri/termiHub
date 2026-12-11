@@ -205,3 +205,110 @@ describe("ConnectionList — Favorites group (#7230)", () => {
     );
   });
 });
+
+describe("ConnectionList — favorites of a multi-selection (#7307)", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const updateConnection = vi.fn(() => Promise.resolve("x"));
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    useAppStore.setState(useAppStore.getInitialState());
+    updateConnection.mockClear();
+    useAppStore.setState({ updateConnection } as never);
+    seedSettings({ ...baseSettings });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+  async function render(connections: SavedConnection[]) {
+    seedConnectionsRegion({ connections });
+    await act(async () => {
+      root.render(
+        React.createElement(TooltipProvider, {
+          delayDuration: 0,
+          children: React.createElement(ConnectionList),
+        })
+      );
+    });
+    await flushAsync();
+  }
+
+  function click(id: string, mods: MouseEventInit = {}) {
+    act(() => {
+      q(`connection-item-${id}`)!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, ...mods })
+      );
+    });
+  }
+
+  function openMenu(id: string) {
+    act(() => {
+      q(`connection-item-${id}`)!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    });
+  }
+
+  const starredIds = () => updateConnection.mock.calls.map((c) => (c as unknown[])[0]);
+
+  it("stars every selected row, with the count in its label", async () => {
+    await render([
+      makeConnection({ id: "a" }),
+      makeConnection({ id: "b", favorite: true }),
+      makeConnection({ id: "c" }),
+      makeConnection({ id: "d" }),
+    ]);
+    click("a");
+    click("b", { ctrlKey: true });
+    click("c", { ctrlKey: true });
+    openMenu("a");
+    const item = q("context-connection-favorite")!;
+    expect(item.textContent).toContain("Add 3 to favorites");
+    await act(async () => item.click());
+    await flushAsync();
+    // The already starred row stays starred; the unselected one is left alone.
+    expect(starredIds()).toEqual([
+      expect.objectContaining({ id: "a", favorite: true }),
+      expect.objectContaining({ id: "c", favorite: true }),
+    ]);
+  });
+
+  it("unstars every selected row once all of them are starred", async () => {
+    await render([
+      makeConnection({ id: "a", favorite: true }),
+      makeConnection({ id: "b", favorite: true }),
+      makeConnection({ id: "c", favorite: true }),
+    ]);
+    click("a");
+    click("b", { ctrlKey: true });
+    openMenu("b");
+    const item = q("context-connection-favorite")!;
+    expect(item.textContent).toContain("Remove 2 from favorites");
+    await act(async () => item.click());
+    await flushAsync();
+    expect(starredIds()).toEqual([
+      expect.objectContaining({ id: "a", favorite: false }),
+      expect.objectContaining({ id: "b", favorite: false }),
+    ]);
+  });
+
+  it("acts on the clicked row alone outside a multi-selection", async () => {
+    await render([makeConnection({ id: "a" }), makeConnection({ id: "b" })]);
+    click("a");
+    click("b", { ctrlKey: true });
+    click("a");
+    openMenu("a");
+    const item = q("context-connection-favorite")!;
+    expect(item.textContent).toContain("Add to favorites");
+    expect(item.textContent).not.toContain("2");
+    await act(async () => item.click());
+    await flushAsync();
+    expect(starredIds()).toEqual([expect.objectContaining({ id: "a", favorite: true })]);
+  });
+});

@@ -873,6 +873,11 @@ const en = {
   "serialPort.pick.saved": "Saved {port} to the connection",
   "serialPort.pick.saveFailed": "Couldn't save {port} to the connection",
   "drop.overlay.scrollbackKept": "Scrollback is kept.",
+  // ── The agent setup tab's end strip (#7326) ──────────────────────────────
+  // The retry of a setup that failed, was cancelled or has an unknown outcome.
+  "agentSetup.strip.setUpAgain": "Set up again",
+  // An installed agent on its way up: {state} is a connection.state.* word.
+  "agentSetup.strip.agentState": '"{agent}": {state}.',
   // ── Why a session ended: one cause line everywhere (#5831) ──────────────
   "drop.cause.user": "You disconnected this session.",
   "drop.cause.userLocal": "You ended this session.",

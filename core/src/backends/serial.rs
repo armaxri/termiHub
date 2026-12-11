@@ -755,10 +755,18 @@ impl ConnectionType for Serial {
             .state
             .as_ref()
             .ok_or_else(|| SessionError::NotRunning("Not connected".to_string()))?;
-        state
-            .write_tx
-            .try_send(data.to_vec())
-            .map_err(|e| SessionError::Io(std::io::Error::other(format!("Write failed: {e}"))))
+        // A full queue (the device holds the line off, e.g. CTS low) is
+        // retryable, not a dead session (#7317): the caller is held back until
+        // there is room instead of its input being dropped.
+        crate::connection::input_queue::queue_input(&state.write_tx, data)
+    }
+
+    /// A tab close while a caller waits for room in the input queue (#7317):
+    /// the session reads as gone at once, so the wait ends and the close goes on.
+    fn interrupt_io(&self) {
+        if let Some(state) = self.state.as_ref() {
+            state.alive.store(false, Ordering::SeqCst);
+        }
     }
 
     fn resize(&self, _cols: u16, _rows: u16) -> Result<(), SessionError> {
@@ -1280,6 +1288,47 @@ mod tests {
         serial.disconnect().await.unwrap();
         assert!(serial.serial_line_control().is_none());
         assert!(serial.serial_line().is_none());
+    }
+
+    /// #7317: with the device holding the line off the writer stalls and the
+    /// queue fills. That is retryable — the caller is held back — never a
+    /// "write failed", which the desktop files under "session already ended"
+    /// and drops the input without a word.
+    #[tokio::test]
+    async fn a_full_input_queue_is_retryable_not_a_dead_session() {
+        // Nobody drains the queue: the writer is stalled.
+        let (write_tx, mut write_rx) = mpsc::channel::<Vec<u8>>(2);
+        let mut serial = Serial::new();
+        serial.state = Some(ConnectedState {
+            write_tx,
+            reader_task: tokio::spawn(async {}),
+            writer_task: tokio::spawn(async {}),
+            alive: Arc::new(AtomicBool::new(true)),
+            end_cause: EndCauseSlot::new(),
+            line_control: null_line_control(),
+            _port_lock: None,
+            disconnected: false,
+        });
+        serial.write(b"AT").unwrap();
+        serial.write(b"+CSQ").unwrap();
+        let full = serial.write(b"\r").unwrap_err();
+        assert!(full.is_input_queue_full(), "got: {full}");
+        assert!(
+            serial.is_connected(),
+            "a full queue does not end the session"
+        );
+
+        // The device takes input again: the retry is queued behind the rest.
+        assert_eq!(write_rx.recv().await.as_deref(), Some(&b"AT"[..]));
+        serial.write(b"\r").unwrap();
+        assert_eq!(write_rx.recv().await.as_deref(), Some(&b"+CSQ"[..]));
+        assert_eq!(write_rx.recv().await.as_deref(), Some(&b"\r"[..]));
+
+        // A tab close interrupts a caller waiting for room: the session reads
+        // as gone, so the wait ends instead of holding the close back.
+        serial.interrupt_io();
+        assert!(!serial.is_connected());
+        serial.disconnect().await.unwrap();
     }
 
     /// Regression for CORE-020. Dropping a connected serial state WITHOUT a

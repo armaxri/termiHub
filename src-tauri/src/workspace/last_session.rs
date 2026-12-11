@@ -13,6 +13,7 @@ use crate::connection::id_changes::ConnectionIdRemap;
 use crate::utils::config_paths::resolve_app_config_dir;
 use crate::utils::fs::write_atomic;
 use crate::utils::migrate::{guard_not_newer, load_versioned, LoadOutcome, VersionedStore};
+use termihub_core::util::persist::backup_corrupt_file;
 
 const FILE_NAME: &str = "last-session.json";
 
@@ -108,8 +109,17 @@ impl LastSessionStorage {
             return Ok(None);
         }
 
-        let data =
-            fs::read_to_string(&self.file_path).context("Failed to read last-session file")?;
+        // Bytes, not `read_to_string` (#7319): a file that is not valid UTF-8
+        // failed the read, was never preserved, and the next save overwrote it
+        // without a backup. It is corrupt like any other unreadable file.
+        let bytes = fs::read(&self.file_path).context("Failed to read last-session file")?;
+        let data = match String::from_utf8(bytes) {
+            Ok(data) => data,
+            Err(e) => {
+                self.preserve_corrupt_file(&format!("not valid UTF-8: {}", e.utf8_error()));
+                return Ok(None);
+            }
+        };
 
         match load_versioned::<LastSession>(&data) {
             LoadOutcome::Loaded { mut data, .. } => {
@@ -144,16 +154,25 @@ impl LastSessionStorage {
     /// corrupt file is left in place on failure (never deleted without a backup),
     /// and load still proceeds as "no session".
     fn preserve_corrupt_file(&self, detail: &str) {
-        let backup = self.file_path.with_extension("json.bak");
-        match fs::rename(&self.file_path, &backup) {
-            Ok(()) => tracing::error!(
-                "Last-session file is corrupt ({detail}); preserved to {} and ignored",
-                backup.display()
-            ),
-            Err(rename_err) => tracing::error!(
-                "Last-session file is corrupt ({detail}); failed to preserve it to {} \
-                 ({rename_err}); leaving it in place and ignoring it",
-                backup.display()
+        // Copy to the first free `<name>.bak[.N]` slot (#7319), then remove the
+        // original. The fixed `.bak` name used here before was overwritten by a
+        // second corruption, losing the first preserved file.
+        match backup_corrupt_file(&self.file_path) {
+            Ok(backup) => {
+                tracing::error!(
+                    "Last-session file is corrupt ({detail}); preserved to {} and ignored",
+                    backup.display()
+                );
+                if let Err(remove_err) = fs::remove_file(&self.file_path) {
+                    tracing::warn!(
+                        "Could not remove the corrupt last-session file after preserving it: \
+                         {remove_err}"
+                    );
+                }
+            }
+            Err(backup_err) => tracing::error!(
+                "Last-session file is corrupt ({detail}); failed to preserve it \
+                 ({backup_err}); leaving it in place and ignoring it"
             ),
         }
     }
@@ -197,6 +216,9 @@ impl LastSessionStorage {
 pub struct LastSessionManager {
     storage: LastSessionStorage,
     write_lock: Mutex<()>,
+    /// Set by [`Self::finalize`] once the app is going away: the stored
+    /// session is final from then on (#7304).
+    finalized: std::sync::atomic::AtomicBool,
 }
 
 impl LastSessionManager {
@@ -217,7 +239,24 @@ impl LastSessionManager {
         Self {
             storage,
             write_lock: Mutex::new(()),
+            finalized: std::sync::atomic::AtomicBool::new(false),
         }
+    }
+
+    /// Make the stored session final: the app is going away (#7304).
+    ///
+    /// The app teardown closes the sessions, and the windows — still running
+    /// for a moment — react by closing those tabs. Saving that would replace
+    /// the session the user quit with by one without its tabs, and the next
+    /// start would have nothing to restore. So from here on a window's save or
+    /// clear is accepted and dropped.
+    pub fn finalize(&self) {
+        self.finalized
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn is_final(&self) -> bool {
+        self.finalized.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, ()>> {
@@ -257,6 +296,9 @@ impl LastSessionManager {
         active: impl FnOnce() -> Option<String>,
     ) -> Result<()> {
         let _guard = self.lock()?;
+        if self.is_final() {
+            return Ok(());
+        }
         session.active_workspace_id = active();
         self.save_unlocked(session)
     }
@@ -324,6 +366,9 @@ impl LastSessionManager {
     /// Remove the persisted last session.
     pub fn clear(&self) -> Result<()> {
         let _guard = self.lock()?;
+        if self.is_final() {
+            return Ok(());
+        }
         self.storage.clear()
     }
 }
@@ -362,6 +407,30 @@ mod tests {
     }
 
     #[test]
+    fn a_finalized_session_survives_what_the_windows_save_during_teardown() {
+        // #7304: the teardown closes the sessions; a window reacting to its
+        // tabs closing must not replace or clear the session the user quit with.
+        let dir = TempDir::new().unwrap();
+        let manager = LastSessionManager::new_for_test(dir.path());
+        manager
+            .save_with_active(sample_session(), || Some("ws".to_string()))
+            .unwrap();
+
+        manager.finalize();
+
+        // An empty session (every tab closed) would clear the file…
+        let mut emptied = sample_session();
+        emptied.tab_groups.clear();
+        manager.save_with_active(emptied, || None).unwrap();
+        // …and so would an explicit clear.
+        manager.clear().unwrap();
+
+        let stored = manager.load().unwrap().expect("the session is kept");
+        assert_eq!(stored.tab_groups.len(), 1);
+        assert_eq!(stored.active_workspace_id.as_deref(), Some("ws"));
+    }
+
+    #[test]
     fn load_missing_file_returns_none() {
         let dir = TempDir::new().unwrap();
         let storage = create_test_storage(&dir);
@@ -391,6 +460,52 @@ mod tests {
 
         // Must never error — a corrupt last session should not block startup.
         assert!(storage.load().unwrap().is_none());
+    }
+
+    /// #7319: a second corrupt file must not overwrite the one preserved
+    /// before it — each goes to the next free `.bak[.N]` slot.
+    #[test]
+    fn a_second_corruption_keeps_the_first_preserved_file() {
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+
+        fs::write(&storage.file_path, "first corrupt {{{").unwrap();
+        assert!(storage.load().unwrap().is_none());
+        fs::write(&storage.file_path, "second corrupt {{{").unwrap();
+        assert!(storage.load().unwrap().is_none());
+
+        let first = storage.file_path.with_extension("json.bak");
+        let second = storage.file_path.with_extension("json.bak.1");
+        assert_eq!(fs::read_to_string(first).unwrap(), "first corrupt {{{");
+        assert_eq!(fs::read_to_string(second).unwrap(), "second corrupt {{{");
+        assert!(
+            !storage.file_path.exists(),
+            "the corrupt file is moved aside"
+        );
+    }
+
+    /// #7319: a file that is not valid UTF-8 is corrupt like any other — it
+    /// used to fail the load and then be overwritten without a backup.
+    #[test]
+    fn a_file_with_invalid_utf8_is_preserved_and_ignored() {
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let bytes = [b'{', 0xFF, 0xFE, b'}'];
+        fs::write(&storage.file_path, bytes).unwrap();
+
+        assert!(storage.load().unwrap().is_none());
+
+        assert_eq!(
+            fs::read(storage.file_path.with_extension("json.bak")).unwrap(),
+            bytes
+        );
+        // A later save starts a fresh file; the preserved bytes stay.
+        storage.save(&sample_session()).unwrap();
+        assert!(storage.load().unwrap().is_some());
+        assert_eq!(
+            fs::read(storage.file_path.with_extension("json.bak")).unwrap(),
+            bytes
+        );
     }
 
     /// SM-023: a corrupt last-session file must be preserved to a `.bak` sidecar

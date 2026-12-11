@@ -21,9 +21,11 @@
 //! ([`partial_path`]) that is renamed over the destination only once the copy
 //! completed and was synced, so a cancelled, paused or failed copy never leaves
 //! a half-written file under the destination name — and an existing file at the
-//! destination survives a cancel untouched. (SFTP and Docker write in place and
-//! delete the partial on cancel, because a remote rename is not guaranteed to be
-//! atomic or even available; locally it is, so the stronger guarantee is free.)
+//! destination survives a cancel untouched. (Every executor that writes a
+//! *local* destination does the same since #7299, through
+//! [`crate::files::partial`]. An upload still writes the remote file in place
+//! and deletes the partial on cancel: a remote rename is not guaranteed to
+//! replace an existing file, or to be available at all.)
 //! A cancel removes the temp file; a pause or a permanent failure keeps it so a
 //! resume / manual retry can continue from it.
 //!
@@ -107,17 +109,7 @@ fn copy_error(phase: CopyPhase, e: std::io::Error) -> LocalTransferError {
 /// name never share a temp file while a relaunched transfer (same id) finds its
 /// own partial again.
 pub fn partial_path(dest: &str, transfer_id: &str) -> PathBuf {
-    let dest = Path::new(dest);
-    let name = dest
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let tag: String = transfer_id
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .take(8)
-        .collect();
-    dest.with_file_name(format!(".{name}.{tag}.termihub-part"))
+    crate::files::partial::partial_path(Path::new(dest), transfer_id)
 }
 
 /// Make sure the destination's parent directory exists (as `copy_sync` does).

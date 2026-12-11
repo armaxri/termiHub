@@ -85,6 +85,25 @@ function label(text: string, value: SharedValue | null, touched: boolean): strin
   return value?.mixed && !touched ? `${text} ${MIXED}` : text;
 }
 
+/**
+ * Puts a touched (mixed) field back to untouched (#7328), beside its label:
+ * the connections keep their own values, as the dialog's description says.
+ * Only for a field that was (mixed); a shared one is retyped.
+ */
+function BackToMixed({ field, onReset }: { field: string; onReset: () => void }) {
+  return (
+    <Button
+      variant="link"
+      size="xs"
+      className="bulk-edit__back-to-mixed"
+      onClick={onReset}
+      data-testid={`bulk-edit-reset-${field}`}
+    >
+      {`Back to ${MIXED}`}
+    </Button>
+  );
+}
+
 /** The form body; owns the draft so the dialog resets per opening. */
 function BulkEditForm({
   targets,
@@ -161,12 +180,22 @@ function BulkEditForm({
           label={label("Username", initial.username, username !== undefined)}
           htmlFor="bulk-edit-username"
           error={usernameError ?? undefined}
+          labelAccessory={
+            initial.username.mixed && username !== undefined ? (
+              <BackToMixed field="username" onReset={() => setUsername(undefined)} />
+            ) : undefined
+          }
         >
           <Input
             id="bulk-edit-username"
             value={username ?? sharedUsername}
             placeholder={initial.username.mixed ? MIXED : undefined}
-            onChange={(e) => setUsername(e.target.value)}
+            onChange={(e) => {
+              const typed = e.target.value;
+              // An emptied (mixed) field is untouched again (#7328): there is
+              // no shared username an empty one could stand for.
+              setUsername(initial.username?.mixed && typed.trim() === "" ? undefined : typed);
+            }}
             error={Boolean(usernameError)}
             data-testid="bulk-edit-username"
           />
@@ -177,6 +206,11 @@ function BulkEditForm({
           variant="settings"
           label={label("Jump host", initial.jumpHost, jumpHost !== undefined)}
           htmlFor="bulk-edit-jump-host"
+          labelAccessory={
+            initial.jumpHost.mixed && jumpHost !== undefined ? (
+              <BackToMixed field="jump-host" onReset={() => setJumpHost(undefined)} />
+            ) : undefined
+          }
         >
           <Select
             id="bulk-edit-jump-host"
@@ -197,6 +231,11 @@ function BulkEditForm({
         mixed={initial.iconColor.mixed && iconColor === undefined}
         onChange={(color) => setIconColor(color ?? "")}
         hint="Tints the connection icons in the sidebar and on tabs."
+        labelAccessory={
+          initial.iconColor.mixed && iconColor !== undefined ? (
+            <BackToMixed field="icon-color" onReset={() => setIconColor(undefined)} />
+          ) : undefined
+        }
       />
     </form>
   );

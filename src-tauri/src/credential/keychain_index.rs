@@ -23,8 +23,9 @@
 //! # Persistence
 //!
 //! `keychain-index.json` in the config directory, written atomically on every
-//! change. A missing file is an empty index; a corrupt one is logged and
-//! treated as empty (the next on-demand seed rebuilds what can be derived).
+//! change. A missing file is an empty index; a corrupt one is copied to the
+//! first free `keychain-index.json.bak[.N]` (#7319), logged and treated as
+//! empty (the next on-demand seed rebuilds what can be derived).
 //!
 //! # Drift
 //!
@@ -92,9 +93,14 @@ impl KeychainKeyIndex {
         let sets = match read_sets(&path) {
             Ok(sets) => sets,
             Err(e) => {
+                // Keep the unreadable file (#7319): the empty index is saved
+                // over it at the next change, and until then it is the only
+                // record of which keychain entries are termiHub's.
+                let backup = termihub_core::util::persist::backup_corrupt_file(&path);
                 warn!(
                     path = %path.display(),
                     error = %e,
+                    backup = ?backup.as_ref().ok(),
                     "Could not read the OS keychain key index; starting from an empty index"
                 );
                 Sets::default()
@@ -290,8 +296,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(FILE_NAME);
         std::fs::write(&path, "{ not json").unwrap();
-        let index = KeychainKeyIndex::load(path);
+        let index = KeychainKeyIndex::load(path.clone());
         assert!(index.keys().is_empty());
+        // #7319: the unreadable index is kept beside it before the empty one
+        // can be saved over it.
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(format!("{FILE_NAME}.bak"))).unwrap(),
+            "{ not json"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
     }
 
     #[test]

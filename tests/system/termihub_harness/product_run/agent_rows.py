@@ -19,7 +19,7 @@ functions grade those readings without an app.
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 #: The most action buttons that may sit beside an agent's name.
 MAX_ROW_ACTIONS = 2
@@ -27,8 +27,17 @@ MAX_ROW_ACTIONS = 2
 EPS = 1.0
 
 
+#: The class an agent's node carries while its row is expanded.
+EXPANDED_CLASS = "connection-list__group--expanded"
+
+#: What an expanded, content-free agent row shows under its header: its empty
+#: line, or, for an agent that is not installed, only its reason line (#7262).
+ExpandedState = Literal["empty", "not-installed"]
+
+
 def _ids(agent_id: str) -> dict[str, str]:
     return {
+        "node": f"agent-node-{agent_id}",
         "header": f"agent-header-{agent_id}",
         "name": f"agent-name-{agent_id}",
         "description": f"agent-description-{agent_id}",
@@ -42,6 +51,40 @@ def _ids(agent_id: str) -> dict[str, str]:
         "reason": f"agent-reason-{agent_id}",
         "more": f"agent-more-{agent_id}",
     }
+
+
+def _is_expanded(driver: Any, agent_id: str) -> bool:
+    classes = (driver.get_attribute(_ids(agent_id)["node"], "class") or "").split()
+    return EXPANDED_CLASS in classes
+
+
+def expand_agent_row(driver: Any, agent_id: str) -> None:
+    """Expand agent ``agent_id``'s row unless it is expanded already.
+
+    The node's own class says whether it is: a line under the header does not.
+    The reason line shows on a collapsed row too, and a not-installed row has
+    no empty line (#7262), so toggling on a missing line collapsed that row.
+    """
+    if not _is_expanded(driver, agent_id):
+        driver.click(_ids(agent_id)["name"])  # the row's toggle
+
+
+def expanded_row_ready(driver: Any, agent_id: str, *, state: ExpandedState = "empty") -> bool:
+    """Whether the expanded row shows what ``state`` puts under its header.
+
+    ``"empty"``: the row's empty line. ``"not-installed"``: its reason line,
+    which says it once with the one Set up agent; no empty line renders in that
+    state (#7262), so there is none to wait for.
+    """
+    if not _is_expanded(driver, agent_id):
+        return False
+    ids = _ids(agent_id)
+    return driver.exists(ids["reason" if state == "not-installed" else "empty"])
+
+
+def expanded_row_wait_label(state: ExpandedState = "empty") -> str:
+    """What a wait for :func:`expanded_row_ready` is waiting for, for its timeout message."""
+    return "the expanded row's reason line" if state == "not-installed" else "the agent's empty line"
 
 
 def read_agent_row(driver: Any, agent_id: str) -> dict[str, Any]:
@@ -173,6 +216,18 @@ def not_installed_once_problems(row: dict[str, Any]) -> list[str]:
     if sentences == 0:
         problems.append("the expanded row does not say the agent is not installed")
     return problems
+
+
+def not_installed_empty_line_problems(row: dict[str, Any]) -> list[str]:
+    """What an expanded not-installed row shows under its reason line (#7262); empty when nothing.
+
+    The reason line is the row's whole message. Any empty line under it is a
+    second line for the same state, whatever its words.
+    """
+    text = row.get("empty_text")
+    if text is None:
+        return []
+    return [f"the not-installed row shows a second line under its reason line: {text!r}"]
 
 
 def not_installed_steps_problems(*, has_error_step: bool, setup_opens_wizard: bool) -> list[str]:
