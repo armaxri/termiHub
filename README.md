@@ -27,7 +27,9 @@ termiHub provides a VS Code-like interface for managing multiple terminal connec
 
 ## Installation
 
-Download the latest release for your platform from the [GitHub Releases page](https://github.com/armaxri/termiHub/releases). Release assets follow the naming pattern `termiHub-<version>-<platform>.<ext>` (for example, `termiHub-0.1.0-macos-arm64.dmg`).
+Download the latest stable release for your platform from the [latest release page](https://github.com/armaxri/termiHub/releases/latest). Release assets follow the naming pattern `termiHub-<version>-<platform>.<ext>` (for example, `termiHub-0.1.0-macos-arm64.dmg`).
+
+The full [Releases list](https://github.com/armaxri/termiHub/releases) also carries a rolling **Dev Build — not for production use**, built from the development branch after every change. It is meant for testers: it is not a release, and it can be newer than the latest stable release without being better. Install it only to try unreleased changes.
 
 > **Public Beta:** v0.1.0 is termiHub's first public release, published as a Public Beta. Each release is a normal GitHub release, so termiHub's update check tells you about the next one. termiHub has no Apple Developer ID and no Windows Authenticode certificate, so the binaries are not signed by Apple or a Windows certificate authority. macOS Gatekeeper, and on Windows the browser's download check and SmartScreen, will warn once — the per-platform steps below explain how to proceed.
 
@@ -142,7 +144,7 @@ See [Verifying release artifacts](docs/contributing.md#verifying-release-artifac
 ### Known limitations (beta)
 
 - **No Developer ID / Authenticode signature** — macOS shows a Gatekeeper prompt (System Settings → Privacy & Security → Open Anyway) and Windows shows a browser download warning (Keep) and a SmartScreen warning (More info → Run anyway); see the per-platform steps above.
-- **No silent auto-update** — termiHub never installs an update on its own. Where a release carries the signed in-app updater (Windows MSI, macOS app, Linux AppImage), **Settings → Updates → Download and install** downloads the new version and verifies its signature, and **Restart to update** installs it; other installs (`.deb`/`.rpm`, portable copies) take new versions from the [Releases page](https://github.com/armaxri/termiHub/releases). It does **check for updates** on startup (see the privacy note below).
+- **No silent auto-update** — termiHub never installs an update on its own. Where a release carries the signed in-app updater (Windows MSI, macOS app, Linux AppImage), **Settings → Updates → Download and install** downloads the new version and verifies its signature, and **Restart to update** installs it; other installs (`.deb`/`.rpm`, portable copies) take new versions from the [latest release page](https://github.com/armaxri/termiHub/releases/latest). It does **check for updates** on startup (see the privacy note below).
 - **Linux needs a recent glibc** — older distributions such as Ubuntu 20.04 or Debian 11 cannot run the Linux builds; see [System requirements](#system-requirements) for the exact floor.
 - **Serial port support** requires platform-specific drivers — see [Serial Port Setup](#serial-port-setup).
 - **Telnet connections are unencrypted** by protocol design; avoid them over untrusted networks.
@@ -172,7 +174,7 @@ Prefer to build it yourself? See [Development](#development) below.
 - **Inline images** — SIXEL graphics and the iTerm2 inline image protocol render directly in the terminal (`img2sixel`, `chafa -f sixel`, `imgcat`)
 - **Connection management** — Organize connections in folder hierarchies with import/export from external files
 - **Find in terminal** — Search the terminal output (`Cmd+F` on macOS, `Ctrl+Shift+F` on Windows/Linux)
-- **Shell integration and prompt navigation** — The per-connection **Command marks (shell hook)** toggle (local shell, WSL and SSH; on by default) lets the file browser follow the shell's current directory and marks each prompt and command (OSC 7 / OSC 133). With the marks, jump between prompts, select or copy the last command's output from the command palette, and see a green or red exit-status mark next to each finished command — see [Keyboard Shortcuts & Conflict Avoidance](docs/keyboard-shortcuts.md#prompt-navigation-and-command-output-osc-133)
+- **Shell integration and prompt navigation** — The file browser follows the shell's current directory without anything being typed into your shell. Command marks (OSC 133) need a small shell hook, which is off by default: turn on the per-connection **Command marks (shell hook)** toggle (local shell, WSL and SSH), or **Settings → Terminal → Command marks → Add shell hook to new sessions automatically** for all new connections. On a Windows SSH host, and with a PowerShell login shell, the file browser also needs the hook to follow `cd`. With the marks, jump between prompts, select or copy the last command's output from the command palette, and see a green or red exit-status mark next to each finished command — see [Keyboard Shortcuts & Conflict Avoidance](docs/keyboard-shortcuts.md#prompt-navigation-and-command-output-osc-133)
 - **Open connections panel** — One place to inspect and close everything termiHub has open: local sessions, agent connections and their sessions, services (SSH tunnels and file servers, with their next step and Activity), SFTP sessions, monitoring and X servers (gear menu → **Open connections**)
 
 ### SSH Features
@@ -195,7 +197,7 @@ Prefer to build it yourself? See [Development](#development) below.
 
 ### Power Tools
 
-- **Plugin system** — Extend termiHub with installable plugins, managed from the Plugins sidebar. Install a plugin from a local `.termihub-plugin` file or from an HTTPS URL with its SHA-256 checksum (Settings → Plugins → Add a plugin → From file… / From URL…); every install still needs your review. A curated plugin index to browse is planned for a later release. Includes **native (cdylib) backends** with an Ed25519 signature / trust model. Native plugins are off by default; each one runs out of process in an OS sandbox (`termihub-plugin-runner`) — see the plugin trust warning under [Security](#security)
+- **Plugin system** — Extend termiHub with installable plugins, managed from the Plugins sidebar. Install a plugin from a local `.termihub-plugin` file or from an HTTPS URL with its SHA-256 checksum (Settings → Plugins → Add a plugin → From file… / From URL…); every install still needs your review. A signed plugin index can be browsed there too (**Browse…**), but it has no entries yet. Includes **native (cdylib) backends** with an Ed25519 signature / trust model. Native plugins are off by default; each one runs out of process in an OS sandbox (`termihub-plugin-runner`) — see the plugin trust warning under [Security](#security)
 - **Network diagnostics** — Built-in ping, traceroute, ping sweep, port check, DNS lookup, HTTP monitor, and Wake-on-LAN. Open them from the **Network tools** view, the command palette, or a connection's right-click **Network tools** menu; each run can export its results and is kept in a history (see [Network Tools](#network-tools))
 - **Embedded servers** — Run local HTTP, FTP, and TFTP servers with lifecycle management for quick file serving and device provisioning. Manage them from the **Services** view in the Activity Bar, or share a folder from the file browser (**Share via …**). A server can run on this computer or on a remote agent (**Run on**); the choice is saved, and a server whose agent is offline, removed or too old is not started anywhere and its row says why
 - **Automations** — Record what you type in a terminal or create an automation step by step, then run it with one click, on many terminals, on a trigger or on a schedule (see [Automations](#automations))
@@ -698,7 +700,7 @@ When you click on an SSH terminal tab, the sidebar file browser auto-connects vi
 | Key path                   | Path to private key (when using key auth)                                                   | —       |
 | Save credentials           | Keep the password or key passphrase in the credential store                                 | Off     |
 | X11 forwarding             | Forward remote GUI apps to local display                                                    | On      |
-| Command marks (shell hook) | Inject CWD tracking and command marks at startup (OSC 7 / OSC 133)                          | On      |
+| Command marks (shell hook) | Type a small hook into the remote shell for command marks (OSC 133)                         | Off     |
 | Forward SSH agent          | Make your local SSH agent's keys available on the target                                    | Off     |
 | Initial command            | Command run once after the first connect (e.g. `tmux attach`); not re-run on auto-reconnect | —       |
 | On-reconnect command       | Command run once after an automatic reconnect                                               | —       |
