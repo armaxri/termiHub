@@ -335,3 +335,26 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* #7328: the empty remote pane's saved connections, each a button that connects it. */
+.transfer-view__connect-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+  width: 100%;
+  min-width: 0;
+}
+
+.transfer-view__connect-label {
+  margin: 0 0 var(--spacing-xxs);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+}
+
+.transfer-view__connect-choice {
+  justify-content: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}

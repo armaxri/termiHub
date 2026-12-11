@@ -12,12 +12,13 @@ import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
-import type { FileEntry } from "@/types/connection";
+import type { FileEntry, SavedConnection } from "@/types/connection";
 import type { TransferViewMeta } from "@/types/terminal";
 import { describeEntries, findNameConflicts } from "@/utils/fileDragMove";
 import { fileBookmarkScope, LOCAL_BOOKMARK_SCOPE } from "@/utils/fileBookmarkScope";
 import { frontendLog } from "@/utils/frontendLog";
 import { transferRemoteOptions } from "@/utils/transferViewRemotes";
+import { TransferConnectActions, useTransferConnectChoices } from "./TransferConnectActions";
 import { TransferPane } from "./TransferPane";
 import { paneCollisionDetection, type PaneDragData, type PaneDropData } from "./paneDnd";
 import { usePaneListing } from "./usePaneListing";
@@ -95,9 +96,13 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
     },
     [tabId, setTransferViewRemote]
   );
+  // The saved connection the user connected from the empty remote pane
+  // (#7328): the pane waits for it like a restored view for its own.
+  const [connectingId, setConnectingId] = useState<string | null>(null);
+  const connectChoices = useTransferConnectChoices();
   // A restored view waits for its saved connection and pairs with a connected
   // session of it once one is up (#7071); it never opens a connection itself.
-  const waitingFor = !remote && meta.remoteConnectionId ? meta.remoteConnectionId : null;
+  const waitingFor = remote ? null : (connectingId ?? meta.remoteConnectionId ?? null);
   const pairWith = useRestoredTransferRemote(waitingFor, options, tabContent);
   useEffect(() => {
     if (pairWith) chooseRemote(pairWith);
@@ -107,6 +112,12 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
     : undefined;
   // The sidebar's guarded connect, so the insecure-FTP warning still shows.
   const { connect, dialog: connectDialog } = useGuardedConnect();
+  // Connect from the empty pane. Only a connect that opened a tab is waited
+  // for: backing out of a prompt leaves the choices in place.
+  const connectAndPair = useCallback(
+    (connection: SavedConnection) => void connect(connection, () => setConnectingId(connection.id)),
+    [connect]
+  );
   const sessionId = remote?.sessionId ?? null;
   // The remote pane's bookmarks are the remote tab's list — the same scope the
   // sidebar file browser uses for that tab (#3562).
@@ -278,7 +289,9 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
                 <span data-testid="transfer-view-no-remote">
                   {options.length > 0
                     ? "Choose a remote connection to browse."
-                    : "Open an SSH, SFTP, FTP, Docker or agent connection to browse it here."}
+                    : connectChoices.length > 0
+                      ? "Connect a saved connection to browse it here."
+                      : "Open an SSH, SFTP, FTP, Docker or agent connection to browse it here."}
                 </span>
               )
             }
@@ -292,6 +305,8 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
                 >
                   Connect
                 </Button>
+              ) : !connected && !waitingFor && options.length === 0 && connectChoices.length > 0 ? (
+                <TransferConnectActions choices={connectChoices} onConnect={connectAndPair} />
               ) : undefined
             }
           />
