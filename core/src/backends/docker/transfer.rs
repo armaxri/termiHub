@@ -86,6 +86,16 @@ enum FileKind {
     Missing,
 }
 
+/// Parse [`FILE_KIND_SCRIPT`] output as "is anything there": `None` for an
+/// answer it does not know, so a caller never takes it as missing. Pure.
+fn parse_existence(output: &str) -> Option<bool> {
+    match output.trim() {
+        "file" | "link" | "other" => Some(true),
+        "missing" => Some(false),
+        _ => None,
+    }
+}
+
 /// Parse [`FILE_KIND_SCRIPT`] output. Anything unexpected is
 /// [`FileKind::NotRegular`], so it is never shortened. Pure.
 fn parse_file_kind(output: &str) -> FileKind {
@@ -562,6 +572,18 @@ impl DockerTransferTarget {
         parse_resolved_path(&out)
     }
 
+    /// Whether anything (a file, a folder, a link, even a dangling one) is at
+    /// `path`: `Some(false)` only when the container says it is missing,
+    /// `None` when it cannot be asked. How a cancelled upload tells a file it
+    /// created from one the user had (#7299).
+    pub async fn exists(&self, path: &str) -> Option<bool> {
+        let argv = ["sh", "-c", FILE_KIND_SCRIPT, "sh", path];
+        let out = exec_command(&self.client, &self.container_id, argv.to_vec())
+            .await
+            .ok()?;
+        parse_existence(&out)
+    }
+
     /// Remove a container file (best-effort partial cleanup; missing is fine).
     pub async fn remove_file(&self, path: &str) -> Result<(), FileError> {
         let argv = remove_argv(path);
@@ -743,6 +765,16 @@ mod tests {
         assert_eq!(parse_file_kind("link\n"), FileKind::NotRegular);
         assert_eq!(parse_file_kind("other\n"), FileKind::NotRegular);
         assert_eq!(parse_file_kind(""), FileKind::NotRegular);
+    }
+
+    #[test]
+    fn existence_output_is_never_read_as_missing_by_mistake() {
+        assert_eq!(parse_existence("file\n"), Some(true));
+        assert_eq!(parse_existence("link\n"), Some(true));
+        assert_eq!(parse_existence("other\n"), Some(true));
+        assert_eq!(parse_existence("missing\n"), Some(false));
+        assert_eq!(parse_existence(""), None);
+        assert_eq!(parse_existence("sh: not found"), None);
     }
 
     #[test]

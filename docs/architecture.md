@@ -3227,8 +3227,20 @@ STREAM` and `MDTM` are supported, and `SIZE` + `MDTM` fingerprint the remote
   partial, and a pause or a failure keeps it for the resume or retry (the
   relaunch finds it again through the transfer id). The rename keeps the
   replaced file's permission bits, and a symlink at the destination keeps
-  pointing at the file that is replaced. An **upload** still writes the remote
-  file in place.
+  pointing at the file that is replaced. An **upload**, and a remote-to-remote
+  copy, does the same on the server where it can replace a file in one step
+  (#7299): SFTP writes the hidden sibling and moves it over the destination
+  with `posix-rename@openssh.com` (sent as a raw extended request,
+  `core/src/backends/ssh/sftp_replace.rs`) after copying the replaced file's
+  mode onto it; FTP uses `RNFR`/`RNTO` when the server lets `RNTO` replace an
+  existing file (probed once per server, `core/src/backends/ftp/replace.rs`).
+  Where that is not possible — no posix-rename, a symlinked or hard-linked
+  destination, a folder that refuses the partial, an FTP server that will not
+  rename over a file, a Docker or agent-hosted end (the agent protocol has no
+  replacing rename yet) — the transfer writes in place as before, its row is
+  flagged `inPlace`, and its Cancel control says the remote file may be left
+  partly written. Either way a cancel removes only what the transfer created
+  (the partial, or a destination that was not there), never the user's file.
   The embedded TFTP server receives an upload the same way (#7315), and the
   HTTP and TFTP servers serve a path only when it lies inside the shared folder
   after every symbolic link is followed (`core/src/embedded_servers/confine.rs`),

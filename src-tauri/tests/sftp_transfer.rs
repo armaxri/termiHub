@@ -583,8 +583,11 @@ async fn relaunch_remote_copy(
     let seed = open_dedicated(src_session.clone()).await;
     write_remote(&seed, &src, content).await;
     let fingerprint = seed.remote_fingerprint(&src).await.expect("source stat");
+    // The SFTP destination is staged (#7299): a previous run left its bytes in
+    // the hidden partial, which the relaunch finds through the transfer id.
+    let part = termihub_core::files::partial::remote_partial_path(&dst, "r2r-relaunch");
     let seed_dst = open_dedicated(dst_session.clone()).await;
-    write_remote(&seed_dst, &dst, partial).await;
+    write_remote(&seed_dst, &part, partial).await;
 
     let registry = TransferRegistry::new();
     let handle = registry.enqueue(
@@ -613,7 +616,13 @@ async fn relaunch_remote_copy(
 
     let got = dst_session.read_file(&dst).await.expect("destination");
     let _ = open_dedicated(src_session).await.remove_file(&src).await;
-    let _ = open_dedicated(dst_session).await.remove_file(&dst).await;
+    let cleanup = open_dedicated(dst_session).await;
+    let _ = cleanup.remove_file(&dst).await;
+    assert_eq!(
+        cleanup.remote_file_size(&part).await,
+        None,
+        "the partial was moved into place"
+    );
     (sink, got)
 }
 

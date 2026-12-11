@@ -79,6 +79,12 @@ attempt?: number,
  */
 maxAttempts?: number, 
 /**
+ * The remote destination is written in place (#7299): the server cannot
+ * replace it in one step, so a cancel or a failure may leave it partly
+ * written. Absent when `false`.
+ */
+inPlace?: boolean, 
+/**
  * Wall-clock ms of the last update (throughput-delta seed).
  */
 updatedAt: number, };

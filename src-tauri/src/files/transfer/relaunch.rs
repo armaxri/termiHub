@@ -340,6 +340,7 @@ fn settled_progress(
         eta_secs: None,
         attempt: 0,
         max_attempts: MAX_RETRIES,
+        in_place: false,
     }
 }
 

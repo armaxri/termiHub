@@ -181,6 +181,14 @@ impl CopyEndpoint for MockEndpoint {
     async fn remove_partial(&self, path: &str) {
         self.fs.lock().expect("fs").remove(path);
     }
+
+    /// In place, like an end that cannot replace a file in one step (#7299).
+    async fn plan_write(&self, path: &str, _transfer_id: &str) -> RemoteDest {
+        RemoteDest::InPlace {
+            dest: path.to_string(),
+            existed: self.fs.lock().expect("fs").contains_key(path),
+        }
+    }
 }
 
 /// One attempt's access to a mock endpoint.
@@ -547,6 +555,27 @@ async fn cancel_removes_the_partial_destination() {
     assert_eq!(terminal(&events), TransferPhase::Cancelled);
     assert_eq!(dst.get(DST), None, "the partial destination is removed");
     assert!(registry.get(ID).is_none());
+}
+
+/// An end that writes in place never deletes a file that was there (#7299).
+#[tokio::test]
+async fn cancel_keeps_a_destination_that_was_already_there() {
+    let src = MockEndpoint::server();
+    let dst = MockEndpoint::container();
+    src.put(SRC, content(3 * MIB, 1), 1);
+    dst.put(DST, content(10, 7), 1);
+
+    let run = Run::start(&src, &dst, 0, None);
+    let registry = run.registry.clone();
+    dst.set_hook(once_at(MIB as u64, move || {
+        registry.cancel(ID);
+    }));
+    let handle = run.registry.get(ID).expect("handle");
+    let events = run.finish().await;
+
+    assert_eq!(terminal(&events), TransferPhase::Cancelled);
+    assert!(dst.get(DST).is_some(), "the user's file is not deleted");
+    assert!(handle.snapshot().in_place, "the row says it may be partial");
 }
 
 #[tokio::test]

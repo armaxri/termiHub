@@ -13,4 +13,8 @@ export type TransferProgress = { transferId: string, sessionId: string, directio
 /**
  * Backend-measured (already EMA-smoothed) seconds remaining (#1336).
  */
-etaSecs?: number, totalBytes?: number, attempt?: number, maxAttempts?: number, };
+etaSecs?: number, totalBytes?: number, attempt?: number, maxAttempts?: number, 
+/**
+ * The remote destination is written in place (#7299); omitted when not.
+ */
+inPlace?: boolean, };

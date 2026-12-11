@@ -374,6 +374,30 @@ async fn docker_to_docker_cancel_removes_the_partial() {
     .await;
 }
 
+/// Replace, then cancel (#7299): a container end writes in place, so the
+/// copy is flagged as such and its cancel keeps the file that was there
+/// (partly overwritten, as the row warns) instead of deleting it.
+#[tokio::test]
+async fn docker_to_docker_cancel_keeps_an_existing_destination() {
+    with_containers("d2d-cancel-keep", 2, |c| async move {
+        c[0].random_file("/tmp/src.bin", 64).await;
+        c[1].random_file("/tmp/dst.bin", 1).await;
+        let run = Run::fresh(docker(&c[0]), docker(&c[1]), "/tmp/src.bin", "/tmp/dst.bin");
+        run.cancel_after(MIB).await;
+        assert!(
+            run.handle.snapshot().in_place,
+            "the row says it may be partial"
+        );
+        let events = run.finish().await;
+        assert_eq!(last_phase(&events), TransferPhase::Cancelled, "{events:?}");
+        assert!(
+            c[1].size("/tmp/dst.bin").await.is_some(),
+            "the existing destination is not deleted"
+        );
+    })
+    .await;
+}
+
 /// A copy relaunched after a restart (#3206, #3847) resumes from its
 /// checkpoint while the source keeps the persisted size and mtime.
 #[tokio::test]

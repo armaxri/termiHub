@@ -2008,6 +2008,11 @@ const en = {
   "import.hostKeys.skipped": "Couldn't import {count} host keys",
   "import.hostKeys.skipped.one": "Couldn't import 1 host key",
   "import.hostKeys.failed": "Couldn't import the {source} host keys",
+  // A transfer whose server cannot replace the remote file in one step writes
+  // it in place (#7299): the Cancel control says what a cancel leaves behind.
+  "transfer.cancel.inPlace.tooltip":
+    "Cancel. This server can't replace the file in one step, so the remote file may be left partly written.",
+  "transfer.cancel.inPlace.label": "Cancel transfer (the remote file may be left partly written)",
   // Remote entries whose name is not one safe path component (#7293): a copy
   // skips them instead of writing outside the chosen folder.
   "transfer.unsafeName.skipped.title.one": "Couldn't copy “{name}”",

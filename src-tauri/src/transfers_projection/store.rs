@@ -153,6 +153,12 @@ pub struct TransferEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub max_attempts: Option<u32>,
+    /// The remote destination is written in place (#7299): the server cannot
+    /// replace it in one step, so a cancel or a failure may leave it partly
+    /// written. Absent when `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub in_place: bool,
     /// Wall-clock ms of the last update (throughput-delta seed).
     #[cfg_attr(test, ts(type = "number"))]
     pub updated_at: u64,
@@ -225,6 +231,10 @@ pub struct TransferProgress {
     #[serde(default)]
     #[cfg_attr(test, ts(optional))]
     pub max_attempts: Option<u32>,
+    /// The remote destination is written in place (#7299); omitted when not.
+    #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
+    pub in_place: Option<bool>,
 }
 
 impl From<&crate::files::transfer::TransferProgress> for TransferProgress {
@@ -281,6 +291,8 @@ impl From<&crate::files::transfer::TransferProgress> for TransferProgress {
             total_bytes: Some(p.total_bytes),
             attempt: Some(p.attempt),
             max_attempts: Some(p.max_attempts),
+            // Skipped on the wire when `false`.
+            in_place: p.in_place.then_some(true),
         }
     }
 }
@@ -393,6 +405,7 @@ impl TransferEntry {
             error: None,
             attempt: None,
             max_attempts: None,
+            in_place: false,
             updated_at: now,
         }
     }
@@ -450,6 +463,8 @@ impl TransferEntry {
             max_attempts: progress
                 .max_attempts
                 .or_else(|| prev.and_then(|p| p.max_attempts)),
+            // Every engine event says it; absent means `false`.
+            in_place: progress.in_place.unwrap_or(false),
             updated_at: now,
         }
     }

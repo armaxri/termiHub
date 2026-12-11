@@ -218,6 +218,8 @@ export function transferEntryFromProgress(
     error: state === "failed" ? (progress.message ?? "Transfer failed") : undefined,
     attempt: progress.attempt ?? prev?.attempt,
     maxAttempts: progress.maxAttempts ?? prev?.maxAttempts,
+    // #7299: the remote file is written in place; every engine event says so.
+    ...(progress.inPlace ? { inPlace: true } : {}),
     updatedAt: now,
   };
 }

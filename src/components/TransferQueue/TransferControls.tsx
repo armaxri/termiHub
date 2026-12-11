@@ -2,6 +2,7 @@ import { memo } from "react";
 import { Pause, Play, X, RotateCw, ListX, FolderOpen } from "lucide-react";
 import { Button, Tooltip } from "@/components/ui";
 import type { TransferQueueState } from "@/types/transfer";
+import { t } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Props for {@link TransferControls}. */
@@ -30,6 +31,11 @@ export interface TransferControlsProps {
    * screen reader says why the transfer failed together with "Retry transfer".
    */
   retryDescribedBy?: string;
+  /**
+   * The transfer writes its remote file in place (#7299): the server cannot
+   * replace it in one step, so Cancel warns that the file may be left partial.
+   */
+  inPlace?: boolean;
 }
 
 const ICON = ICON_SIZE.sm;
@@ -72,6 +78,7 @@ export const TransferControls = memo(function TransferControls({
   onReveal,
   revealLabel = "Show in folder",
   retryDescribedBy,
+  inPlace = false,
 }: TransferControlsProps) {
   return (
     <span className="transfer-row__actions">
@@ -119,12 +126,12 @@ export const TransferControls = memo(function TransferControls({
       )}
 
       {(state === "active" || state === "paused" || state === "queued") && (
-        <Tooltip content="Cancel" side="top">
+        <Tooltip content={inPlace ? t("transfer.cancel.inPlace.tooltip") : "Cancel"} side="top">
           <Button
             iconOnly
             variant="ghost"
             size="sm"
-            aria-label="Cancel transfer"
+            aria-label={inPlace ? t("transfer.cancel.inPlace.label") : "Cancel transfer"}
             data-testid="transfer-cancel"
             icon={<X size={ICON} />}
             onClick={onCancel}

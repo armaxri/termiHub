@@ -3,7 +3,7 @@
 //! Speaks just enough of RFC 959 / RFC 3659 for the transfer executor to run a
 //! real `suppaftp` client against it on loopback: login, `TYPE`, `FEAT`,
 //! `SIZE`, `MDTM`, `REST`, `EPSV`/`PASV`, `RETR`, `STOR`, `APPE`, `CWD`, `PWD`,
-//! `MLSD` and `QUIT`. The login directory `PWD` reports is [`MOCK_HOME`]. Once
+//! `MLSD`, `RNFR`/`RNTO`, `DELE` and `QUIT`. The login directory `PWD` reports is [`MOCK_HOME`]. Once
 //! a test registers folders ([`MockFtpServer::put_dir`]), `CWD` enters only
 //! those (a symlinked folder lands on its real path, as a server's `PWD`
 //! reports it) and `PWD` reports the working directory (#5333). Which of
@@ -43,6 +43,9 @@ pub(crate) struct MockFtpOptions {
     /// Refuse the `CWD` back to [`MOCK_HOME`] once the connection left it,
     /// so a test can see the client drop a connection stuck elsewhere.
     pub refuse_return: bool,
+    /// `RNTO` onto an existing file replaces it, as POSIX servers do (#7299).
+    /// `false` refuses it with `553`, as a server that never overwrites does.
+    pub rename_overwrites: bool,
 }
 
 impl Default for MockFtpOptions {
@@ -53,6 +56,7 @@ impl Default for MockFtpOptions {
             mdtm: true,
             cwd: true,
             refuse_return: false,
+            rename_overwrites: false,
         }
     }
 }
@@ -85,6 +89,19 @@ struct State {
     /// How many more `EPSV`/`PASV` requests to refuse with `425`, the way a
     /// server answers when every port in its passive range is taken (#6232).
     passive_refusals: usize,
+    /// A `STOR`/`APPE` stops reading its data connection after its first
+    /// bytes while this is set, so a test can act mid-upload (#7299).
+    hold_stor: bool,
+    /// Bytes received by `STOR`/`APPE` so far, across all uploads.
+    received: usize,
+    /// Successful `RNFR`/`RNTO` pairs, probe files left out.
+    renames: Vec<(String, String)>,
+}
+
+/// Whether `path` is one of the rename probe files a client writes once per
+/// server (#7299): not a data transfer, so it is left out of the log.
+fn is_probe(path: &str) -> bool {
+    path.contains(".termihub-rename-probe.")
 }
 
 /// A running mock server. Dropping it leaves the accept loop running until the
@@ -162,6 +179,26 @@ impl MockFtpServer {
         self.lock().transfers.clone()
     }
 
+    /// Hold (or release) every `STOR`/`APPE` after its first bytes (#7299).
+    pub(crate) fn hold_stor(&self, hold: bool) {
+        self.lock().hold_stor = hold;
+    }
+
+    /// Bytes `STOR`/`APPE` received so far.
+    pub(crate) fn received(&self) -> usize {
+        self.lock().received
+    }
+
+    /// Every path the server holds.
+    pub(crate) fn paths(&self) -> Vec<String> {
+        self.lock().files.keys().cloned().collect()
+    }
+
+    /// Successful renames, in order.
+    pub(crate) fn renames(&self) -> Vec<(String, String)> {
+        self.lock().renames.clone()
+    }
+
     /// How many `REST` commands the server received (accepted or not).
     pub(crate) fn rest_commands(&self) -> usize {
         self.lock().rest_commands
@@ -197,6 +234,7 @@ async fn serve(
     let mut data_listener: Option<TcpListener> = None;
     let mut rest: u64 = 0;
     let mut cwd = MOCK_HOME.to_string();
+    let mut rename_from: Option<String> = None;
     state.lock().expect("mock state").connections += 1;
     reply(&mut w, "220 mock FTP ready").await?;
     while let Some(line) = lines.next_line().await? {
@@ -358,29 +396,84 @@ async fn serve(
                 };
                 reply(&mut w, "150 opening data connection").await?;
                 let (mut conn, _) = listener.accept().await?;
-                let mut received = Vec::new();
-                let _ = conn.read_to_end(&mut received).await;
                 {
                     let mut st = state.lock().expect("mock state");
-                    st.transfers.push(MockTransfer {
-                        command,
-                        path: arg.clone(),
-                        offset,
-                    });
+                    if !is_probe(&arg) {
+                        st.transfers.push(MockTransfer {
+                            command,
+                            path: arg.clone(),
+                            offset,
+                        });
+                    }
                     let file = st.files.entry(arg.clone()).or_insert_with(|| MockFile {
                         data: Vec::new(),
                         mtime: "20240101000000".to_string(),
                     });
-                    // `APPE` keeps everything; `STOR` keeps the `REST` prefix.
+                    // `APPE` keeps everything; `STOR` keeps the `REST` prefix,
+                    // and drops the rest at once, as a real server does.
                     if command == "STOR" {
                         let keep = usize::try_from(offset)
                             .unwrap_or(usize::MAX)
                             .min(file.data.len());
                         file.data.truncate(keep);
                     }
-                    file.data.extend_from_slice(&received);
+                }
+                let mut buf = vec![0u8; 64 * 1024];
+                loop {
+                    let n = conn.read(&mut buf).await.unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    {
+                        let mut st = state.lock().expect("mock state");
+                        if !is_probe(&arg) {
+                            st.received += n;
+                        }
+                        if let Some(file) = st.files.get_mut(&arg) {
+                            file.data.extend_from_slice(&buf[..n]);
+                        }
+                    }
+                    while !is_probe(&arg) && state.lock().expect("mock state").hold_stor {
+                        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                    }
                 }
                 reply(&mut w, "226 transfer complete").await?;
+            }
+            "RNFR" => {
+                if state.lock().expect("mock state").files.contains_key(&arg) {
+                    rename_from = Some(arg.clone());
+                    reply(&mut w, "350 ready for RNTO").await?;
+                } else {
+                    reply(&mut w, "550 no such file").await?;
+                }
+            }
+            "RNTO" => {
+                let Some(from) = rename_from.take() else {
+                    reply(&mut w, "503 RNFR first").await?;
+                    continue;
+                };
+                let answer = {
+                    let mut st = state.lock().expect("mock state");
+                    if st.files.contains_key(&arg) && !options.rename_overwrites {
+                        "553 file exists"
+                    } else {
+                        if let Some(file) = st.files.remove(&from) {
+                            st.files.insert(arg.clone(), file);
+                            if !is_probe(&arg) {
+                                st.renames.push((from, arg.clone()));
+                            }
+                        }
+                        "250 renamed"
+                    }
+                };
+                reply(&mut w, answer).await?;
+            }
+            "DELE" => {
+                let removed = state.lock().expect("mock state").files.remove(&arg);
+                match removed {
+                    Some(_) => reply(&mut w, "250 deleted").await?,
+                    None => reply(&mut w, "550 no such file").await?,
+                }
             }
             "PWD" | "XPWD" => {
                 reply(&mut w, &format!("257 \"{cwd}\" is the current directory")).await?
