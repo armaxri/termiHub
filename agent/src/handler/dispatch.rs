@@ -388,6 +388,9 @@ struct HandlerState {
 /// serialisation.
 pub struct AgentHandler {
     module: RpcModule<Mutex<HandlerState>>,
+    /// Shared with [`HandlerState`], so the transport loop can ask which
+    /// sessions exist before a `connection.create` starts (#7301).
+    session_manager: Arc<dyn SessionManagerApi>,
     pub shutdown_flag: Arc<AtomicBool>,
     /// Registry of clients connected to this agent process (one per `--stdio`
     /// worker; sequential clients per `--listen` connection). Shared with
@@ -490,6 +493,7 @@ impl AgentHandler {
         let update_auth: Arc<OnceLock<UpdateAuth>> = Arc::new(OnceLock::new());
         let forward_streams = ClientForwardStreams::new(session_manager.clone());
 
+        let handler_session_manager = session_manager.clone();
         let state = Mutex::new(HandlerState {
             session_manager,
             connection_store,
@@ -518,6 +522,7 @@ impl AgentHandler {
         register_all(&mut module)?;
 
         Ok(AgentHandler {
+            session_manager: handler_session_manager,
             module,
             shutdown_flag,
             client_registry,
@@ -697,6 +702,21 @@ impl AgentHandler {
     #[cfg(test)]
     pub fn is_shutdown(&self) -> bool {
         self.shutdown_flag.load(Ordering::Acquire)
+    }
+}
+
+impl crate::io::transport::RequestHandler for AgentHandler {
+    async fn call_raw(&self, request: &str) -> (String, bool) {
+        AgentHandler::call_raw(self, request).await
+    }
+
+    async fn session_ids(&self) -> Vec<String> {
+        self.session_manager
+            .list()
+            .await
+            .into_iter()
+            .map(|session| session.id)
+            .collect()
     }
 }
 
