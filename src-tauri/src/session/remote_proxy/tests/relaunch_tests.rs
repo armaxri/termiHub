@@ -133,7 +133,9 @@ async fn a_reconnected_session_resumes_the_transfer_from_its_offset() {
     let offset = CHUNK_SIZE as u64;
     let dir = tempfile::tempdir().unwrap();
     let local = dir.path().join("down.bin");
-    std::fs::write(&local, &remote[..CHUNK_SIZE]).unwrap();
+    // A download keeps its bytes in its own partial until it is done (#7299).
+    let part = termihub_core::files::partial::partial_path(&local, "dl");
+    std::fs::write(&part, &remote[..CHUNK_SIZE]).unwrap();
     let registry = TransferRegistry::new();
     let handle = registry.enqueue(
         "dl",

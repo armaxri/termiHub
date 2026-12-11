@@ -45,7 +45,15 @@ struct MemTarget {
     truncatable: AtomicBool,
     /// Lengths of every `truncate`, in order.
     truncates: Mutex<Vec<u64>>,
+    /// Park every `read_range` call from this (1-based) index on forever: a
+    /// link that died mid-transfer (#7299). `0` never parks.
+    park_read_from: AtomicUsize,
+    /// Called with the (1-based) index of every `read_range` (#7299).
+    on_read: Mutex<Option<ReadHook>>,
 }
+
+/// A test's hook into [`MemTarget::read_range`].
+type ReadHook = Box<dyn Fn(usize) + Send + Sync>;
 
 impl MemTarget {
     fn with_file(data: Vec<u8>) -> Arc<Self> {
@@ -75,6 +83,13 @@ impl RangedFileAccess for MemTarget {
         };
         if Self::should_fail(&self.fail_read_call, calls) {
             return Err(FileError::OperationFailed("link dropped".into()));
+        }
+        if let Some(hook) = self.on_read.lock().unwrap().as_ref() {
+            hook(calls);
+        }
+        let park_from = self.park_read_from.load(Ordering::SeqCst);
+        if park_from != 0 && calls >= park_from {
+            std::future::pending::<()>().await;
         }
         let files = self.files.lock().unwrap();
         let data = files
@@ -152,6 +167,11 @@ impl RangedTransferTarget for MemTarget {
         file.truncate(len as usize);
         Ok(())
     }
+}
+
+/// Where the download `id` to `local` keeps its bytes until it is done (#7299).
+fn part_of(local: &Path, id: &str) -> std::path::PathBuf {
+    crate::files::partial::partial_path(local, id)
 }
 
 /// A sink recording every emitted phase.
@@ -448,7 +468,8 @@ async fn cancelling_a_download_removes_the_local_partial() {
     let target = MemTarget::with_file(content(CHUNK_SIZE * 2));
     let dir = tempfile::tempdir().unwrap();
     let local = dir.path().join("out.bin");
-    std::fs::write(&local, b"partial").unwrap();
+    let part = part_of(&local, "cancel-dl");
+    std::fs::write(&part, b"partial").unwrap();
     let reg = TransferRegistry::new();
     let handle = enqueue(&reg, "cancel-dl", TransferDirection::Download);
 
@@ -467,7 +488,8 @@ async fn cancelling_a_download_removes_the_local_partial() {
     task.await.unwrap();
 
     assert_eq!(handle.state().tag(), TransferStateTag::Cancelled);
-    assert!(!local.exists(), "local partial removed on cancel");
+    assert!(!part.exists(), "local partial removed on cancel");
+    assert!(!local.exists(), "nothing lands under the destination name");
 }
 
 // ── a cancel while a probe is parked settles promptly (#4672) ───────────────
@@ -646,7 +668,7 @@ async fn a_relaunched_download_trims_the_local_partial_and_resumes() {
     let target = MemTarget::with_file(data.clone());
     let dir = tempfile::tempdir().unwrap();
     let local = dir.path().join("out.bin");
-    std::fs::write(&local, &data[..CHUNK_SIZE * 2 - 7]).unwrap();
+    std::fs::write(part_of(&local, "dl-relaunch"), &data[..CHUNK_SIZE * 2 - 7]).unwrap();
     let reg = TransferRegistry::new();
     let handle = reg.enqueue(
         "dl-relaunch",
@@ -677,4 +699,148 @@ async fn a_relaunched_download_trims_the_local_partial_and_resumes() {
     assert_eq!(handle.state().tag(), TransferStateTag::Completed);
     assert_eq!(std::fs::read(&local).unwrap(), data);
     assert_eq!(target.reads.lock().unwrap().first(), Some(&checkpoint));
+}
+
+// ── a download never touches the file it replaces until it is done (#7299) ──
+
+/// What the user had at the destination before the download started.
+const ORIGINAL: &[u8] = b"the good copy the user already had";
+
+/// The names in `dir`, sorted.
+fn names_in(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// Replace, then cancel mid-transfer: the file that was there is still there,
+/// byte for byte, and nothing else is left in the folder.
+#[tokio::test]
+async fn cancelling_a_replacing_download_keeps_the_original() {
+    let target = MemTarget::with_file(content(CHUNK_SIZE * 3));
+    // The second read never answers: the first chunk has been written.
+    target.park_read_from.store(2, Ordering::SeqCst);
+    let dir = tempfile::tempdir().unwrap();
+    let local = dir.path().join("out.bin");
+    std::fs::write(&local, ORIGINAL).unwrap();
+    let reg = TransferRegistry::new();
+    let handle = enqueue(&reg, "replace-cancel", TransferDirection::Download);
+    let (sink, _) = recording_sink();
+    let task = tokio::spawn(run(
+        &target,
+        TransferDirection::Download,
+        &local,
+        &handle,
+        &reg,
+        sink,
+    ));
+    wait_for(|| target.reads.lock().unwrap().len() >= 2).await;
+    assert!(
+        std::fs::read(&local).unwrap() == ORIGINAL,
+        "a running download must not write onto the file it replaces"
+    );
+
+    assert!(reg.cancel("replace-cancel"));
+    task.await.unwrap();
+
+    assert_eq!(handle.state().tag(), TransferStateTag::Cancelled);
+    assert!(
+        std::fs::read(&local).unwrap() == ORIGINAL,
+        "a cancelled download must leave the original untouched"
+    );
+    assert_eq!(names_in(dir.path()), ["out.bin"], "no temp file left");
+}
+
+/// A failed attempt leaves the original in place while the transfer backs
+/// off; the retry then completes and only then replaces it.
+#[tokio::test]
+async fn a_failed_replacing_download_keeps_the_original_until_it_completes() {
+    let data = content(CHUNK_SIZE * 3);
+    let target = MemTarget::with_file(data.clone());
+    target.fail_read_call.store(2, Ordering::SeqCst);
+    let dir = tempfile::tempdir().unwrap();
+    let local = dir.path().join("out.bin");
+    std::fs::write(&local, ORIGINAL).unwrap();
+    let reg = TransferRegistry::new();
+    let handle = enqueue(&reg, "replace-fail", TransferDirection::Download);
+    let (sink, _) = recording_sink();
+    let task = tokio::spawn(run(
+        &target,
+        TransferDirection::Download,
+        &local,
+        &handle,
+        &reg,
+        sink,
+    ));
+    wait_for(|| handle.state().tag() == TransferStateTag::Failed).await;
+    assert!(
+        std::fs::read(&local).unwrap() == ORIGINAL,
+        "a failed download must not leave a truncated file under the real name"
+    );
+
+    task.await.unwrap();
+
+    assert_eq!(handle.state().tag(), TransferStateTag::Completed);
+    assert_eq!(std::fs::read(&local).unwrap(), data);
+    assert_eq!(names_in(dir.path()), ["out.bin"], "no temp file left");
+    // The retry resumed from the bytes it had; it did not start over.
+    assert_eq!(
+        *target.reads.lock().unwrap(),
+        vec![
+            0,
+            CHUNK_SIZE as u64,
+            CHUNK_SIZE as u64,
+            2 * CHUNK_SIZE as u64,
+            3 * CHUNK_SIZE as u64
+        ]
+    );
+}
+
+/// A paused download keeps the original under the real name for as long as it
+/// is paused; the resume continues from the paused offset and replaces it.
+#[tokio::test]
+async fn a_paused_replacing_download_keeps_the_original_and_resumes() {
+    let data = content(CHUNK_SIZE * 3 + 5);
+    let target = MemTarget::with_file(data.clone());
+    let dir = tempfile::tempdir().unwrap();
+    let local = dir.path().join("out.bin");
+    std::fs::write(&local, ORIGINAL).unwrap();
+    let reg = TransferRegistry::new();
+    let handle = enqueue(&reg, "replace-pause", TransferDirection::Download);
+    let pause_reg = reg.clone();
+    *target.on_read.lock().unwrap() = Some(Box::new(move |call| {
+        if call == 2 {
+            pause_reg.pause("replace-pause");
+        }
+    }));
+    let (sink, _) = recording_sink();
+    let task = tokio::spawn(run(
+        &target,
+        TransferDirection::Download,
+        &local,
+        &handle,
+        &reg,
+        sink,
+    ));
+    wait_for(|| handle.state().tag() == TransferStateTag::Paused).await;
+    assert!(
+        std::fs::read(&local).unwrap() == ORIGINAL,
+        "a paused download must not leave a half-written file under the real name"
+    );
+
+    assert!(reg.resume("replace-pause"));
+    task.await.unwrap();
+
+    assert_eq!(handle.state().tag(), TransferStateTag::Completed);
+    assert_eq!(std::fs::read(&local).unwrap(), data);
+    assert_eq!(names_in(dir.path()), ["out.bin"], "no temp file left");
+    let step = CHUNK_SIZE as u64;
+    assert_eq!(
+        *target.reads.lock().unwrap(),
+        vec![0, step, 2 * step, 3 * step],
+        "the resume continues from the paused offset"
+    );
 }

@@ -42,8 +42,8 @@ use tracing::{debug, info};
 use super::attempt::{
     apply_partial_gate, drive_transfer, emit, guard_probe, guard_stall, handle_attempt_error,
     local_fingerprint, local_partial_size, probe_timed_out, rehydrate_start_offset, settle_attempt,
-    stop_reason, trim_remote_partial, AttemptOutcome, AttemptsResult, PartialProbe, Probed,
-    ProgressReporter, ResumeCursor, StopReason, STALL_TIMEOUT,
+    stop_reason, trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd, PartialProbe,
+    Probed, ProgressReporter, ResumeCursor, StopReason, STALL_TIMEOUT,
 };
 use super::registry::{TransferHandle, TransferRegistry};
 use super::retry::SourceFingerprint;
@@ -63,6 +63,9 @@ enum FtpTransferError {
     /// The stall watchdog gave up on an attempt that moved no data.
     #[error("{0}")]
     Stalled(String),
+    /// The finished download could not be moved over its destination.
+    #[error("move the download into place: {0}")]
+    Promote(std::io::Error),
 }
 
 /// What one probe learnt about both ends of the transfer.
@@ -174,7 +177,7 @@ async fn run_attempts(
     config: &FtpConfig,
     direction: FtpDirection,
     remote_path: &str,
-    local_path: &str,
+    local: &LocalEnd,
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
@@ -190,7 +193,7 @@ async fn run_attempts(
 
         // The probe is cancel-aware and bounded (#4672): a dead server cannot
         // park the attempt outside the stall watchdog.
-        let probe = probe_endpoints(config, direction, remote_path, local_path, cursor.offset);
+        let probe = probe_endpoints(config, direction, remote_path, local.path(), cursor.offset);
         let probed = match guard_probe(probe, handle, STALL_TIMEOUT).await {
             Probed::Done(probed) => probed.map_err(FtpTransferError::Session),
             Probed::Cancelled => {
@@ -234,18 +237,24 @@ async fn run_attempts(
         let stop_handle = handle.clone();
         let offset = cursor.offset;
         let attempt_fut = async {
-            run_attempt(
+            let outcome = run_attempt(
                 config,
                 direction,
                 remote_path,
-                local_path,
+                local.path(),
                 offset,
                 |t| reporter.report(t),
                 move || stop_reason(&stop_handle).map(ftp_stop),
             )
             .await
             .map(attempt_outcome)
-            .map_err(FtpTransferError::Session)
+            .map_err(FtpTransferError::Session)?;
+            // Only a completed download replaces the destination (an upload
+            // passes through).
+            local
+                .finish(outcome)
+                .await
+                .map_err(FtpTransferError::Promote)
         };
         let result = guard_stall(
             attempt_fut,
@@ -273,13 +282,10 @@ async fn run_attempts(
     }
 }
 
-/// Best-effort cleanup of a partial local download on cancel.
-async fn cleanup_partial(direction: FtpDirection, local_path: &str) {
-    if direction == FtpDirection::Download {
-        if let Err(e) = tokio::fs::remove_file(local_path).await {
-            debug!(error = %e, "could not remove partial FTP download (best-effort)");
-        }
-    }
+/// Best-effort cleanup on cancel: a download removes its own partial, never
+/// the destination (#7299). An upload leaves the remote file as it is.
+async fn cleanup_partial(local: &LocalEnd) {
+    local.discard().await;
 }
 
 /// Drive a queued FTP transfer to a terminal state, emitting `transfer-progress`
@@ -303,13 +309,19 @@ pub async fn run_ftp_transfer(
     sink: ProgressSink,
     start_offset: u64,
 ) {
+    let local = LocalEnd::new(
+        direction == FtpDirection::Download,
+        &local_path,
+        &handle.transfer_id,
+    )
+    .await;
     // Establish the source identity + total up front so progress/ETA are
     // meaningful and a later resume can detect a changed source.
     // The probe is cancel-aware and bounded (#4672): a cancel or a dead server
     // leaves the source unknown and falls through to `drive_transfer`, which
     // settles a cancel exactly once.
     // Offset `0`: only the source is read here, nothing is trimmed.
-    let probe = probe_endpoints(&config, direction, &remote_path, &local_path, 0);
+    let probe = probe_endpoints(&config, direction, &remote_path, local.path(), 0);
     let baseline = match guard_probe(probe, &handle, STALL_TIMEOUT).await {
         Probed::Done(Ok(endpoints)) => endpoints.source,
         Probed::Done(Err(e)) => {
@@ -333,8 +345,8 @@ pub async fn run_ftp_transfer(
         total,
         baseline,
     };
-    let (config, remote_path, local_path, handle, sink) =
-        (&config, &remote_path, &local_path, &handle, &sink);
+    let (config, remote_path, local, handle, sink) =
+        (&config, &remote_path, &local, &handle, &sink);
     drive_transfer(
         handle,
         &registry,
@@ -346,7 +358,7 @@ pub async fn run_ftp_transfer(
                 config,
                 direction,
                 remote_path,
-                local_path,
+                local,
                 &mut cursor,
                 handle,
                 sink,
@@ -354,7 +366,7 @@ pub async fn run_ftp_transfer(
             .await;
             (result, cursor)
         },
-        || cleanup_partial(direction, local_path),
+        || cleanup_partial(local),
     )
     .await;
 }

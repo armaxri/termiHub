@@ -73,6 +73,34 @@ export const INJECTED_TYPES = new Set([
 export const ORPHAN_ALLOWLIST = new Map();
 
 /**
+ * Command modules whose commands must not run on the main thread (#7306).
+ *
+ * Tauri runs a synchronous `#[tauri::command]` on the main thread. A local
+ * filesystem call can take the full SMB/NFS timeout on a drive whose server is
+ * gone, and for that long the window does not paint or take input. Every
+ * command in these files must therefore be `async` (and run its filesystem
+ * call on the blocking pool), unless it is listed in
+ * {@link SYNC_FILE_COMMAND_ALLOWLIST} with the reason.
+ */
+export const OFF_MAIN_THREAD_FILES = ["commands/files.rs"];
+
+/**
+ * Synchronous commands in {@link OFF_MAIN_THREAD_FILES} that are kept on
+ * purpose: each one must not be able to wait on a device.
+ *
+ * @type {Map<string, string>}
+ */
+export const SYNC_FILE_COMMAND_ALLOWLIST = new Map([
+  ["sftp_cancel_transfer", "flips an in-memory cancel flag"],
+  ["get_home_dir", "reads the environment, never a device"],
+  ["unwatch_local_file", "drops an in-memory watcher"],
+  ["unwatch_local_dir", "drops an in-memory watcher"],
+  ["vscode_open_local", "spawns the editor and returns at once"],
+  ["drag_out_create_staging", "creates a folder under the app's own temp folder"],
+  ["drag_out_discard_staging", "removes a folder under the app's own temp folder"],
+]);
+
+/**
  * Convert a Rust parameter name to the invoke key Tauri expects (heck's
  * lowerCamelCase, the default `rename_all = "camelCase"` of `#[tauri::command]`).
  *
@@ -208,8 +236,10 @@ export function classifyType(type) {
  * Parse every `#[tauri::command]` function in one Rust source file.
  *
  * @param {string} source - Rust source text.
- * @returns {{name: string, renameAll: string | null,
+ * @returns {{name: string, renameAll: string | null, isAsync: boolean,
  *   params: {rust: string, key: string, kind: "optional" | "required"}[]}[]}
+ *   `isAsync`: an `async fn`, or `#[tauri::command(async)]`; either keeps the
+ *   command off the main thread.
  */
 export function parseRustCommands(source) {
   const src = stripRustComments(source);
@@ -229,6 +259,9 @@ export function parseRustCommands(source) {
     const fm = fnRe.exec(src);
     if (!fm) continue;
     const name = fm[2];
+    // The qualifiers between the attribute and `fn` (`pub async`), comments blanked.
+    const qualifiers = src.slice(attrRe.lastIndex, attrRe.lastIndex + fnIdx);
+    const isAsync = /\basync\b/.test(qualifiers) || /\basync\b/.test(m[2] ?? "");
     let i = fnRe.lastIndex;
     if (src[i] === "<") i = skipBalanced(src, i, "<", ">");
     while (/\s/.test(src[i])) i++;
@@ -251,10 +284,35 @@ export function parseRustCommands(source) {
       const key = renameAll === "snake_case" ? rust.replace(/^_+/, "") : toCamelCase(rust);
       params.push({ rust, key, kind });
     }
-    commands.push({ name, renameAll, params });
+    commands.push({ name, renameAll, isAsync, params });
     attrRe.lastIndex = end;
   }
   return commands;
+}
+
+/**
+ * The synchronous commands in {@link OFF_MAIN_THREAD_FILES} that are not
+ * allowlisted, as problem lines (#7306).
+ *
+ * @param {Record<string, string>} rustFiles - source text by path relative to src-tauri/src.
+ * @param {Map<string, string>} [allowlist] - sync commands kept on purpose.
+ * @returns {string[]}
+ */
+export function findMainThreadFileCommands(rustFiles, allowlist = SYNC_FILE_COMMAND_ALLOWLIST) {
+  const problems = [];
+  for (const [rel, text] of Object.entries(rustFiles)) {
+    const file = rel.replace(/\\/g, "/");
+    if (!OFF_MAIN_THREAD_FILES.includes(file)) continue;
+    for (const cmd of parseRustCommands(text)) {
+      if (cmd.isAsync || allowlist.has(cmd.name)) continue;
+      problems.push(
+        `command '${cmd.name}' in ${file} is synchronous, so Tauri runs it on the main ` +
+          "thread and a slow or dead drive freezes the window: make it `async` and run " +
+          "the filesystem call on the blocking pool (or justify it in SYNC_FILE_COMMAND_ALLOWLIST)"
+      );
+    }
+  }
+  return problems.sort();
 }
 
 /**
@@ -679,6 +737,7 @@ export function checkRepo(root, allowlist = ORPHAN_ALLOWLIST) {
       ...problems,
       ...findMismatches(contract, calls),
       ...findOrphans(contract, calls, identifierCounts, allowlist),
+      ...findMainThreadFileCommands(rustFiles),
     ],
   };
 }

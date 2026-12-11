@@ -3196,6 +3196,20 @@ STREAM` and `MDTM` are supported, and `SIZE` + `MDTM` fingerprint the remote
   either, so such an upload restarts from zero and the row says why ("remote
   partial is past the last checkpoint and cannot be trimmed"); a failed trim
   restarts the same way with the error.
+  A **download** never writes the file it replaces (#7299): every executor
+  (SFTP, FTP, Docker, ranged, and the local copy) writes a hidden sibling,
+  `.<name>.<transfer id>.termihub-part` (`core/src/files/partial.rs`), and
+  renames it over the destination only after the last byte and a sync. Until
+  then the destination holds what the user had: a cancel removes only the
+  partial, and a pause or a failure keeps it for the resume or retry (the
+  relaunch finds it again through the transfer id). The rename keeps the
+  replaced file's permission bits, and a symlink at the destination keeps
+  pointing at the file that is replaced. An **upload** still writes the remote
+  file in place.
+  The embedded TFTP server receives an upload the same way (#7315), and the
+  HTTP and TFTP servers serve a path only when it lies inside the shared folder
+  after every symbolic link is followed (`core/src/embedded_servers/confine.rs`),
+  as the FTP server's storage backend already does.
   A remote-to-remote copy does the same for its destination end (#5737): the
   per-attempt probe trims the destination partial through that end's truncate
   (SFTP `setstat`, the container's `truncate`/`dd`,
@@ -4451,7 +4465,7 @@ graph TD
 | **ConPTY dependency**                            | Windows PTY requires Windows 10 1809+                                                                                                                                                                   | Document minimum version; fail gracefully on older Windows                                                                                                                                                                                                                       |
 | **xterm.js canvas testing**                      | Terminal renders to `<canvas>`, invisible to DOM-based test tools                                                                                                                                       | Manual testing plan ([testing.md](testing.md#manual-testing)); E2E tests cover surrounding UI                                                                                                                                                                                    |
 | **WebView rendering differences**                | Tauri uses platform WebView (Edge/WebKitGTK/WebKit) with subtle CSS differences                                                                                                                         | CI builds on all 3 OSes; test matrix for visual regression                                                                                                                                                                                                                       |
-| **Single-threaded IPC**                          | Tauri commands run on the main thread by default                                                                                                                                                        | Heavy operations use `tauri::async_runtime::spawn`                                                                                                                                                                                                                               |
+| **Single-threaded IPC**                          | Tauri commands run on the main thread by default                                                                                                                                                        | Heavy operations use `tauri::async_runtime::spawn`. Local file commands are `async` and run on the blocking pool (`files/off_main.rs`, #7306); reads time out (30 s, 120 s content); `check-invoke-contract.mjs` rejects a synchronous command in `commands/files.rs`            |
 | **Session limit**                                | Hard cap at 50 concurrent terminals (desktop), 20 concurrent sessions (agent)                                                                                                                           | Sufficient for target use case; can be raised if needed                                                                                                                                                                                                                          |
 | **No automated cross-platform tests for serial** | Serial tests require physical hardware                                                                                                                                                                  | Docker-based virtual serial via socat in `examples/`                                                                                                                                                                                                                             |
 | **macOS: Docker fixtures + WKWebView rendering** | The cross-platform bridge suite runs natively on macOS (no `tauri-driver`), but the Docker SSH/telnet/serial fixtures need a Linux daemon and the smoke test's WKWebView UI checks have no macOS driver | Bridge app-launch/UI integration runs on the macOS CI leg; Docker-fixture suites self-skip and low-level macOS rendering stays manual (see ADR-5)                                                                                                                                |
