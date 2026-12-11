@@ -259,12 +259,14 @@ class ScriptedVncServer:
                     continue
                 if not sent_full:
                     x, y, w, h = 0, 0, self.width, self.height
+                if not sent_full:
+                    # Before the send: a client that has read the frame must
+                    # already find it in events() (#7322).
+                    self._record(f"frame #{number} {w}x{h}")
                 conn.sendall(
                     struct.pack(">BxH", 0, 1)
                     + raw_rect(x, y, w, h, width=self.width, height=self.height, fmt=fmt)
                 )
-                if not sent_full:
-                    self._record(f"frame #{number} {w}x{h}")
                 sent_full = True
             elif kind == 4:  # KeyEvent
                 down, key = struct.unpack(">B2xI", self._recv(conn, 7))

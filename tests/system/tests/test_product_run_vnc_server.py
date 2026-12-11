@@ -141,3 +141,29 @@ def test_held_frames_wait_until_released():
         assert "frame #1 8x4" in server.events()
     finally:
         server.close()
+
+
+def test_a_frame_the_client_has_read_is_already_recorded(monkeypatch):
+    """#7322: the frame event is recorded before the frame is sent.
+
+    The server used to record ``frame #…`` after ``sendall``, so a client that
+    asserted on events() right after reading the frame raced the server thread
+    (PR-gate reds 48529403607 and 48481558146). A slow recorder makes that
+    race certain: this fails if the record moves back behind the send.
+    """
+    record = ScriptedVncServer._record
+
+    def slow_record(self, event):
+        if event.startswith("frame "):
+            time.sleep(0.3)
+        record(self, event)
+
+    monkeypatch.setattr(ScriptedVncServer, "_record", slow_record)
+    server = ScriptedVncServer(width=8, height=4)
+    try:
+        with socket.create_connection(("127.0.0.1", server.port), timeout=5) as sock:
+            _handshake_and_request(sock, 8, 4)
+            assert struct.unpack(">BxH", _recv(sock, 4)) == (0, 1)
+            assert "frame #1 8x4" in server.events()
+    finally:
+        server.close()
