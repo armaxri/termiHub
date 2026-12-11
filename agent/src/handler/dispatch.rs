@@ -316,7 +316,14 @@ use termihub_core::monitoring::{
 /// over the destination in one step, so a stopped upload never leaves the
 /// file half written. An older desktop never sends them; an older agent is
 /// never sent them and its uploads write in place.
-const AGENT_PROTOCOL_VERSION: &str = "0.57.0";
+/// Bumped to 0.58.0 for a behaviour change with no new message (#7365):
+/// requests that name no session, forward stream, monitored host or tool
+/// run no longer share one lane. Each waits only for the earlier requests
+/// that work on the same thing — one connection's files or processes, one
+/// tunnel, one service instance, the saved connections — and read-only
+/// listings run beside anything. No request passes an earlier one of its
+/// own lane, and responses were already matched by id.
+const AGENT_PROTOCOL_VERSION: &str = "0.58.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -4401,12 +4408,13 @@ mod tests {
     /// 0.53.0 the optional `waiting_for_device` of `connection.reconnect` (#7111),
     /// 0.54.0 `agent.cancel_deferred_update` (#7126), 0.55.0 session
     /// output written while a request is in flight (#7301), 0.56.0
-    /// requests served side by side (#7343, #7344), and 0.57.0 the
+    /// requests served side by side (#7343, #7344), 0.57.0 the
     /// replacing `connection.files.rename` with its `fileReplace`
-    /// capability (#7361).
+    /// capability (#7361), and 0.58.0 session-less requests ordered only
+    /// with what they work on (#7365).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.57.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.58.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
