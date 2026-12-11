@@ -48,20 +48,33 @@ fn is_bulk(notification: &JsonRpcNotification) -> bool {
 /// FIFO (see the [module docs](self)).
 #[derive(Default)]
 pub struct NotificationQueues {
-    normal: VecDeque<JsonRpcNotification>,
-    bulk: VecDeque<JsonRpcNotification>,
+    normal: VecDeque<Queued>,
+    bulk: VecDeque<Queued>,
     /// Normal notifications written in a row while bulk data was waiting.
     normal_streak: usize,
+}
+
+/// One queued notification.
+struct Queued {
+    notification: JsonRpcNotification,
+    /// Put back after waiting for a response (#7301): its turn has come, so
+    /// it is written without being checked against the requests in flight
+    /// again.
+    released: bool,
 }
 
 impl NotificationQueues {
     /// Queue a notification on the class its method belongs to.
     pub fn push(&mut self, notification: JsonRpcNotification) {
-        if is_bulk(&notification) {
-            self.bulk.push_back(notification);
+        let queue = if is_bulk(&notification) {
+            &mut self.bulk
         } else {
-            self.normal.push_back(notification);
-        }
+            &mut self.normal
+        };
+        queue.push_back(Queued {
+            notification,
+            released: false,
+        });
     }
 
     /// Whether nothing is queued.
@@ -70,31 +83,45 @@ impl NotificationQueues {
     }
 
     /// Take the next notification to write: normal first, bulk when the normal
-    /// queue is empty or after [`BULK_EVERY`] normal writes in a row.
-    pub fn pop(&mut self) -> Option<JsonRpcNotification> {
-        if self.bulk.is_empty() {
+    /// queue is empty or after [`BULK_EVERY`] normal writes in a row. The flag
+    /// says whether it was put back with
+    /// [`requeue_front`](Self::requeue_front).
+    pub fn pop_next(&mut self) -> Option<(JsonRpcNotification, bool)> {
+        let queued = if self.bulk.is_empty() {
             self.normal_streak = 0;
-            return self.normal.pop_front();
-        }
-        if self.normal.is_empty() || self.normal_streak >= BULK_EVERY {
+            self.normal.pop_front()
+        } else if self.normal.is_empty() || self.normal_streak >= BULK_EVERY {
             self.normal_streak = 0;
-            return self.bulk.pop_front();
-        }
-        self.normal_streak += 1;
-        self.normal.pop_front()
+            self.bulk.pop_front()
+        } else {
+            self.normal_streak += 1;
+            self.normal.pop_front()
+        }?;
+        Some((queued.notification, queued.released))
     }
 
-    /// Put notifications taken with [`pop`](Self::pop) back at the head of
-    /// their queues, in the order given (#7301): what was held while a request
-    /// was in flight goes out before anything queued after it, so each
-    /// session and each forward stream keeps its order.
+    /// [`pop_next`](Self::pop_next) without the flag.
+    #[cfg(test)]
+    pub fn pop(&mut self) -> Option<JsonRpcNotification> {
+        self.pop_next().map(|(notification, _)| notification)
+    }
+
+    /// Put notifications taken with [`pop_next`](Self::pop_next) back at the
+    /// head of their queues, in the order given (#7301): what was held while
+    /// a request was in flight goes out before anything queued after it, so
+    /// each session and each forward stream keeps its order, and forward data
+    /// keeps to its share of the link (#4480).
     pub fn requeue_front(&mut self, held: Vec<JsonRpcNotification>) {
         for notification in held.into_iter().rev() {
-            if is_bulk(&notification) {
-                self.bulk.push_front(notification);
+            let queue = if is_bulk(&notification) {
+                &mut self.bulk
             } else {
-                self.normal.push_front(notification);
-            }
+                &mut self.normal
+            };
+            queue.push_front(Queued {
+                notification,
+                released: true,
+            });
         }
     }
 }
