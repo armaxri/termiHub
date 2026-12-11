@@ -33,7 +33,9 @@ concurrency:
 
 # Least-privilege token (CI-010). Every job here only checks out, builds, tests,
 # and lints the tree — none comment on the PR, publish check runs, push, or
-# upload SARIF — so a read-only token is all that is needed.
+# upload SARIF — so a read-only token is all that is needed. The one exception
+# is develop-red-tracker, whose own token may also write issues (used only when
+# the repository variable CI_RED_TRACKER_ISSUES is `true`; off by default).
 permissions:
   contents: read
 
@@ -169,10 +171,14 @@ jobs:
         uses: ./.github/actions/setup-rust
         with:
           components: rustfmt, clippy
+          # For the Windows-target clippy below (#7321).
+          targets: x86_64-pc-windows-gnu
 
       - name: Make apt retry downloads
         uses: ./.github/actions/apt-retries
 
+      # gcc-mingw-w64-x86-64: the C cross compiler of the Windows-target clippy
+      # below (#7321); aws-lc-sys and ring compile C for the target.
       - name: Install system dependencies
         run: |
           sudo apt-get update
@@ -182,7 +188,8 @@ jobs:
             wget \
             libgtk-3-dev \
             libayatana-appindicator3-dev \
-            librsvg2-dev
+            librsvg2-dev \
+            gcc-mingw-w64-x86-64
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
@@ -203,6 +210,19 @@ jobs:
       - name: Run Clippy (linter)
         if: env.AREA_RUST_LINT == 'true'
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+
+      # Windows-only Rust, compiled and linted before the merge (#7321). No
+      # Windows runner is on the PR lane (#5465), so `cfg(windows)` code was
+      # first compiled on develop: a function dead on Windows only kept develop
+      # red for five runs and hid the other Windows results. This lints
+      # termihub-core and termihub-agent for x86_64-pc-windows-gnu on this Linux
+      # runner (mingw-w64 for the C dependencies). The script says why -gnu and
+      # not -msvc, and why src-tauri is left out; Rust Code Quality (Windows)
+      # still lints the whole workspace on MSVC after the merge. A check-only
+      # build of two crates: about 1.5 min cold, seconds from the cache.
+      - name: Clippy for the Windows target (core + agent, hosted on Linux)
+        if: env.AREA_RUST_LINT == 'true'
+        run: scripts/internal/windows-target-clippy.sh
 
       # Guards #868 + #1499: builds termihub-core with individual opt-in features
       # *in isolation*, which the --all-features jobs above cannot do because
@@ -583,7 +603,8 @@ jobs:
         needs.changes.outputs.rust != 'false' }}
       TESTID_DRIFT: >-
         ${{ needs.changes.outputs.frontend != 'false' ||
-        needs.changes.outputs.harness != 'false' }}
+        needs.changes.outputs.harness != 'false' ||
+        needs.changes.outputs.rust != 'false' }}
 
     steps:
       - name: Checkout code
@@ -714,7 +735,12 @@ jobs:
       # See scripts/check-testid-drift.py. Runs when either side of the contract
       # changes: src/** (frontend) or the harness. `!cancelled()` so it reports
       # even when a lint step above failed, as it did as a separate job.
-      - name: Check harness testid references against src/**
+      # The same script binds two more kinds of harness literal (#7310): UI copy
+      # the harness compares with rendered text must be renderable by the app
+      # (src/** or a backend message, hence the Rust trigger), and every
+      # get_state() path must name a field of the app store. See
+      # scripts/harness_binding.py.
+      - name: Check harness testid, UI-copy and store-key references against the app
         if: ${{ !cancelled() && env.TESTID_DRIFT == 'true' }}
         run: python3 scripts/check-testid-drift.py
 
@@ -2295,6 +2321,79 @@ jobs:
         run: |
           BASE=$(git merge-base HEAD origin/${{ github.base_ref }})
           pnpm exec commitlint --from "$BASE" --to ${{ github.sha }} --verbose
+
+  # What is red on develop, job by job (#7309). Develop is graded after the
+  # merge, so a red run is the alarm; with several jobs red for different
+  # reasons a new failure adds no signal. This last job of a develop run (push
+  # or dispatch, never a PR) writes three lists to its summary: newly red, still
+  # red and recovered jobs, each with the failed step and the commit range since
+  # the job's last green run.
+  #
+  # REPORT ONLY. Tracking issues (one `ci-red` issue per failing job, opened
+  # when it turns red and closed when it is green again) are OFF: the standing
+  # maintainer decision is that no bot files issues. They are behind the
+  # repository variable CI_RED_TRACKER_ISSUES, unset by default; only the value
+  # `true` turns them on, and the write permission below is used only then. Do not
+  # set it without the maintainer's decision.
+  #
+  # It needs every job it reports on (develop-red-tracker.test.mjs enforces the
+  # list) and reads their results from the jobs API. It never fails the run
+  # because a job is red; only a failed API call fails it.
+  # scheduled-dispatch.yml runs the same script for the other lanes.
+  develop-red-tracker:
+    name: Develop Red Tracker
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs:
+      - changes
+      - rust-quality
+      - rust-quality-windows
+      - rdp-sidecar-quality
+      - frontend-quality
+      - visual-checks
+      - terminal-glyph-checks
+      - bundle-size
+      - plugin-fuzz-check
+      - shellcheck
+      - actionlint
+      - cmd-scripts-windows
+      - tests
+      - frontend-tests
+      - frontend-coverage
+      - agent-live-windows
+      - system-test-machinery
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/develop'
+    # One at a time, so with the issues on two runs ending together cannot open
+    # the same issue twice. A newer waiting run replaces an older waiting one;
+    # it reads the newest runs, so nothing is lost.
+    concurrency:
+      group: develop-red-tracker-code-quality
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+
+    steps:
+      - name: Checkout the tracker script
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # Keep this list in sync with develop-red-tracker.mjs's local imports.
+          sparse-checkout: |
+            scripts/internal/develop-red-tracker.mjs
+            scripts/internal/is-main-module.mjs
+            scripts/internal/scheduled-lanes.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Report this workflow's red jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Unset by default = report only. See the job's comment.
+          CI_RED_TRACKER_ISSUES: ${{ vars.CI_RED_TRACKER_ISSUES }}
+        run: >-
+          node scripts/internal/develop-red-tracker.mjs --workflow code-quality.yml
+          --run "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --summary "$GITHUB_STEP_SUMMARY"
 
   # Aggregate gate (#3678): the ONE check branch protection requires for the
   # per-PR test legs. Matrix legs depend on the changed areas, so no leg name can

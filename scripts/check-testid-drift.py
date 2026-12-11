@@ -36,6 +36,10 @@ a harness *unit* test (e.g. a ``scan_testids`` snippet in
 ``test_testid_catalog.py``, or a ``StubDriver`` fixture) is never mistaken for a
 real reference — those strings are never passed to a live selector method.
 
+The same run also binds two more kinds of harness literal to the app (#7310):
+the UI copy the harness compares with rendered text, and the store keys it
+reads with ``get_state``. See ``scripts/harness_binding.py``.
+
 Usage::
 
     python scripts/check-testid-drift.py          # exit 1 on drift, print a report
@@ -96,6 +100,7 @@ _SKIP_FILES = {
     "tests/test_test_inventory.py",
     "tests/test_ui_helpers.py",
     "tests/test_testid_drift.py",
+    "tests/test_harness_binding.py",
     "tests/fake_app.py",
 }
 _SKIP_DIR_PARTS = {".venv", "__pycache__", "artifacts", ".pytest_cache"}
@@ -129,6 +134,9 @@ def _load_catalog_module():
 templates = _load_module("testid_templates", TEMPLATES_SCRIPT)
 builder_calls = _load_module(
     "testid_builder_calls", REPO_ROOT / "scripts" / "testid_builder_calls.py"
+)
+harness_binding = _load_module(
+    "harness_binding", REPO_ROOT / "scripts" / "harness_binding.py"
 )
 
 
@@ -497,6 +505,21 @@ def _print_notes(result: dict) -> None:
             print(f"  {glob}: {', '.join(sorted(unclassified[glob]))}")
 
 
+def analyze_binding() -> "harness_binding.Report":
+    """Run the UI-copy and store-key guard (#7310) over the real trees."""
+    files = {
+        path.relative_to(REPO_ROOT).as_posix(): path.read_text(encoding="utf-8")
+        for path in iter_harness_files()
+    }
+    keys, unresolved = harness_binding.load_store_keys(REPO_ROOT / "src")
+    return harness_binding.evaluate(
+        harness_binding.scan_harness(files),
+        harness_binding.load_app_copy(REPO_ROOT),
+        keys,
+        unresolved,
+    )
+
+
 def main(argv: "list[str] | None" = None) -> int:
     parser = argparse.ArgumentParser(
         description="Static data-testid drift guard for the system-test harness."
@@ -519,6 +542,7 @@ def main(argv: "list[str] | None" = None) -> int:
         print()
 
     _print_notes(result)
+    failed = False
     if result["literal_drift"] or result["prefix_drift"]:
         _print_drift(
             result["literal_drift"],
@@ -526,15 +550,29 @@ def main(argv: "list[str] | None" = None) -> int:
             result["registry_misses"],
             result["classification"],
         )
-        return 1
+        failed = True
+    else:
+        expanded = len(result["classification"]["members"])
+        print(
+            f"OK — {len(literal_refs)} literal + {len(prefix_refs)} builder-prefix "
+            f"harness testid references all present in src/** "
+            f"({expanded} registry-backed templates expanded)."
+        )
 
-    expanded = len(result["classification"]["members"])
-    print(
-        f"OK — {len(literal_refs)} literal + {len(prefix_refs)} builder-prefix "
-        f"harness testid references all present in src/** "
-        f"({expanded} registry-backed templates expanded)."
-    )
-    return 0
+    # UI copy and store keys (#7310): the same contract, two more kinds of literal.
+    binding = analyze_binding()
+    if binding.ok:
+        print(
+            f"OK — {binding.copy_refs} UI-copy literals the harness compares with rendered "
+            f"text can be rendered by the app, and {binding.state_refs} get_state() paths "
+            f"name a field of the app store ({binding.exempt} marked `# unbound:`)."
+        )
+    else:
+        print("HARNESS BINDING DRIFT — the harness names app text or state that is gone:")
+        for line in harness_binding.format_report(binding):
+            print(line)
+        failed = True
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

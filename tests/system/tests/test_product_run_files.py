@@ -323,7 +323,7 @@ class TestProductRunFiles(
             self.start_file_browser_path_edit()
             self.driver.type(PATH_INPUT, str(self.remote))
             self.driver.press_key("Enter", PATH_INPUT)
-            self.wait(lambda: self.file_browser_path().rstrip("/").endswith("pr-files"), what="the scratch folder")
+            self.wait(lambda: self.file_browser_path().rstrip("/").endswith("pr-files"), what="the scratch folder")  # unbound: the scratch folder this step created
             self.open_file_menu("copy-me.txt")
             self.driver.click(CTX_COPY)
             before = self.tab_ids()

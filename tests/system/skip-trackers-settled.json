@@ -1,0 +1,8 @@
+{
+  "$comment": "Closed issues that a skip, xfail or #[ignore] reason may keep citing (scripts/internal/check-skip-trackers.mjs, #7322). A skip that waits for a fix must go when its tracker closes; these skips are permanent, and the issue they cite is where the condition was introduced or decided. Each entry says why the skip stays.",
+  "1304": "SSH-07 needs an X server on the host; #1304 moved the automated X11 forwarding proof to core/tests/ssh_x11.rs (a fake loopback X server), so the harness placeholder stays skipped by design.",
+  "4818": "the TLS handshake test needs a public HTTPS host, so it is #[ignore]d in the default lane and runs in plugin-sandbox-nightly.yml, the lane #4818 added for it.",
+  "5176": "#5176 ported the SSH suites to the native sshd fixture and gave every not-ported suite this reason with a per-lane cap; the caps are now 0, and the reason stays as the guard against a new suite skipping there.",
+  "5394": "the test lists the machine's real serial ports (added by #5394) and cannot run on a CI runner; it is the manual test MT-RUST-02.",
+  "6014": "ConPTY has no echo flag to read, which #6014 established; the echo-off prompt check is a POSIX PTY feature, so the Windows skip is a platform condition."
+}

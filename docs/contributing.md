@@ -295,7 +295,12 @@ jobs pass the gate. The job summary of `Detect Changed Areas` shows
 
 **So a green PR proves:** formatting, Clippy (Linux) and lint are clean; the
 PR's Rust tests pass on Linux; the vitest suite and its coverage floors pass
-(on Linux); TypeScript type-checks (tsc) and Clippy passes on Linux.
+(on Linux); TypeScript type-checks (tsc) and Clippy passes on Linux. The
+Windows-only Rust of `termihub-core` and `termihub-agent` also compiles and
+passes Clippy: Rust Code Quality lints both crates for `x86_64-pc-windows-gnu`
+on its Linux runner (`scripts/internal/windows-target-clippy.sh`, #7321). Run
+the same script locally with the `x86_64-pc-windows-gnu` target and a mingw-w64
+compiler installed.
 
 **It does NOT prove** (these run only post-merge): the Linux release compile
 and Vite production bundle (Build on ubuntu-latest); the rendered visual checks
@@ -304,7 +309,8 @@ and the `release-check.cmd` gates; plugin package-then-load and the sandbox
 escape probe on any OS (Plugin Packaging) and the example plugin packaging step
 of Rust Code Quality; the RDP sidecar's RUSTSEC advisory check for PRs that do
 not touch its lockfile; the per-feature rustdoc builds; Rust tests and vitest on
-**macOS** and **Windows**; Windows clippy (Rust Code Quality (Windows)) and the
+**macOS** and **Windows**; Windows clippy of the desktop crate and of MSVC-only
+code (Rust Code Quality (Windows)) and the
 Windows live-agent TCP tests (Agent Live Tests (Windows, serial)), #5465;
 release compiles/installers on macOS, Windows
 and Linux arm64 (Dev Build); the Windows and macOS agent builds; the workspace
@@ -429,6 +435,18 @@ How the lanes that grade `develop` fire anyway:
 - Its **heartbeat** (`scripts/internal/scheduled-lanes-heartbeat.mjs`) fails the
   run when a lane has no successful `develop` run within 36 h (daily) or 8 days
   (weekly). A red "Scheduled Lanes" run means a nightly gate is dark or failing.
+  Its report lists what is **newly red** (the lane's run before was green) apart
+  from what is **still red**, each with the commit range since the lane's last
+  green run.
+- The **red tracker** (`scripts/internal/develop-red-tracker.mjs`) reports what
+  is red on `develop` job by job: newly red, still red and recovered jobs, each
+  with the failed step and the commit range since the job's last green run. Code
+  Quality's last job writes it to its summary for its own jobs; the dispatcher
+  does so for the other lanes. It is **report only**. It can also keep one
+  `ci-red` issue per failing job (opened when the job turns red, closed when it
+  is green again), but that is off: no bot files issues without the maintainer's
+  decision. The switch is the repository variable `CI_RED_TRACKER_ISSUES`, unset
+  by default; only the value `true` turns the issues on.
 - The **drift guard** (`scripts/internal/check-scheduled-lane-drift.mjs`)
   annotates every scheduled workflow that is missing from `main` or whose `on:`
   block differs there (`on-differs`), and a lane whose own schedule grades
@@ -734,6 +752,13 @@ every install. `mirror-fallback.sh` probes those mirrors and rewrites the list t
 ones, plus fallback mirrors outside `ubuntu.com` that also carry the `-security` pocket. apt still
 verifies the signed `InRelease` files against the Ubuntu keyring. When no mirror answers, the step
 fails with an `APT mirrors unreachable` error annotation.
+
+It also takes the runner image's third-party apt sources out of the way. `third-party-sources.sh`
+moves every source that is not an Ubuntu one (for example `packages.microsoft.com`) to
+`/etc/apt/sources.list.d.ci-disabled/` before anything downloads. One broken external repository
+otherwise fails the package-list refresh of a job that installs nothing from it. A job that needs a
+third-party repository adds it after the action. Last, `update-with-retry.sh` refreshes the package
+lists once, up to three times with a growing pause.
 
 ### Git hooks
 
