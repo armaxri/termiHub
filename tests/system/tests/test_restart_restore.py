@@ -18,6 +18,7 @@ from termihub_harness.restart_restore import (
     SavedGeometry,
     TabRecord,
     clamp_problems,
+    invisible_border,
     geometry_problems,
     kind_of_content,
     kinds_of,
@@ -564,6 +565,52 @@ def test_quit_cleanly_fails_when_the_app_does_not_exit(tmp_path):
     suite.driver.exit_app = lambda: None
     with pytest.raises(AssertionError, match="did not quit"):
         suite.quit_cleanly()
+
+
+# ── the invisible resize border of a Windows window (#7329) ────────────────
+def _windows_geometry(outer, *, scale: float = 1.0, work_area=(0, 0, 1920, 1040)) -> WindowGeometry:
+    """A decorated Windows window: 8 px invisible border a side, 31 px caption."""
+    border, caption = round(8 * scale), round(31 * scale)
+    x, y, w, h = outer
+    return _geometry(
+        outer=outer,
+        inner=(x + border, y + caption, w - 2 * border, h - caption - border),
+        scale=scale,
+        work_area=work_area,
+    )
+
+
+def test_invisible_border_is_half_the_side_frame_on_windows_only():
+    current = _windows_geometry((-8, 0, 976, 1048))
+    assert invisible_border(current, "win32") == 8
+    assert invisible_border(_windows_geometry((-12, 0, 1464, 1572), scale=1.5), "win32") == 12
+    # macOS and Linux windows have no invisible border, whatever their frame.
+    assert invisible_border(current, "darwin") == 0
+    assert invisible_border(current, "linux") == 0
+
+
+@pytest.mark.parametrize("outer", [(-8, 0, 976, 1048), (952, 0, 976, 1048), (292, 500, 816, 548)])
+def test_clamp_problems_keeps_a_snapped_window_on_windows(outer):
+    # Snapped left, snapped right, and sitting on the taskbar: the visible
+    # frame is flush with the work area, only the border is outside it.
+    current = _windows_geometry(outer)
+    saved = SavedGeometry.from_live(current)
+    assert clamp_problems(saved, current, platform="win32") == []
+    # The same rect without the allowance is moved inwards: the bug.
+    assert clamp_problems(saved, current, platform="linux") != []
+
+
+def test_clamp_problems_still_moves_a_window_that_is_further_out_on_windows():
+    current = _windows_geometry((-30, 600, 816, 540))
+    problems = clamp_problems(SavedGeometry(-30, 600, 800, 501), current, platform="win32")
+    # As geometry_tests.rs: back to x -8, the visible frame flush with the edge.
+    assert problems and "to (-8, 508) 800x501" in problems[0], problems
+
+
+def test_clamp_problems_never_lets_the_title_bar_overhang():
+    current = _windows_geometry((100, -8, 816, 540))
+    problems = clamp_problems(SavedGeometry(100, -8, 800, 501), current, platform="win32")
+    assert problems and "to (100, 0) 800x501" in problems[0], problems
 
 
 # The nightly macOS runner of run 48721981783: outer size == inner size, so the

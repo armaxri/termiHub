@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl } from "@/services/openExternalUrl";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { Copy } from "lucide-react";
 import { Modal, Button, toast } from "@/components/ui";
@@ -259,7 +259,7 @@ export function XServerSetupContent({
           {fallbackUrl && (
             <Button
               variant="ghost"
-              onClick={() => openUrl(fallbackUrl)}
+              onClick={() => openExternalUrl(fallbackUrl)}
               data-testid={`${testIdPrefix}-open-fallback`}
             >
               {fallbackButtonLabel(fallbackUrl)}
@@ -285,7 +285,7 @@ export function XServerSetupContent({
           {fallbackUrl && (
             <Button
               variant="ghost"
-              onClick={() => openUrl(fallbackUrl)}
+              onClick={() => openExternalUrl(fallbackUrl)}
               data-testid={`${testIdPrefix}-open-fallback`}
             >
               {fallbackButtonLabel(fallbackUrl)}
@@ -293,7 +293,7 @@ export function XServerSetupContent({
           )}
           <Button
             variant="secondary"
-            onClick={() => openUrl(APP_INSTALLER_URL)}
+            onClick={() => openExternalUrl(APP_INSTALLER_URL)}
             data-testid={`${testIdPrefix}-install-app-installer`}
           >
             {/* eslint-disable-next-line copy/copy-style -- "App Installer" is the Microsoft product */}

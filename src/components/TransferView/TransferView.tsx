@@ -355,6 +355,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
         }}
         onCancel={() => setPending(null)}
         testIdBase="transfer-view-replace"
+        data-testid="transfer-view-replace-dialog"
       />
       {connectDialog}
     </div>

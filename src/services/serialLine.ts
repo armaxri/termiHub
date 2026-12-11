@@ -17,6 +17,7 @@ import { readConfigString } from "@/utils/connectionConfigFields";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
 import type { TerminalTab } from "@/types/terminal";
+import { forgetWithSession } from "@/store/departedState";
 
 /** How long "Send break" holds the line (ms), as the backend's default. */
 export const BREAK_MS = 300;
@@ -105,6 +106,20 @@ export function probeAgentSerialLine(tab: TerminalTab | null | undefined): void 
   if (probedAgentSessions.has(sessionId)) return;
   probedAgentSessions.add(sessionId);
   void refreshSerialLineState(sessionId);
+}
+
+// A session no tab shows any more: forget that it was asked, and its levels
+// (#7329). Session ids are never reused.
+forgetWithSession((sessionId) => {
+  probedAgentSessions.delete(sessionId);
+  if (sessionId in useSerialLineStore.getState().states) {
+    useSerialLineStore.getState().setState(sessionId, null);
+  }
+});
+
+/** How many agent sessions were asked for their line levels (tests). */
+export function probedAgentSerialSessions(): number {
+  return probedAgentSessions.size;
 }
 
 /** Forget which agent sessions were asked (tests). */

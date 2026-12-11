@@ -449,6 +449,47 @@ describe.each(Object.keys(APP_SMOKES))(
   }
 );
 
+describe("release-linux-smoke.yml runs the AppImage as the file a user starts (#7348)", () => {
+  const text = read(`${WORKFLOWS}/release-linux-smoke.yml`);
+  const [fileStep] = stepsContaining(text, "id: appimage_file\n");
+  const [lifecycle] = stepsContaining(text, "id: lifecycle_appimage\n");
+  const [enforce] = stepsContaining(text, "- name: Enforce smoke results");
+
+  it("proves the host environment and the shell integration on the downloaded file", () => {
+    expect(fileStep).toBeDefined();
+    expect(fileStep).toContain("APPIMAGE_FILE: ${{ steps.download.outputs.appimage }}");
+    expect(fileStep).toMatch(/shell-integration-cli-smoke\.sh "\$APPIMAGE_FILE"/);
+    expect(fileStep).toMatch(/release-smoke-appimage\.py --appimage "\$APPIMAGE_FILE"/);
+    expect(fileStep).toContain("--require-input");
+    // No FUSE on a hosted runner: the image's runtime extracts itself and runs.
+    expect(fileStep).toContain('APPIMAGE_EXTRACT_AND_RUN: "1"');
+    expect(fileStep).not.toMatch(/\n {8}if: /);
+  });
+
+  it("puts the portable marker beside the .AppImage file, not inside the image", () => {
+    expect(lifecycle).toMatch(/cp "\$APPIMAGE_FILE" "\$portable\/termiHub\.AppImage"/);
+    expect(lifecycle).toContain('touch "$portable/portable.marker"');
+    expect(lifecycle).toContain('--portable-exe "$portable/termiHub.AppImage"');
+    expect(lifecycle).not.toContain("usr/bin/portable.marker");
+    expect(lifecycle).toContain('[ -d "$portable/data/logs" ]');
+    // The second launch shares the extracted folder and must not delete it.
+    expect(lifecycle).toContain("NO_CLEANUP=1");
+  });
+
+  it("never hands the app an APPIMAGE variable of the workflow's own", () => {
+    // The app reads $APPIMAGE as its image file (#7316).
+    for (const step of [lifecycle, fileStep]) {
+      expect(step).not.toMatch(/^ {10}APPIMAGE: /m);
+    }
+  });
+
+  it("enforces the outcome", () => {
+    expect(fileStep).toMatch(/\n {8}continue-on-error: true\n/);
+    expect(enforce).toContain("APPIMAGE_FILE_OUTCOME: ${{ steps.appimage_file.outcome }}");
+    expect(enforce).toMatch(/for outcome in [^;]*"\$APPIMAGE_FILE_OUTCOME"/);
+  });
+});
+
 describe("the Windows arm64 smoke installs no app (#6152)", () => {
   it("so it has no real-input scenario", () => {
     const text = read(`${WORKFLOWS}/release-windows-arm64-smoke.yml`);

@@ -408,16 +408,21 @@ async fn run_one(
     result
 }
 
-/// Best-effort cleanup of a partial destination on cancel. A download removes
-/// only its own partial, never the destination (#7299).
+/// Best-effort cleanup of a partial destination on cancel. Either direction
+/// removes only what the transfer created, never a file the user had (#7299).
+///
+/// An upload writes the container file in place, so a cancel removes it only
+/// when it was not there before the upload (`existed`).
 async fn cleanup_partial(
     target: &DockerTransferTarget,
     direction: TransferDirection,
     remote_path: &str,
+    existed: bool,
     local: &LocalEnd,
 ) {
     match direction {
         TransferDirection::Download => local.discard().await,
+        TransferDirection::Upload if existed => {}
         TransferDirection::Upload => {
             if let Err(e) = target.remove_file(remote_path).await {
                 debug!(error = %e, "could not remove partial Docker upload (best-effort)");
@@ -483,6 +488,16 @@ pub async fn run_docker_transfer(
             (None, 0)
         }
     };
+    // Whether an upload's destination was already there (#7299): a cancel
+    // must not delete it. Unknown counts as there.
+    let existed = match direction {
+        TransferDirection::Download => true,
+        TransferDirection::Upload => !matches!(
+            guard_probe(target.exists(&remote_path), &handle, STALL_TIMEOUT).await,
+            Probed::Done(Some(false))
+        ),
+    };
+    handle.set_in_place(direction == TransferDirection::Upload);
     let offset = rehydrate_start_offset(start_offset, &handle, baseline, BACKEND);
     handle.set_metrics(offset, total, 0);
     emit(&handle, &sink, TransferPhase::Transferring, None, None);
@@ -514,7 +529,7 @@ pub async fn run_docker_transfer(
             .await;
             (result, cursor)
         },
-        || cleanup_partial(target, direction, remote_path, local),
+        || cleanup_partial(target, direction, remote_path, existed, local),
     )
     .await;
 }

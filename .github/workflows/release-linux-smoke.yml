@@ -17,6 +17,13 @@ name: Release Linux Smoke
 # launched twice is refused with its "already running" dialog (MT-APP-04), the
 # app window carries an icon and the packages ship the repository icons
 # (MT-UI-19), and the log of both runs holds no CSP violation (MT-APP-02).
+# The AppImage is also run as the FILE a user downloads (#7348), through its own
+# runtime (APPIMAGE_EXTRACT_AND_RUN: no FUSE here), which an extracted AppRun
+# never proves: the portable copy is the .AppImage file with portable.marker
+# beside it and its data/ must land beside the file (#7316), a local shell
+# opened with real keys must not inherit the image's environment and must start
+# python3 (#7305, scripts/internal/release-smoke-appimage.py), and
+# install-shell-integration must register the file, not the image's executable.
 # Then, on the .deb, a short real-input scenario (#6152,
 # scripts/internal/release-smoke-scenario.py) drives the installed app with real
 # keys by PID: a local terminal echoes a nonce into a file that is read back,
@@ -346,23 +353,68 @@ jobs:
         continue-on-error: true
         env:
           BIN: ${{ steps.appimage.outputs.bin }}
+          # Not named APPIMAGE: the app reads that variable as "my image file".
+          APPIMAGE_FILE: ${{ steps.download.outputs.appimage }}
           VERSION: ${{ needs.resolve-tag.outputs.version }}
         run: |
           set -euo pipefail
           # Both launches of the single-instance check must share one session bus
           # (the plugin's lock lives on D-Bus), so the whole script runs inside one
           # dbus-run-session. The log path is file_log.rs's Linux location.
-          # A portable copy of the extracted AppImage (portable.marker next to the
-          # binary in usr/bin) grades the same-folder double launch (#3100, #4933).
+          # The portable copy is the .AppImage FILE with portable.marker beside
+          # it (#7348): its data/ must land beside the file, and the same-folder
+          # double launch is refused (#3100, #4933). The marker used to sit in
+          # an extracted image's usr/bin, which is not where an AppImage looks
+          # (#7316); that executable's-folder rule is graded by the Windows and
+          # macOS smokes and by utils/portable.rs's tests. No FUSE on a hosted
+          # runner, so the image's runtime extracts itself and runs
+          # (APPIMAGE_EXTRACT_AND_RUN; it sets APPIMAGE and APPDIR as a mount
+          # does). NO_CLEANUP keeps the extracted folder: the second launch
+          # shares it, and must not delete it under the first. The extracted
+          # AppRun of --exe ignores both variables.
           portable="$RUNNER_TEMP/portable-appimage"
           rm -rf "$portable"
-          cp -a "$(dirname "$BIN")" "$portable"
-          touch "$portable/usr/bin/portable.marker"
+          mkdir -p "$portable"
+          cp "$APPIMAGE_FILE" "$portable/termiHub.AppImage"
+          chmod +x "$portable/termiHub.AppImage"
+          touch "$portable/portable.marker"
+          export APPIMAGE_EXTRACT_AND_RUN=1 NO_CLEANUP=1
           xvfb-run -a dbus-run-session -- ./scripts/internal/release-smoke-app-lifecycle.sh \
             --exe "$BIN" --log "$HOME/.local/share/com.termihub.app/logs/termihub.log" \
             --version "$VERSION" --close x11 --clear-log --out lifecycle-appimage \
-            --portable-exe "$portable/AppRun" \
+            --portable-exe "$portable/termiHub.AppImage" \
             2>&1 | tee appimage-lifecycle.log
+          if [ -d "$portable/data/logs" ]; then
+            echo "portable: data/ is beside the .AppImage file ($portable/data)"
+          else
+            echo "::error::portable .AppImage: no data/logs beside the file in $portable"
+            ls -la "$portable"
+            exit 1
+          fi
+
+      # The .AppImage FILE, as a user starts it (#7348). First headless:
+      # install-shell-integration must register the file itself in every Exec=
+      # line, not the executable inside the image (#7316; sandboxed HOME/XDG).
+      # Then with real keys (xdotool on Xvfb, openbox): a local shell must hold
+      # none of the image's variables (LD_LIBRARY_PATH, PYTHONHOME, GTK_*, ...),
+      # name the image nowhere, and start python3 (#7305). The script first
+      # requires that the app itself runs with the image's environment, so the
+      # check cannot pass on a start that set nothing.
+      - name: AppImage file, host environment + shell integration (headless)
+        id: appimage_file
+        continue-on-error: true
+        env:
+          APPIMAGE_FILE: ${{ steps.download.outputs.appimage }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          NO_CLEANUP: "1"
+        run: |
+          set -euo pipefail
+          ./scripts/internal/shell-integration-cli-smoke.sh "$APPIMAGE_FILE" \
+            2>&1 | tee appimage-shell-integration.log
+          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- \
+            python3 scripts/internal/release-smoke-appimage.py --appimage "$APPIMAGE_FILE" \
+            --scratch "$RUNNER_TEMP/appimage-env" --out appimage-env --require-input \
+            2>&1 | tee appimage-env.log
 
       - name: App log + single-instance smoke, .deb (headless)
         id: lifecycle_deb
@@ -419,6 +471,7 @@ jobs:
           DEB_OUTCOME: ${{ steps.smoke_deb.outcome }}
           APPIMAGE_LIFECYCLE: ${{ steps.lifecycle_appimage.outcome }}
           DEB_LIFECYCLE: ${{ steps.lifecycle_deb.outcome }}
+          APPIMAGE_FILE_OUTCOME: ${{ steps.appimage_file.outcome }}
           DEB_SCENARIO: ${{ steps.scenario_deb.outcome }}
           DEB_UNINSTALL: ${{ steps.uninstall_deb.outcome }}
           RUNNER_IMAGE: ${{ matrix.os }}
@@ -428,6 +481,7 @@ jobs:
           echo ".deb smoke outcome:         $DEB_OUTCOME"
           echo "AppImage lifecycle outcome: $APPIMAGE_LIFECYCLE"
           echo ".deb lifecycle outcome:     $DEB_LIFECYCLE"
+          echo "AppImage file outcome:      $APPIMAGE_FILE_OUTCOME"
           echo ".deb real-input outcome:    $DEB_SCENARIO"
           echo ".deb uninstall outcome:     $DEB_UNINSTALL"
           {
@@ -437,11 +491,12 @@ jobs:
             echo "- .deb smoke: \`$DEB_OUTCOME\`"
             echo "- AppImage app log + single instance: \`$APPIMAGE_LIFECYCLE\`"
             echo "- .deb app log + single instance: \`$DEB_LIFECYCLE\`"
+            echo "- AppImage file, host environment + shell integration: \`$APPIMAGE_FILE_OUTCOME\`"
             echo "- .deb real-input scenario: \`$DEB_SCENARIO\`"
             echo "- .deb uninstall, user data kept: \`$DEB_UNINSTALL\`"
           } >> "$GITHUB_STEP_SUMMARY"
           for outcome in "$APPIMAGE_OUTCOME" "$DEB_OUTCOME" "$APPIMAGE_LIFECYCLE" "$DEB_LIFECYCLE" \
-            "$DEB_SCENARIO" "$DEB_UNINSTALL"; do
+            "$APPIMAGE_FILE_OUTCOME" "$DEB_SCENARIO" "$DEB_UNINSTALL"; do
             if [ "$outcome" != "success" ]; then
               echo "::error::Linux x64 install-smoke failed on $RUNNER_IMAGE"
               exit 1
@@ -462,6 +517,9 @@ jobs:
             deb-lifecycle.log
             lifecycle-appimage/
             lifecycle-deb/
+            appimage-shell-integration.log
+            appimage-env.log
+            appimage-env/
             deb-scenario.log
             scenario-deb/
             deb-uninstall.log

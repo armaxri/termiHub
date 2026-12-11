@@ -18,7 +18,7 @@ import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarn
 import type { UpdateInfo } from "@/types/connection";
 import { UpdateNotification, updateAnnouncement } from "./UpdateNotification";
 
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/services/openExternalUrl", () => ({ openExternalUrl: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/services/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/services/api")>();
   return { ...actual, getAppInfo: vi.fn(() => Promise.resolve({ version: "1.0.0" })) };

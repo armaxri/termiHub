@@ -29,6 +29,13 @@ variant (``ForceCommand internal-sftp`` for the fixture user). macOS has no
 is ``/etc/hosts``, reached through ``/private/etc``; the host's files are read
 back over the main sshd's key-auth exec as the same user.
 
+On the Windows native target (#7324) the host is the PowerShell fixture's
+``sftponly`` variant (Win32-OpenSSH, ``ForceCommand internal-sftp``). Windows
+has no ``/etc``: the read-only file is one the fixture writes into the test
+user's home, ``termihub-readonly/hostname``, owned by Administrators with the
+user allowed to read it only, so the browser enters it straight from the home
+directory it starts in. Paths are in SFTP form (``/C:/Users/...``).
+
 The probes behind the fallback are covered without UI in
 ``src-tauri/src/files/sftp.rs``; the backend's files-only detection in
 ``core/tests/ssh_files_only.rs``.
@@ -36,6 +43,7 @@ The probes behind the fallback are covered without UI in
 
 from __future__ import annotations
 
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -64,15 +72,22 @@ from termihub_harness import (
 pytestmark = pytest.mark.integration
 
 #: The root-owned file the read-only fallback opens, and the directories the
-#: browser walks into from ``/`` to reach it: ``/etc/hostname`` on the Linux
-#: container; ``/etc/hosts`` through ``/private/etc`` on the macOS native host.
-if NATIVE_SSH_TARGET is not None and native_ssh.serves_hosts():
-    ROOT_OWNED_DIRS: tuple[str, ...] = ("private", "etc")
-    ROOT_OWNED_NAME = "hosts"
+#: browser walks into to reach it, from ``/`` or (``ROOT_OWNED_FROM_HOME``)
+#: from the home directory: ``/etc/hostname`` on the Linux container;
+#: ``/etc/hosts`` through ``/private/etc`` on the macOS native host; the
+#: fixture's own read-only file below the home on the Windows native host.
+ROOT_OWNED_FROM_HOME = False
+if NATIVE_SSH_TARGET is not None and native_ssh.serves_host("ssh_sftp_only_fixtures"):
+    if sys.platform == "win32":
+        ROOT_OWNED_DIRS: tuple[str, ...] = (native_ssh.WINDOWS_READ_ONLY_DIR,)
+        ROOT_OWNED_NAME = native_ssh.WINDOWS_READ_ONLY_NAME
+        ROOT_OWNED_FROM_HOME = True
+    else:
+        ROOT_OWNED_DIRS = ("private", "etc")
+        ROOT_OWNED_NAME = "hosts"
 else:
     ROOT_OWNED_DIRS = ("etc",)
     ROOT_OWNED_NAME = "hostname"
-ROOT_OWNED_PATH = f"/etc/{ROOT_OWNED_NAME}"
 
 #: The files-only "no shell" panel over the terminal (#4078).
 FILES_ONLY_PANEL = "terminal-files-only-panel"
@@ -99,6 +114,13 @@ def _host():
     return host
 
 
+def _root_owned_path() -> str:
+    """The read-only file's path on the host, as the server-side control takes it."""
+    if ROOT_OWNED_FROM_HOME:
+        return "/".join([_host().home().rstrip("/"), *ROOT_OWNED_DIRS, ROOT_OWNED_NAME])
+    return f"/etc/{ROOT_OWNED_NAME}"
+
+
 def _container_read(path: str) -> str:
     """``path`` read on the SFTP-only host."""
     return _host().read_file(path)
@@ -120,7 +142,7 @@ def _flip_eol(text: str) -> str:
 
 
 @pytest.mark.usefixtures("ssh_sftp_only_fixtures")
-@pytest.mark.native_sshd(platforms=("darwin",))
+@pytest.mark.native_sshd(platforms=("darwin", "win32"))
 class TestSftpOnlyHostLive(
     TerminalUi,
     TabsUi,
@@ -163,11 +185,14 @@ class TestSftpOnlyHostLive(
         return self.wait_file_browser_settled()
 
     def _browse_to_etc(self) -> None:
-        """Walk the browser from the home dir up to ``/`` and into ``/etc``."""
-        for _ in range(8):  # bounded: home is a couple of levels deep
-            if self.file_browser_path() == "/":
-                break
-            self.navigate_up()
+        """Walk the browser to the read-only file's directory: from the home
+        dir up to ``/`` and into ``/etc``, or straight down from the home dir
+        where the file lives below it (``ROOT_OWNED_FROM_HOME``)."""
+        if not ROOT_OWNED_FROM_HOME:
+            for _ in range(8):  # bounded: home is a couple of levels deep
+                if self.file_browser_path() == "/":
+                    break
+                self.navigate_up()
         for name in ROOT_OWNED_DIRS:
             self.enter_directory(name)
 
@@ -200,7 +225,7 @@ class TestSftpOnlyHostLive(
         assert self.driver.exists(self.DOWNLOAD)
         assert not self.driver.exists(self.EDIT_WITH_SUDO)
 
-        original = _container_read(ROOT_OWNED_PATH)
+        original = _container_read(_root_owned_path())
         self.dirty_editor()
         # Even with a dirty buffer, Save stays disabled on the read-only file.
         assert self.driver.exists(self.SAVE)
@@ -219,7 +244,7 @@ class TestSftpOnlyHostLive(
             assert _container_read(copy_path) == _flip_eol(original), (
                 "the copy in home must hold the edited buffer"
             )
-            assert _container_read(ROOT_OWNED_PATH) == original, (
+            assert _container_read(_root_owned_path()) == original, (
                 "the root-owned original is untouched"
             )
         finally:
@@ -262,7 +287,7 @@ class TestSftpOnlyHostLive(
         # transfer summary while it is on screen, else the "Downloaded …" toast.
         done = self.wait(lambda: self._download_done_text(), what="the finished download")
         assert f"Downloaded {ROOT_OWNED_NAME}" in done or "done" in done, f"unexpected: {done!r}"
-        self._wait_local_file(target, _container_read(ROOT_OWNED_PATH))
+        self._wait_local_file(target, _container_read(_root_owned_path()))
 
     def test_file_browser_download_saves_the_file_locally(self):
         """The context-menu Download writes the remote file to the picked path."""
@@ -275,7 +300,7 @@ class TestSftpOnlyHostLive(
         self.wait(lambda: self.driver.exists(CTX_FILE_DOWNLOAD), what="the Download menu item")
         self.driver.stub_native_dialog("save", target)
         self.driver.click(CTX_FILE_DOWNLOAD)
-        self._wait_local_file(target, _container_read(ROOT_OWNED_PATH))
+        self._wait_local_file(target, _container_read(_root_owned_path()))
 
     def test_file_browser_upload_writes_the_picked_file_to_the_host(self):
         """The toolbar Upload copies the picked local file into the listed folder."""

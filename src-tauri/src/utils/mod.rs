@@ -5,6 +5,8 @@ pub mod agent_logs;
 pub mod app_dirs;
 /// Run a blocking host probe off the main thread (#6423).
 pub mod blocking_probe;
+/// Ending a child with everything it started: Windows job objects (#7335).
+pub(crate) mod child_job;
 pub mod config_paths;
 /// Exclusive OS lock on the portable `data/` dir so the same portable folder
 /// cannot run twice and clobber its own config (#3100).
@@ -39,6 +41,8 @@ pub mod macos_unthrottle;
 /// Schema-version migration + downgrade data-safety for the JSON config stores
 /// (PER-001 / PER-004 / PER-010).
 pub mod migrate;
+/// External links opened with the host environment from an AppImage (#7347).
+pub mod open_external;
 pub mod panic_hook;
 pub mod portable;
 /// The path that starts this termiHub again: the `.AppImage` file, or the

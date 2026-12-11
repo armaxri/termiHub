@@ -36,6 +36,7 @@ use super::agent_stderr::AgentStderr;
 use super::alive::AgentAlive;
 use super::capabilities::{refresh_agent_capabilities, SharedCapabilities};
 use super::files_only::FilesOnlyRoutes;
+use super::input_refusal::{emit_input_refused, InputWrites};
 use super::io_lanes::{AgentIoSender, CloseBudgetOnDrop, DataCredit, IoBudget, IoLanes, Next};
 use super::session_exit::SessionExitRoutes;
 use super::stale_requests::caller_gave_up;
@@ -275,6 +276,9 @@ pub(super) async fn agent_io_task<R: Runtime>(
     let mut tool_runs: HashMap<String, ToolRunSender> = HashMap::new();
     let mut pending_responses: HashMap<u64, oneshot::Sender<Result<Value, AgentRpcFailure>>> =
         HashMap::new();
+    // `connection.write` requests without an answer yet (#7345): terminal
+    // input is not awaited, but an error answer must still reach the user.
+    let mut input_writes = InputWrites::default();
     // Desktop end of the ssh-agent relay (#1727): bridges forwarded ssh-agent
     // streams the agent opens to the operator's own local agent.
     let agent_forward = DesktopAgentForward::new();
@@ -398,17 +402,20 @@ pub(super) async fn agent_io_task<R: Runtime>(
                         }
                         AgentIoCommand::SessionInput { session_id, data } => {
                             request_id += 1;
-                            let encoded = b64.encode(&data);
                             // DUP-001: build the request from the shared param DTO.
-                            if let Ok(params) = serde_json::to_value(SessionInputParams {
+                            let input = SessionInputParams {
                                 session_id,
-                                data: encoded,
-                            }) {
+                                data: b64.encode(&data),
+                            };
+                            if let Ok(params) = serde_json::to_value(&input) {
                                 if let Ok(line) = serialize_request(
                                     request_id,
                                     termihub_core::protocol::methods::CONNECTION_WRITE,
                                     params,
                                 ) {
+                                    // The id and the session, never the data:
+                                    // enough to see the agent refuse it (#7345).
+                                    input_writes.sent(request_id, input.session_id);
                                     start_write(&mut sending, &channel, line);
                                 }
                             }
@@ -507,6 +514,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                         }
                         AgentIoCommand::UnregisterSession { session_id } => {
                             session_outputs.remove(&session_id);
+                            input_writes.forget_session(&session_id);
                             files_only_routes.remove(&session_id);
                             exit_routes.remove(&session_id);
                         }
@@ -585,6 +593,8 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                     Ok(jsonrpc::JsonRpcMessage::Response { id, result }) => {
                                         if let Some(tx) = pending_responses.remove(&id) {
                                             let _ = tx.send(Ok(result));
+                                        } else {
+                                            input_writes.accepted(id);
                                         }
                                     }
                                     Ok(jsonrpc::JsonRpcMessage::Error {
@@ -599,6 +609,18 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                                 message,
                                                 data.as_ref(),
                                             )));
+                                        } else if let Some(refused) =
+                                            input_writes.refused(id, &message)
+                                        {
+                                            // Terminal input the agent did not
+                                            // take (#7345). A session whose
+                                            // output route is gone has ended:
+                                            // its exit tells the user.
+                                            if session_outputs
+                                                .contains_key(&refused.remote_session_id)
+                                            {
+                                                emit_input_refused(&app_handle, &agent_id, refused);
+                                            }
                                         }
                                     }
                                     Ok(jsonrpc::JsonRpcMessage::Notification { method, params }) => {
@@ -676,6 +698,8 @@ pub(super) async fn agent_io_task<R: Runtime>(
         sending.cancel();
         sending_request = None;
         _held_credit = None;
+        // No write of the dropped connection will be answered (#7345).
+        input_writes.clear();
 
         // The agent that asked for these answers is gone; close their dialogs
         // (a reconnected agent re-asks if its connect is still running, #3375).

@@ -1,5 +1,4 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
-
+import { openExternalUrl } from "@/services/openExternalUrl";
 import { frontendLog } from "@/utils/frontendLog";
 
 /**
@@ -26,8 +25,8 @@ export function isAllowedExternalUrl(url: string): boolean {
 }
 
 /**
- * Validate a URL against the scheme allowlist, then open it via the Tauri
- * opener. Returns `true` when the link was handed to the opener, `false` when
+ * Validate a URL against the scheme allowlist, then open it through the
+ * backend ({@link openExternalUrl}, #7347). Returns `true` when the link was handed to the opener, `false` when
  * the scheme was rejected (the OS opener is never called in that case).
  *
  * A rejected scheme is logged and swallowed — it never throws. An opener
@@ -39,7 +38,7 @@ export async function safeOpenExternal(url: string): Promise<boolean> {
     frontendLog("open_external", `refused to open URL with disallowed scheme: ${url}`);
     return false;
   }
-  await openUrl(url);
+  await openExternalUrl(url);
   return true;
 }
 

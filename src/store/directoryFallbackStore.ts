@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { getDirectoryFallback } from "@/services/api";
 import { fireAndForget } from "@/utils/frontendLog";
+import { forgetWithSession } from "./departedState";
 import type { DirectoryFallback } from "@/types/generated/DirectoryFallback";
 
 /** One session's answer: its fallback (or none), and whether the strip was dismissed. */
@@ -18,7 +19,8 @@ interface DirectoryFallbackStore {
  * Local shells that started in home because their starting directory is
  * missing (#6757), asked of the backend once per session. Runtime-only and
  * outside the app store: a display feed for the tab's strip. A reconnect is a
- * new session, so it is asked again and its strip shows again.
+ * new session, so it is asked again and its strip shows again. A session's
+ * answer is dropped once no tab shows the session any more (#7329).
  */
 const useDirectoryFallbackStore = create<DirectoryFallbackStore>(() => ({
   bySession: {},
@@ -33,6 +35,8 @@ export function requestDirectoryFallback(sessionId: string): void {
   asked.add(sessionId);
   fireAndForget(
     getDirectoryFallback(sessionId).then((fallback) => {
+      // Answered after the session left the window: nothing shows it.
+      if (!asked.has(sessionId)) return;
       useDirectoryFallbackStore.setState((s) => ({
         bySession: { ...s.bySession, [sessionId]: { fallback, dismissed: false } },
       }));
@@ -59,6 +63,25 @@ export function useDirectoryFallback(
     const entry = sessionId ? s.bySession[sessionId] : undefined;
     return entry && !entry.dismissed ? entry.fallback : null;
   });
+}
+
+/** Forget `sessionId`'s answer: no tab shows the session any more (#7329). */
+function forgetDirectoryFallback(sessionId: string): void {
+  asked.delete(sessionId);
+  useDirectoryFallbackStore.setState((s) => {
+    if (!(sessionId in s.bySession)) return s;
+    const bySession = { ...s.bySession };
+    delete bySession[sessionId];
+    return { bySession };
+  });
+}
+
+forgetWithSession(forgetDirectoryFallback);
+
+/** How many sessions are tracked: asked, or answered (tests). */
+export function trackedDirectoryFallbacks(): number {
+  const { bySession } = useDirectoryFallbackStore.getState();
+  return new Set([...asked, ...Object.keys(bySession)]).size;
 }
 
 /** Forget every answer; for tests. */

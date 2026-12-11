@@ -58,6 +58,7 @@
     "ssh-keyboard-interactive-prompt",
     "ssh-keyboard-interactive-prompt-closed",
     "terminal-exit",
+    "terminal-input-refused",
     "terminal-output",
     "transfer-progress",
     "vscode-edit-complete",
