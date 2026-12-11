@@ -13,6 +13,7 @@ use crate::connection::id_changes::ConnectionIdRemap;
 use crate::utils::config_paths::resolve_app_config_dir;
 use crate::utils::fs::write_atomic;
 use crate::utils::migrate::{guard_not_newer, load_versioned, LoadOutcome, VersionedStore};
+use termihub_core::util::persist::backup_corrupt_file;
 
 const FILE_NAME: &str = "last-session.json";
 
@@ -108,8 +109,17 @@ impl LastSessionStorage {
             return Ok(None);
         }
 
-        let data =
-            fs::read_to_string(&self.file_path).context("Failed to read last-session file")?;
+        // Bytes, not `read_to_string` (#7319): a file that is not valid UTF-8
+        // failed the read, was never preserved, and the next save overwrote it
+        // without a backup. It is corrupt like any other unreadable file.
+        let bytes = fs::read(&self.file_path).context("Failed to read last-session file")?;
+        let data = match String::from_utf8(bytes) {
+            Ok(data) => data,
+            Err(e) => {
+                self.preserve_corrupt_file(&format!("not valid UTF-8: {}", e.utf8_error()));
+                return Ok(None);
+            }
+        };
 
         match load_versioned::<LastSession>(&data) {
             LoadOutcome::Loaded { mut data, .. } => {
@@ -144,16 +154,25 @@ impl LastSessionStorage {
     /// corrupt file is left in place on failure (never deleted without a backup),
     /// and load still proceeds as "no session".
     fn preserve_corrupt_file(&self, detail: &str) {
-        let backup = self.file_path.with_extension("json.bak");
-        match fs::rename(&self.file_path, &backup) {
-            Ok(()) => tracing::error!(
-                "Last-session file is corrupt ({detail}); preserved to {} and ignored",
-                backup.display()
-            ),
-            Err(rename_err) => tracing::error!(
-                "Last-session file is corrupt ({detail}); failed to preserve it to {} \
-                 ({rename_err}); leaving it in place and ignoring it",
-                backup.display()
+        // Copy to the first free `<name>.bak[.N]` slot (#7319), then remove the
+        // original. The fixed `.bak` name used here before was overwritten by a
+        // second corruption, losing the first preserved file.
+        match backup_corrupt_file(&self.file_path) {
+            Ok(backup) => {
+                tracing::error!(
+                    "Last-session file is corrupt ({detail}); preserved to {} and ignored",
+                    backup.display()
+                );
+                if let Err(remove_err) = fs::remove_file(&self.file_path) {
+                    tracing::warn!(
+                        "Could not remove the corrupt last-session file after preserving it: \
+                         {remove_err}"
+                    );
+                }
+            }
+            Err(backup_err) => tracing::error!(
+                "Last-session file is corrupt ({detail}); failed to preserve it \
+                 ({backup_err}); leaving it in place and ignoring it"
             ),
         }
     }
@@ -441,6 +460,52 @@ mod tests {
 
         // Must never error — a corrupt last session should not block startup.
         assert!(storage.load().unwrap().is_none());
+    }
+
+    /// #7319: a second corrupt file must not overwrite the one preserved
+    /// before it — each goes to the next free `.bak[.N]` slot.
+    #[test]
+    fn a_second_corruption_keeps_the_first_preserved_file() {
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+
+        fs::write(&storage.file_path, "first corrupt {{{").unwrap();
+        assert!(storage.load().unwrap().is_none());
+        fs::write(&storage.file_path, "second corrupt {{{").unwrap();
+        assert!(storage.load().unwrap().is_none());
+
+        let first = storage.file_path.with_extension("json.bak");
+        let second = storage.file_path.with_extension("json.bak.1");
+        assert_eq!(fs::read_to_string(first).unwrap(), "first corrupt {{{");
+        assert_eq!(fs::read_to_string(second).unwrap(), "second corrupt {{{");
+        assert!(
+            !storage.file_path.exists(),
+            "the corrupt file is moved aside"
+        );
+    }
+
+    /// #7319: a file that is not valid UTF-8 is corrupt like any other — it
+    /// used to fail the load and then be overwritten without a backup.
+    #[test]
+    fn a_file_with_invalid_utf8_is_preserved_and_ignored() {
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let bytes = [b'{', 0xFF, 0xFE, b'}'];
+        fs::write(&storage.file_path, bytes).unwrap();
+
+        assert!(storage.load().unwrap().is_none());
+
+        assert_eq!(
+            fs::read(storage.file_path.with_extension("json.bak")).unwrap(),
+            bytes
+        );
+        // A later save starts a fresh file; the preserved bytes stay.
+        storage.save(&sample_session()).unwrap();
+        assert!(storage.load().unwrap().is_some());
+        assert_eq!(
+            fs::read(storage.file_path.with_extension("json.bak")).unwrap(),
+            bytes
+        );
     }
 
     /// SM-023: a corrupt last-session file must be preserved to a `.bak` sidecar

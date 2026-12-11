@@ -296,7 +296,36 @@ where
         });
     }
 
-    let raw = fs::read_to_string(path).with_context(|| format!("Failed to read {file_name}"))?;
+    // Bytes, not `read_to_string` (#7319): a byte that is not valid UTF-8 made
+    // the read itself fail, before any recovery could run — on every start.
+    let (raw, bad_utf8) = read_store_text(path, file_name)?;
+    let persist = |data: &T| {
+        let pretty = serde_json::to_string_pretty(data)
+            .with_context(|| format!("Failed to serialize recovered {file_name}"))?;
+        write_atomic(path, &pretty)
+    };
+    if let Some(detail) = bad_utf8 {
+        return match load_versioned::<T>(&raw) {
+            // Everything but the bad bytes is readable: keep it all.
+            LoadOutcome::Loaded { data, .. } => {
+                Ok(keep_lossy_store(path, file_name, data, detail, persist))
+            }
+            LoadOutcome::Newer(err) => {
+                tracing::error!("{err}");
+                Ok(RecoveryResult {
+                    data: T::default(),
+                    warnings: vec![newer_version_warning(file_name, &err)],
+                })
+            }
+            LoadOutcome::Corrupt(parse) => recover_corrupt_store::<T>(
+                path,
+                file_name,
+                &raw,
+                format!("{detail}; {parse}"),
+                persist,
+            ),
+        };
+    }
 
     match load_versioned::<T>(&raw) {
         LoadOutcome::Loaded {
@@ -336,11 +365,114 @@ where
             })
         }
         LoadOutcome::Corrupt(detail) => {
-            recover_corrupt_store::<T>(path, file_name, &raw, detail, |data| {
-                let pretty = serde_json::to_string_pretty(data)
-                    .with_context(|| format!("Failed to serialize recovered {file_name}"))?;
-                write_atomic(path, &pretty)
-            })
+            recover_corrupt_store::<T>(path, file_name, &raw, detail, persist)
+        }
+    }
+}
+
+/// Keep a store that still loads once the bytes that are not valid UTF-8 were
+/// replaced (#7319) — the usual case: one bad byte inside a name or a note.
+///
+/// `data` is the store loaded from the lossy text ([`read_store_text`]). The
+/// rule is the shared one (ERR2-002): the original bytes are backed up first
+/// to a fresh `<name>.bak[.N]`; only then is the file rewritten (`persist`) as
+/// valid text, so the next start loads it cleanly. Without a backup the file
+/// is left untouched, saves are blocked ([`protect_unbacked_corrupt`]) and the
+/// data lives in memory only. Either way the user is told.
+pub fn keep_lossy_store<D>(
+    path: &Path,
+    file_name: &str,
+    data: D,
+    detail: String,
+    persist: impl FnOnce(&D) -> Result<()>,
+) -> RecoveryResult<D> {
+    keep_lossy_store_with(path, file_name, data, detail, backup_corrupt_file, persist)
+}
+
+/// [`keep_lossy_store`] with an injectable backup step (tests force it to fail).
+fn keep_lossy_store_with<D>(
+    path: &Path,
+    file_name: &str,
+    data: D,
+    detail: String,
+    backup: impl FnOnce(&Path) -> std::io::Result<PathBuf>,
+    persist: impl FnOnce(&D) -> Result<()>,
+) -> RecoveryResult<D> {
+    let warning = match backup(path) {
+        Ok(backup_path) => {
+            let backup_name = backup_path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            tracing::warn!(
+                "{file_name} held bytes that are not valid text ({detail}); kept the rest, \
+                 backed up to {}",
+                backup_path.display()
+            );
+            // Best-effort: the in-memory data is already correct.
+            if let Err(e) = persist(&data) {
+                tracing::warn!("Could not rewrite {file_name} as valid text: {e:#}");
+            }
+            RecoveryWarning {
+                file_name: file_name.to_string(),
+                message: format!(
+                    "{file_name} contained characters that could not be read. They were \
+                     replaced and everything else was kept. The original was backed up as \
+                     {backup_name}."
+                ),
+                details: Some(detail),
+            }
+        }
+        Err(e) => {
+            tracing::error!(
+                "{file_name} holds bytes that are not valid text and could not be backed up \
+                 ({e}); leaving it untouched and running on the readable data in memory only"
+            );
+            protect_unbacked_corrupt(path);
+            RecoveryWarning {
+                file_name: file_name.to_string(),
+                message: format!(
+                    "{file_name} contains characters that could not be read and could not be \
+                     backed up, so the original was left untouched; what could be read is \
+                     loaded in memory only. Changes will not be saved until the file is \
+                     repaired or disk space is freed and termiHub restarted."
+                ),
+                details: Some(format!("{detail}; backup failed: {e}")),
+            }
+        }
+    };
+    RecoveryResult {
+        data,
+        warnings: vec![warning],
+    }
+}
+
+/// Read a store file as text for the recovery loaders (#7319).
+///
+/// Returns the text and, when the bytes are **not valid UTF-8**, why — in
+/// which case the text is the lossy decoding (each bad sequence replaced by
+/// U+FFFD) and the caller must treat the file as corrupt: back the original
+/// bytes up, salvage what the lossy text still yields, and only then rewrite.
+///
+/// A store loader that used `read_to_string` failed on such a file before its
+/// corrupt/backup/salvage branch, so one bad byte made the store unavailable
+/// on every start while the message promised a restart would help.
+///
+/// # Errors
+///
+/// Only a real read failure (permissions, I/O) — never the encoding.
+pub fn read_store_text(path: &Path, file_name: &str) -> Result<(String, Option<String>)> {
+    let bytes = fs::read(path).with_context(|| format!("Failed to read {file_name}"))?;
+    match String::from_utf8(bytes) {
+        Ok(text) => Ok((text, None)),
+        Err(e) => {
+            let detail = format!(
+                "the file is not valid UTF-8 text (first invalid byte at offset {})",
+                e.utf8_error().valid_up_to()
+            );
+            let text = String::from_utf8_lossy(e.as_bytes()).into_owned();
+            Ok((text, Some(detail)))
         }
     }
 }
@@ -663,6 +795,89 @@ mod tests {
             "the warning names the backup: {}",
             result.warnings[0].message
         );
+    }
+
+    /// `{"version":"1","items":["caf<0xE9>","ok"]}` — Latin-1 `é`, not UTF-8.
+    fn latin1_store() -> Vec<u8> {
+        let mut bytes = br#"{"version":"1","items":["caf"#.to_vec();
+        bytes.push(0xE9);
+        bytes.extend_from_slice(br#"","ok"]}"#);
+        bytes
+    }
+
+    /// #7319: a byte that is not valid UTF-8 used to fail the read itself,
+    /// before any recovery — on every start. Now the store loads with the bad
+    /// byte replaced, the original is backed up byte for byte, and the file is
+    /// rewritten as valid text so the next start is clean.
+    #[test]
+    fn a_store_with_invalid_utf8_is_recovered_and_backed_up() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("v1-store.json");
+        fs::write(&path, latin1_store()).unwrap();
+
+        let result = load_store_with_recovery::<V1Store>(&path, "v1-store.json").unwrap();
+
+        assert_eq!(result.data.items, vec!["caf\u{FFFD}", "ok"]);
+        assert_eq!(result.warnings.len(), 1);
+        assert!(result.warnings[0].message.contains("v1-store.json.bak"));
+        assert!(result.warnings[0]
+            .details
+            .as_deref()
+            .unwrap()
+            .contains("not valid UTF-8"));
+        // The original bytes are safe, and the live file is valid text now.
+        assert_eq!(
+            fs::read(dir.path().join("v1-store.json.bak")).unwrap(),
+            latin1_store()
+        );
+        let again = load_store_with_recovery::<V1Store>(&path, "v1-store.json").unwrap();
+        assert_eq!(again.data.items, result.data.items);
+        assert!(again.warnings.is_empty(), "the second start is clean");
+    }
+
+    /// Invalid UTF-8 in a file that is not a store at all takes the normal
+    /// corrupt path: backed up, reset to defaults.
+    #[test]
+    fn invalid_utf8_garbage_is_backed_up_and_reset() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("v1-store.json");
+        fs::write(&path, [0xFF, 0xFE, b'{', 0x80]).unwrap();
+
+        let result = load_store_with_recovery::<V1Store>(&path, "v1-store.json").unwrap();
+
+        assert_eq!(result.data, V1Store::default());
+        assert_eq!(result.warnings.len(), 1);
+        assert_eq!(
+            fs::read(dir.path().join("v1-store.json.bak")).unwrap(),
+            [0xFF, 0xFE, b'{', 0x80]
+        );
+    }
+
+    /// Without a backup the file with the bad bytes stays exactly as it is.
+    #[test]
+    fn a_lossy_store_that_cannot_be_backed_up_is_left_untouched() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("v1-store.json");
+        fs::write(&path, latin1_store()).unwrap();
+        let mut persisted = false;
+
+        let result = keep_lossy_store_with(
+            &path,
+            "v1-store.json",
+            V1Store::default(),
+            "bad byte".to_string(),
+            |_| Err(std::io::Error::other("disk full")),
+            |_| {
+                persisted = true;
+                Ok(())
+            },
+        );
+
+        assert!(!persisted, "nothing may be written without a backup");
+        assert_eq!(fs::read(&path).unwrap(), latin1_store());
+        assert!(result.warnings[0].message.contains("left untouched"));
+        assert!(is_unbacked_corrupt(&path));
+        release_unbacked_corrupt(&path);
     }
 
     #[test]

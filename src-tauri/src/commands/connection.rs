@@ -727,9 +727,10 @@ pub async fn import_connections_with_credentials<R: Runtime>(
     })
 }
 
-/// Drain and return any recovery warnings collected during app startup.
+/// Drain and return the recovery warnings collected during app startup and
+/// since (a store recovered by a later reload, a credential-scope notice).
 ///
-/// Returns an empty list on subsequent calls (warnings are drained on first call).
+/// Each warning is returned once (warnings are drained by the call).
 #[tauri::command]
 pub fn get_recovery_warnings(
     warnings: State<'_, Mutex<Vec<RecoveryWarning>>>,
@@ -743,6 +744,10 @@ pub fn get_recovery_warnings(
     // which may be produced after startup (on unlock).
     if let Some(connections) = app.try_state::<ConnectionManager>() {
         all.extend(connections.take_credential_scope_notices());
+        // A store that was found corrupt and recovered by a reload from disk
+        // after startup (#7319). Startup's own warnings were moved into the
+        // list above at boot, so this never reports one twice.
+        all.extend(connections.take_recovery_warnings());
     }
     all
 }

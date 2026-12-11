@@ -30,7 +30,7 @@ use super::tree::{
 use crate::credential::crypto::{decrypt_with_password, encrypt_with_password};
 use crate::credential::named;
 use crate::credential::{CredentialKey, CredentialStore, CredentialType};
-use crate::utils::fs::write_atomic;
+use crate::utils::fs::write_atomic_keeping_mode;
 use termihub_core::connection::LegacyTypeIdResolver;
 
 /// Route credentials to the active store, then strip every secret field so
@@ -413,7 +413,8 @@ impl ConnectionManager {
         }
     }
 
-    /// Drain and return any recovery warnings collected during initialization.
+    /// Drain and return the recovery warnings collected during initialization
+    /// and by every reload from disk since ([`Self::sync_from_disk`], #7319).
     pub fn take_recovery_warnings(&self) -> Vec<RecoveryWarning> {
         self.recovery_warnings
             .lock()
@@ -574,6 +575,23 @@ impl ConnectionManager {
                     agents = result.data.agents.len(),
                     "sync_from_disk: reloaded from disk"
                 );
+                // The file turned out corrupt since startup and was recovered
+                // (#7319): connections may be gone from the list. Keep the
+                // warnings for the next `get_recovery_warnings` instead of
+                // dropping them — a silent `.bak` explains nothing.
+                if !result.warnings.is_empty() {
+                    for warning in &result.warnings {
+                        tracing::error!(
+                            file = %warning.file_name,
+                            "sync_from_disk: recovered a corrupt store: {}",
+                            warning.message
+                        );
+                    }
+                    self.recovery_warnings
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .extend(result.warnings);
+                }
                 *store = result.data;
             }
             Err(e) => {
@@ -1906,7 +1924,7 @@ pub(crate) fn try_load_external_file(
         };
         let cleaned_data = serde_json::to_string_pretty(&cleaned_store)
             .context("Failed to serialize external file during migration")?;
-        let written = write_atomic(std::path::Path::new(file_path), &cleaned_data)
+        let written = write_atomic_keeping_mode(std::path::Path::new(file_path), &cleaned_data)
             .with_context(|| format!("Failed to rewrite external file: {}", file_path));
         match written {
             // Plaintext passwords must not stay on disk: a failed strip is an error.
@@ -2027,7 +2045,7 @@ fn remove_from_external_file(file_path: &str, connection_id: &str) -> Result<Vec
 fn write_external_store(file_path: &str, ext_store: &ExternalConnectionStore) -> Result<()> {
     let data = serde_json::to_string_pretty(ext_store)
         .context("Failed to serialize external connection file")?;
-    write_atomic(std::path::Path::new(file_path), &data)
+    write_atomic_keeping_mode(std::path::Path::new(file_path), &data)
         .with_context(|| format!("Failed to write external file: {}", file_path))
 }
 
@@ -2079,7 +2097,7 @@ fn write_new_external_file(
     };
     let data = serde_json::to_string_pretty(&store)
         .context("Failed to serialize external connection file")?;
-    write_atomic(std::path::Path::new(file_path), &data)
+    write_atomic_keeping_mode(std::path::Path::new(file_path), &data)
         .with_context(|| format!("Failed to write external file: {}", file_path))?;
     Ok(())
 }
@@ -2869,6 +2887,29 @@ mod tests {
 
     // Regression (#2594): a connection reorder must persist across a reload — the new
     // array order is what an intra-folder drag-reorder relies on.
+    /// #7319: the connections file can turn corrupt while the app runs
+    /// (another instance, a sync tool). The next mutation reloads it, recovery
+    /// backs it up and resets it — and the user must be told, not left with
+    /// vanished connections and a silent `.bak`.
+    #[test]
+    fn a_store_recovered_during_a_reload_keeps_its_warning() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager =
+            ConnectionManager::new_for_test(dir.path(), Arc::new(MockStore::new())).unwrap();
+        assert!(manager.take_recovery_warnings().is_empty());
+
+        std::fs::write(dir.path().join("connections.json"), "not json {{{").unwrap();
+        // Any mutation syncs from disk first.
+        manager.reorder_connections(&[]).unwrap();
+
+        let warnings = manager.take_recovery_warnings();
+        assert_eq!(warnings.len(), 1, "got: {warnings:?}");
+        assert_eq!(warnings[0].file_name, "connections.json");
+        assert!(dir.path().join("connections.json.bak").exists());
+        // Drained: reported once.
+        assert!(manager.take_recovery_warnings().is_empty());
+    }
+
     #[test]
     fn reorder_connections_persists_new_order_across_reload() {
         let dir = tempfile::tempdir().unwrap();
@@ -3532,6 +3573,59 @@ mod tests {
             reread.connections.len(),
             1,
             "foldered connection must survive"
+        );
+    }
+
+    /// #7319: merely loading a team-shared external file rewrites it (the
+    /// plaintext-password strip). That rewrite must keep the file shared
+    /// (its mode) and must write through a symlink instead of replacing it.
+    #[cfg(unix)]
+    #[test]
+    fn external_password_strip_keeps_the_files_mode_and_symlink() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let shared = tempfile::tempdir().unwrap();
+        let real = shared.path().join("team.json");
+        let data = serde_json::json!({
+            "version": "2",
+            "children": [
+                {"type": "connection", "name": "Box",
+                 "config": {"type": "ssh", "config": {
+                    "host": "h", "username": "u", "authMethod": "password",
+                    "password": "secret"}}}
+            ]
+        });
+        std::fs::write(&real, data.to_string()).unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o664)).unwrap();
+        let link = dir.path().join("team.json");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        try_load_external_file(
+            link.to_str().unwrap(),
+            TEST_SCOPE,
+            &HashSet::new(),
+            &crate::credential::NullStore,
+            None,
+        )
+        .unwrap();
+
+        let on_disk = std::fs::read_to_string(&real).unwrap();
+        assert!(
+            !on_disk.contains("secret"),
+            "the strip must reach the real file"
+        );
+        assert_eq!(
+            std::fs::metadata(&real).unwrap().permissions().mode() & 0o7777,
+            0o664,
+            "a shared file must stay shared"
+        );
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink(),
+            "the link must stay a link"
         );
     }
 
