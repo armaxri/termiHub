@@ -337,107 +337,110 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 ### Compatibility Matrix
 
-| Desktop Version | Agent Version | Compatible?                                                                                                                           |
-| --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 0.24.0          | 0.55.0        | Yes (the desktop requests 0.24.0; session output is written while a request is in flight, see [Ordering](#ordering))                  |
-| 0.24.0          | 0.54.0        | Yes (the desktop requests 0.24.0; `agent.cancel_deferred_update` cancels the wait for a deferred update)                              |
-| 0.24.0          | 0.53.0        | Yes (the desktop requests 0.24.0; `waiting_for_device` lets an agent-hosted serial tab wait for its unplugged device indefinitely)    |
-| 0.24.0          | 0.52.0        | Yes (the desktop requests 0.24.0; `serial.list_ports` `details` names each agent-hosted serial port's device)                         |
-| 0.24.0          | 0.51.0        | Yes (the desktop requests 0.24.0; `setBaudRate` switches an agent-hosted serial port's baud rate while it stays open)                 |
-| 0.24.0          | 0.50.0        | Yes (the desktop requests 0.24.0; `errorCode` / `data.tool_failure` type a network tool's failure, e.g. `dns`)                        |
-| 0.24.0          | 0.49.0        | Yes (the desktop requests 0.24.0; `connection.serialLine` sends BREAK / DTR / RTS to an agent-hosted serial port)                     |
-| 0.24.0          | 0.48.0        | Yes (the desktop requests 0.24.0; `directory_fallback` says a local shell started in home)                                            |
-| 0.24.0          | 0.47.0        | Yes (the desktop requests 0.24.0; `data.file_failure` names a file error's cause, e.g. a full disk)                                   |
-| 0.24.0          | 0.46.0        | Yes (the desktop requests 0.24.0; `hostAddresses` offers the agent host's addresses for a file server)                                |
-| 0.24.0          | 0.45.0        | Yes (the desktop requests 0.24.0; `replay_id` marks where a re-sent session buffer starts)                                            |
-| 0.24.0          | 0.44.0        | Yes (the desktop requests 0.24.0; `connection.sshAlgorithms` names the cipher and key exchange in the SSH security popover)           |
-| 0.24.0          | 0.43.0        | Yes (the desktop requests 0.24.0; definitions report when a session was last created from them as `last_used_at`)                     |
-| 0.24.0          | 0.42.0        | Yes (the desktop requests 0.24.0; `connectionDescription` shows the Description field for agent connections)                          |
-| 0.24.0          | 0.41.0        | Yes (the desktop requests 0.24.0; `fileTruncate` lets a crashed agent-hosted upload resume from its last checkpoint)                  |
-| 0.24.0          | 0.40.0        | Yes (the desktop requests 0.24.0; a serial port gone for good or a stopped container on the agent ends its tab via `connection.exit`) |
-| 0.24.0          | 0.39.0        | Yes (the desktop requests 0.24.0; a shell the user exited on the agent ends its tab via `connection.exit`'s `exit_status`)            |
-| 0.24.0          | 0.38.0        | Yes (the desktop requests 0.24.0; a server-closed session on the agent reads "closed by server" via `connection.exit`'s `end_cause`)  |
-| 0.24.0          | 0.37.0        | Yes (the desktop requests 0.24.0; a serial session reopens its port in place and reports it with `connection.reconnect`)              |
-| 0.24.0          | 0.35.0        | Yes (the desktop requests 0.24.0; a refused, unreachable or unresolvable host gets its own connect hint)                              |
-| 0.24.0          | 0.34.0        | Yes (the desktop requests 0.24.0; `serialPortRescan` lets the Port field of an agent-hosted serial connection follow plug / unplug)   |
-| 0.24.0          | 0.33.0        | Yes (the desktop requests 0.24.0; `definitionIconStyle` shows the icon colour / emoji controls for agent connections)                 |
-| 0.24.0          | 0.32.0        | Yes (the desktop requests 0.24.0; `agent.logs.*` lets Export Diagnostics include the agent's log files)                               |
-| 0.24.0          | 0.31.0        | Yes (the desktop requests 0.24.0; `clientCapabilities.fractionalLatency` gets it sub-millisecond `latencyMs` in network tool results) |
-| 0.24.0          | 0.30.0        | Yes (the desktop requests 0.24.0; `fileCreateNew` lets a remote-desktop upload claim its name without truncating a file)              |
-| 0.24.0          | 0.29.0        | Yes (the desktop requests 0.24.0; `hostFileAttributeOps` hides chmod / chown / symlink a Windows agent host cannot perform)           |
-| 0.24.0          | 0.28.0        | Yes (the desktop requests 0.24.0; `forwardFlow` credit-windows VNC/RDP streams carried by the agent)                                  |
-| 0.24.0          | 0.27.0        | Yes (the desktop requests 0.24.0; `outputFlow` lets a lagging terminal pause the agent-hosted session's output)                       |
-| 0.24.0          | 0.26.0        | Yes (the desktop requests 0.24.0; `fileRanges` puts agent-hosted transfers in the Transfer Queue)                                     |
-| 0.24.0          | 0.25.0        | Yes (the desktop requests 0.24.0; `connection.filesOnly` is routed)                                                                   |
-| 0.24.0          | 0.24.0        | Yes                                                                                                                                   |
-| 0.24.0          | 0.9.0–0.23.0  | Yes (the older agent answers `initialize` in snake_case, which the desktop still reads)                                               |
-| 0.23.0          | 0.24.0        | Yes (the agent answers a pre-0.24.0 `protocolVersion` in the legacy snake_case)                                                       |
-| 0.23.0          | 0.23.0        | Yes                                                                                                                                   |
-| 0.23.0          | 0.9.0–0.22.0  | Yes (no `unattendedConnect` — a scheduled run skips an agent-hosted target: "agent too old for unattended connect")                   |
-| 0.22.0          | 0.23.0        | Yes (`unattendedConnect` ignored; `unattended` never sent)                                                                            |
-| 0.22.0          | 0.22.0        | Yes                                                                                                                                   |
-| 0.22.0          | 0.9.0–0.21.0  | Yes (no `sessionFiles` — the file browser of an agent-hosted SSH/Docker/FTP/WSL session says to update the agent)                     |
-| 0.21.0          | 0.22.0        | Yes (`sessionFiles` ignored)                                                                                                          |
-| 0.21.0          | 0.21.0        | Yes                                                                                                                                   |
-| 0.21.0          | 0.9.0–0.20.0  | Yes (no `sessionMonitoring` — the status bar of an agent-hosted SSH/Docker/WSL session says to update the agent)                      |
-| 0.20.0          | 0.21.0        | Yes (`sessionMonitoring` ignored)                                                                                                     |
-| 0.20.0          | 0.20.0        | Yes                                                                                                                                   |
-| 0.20.0          | 0.9.0–0.19.0  | Yes (no `sessionProcesses` — the process table of an agent-hosted SSH/Docker/WSL session says to update the agent)                    |
-| 0.19.0          | 0.20.0        | Yes (`sessionProcesses` ignored)                                                                                                      |
-| 0.19.0          | 0.19.0        | Yes                                                                                                                                   |
-| 0.19.0          | 0.9.0–0.18.0  | Yes (no `auth_failed` connect failure — an agent-hosted credential rejection stays a generic remote error)                            |
-| 0.18.0          | 0.19.0        | Yes (`connect_failure: "auth_failed"` is unknown and ignored — generic remote error)                                                  |
-| 0.18.0          | 0.18.0        | Yes                                                                                                                                   |
-| 0.18.0          | 0.9.0–0.17.0  | Yes (no `connect_failure` in `connection.create` errors — an agent-hosted connect failure shows no per-backend hint)                  |
-| 0.17.0          | 0.18.0        | Yes (`error.data.connect_failure` ignored)                                                                                            |
-| 0.17.0          | 0.17.0        | Yes                                                                                                                                   |
-| 0.17.0          | 0.9.0–0.16.0  | Yes (no `agent.forward.connect` — a VNC/RDP connection under the agent fails with "update the agent")                                 |
-| 0.16.0          | 0.17.0        | Yes (new method ignored)                                                                                                              |
-| 0.16.0          | 0.16.0        | Yes                                                                                                                                   |
-| 0.16.0          | 0.9.0–0.15.0  | Yes (`correlation_id` ignored — the agent's logs for a session are not keyed by the desktop's session id)                             |
-| 0.15.0          | 0.16.0        | Yes (no `correlation_id` — the agent logs the session without a desktop id)                                                           |
-| 0.15.0          | 0.15.0        | Yes                                                                                                                                   |
-| 0.15.0          | 0.14.0        | Yes (no `composeProject` / `composeService` — the container picker lists an agent's containers ungrouped)                             |
-| 0.14.0          | 0.15.0        | Yes (unknown `docker.list_containers` entry fields ignored)                                                                           |
-| 0.14.0          | 0.14.0        | Yes                                                                                                                                   |
-| 0.14.0          | 0.9.0–0.13.0  | Yes (no `docker.list_containers` — the Docker container picker of an agent-hosted connection keeps a typed name/ID)                   |
-| 0.13.0          | 0.14.0        | Yes (new method ignored)                                                                                                              |
-| 0.13.0          | 0.13.0        | Yes                                                                                                                                   |
-| 0.13.0          | 0.9.0–0.12.0  | Yes (no `update_auth_token_path` — the desktop sends no `authToken`, which a pre-0.13.0 agent does not require)                       |
-| 0.12.0          | 0.13.0        | Partly (everything except agent updates: the update RPCs are refused with `-32026` because no `authToken` is sent)                    |
-| 0.12.0          | 0.12.0        | Yes                                                                                                                                   |
-| 0.12.0          | 0.9.0–0.11.0  | Yes (network tools run through `tool.*`, which these agents already offer)                                                            |
-| 0.12.0          | < 0.9.0       | Partly (no `toolStreaming` — network tools refuse with "update the agent to use network tools"; everything else works)                |
-| 0.11.0          | 0.12.0        | Partly (agent-run DNS / Wake-on-LAN / open ports fail with `-32601` — they still call the removed `network.*`; streaming tools work)  |
-| 0.11.0          | 0.11.0        | Yes                                                                                                                                   |
-| 0.11.0          | 0.10.0        | Yes (no `embeddedServerActivity` — an agent-hosted server's panel says the access log is not supported by this agent version)         |
-| 0.10.0          | 0.11.0        | Yes (new methods / capability ignored)                                                                                                |
-| 0.10.0          | 0.10.0        | Yes                                                                                                                                   |
-| 0.10.0          | 0.9.0         | Yes (`clientCapabilities` ignored — agent-authenticated SSH keeps auto-answer-only keyboard-interactive)                              |
-| 0.9.0           | 0.10.0        | Yes (no `clientCapabilities` — the agent never relays prompts to this desktop)                                                        |
-| 0.9.0           | 0.9.0         | Yes                                                                                                                                   |
-| 0.9.0           | 0.8.0         | Yes (no `toolStreaming` — agent-run network tools fall back to collect-and-return `network.*` / `tool.run`)                           |
-| 0.8.0           | 0.9.0         | Yes (new methods / notifications / capability ignored)                                                                                |
-| 0.8.0           | 0.8.0         | Yes                                                                                                                                   |
-| 0.8.0           | 0.7.0         | Yes (`service.pause/resume` absent — agent-hosted monitor pause falls back to stop-and-relist)                                        |
-| 0.7.0           | 0.8.0         | Yes (new methods ignored)                                                                                                             |
-| 0.7.0           | 0.7.0         | Yes                                                                                                                                   |
-| 0.7.0           | 0.6.0         | Yes (`service.*` absent — agent-hosted embedded servers are not started, see below)                                                   |
-| 0.6.0           | 0.7.0         | Yes (new methods ignored)                                                                                                             |
-| 0.6.0           | 0.6.0         | Yes                                                                                                                                   |
-| 0.6.0           | 0.5.0         | Yes (`tunnel.*` absent — agent-hosted tunnels fall back to the "not supported" path)                                                  |
-| 0.5.0           | 0.6.0         | Yes (new methods ignored)                                                                                                             |
-| 0.5.0           | 0.5.0         | Yes                                                                                                                                   |
-| 0.5.0           | 0.4.0         | Yes (`agent.forward.*` absent — relay is a no-op)                                                                                     |
-| 0.4.0           | 0.5.0         | Yes (new methods / notifications ignored)                                                                                             |
-| 0.4.0           | 0.4.0         | Yes                                                                                                                                   |
-| 0.4.0           | 0.3.0         | Yes (`agent.request_update` absent — see below)                                                                                       |
-| 0.3.0           | 0.4.0         | Yes (new method / notification ignored)                                                                                               |
-| 0.3.0           | 0.2.0         | Yes (`agent.list_connections` / `client_id` absent)                                                                                   |
-| 0.2.0           | 0.3.0         | Yes (new method / field ignored)                                                                                                      |
-| 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                            |
-| 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                  |
-| 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                   |
+| Desktop Version | Agent Version | Compatible?                                                                                                                              |
+| --------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.56.0        | Yes (the desktop requests 0.24.0; independent requests run side by side and are answered in completion order, see [Ordering](#ordering)) |
+| 0.24.0          | 0.55.0        | Yes (the desktop requests 0.24.0; session output is written while a request is in flight, see [Ordering](#ordering))                     |
+| 0.24.0          | 0.54.0        | Yes (the desktop requests 0.24.0; `agent.cancel_deferred_update` cancels the wait for a deferred update)                                 |
+| 0.24.0          | 0.53.0        | Yes (the desktop requests 0.24.0; `waiting_for_device` lets an agent-hosted serial tab wait for its unplugged device indefinitely)       |
+| 0.24.0          | 0.52.0        | Yes (the desktop requests 0.24.0; `serial.list_ports` `details` names each agent-hosted serial port's device)                            |
+| 0.24.0          | 0.51.0        | Yes (the desktop requests 0.24.0; `setBaudRate` switches an agent-hosted serial port's baud rate while it stays open)                    |
+| 0.24.0          | 0.50.0        | Yes (the desktop requests 0.24.0; `errorCode` / `data.tool_failure` type a network tool's failure, e.g. `dns`)                           |
+| 0.24.0          | 0.49.0        | Yes (the desktop requests 0.24.0; `connection.serialLine` sends BREAK / DTR / RTS to an agent-hosted serial port)                        |
+| 0.24.0          | 0.48.0        | Yes (the desktop requests 0.24.0; `directory_fallback` says a local shell started in home)                                               |
+| 0.24.0          | 0.47.0        | Yes (the desktop requests 0.24.0; `data.file_failure` names a file error's cause, e.g. a full disk)                                      |
+| 0.24.0          | 0.46.0        | Yes (the desktop requests 0.24.0; `hostAddresses` offers the agent host's addresses for a file server)                                   |
+| 0.24.0          | 0.45.0        | Yes (the desktop requests 0.24.0; `replay_id` marks where a re-sent session buffer starts)                                               |
+| 0.24.0          | 0.44.0        | Yes (the desktop requests 0.24.0; `connection.sshAlgorithms` names the cipher and key exchange in the SSH security popover)              |
+| 0.24.0          | 0.43.0        | Yes (the desktop requests 0.24.0; definitions report when a session was last created from them as `last_used_at`)                        |
+| 0.24.0          | 0.42.0        | Yes (the desktop requests 0.24.0; `connectionDescription` shows the Description field for agent connections)                             |
+| 0.24.0          | 0.41.0        | Yes (the desktop requests 0.24.0; `fileTruncate` lets a crashed agent-hosted upload resume from its last checkpoint)                     |
+| 0.24.0          | 0.40.0        | Yes (the desktop requests 0.24.0; a serial port gone for good or a stopped container on the agent ends its tab via `connection.exit`)    |
+| 0.24.0          | 0.39.0        | Yes (the desktop requests 0.24.0; a shell the user exited on the agent ends its tab via `connection.exit`'s `exit_status`)               |
+| 0.24.0          | 0.38.0        | Yes (the desktop requests 0.24.0; a server-closed session on the agent reads "closed by server" via `connection.exit`'s `end_cause`)     |
+| 0.24.0          | 0.37.0        | Yes (the desktop requests 0.24.0; a serial session reopens its port in place and reports it with `connection.reconnect`)                 |
+| 0.24.0          | 0.35.0        | Yes (the desktop requests 0.24.0; a refused, unreachable or unresolvable host gets its own connect hint)                                 |
+| 0.24.0          | 0.34.0        | Yes (the desktop requests 0.24.0; `serialPortRescan` lets the Port field of an agent-hosted serial connection follow plug / unplug)      |
+| 0.24.0          | 0.33.0        | Yes (the desktop requests 0.24.0; `definitionIconStyle` shows the icon colour / emoji controls for agent connections)                    |
+| 0.24.0          | 0.32.0        | Yes (the desktop requests 0.24.0; `agent.logs.*` lets Export Diagnostics include the agent's log files)                                  |
+| 0.24.0          | 0.31.0        | Yes (the desktop requests 0.24.0; `clientCapabilities.fractionalLatency` gets it sub-millisecond `latencyMs` in network tool results)    |
+| 0.24.0          | 0.30.0        | Yes (the desktop requests 0.24.0; `fileCreateNew` lets a remote-desktop upload claim its name without truncating a file)                 |
+| 0.24.0          | 0.29.0        | Yes (the desktop requests 0.24.0; `hostFileAttributeOps` hides chmod / chown / symlink a Windows agent host cannot perform)              |
+| 0.24.0          | 0.28.0        | Yes (the desktop requests 0.24.0; `forwardFlow` credit-windows VNC/RDP streams carried by the agent)                                     |
+| 0.24.0          | 0.27.0        | Yes (the desktop requests 0.24.0; `outputFlow` lets a lagging terminal pause the agent-hosted session's output)                          |
+| 0.24.0          | 0.26.0        | Yes (the desktop requests 0.24.0; `fileRanges` puts agent-hosted transfers in the Transfer Queue)                                        |
+| 0.24.0          | 0.25.0        | Yes (the desktop requests 0.24.0; `connection.filesOnly` is routed)                                                                      |
+| 0.24.0          | 0.24.0        | Yes                                                                                                                                      |
+| 0.24.0          | 0.9.0–0.23.0  | Yes (the older agent answers `initialize` in snake_case, which the desktop still reads)                                                  |
+| 0.23.0          | 0.24.0        | Yes (the agent answers a pre-0.24.0 `protocolVersion` in the legacy snake_case)                                                          |
+| 0.23.0          | 0.23.0        | Yes                                                                                                                                      |
+| 0.23.0          | 0.9.0–0.22.0  | Yes (no `unattendedConnect` — a scheduled run skips an agent-hosted target: "agent too old for unattended connect")                      |
+| 0.22.0          | 0.23.0        | Yes (`unattendedConnect` ignored; `unattended` never sent)                                                                               |
+| 0.22.0          | 0.22.0        | Yes                                                                                                                                      |
+| 0.22.0          | 0.9.0–0.21.0  | Yes (no `sessionFiles` — the file browser of an agent-hosted SSH/Docker/FTP/WSL session says to update the agent)                        |
+| 0.21.0          | 0.22.0        | Yes (`sessionFiles` ignored)                                                                                                             |
+| 0.21.0          | 0.21.0        | Yes                                                                                                                                      |
+| 0.21.0          | 0.9.0–0.20.0  | Yes (no `sessionMonitoring` — the status bar of an agent-hosted SSH/Docker/WSL session says to update the agent)                         |
+| 0.20.0          | 0.21.0        | Yes (`sessionMonitoring` ignored)                                                                                                        |
+| 0.20.0          | 0.20.0        | Yes                                                                                                                                      |
+| 0.20.0          | 0.9.0–0.19.0  | Yes (no `sessionProcesses` — the process table of an agent-hosted SSH/Docker/WSL session says to update the agent)                       |
+| 0.19.0          | 0.20.0        | Yes (`sessionProcesses` ignored)                                                                                                         |
+| 0.19.0          | 0.19.0        | Yes                                                                                                                                      |
+| 0.19.0          | 0.9.0–0.18.0  | Yes (no `auth_failed` connect failure — an agent-hosted credential rejection stays a generic remote error)                               |
+| 0.18.0          | 0.19.0        | Yes (`connect_failure: "auth_failed"` is unknown and ignored — generic remote error)                                                     |
+| 0.18.0          | 0.18.0        | Yes                                                                                                                                      |
+| 0.18.0          | 0.9.0–0.17.0  | Yes (no `connect_failure` in `connection.create` errors — an agent-hosted connect failure shows no per-backend hint)                     |
+| 0.17.0          | 0.18.0        | Yes (`error.data.connect_failure` ignored)                                                                                               |
+| 0.17.0          | 0.17.0        | Yes                                                                                                                                      |
+| 0.17.0          | 0.9.0–0.16.0  | Yes (no `agent.forward.connect` — a VNC/RDP connection under the agent fails with "update the agent")                                    |
+| 0.16.0          | 0.17.0        | Yes (new method ignored)                                                                                                                 |
+| 0.16.0          | 0.16.0        | Yes                                                                                                                                      |
+| 0.16.0          | 0.9.0–0.15.0  | Yes (`correlation_id` ignored — the agent's logs for a session are not keyed by the desktop's session id)                                |
+| 0.15.0          | 0.16.0        | Yes (no `correlation_id` — the agent logs the session without a desktop id)                                                              |
+| 0.15.0          | 0.15.0        | Yes                                                                                                                                      |
+| 0.15.0          | 0.14.0        | Yes (no `composeProject` / `composeService` — the container picker lists an agent's containers ungrouped)                                |
+| 0.14.0          | 0.15.0        | Yes (unknown `docker.list_containers` entry fields ignored)                                                                              |
+| 0.14.0          | 0.14.0        | Yes                                                                                                                                      |
+| 0.14.0          | 0.9.0–0.13.0  | Yes (no `docker.list_containers` — the Docker container picker of an agent-hosted connection keeps a typed name/ID)                      |
+| 0.13.0          | 0.14.0        | Yes (new method ignored)                                                                                                                 |
+| 0.13.0          | 0.13.0        | Yes                                                                                                                                      |
+| 0.13.0          | 0.9.0–0.12.0  | Yes (no `update_auth_token_path` — the desktop sends no `authToken`, which a pre-0.13.0 agent does not require)                          |
+| 0.12.0          | 0.13.0        | Partly (everything except agent updates: the update RPCs are refused with `-32026` because no `authToken` is sent)                       |
+| 0.12.0          | 0.12.0        | Yes                                                                                                                                      |
+| 0.12.0          | 0.9.0–0.11.0  | Yes (network tools run through `tool.*`, which these agents already offer)                                                               |
+| 0.12.0          | < 0.9.0       | Partly (no `toolStreaming` — network tools refuse with "update the agent to use network tools"; everything else works)                   |
+| 0.11.0          | 0.12.0        | Partly (agent-run DNS / Wake-on-LAN / open ports fail with `-32601` — they still call the removed `network.*`; streaming tools work)     |
+| 0.11.0          | 0.11.0        | Yes                                                                                                                                      |
+| 0.11.0          | 0.10.0        | Yes (no `embeddedServerActivity` — an agent-hosted server's panel says the access log is not supported by this agent version)            |
+| 0.10.0          | 0.11.0        | Yes (new methods / capability ignored)                                                                                                   |
+| 0.10.0          | 0.10.0        | Yes                                                                                                                                      |
+| 0.10.0          | 0.9.0         | Yes (`clientCapabilities` ignored — agent-authenticated SSH keeps auto-answer-only keyboard-interactive)                                 |
+| 0.9.0           | 0.10.0        | Yes (no `clientCapabilities` — the agent never relays prompts to this desktop)                                                           |
+| 0.9.0           | 0.9.0         | Yes                                                                                                                                      |
+| 0.9.0           | 0.8.0         | Yes (no `toolStreaming` — agent-run network tools fall back to collect-and-return `network.*` / `tool.run`)                              |
+| 0.8.0           | 0.9.0         | Yes (new methods / notifications / capability ignored)                                                                                   |
+| 0.8.0           | 0.8.0         | Yes                                                                                                                                      |
+| 0.8.0           | 0.7.0         | Yes (`service.pause/resume` absent — agent-hosted monitor pause falls back to stop-and-relist)                                           |
+| 0.7.0           | 0.8.0         | Yes (new methods ignored)                                                                                                                |
+| 0.7.0           | 0.7.0         | Yes                                                                                                                                      |
+| 0.7.0           | 0.6.0         | Yes (`service.*` absent — agent-hosted embedded servers are not started, see below)                                                      |
+| 0.6.0           | 0.7.0         | Yes (new methods ignored)                                                                                                                |
+| 0.6.0           | 0.6.0         | Yes                                                                                                                                      |
+| 0.6.0           | 0.5.0         | Yes (`tunnel.*` absent — agent-hosted tunnels fall back to the "not supported" path)                                                     |
+| 0.5.0           | 0.6.0         | Yes (new methods ignored)                                                                                                                |
+| 0.5.0           | 0.5.0         | Yes                                                                                                                                      |
+| 0.5.0           | 0.4.0         | Yes (`agent.forward.*` absent — relay is a no-op)                                                                                        |
+| 0.4.0           | 0.5.0         | Yes (new methods / notifications ignored)                                                                                                |
+| 0.4.0           | 0.4.0         | Yes                                                                                                                                      |
+| 0.4.0           | 0.3.0         | Yes (`agent.request_update` absent — see below)                                                                                          |
+| 0.3.0           | 0.4.0         | Yes (new method / notification ignored)                                                                                                  |
+| 0.3.0           | 0.2.0         | Yes (`agent.list_connections` / `client_id` absent)                                                                                      |
+| 0.2.0           | 0.3.0         | Yes (new method / field ignored)                                                                                                         |
+| 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                               |
+| 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                     |
+| 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                      |
+
+**0.56.0 (behaviour, minor)** — no new message. The agent no longer serves requests one at a time (#7343, #7344). **Independent requests run side by side:** a request waits only for the earlier requests of the same session, forward stream, monitored host or tool run, and for nothing else. Before, one slow request — a [`connection.create`](#connectioncreate) waiting for the user's one-time code — kept every later request waiting, so the other terminals on the agent took no input. **Responses are written in completion order**, not request order; they carry the request's `id`, which is how a desktop of every version matches them. **Every notification that no request in flight concerns is written at once:** port-forward data, monitoring data, tool events and a session's exit or state change, not only session output as in 0.55.0. The order of each resource's requests and notifications is unchanged, and a request's own resource still waits for its response; see [Ordering](#ordering). There is **no capability flag and nothing to negotiate**. An older agent serves requests in order and holds more notifications, which a desktop reads the same way; an older desktop already sends requests without waiting for earlier answers and reads responses by id. The desktop still requests `0.24.0`.
 
 **0.55.0 (behaviour, minor)** — no new message. Two things an agent does differently (#7301, #7300). **Session output keeps flowing while a request is in flight:** a [`connection.output`](#connectionoutput) of a session the request does not concern is written while the request still waits, instead of after its response. Before, one slow request — a [`connection.create`](#connectioncreate) waiting for the user's one-time code, a write to a session that stopped taking input — held the output of every session on the agent. The order of each session's notifications is unchanged, the session a request names (and the session a `connection.create` brings up) still waits for the response, and so does every notification that is not session output; see [Ordering](#ordering). **A lost session daemon ends its session:** [`connection.exit`](#connectionexit) with `end_cause: "io_error"`. There is **no capability flag and nothing to negotiate**: an agent may always have written another session's output just before a request arrived, so every sequence a 0.55.0 agent produces is one an older agent could produce, and a desktop of any version reads both. An older agent keeps holding output during a request; the desktop needs no change for either. The desktop still requests `0.24.0`.
 
@@ -3960,7 +3963,7 @@ Answer (or cancel) a round relayed by an [`ssh.keyboard_interactive.prompt`](#ss
 
 **Result:** `{ "accepted": true }` — `false` when no round with that id is waiting (already answered, timed out, or abandoned), which is a stale reply rather than an error.
 
-This request is special in two ways: the agent's transport loop **dispatches it immediately even while another request is in flight** (the `connection.create` whose SSH connect is waiting for this very answer — every other request still waits its turn, in order), and it carries secrets, so neither side ever logs it; both keep the answers in zeroizing storage and wipe them once handed on. A malformed request is rejected with `-32602` without echoing its params.
+This request is special in two ways: the agent's transport loop **dispatches it immediately even while another request is in flight** (the `connection.create` whose SSH connect is waiting for this very answer), ahead of every other request and outside the per-resource order of [Ordering](#ordering), and it carries secrets, so neither side ever logs it; both keep the answers in zeroizing storage and wipe them once handed on. A malformed request is rejected with `-32602` without echoing its params.
 
 ---
 
@@ -4455,16 +4458,47 @@ Notifications are messages from the agent to the desktop with **no `id` field**.
 
 ### Ordering
 
-The agent serves requests **one at a time, in the order it reads them**, and writes each response when its request is done. What it writes while a request is in flight, and in which order, is this contract (0.55.0+, #7301; an older agent wrote nothing but the first item below until the response was out):
+This section is the contract for the order in which an agent serves requests and writes responses and notifications (0.56.0+, #7343, #7344). The two earlier contracts are at its end.
 
-- **Prompt notifications are written at once:** [`ssh.keyboard_interactive.prompt`](#sshkeyboard_interactiveprompt) and `.closed`, which the waiting request itself may depend on. Their answer, [`ssh.keyboard_interactive.respond`](#sshkeyboard_interactiverespond), is the one request dispatched while another is in flight.
-- **Session output keeps flowing:** a [`connection.output`](#connectionoutput) is written at once unless its session is one the request concerns (next item).
-- **The request's own session waits for the response.** That is the session the request names in `params.session_id`, and for a [`connection.create`](#connectioncreate) every session that did not exist when the request started. So the buffer a [`connection.attach`](#connectionattach) sends again still follows the attach response, and a new session's first output follows the response that carries its id.
-- **Each session's notifications stay in order.** Once one notification of a session waits, every later notification of that session waits behind it. They are written, in order, right after the response and before anything the session emits later.
-- **Everything else waits for the response,** as it always did: a session's [`connection.exit`](#connectionexit), `connection.error` and state notifications, monitoring data, tool events, port-forward data and the agent's own notices. Only session output is written ahead of a response.
-- A request the agent cannot match to a session (`params` that is not an object) holds every notification until its response.
+#### Requests
 
-A desktop therefore must not assume that a response precedes the output of _other_ sessions emitted while its request ran, and never could: an agent of any version writes output that was emitted just before the request arrived ahead of the response. Requests themselves are still serial, so a request behind a slow one waits for it; only output is no longer held with it.
+The agent runs **independent requests side by side**. A request waits only for the requests it is ordered with:
+
+| A request that …                                                                                             | runs …                                                                                       |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| names a resource in its params: `session_id`, `stream_id`, `host` or `runId` (the first of these it carries) | after the earlier requests that name the same resource, in the order they were read          |
+| names none of them (saved connections, files, services, tunnels, settings, listings)                         | after the earlier requests that name none, in the order they were read                       |
+| is [`connection.create`](#connectioncreate) or [`tool.run`](#toolrun)                                        | at once, beside anything                                                                     |
+| is [`ssh.keyboard_interactive.respond`](#sshkeyboard_interactiverespond)                                     | at once, ahead of everything: it only resolves a waiting prompt                              |
+| is [`initialize`](#initialize) or [`agent.shutdown`](#agentshutdown), or cannot be read (see below)          | alone: after every request read before it has finished, and before any request read after it |
+
+So the input a desktop sends to one session ([`connection.write`](#connectionwrite), `connection.resize`), and the bytes it sends on one forward stream, are applied in the order they were sent, and a session's input never waits for a request of another session. A `connection.create` that waits minutes for a one-time code delays nothing but itself.
+
+- **Responses are written in completion order,** not request order. Each carries its request's `id`; a client matches responses by `id` and must not assume the next response belongs to the oldest open request.
+- **Requests of different resources have no order between them.** A client that needs one request to take effect before another that names a different resource (or none) waits for the first response before sending the second.
+- **The agent bounds what it holds.** At most 64 requests run at once and at most 257 are held, running or waiting; past that the agent stops reading until one finishes. Nothing is dropped.
+- **A request the agent cannot read** — not a JSON-RPC object, positional `params`, or a resource id that is not a string — runs alone, as every request did before 0.56.0.
+
+#### Notifications
+
+While requests are in flight:
+
+- **Prompt notifications are written at once:** [`ssh.keyboard_interactive.prompt`](#sshkeyboard_interactiveprompt) and `.closed`, which a waiting request may depend on.
+- **A request holds the notifications of the resources it names.** A notification that carries the `session_id`, `stream_id`, `host` or `runId` of a request in flight waits for that request's response. So the buffer a [`connection.attach`](#connectionattach) sends again follows the attach response, a forward stream's first bytes follow its [`agent.forward.connect`](#agentforwardconnect) response, a host's samples follow its `connection.monitoring.subscribe` response, and a run's events follow its [`tool.start`](#toolstart) response.
+- **A `connection.create` holds the session it brings up:** every session that did not exist when the request started and that no request has named since. Its response names the new session, whose first output therefore follows the response that carries its id — also while another `connection.create` is still in flight.
+- **Each resource's notifications stay in order.** Once one notification of a resource waits, every later notification of that resource waits behind it. They are written, in order, right after the response and before anything the resource emits later.
+- **Everything else is written at once,** whatever its method: a session's [`connection.output`](#connectionoutput), [`connection.exit`](#connectionexit), `connection.error` and state notifications, port-forward data, monitoring data and tool events of a resource no request in flight names. Port-forward data keeps its lower write priority behind terminal output.
+- **A notification that names no resource** (the agent's own notices, such as `agent.update_available`) waits for the responses of the requests that were in flight when it was emitted. A request started later does not hold it.
+- A request that runs alone (see above) holds every notification until its response.
+
+A desktop therefore must not assume that a response precedes the notifications of resources its request does not name, and never could: an agent of any version writes a notification that was emitted just before the request arrived ahead of the response. A notification that is written ahead of a response was not caused by that request — a request names the resources it acts on — so every sequence a 0.56.0 agent writes is one an older agent could write as well. This also holds for a session's `connection.exit`, which 0.55.0 still held back: a session can always have ended just before an unrelated request arrived.
+
+#### Earlier agents
+
+- **0.55.0 (#7301)** served requests one at a time, in the order it read them (only `ssh.keyboard_interactive.respond` was dispatched during another request). During a request it wrote the prompt notifications and the `connection.output` of sessions the request did not concern; every other notification waited for the response.
+- **Before 0.55.0** the agent wrote nothing but the prompt notifications until the response was out.
+
+A desktop needs no knowledge of which of the three it talks to: it sends requests without waiting for earlier answers, matches responses by `id`, and routes notifications by the resource they name.
 
 ### `connection.output`
 
@@ -4930,7 +4964,7 @@ A desktop must ignore `tool.event` / `tool.done` for a `runId` it does not know.
 
 ### `ssh.keyboard_interactive.prompt`
 
-An SSH connection the **agent** authenticates needs the user to answer a keyboard-interactive round — typically an OTP / 2FA code (#3375). Sent only to a desktop that advertised `clientCapabilities.keyboardInteractivePrompts`, and — unlike most other notifications (see [Ordering](#ordering)) — written **even while a request is in flight** (the waiting `connection.create`). The desktop shows its usual keyboard-interactive dialog, labelled with the agent, and replies with [`ssh.keyboard_interactive.respond`](#sshkeyboard_interactiverespond).
+An SSH connection the **agent** authenticates needs the user to answer a keyboard-interactive round — typically an OTP / 2FA code (#3375). Sent only to a desktop that advertised `clientCapabilities.keyboardInteractivePrompts`, and written **at once, whatever requests are in flight** (see [Ordering](#ordering)): the waiting `connection.create` depends on it. The desktop shows its usual keyboard-interactive dialog, labelled with the agent, and replies with [`ssh.keyboard_interactive.respond`](#sshkeyboard_interactiverespond).
 
 ```json
 {

@@ -522,6 +522,150 @@ fn another_sessions_output_flows_while_a_create_waits_for_its_otp() {
     }
 }
 
+/// Whether the response to request `id` has arrived (it stays stashed).
+fn answered(agent: &StdioAgent, id: u64) -> bool {
+    agent
+        .stash
+        .iter()
+        .any(|m| m["id"] == json!(id) && m.get("method").is_none())
+}
+
+/// Answer the waiting create's prompt and close the given sessions plus the
+/// one it brings up.
+fn finish_create_and_close(
+    agent: &mut StdioAgent,
+    create: u64,
+    request_id: &str,
+    mut sessions: Vec<String>,
+) {
+    agent.respond(request_id, Some(GOOD_CODE));
+    let resp = agent.response(create);
+    let created = resp["result"]["session_id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("create failed: {resp}"))
+        .to_string();
+    if let Some(guard) = DaemonGuard::discover(&session_endpoint_in(agent.home.path(), &created)) {
+        agent.daemons.push(guard);
+    }
+    sessions.push(created);
+    for session_id in sessions {
+        let close = agent.rpc(pm::CONNECTION_CLOSE, json!({"session_id": session_id}));
+        assert!(close.get("error").is_none(), "close failed: {close}");
+    }
+}
+
+/// #7343: a `connection.create` waits for its one-time code — for as long as
+/// the user takes — and keys typed into another terminal of the agent are
+/// delivered meanwhile. Before, the agent served requests one at a time: the
+/// write waited behind the create, so the terminal took no input until the
+/// new connection was open or had failed.
+#[test]
+fn input_reaches_another_session_while_a_create_waits_for_its_otp() {
+    let fixture = Fixture::start();
+    let mut agent = StdioAgent::spawn(&fixture);
+    agent.initialize(true);
+    let first = create_session(&mut agent, &fixture);
+    attach_shell(&mut agent, &fixture, &first);
+
+    // The second connect is waiting for its code before anything is typed.
+    let create = agent.start_create(fixture.ssh_config("password"));
+    let request_id = agent.expect_otp_prompt(fixture.port());
+
+    let marker = "input-during-otp-wait";
+    let write = agent.send(
+        pm::CONNECTION_WRITE,
+        json!({
+            "session_id": first,
+            "data": base64::engine::general_purpose::STANDARD.encode(format!("{marker}\n")),
+        }),
+    );
+    // A resize and a listing are served as well.
+    let resize = agent.send(
+        pm::CONNECTION_RESIZE,
+        json!({"session_id": first, "cols": 100, "rows": 30}),
+    );
+    let list = agent.send(pm::CONNECTION_LIST, json!({}));
+
+    assert!(agent.response(write).get("error").is_none());
+    assert!(agent.response(resize).get("error").is_none());
+    assert!(agent.response(list)["result"].is_object());
+    agent.wait_for("the echo of what was typed during the OTP wait", |m| {
+        m["method"] == pm::CONNECTION_OUTPUT
+            && m["params"]["session_id"] == json!(first)
+            && decode_output(m).contains(marker)
+    });
+    assert!(
+        !answered(&agent, create),
+        "the create must still be waiting for its code"
+    );
+
+    finish_create_and_close(&mut agent, create, &request_id, vec![first]);
+}
+
+/// #7344: a port-forward stream through the agent (a VNC or RDP session) keeps
+/// carrying data in both directions while a `connection.create` waits for its
+/// one-time code. Before, the agent held the stream's data until the create
+/// finished, and did not read what the desktop sent.
+#[test]
+fn forward_data_flows_while_a_create_waits_for_its_otp() {
+    use std::io::Read as _;
+
+    let fixture = Fixture::start();
+    let mut agent = StdioAgent::spawn(&fixture);
+    agent.initialize(true);
+
+    // The forward's target: a loopback socket this test holds the far end of.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind target");
+    let target_port = listener.local_addr().expect("target address").port();
+    let stream_id = "fwd-during-otp-wait";
+    let connect = agent.rpc(
+        pm::AGENT_FORWARD_CONNECT,
+        json!({"stream_id": stream_id, "host": "127.0.0.1", "port": target_port}),
+    );
+    assert!(connect.get("error").is_none(), "connect failed: {connect}");
+    let (mut target, _) = listener.accept().expect("the agent connects to the target");
+    target
+        .set_read_timeout(Some(STEP_TIMEOUT))
+        .expect("read timeout");
+
+    let create = agent.start_create(fixture.ssh_config("password"));
+    let request_id = agent.expect_otp_prompt(fixture.port());
+
+    // Target → desktop: bytes the target sends during the wait arrive.
+    let b64 = base64::engine::general_purpose::STANDARD;
+    target
+        .write_all(b"frame-during-otp-wait")
+        .expect("target writes");
+    let mut received = String::new();
+    while !received.contains("frame-during-otp-wait") {
+        let data = agent.wait_for("forward data during the OTP wait", |m| {
+            m["method"] == pm::AGENT_FORWARD_DATA && m["params"]["stream_id"] == json!(stream_id)
+        });
+        received.push_str(&decode_output(&data));
+    }
+
+    // Desktop → target: bytes the desktop sends during the wait arrive.
+    let sent = b"input-during-otp-wait";
+    let data = agent.send(
+        pm::AGENT_FORWARD_DATA,
+        json!({"stream_id": stream_id, "data": b64.encode(sent)}),
+    );
+    let mut got = vec![0u8; sent.len()];
+    target
+        .read_exact(&mut got)
+        .expect("the target reads what the desktop sent");
+    assert_eq!(got, sent);
+    assert!(agent.response(data).get("error").is_none());
+    assert!(
+        !answered(&agent, create),
+        "the create must still be waiting for its code"
+    );
+
+    let close = agent.rpc(pm::AGENT_FORWARD_CLOSE, json!({"stream_id": stream_id}));
+    assert!(close.get("error").is_none(), "close failed: {close}");
+    finish_create_and_close(&mut agent, create, &request_id, Vec::new());
+}
+
 /// Dismissing the dialog fails the create with the typed `AUTH_CANCELLED`, and
 /// the code is never sent to the server.
 #[test]

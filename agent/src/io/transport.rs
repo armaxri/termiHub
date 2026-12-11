@@ -3,13 +3,13 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
-use std::collections::VecDeque;
-
+use futures_util::stream::{FuturesUnordered, StreamExt};
 use termihub_core::protocol::methods::SSH_KEYBOARD_INTERACTIVE_RESPOND;
 use zeroize::Zeroize;
 
-use crate::io::in_flight::InFlight;
+use crate::io::in_flight::{InFlight, RequestScope, Route};
 use crate::io::notification_queue::NotificationQueues;
+use crate::io::request_lanes::{RequestLanes, Waiting, MAX_PENDING};
 use crate::ki_prompt::is_secret_bearing_request;
 use crate::protocol::messages::JsonRpcNotification;
 
@@ -35,7 +35,7 @@ pub trait RequestHandler {
 
     /// The ids of the sessions that exist right now. Asked before a
     /// `connection.create` starts, so the loop can tell the session it
-    /// creates from the ones whose output keeps flowing (#7301).
+    /// creates from the ones whose notifications keep flowing (#7301).
     fn session_ids(&self) -> impl std::future::Future<Output = Vec<String>>;
 }
 
@@ -73,29 +73,31 @@ where
     .await
 }
 
-/// Maximum number of request lines read ahead (and held in order) while a
-/// request is in flight. Past it the loop stops reading until the in-flight
-/// request finishes, exactly as before read-ahead existed.
-const MAX_READ_AHEAD: usize = 256;
-
 /// [`run_transport_loop`] plus a **priority** notification channel.
 ///
-/// Requests are served one at a time, in order. While a request is in flight
-/// the loop keeps doing three things:
+/// Independent requests run side by side (#7343): a request waits only for
+/// the requests it is ordered with — the earlier ones of the same session,
+/// forward stream, monitored host or tool run — never for a slow request of
+/// another one. A `connection.create` can wait minutes for the user's
+/// one-time code; input typed into the other terminals of the agent is
+/// delivered meanwhile. See [`RequestLanes`] for what runs beside what, and
+/// for the fixed bounds on how many requests run and are held.
 ///
-/// - **Session output keeps flowing (#7301).** A `connection.output` of a
-///   session the request does not concern is written at once; every other
-///   ordinary notification waits for the response, and each session's
-///   notifications stay in order. See [`InFlight`] for the exact contract. A
-///   request can take minutes — an SSH connect the agent performs may wait
-///   for the user's one-time code — and until this was added every terminal
-///   on the agent stood still for that long.
+/// Each response is written by this loop when its request is done, so
+/// responses leave in completion order, not request order; a desktop matches
+/// them by id.
+///
+/// While requests are in flight the loop keeps writing notifications:
+///
+/// - **What no request in flight concerns flows (#7301, #7344):** session
+///   output and state, port-forward data, monitoring data, tool events. A
+///   request holds only the notifications of the resources it names, and
+///   every resource keeps its order. See [`InFlight`] for the exact contract.
 /// - **Priority notifications are written immediately:** the
-///   `ssh.keyboard_interactive.prompt` / `.closed` notifications of that very
-///   connect (#3375).
-/// - **Requests are read ahead:** an `ssh.keyboard_interactive.respond` is
-///   dispatched at once (it only resolves a waiting prompt), every other line
-///   is queued and served in arrival order after the in-flight request.
+///   `ssh.keyboard_interactive.prompt` / `.closed` notifications of a connect
+///   in flight (#3375).
+/// - An `ssh.keyboard_interactive.respond` is dispatched at once, ahead of
+///   every lane: it only resolves a waiting prompt.
 ///
 /// Respond requests carry secrets: they are never logged and their line
 /// buffers are zeroized once dispatched.
@@ -121,33 +123,32 @@ where
 {
     // Bytes of a not-yet-complete NDJSON line, carried across loop iterations.
     // Because it lives *outside* the `select!` future, it survives that future
-    // being dropped when the notification branch wins the race — see
+    // being dropped when another branch wins the race — see
     // [`termihub_core::ipc::read_line_resumable`] for why that matters (#1559).
-    let mut io = LoopIo {
-        pending: Vec::new(),
-        read_ahead: VecDeque::new(),
-        reader_eof: false,
-        // Ordinary notifications pulled off `notification_rx`, split into a
-        // normal and a low-priority bulk (port-forward data) class (#4480).
-        // Local to this loop: what is still queued when the client goes away
-        // is dropped with it, releasing any output credit it carried (#4439).
-        queues: NotificationQueues::default(),
-    };
-    let mut rx = Channels {
-        notification_rx,
-        priority_rx,
-    };
+    let mut pending: Vec<u8> = Vec::new();
+    let mut reader_eof = false;
+    // Ordinary notifications pulled off `notification_rx`, split into a
+    // normal and a low-priority bulk (port-forward data) class (#4480).
+    // Local to this loop: what is still queued when the client goes away
+    // is dropped with it, releasing any output credit it carried (#4439).
+    let mut queues = NotificationQueues::default();
+    let mut lanes = RequestLanes::default();
+    let mut in_flight = InFlight::default();
+    // The requests in flight. Polled by this loop, so a request makes
+    // progress exactly where the serial loop ran it; dropped with the loop,
+    // which abandons them as the serial loop abandoned its one request.
+    let mut calls = FuturesUnordered::new();
 
     loop {
-        // Serve requests read ahead during an earlier in-flight request first,
-        // preserving arrival order.
-        if let Some(line) = io.read_ahead.pop_front() {
-            if dispatch_line(line, reader, writer, handler, &mut rx, &mut io).await? {
-                break;
+        while let Some(Waiting { line, mut scope }) = lanes.start_next() {
+            if scope.creates_a_session() {
+                scope.set_existing_sessions(handler.session_ids().await);
             }
-            continue;
+            let route = scope.route().clone();
+            let token = in_flight.start(scope);
+            calls.push(call(handler, line, route, token));
         }
-        if io.reader_eof {
+        if reader_eof && lanes.is_idle() {
             debug!("Reader closed (EOF), exiting transport loop");
             break;
         }
@@ -155,49 +156,79 @@ where
         // Take everything already waiting before choosing what to write, so a
         // terminal line emitted just after a burst of forward data still goes
         // out ahead of that burst.
-        while let Ok(notification) = rx.notification_rx.try_recv() {
-            io.queues.push(notification);
+        while let Ok(notification) = notification_rx.try_recv() {
+            queues.push(notification);
         }
-        let has_queued = !io.queues.is_empty();
 
+        // Unbiased on purpose: whatever is ready gets its turn, so a desktop
+        // that keeps sending (a paste, an upload through a forward stream)
+        // cannot keep notifications from being written, nor the reverse.
         tokio::select! {
             _ = shutdown.cancelled() => {
                 debug!("Shutdown signal received, exiting transport loop");
                 break;
             }
 
-            result = read_line_resumable(reader, &mut io.pending, MAX_LINE_SIZE) => {
-                let line = match result? {
-                    LineOutcome::Eof => {
-                        debug!("Reader closed (EOF), exiting transport loop");
-                        break;
-                    }
-                    LineOutcome::TooLarge => {
-                        warn!("Message exceeds {} byte limit; rejecting", MAX_LINE_SIZE);
-                        write_line(writer, SIZE_LIMIT_ERROR).await?;
-                        continue;
-                    }
-                    LineOutcome::Line(line) => line,
-                };
-                if dispatch_line(line, reader, writer, handler, &mut rx, &mut io).await? {
+            Some(done) = calls.next(), if !calls.is_empty() => {
+                debug!("Sending: {}", done.response);
+                write_line(writer, &done.response).await?;
+                // What waited for this response goes out before anything
+                // queued later.
+                queues.requeue_front(in_flight.finish(done.token, &done.response));
+                lanes.finished(&done.route);
+                if done.should_shutdown {
+                    debug!("agent.shutdown handled, exiting transport loop");
                     break;
                 }
             }
 
-            Some(notification) = rx.priority_rx.recv() => {
+            Some(notification) = priority_rx.recv() => {
                 write_notification(writer, &notification).await?;
             }
 
-            // Ready whenever something is queued; the unbiased `select!` still
-            // gives reads and priority notifications their turn.
-            () = std::future::ready(()), if has_queued => {
-                if let Some(notification) = io.queues.pop() {
+            result = read_line_resumable(reader, &mut pending, MAX_LINE_SIZE),
+                if !reader_eof && lanes.pending() < MAX_PENDING =>
+            {
+                match result? {
+                    LineOutcome::Eof => reader_eof = true,
+                    LineOutcome::TooLarge => {
+                        warn!("Message exceeds {} byte limit; rejecting", MAX_LINE_SIZE);
+                        write_line(writer, SIZE_LIMIT_ERROR).await?;
+                    }
+                    LineOutcome::Line(mut line) => {
+                        if line.trim().is_empty() {
+                            continue;
+                        }
+                        log_received(line.trim());
+                        if is_secret_bearing_request(line.trim()) {
+                            let (response, _) = handler.call_raw(line.trim()).await;
+                            line.zeroize();
+                            write_line(writer, &response).await?;
+                        } else {
+                            let scope = RequestScope::of(line.trim());
+                            lanes.push(line, scope);
+                        }
+                    }
+                }
+            }
+
+            // What no request in flight concerns goes out now; the rest is
+            // held, in order, for the response it waits for.
+            () = std::future::ready(()), if !queues.is_empty() => {
+                let next = queues.pop_next().and_then(|(notification, released)| {
+                    if released {
+                        Some(notification)
+                    } else {
+                        in_flight.offer(notification)
+                    }
+                });
+                if let Some(notification) = next {
                     write_notification(writer, &notification).await?;
                 }
             }
 
-            Some(notification) = rx.notification_rx.recv(), if !has_queued => {
-                io.queues.push(notification);
+            Some(notification) = notification_rx.recv() => {
+                queues.push(notification);
             }
         }
     }
@@ -205,21 +236,25 @@ where
     Ok(())
 }
 
-/// The loop's two notification channels.
-struct Channels<'a> {
-    /// Ordinary notifications from every backend task.
-    notification_rx: &'a mut tokio::sync::mpsc::UnboundedReceiver<JsonRpcNotification>,
-    /// Notifications written even while a request is in flight (#3375).
-    priority_rx: &'a mut tokio::sync::mpsc::UnboundedReceiver<JsonRpcNotification>,
+/// A request that finished.
+struct Done {
+    response: String,
+    should_shutdown: bool,
+    /// The lane it ran on.
+    route: Route,
+    /// What [`InFlight::start`] returned for it.
+    token: u64,
 }
 
-/// Per-loop read state shared by the loop and [`dispatch_line`].
-struct LoopIo {
-    pending: Vec<u8>,
-    read_ahead: VecDeque<String>,
-    reader_eof: bool,
-    /// Ordinary notifications waiting to be written.
-    queues: NotificationQueues,
+/// Run one request to its response.
+async fn call<H: RequestHandler>(handler: &H, line: String, route: Route, token: u64) -> Done {
+    let (response, should_shutdown) = handler.call_raw(line.trim()).await;
+    Done {
+        response,
+        should_shutdown,
+        route,
+        token,
+    }
 }
 
 /// Log a received line — redacted when it carries prompt answers.
@@ -232,101 +267,6 @@ fn log_received(line: &str) {
     } else {
         debug!("Received: {}", line);
     }
-}
-
-/// Dispatch one request line and write its response. While it is in flight
-/// this pumps priority notifications, respond requests and — as far as
-/// [`InFlight`] allows — session output (#7301); what it holds back is
-/// written right after the response. Returns whether the loop must stop
-/// (`agent.shutdown`).
-async fn dispatch_line<R, W, H>(
-    mut line: String,
-    reader: &mut R,
-    writer: &mut W,
-    handler: &H,
-    rx: &mut Channels<'_>,
-    io: &mut LoopIo,
-) -> anyhow::Result<bool>
-where
-    R: AsyncBufReadExt + Unpin,
-    W: AsyncWriteExt + Unpin,
-    H: RequestHandler,
-{
-    let trimmed = line.trim();
-    if trimmed.is_empty() {
-        return Ok(false);
-    }
-    log_received(trimmed);
-    let secret = is_secret_bearing_request(trimmed);
-
-    let mut in_flight = InFlight::for_request(trimmed);
-    if in_flight.creates_a_session() {
-        in_flight.set_existing_sessions(handler.session_ids().await);
-    }
-
-    let (response, should_shutdown) = {
-        let call = handler.call_raw(trimmed);
-        tokio::pin!(call);
-        loop {
-            tokio::select! {
-                // In this order: the request's own result first, then what it
-                // may be waiting for (the prompt and its answer), then output.
-                biased;
-
-                result = &mut call => break result,
-
-                Some(notification) = rx.priority_rx.recv() => {
-                    write_notification(writer, &notification).await?;
-                }
-
-                result = read_line_resumable(reader, &mut io.pending, MAX_LINE_SIZE),
-                    if !io.reader_eof && io.read_ahead.len() < MAX_READ_AHEAD =>
-                {
-                    match result? {
-                        LineOutcome::Eof => io.reader_eof = true,
-                        LineOutcome::TooLarge => {
-                            warn!("Message exceeds {} byte limit; rejecting", MAX_LINE_SIZE);
-                            write_line(writer, SIZE_LIMIT_ERROR).await?;
-                        }
-                        LineOutcome::Line(mut next) => {
-                            if is_secret_bearing_request(next.trim()) {
-                                log_received(next.trim());
-                                let (resp, _) = handler.call_raw(next.trim()).await;
-                                next.zeroize();
-                                write_line(writer, &resp).await?;
-                            } else {
-                                io.read_ahead.push_back(next);
-                            }
-                        }
-                    }
-                }
-
-                // Session output the request does not concern goes out now;
-                // everything else is held, in order, for after the response.
-                () = std::future::ready(()), if !io.queues.is_empty() => {
-                    if let Some(notification) = io.queues.pop().and_then(|n| in_flight.offer(n)) {
-                        write_notification(writer, &notification).await?;
-                    }
-                }
-
-                Some(notification) = rx.notification_rx.recv() => {
-                    io.queues.push(notification);
-                }
-            }
-        }
-    };
-    if secret {
-        line.zeroize();
-    }
-    debug!("Sending: {}", response);
-    write_line(writer, &response).await?;
-    // What waited for this response goes out before anything queued later.
-    io.queues.requeue_front(in_flight.into_held());
-
-    if should_shutdown {
-        debug!("agent.shutdown handled, exiting transport loop");
-    }
-    Ok(should_shutdown)
 }
 
 /// Serialise and write one notification line.

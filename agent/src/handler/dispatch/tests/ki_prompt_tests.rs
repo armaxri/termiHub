@@ -297,29 +297,30 @@ impl Wire {
 }
 
 #[tokio::test]
-async fn create_waits_for_the_prompt_answer_and_keeps_request_order() {
+async fn create_waits_for_the_prompt_answer_while_other_requests_are_served() {
     let mut wire = Wire::start();
     wire.initialize().await;
     let request_id = wire.create_and_read_prompt().await;
 
-    // A request sent while the create is in flight is held back and answered
-    // after it; the respond is dispatched at once.
+    // A request sent while the create is in flight is answered at once: it
+    // does not wait for the user's code (#7343).
     wire.send(pm::HEALTH_CHECK, json!({}), 3).await;
+    let health = wire.next().await;
+    assert_eq!(health["id"], 3);
+    assert!(health.get("result").is_some(), "health failed: {health}");
+
     wire.send(
         pm::SSH_KEYBOARD_INTERACTIVE_RESPOND,
         json!({"requestId": request_id, "responses": [GOOD_CODE]}),
         4,
     )
     .await;
-
     let respond = wire.next().await;
     assert_eq!(respond["id"], 4);
     assert_eq!(respond["result"]["accepted"], true);
     let create = wire.next().await;
     assert_eq!(create["id"], 2);
     assert!(create.get("result").is_some(), "create failed: {create}");
-    let health = wire.next().await;
-    assert_eq!(health["id"], 3);
     wire.stop().await;
 }
 

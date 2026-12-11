@@ -215,6 +215,7 @@ impl FakeAgentSshd {
                     lines: LineSplitter::new(),
                     requests: task_requests.clone(),
                     sessions_created: AtomicUsize::new(0),
+                    deferred: Vec::new(),
                 };
                 let config = config.clone();
                 let stream = full_duplex(stream);
@@ -362,6 +363,8 @@ struct FakeAgentHandler {
     requests: Arc<std::sync::Mutex<Vec<ReceivedRequest>>>,
     /// `connection.create` requests answered on this connection.
     sessions_created: AtomicUsize,
+    /// `fake.defer` requests not answered yet: id and params (#7343).
+    deferred: Vec<(u64, serde_json::Value)>,
 }
 
 /// Queue `bytes` on `channel` one byte per SSH data message.
@@ -566,6 +569,21 @@ impl russh::server::Handler for FakeAgentHandler {
                             "params": { "session_id": sid, "data": b64.encode(piece) },
                         });
                         let _ = session.data(channel, ndjson_line(&note).into_bytes());
+                    }
+                }
+                // An agent that runs requests side by side answers them in
+                // completion order (0.56.0, #7343): `fake.defer` is answered
+                // only by a later `fake.answer_deferred`, which answers
+                // itself first and then the deferred ones, newest first.
+                // Each result is the params of the request it answers.
+                Some("fake.defer") => self.deferred.push((id, params)),
+                Some("fake.answer_deferred") => {
+                    let mut answers = vec![(id, params)];
+                    answers.extend(self.deferred.drain(..).rev());
+                    for (id, result) in answers {
+                        let reply =
+                            serde_json::json!({ "jsonrpc": "2.0", "id": id, "result": result });
+                        let _ = session.data(channel, ndjson_line(&reply).into_bytes());
                     }
                 }
                 Some("fake.output_flood") => {
