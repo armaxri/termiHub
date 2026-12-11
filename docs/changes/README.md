@@ -69,6 +69,32 @@ can group entries directly. Only include the categories you need:
 - Serial: what was broken and is now fixed, from the user's point of view (#1234).
 ```
 
+### A new feature names its system test
+
+A fragment with an `### Added` section announces a feature. It must also say where the
+feature is driven in the **real app**, with one of two markers. They are HTML comments, so
+they never reach the changelog:
+
+```markdown
+### Added
+
+- Connections: star a connection to pin it under Favorites (#7230).
+
+<!-- system-test: tests/system/tests/test_favorites.py -->
+```
+
+- `<!-- system-test: tests/system/tests/test_x.py -->` names the suite, or several separated
+  by commas. Each file must exist. A `::Class::test` suffix is allowed.
+- `<!-- system-test-gap: #1234 why no real-app test exists -->` accepts the gap, with the
+  issue that tracks it and a reason.
+
+`python3 scripts/build-test-inventory.py --check-baseline` (the per-PR "Test inventory"
+gate) fails on an `### Added` fragment that has neither. Unit tests and the IPC-mock visual
+lane do not count: features that shipped on those alone were found broken only by reading
+the code (audit 2026-12, T-04, #7325). The fragments that predate the rule are listed under
+`untested_feature_fragments` in `tests/system/test-inventory-baseline.json` and leave it
+when they are consolidated.
+
 Guidelines:
 
 - Write **user-facing** descriptions, not implementation details.
