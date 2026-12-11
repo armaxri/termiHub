@@ -7,6 +7,8 @@ import {
   fmtAge,
   laneStatus,
   ownScheduleLive,
+  pathCompareBase,
+  pathHits,
   planDispatch,
   renderTable,
   runCounts,
@@ -273,5 +275,47 @@ describe("classifyFailure (#5159)", () => {
       new Set()
     );
     expect(table).toContain("(failure, workflow_dispatch) — ratchet drop (");
+  });
+});
+
+describe("dispatchPaths (#7308)", () => {
+  const lane = daily({
+    file: "release.yml",
+    cadence: "weekly",
+    dispatchPaths: ["src-tauri/tauri*.conf.json"],
+  });
+  const done = { ...run("workflow_dispatch", "develop", 30), head_sha: "abc" };
+  const busy = { ...run("workflow_dispatch", "develop", 1, null), head_sha: "def" };
+
+  it("compares from the head of the newest finished develop run", () => {
+    expect(pathCompareBase(lane, laneStatus(lane, [done], NOW))).toBe("abc");
+  });
+
+  it("compares nothing while a run is in flight, without a run, or without paths", () => {
+    expect(pathCompareBase(lane, laneStatus(lane, [busy, done], NOW))).toBeNull();
+    expect(pathCompareBase(lane, laneStatus(lane, [], NOW))).toBeNull();
+    const plain = daily();
+    expect(pathCompareBase(plain, laneStatus(plain, [done], NOW))).toBeNull();
+  });
+
+  it("lists the matching changed files, or all of a possibly truncated compare", () => {
+    expect(pathHits(lane, ["src-tauri/tauri.conf.json", "src/App.tsx"])).toEqual([
+      "src-tauri/tauri.conf.json",
+    ]);
+    expect(pathHits(lane, ["src/App.tsx"])).toEqual([]);
+    expect(pathHits(lane, [])).toEqual([]);
+    const many = Array.from({ length: 300 }, (_, i) => `src/f${i}.ts`);
+    expect(pathHits(lane, many)).toEqual(["300+ changed files"]);
+  });
+
+  it("stale mode dispatches a fresh lane whose paths changed, and only then", () => {
+    const status = laneStatus(lane, [done], NOW);
+    expect(status.catchUpDue).toBe(false);
+    const hit = { lane, registered: true, ownLive: false, status, pathHits: ["a", "b", "c", "d"] };
+    const plan = planDispatch({ mode: "stale" }, [hit]);
+    expect(plan).toEqual([{ lane, reason: "changed since its newest run: a, b, c and 1 more" }]);
+    expect(planDispatch({ mode: "stale" }, [{ ...hit, pathHits: [] }])).toEqual([]);
+    // A cron run dispatches by cron only.
+    expect(planDispatch({ mode: "cron", cron: "0 0 * * *" }, [hit])).toEqual([]);
   });
 });

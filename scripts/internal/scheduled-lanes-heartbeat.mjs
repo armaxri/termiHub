@@ -15,6 +15,10 @@
 //                      develop push, it keeps lanes firing before the dispatcher
 //                      is on main. A failing lane is not re-dispatched on every
 //                      push: any recent run, red or green, counts as fresh.
+//                      It also dispatches a lane with `dispatchPaths` when a
+//                      matching file changed on develop since the head of the
+//                      lane's newest develop run (#7308), unless that run is
+//                      still in flight.
 //   --dispatch-cron C  dispatches the lanes assigned to cron C (the dispatcher's
 //                      `github.event.schedule`), regardless of age.
 //
@@ -44,7 +48,13 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { isMainModule } from "./is-main-module.mjs";
 import { gitMainReader } from "./check-scheduled-lane-drift.mjs";
-import { CATCH_UP_HOURS, HEARTBEAT_HOURS, LANES, triggersOf } from "./scheduled-lanes.mjs";
+import {
+  CATCH_UP_HOURS,
+  HEARTBEAT_HOURS,
+  LANES,
+  matchingPaths,
+  triggersOf,
+} from "./scheduled-lanes.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const DEFAULT_REPO = "armaxri/termiHub";
@@ -178,17 +188,53 @@ export function ownScheduleLive(lane, readMain) {
   return text !== null && triggersOf(text).includes("schedule");
 }
 
+/** The most changed files the compare API lists; a full page may be truncated. */
+export const COMPARE_FILE_LIMIT = 300;
+
+/**
+ * The develop commit a lane's `dispatchPaths` are compared from: the head of its
+ * newest develop run. `null` when there is nothing to compare, because the lane
+ * has no `dispatchPaths`, no run yet (catch-up dispatches it) or its newest run
+ * is still queued or running (one path-triggered run in flight is enough; the
+ * next push compares from that run's head once it is done).
+ *
+ * @param {{ dispatchPaths?: string[] }} lane
+ * @param {ReturnType<typeof laneStatus>} status
+ * @returns {string | null}
+ */
+export function pathCompareBase(lane, status) {
+  if (!lane.dispatchPaths?.length || !status.newest) return null;
+  if (status.newest.status !== "completed") return null;
+  return status.newest.head_sha ?? null;
+}
+
+/**
+ * The files matching the lane's `dispatchPaths` among those changed since its
+ * newest run, or one placeholder hit when the list may be truncated (a dispatch
+ * too many beats a missed one).
+ *
+ * @param {{ dispatchPaths: string[] }} lane
+ * @param {string[]} files the changed files (`compare/<base>...develop`)
+ * @returns {string[]}
+ */
+export function pathHits(lane, files) {
+  if (files.length >= COMPARE_FILE_LIMIT) return [`${files.length}+ changed files`];
+  return matchingPaths(lane.dispatchPaths, files);
+}
+
 /**
  * Decide which lanes to dispatch.
  *
  * @param {{ mode: "stale" | "cron" | null, cron?: string }} how
- * @param {{ lane: object, registered: boolean, status: ReturnType<typeof laneStatus>, ownLive: boolean }[]} rows
+ * @param {{ lane: object, registered: boolean, status: ReturnType<typeof laneStatus>,
+ *   ownLive: boolean, pathHits?: string[] }[]} rows `pathHits`: the lane's
+ *   `dispatchPaths` matches changed on develop since its newest run
  * @returns {{ lane: object, reason: string }[]} lanes to dispatch
  */
 export function planDispatch(how, rows) {
   if (!how.mode) return [];
   const plan = [];
-  for (const { lane, status, ownLive } of rows) {
+  for (const { lane, status, ownLive, pathHits: hits } of rows) {
     if (!lane.dispatch || ownLive) continue;
     if (how.mode === "cron" && lane.cron === how.cron) {
       plan.push({ lane, reason: `cron ${how.cron}` });
@@ -198,6 +244,10 @@ export function planDispatch(how, rows) {
           ? "no develop run yet"
           : `newest run ${fmtAge(status.newestAge)} ago`;
       plan.push({ lane, reason: `catch-up: ${since}` });
+    } else if (how.mode === "stale" && hits?.length) {
+      const shown = hits.slice(0, 3).join(", ");
+      const more = hits.length > 3 ? ` and ${hits.length - 3} more` : "";
+      plan.push({ lane, reason: `changed since its newest run: ${shown}${more}` });
     }
   }
   return plan;
@@ -250,13 +300,17 @@ export function renderTable(rows, dispatched) {
   return out.join("\n");
 }
 
-/** `gh api` returning parsed JSON, or null on HTTP 404. */
-export function ghApi(apiPath) {
+/**
+ * `gh api` returning parsed JSON, or null on HTTP 404. `jq` filters the
+ * response first (a compare carries every patch; only the names are needed).
+ */
+export function ghApi(apiPath, jq = null) {
   try {
-    const out = execFileSync("gh", ["api", apiPath], {
+    const out = execFileSync("gh", ["api", apiPath, ...(jq ? ["--jq", jq] : [])], {
       cwd: ROOT,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 64 * 1024 * 1024,
     });
     return JSON.parse(out);
   } catch (e) {
@@ -344,6 +398,20 @@ function main() {
     } catch (e) {
       // Advisory detail only: the heartbeat verdict does not depend on it.
       console.error(`could not read the jobs of ${row.lane.file}'s newest run: ${e.message}`);
+    }
+  }
+
+  if (args.mode === "stale") {
+    for (const row of rows) {
+      const base = pathCompareBase(row.lane, row.status);
+      if (!base || row.status.catchUpDue) continue;
+      try {
+        const files = ghApi(`repos/${args.repo}/compare/${base}...develop`, "[.files[]?.filename]");
+        // 404: the base commit is gone (a rewritten branch); catch-up covers it.
+        row.pathHits = files ? pathHits(row.lane, files) : [];
+      } catch (e) {
+        console.error(`could not compare ${row.lane.file}'s newest run with develop: ${e.message}`);
+      }
     }
   }
 

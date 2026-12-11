@@ -427,6 +427,8 @@ describe("UpdateSettings", () => {
         },
       });
       await render();
+      // The rehearsal (#7308) binds to the kind, never to the wording.
+      expect(query("update-install-error")?.getAttribute("data-kind")).toBe("signature");
       expect(query("update-install-error-summary")?.textContent).toBe(
         "The downloaded update failed its signature check and was discarded. Nothing was installed. Use “Open downloads page”, and report this if it happens again."
       );

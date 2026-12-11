@@ -18,7 +18,10 @@ name: Scheduled Lanes (dispatch + heartbeat)
 #     develop run is older than its catch-up window (28 h daily, 7 d + 4 h
 #     weekly), then runs the heartbeat. A failing lane is not re-dispatched on
 #     every push: a recent red run counts as fresh. A quiet day with no push
-#     dispatches nothing; that gap closes when this file reaches main.
+#     dispatches nothing; that gap closes when this file reaches main. A lane
+#     with `dispatchPaths` (the release dry run, #7308) is also dispatched when
+#     a matching file changed since the head of its newest develop run: the
+#     path trigger of a workflow that must not run on a plain develop push.
 #   * workflow_dispatch — the same as a push (catch-up + heartbeat). With the
 #     `cron` input it instead dispatches that cron's lanes now, like the
 #     schedule would. Dispatched from a branch other than main, it reads that
@@ -49,6 +52,8 @@ on:
     - cron: "35 5 * * *" # plugin-sandbox-nightly (after system-integration's 05:05)
     - cron: "23 7 * * *" # coverage (after the fixtures + system-integration lcov)
     - cron: "17 6 * * 1" # vendored-forks drift, branch-protection drift, dependency report (Mondays)
+    - cron: "11 6 * * 6" # update-rehearsal (in-app updater end to end, Saturdays, #7308)
+    - cron: "11 8 * * 6" # release dry run + install smokes (Saturdays, after the rehearsal, #7308)
   push:
     branches: [develop]
   workflow_dispatch:

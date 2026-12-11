@@ -13,7 +13,8 @@ export interface AppUpdateFailureLineProps {
 /**
  * The last in-app update failure for `version`, kept in place under the update
  * actions (#6898) so it is still readable after the toast is gone. Renders
- * nothing while there is none or while a new download runs.
+ * nothing while there is none or while a new download runs. The notice carries
+ * the failure's kind as `data-kind`, which the update rehearsal asserts (#7308).
  */
 export function AppUpdateFailureLine({ version, testId }: AppUpdateFailureLineProps) {
   const failure = useAppStore((s) => s.appUpdateFailure);
@@ -25,6 +26,7 @@ export function AppUpdateFailureLine({ version, testId }: AppUpdateFailureLinePr
       nextStep={copy.nextStep}
       details={failure.message}
       testId={testId}
+      kind={failure.kind}
     />
   );
 }

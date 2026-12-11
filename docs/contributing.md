@@ -408,7 +408,12 @@ How the lanes that grade `develop` fire anyway:
   `plugin-sandbox-nightly.yml`) and daily for `security-audit.yml` (advisories
   are time-based). The lanes that only act on `develop` (`dependency-report.yml`,
   `vendored-forks.yml`, `branch-protection.yml`), `coverage.yml` and
-  `code-quality.yml` have no schedule of their own. Code Quality is dispatched
+  `code-quality.yml` have no schedule of their own; neither do the weekly
+  `update-rehearsal.yml` and the release dry run (`release.yml -f dry_run=true`,
+  #7308). The dry run is also dispatched when a `develop` push changed a file
+  matching its `dispatchPaths` (the release workflows, `src-tauri/tauri*.conf.json`,
+  `scripts/internal/release-*`) since the head of its newest run: `release.yml`
+  itself must not run on a plain `develop` push. Code Quality is dispatched
   nightly on `develop` (#5469) because its push runs cancel each other under
   steady merging (#4119): the dispatched run is never cancelled, so `develop` is
   graded every night on Windows and macOS, including the Windows jobs no PR
@@ -2556,8 +2561,9 @@ the whole path on CI with a throw-away key and a loopback feed: an AppImage, a m
 a Windows MSI update from `N` to `N+1` in place and a tampered `latest.json` is refused (the MSI
 leg relies on a test-bridge-only seam that carries the test identity across the installer
 restart; release builds keep refusing isolated instances, #6298) (see
-[Testing → In-app update rehearsal](testing.md#in-app-update-rehearsal-6275)). Dispatch it after
-changing anything on the updater path.
+[Testing → In-app update rehearsal](testing.md#in-app-update-rehearsal-6275)). It runs after a
+`develop` push on the updater path and weekly as a scheduled lane (#7308); dispatch it on your
+branch after changing anything on the updater path.
 
 #### Updater Signing Key
 
