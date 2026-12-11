@@ -200,6 +200,24 @@ pub struct ConnectionManager {
     save_flags_migrated: std::sync::atomic::AtomicBool,
 }
 
+/// Why [`ConnectionManager::update_settings`] saved nothing.
+#[derive(Debug)]
+pub enum SettingsUpdateError<E> {
+    /// The update closure refused the change; the settings are as they were.
+    Rejected(E),
+    /// The edited document could not be written; the settings are as they were.
+    Persist(anyhow::Error),
+}
+
+impl<E: std::fmt::Display> std::fmt::Display for SettingsUpdateError<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Rejected(e) => write!(f, "{e}"),
+            Self::Persist(e) => write!(f, "{e:#}"),
+        }
+    }
+}
+
 impl ConnectionManager {
     /// Create a new connection manager, loading existing data from disk.
     /// Uses recovery loading to handle corrupt files gracefully.
@@ -334,14 +352,20 @@ impl ConnectionManager {
                 );
             }
         }
-        let mut updated = settings;
-        if updated.follow_connection_id_changes(&remap) {
-            if let Err(e) = self.save_settings(updated) {
-                tracing::warn!(
-                    error = %e,
-                    "Failed to re-point broadcast groups / shell entries to changed connection ids"
-                );
+        // One read-modify-write step (#7320), on the current document rather
+        // than the copy read above.
+        let followed = self.update_settings(|settings| {
+            if settings.follow_connection_id_changes(&remap) {
+                Ok(())
+            } else {
+                Err(())
             }
+        });
+        if let Err(SettingsUpdateError::Persist(e)) = followed {
+            tracing::warn!(
+                error = %e,
+                "Failed to re-point broadcast groups / shell entries to changed connection ids"
+            );
         }
     }
 
@@ -1143,13 +1167,55 @@ impl ConnectionManager {
         settings
     }
 
-    /// Update and persist application settings.
+    /// Replace and persist the whole application settings document.
+    ///
+    /// For a caller that holds the complete new document (the frontend's
+    /// whole-document save). A backend writer that changes a field or two must
+    /// use [`Self::update_settings`]: a `get_settings()` → modify →
+    /// `save_settings()` sequence is a lost update waiting to happen (#7320).
     pub fn save_settings(&self, new_settings: AppSettings) -> Result<()> {
+        // Held across the write, so this never interleaves with an
+        // `update_settings` between its read and its save.
+        let mut current = self.settings.lock().unwrap_or_else(|e| e.into_inner());
         self.settings_storage
             .save(&new_settings)
             .context("Failed to persist settings")?;
-        *self.settings.lock().unwrap_or_else(|e| e.into_inner()) = new_settings;
+        *current = new_settings;
         Ok(())
+    }
+
+    /// Change the settings in one atomic read-modify-write step (#7320).
+    ///
+    /// `update` gets a copy of the current document to edit. When it returns
+    /// `Ok`, the edited document is persisted and becomes current; when it
+    /// returns `Err`, nothing is saved and the error comes back as
+    /// [`SettingsUpdateError::Rejected`]. The settings lock is held from the
+    /// read to the save, so two writers each changing their own field both
+    /// keep it — with `get_settings()` + `save_settings()` the slower one
+    /// wrote its older copy over the other's field.
+    ///
+    /// `update` must not call back into this manager's settings accessors
+    /// (they take the same lock).
+    ///
+    /// This does **not** fold the settings region: the manager has no app
+    /// handle. Commands go through
+    /// `commands::connection::update_settings_and_fold`, which also serialises
+    /// against every other commit and reflects the result into the region —
+    /// without that the frontend's next whole-document save, built on a view
+    /// that never received the field, removes it from disk again.
+    pub fn update_settings<T, E>(
+        &self,
+        update: impl FnOnce(&mut AppSettings) -> std::result::Result<T, E>,
+    ) -> std::result::Result<T, SettingsUpdateError<E>> {
+        let mut current = self.settings.lock().unwrap_or_else(|e| e.into_inner());
+        let mut next = current.clone();
+        let out = update(&mut next).map_err(SettingsUpdateError::Rejected)?;
+        self.settings_storage
+            .save(&next)
+            .context("Failed to persist settings")
+            .map_err(SettingsUpdateError::Persist)?;
+        *current = next;
+        Ok(out)
     }
 
     /// Load all enabled external connection files and return flattened connections.
@@ -2887,6 +2953,79 @@ mod tests {
 
     // Regression (#2594): a connection reorder must persist across a reload — the new
     // array order is what an intra-folder drag-reorder relies on.
+    /// #7320: two backend writers each change their own settings field. With
+    /// `get_settings()` + `save_settings()` both read the same document and
+    /// the slower one wrote its copy over the other's field.
+    #[test]
+    fn concurrent_settings_writers_both_keep_their_field() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager = Arc::new(
+            ConnectionManager::new_for_test(dir.path(), Arc::new(MockStore::new())).unwrap(),
+        );
+        // Each writer changes only its own field, many times, with the other
+        // one running at the same moment.
+        let consent = {
+            let manager = manager.clone();
+            std::thread::spawn(move || {
+                for _ in 0..50 {
+                    manager
+                        .update_settings(|s| {
+                            // Stay inside the read-modify-write for a moment, so
+                            // the other writer runs into it.
+                            std::thread::sleep(std::time::Duration::from_micros(200));
+                            s.provide_x_server_automatically = Some(true);
+                            Ok::<(), ()>(())
+                        })
+                        .unwrap();
+                }
+            })
+        };
+        let updates = {
+            let manager = manager.clone();
+            std::thread::spawn(move || {
+                for round in 0..50 {
+                    manager
+                        .update_settings(|s| {
+                            std::thread::sleep(std::time::Duration::from_micros(200));
+                            s.updates.skipped_version = Some(format!("1.0.{round}"));
+                            Ok::<(), ()>(())
+                        })
+                        .unwrap();
+                }
+            })
+        };
+        consent.join().unwrap();
+        updates.join().unwrap();
+
+        let settings = manager.get_settings();
+        assert_eq!(settings.provide_x_server_automatically, Some(true));
+        assert_eq!(settings.updates.skipped_version.as_deref(), Some("1.0.49"));
+        // And on disk, not only in memory.
+        let reloaded =
+            ConnectionManager::new_for_test(dir.path(), Arc::new(MockStore::new())).unwrap();
+        let on_disk = reloaded.get_settings();
+        assert_eq!(on_disk.provide_x_server_automatically, Some(true));
+        assert_eq!(on_disk.updates.skipped_version.as_deref(), Some("1.0.49"));
+    }
+
+    /// A refused update saves nothing and reports the refusal.
+    #[test]
+    fn a_rejected_settings_update_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let manager =
+            ConnectionManager::new_for_test(dir.path(), Arc::new(MockStore::new())).unwrap();
+        let outcome = manager.update_settings(|s| {
+            s.provide_x_server_automatically = Some(true);
+            Err::<(), &str>("registration failed")
+        });
+        assert!(matches!(
+            outcome,
+            Err(SettingsUpdateError::Rejected("registration failed"))
+        ));
+        assert_eq!(manager.get_settings().provide_x_server_automatically, None);
+        assert!(!dir.path().join("settings.json").exists());
+    }
+
     /// #7319: the connections file can turn corrupt while the app runs
     /// (another instance, a sync tool). The next mutation reloads it, recovery
     /// backs it up and resets it — and the user must be told, not left with

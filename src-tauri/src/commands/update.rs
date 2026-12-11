@@ -541,10 +541,10 @@ pub async fn check_for_updates(
         },
         || {
             // Persist last_check_time, even on failure to avoid hammering the API.
-            let mut new_settings = manager.get_settings();
-            new_settings.updates.last_check_time = Some(now_iso8601());
-            if let Err(save_err) = manager.save_settings(new_settings) {
-                tracing::warn!("Failed to persist update check timestamp: {save_err:#}");
+            if let Err(save_err) = update_update_settings(&app_handle, |updates| {
+                updates.last_check_time = Some(now_iso8601());
+            }) {
+                tracing::warn!("Failed to persist update check timestamp: {save_err}");
             }
         },
     )
@@ -558,34 +558,46 @@ pub async fn check_for_updates(
     })
 }
 
+/// Change the update settings in one atomic step and reflect the result into
+/// the settings region (#7320).
+///
+/// These commands used to read the settings, edit them and save them back with
+/// no lock in between and no fold: a concurrent writer's field was overwritten
+/// with an older copy, and the frontend — whose view never received the change —
+/// saved it away again unless it re-read the settings itself.
+fn update_update_settings<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    update: impl FnOnce(&mut UpdateSettings),
+) -> Result<(), String> {
+    let saved = crate::commands::connection::update_settings_and_fold(app, |settings| {
+        update(&mut settings.updates);
+        Ok::<(), std::convert::Infallible>(())
+    });
+    match saved {
+        Some(Ok(())) => Ok(()),
+        Some(Err(e)) => Err(e.to_string()),
+        None => Err("settings are not available".to_string()),
+    }
+}
+
 /// Persist the user's choice to skip a specific version.
 #[tauri::command]
-pub fn skip_update_version(
-    version: String,
-    manager: State<'_, ConnectionManager>,
-) -> Result<(), String> {
-    let mut settings = manager.get_settings();
-    settings.updates.skipped_version = Some(version);
-    manager.save_settings(settings).map_err(|e| e.to_string())
+pub fn skip_update_version(version: String, app_handle: AppHandle) -> Result<(), String> {
+    update_update_settings(&app_handle, |updates| {
+        updates.skipped_version = Some(version);
+    })
 }
 
 /// Clear any previously skipped version (user wants to be reminded again).
 #[tauri::command]
-pub fn clear_skipped_version(manager: State<'_, ConnectionManager>) -> Result<(), String> {
-    let mut settings = manager.get_settings();
-    settings.updates.skipped_version = None;
-    manager.save_settings(settings).map_err(|e| e.to_string())
+pub fn clear_skipped_version(app_handle: AppHandle) -> Result<(), String> {
+    update_update_settings(&app_handle, |updates| updates.skipped_version = None)
 }
 
 /// Persist the auto-check preference.
 #[tauri::command]
-pub fn set_update_auto_check(
-    enabled: bool,
-    manager: State<'_, ConnectionManager>,
-) -> Result<(), String> {
-    let mut settings = manager.get_settings();
-    settings.updates.auto_check = enabled;
-    manager.save_settings(settings).map_err(|e| e.to_string())
+pub fn set_update_auto_check(enabled: bool, app_handle: AppHandle) -> Result<(), String> {
+    update_update_settings(&app_handle, |updates| updates.auto_check = enabled)
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────

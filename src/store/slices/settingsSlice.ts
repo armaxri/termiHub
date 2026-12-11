@@ -15,6 +15,7 @@ import {
 import { saveShellIntegrationSettings } from "@/services/api";
 import { applyEffectiveTheme } from "@/services/workspaceSettings";
 import { currentSettingsView, mirrorSettingsIntent } from "@/store/settingsBridge";
+import { diffSettings, patchRemovesField } from "@/store/settingsPatch";
 import { frontendLog } from "@/utils/frontendLog";
 import { readConfigBoolean } from "@/utils/connectionConfigFields";
 import { errorMessage } from "@/utils/errorMessage";
@@ -160,11 +161,23 @@ async function saveSettingsDocument(
     // previous document from the projection to drive the side-effect diffs.
     const oldSettings = currentSettingsView();
     await persistSettings(newSettings);
-    // Optimistic whole-document write into the authoritative region. The
-    // persist above folds `save_settings` into the region server-side (#2386);
-    // this dispatch reflects it client-side instantly, and `useProjectedSettings`
-    // renders it back. There is no `appStore` slice to set any more.
-    mirrorSettingsIntent("settings.replace", { settings: newSettings });
+    // Reflect the save into the authoritative region. The persist above folds
+    // `save_settings` into the region server-side (#2386); this dispatch
+    // reflects it client-side instantly, and `useProjectedSettings` renders it
+    // back. There is no `appStore` slice to set any more.
+    //
+    // Only the fields this save changed (#7320). The whole document used to be
+    // sent here: a region-only replace built from this window's copy, which
+    // took a field the backend had just written and folded (the X server
+    // consent, an update-check stamp) back out of the region — and the next
+    // save, built on that view, then removed it from disk. A removed field
+    // still needs the whole document (a patch cannot remove one).
+    const changed = diffSettings(oldSettings, newSettings);
+    if (patchRemovesField(changed)) {
+      mirrorSettingsIntent("settings.replace", { settings: newSettings });
+    } else if (Object.keys(changed).length > 0) {
+      mirrorSettingsIntent("settings.patch", { patch: changed });
+    }
     noteSaved(newSettings);
 
     // Re-apply when the selection changes or when the active custom theme's
@@ -247,8 +260,12 @@ const buildSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> = (set, 
     const save = (doc: AppSettings) =>
       hasSaveOptions ? get().updateSettings(doc, saveOptions) : get().updateSettings(doc);
     // Nothing in flight: save now, so an idle edit is as immediate as before.
+    // Built on the freshest document, not the bare view (#7320): right after a
+    // save the view can still be the one from before it — the save's region
+    // diff is on its way — and an edit built on that would drop what the save
+    // just wrote.
     if (!fromSaved && inFlightSaves.size === 0) {
-      return save(update(currentSettingsView()));
+      return save(update(freshestSettings()));
     }
     if (!fromSaved) lastSave = null;
     // After the saves in flight, build on the freshest document. The saved one

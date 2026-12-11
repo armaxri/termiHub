@@ -62,20 +62,35 @@ fn status_from_runtime(
     shell_integration::build_status(settings, current_exe.as_deref(), portable, detected)
 }
 
-/// Reflect the just-persisted `AppSettings` document — including the updated
-/// `shell_integration` block — into the shared `SettingsStore` server-side, so
-/// the `settings` projection region mirrors a shell-integration change at the
-/// source (#2407, hardening #2227's reducer-removal).
+/// Why a shell-integration settings update saved nothing.
+enum Refusal {
+    /// The OS (un)registration failed.
+    Registration(anyhow::Error),
+    /// There was nothing to change (the entry no longer exists).
+    NothingToSave,
+}
+
+/// Change the shell-integration settings in one atomic step and reflect the
+/// result into the settings region (#7320).
 ///
-/// The analog of the `save_settings` fold (#2386): every shell-integration
-/// command below persists through the `ConnectionManager` authority and then
-/// calls this, so the region reflects install / uninstall / edit / remembered-
-/// choice outcomes without depending on the frontend's follow-up `settings.patch`
-/// dispatch. Best-effort and non-fatal — it is a no-op when the store or manager
-/// is unmanaged (see [`fold_settings_from_manager`]). `AppHandle` is Tauri-
-/// injected, so this adds nothing to the JS invoke surface.
-fn fold_settings(app: &AppHandle) {
-    crate::settings_projection::projection::fold_settings_from_manager(app);
+/// The commands used to read the settings, edit them and save them back with no
+/// lock in between: a writer changing another field at the same moment (the X
+/// server consent, an update-check stamp) was overwritten with an older copy.
+/// `update` now runs on the current document under the settings lock, and the
+/// region is folded whatever the outcome. A [`Refusal`] saves nothing.
+fn update_shell_integration(
+    app: &AppHandle,
+    update: impl FnOnce(&mut AppSettings) -> Result<(), Refusal>,
+) -> Result<(), TerminalError> {
+    use crate::connection::manager::SettingsUpdateError;
+    match crate::commands::connection::update_settings_and_fold(app, update) {
+        Some(Ok(())) | Some(Err(SettingsUpdateError::Rejected(Refusal::NothingToSave))) => Ok(()),
+        Some(Err(SettingsUpdateError::Rejected(Refusal::Registration(e)))) => {
+            Err(registration_error(&e))
+        }
+        Some(Err(SettingsUpdateError::Persist(e))) => Err(persist_error(e)),
+        None => Err(persist_error("settings are not available")),
+    }
 }
 
 /// Report the current shell-integration registration status.
@@ -105,10 +120,9 @@ pub fn install_shell_integration(
     app: AppHandle,
     manager: State<'_, ConnectionManager>,
 ) -> Result<ShellIntegrationStatus, TerminalError> {
-    let mut settings = manager.get_settings();
-    registry::register(&mut settings.shell_integration).map_err(|e| registration_error(&e))?;
-    manager.save_settings(settings).map_err(persist_error)?;
-    fold_settings(&app);
+    update_shell_integration(&app, |settings| {
+        registry::register(&mut settings.shell_integration).map_err(Refusal::Registration)
+    })?;
     Ok(current_status(&manager))
 }
 
@@ -119,10 +133,9 @@ pub fn uninstall_shell_integration(
     app: AppHandle,
     manager: State<'_, ConnectionManager>,
 ) -> Result<ShellIntegrationStatus, TerminalError> {
-    let mut settings = manager.get_settings();
-    registry::unregister(&mut settings.shell_integration).map_err(|e| registration_error(&e))?;
-    manager.save_settings(settings).map_err(persist_error)?;
-    fold_settings(&app);
+    update_shell_integration(&app, |settings| {
+        registry::unregister(&mut settings.shell_integration).map_err(Refusal::Registration)
+    })?;
     Ok(current_status(&manager))
 }
 
@@ -153,13 +166,12 @@ pub fn save_shell_integration_settings(
     manager: State<'_, ConnectionManager>,
     shell_integration: ShellIntegrationSettings,
 ) -> Result<ShellIntegrationStatus, TerminalError> {
-    let mut settings = manager.get_settings();
-    let re_register = stage_shell_integration(&mut settings, shell_integration);
-    if re_register {
-        registry::register(&mut settings.shell_integration).map_err(|e| registration_error(&e))?;
-    }
-    manager.save_settings(settings).map_err(persist_error)?;
-    fold_settings(&app);
+    update_shell_integration(&app, |settings| {
+        if stage_shell_integration(settings, shell_integration) {
+            registry::register(&mut settings.shell_integration).map_err(Refusal::Registration)?;
+        }
+        Ok(())
+    })?;
     Ok(current_status(&manager))
 }
 
@@ -201,15 +213,15 @@ pub fn remember_spawn_choice(
     entry_id: String,
     target: PickedTarget,
 ) -> Result<ShellIntegrationStatus, TerminalError> {
-    let mut settings = manager.get_settings();
-    if !stage_remembered_choice(&mut settings, &entry_id, target) {
-        return Ok(current_status(&manager));
-    }
-    if settings.shell_integration.registered {
-        registry::register(&mut settings.shell_integration).map_err(|e| registration_error(&e))?;
-    }
-    manager.save_settings(settings).map_err(persist_error)?;
-    fold_settings(&app);
+    update_shell_integration(&app, |settings| {
+        if !stage_remembered_choice(settings, &entry_id, target) {
+            return Err(Refusal::NothingToSave);
+        }
+        if settings.shell_integration.registered {
+            registry::register(&mut settings.shell_integration).map_err(Refusal::Registration)?;
+        }
+        Ok(())
+    })?;
     Ok(current_status(&manager))
 }
 

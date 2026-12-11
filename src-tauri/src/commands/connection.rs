@@ -8,7 +8,9 @@ use zeroize::Zeroizing;
 use crate::connection::config::{
     ConnectionFolder, ImportPreview, SavedConnection, SavedRemoteAgent,
 };
-use crate::connection::manager::{self, ConnectionManager, DuplicatedConnection};
+use crate::connection::manager::{
+    self, ConnectionManager, DuplicatedConnection, SettingsUpdateError,
+};
 use crate::connection::recovery::RecoveryWarning;
 use crate::connection::settings::AppSettings;
 use crate::credential::crypto::DecryptError;
@@ -103,6 +105,30 @@ pub(crate) fn commit<R: Runtime, T, E>(
         fold.apply(app);
     }
     result
+}
+
+/// Change the settings from a backend code path — one field or two, not the
+/// whole document — and reflect the result into the `settings` region (#7320).
+///
+/// Backend writers used to `get_settings()`, edit, and `save_settings()` with
+/// no lock across the two and no fold afterwards. The region then never
+/// learned of the field, the frontend's next whole-document save was built on
+/// a view without it, and the field was gone from disk again: accept "provide
+/// an X server automatically", change any other setting, and the consent was
+/// undone.
+///
+/// This runs [`ConnectionManager::update_settings`] (the atomic
+/// read-modify-write) under the commit lock and always folds, like every
+/// other mutation ([`commit`]). When the connection manager is not managed
+/// (a headless test app) the update is not run and `None` is returned.
+pub(crate) fn update_settings_and_fold<R: Runtime, T, E>(
+    app: &AppHandle<R>,
+    update: impl FnOnce(&mut AppSettings) -> Result<T, E>,
+) -> Option<Result<T, SettingsUpdateError<E>>> {
+    let manager = app.try_state::<ConnectionManager>()?;
+    Some(commit(app, &[Fold::Settings], || {
+        manager.update_settings(update)
+    }))
 }
 
 /// Response containing all connections (unified), folders, and agents.
