@@ -6,7 +6,7 @@
 
 pub mod agent_forward;
 pub mod auth;
-mod channel_send;
+pub mod channel_send;
 pub mod cmd_hook;
 pub mod connector;
 pub mod exec;
@@ -1068,6 +1068,14 @@ impl ConnectionType for Ssh {
             return Ok(());
         }
         (state.write)(data)
+    }
+
+    /// A tab close while a caller waits for room in the input queue (#7294):
+    /// end the shell channel, so the wait sees the session gone at once.
+    fn interrupt_io(&self) {
+        if let Some(state) = self.state.as_ref() {
+            let _ = (state.close)();
+        }
     }
 
     fn resize(&self, cols: u16, rows: u16) -> Result<(), SessionError> {

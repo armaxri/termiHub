@@ -351,6 +351,24 @@ pub enum SessionError {
 }
 
 impl SessionError {
+    /// A write refused because the session's input queue is full (#7294):
+    /// the host is not taking input as fast as it is sent. Nothing was sent,
+    /// so the write may be retried; see
+    /// [`is_input_queue_full`](Self::is_input_queue_full).
+    #[must_use]
+    pub fn input_queue_full() -> Self {
+        Self::Io(std::io::Error::new(
+            std::io::ErrorKind::WouldBlock,
+            "input queue full: the host is not taking input as fast as it is sent",
+        ))
+    }
+
+    /// Whether this is [`input_queue_full`](Self::input_queue_full).
+    #[must_use]
+    pub fn is_input_queue_full(&self) -> bool {
+        matches!(self, Self::Io(e) if e.kind() == std::io::ErrorKind::WouldBlock)
+    }
+
     /// Shorthand for a [`SessionError::Classified`] failure.
     pub fn classified(kind: ConnectFailureKind, message: impl Into<String>) -> Self {
         Self::Classified {
@@ -680,6 +698,13 @@ impl FileError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn input_queue_full_is_recognised_and_nothing_else_is() {
+        assert!(SessionError::input_queue_full().is_input_queue_full());
+        assert!(!SessionError::Io(std::io::Error::other("x")).is_input_queue_full());
+        assert!(!SessionError::NotFound("s".into()).is_input_queue_full());
+    }
 
     /// A classified failure renders like `SpawnFailed` (so message consumers
     /// are unaffected) while exposing its typed kind (I18N-009).
