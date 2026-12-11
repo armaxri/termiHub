@@ -11,4 +11,10 @@ path: string,
 /**
  * Whether each line is prefixed with a timestamp.
  */
-timestamps: boolean, };
+timestamps: boolean, 
+/**
+ * Why the latest write to the transcript failed (disk full, file gone),
+ * or `None` while writes succeed (#7304). Output after a failure is
+ * missing from the file, so the tab must be able to say so.
+ */
+writeError?: string | null, };

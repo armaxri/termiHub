@@ -632,6 +632,12 @@ pub struct SessionLogStatus {
     pub path: String,
     /// Whether each line is prefixed with a timestamp.
     pub timestamps: bool,
+    /// Why the latest write to the transcript failed (disk full, file gone),
+    /// or `None` while writes succeed (#7304). Output after a failure is
+    /// missing from the file, so the tab must be able to say so.
+    #[cfg_attr(test, ts(optional = nullable))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub write_error: Option<String>,
 }
 
 /// Manages all active connection sessions.
@@ -960,6 +966,7 @@ impl SessionManager {
         Some(SessionLogStatus {
             path: logger.path().to_string_lossy().into_owned(),
             timestamps: logger.timestamps_enabled(),
+            write_error: logger.last_error().map(str::to_string),
         })
     }
 
