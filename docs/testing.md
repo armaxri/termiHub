@@ -1022,6 +1022,13 @@ re-dispatch of the same branch supersedes only that branch's older run.
 > [`tests/system/test-inventory-baseline.json`](../tests/system/test-inventory-baseline.json)
 > does not list, so the gap count can only shrink
 > (`python3 scripts/build-test-inventory.py --update-baseline` locks in a closed gap).
+>
+> **The ratchet also sees features the curated map does not know (#7325).** A
+> test file whose category belongs to no feature area fails the gate until it is
+> mapped in `FEATURE_AREAS` (which adds the area) or to `MACHINERY_CATEGORIES`.
+> A change fragment with an `### Added` section must name the system test that
+> drives the feature in the real app, or accept the gap with an issue; see
+> [`docs/changes/README.md`](changes/README.md#a-new-feature-names-its-system-test).
 
 The lane runs the app natively on each OS; only the **Docker fixtures** are
 Linux-only:

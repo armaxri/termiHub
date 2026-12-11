@@ -26,7 +26,13 @@ import {
   type ProjectedSettlement,
 } from "@/store/restoreCohortBridge";
 import { useAppStore } from "./appStoreHandle";
-import { collectLiveTabs, currentLayoutSnapshot, getComposedLayout } from "./layoutHelpers";
+import {
+  collectLiveTabs,
+  collectWindowTabs,
+  currentLayoutSnapshot,
+  getComposedLayout,
+} from "./layoutHelpers";
+import { createDepartedWatcher, shownIds } from "./departedState";
 import { raiseRestoreSummary } from "./restoreHelpers";
 import { clock } from "@/utils/clock";
 
@@ -240,9 +246,25 @@ function renderProjectedRestoreSummary(settlement: ProjectedSettlement): void {
  * them at module init. Called once by `appStore.ts` after the store is created
  * and bound to {@link import("./appStoreHandle").useAppStore}.
  */
+/**
+ * Forget module state keyed by a session or tab id once that session or tab
+ * left this window (#7329, REL-28): see {@link createDepartedWatcher}. Only a
+ * change of the layout view or of the tab content can change which tabs and
+ * sessions the window shows, so every other store update is skipped.
+ */
+function forgetDepartedTabsAndSessions(): void {
+  const watcher = createDepartedWatcher(() => shownIds(collectWindowTabs(useAppStore.getState())));
+  useAppStore.subscribe((state, prev) => {
+    if (state.layoutView !== prev.layoutView || state.tabContent !== prev.tabContent) {
+      watcher.changed();
+    }
+  });
+}
+
 export function installStoreSubscriptions(): void {
   syncActiveWorkspaceName();
   trackSplitMarks();
+  forgetDepartedTabsAndSessions();
   mirrorLayoutRegion();
   seedLayoutRegion();
   // Wire the projected-settlement render surface to the store once at module init.

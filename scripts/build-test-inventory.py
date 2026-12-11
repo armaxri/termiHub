@@ -54,7 +54,12 @@ Usage::
 **Ratchet (#3755, CI-012).** ``tests/system/test-inventory-baseline.json`` is a
 committed list of today's gaps: the feature areas the per-PR merge gate does not
 exercise (``per_pr_gaps``) and the areas with no test at all
-(``coverage_gaps``). ``--check-baseline`` fails (exit 1) when either list gains
+(``coverage_gaps``). Two more lists make the ratchet see features the curated
+map does not know yet (#7325): the test categories that belong to no feature
+area (``unmapped_categories``: a test file for a new feature must be mapped,
+which adds its area), and the change fragments that add a feature without
+naming its system test (``untested_feature_fragments``, see
+:func:`fragment_problem` and ``docs/changes/README.md``). ``--check-baseline`` fails (exit 1) when either list gains
 an area that the baseline does not already name, so a new zero-coverage area
 cannot land silently. ``--update-baseline`` only ever *removes* areas that are
 now covered; it never adds one. Accepting a new gap on purpose means editing the
@@ -75,6 +80,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -90,8 +96,16 @@ MD_PATH = SYSTEM_DIR / "test-inventory.md"
 JSON_PATH = SYSTEM_DIR / "test-inventory.json"
 # Committed ratchet baseline (#3755, CI-012): the gap lists CI may not grow past.
 BASELINE_PATH = SYSTEM_DIR / "test-inventory-baseline.json"
+# Per-branch change fragments (``docs/changes/README.md``): a fragment with an
+# ``### Added`` section announces a feature (#7325).
+CHANGES_DIR = REPO_ROOT / "docs" / "changes"
 # The gap lists the ratchet grades, each keyed as in :func:`build_report`.
-RATCHET_KEYS = ("per_pr_gaps", "coverage_gaps")
+RATCHET_KEYS = (
+    "per_pr_gaps",
+    "coverage_gaps",
+    "unmapped_categories",
+    "untested_feature_fragments",
+)
 
 ALL_PLATFORMS = ("linux", "macos", "windows")
 
@@ -110,18 +124,18 @@ PER_PR_LANE = "automated"
 # when the category name contains any of the feature's substrings.
 FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     "local shell": ("local_shell", "shell_commands", "enter_submits"),
-    "ssh": ("ssh",),
+    "ssh": ("ssh", "hostkey", "host_key", "known_hosts"),
     "serial": ("serial",),
     "telnet": ("telnet",),
     "sftp": ("sftp",),
-    "file browser": ("file_browser", "files_ui", "external_files"),
+    "file browser": ("file_browser", "files_ui", "external_files", "product_run_file"),
     "tunnels": ("tunnel",),
     "monitoring": ("monitoring",),
     "credential store": ("credential",),
     "embedded servers": ("embedded_services", "transfer", "ftp_insecure"),
     "network tools": ("network_tools",),
-    "workspace / automation": ("workflow", "workspace"),
-    "remote agent": ("remote_agent", "agent_update"),
+    "workspace / automation": ("workflow", "workspace", "automation", "schedule"),
+    "remote agent": ("agent",),
     "connection editor": (
         "connection_editor",
         "connection_crud",
@@ -133,7 +147,19 @@ FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     "clipboard": ("clipboard",),
     "editor": ("editor",),
     "export / import": ("export_import",),
-    "themes / rendering": ("theme", "display", "visual_rendering", "native_capture", "native_paint"),
+    "themes / rendering": (
+        "theme",
+        "display",
+        "visual_rendering",
+        "native_capture",
+        "native_paint",
+        "solarized",
+        "accent_text",
+        "tint",
+        "paint_grade",
+        "webgl",
+        "renderer",
+    ),
     "password prompt": ("password_prompt",),
     "config recovery": ("config_recovery",),
     "terminal": ("terminal",),
@@ -142,6 +168,30 @@ FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     "input routing": ("input_routing", "os_input_pointer", "os_file_drop"),
     "native dialogs": ("native_dialogs",),
     "external app": ("external_app",),
+    # Areas the map did not know until the 2026-12 audit (T-04, #7325): each
+    # shipped with tests, but a feature in one of them could lose all of them
+    # without the ratchet noticing.
+    "remote desktop": ("rdp", "vnc", "remote_desktop", "product_run_desktop"),
+    "updates": ("update_check", "update_rehearsal", "update_states", "updater"),
+    "plugins": ("plugin",),
+    "favorites": ("favorites",),
+    "bulk edit": ("bulk_edit",),
+    "transfer view": ("transfer_view", "transfer_pane"),
+    "window restore": (
+        "restart_restore",
+        "session_restore",
+        "restore_scroll",
+        "restore_undo",
+        "restore_storage",
+        "history_restart",
+        "window_layout",
+    ),
+    "multi-window": ("multi_window", "tearoff"),
+    "backup / restore": ("backup",),
+    "portable mode": ("portable",),
+    "crash reports": ("crash",),
+    "shell integration": ("shell_integration", "command_marks", "psreadline"),
+    "notifications": ("toast",),
 }
 
 # Categories that are harness self-tests / plumbing, not app feature areas.
@@ -168,6 +218,64 @@ MACHINERY_CATEGORIES = frozenset(
         "testid_catalog",
         "ui_helpers",
         "ui_state",
+        # Harness fixtures, stand-ins and guards graded without the app.
+        "app_leaks",
+        "blackhole",
+        "boot_phases",
+        "bridge_protocol_contract",
+        "build_agents_artifact_guard",
+        "build_system_test_agent",
+        "colors",
+        "container_images",
+        "coverage_collection",
+        "deadlines",
+        "december_ui_helpers",
+        "dns_stub",
+        "egress",
+        "executable_stub",
+        "external_shims",
+        "glyph_geometry",
+        "hang_guard",
+        "harness_binding",
+        "harness_mixin_calls",
+        "https_probe",
+        "js_errors",
+        "leaked_menu_sweep",
+        "local_http",
+        "manual_corpus",
+        "native_dnd_helpers",
+        "os_appearance",
+        "os_store",
+        "output_stream",
+        "pixel_grades",
+        "process_sampler",
+        "product_run",
+        "product_run_capture_guard",
+        "product_run_machinery",
+        "product_run_phase3_machinery",
+        "product_run_review",
+        "product_run_review_loop",
+        "product_run_settle",
+        "profile_defaults",
+        "projection",
+        "real_host_helpers",
+        "relaunch",
+        "rerun_budget",
+        "rerun_dead_driver",
+        "rerun_finalizers",
+        "rerun_isolation",
+        "server_sockets",
+        "shell_artifacts",
+        "shell_fs",
+        "skip_guard",
+        "store_versions",
+        "system_timing_script",
+        "testid_drift",
+        "throttle_proxy",
+        "tool_preflight",
+        "wait_reports",
+        "window_capture",
+        "xdnd_helpers",
     }
 )
 
@@ -611,6 +719,86 @@ def unmapped_categories(records: "list[dict]", feature_areas=FEATURE_AREAS) -> "
 
 
 # ---------------------------------------------------------------------------
+# Change fragments: a new feature names its system test (#7325)
+# ---------------------------------------------------------------------------
+
+_ADDED_HEADING = re.compile(r"^###\s+Added\s*$", re.MULTILINE)
+_SYSTEM_TEST = re.compile(r"<!--\s*system-test:\s*(.*?)\s*-->", re.DOTALL)
+_SYSTEM_TEST_GAP = re.compile(r"<!--\s*system-test-gap:\s*(.*?)\s*-->", re.DOTALL)
+_ISSUE_REF = re.compile(r"#\d+")
+
+
+def fragment_problem(text: str, repo_root: Path = REPO_ROOT) -> "str | None":
+    """Why a change fragment's feature is not tied to a system test, or ``None``.
+
+    Only a fragment with an ``### Added`` section announces a feature. It must
+    carry one of two markers (HTML comments, so they never reach the
+    changelog):
+
+    * ``<!-- system-test: tests/system/tests/test_x.py -->``: the suite(s) that
+      drive the feature in the real app, comma-separated. Each file must exist
+      (a ``::Class::test`` suffix is allowed and ignored).
+    * ``<!-- system-test-gap: #1234 why no real-app test exists -->``: an
+      accepted gap, with the issue that tracks it and a reason.
+    """
+    if not _ADDED_HEADING.search(text):
+        return None
+    named = _SYSTEM_TEST.search(text)
+    gap = _SYSTEM_TEST_GAP.search(text)
+    if named:
+        paths = [p.strip().split("::", 1)[0] for p in named.group(1).split(",") if p.strip()]
+        if not paths:
+            return "its system-test marker names no file"
+        outside = [p for p in paths if not p.startswith("tests/system/tests/")]
+        if outside:
+            return (
+                "its system-test marker names a file outside tests/system/tests: "
+                + ", ".join(outside)
+            )
+        missing = [p for p in paths if not (repo_root / p).is_file()]
+        if missing:
+            return (
+                "its system-test marker names a file that does not exist: "
+                + ", ".join(missing)
+            )
+        return None
+    if gap:
+        reason = gap.group(1)
+        if not _ISSUE_REF.search(reason):
+            return "its system-test-gap marker names no issue (#N)"
+        if len(_ISSUE_REF.sub("", reason).split()) < 3:
+            return "its system-test-gap marker gives no reason"
+        return None
+    return "it adds a feature (### Added) but names no system test and no accepted gap"
+
+
+def untested_feature_fragments(
+    changes_dir: Path = CHANGES_DIR, repo_root: Path = REPO_ROOT
+) -> "list[str]":
+    """The change fragments that add a feature without naming its system test.
+
+    Repo-relative posix paths, sorted. ``README.md`` is the directory's own
+    documentation, not a fragment.
+    """
+    found: "list[str]" = []
+    if not changes_dir.is_dir():
+        return found
+    for path in sorted(changes_dir.rglob("*.md")):
+        if path.parent == changes_dir and path.name == "README.md":
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if fragment_problem(text, repo_root) is not None:
+            try:
+                found.append(path.relative_to(repo_root).as_posix())
+            except ValueError:
+                found.append(path.as_posix())
+    return found
+
+
+# ---------------------------------------------------------------------------
 # Rendering
 # ---------------------------------------------------------------------------
 
@@ -622,7 +810,7 @@ def _fmt_platforms(platforms) -> str:
     return ", ".join(ordered) if ordered else "none"
 
 
-def build_report(records: "list[dict]") -> dict:
+def build_report(records: "list[dict]", changes_dir: Path = CHANGES_DIR) -> dict:
     """Assemble the JSON-serializable report structure."""
     groups = group_by_feature(records)
     cov = coverage(records)
@@ -646,6 +834,7 @@ def build_report(records: "list[dict]") -> dict:
         "per_pr_gaps": per_pr_gaps(records),
         "coverage_gaps": coverage_gaps(records),
         "unmapped_categories": unmapped_categories(records),
+        "untested_feature_fragments": untested_feature_fragments(changes_dir),
         "feature_areas": {
             area: {
                 "automated": cov[area]["automated"],
@@ -808,6 +997,26 @@ def write_baseline(baseline: dict, path: Path = BASELINE_PATH) -> None:
 RATCHET_LABELS = {
     "per_pr_gaps": "feature areas the per-PR merge gate does not exercise",
     "coverage_gaps": "feature areas with no test at all",
+    "unmapped_categories": "test categories that belong to no feature area",
+    "untested_feature_fragments": (
+        "change fragments that add a feature without naming a system test"
+    ),
+}
+
+# What to do about a new entry, per ratchet key.
+RATCHET_FIXES = {
+    "per_pr_gaps": "add a per-PR (non-integration) test for the area",
+    "coverage_gaps": "add a test for the area",
+    "unmapped_categories": (
+        "map the test file's category to a FEATURE_AREAS entry in "
+        "scripts/build-test-inventory.py (add the area when the feature is new), or "
+        "to MACHINERY_CATEGORIES when it tests the harness itself"
+    ),
+    "untested_feature_fragments": (
+        "name the feature's real-app test in the fragment, "
+        "`<!-- system-test: tests/system/tests/test_x.py -->`, or accept the gap with "
+        "`<!-- system-test-gap: #N reason -->` (see docs/changes/README.md)"
+    ),
 }
 
 
@@ -840,6 +1049,8 @@ def run_ratchet(records: "list[dict]", update: bool, path: Path = BASELINE_PATH)
         for area in new:
             failed = True
             print(f"::error::new gap in {key}: '{area}' ({RATCHET_LABELS[key]})")
+        if new:
+            print(f"  to fix: {RATCHET_FIXES[key]}")
         if closed and not update:
             print(
                 f"  closed since the baseline: {', '.join(closed)} "
@@ -847,9 +1058,9 @@ def run_ratchet(records: "list[dict]", update: bool, path: Path = BASELINE_PATH)
             )
     if failed:
         print(
-            "Test-inventory ratchet FAILED: add a per-PR (non-integration) test for the "
-            f"area, or, if the gap is deliberate, add it to {rel} by hand in this PR "
-            "so a reviewer sees it. --update-baseline never adds a gap."
+            "Test-inventory ratchet FAILED: fix each new gap as said above, or, if a gap "
+            f"is deliberate, add it to {rel} by hand in this PR so a reviewer sees it. "
+            "--update-baseline never adds a gap."
         )
         return 1
     print("Test-inventory ratchet passed: no new coverage gap.")

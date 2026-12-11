@@ -2132,6 +2132,8 @@ impl SessionManager {
             session_io::disconnect_removed(session_id, entry.connection, entry.io).await;
             info!(session_id, "Closed session");
         }
+        // Whatever its monitor left registered goes with the session (#7329).
+        self.monitoring().forget_closed_session(session_id).await;
         Ok(())
     }
 
@@ -2188,6 +2190,8 @@ impl SessionManager {
                 session_id,
                 "Released evicted session view; remote session left running"
             );
+            // This desktop's monitor of the session goes with its view (#7329).
+            self.monitoring().forget_closed_session(session_id).await;
         }
         Ok(())
     }

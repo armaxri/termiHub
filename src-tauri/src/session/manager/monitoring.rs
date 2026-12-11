@@ -24,7 +24,7 @@ impl SessionManager {
     /// monitoring plumbing (including the background push-task spawn / abort /
     /// cancellation lifecycle) out of the manager while leaving the public API
     /// and behavior unchanged.
-    fn monitoring(&self) -> MonitoringController<'_> {
+    pub(in crate::session) fn monitoring(&self) -> MonitoringController<'_> {
         MonitoringController::new(
             &self.sessions,
             &self.monitoring_tasks,

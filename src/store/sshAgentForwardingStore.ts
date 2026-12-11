@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { getSshAgentForwarding } from "@/services/api";
 import { fireAndForget } from "@/utils/frontendLog";
+import { forgetWithSession } from "./departedState";
 import type { SshAgentForwarding } from "@/types/generated/SshAgentForwarding";
 import type { ConnectionConfig } from "@/types/terminal";
 import { isSshConnectionConfig } from "@/utils/typedConnectionConfig";
@@ -40,6 +41,8 @@ export function requestSshAgentForwarding(sessionId: string): void {
   asked.add(sessionId);
   fireAndForget(
     getSshAgentForwarding(sessionId).then((outcome) => {
+      // Answered after the session left the window: nothing shows it.
+      if (!asked.has(sessionId)) return;
       useSshAgentForwardingStore.setState((s) => ({
         bySession: { ...s.bySession, [sessionId]: { outcome, dismissed: false } },
       }));
@@ -76,6 +79,25 @@ export function useNoLocalAgentNotice(sessionId: string | null | undefined): boo
     const entry = sessionId ? s.bySession[sessionId] : undefined;
     return !!entry && !entry.dismissed && entry.outcome === "noLocalAgent";
   });
+}
+
+/** Forget `sessionId`'s outcome: no tab shows the session any more (#7329). */
+function forgetSshAgentForwarding(sessionId: string): void {
+  asked.delete(sessionId);
+  useSshAgentForwardingStore.setState((s) => {
+    if (!(sessionId in s.bySession)) return s;
+    const bySession = { ...s.bySession };
+    delete bySession[sessionId];
+    return { bySession };
+  });
+}
+
+forgetWithSession(forgetSshAgentForwarding);
+
+/** How many sessions are tracked: asked, or answered (tests). */
+export function trackedSshAgentForwarding(): number {
+  const { bySession } = useSshAgentForwardingStore.getState();
+  return new Set([...asked, ...Object.keys(bySession)]).size;
 }
 
 /** Forget every answer; for tests. */

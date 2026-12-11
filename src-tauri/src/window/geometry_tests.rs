@@ -205,6 +205,19 @@ fn frame(width: u32, height: u32, scale: f64) -> WindowFrame {
     WindowFrame {
         width,
         height,
+        border: 0,
+        scale,
+    }
+}
+
+/// A Windows frame at `scale`: the caption, and the invisible resize border
+/// the outer rect counts on the left, right and bottom (8 px at 100 %).
+fn windows_frame(scale: f64) -> WindowFrame {
+    let px = |v: f64| (v * scale).round() as u32;
+    WindowFrame {
+        width: px(16.0),
+        height: px(39.0),
+        border: px(8.0),
         scale,
     }
 }
@@ -398,6 +411,163 @@ fn window_frame_falls_back_for_an_unknown_zero_frame() {
         ),
         frame(0, 56, 1.5)
     );
+}
+
+// ── The invisible resize border may overhang the work area (#7329) ───────────
+
+/// A 1920x1080 Windows monitor with a 40 px taskbar at the bottom.
+const WINDOWS_AREA: ScreenRect = rect(0, 0, 1920, 1040);
+
+/// The saved rect of a window whose **visible** frame is `visible`: the outer
+/// rect is 8 px wider on each side and 8 px taller at the bottom.
+fn saved_for_visible(visible: ScreenRect) -> ScreenRect {
+    // outer = visible grown by the border; saved = outer corner + inner size,
+    // and the inner size is the outer size minus the 16x39 frame.
+    rect(
+        visible.x - 8,
+        visible.y,
+        visible.width + 16 - 16,
+        visible.height + 8 - 39,
+    )
+}
+
+#[test]
+fn place_saved_rect_keeps_a_window_snapped_to_a_screen_half_on_windows() {
+    let monitors = [monitor(WINDOWS_AREA, 1.0)];
+    let f = windows_frame(1.0);
+    // Snapped left and snapped right: the visible frame fills its half exactly,
+    // so the outer rect sticks out 8 px at the side and at the bottom.
+    for visible in [rect(0, 0, 960, 1040), rect(960, 0, 960, 1040)] {
+        let saved = saved_for_visible(visible);
+        let (placed, _) = place_saved_rect(saved, f, &monitors).unwrap();
+        assert_eq!(placed, saved, "the snapped window {visible:?} moved");
+    }
+}
+
+#[test]
+fn place_saved_rect_keeps_a_window_that_sits_on_the_taskbar() {
+    let monitors = [monitor(WINDOWS_AREA, 1.0)];
+    let saved = saved_for_visible(rect(300, 500, 800, 540));
+    let (placed, _) = place_saved_rect(saved, windows_frame(1.0), &monitors).unwrap();
+    assert_eq!(placed, saved);
+}
+
+#[test]
+fn place_saved_rect_lets_only_the_invisible_border_overhang() {
+    let monitors = [monitor(WINDOWS_AREA, 1.0)];
+    let f = windows_frame(1.0);
+    // 30 px past the left edge and past the bottom: back to where the visible
+    // frame is flush with the work area, the border alone outside it.
+    let (placed, _) = place_saved_rect(rect(-30, 600, 800, 501), f, &monitors).unwrap();
+    assert_eq!(placed, rect(-8, 1040 + 8 - 540, 800, 501));
+    // Past the right edge.
+    let (placed, _) = place_saved_rect(rect(1500, 100, 800, 500), f, &monitors).unwrap();
+    assert_eq!(placed.x, 1920 + 8 - 816);
+    // The top has no invisible border: the title bar never leaves the area.
+    let (placed, _) = place_saved_rect(rect(100, -8, 800, 500), f, &monitors).unwrap();
+    assert_eq!(placed.y, 0);
+}
+
+#[test]
+fn place_saved_rect_scales_the_border_for_the_target_monitor() {
+    // Measured at 100 % (8 px), restored on a 150 % monitor: 12 px.
+    let monitors = [monitor(rect(0, 0, 2880, 1560), 1.5)];
+    let (placed, scale) =
+        place_saved_rect(rect(-40, 0, 900, 700), windows_frame(1.0), &monitors).unwrap();
+    assert_eq!(scale, 1.5);
+    assert_eq!(placed.x, -12);
+}
+
+#[test]
+fn place_saved_rect_fits_a_maximized_size_window_with_its_border() {
+    // Larger than the screen: the visible frame ends up filling the work area.
+    let monitors = [monitor(WINDOWS_AREA, 1.0)];
+    let (placed, _) =
+        place_saved_rect(rect(-500, -500, 4000, 3000), windows_frame(1.0), &monitors).unwrap();
+    assert_eq!(placed, rect(-8, 0, 1920, 1040 + 8 - 39));
+}
+
+#[test]
+fn place_saved_rect_without_a_border_keeps_the_whole_frame_inside() {
+    // macOS and Linux: nothing may overhang, as before.
+    let monitors = [monitor(WINDOWS_AREA, 1.0)];
+    let (placed, _) =
+        place_saved_rect(rect(-8, 0, 960, 1009), frame(16, 39, 1.0), &monitors).unwrap();
+    assert_eq!(placed, rect(0, 0, 960, 1001));
+}
+
+#[test]
+fn place_saved_rect_with_a_border_is_idempotent() {
+    for scale in [1.0, 1.25, 1.5] {
+        let monitors = [monitor(rect(0, 0, 1920, 1040), scale)];
+        let f = windows_frame(scale);
+        for saved in [
+            rect(-300, -300, 700, 500),
+            rect(1500, 900, 900, 700),
+            rect(0, 0, 2500, 1500),
+            rect(-8, 0, 960, 1009),
+        ] {
+            let (once, _) = place_saved_rect(saved, f, &monitors).unwrap();
+            let (twice, _) = place_saved_rect(once, f, &monitors).unwrap();
+            assert_eq!(once, twice, "{scale} {saved:?}");
+        }
+    }
+}
+
+#[test]
+fn window_frame_measures_the_invisible_border_where_the_platform_has_one() {
+    let windows = WindowFrame {
+        width: 16,
+        height: 39,
+        border: 8,
+        scale: 1.0,
+    };
+    // 150 %: outer 24 px wider than inner, 12 px a side.
+    let f = window_frame(
+        Some((1464, 958)),
+        Some((1440, 900)),
+        1.5,
+        true,
+        false,
+        windows,
+    );
+    assert_eq!((f.width, f.height, f.border), (24, 58, 12));
+    assert_eq!(f.border_at_scale(1.0), 8);
+    // Sizes unreadable: the fallback's border, sized for the scale.
+    let f = window_frame(None, None, 2.0, true, false, windows);
+    assert_eq!((f.width, f.height, f.border), (32, 78, 16));
+    // A platform without one never gets a border, whatever the sizes say.
+    let f = window_frame(
+        Some((1936, 1079)),
+        Some((1920, 1040)),
+        1.0,
+        true,
+        false,
+        frame(0, 28, 1.0),
+    );
+    assert_eq!(f.border, 0);
+    // An undecorated window has no border either.
+    let f = window_frame(
+        Some((800, 600)),
+        Some((800, 600)),
+        1.0,
+        false,
+        false,
+        windows,
+    );
+    assert_eq!(f.border, 0);
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn the_windows_fallback_frame_has_the_resize_border() {
+    assert_eq!(FALLBACK_FRAME.border, 8);
+}
+
+#[cfg(not(target_os = "windows"))]
+#[test]
+fn the_fallback_frame_has_no_invisible_border_off_windows() {
+    assert_eq!(FALLBACK_FRAME.border, 0);
 }
 
 #[test]
