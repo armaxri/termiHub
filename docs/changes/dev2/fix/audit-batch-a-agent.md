@@ -10,3 +10,7 @@
   the agent was reconnecting no longer runs later, once the connection is
   back. Changes asked for during a reconnect now fail right away with a clear
   message instead of waiting (#7318).
+- Remote agents: the other terminals on an agent keep printing while one
+  connection is still opening, for example while it waits for your one-time
+  code. Before, every terminal on that agent stood still until the new
+  connection was open or had failed (#7301).

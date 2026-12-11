@@ -339,6 +339,7 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 | Desktop Version | Agent Version | Compatible?                                                                                                                           |
 | --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.55.0        | Yes (the desktop requests 0.24.0; session output is written while a request is in flight, see [Ordering](#ordering))                  |
 | 0.24.0          | 0.54.0        | Yes (the desktop requests 0.24.0; `agent.cancel_deferred_update` cancels the wait for a deferred update)                              |
 | 0.24.0          | 0.53.0        | Yes (the desktop requests 0.24.0; `waiting_for_device` lets an agent-hosted serial tab wait for its unplugged device indefinitely)    |
 | 0.24.0          | 0.52.0        | Yes (the desktop requests 0.24.0; `serial.list_ports` `details` names each agent-hosted serial port's device)                         |
@@ -437,6 +438,8 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                            |
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                  |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                   |
+
+**0.55.0 (behaviour, minor)** — no new message. Two things an agent does differently (#7301, #7300). **Session output keeps flowing while a request is in flight:** a [`connection.output`](#connectionoutput) of a session the request does not concern is written while the request still waits, instead of after its response. Before, one slow request — a [`connection.create`](#connectioncreate) waiting for the user's one-time code, a write to a session that stopped taking input — held the output of every session on the agent. The order of each session's notifications is unchanged, the session a request names (and the session a `connection.create` brings up) still waits for the response, and so does every notification that is not session output; see [Ordering](#ordering). **A lost session daemon ends its session:** [`connection.exit`](#connectionexit) with `end_cause: "io_error"`. There is **no capability flag and nothing to negotiate**: an agent may always have written another session's output just before a request arrived, so every sequence a 0.55.0 agent produces is one an older agent could produce, and a desktop of any version reads both. An older agent keeps holding output during a request; the desktop needs no change for either. The desktop still requests `0.24.0`.
 
 **0.54.0 (additive, minor)** — adds [`agent.cancel_deferred_update`](#agentcancel_deferred_update) (#7126): the desktop cancels the wait for an update that applies when the last session closes. The staged update is kept on hold until the next update request. An older desktop never calls it; an older agent answers `-32601`. (0.53.0 is #7111.) There is no capability flag; the desktop still requests `0.24.0`.
 
@@ -1097,6 +1100,14 @@ Send input data to a session (keystrokes, pasted text).
 
 - `-32001` Session not found
 - `-32006` Session not running
+
+The agent holds this request for at most 10 seconds (#7301), so a session that stopped taking
+input cannot keep every later request of the connection waiting: a write to a session daemon
+times out per frame, and a write to a session the agent runs in its own process gives the
+request back with an error (`-32001`, the message says the session is not taking input). A
+write that had already reached such a session is not abandoned; it lands, in order, once the
+session takes input again. Input sent while it is still pending is refused with the same error
+and is not sent later.
 
 ---
 
@@ -4442,6 +4453,19 @@ No params (any given are ignored).
 
 Notifications are messages from the agent to the desktop with **no `id` field**. The desktop MUST NOT send a response.
 
+### Ordering
+
+The agent serves requests **one at a time, in the order it reads them**, and writes each response when its request is done. What it writes while a request is in flight, and in which order, is this contract (0.55.0+, #7301; an older agent wrote nothing but the first item below until the response was out):
+
+- **Prompt notifications are written at once:** [`ssh.keyboard_interactive.prompt`](#sshkeyboard_interactiveprompt) and `.closed`, which the waiting request itself may depend on. Their answer, [`ssh.keyboard_interactive.respond`](#sshkeyboard_interactiverespond), is the one request dispatched while another is in flight.
+- **Session output keeps flowing:** a [`connection.output`](#connectionoutput) is written at once unless its session is one the request concerns (next item).
+- **The request's own session waits for the response.** That is the session the request names in `params.session_id`, and for a [`connection.create`](#connectioncreate) every session that did not exist when the request started. So the buffer a [`connection.attach`](#connectionattach) sends again still follows the attach response, and a new session's first output follows the response that carries its id.
+- **Each session's notifications stay in order.** Once one notification of a session waits, every later notification of that session waits behind it. They are written, in order, right after the response and before anything the session emits later.
+- **Everything else waits for the response,** as it always did: a session's [`connection.exit`](#connectionexit), `connection.error` and state notifications, monitoring data, tool events, port-forward data and the agent's own notices. Only session output is written ahead of a response.
+- A request the agent cannot match to a session (`params` that is not an object) holds every notification until its response.
+
+A desktop therefore must not assume that a response precedes the output of _other_ sessions emitted while its request ran, and never could: an agent of any version writes output that was emitted just before the request arrived ahead of the response. Requests themselves are still serial, so a request behind a slow one waits for it; only output is no longer held with it.
+
 ### `connection.output`
 
 Terminal output data from a session the desktop is attached to.
@@ -4906,7 +4930,7 @@ A desktop must ignore `tool.event` / `tool.done` for a `runId` it does not know.
 
 ### `ssh.keyboard_interactive.prompt`
 
-An SSH connection the **agent** authenticates needs the user to answer a keyboard-interactive round — typically an OTP / 2FA code (#3375). Sent only to a desktop that advertised `clientCapabilities.keyboardInteractivePrompts`, and — unlike other notifications — written **even while a request is in flight** (the waiting `connection.create`). The desktop shows its usual keyboard-interactive dialog, labelled with the agent, and replies with [`ssh.keyboard_interactive.respond`](#sshkeyboard_interactiverespond).
+An SSH connection the **agent** authenticates needs the user to answer a keyboard-interactive round — typically an OTP / 2FA code (#3375). Sent only to a desktop that advertised `clientCapabilities.keyboardInteractivePrompts`, and — unlike most other notifications (see [Ordering](#ordering)) — written **even while a request is in flight** (the waiting `connection.create`). The desktop shows its usual keyboard-interactive dialog, labelled with the agent, and replies with [`ssh.keyboard_interactive.respond`](#sshkeyboard_interactiverespond).
 
 ```json
 {

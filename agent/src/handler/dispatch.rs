@@ -296,7 +296,13 @@ use termihub_core::monitoring::{
 /// wait for an update that applies when the last session closes. An older
 /// desktop never calls it; an older agent answers "method not found" and the
 /// desktop says the update cannot be cancelled there.
-const AGENT_PROTOCOL_VERSION: &str = "0.54.0";
+/// Bumped to 0.55.0 for a behaviour change with no new message (#7301,
+/// #7300): `connection.output` of a session the in-flight request does not
+/// concern is written while that request waits, instead of after its
+/// response, and a session whose daemon is lost ends with a
+/// `connection.exit` (`io_error`). Per session the order is unchanged, so a
+/// desktop of any version reads either order.
+const AGENT_PROTOCOL_VERSION: &str = "0.55.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -4371,10 +4377,11 @@ mod tests {
     /// and 0.51.0 the serial `setBaudRate` action and `state.baudRate` (#6931),
     /// and 0.52.0 the optional `details` of `serial.list_ports` (#6932),
     /// 0.53.0 the optional `waiting_for_device` of `connection.reconnect` (#7111),
-    /// and 0.54.0 `agent.cancel_deferred_update` (#7126).
+    /// 0.54.0 `agent.cancel_deferred_update` (#7126), and 0.55.0 session
+    /// output written while a request is in flight (#7301).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.54.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.55.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
