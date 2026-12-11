@@ -8,7 +8,7 @@
 //! so any pairing of them — including agent→agent — runs the same way. The copy
 //! rides the shared attempt orchestration of the other offset-resuming
 //! executors (`super::attempt`): a per-session slot, throttled progress + ETA,
-//! pause/resume, cancel (which removes the partial destination), auto-retry
+//! pause/resume, cancel (which removes only what the copy created), auto-retry
 //! with backoff, and the stall watchdog. Memory stays bounded to one copy
 //! chunk; the file is never loaded whole.
 //!
@@ -48,7 +48,7 @@ use super::attempt::{
     apply_partial_gate, drive_transfer, emit, guard_probe, guard_stall, handle_attempt_error,
     map_copy_outcome, probe_timed_out, rehydrate_start_offset, settle_attempt, stop_reason,
     trim_remote_partial, AttemptOutcome, AttemptsResult, PartialProbe, Probed, ProgressReporter,
-    ResumeCursor, StopReason, RELEASE_TIMEOUT, STALL_TIMEOUT,
+    RemoteDest, ResumeCursor, StopReason, RELEASE_TIMEOUT, STALL_TIMEOUT,
 };
 #[cfg(feature = "local-transfer")]
 use super::ranged::RangedTransferTarget;
@@ -316,6 +316,22 @@ pub(crate) trait CopyEndpoint: Send + Sync {
     async fn link(&self) -> Result<Box<dyn EndpointLink>, String>;
     /// Best-effort removal of a partial destination.
     async fn remove_partial(&self, path: &str);
+    /// How a copy writes `path` on this end (#7299): staged where the end can
+    /// replace a file in one step, in place otherwise. The default writes in
+    /// place and never removes what is there.
+    async fn plan_write(&self, path: &str, transfer_id: &str) -> RemoteDest {
+        let _ = transfer_id;
+        RemoteDest::InPlace {
+            dest: path.to_string(),
+            existed: true,
+        }
+    }
+    /// Move a finished staged `partial` over `dest` in one step. Only called
+    /// for a destination [`plan_write`](Self::plan_write) staged.
+    async fn replace(&self, partial: &str, dest: &str) -> Result<(), String> {
+        let _ = (partial, dest);
+        Err("this end cannot replace a file".to_string())
+    }
 }
 
 /// One attempt's access to an end.
@@ -473,7 +489,10 @@ struct Ends<'a> {
     src: &'a dyn CopyEndpoint,
     dst: &'a dyn CopyEndpoint,
     src_path: &'a str,
+    /// The path the attempts write: the staged partial, or the destination.
     dst_path: &'a str,
+    /// A staged copy's `(partial, destination)`, moved on completion (#7299).
+    rename: Option<(&'a str, &'a str)>,
 }
 
 /// Open both ends for one attempt.
@@ -511,20 +530,34 @@ async fn run_one(
     );
     let stop_handle = handle.clone();
     let rejected_by = AtomicU8::new(REJECTED_NONE);
-    let attempt_fut = copy_attempt(
-        AttemptEnds {
-            src,
-            dst,
-            src_prefix: ends.src.error_prefix(),
-            dst_prefix: ends.dst.error_prefix(),
-            src_path: ends.src_path,
-            dst_path: ends.dst_path,
-        },
-        cursor.offset,
-        &rejected_by,
-        |t| reporter.report(t),
-        move || stop_reason(&stop_handle),
-    );
+    let attempt_fut = async {
+        let outcome = copy_attempt(
+            AttemptEnds {
+                src,
+                dst,
+                src_prefix: ends.src.error_prefix(),
+                dst_prefix: ends.dst.error_prefix(),
+                src_path: ends.src_path,
+                dst_path: ends.dst_path,
+            },
+            cursor.offset,
+            &rejected_by,
+            |t| reporter.report(t),
+            move || stop_reason(&stop_handle),
+        )
+        .await?;
+        // Only a completed copy replaces the destination (#7299). A failed
+        // move is retried: the partial is still complete.
+        if let (AttemptOutcome::Completed { .. }, Some((work, dest))) = (outcome, ends.rename) {
+            ends.dst.replace(work, dest).await.map_err(|e| {
+                RemoteCopyError::at(
+                    ends.dst.error_prefix(),
+                    format!("move the copy into place: {e}"),
+                )
+            })?;
+        }
+        Ok(outcome)
+    };
     let result = guard_stall(
         attempt_fut,
         &progress,
@@ -690,6 +723,23 @@ pub(crate) async fn run_copy(
             (None, 0)
         }
     };
+    // Decide how the destination is written before any byte is (#7299).
+    // Bounded and cancel-aware; anything unsettled writes in place and keeps
+    // whatever is there.
+    let planned = guard_probe(
+        dst.plan_write(&dst_path, &handle.transfer_id),
+        &handle,
+        STALL_TIMEOUT,
+    )
+    .await;
+    let dest = match planned {
+        Probed::Done(dest) => dest,
+        Probed::Cancelled | Probed::TimedOut => RemoteDest::InPlace {
+            dest: dst_path.clone(),
+            existed: true,
+        },
+    };
+    handle.set_in_place(dest.in_place());
     // A relaunched copy's handle was registered with its persisted total.
     let offset = rehydrate_start_offset(start_offset, &handle, baseline, BACKEND);
     handle.set_metrics(offset, total, 0);
@@ -704,8 +754,10 @@ pub(crate) async fn run_copy(
         src: src.as_ref(),
         dst: dst.as_ref(),
         src_path: &src_path,
-        dst_path: &dst_path,
+        dst_path: dest.path(),
+        rename: dest.rename(),
     };
+    let removable = dest.removable();
     let (handle, sink) = (&handle, &sink);
     drive_transfer(
         handle,
@@ -717,7 +769,12 @@ pub(crate) async fn run_copy(
             let result = run_attempts(ends, &mut cursor, handle, sink, resume_mode).await;
             (result, cursor)
         },
-        || ends.dst.remove_partial(ends.dst_path),
+        // A cancel removes only what the copy created (#7299).
+        || async move {
+            if let Some(path) = removable {
+                ends.dst.remove_partial(path).await;
+            }
+        },
     )
     .await;
 }
@@ -731,7 +788,7 @@ pub(crate) async fn run_copy(
 /// slot orchestration, throttled progress + ETA, pause/resume, auto-retry with backoff, and byte-verified offset resume
 /// of the other executors, so the generic `transfer_pause` / `resume` /
 /// `retry` / `cancel` commands work for it too. Progress is measured on the
-/// write (destination) side; cancel removes the partial destination.
+/// write (destination) side; cancel removes only what the copy created.
 ///
 /// `start_offset` is `0` for a fresh copy and the persisted `resume_offset`
 /// for a copy **relaunched** after an app restart (#3206): the checkpoint is

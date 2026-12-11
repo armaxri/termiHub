@@ -88,6 +88,49 @@ impl Upload {
         }
     }
 
+    /// A remote→remote copy of `data` from a server of its own onto
+    /// [`REMOTE`] on `dst`.
+    async fn copy(dst: &SharedDisk, data: &[u8]) -> Self {
+        use crate::files::transfer::remote_copy::{run_remote_copy, RemoteCopyEndpoint};
+        let src = disk(|d| {
+            d.files.insert(REMOTE.to_string(), data.to_vec());
+        });
+        let registry = TransferRegistry::new();
+        let handle = registry.enqueue(
+            "t7299",
+            "s",
+            TransferDirection::Upload,
+            "data.bin",
+            REMOTE,
+            data.len() as u64,
+        );
+        let gave_up = Arc::new(Mutex::new(false));
+        let failed = gave_up.clone();
+        let sink: ProgressSink = Arc::new(move |p| {
+            if p.phase == TransferPhase::Error {
+                *failed.lock().expect("flag") = true;
+            }
+        });
+        let task = tokio::spawn(run_remote_copy(
+            RemoteCopyEndpoint::Sftp(browser(&src).await),
+            RemoteCopyEndpoint::Sftp(browser(dst).await),
+            REMOTE.to_string(),
+            REMOTE.to_string(),
+            handle.clone(),
+            registry.clone(),
+            sink,
+            DEFAULT_RESUME_MODE,
+            0,
+        ));
+        Self {
+            registry,
+            handle,
+            gave_up,
+            task,
+            _dir: tempfile::tempdir().expect("tempdir"),
+        }
+    }
+
     /// Wait until the upload has ended (or given up), failing after 30 s.
     async fn end(self) -> TransferStateTag {
         let ended = async {
@@ -233,4 +276,50 @@ async fn an_in_place_upload_completes_over_the_destination() {
     let upload = Upload::start(&disk, &data).await;
     assert_eq!(upload.end().await, TransferStateTag::Completed);
     assert!(disk.lock().expect("disk").files.get(REMOTE).unwrap() == &data);
+}
+
+#[tokio::test]
+async fn a_copy_onto_an_existing_file_cancelled_keeps_it() {
+    let dst = disk(|d| d.hold_writes = true);
+    let copy = Upload::copy(&dst, &content(8_000_000)).await;
+    until("the first write", || dst.lock().expect("disk").writes > 0).await;
+    assert!(!copy.handle.snapshot().in_place);
+    assert!(copy.registry.cancel("t7299"));
+    let released = dst.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        released.lock().expect("disk").hold_writes = false;
+    });
+
+    assert_eq!(copy.end().await, TransferStateTag::Cancelled);
+    assert_eq!(dst.lock().expect("disk").files.get(REMOTE).unwrap(), OLD);
+    until("the partial is removed", || partials(&dst).is_empty()).await;
+}
+
+#[tokio::test]
+async fn a_completed_copy_replaces_the_destination_in_one_step() {
+    let dst = disk(|_| {});
+    let data = content(600_000);
+    let copy = Upload::copy(&dst, &data).await;
+    assert_eq!(copy.end().await, TransferStateTag::Completed);
+    let dst = dst.lock().expect("disk");
+    assert!(dst.files.get(REMOTE).unwrap() == &data);
+    assert_eq!(dst.renames.len(), 1);
+    assert!(!dst.files.keys().any(|p| p.ends_with(".termihub-part")));
+}
+
+#[tokio::test]
+async fn an_in_place_copy_cancelled_keeps_the_destination() {
+    let dst = disk(|d| {
+        d.posix_rename = false;
+        d.hold_writes = true;
+    });
+    let copy = Upload::copy(&dst, &content(8_000_000)).await;
+    until("the first write", || dst.lock().expect("disk").writes > 0).await;
+    assert!(copy.handle.snapshot().in_place);
+    assert!(copy.registry.cancel("t7299"));
+    dst.lock().expect("disk").hold_writes = false;
+
+    assert_eq!(copy.end().await, TransferStateTag::Cancelled);
+    assert!(dst.lock().expect("disk").files.contains_key(REMOTE));
 }
