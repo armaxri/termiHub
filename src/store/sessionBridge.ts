@@ -125,6 +125,12 @@ export interface ProjectedSessionLifecycle {
    * as soon as it is back. No countdown and no attempt limit while it waits.
    * Twin of the Rust `waiting_for_device`. */
   waitingForDevice?: string;
+  /** The `reconnecting` loop runs on the tab's agent (#5396, #7394): an
+   * agent-hosted serial session reopening its port in place, in the same
+   * session. The desktop has nothing to re-drive, so it keeps the tab's
+   * terminal and scrollback and waits for no resend. Twin of the Rust
+   * `agent_reconnect`; absent (false) for every other tab. */
+  agentReconnect?: boolean;
   /** How this session ended (#2615): the exit cause + code the disconnect overlay
    * derives its heading / subheading wording from. Twin of the Rust
    * `SessionLifecycle.exit` (`TerminalExit` — `{ reason, code }`), structurally
