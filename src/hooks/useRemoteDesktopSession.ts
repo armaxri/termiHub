@@ -36,6 +36,8 @@ import {
   displayScalePercent,
 } from "@/components/RemoteDesktop/canvasGeometry";
 import { useMonitorLayoutRefresh } from "./useMonitorLayoutRefresh";
+import { createOrderedSender, type OrderedSender } from "@/utils/orderedSender";
+import { supersedesQueuedInput, type QueuedInput } from "./remoteDesktopInputQueue";
 import { subscribeGuarded } from "./useTauriListener";
 import { toast } from "@/components/ui";
 import { backendErrorMessage, isAuthFailure, parseBackendError } from "@/utils/backendErrorCode";
@@ -581,13 +583,28 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
     );
   }, []);
 
+  // One ordered queue per hook for input and releases: separate async
+  // invokes can overtake each other in the backend, and a key press must
+  // never reach the remote before the Ctrl press that came first.
+  const inputQueueRef = useRef<OrderedSender<QueuedInput> | null>(null);
+  inputQueueRef.current ??= createOrderedSender<QueuedInput>({
+    send: (item) =>
+      item.event
+        ? remoteDesktopSendInput(item.sessionId, item.event)
+        : remoteDesktopReleaseInput(item.sessionId),
+    onError: (err, item) =>
+      frontendLog(
+        "remote_desktop",
+        `${item.event ? "send_input" : "release_input"} failed: ${errorMessage(err)}`
+      ),
+    merge: supersedesQueuedInput,
+  });
+
   const sendInput = useCallback(
     (event: RemoteDesktopInput) => {
       const id = sessionIdRef.current;
       if (!id || viewOnly || isWindowEvicted(id)) return;
-      void remoteDesktopSendInput(id, event).catch((err) =>
-        frontendLog("remote_desktop", `send_input failed: ${errorMessage(err)}`)
-      );
+      inputQueueRef.current?.({ sessionId: id, event });
     },
     [viewOnly]
   );
@@ -595,9 +612,7 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
   const releaseInput = useCallback(() => {
     const id = sessionIdRef.current;
     if (!id || viewOnly || isWindowEvicted(id)) return;
-    void remoteDesktopReleaseInput(id).catch((err) =>
-      frontendLog("remote_desktop", `release_input failed: ${errorMessage(err)}`)
-    );
+    inputQueueRef.current?.({ sessionId: id });
   }, [viewOnly]);
 
   const resize = useCallback(

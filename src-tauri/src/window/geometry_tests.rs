@@ -323,41 +323,128 @@ fn place_saved_rect_sizes_the_frame_for_the_target_monitor() {
 
 #[test]
 fn window_frame_is_the_outer_size_minus_the_inner_size() {
-    let f = window_frame(
-        Some((1936, 1079)),
-        Some((1920, 1040)),
-        1.0,
-        true,
-        FALLBACK_FRAME,
-    );
-    assert_eq!(f, frame(16, 39, 1.0));
-    assert_eq!(f.at_scale(1.0), (16, 39));
-    assert_eq!(f.at_scale(2.0), (32, 78));
+    for zero_is_measured in [true, false] {
+        let f = window_frame(
+            Some((1936, 1079)),
+            Some((1920, 1040)),
+            1.0,
+            true,
+            zero_is_measured,
+            FALLBACK_FRAME,
+        );
+        assert_eq!(f, frame(16, 39, 1.0));
+        assert_eq!(f.at_scale(1.0), (16, 39));
+        assert_eq!(f.at_scale(2.0), (32, 78));
+    }
 }
 
 #[test]
 fn window_frame_of_an_undecorated_window_is_empty() {
-    let f = window_frame(
-        Some((800, 600)),
-        Some((800, 600)),
-        2.0,
-        false,
-        FALLBACK_FRAME,
-    );
-    assert_eq!(f.at_scale(2.0), (0, 0));
+    for zero_is_measured in [true, false] {
+        let f = window_frame(
+            Some((800, 600)),
+            Some((800, 600)),
+            2.0,
+            false,
+            zero_is_measured,
+            FALLBACK_FRAME,
+        );
+        assert_eq!(f.at_scale(2.0), (0, 0));
+    }
 }
 
 #[test]
-fn window_frame_falls_back_when_the_platform_reports_none() {
+fn window_frame_falls_back_when_the_sizes_cannot_be_read() {
     let fallback = frame(0, 28, 1.0);
-    // Sizes unreadable.
+    for zero_is_measured in [true, false] {
+        assert_eq!(
+            window_frame(
+                None,
+                Some((800, 600)),
+                2.0,
+                true,
+                zero_is_measured,
+                fallback
+            ),
+            frame(0, 56, 2.0)
+        );
+        assert_eq!(
+            window_frame(
+                Some((800, 600)),
+                None,
+                1.0,
+                true,
+                zero_is_measured,
+                fallback
+            ),
+            frame(0, 28, 1.0)
+        );
+    }
+}
+
+#[test]
+fn window_frame_falls_back_for_an_unknown_zero_frame() {
+    // Linux: a decorated window that reports no title bar (server-side
+    // decorations GTK cannot see, or not mapped yet).
+    let fallback = frame(0, 37, 1.0);
     assert_eq!(
-        window_frame(None, Some((800, 600)), 2.0, true, fallback),
-        frame(0, 56, 2.0)
+        window_frame(
+            Some((800, 600)),
+            Some((800, 600)),
+            1.5,
+            true,
+            false,
+            fallback
+        ),
+        frame(0, 56, 1.5)
     );
-    // A decorated window that reports no title bar (not mapped yet).
+}
+
+#[test]
+fn window_frame_keeps_a_measured_zero_frame() {
+    // macOS/Windows: outer == inner is a measurement, not a missing value. The
+    // nightly macOS runner reports it; the 28 pt fallback then moved a window
+    // that fit from y 67 to y 40.
+    let fallback = frame(0, 28, 1.0);
     assert_eq!(
-        window_frame(Some((800, 600)), Some((800, 600)), 1.5, true, fallback),
-        frame(0, 42, 1.5)
+        window_frame(
+            Some((840, 640)),
+            Some((840, 640)),
+            1.0,
+            true,
+            true,
+            fallback
+        ),
+        frame(0, 0, 1.0)
     );
+}
+
+#[test]
+fn zero_frame_is_measured_on_macos_and_windows_only() {
+    assert_eq!(
+        ZERO_FRAME_IS_MEASURED,
+        cfg!(any(target_os = "macos", target_os = "windows"))
+    );
+}
+
+#[test]
+fn a_window_that_fits_with_a_measured_zero_frame_is_not_moved() {
+    // The failing nightly (run 48721981783): the macOS runner's work area
+    // (0, 31) 1024x677, a window saved at (82, 67) 840x640 whose outer size
+    // equals its inner size. It fits (bottom 707 <= 708) and must stay put.
+    let monitors = [monitor(rect(0, 31, 1024, 677), 1.0)];
+    let saved = rect(82, 67, 840, 640);
+    let measured = window_frame(
+        Some((840, 640)),
+        Some((840, 640)),
+        1.0,
+        true,
+        true,
+        frame(0, 28, 1.0),
+    );
+    let (placed, _) = place_saved_rect(saved, measured, &monitors).unwrap();
+    assert_eq!(placed, saved);
+    // The old fallback frame is what moved it to y 40.
+    let (moved, _) = place_saved_rect(saved, frame(0, 28, 1.0), &monitors).unwrap();
+    assert_eq!(moved, rect(82, 40, 840, 640));
 }
