@@ -14,6 +14,9 @@ vi.mock("@/services/storage", () => ({
   getSettings: vi.fn(() => Promise.resolve({})),
 }));
 
+// The update commands fold the settings region on the backend (#7320). The
+// slice must neither re-read the settings nor send them to the region (#7337):
+// both mocks are here only to prove they stay unused.
 vi.mock("../settingsBridge", () => ({
   currentSettingsView: vi.fn(() => ({ updates: {} })),
   mirrorSettingsIntent: vi.fn(),
@@ -122,12 +125,11 @@ describe("updateCheckerSlice", () => {
     expect(store.getState().updateCheckState).toBe("up-to-date");
   });
 
-  it("mirrors the refreshed settings after a completed check so lastCheckTime shows (#5615)", async () => {
-    const refreshed = { updates: { lastCheckTime: "2026-11-13T08:00:00Z" } };
-    mockedGetSettings.mockResolvedValueOnce(refreshed as Awaited<ReturnType<typeof getSettings>>);
+  it("leaves lastCheckTime to the backend's fold after a completed check (#5615, #7337)", async () => {
     mockedCheck.mockResolvedValueOnce(info({ available: false }));
     await store.getState().checkForUpdates(false);
-    expect(mockedMirror).toHaveBeenCalledWith("settings.replace", { settings: refreshed });
+    expect(mockedGetSettings).not.toHaveBeenCalled();
+    expect(mockedMirror).not.toHaveBeenCalled();
   });
 
   it.each(["skippedAutoOff", "skippedRateLimited"] as const)(
@@ -159,8 +161,6 @@ describe("updateCheckerSlice", () => {
   it.each([true, false])(
     "reports a failed check (force=%s) as an error with its reason (#5651)",
     async (force) => {
-      const refreshed = { updates: { lastCheckTime: "2026-11-13T08:00:00Z" } };
-      mockedGetSettings.mockResolvedValueOnce(refreshed as Awaited<ReturnType<typeof getSettings>>);
       mockedCheck.mockResolvedValueOnce(
         feedless("failed", { failureReason: "GitHub API returned HTTP 503" })
       );
@@ -169,8 +169,9 @@ describe("updateCheckerSlice", () => {
       expect(store.getState().updateCheckFailureReason).toBe("GitHub API returned HTTP 503");
       expect(store.getState().updateInfo).toBeNull();
       expect(logs.some((m) => m.includes("HTTP 503"))).toBe(true);
-      // The backend stamps lastCheckTime on failure too; the page picks it up.
-      expect(mockedMirror).toHaveBeenCalledWith("settings.replace", { settings: refreshed });
+      // The backend stamps lastCheckTime on failure too and folds it itself.
+      expect(mockedGetSettings).not.toHaveBeenCalled();
+      expect(mockedMirror).not.toHaveBeenCalled();
     }
   );
 
@@ -191,14 +192,12 @@ describe("updateCheckerSlice", () => {
   });
 
   it("treats 'no stable release yet' as a completed check, not a failure (#7233)", async () => {
-    const refreshed = { updates: { lastCheckTime: "2026-12-10T08:00:00Z" } };
-    mockedGetSettings.mockResolvedValueOnce(refreshed as Awaited<ReturnType<typeof getSettings>>);
     mockedCheck.mockResolvedValueOnce(feedless("noStableRelease"));
     await store.getState().checkForUpdates(false);
     expect(store.getState().updateCheckState).toBe("up-to-date");
     expect(store.getState().updateInfo?.outcome).toBe("noStableRelease");
     expect(store.getState().updateCheckFailureReason).toBeNull();
-    expect(mockedMirror).toHaveBeenCalledWith("settings.replace", { settings: refreshed });
+    expect(mockedMirror).not.toHaveBeenCalled();
   });
 
   it("clears an earlier failure once the feed says there is no stable release (#7233)", async () => {
@@ -228,12 +227,13 @@ describe("updateCheckerSlice", () => {
     expect(mockedMirror).not.toHaveBeenCalled();
   });
 
-  it("skipUpdate persists, dismisses, and mirrors the refreshed settings", async () => {
+  it("skipUpdate persists and dismisses; the command folds the region (#7337)", async () => {
     store.setState({ updateInfo: info() });
     await store.getState().skipUpdate();
     expect(mockedSkip).toHaveBeenCalledWith("0.2.0");
     expect(store.getState().updateNotificationDismissed).toBe(true);
-    expect(mockedMirror).toHaveBeenCalledWith("settings.replace", expect.anything());
+    expect(mockedGetSettings).not.toHaveBeenCalled();
+    expect(mockedMirror).not.toHaveBeenCalled();
   });
 
   it("skipUpdate logs and rethrows a rejection so the user is told (#6898)", async () => {
@@ -253,7 +253,8 @@ describe("updateCheckerSlice", () => {
     store.setState({ updateInfo: info(), updateNotificationDismissed: true });
     await store.getState().undoSkipUpdate();
     expect(mockedClear).toHaveBeenCalled();
-    expect(mockedMirror).toHaveBeenCalledWith("settings.replace", expect.anything());
+    expect(mockedGetSettings).not.toHaveBeenCalled();
+    expect(mockedMirror).not.toHaveBeenCalled();
     expect(store.getState().updateNotificationDismissed).toBe(false);
   });
 
@@ -266,10 +267,11 @@ describe("updateCheckerSlice", () => {
     expect(store.getState().updateNotificationDismissed).toBe(true);
   });
 
-  it("clearSkippedUpdateVersion clears and mirrors the refreshed settings", async () => {
+  it("clearSkippedUpdateVersion clears; the command folds the region (#7337)", async () => {
     await store.getState().clearSkippedUpdateVersion();
     expect(mockedClear).toHaveBeenCalled();
-    expect(mockedMirror).toHaveBeenCalledWith("settings.replace", expect.anything());
+    expect(mockedGetSettings).not.toHaveBeenCalled();
+    expect(mockedMirror).not.toHaveBeenCalled();
   });
 
   it("clearSkippedUpdateVersion swallows and logs a rejection", async () => {
