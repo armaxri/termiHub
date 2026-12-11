@@ -345,7 +345,13 @@ fn window_frame_is_the_outer_size_minus_the_inner_size() {
             zero_is_measured,
             FALLBACK_FRAME,
         );
-        assert_eq!(f, frame(16, 39, 1.0));
+        // Windows counts its invisible resize border into the outer size:
+        // half the extra width (8 px) is that border. Elsewhere there is none.
+        #[cfg(target_os = "windows")]
+        let expected = windows_frame(1.0);
+        #[cfg(not(target_os = "windows"))]
+        let expected = frame(16, 39, 1.0);
+        assert_eq!(f, expected);
         assert_eq!(f.at_scale(1.0), (16, 39));
         assert_eq!(f.at_scale(2.0), (32, 78));
     }
