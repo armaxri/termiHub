@@ -91,6 +91,10 @@ LAN_TIMEOUT = 180.0
 #: stopped tab is watched for a reconnect it must not make.
 REPLUG_TIMEOUT = 30.0
 STOPPED_WATCH = 8.0
+#: The ended tab's Reconnect button (view-mode banner after a user disconnect).
+RECONNECT_BUTTON = "terminal-view-mode-reconnect-btn"
+#: The agent row's Refresh (re-lists its sessions).
+AGENT_REFRESH = "context-agent-refresh"
 #: How long a replugged adapter may be held by another program (ModemManager
 #: probes a new USB tty for a few seconds), and how long it must then stay ours.
 PORT_QUIET_TIMEOUT = 20.0
@@ -204,6 +208,10 @@ class TestProductRunRaspberryPi(
                 self.connect_agent(self.name)
             agent = self.wait_agent_connected(self.name, timeout=LAN_TIMEOUT)
             caps = agent.get("capabilities") or {}
+            # Sessions that were on the Pi before the walk; the cleanup leaves them alone.
+            self.state["sessions_before"] = {
+                s.get("sessionId") for s in self.agent_sessions(agent["id"])
+            }
             self.state["reported_version"] = caps.get("agentVersion")
             self.evidence(f"agentVersion {caps.get('agentVersion')}; "
                           f"shells {self.agent_available_shells(self.name)}")
@@ -364,6 +372,7 @@ class TestProductRunRaspberryPi(
             self.open_persistent_definition(definition["id"])
             self.wait_persistent_running(agent_id, definition["id"], timeout=60.0)
             tab = self.tab_id_of(name)
+            self.state["persist_tab"] = tab
             self.state["persist_pid"] = self.shell_output(tab, f"echo {marker}; echo $$").split()[-1]
             self.evidence(f"{name}: shell PID {self.state['persist_pid']}")
         with self.step(
@@ -383,7 +392,7 @@ class TestProductRunRaspberryPi(
             self.wait(lambda: any(s.get("definitionId") == def_id
                                   for s in self.agent_sessions(agent_id)),
                       timeout=60.0, what="the background session on the agent")
-            tab = self._attached_tab(def_id, name)
+            tab = self._attached_tab(def_id)
             self.wait_for_output(marker, tab_id=tab, timeout=30.0)
             pid = self.shell_output(tab, "echo $$").split()[-1]
             self.evidence(f"marker kept; shell PID {pid} (before {self.state['persist_pid']})")
@@ -391,23 +400,40 @@ class TestProductRunRaspberryPi(
             self.driver.terminal_input("exit", tab_id=tab)  # leave no background shell behind
             assert pid == self.state["persist_pid"], "the reconnect started a fresh shell"
 
-    def _attached_tab(self, def_id: str, name: str) -> str:
+    def _attached_tab(self, def_id: str) -> str:
         """The background session's tab, attached again after the reconnect.
 
-        The tab may reattach by itself; if it has not within 20 s, opening the
-        saved connection again attaches a tab to the running session.
+        A user Disconnect leaves the tab ended with a Reconnect banner: it is
+        not expected to reattach by itself, but its Reconnect must attach it to
+        the same, still running shell. Only when the tab offers no Reconnect is
+        the saved connection opened again, which attaches a *second* tab with
+        the same title; that one is found by its new id, never by title.
         """
+        old = str(self.state["persist_tab"])
 
-        def attached() -> Optional[str]:
-            tab = self.find_tab(name)
-            return tab["id"] if tab and self.terminal_session_status(tab["id"]) == "connected" else None
+        def connected(tab: str) -> bool:
+            return self.terminal_session_status(tab) == "connected"
 
         try:
-            return self.wait(attached, timeout=20.0, what="the background tab to reattach")
+            self.wait(lambda: connected(old), timeout=5.0, what="the background tab to reattach")
+            self.evidence("the background tab reattached by itself")
+            return old
         except AssertionError:
-            self.evidence("the tab did not reattach by itself; opened the saved connection again")
-            self.open_persistent_definition(def_id)
-            return self.wait(attached, timeout=60.0, what="the background tab to attach")
+            pass
+        self.switch_to_tab(old)
+        if self.driver.exists(RECONNECT_BUTTON):
+            self.evidence(f"tab status {self.terminal_session_status(old)!r}; clicked its Reconnect")
+            self.driver.click(RECONNECT_BUTTON)
+            self.wait(lambda: connected(old), timeout=60.0, what="the background tab to reconnect")
+            return old
+        self.evidence(f"tab status {self.terminal_session_status(old)!r} and no Reconnect; "
+                      "opened the saved connection again")
+        before = set(self.tab_ids())
+        self.open_persistent_definition(def_id)
+        tab = self.wait(lambda: next(iter(set(self.tab_ids()) - before), None),
+                        what="the background session's new tab")
+        self.wait(lambda: connected(tab), timeout=60.0, what="the new tab to attach")
+        return tab
 
     # ── 7./8. serial adapter on the Pi ───────────────────────────────────────
     def test_60_serial_port_and_echo(self):
@@ -639,17 +665,51 @@ class TestProductRunRaspberryPi(
 
     # ── leave the Pi as it was ───────────────────────────────────────────────
     def test_99_cleanup(self):
-        """End the sessions the walk started on the Pi (not a step).
+        """End every session the walk started on the Pi (not a step).
 
-        The background shell is exited (closing its tab would only detach it);
-        the agent shell's tab is closed, which ends its session.
+        An agent session outlives its tab and the app: after the agent's
+        Disconnect the shell tab's session runs on unattached, and a background
+        session only detaches when its tab closes. So each session the agent
+        lists that was not there before the walk is stopped through its
+        "Active sessions" row (Stop session…, confirmed), the user's way to end
+        one; the agent adopts an unattached session to end it.
         """
-        persist = self.state.get("persist")
-        if persist:
-            tab = self.find_tab(persist[1])
-            if tab and self.terminal_session_status(tab["id"]) == "connected":
-                try:
-                    self.driver.terminal_input("exit", tab_id=tab["id"])
-                except BridgeError:
-                    pass
-        self._close_quietly(self.state.get("shell_tab"))
+        if "sessions_before" not in self.state:
+            pytest.skip("the walk never connected the agent")
+        agent = self.find_agent(self.name)
+        if not agent or self.agent_connection_state(self.name) != "connected":
+            pytest.skip("the agent is not connected; its sessions cannot be listed")
+        agent_id = agent["id"]
+        before = self.state["sessions_before"]
+
+        def ours() -> list[str]:
+            return [str(s.get("sessionId")) for s in self.agent_sessions(agent_id)
+                    if s.get("sessionId") and s.get("sessionId") not in before]
+
+        def refreshed() -> list[str]:
+            # The list follows the agent only on a connect or a Refresh.
+            self.agent_menu_action(self.name, AGENT_REFRESH)
+            time.sleep(1.0)
+            return ours()
+
+        self.switch_to_connections_sidebar()
+        for sid in refreshed():
+            row = f"agent-session-{sid}"
+            try:
+                self.driver.scroll_into_view(row)
+                self.driver.context_menu(row)
+                self.wait(lambda sid=sid: self.driver.exists(f"context-agent-session-stop-{sid}"),
+                          timeout=10.0, what=f"the Stop session item of {sid}")
+                self.driver.click(f"context-agent-session-stop-{sid}")
+                self.wait(lambda: self.driver.exists("confirm-stop-session-confirm"),
+                          timeout=10.0, what="the stop confirmation")
+                self.driver.click("confirm-stop-session-confirm")
+            except (AssertionError, BridgeError) as exc:
+                print(f"[pi cleanup] could not stop session {sid}: {exc}")
+        try:
+            self.wait(lambda: not refreshed(), timeout=30.0, interval=2.0,
+                      what="the walk's sessions to end")
+        except AssertionError:
+            raise AssertionError(
+                f"sessions the walk started still run on the Pi: {ours()} (end them by hand)"
+            ) from None
