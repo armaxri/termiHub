@@ -1989,6 +1989,26 @@ const en = {
   "import.hostKeys.skipped": "Couldn't import {count} host keys",
   "import.hostKeys.skipped.one": "Couldn't import 1 host key",
   "import.hostKeys.failed": "Couldn't import the {source} host keys",
+  // Remote entries whose name is not one safe path component (#7293): a copy
+  // skips them instead of writing outside the chosen folder.
+  "transfer.unsafeName.skipped.title.one": "Couldn't copy “{name}”",
+  "transfer.unsafeName.skipped.title": "Couldn't copy {count} items",
+  "transfer.unsafeName.skipped.reason.one":
+    "It was skipped because {problem}, so it could land outside the folder or under another name.",
+  "transfer.unsafeName.skipped.reason":
+    "They were skipped because their names could land outside the folder or under another name.",
+  "transfer.unsafeName.sourceKept": "The source folder was kept.",
+  "transfer.unsafeName.detail": "{path}: {problem}",
+  "transfer.unsafeName.refused": "“{name}” can't be copied here because {problem}.",
+  "transfer.unsafeName.problem.empty": "the name is empty",
+  "transfer.unsafeName.problem.dotName": "the name is “.” or “..”",
+  "transfer.unsafeName.problem.separator": "the name contains a path separator",
+  "transfer.unsafeName.problem.controlCharacter": "the name contains a control character",
+  "transfer.unsafeName.problem.drivePrefix": "the name starts with a drive letter",
+  "transfer.unsafeName.problem.windowsInvalidCharacter":
+    "the name contains a character Windows does not allow",
+  "transfer.unsafeName.problem.windowsReservedName": "the name is reserved on Windows",
+  "transfer.unsafeName.problem.trailingDotOrSpace": "the name ends with a dot or a space",
 } as const;
 
 /** A stable id naming one catalog message. */
