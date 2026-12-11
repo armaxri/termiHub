@@ -963,6 +963,15 @@ pub async fn session_upload_local_file(
     manager.write_file(&session_id, &remote_path, &bytes).await
 }
 
+/// Refuse a download whose local destination leaves its folder (#7293): the
+/// second line of defence behind the frontend's check of every remote name.
+/// See [`termihub_core::files::entry_name::check_download_destination`].
+pub(crate) fn ensure_download_destination(local_path: &str) -> Result<(), TerminalError> {
+    termihub_core::files::entry_name::check_download_destination(local_path).map_err(|refusal| {
+        TerminalError::InvalidParams(format!("Refused to write {local_path}: {refusal}"))
+    })
+}
+
 /// Copy a session file to the local disk through its file browser capability.
 ///
 /// The byte-based (remote agent) download leg of the local ↔ session copy
@@ -979,6 +988,7 @@ pub async fn session_download_to_local_file(
         session_id,
         remote_path, local_path, "Session download to local file"
     );
+    ensure_download_destination(&local_path)?;
     let bytes = manager.read_file(&session_id, &remote_path).await?;
     tokio::task::spawn_blocking(move || crate::files::local::write_file_bytes(&local_path, &bytes))
         .await
@@ -1501,6 +1511,7 @@ pub async fn session_download(
     app_handle: tauri::AppHandle,
 ) -> Result<String, TerminalError> {
     debug!(session_id, remote_path, local_path, "Session download");
+    ensure_download_destination(&local_path)?;
     start_session_transfer(
         session_id,
         remote_path,
@@ -2332,5 +2343,19 @@ mod tests {
         prepare_persistent_settings(&mgr, &id, &mut settings).unwrap();
 
         assert_eq!(settings["proxyJump"][0]["password"], "hop-pw");
+    }
+
+    /// The download commands refuse a destination that walks out of its
+    /// folder (#7293), and accept an ordinary file inside it.
+    #[test]
+    fn download_destination_is_contained() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let escape = dir.path().join("a").join("..").join("..").join("x.txt");
+        assert!(matches!(
+            super::ensure_download_destination(&escape.to_string_lossy()),
+            Err(crate::utils::errors::TerminalError::InvalidParams(_))
+        ));
+        let fine = dir.path().join("x.txt");
+        assert!(super::ensure_download_destination(&fine.to_string_lossy()).is_ok());
     }
 }
