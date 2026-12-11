@@ -36,8 +36,10 @@ use super::agent_stderr::AgentStderr;
 use super::alive::AgentAlive;
 use super::capabilities::{refresh_agent_capabilities, SharedCapabilities};
 use super::files_only::FilesOnlyRoutes;
+use super::input_refusal::{emit_input_refused, InputWrites};
 use super::io_lanes::{AgentIoSender, CloseBudgetOnDrop, DataCredit, IoBudget, IoLanes, Next};
 use super::session_exit::SessionExitRoutes;
+use super::stale_requests::caller_gave_up;
 use super::stdout_reader::{frame, Frame};
 use super::{
     dispatch_agent_notification, emit_agent_state, emit_agent_state_with_error, evicted_remote_ids,
@@ -106,9 +108,10 @@ fn start_write<L>(
 /// correctness/safety hazard — stale keystrokes would land in a remote shell the
 /// user saw as disconnected — so `SessionInput` is dropped outright. `SessionResize`
 /// is coalesced to the latest dimensions per session so the recovered PTY is sized
-/// correctly without replaying every intermediate drag. Every other command
-/// (registrations, requests, agent-forward, disconnect) is control and is preserved
-/// in its original order. The send-side gate (`send_session_input` while
+/// correctly without replaying every intermediate drag. A `Request` whose caller
+/// already gave up (it timed out during the outage) is dropped too (#7318). Every
+/// other command (registrations, requests still awaited, agent-forward, disconnect)
+/// is control and is preserved in its original order. The send-side gate (`send_session_input` while
 /// `reconnecting`) already drops the bulk of the input; this handles the residue
 /// that slipped in before the flag was set and enforces the resize policy.
 pub(super) fn filter_reconnect_backlog(drained: Vec<AgentIoCommand>) -> Vec<AgentIoCommand> {
@@ -138,6 +141,15 @@ pub(super) fn filter_reconnect_backlog(drained: Vec<AgentIoCommand>) -> Vec<Agen
                     resize_order.push(session_id.clone());
                 }
                 latest_resize.insert(session_id, (cols, rows));
+            }
+            AgentIoCommand::Request {
+                method,
+                response_tx,
+                ..
+            } if caller_gave_up(&response_tx) => {
+                // Its caller timed out during the outage and told the user it
+                // failed: running it now would be behind the user's back (#7318).
+                info!(method = %method, "request dropped after reconnect: its caller gave up");
             }
             other => kept.push(other),
         }
@@ -264,6 +276,9 @@ pub(super) async fn agent_io_task<R: Runtime>(
     let mut tool_runs: HashMap<String, ToolRunSender> = HashMap::new();
     let mut pending_responses: HashMap<u64, oneshot::Sender<Result<Value, AgentRpcFailure>>> =
         HashMap::new();
+    // `connection.write` requests without an answer yet (#7345): terminal
+    // input is not awaited, but an error answer must still reach the user.
+    let mut input_writes = InputWrites::default();
     // Desktop end of the ssh-agent relay (#1727): bridges forwarded ssh-agent
     // streams the agent opens to the operator's own local agent.
     let agent_forward = DesktopAgentForward::new();
@@ -364,6 +379,13 @@ pub(super) async fn agent_io_task<R: Runtime>(
                             };
                             let _ = reply.send(token);
                         }
+                        AgentIoCommand::Request { method, response_tx, .. }
+                            if caller_gave_up(&response_tx) =>
+                        {
+                            // Queued so long that its caller timed out: never
+                            // send what nobody waits for (#7318).
+                            info!(method = %method, "request not sent: its caller gave up");
+                        }
                         AgentIoCommand::Request { method, params, response_tx } => {
                             request_id += 1;
                             match serialize_request(request_id, &method, params) {
@@ -380,17 +402,20 @@ pub(super) async fn agent_io_task<R: Runtime>(
                         }
                         AgentIoCommand::SessionInput { session_id, data } => {
                             request_id += 1;
-                            let encoded = b64.encode(&data);
                             // DUP-001: build the request from the shared param DTO.
-                            if let Ok(params) = serde_json::to_value(SessionInputParams {
+                            let input = SessionInputParams {
                                 session_id,
-                                data: encoded,
-                            }) {
+                                data: b64.encode(&data),
+                            };
+                            if let Ok(params) = serde_json::to_value(&input) {
                                 if let Ok(line) = serialize_request(
                                     request_id,
                                     termihub_core::protocol::methods::CONNECTION_WRITE,
                                     params,
                                 ) {
+                                    // The id and the session, never the data:
+                                    // enough to see the agent refuse it (#7345).
+                                    input_writes.sent(request_id, input.session_id);
                                     start_write(&mut sending, &channel, line);
                                 }
                             }
@@ -489,6 +514,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                         }
                         AgentIoCommand::UnregisterSession { session_id } => {
                             session_outputs.remove(&session_id);
+                            input_writes.forget_session(&session_id);
                             files_only_routes.remove(&session_id);
                             exit_routes.remove(&session_id);
                         }
@@ -567,6 +593,8 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                     Ok(jsonrpc::JsonRpcMessage::Response { id, result }) => {
                                         if let Some(tx) = pending_responses.remove(&id) {
                                             let _ = tx.send(Ok(result));
+                                        } else {
+                                            input_writes.accepted(id);
                                         }
                                     }
                                     Ok(jsonrpc::JsonRpcMessage::Error {
@@ -581,6 +609,18 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                                 message,
                                                 data.as_ref(),
                                             )));
+                                        } else if let Some(refused) =
+                                            input_writes.refused(id, &message)
+                                        {
+                                            // Terminal input the agent did not
+                                            // take (#7345). A session whose
+                                            // output route is gone has ended:
+                                            // its exit tells the user.
+                                            if session_outputs
+                                                .contains_key(&refused.remote_session_id)
+                                            {
+                                                emit_input_refused(&app_handle, &agent_id, refused);
+                                            }
                                         }
                                     }
                                     Ok(jsonrpc::JsonRpcMessage::Notification { method, params }) => {
@@ -658,6 +698,8 @@ pub(super) async fn agent_io_task<R: Runtime>(
         sending.cancel();
         sending_request = None;
         _held_credit = None;
+        // No write of the dropped connection will be answered (#7345).
+        input_writes.clear();
 
         // The agent that asked for these answers is gone; close their dialogs
         // (a reconnected agent re-asks if its connect is still running, #3375).

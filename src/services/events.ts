@@ -41,6 +41,7 @@ import type { HopStatusPayload } from "@/types/generated/HopStatusPayload";
 import type { ConnectProgressEvent } from "@/types/generated/ConnectProgressEvent";
 import type { SshHostKeyTrustedEvent } from "@/types/generated/SshHostKeyTrustedEvent";
 import type { InitialCommandHeldEvent } from "@/types/generated/InitialCommandHeldEvent";
+import type { TerminalInputRefusedEvent } from "@/types/generated/TerminalInputRefusedEvent";
 import type { ProbeCompletePayload } from "@/types/generated/ProbeCompletePayload";
 import type { SpawnRequest } from "@/types/generated/SpawnRequest";
 
@@ -477,6 +478,15 @@ export class TerminalOutputDispatcher {
     this.outputTap = tap;
   }
 
+  /**
+   * Whether a terminal of this window shows `sessionId` (it subscribed to the
+   * session's output). Session-scoped events are broadcast to every window;
+   * this is how a window tells its own sessions from another window's (#7345).
+   */
+  showsSession(sessionId: string): boolean {
+    return this.outputCallbacks.has(sessionId);
+  }
+
   /** Subscribe to output events for a specific session. Returns an unsubscribe function. */
   subscribeOutput(sessionId: string, callback: TerminalOutputCallback): () => void {
     let cbs = this.outputCallbacks.get(sessionId);
@@ -781,6 +791,17 @@ export async function onCredentialStoreUnlocked(callback: () => void): Promise<U
   });
 }
 
+/**
+ * Subscribe to "recovery warnings are available" (#7336): a store was found
+ * corrupt and recovered after startup, and `get_recovery_warnings` now returns
+ * its warning. The event has no payload.
+ */
+export async function onRecoveryWarningsAvailable(callback: () => void): Promise<UnlistenFn> {
+  return await listen(TAURI_EVENT.recoveryWarningsAvailable, () => {
+    callback();
+  });
+}
+
 /** Subscribe to credential store status change events. */
 export async function onCredentialStoreStatusChanged(
   callback: (status: CredentialStoreStatusInfo) => void
@@ -893,6 +914,21 @@ export async function onInitialCommandHeld(
   callback: (payload: InitialCommandHeldEvent) => void
 ): Promise<UnlistenFn> {
   return await listen<InitialCommandHeldEvent>(TAURI_EVENT.initialCommandHeld, (event) => {
+    callback(event.payload);
+  });
+}
+
+export type { TerminalInputRefusedEvent };
+
+/**
+ * Subscribe to `terminal-input-refused` (#7345): an agent did not take input
+ * typed into one of its sessions (it stopped taking input, or another desktop
+ * took the session over). Broadcast to every window.
+ */
+export async function onTerminalInputRefused(
+  callback: (payload: TerminalInputRefusedEvent) => void
+): Promise<UnlistenFn> {
+  return await listen<TerminalInputRefusedEvent>(TAURI_EVENT.terminalInputRefused, (event) => {
     callback(event.payload);
   });
 }

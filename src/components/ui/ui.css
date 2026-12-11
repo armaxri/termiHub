@@ -719,6 +719,17 @@
   user-select: none;
 }
 
+/* A sentence, not a section heading: why some of the menu's entries are
+   disabled (#7346). Reads as text and wraps instead of widening the menu. */
+.ui-menu__label--note {
+  max-width: 260px;
+  font-weight: var(--font-weight-normal);
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  line-height: 1.35;
+}
+
 /* Fixed-width slot for a checkbox/radio tick so labels stay aligned. */
 .ui-menu__indicator {
   display: inline-flex;

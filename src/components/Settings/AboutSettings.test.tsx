@@ -15,7 +15,7 @@ vi.mock("@/utils/frontendLog", () => ({
 const { invoke } = await import("@tauri-apps/api/core");
 const mockedInvoke = vi.mocked(invoke);
 
-const { openUrl } = await import("@tauri-apps/plugin-opener");
+const { openExternalUrl: openUrl } = await import("@/services/openExternalUrl");
 // setup.ts mocks the entire module; vi.mocked gives typed access to the spy
 const mockedOpenUrl = vi.mocked(openUrl);
 

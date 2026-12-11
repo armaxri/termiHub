@@ -83,6 +83,20 @@ impl NotificationQueues {
         self.normal_streak += 1;
         self.normal.pop_front()
     }
+
+    /// Put notifications taken with [`pop`](Self::pop) back at the head of
+    /// their queues, in the order given (#7301): what was held while a request
+    /// was in flight goes out before anything queued after it, so each
+    /// session and each forward stream keeps its order.
+    pub fn requeue_front(&mut self, held: Vec<JsonRpcNotification>) {
+        for notification in held.into_iter().rev() {
+            if is_bulk(&notification) {
+                self.bulk.push_front(notification);
+            } else {
+                self.normal.push_front(notification);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -108,6 +122,24 @@ mod tests {
         std::iter::from_fn(|| q.pop())
             .map(|n| (n.method, n.params))
             .collect()
+    }
+
+    #[test]
+    fn requeued_notifications_go_out_first_and_in_order() {
+        let mut q = NotificationQueues::default();
+        q.push(output(2));
+        q.push(data("s", 2));
+        q.requeue_front(vec![output(0), data("s", 0), output(1), data("s", 1)]);
+        let drained = drain(&mut q);
+        let seqs = |method: &str| -> Vec<u64> {
+            drained
+                .iter()
+                .filter(|(m, _)| m == method)
+                .map(|(_, p)| p["seq"].as_u64().unwrap())
+                .collect()
+        };
+        assert_eq!(seqs("connection.output"), vec![0, 1, 2]);
+        assert_eq!(seqs(AGENT_FORWARD_DATA), vec![0, 1, 2]);
     }
 
     #[test]

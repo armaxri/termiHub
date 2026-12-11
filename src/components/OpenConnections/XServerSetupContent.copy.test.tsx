@@ -33,8 +33,8 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
   writeText: (text: string) => writeText(text),
 }));
 
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openUrl: vi.fn(() => Promise.resolve()),
+vi.mock("@/services/openExternalUrl", () => ({
+  openExternalUrl: vi.fn(() => Promise.resolve()),
 }));
 
 import { XServerSetupContent } from "./XServerSetupContent";

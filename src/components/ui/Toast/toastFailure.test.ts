@@ -37,6 +37,25 @@ describe("toast.failure (#6903)", () => {
     );
   });
 
+  it("words a request its reconnecting agent refused as one plain sentence (#7346)", () => {
+    toast.failure({
+      title: "Couldn't delete connection",
+      reason: {
+        code: "agent_transport_closed",
+        details: null,
+        message:
+          "Remote agent error: The agent is reconnecting, so the request was not sent. Try again once the agent is connected.",
+      },
+    });
+    expect(error).toHaveBeenCalledWith(
+      "Couldn't delete connection",
+      expect.objectContaining({
+        description:
+          "The agent is reconnecting, so this was not done. Try again once it is connected.",
+      })
+    );
+  });
+
   it("accepts a string or a structured backend error as the reason", () => {
     toast.failure({ title: "Couldn't save", reason: "disk full" });
     expect(lastOpts().description).toBe("disk full");

@@ -2136,6 +2136,7 @@ mod tests {
 
     /// Run `handle_rrq` for `filename` under `root` against a client that never
     /// acknowledges anything, to its end.
+    #[cfg(unix)]
     async fn rrq_from_a_silent_client(root: &Path, filename: &str) -> Result<TransferEnd> {
         let client = UdpSocket::bind("127.0.0.1:0").await.expect("bind client");
         let peer = client.local_addr().expect("client addr");

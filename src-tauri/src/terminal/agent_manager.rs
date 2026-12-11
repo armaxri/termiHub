@@ -106,6 +106,7 @@ mod alive;
 mod backoff_clock;
 mod capabilities;
 pub(crate) mod files_only;
+mod input_refusal;
 mod io_lanes;
 mod io_task;
 mod reattach;
@@ -113,6 +114,7 @@ mod reconnect;
 mod reconnect_notice;
 mod recovery;
 mod session_exit;
+mod stale_requests;
 pub(crate) use session_exit::SessionEndSlot;
 mod state_events;
 mod stdout_reader;
@@ -2413,6 +2415,16 @@ impl<R: Runtime> AgentConnectionManager<R> {
             )))
         })?;
 
+        // A change asked for while the link is down fails now instead of
+        // waiting to run, unseen, whenever the link returns (#7318).
+        if conn.reconnecting.load(Ordering::SeqCst)
+            && stale_requests::refused_while_reconnecting(method)
+        {
+            return Err(AgentRequestFailure::Local(
+                stale_requests::reconnecting_error(),
+            ));
+        }
+
         let (resp_tx, resp_rx) = oneshot::channel();
         conn.command_tx
             .send(AgentIoCommand::Request {
@@ -3915,6 +3927,9 @@ mod output_flow_tests;
 // A large echoed paste never hangs the agent connection (#7294).
 #[cfg(test)]
 mod echoed_input_tests;
+// Terminal input the agent refuses reaches the desktop once (#7345).
+#[cfg(test)]
+mod refused_input_tests;
 // Capability refresh across an in-place reconnect (#4440).
 #[cfg(test)]
 mod capability_refresh_tests;

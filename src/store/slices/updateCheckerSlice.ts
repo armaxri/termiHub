@@ -10,8 +10,7 @@ import {
   installAppUpdateAndRestart as apiInstallAppUpdateAndRestart,
 } from "@/services/api";
 import { onAppUpdateDownloadProgress } from "@/services/events";
-import { currentSettingsView, mirrorSettingsIntent } from "../settingsBridge";
-import { getSettings } from "@/services/storage";
+import { currentSettingsView } from "../settingsBridge";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import type { AppUpdateErrorKind } from "@/types/generated/AppUpdateErrorKind";
@@ -24,9 +23,10 @@ import { toAppUpdateError } from "@/components/UpdateNotification/appUpdateError
  * flag, and the actions that drive them. `checkForUpdates` folds a previously
  * skipped (non-security) version into the dismissed flag by reading the
  * authoritative `settings` projection; `skipUpdate` / `clearSkippedUpdateVersion`
- * are thin command wrappers that persist through the backend and reflect the
- * refreshed settings document into the region (#2404) — the persisted
- * `skippedVersion` lives in the settings region, not in `appStore`. Extracted
+ * are thin command wrappers that persist through the backend. The persisted
+ * `skippedVersion` and `lastCheckTime` live in the settings region, not in
+ * `appStore`: the update commands fold the region themselves (#7320), so
+ * nothing here re-reads or re-sends the settings (#7337). Extracted
  * verbatim from the monolithic root store as a behavior-preserving Zustand slice —
  * every action still receives the shared `set`/`get` typed against the full
  * {@link AppState}, so the public store shape and behavior are unchanged. Mirrors
@@ -93,20 +93,6 @@ export interface UpdateCheckerSlice {
   restartToInstallUpdate: () => Promise<void>;
 }
 
-/**
- * The backend persists `updates.lastCheckTime` after a real check but does not
- * push it into the settings region, so pull the refreshed document in — else
- * the page keeps reading "Last checked: Never" after a check (#5615).
- */
-async function refreshLastCheckTime(): Promise<void> {
-  try {
-    const updatedSettings = await getSettings();
-    mirrorSettingsIntent("settings.replace", { settings: updatedSettings });
-  } catch (err) {
-    frontendLog("update", `Failed to refresh the last check time: ${errorMessage(err)}`);
-  }
-}
-
 export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateCheckerSlice> = (
   set,
   get
@@ -141,8 +127,8 @@ export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateChec
           const reason = info.failureReason ?? "unknown error";
           set({ updateCheckState: "error", updateCheckFailureReason: reason });
           frontendLog("update", `Update check failed: ${reason}`);
-          // The backend stamps lastCheckTime even on failure.
-          await refreshLastCheckTime();
+          // The backend stamps lastCheckTime even on failure, and folds it
+          // into the settings region.
           return;
         }
         // "noStableRelease" (#7233): the feed has no stable release yet — a
@@ -170,8 +156,6 @@ export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateChec
       } else {
         set({ updateCheckState: "up-to-date", updateInfo: info, updateCheckFailureReason: null });
       }
-      // After the skip fold above read the current settings view.
-      await refreshLastCheckTime();
     } catch (err) {
       const reason = errorMessage(err);
       set({ updateCheckState: "error", updateCheckFailureReason: reason });
@@ -183,12 +167,9 @@ export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateChec
     const { updateInfo } = get();
     if (!updateInfo) return;
     try {
+      // The command folds `skippedVersion` into the settings region.
       await apiSkipUpdateVersion(updateInfo.latestVersion);
-      // Refresh the persisted settings so skippedVersion is current, then reflect
-      // it into the authoritative region (#2404) — no `appStore` slice to set.
-      const updatedSettings = await getSettings();
       set({ updateNotificationDismissed: true });
-      mirrorSettingsIntent("settings.replace", { settings: updatedSettings });
     } catch (err) {
       const reason = errorMessage(err);
       frontendLog("update", `Failed to skip version: ${reason}`);
@@ -243,7 +224,6 @@ export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateChec
   undoSkipUpdate: async () => {
     try {
       await apiClearSkippedVersion();
-      mirrorSettingsIntent("settings.replace", { settings: await getSettings() });
     } catch (err) {
       const reason = errorMessage(err);
       frontendLog("update", `Failed to undo the skip: ${reason}`);
@@ -254,10 +234,6 @@ export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateChec
   clearSkippedUpdateVersion: async () => {
     try {
       await apiClearSkippedVersion();
-      const updatedSettings = await getSettings();
-      // Reflect the refreshed persisted document into the authoritative region
-      // (#2404) — no `appStore` slice to set.
-      mirrorSettingsIntent("settings.replace", { settings: updatedSettings });
     } catch (err) {
       frontendLog("update", `Failed to clear skipped version: ${errorMessage(err)}`);
     }

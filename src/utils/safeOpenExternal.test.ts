@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl as openUrl } from "@/services/openExternalUrl";
 import { isAllowedExternalUrl, safeOpenExternal, openMonacoLink } from "./safeOpenExternal";
 
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openUrl: vi.fn(() => Promise.resolve()),
+vi.mock("@/services/openExternalUrl", () => ({
+  openExternalUrl: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));

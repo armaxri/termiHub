@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl as openUrl } from "@/services/openExternalUrl";
 import { useAppStore } from "@/store/appStore";
 import { useReportProblemStore } from "@/components/Help/reportProblemStore";
 import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";

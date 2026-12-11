@@ -27,6 +27,7 @@
 
 import { frontendLog } from "@/utils/frontendLog";
 import { clock } from "@/utils/clock";
+import { forgetWithSession } from "@/store/departedState";
 
 /** Upper bound (ms) on any single hold; after it the hold lifts on its own. */
 export const INPUT_HOLD_MAX_MS = 1000;
@@ -58,8 +59,13 @@ interface Gate {
 
 const gates = new Map<string, Gate>();
 
-/** When input was last handed to each session's send (ms epoch). */
+/**
+ * When input was last handed to each session's send (ms epoch). Dropped once
+ * no tab shows the session any more (#7329): session ids are never reused.
+ */
 const lastSentAt = new Map<string, number>();
+
+forgetWithSession((sessionId) => lastSentAt.delete(sessionId));
 
 /**
  * Each session's latest send, settled or not. A send starts only once the one

@@ -22,7 +22,6 @@ path is a unique name in the test user's home, removed afterwards.
 from __future__ import annotations
 
 import shutil
-import sys
 import tempfile
 from pathlib import Path
 
@@ -210,10 +209,6 @@ class TestTransferViewLive(
         )
         self.wait_for_transfer_pane_row("remote", name)
 
-    @pytest.mark.skipif(
-        sys.platform == "win32",
-        reason="the bridge's pointer drag never lands on Windows yet (#4110)",
-    )
     def test_dragging_a_remote_folder_onto_the_local_pane_copies_its_tree(self):
         name = unique_name("tv-dir")
         remote_dir = self._remote(name)

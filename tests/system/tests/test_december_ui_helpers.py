@@ -1,0 +1,312 @@
+"""Unit tests for the helpers behind the December-feature suites (#7325).
+
+No app: a scripted driver stands in for the file browser, the connection tree
+and the Favorites group, so the helper logic of ``test_favorites.py``,
+``test_bulk_edit.py``, the Back / Forward tests of ``test_file_browser_local.py``
+and the "This PC" test of ``test_windows_shells.py`` is graded in the normal
+lane. Those suites themselves need the real app.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from termihub_harness.ui.bulk_edit import (
+    BULK_EDIT_DIALOG,
+    BULK_EDIT_SAVE,
+    BULK_EDIT_UNDO,
+    CTX_BULK_EDIT,
+    BulkEditUi,
+)
+from termihub_harness.ui.favorites import CTX_FAVORITE, FavoritesUi
+from termihub_harness.ui.files import (
+    FilesUi,
+    drive_item_testid,
+    drive_letter_of,
+    file_row_testid,
+    history_chord,
+    is_drive_root,
+)
+
+
+class _Harness:
+    """The two members every mixin borrows from ``SystemTest``."""
+
+    _MAX_POLLS = 20
+
+    def wait(self, predicate, *, timeout=0, interval=0, what=""):
+        for _ in range(self._MAX_POLLS):
+            result = predicate()
+            if result:
+                return result
+        raise AssertionError(f"timed out waiting for {what}")
+
+
+# ── pure helpers ──────────────────────────────────────────────────────────
+def test_history_chord_is_cmd_bracket_on_macos_and_alt_arrow_elsewhere():
+    assert history_chord("back", "darwin") == ("[", {"meta": True})
+    assert history_chord("forward", "darwin") == ("]", {"meta": True})
+    assert history_chord("back", "win32") == ("ArrowLeft", {"alt": True})
+    assert history_chord("forward", "linux") == ("ArrowRight", {"alt": True})
+    with pytest.raises(ValueError):
+        history_chord("up", "linux")
+
+
+def test_drive_letter_and_root_of_a_displayed_path():
+    assert drive_letter_of("C:\\Users\\me") == "C"
+    assert drive_letter_of("d:/data") == "D"
+    assert drive_letter_of("/home/me") == "" and drive_letter_of("") == ""
+    assert is_drive_root("C:\\") and is_drive_root("D:/") and is_drive_root("E:")
+    assert not is_drive_root("C:\\Users") and not is_drive_root("/")
+    assert drive_item_testid("C") == "file-browser-drive-C:"
+
+
+# ── Back / Forward and the drive menu ─────────────────────────────────────
+class _Browser:
+    """A file browser with a path, a history and (optionally) drives."""
+
+    def __init__(self, path, *, drives=()):
+        self.path, self.back, self.forward = path, [], []
+        self.drives, self.menu_open = list(drives), False
+        self.keys: list[tuple] = []
+
+    def go(self, path):
+        self.back.append(self.path)
+        self.forward.clear()
+        self.path = path
+
+    def _step(self, source, sink):
+        if source:
+            sink.append(self.path)
+            self.path = source.pop()
+
+    # Driver surface
+    def exists(self, test_id):
+        if test_id == "file-browser-drives-menu":
+            return self.menu_open
+        if test_id.startswith("file-browser-drive-"):
+            return self.menu_open and test_id.removeprefix("file-browser-drive-") in self.drives
+        return test_id != "file-browser-drives-loading"
+
+    def get_attribute(self, test_id, attribute):
+        if test_id == "file-browser-current-path":
+            return self.path if attribute == "title" else None
+        if attribute == "disabled":
+            stack = self.back if test_id == "file-browser-back" else self.forward
+            return None if stack else ""
+        return None
+
+    def click(self, test_id, force=False):
+        if test_id == "file-browser-back":
+            self._step(self.back, self.forward)
+        elif test_id == "file-browser-forward":
+            self._step(self.forward, self.back)
+        elif test_id == "file-browser-drives":
+            self.menu_open = True
+        elif test_id.startswith("file-browser-drive-"):
+            self.menu_open = False
+            self.go(test_id.removeprefix("file-browser-drive-") + "\\")
+
+    def press_key(self, key, test_id=None, **modifiers):
+        self.keys.append((key, test_id, modifiers))
+        back = key in ("[", "ArrowLeft")
+        self._step(self.back if back else self.forward, self.forward if back else self.back)
+
+
+class _Files(_Harness, FilesUi):
+    def __init__(self, browser):
+        self.driver = browser
+
+    def wait_for_file_row(self, name, **_):  # the rows are not modelled
+        return None
+
+
+def test_history_steps_follow_the_buttons_and_report_their_ends():
+    browser = _Browser("/tmp/ws")
+    files = _Files(browser)
+    assert not files.history_step_available("back")
+    browser.go("/tmp/ws/outer")
+    browser.go("/tmp/ws/outer/inner")
+    assert files.history_step_available("back") and not files.history_step_available("forward")
+    assert files.history_step("back") == "/tmp/ws/outer"
+    assert files.history_step("back") == "/tmp/ws"
+    assert not files.history_step_available("back")
+    assert files.history_step("forward") == "/tmp/ws/outer"
+
+
+def test_a_history_step_that_is_not_offered_times_out_naming_it():
+    with pytest.raises(AssertionError, match="back to be available"):
+        _Files(_Browser("/tmp/ws")).history_step("back")
+
+
+def test_the_history_shortcut_is_sent_to_the_named_row(monkeypatch):
+    browser = _Browser("/tmp/ws")
+    browser.go("/tmp/ws/outer")
+    files = _Files(browser)
+    monkeypatch.setattr("termihub_harness.ui.files.sys.platform", "linux")
+    assert files.history_step_by_key("back", "inner") == "/tmp/ws"
+    assert browser.keys == [("ArrowLeft", file_row_testid("inner"), {"alt": True})]
+    monkeypatch.setattr("termihub_harness.ui.files.sys.platform", "darwin")
+    assert files.history_step_by_key("forward", "outer") == "/tmp/ws/outer"
+    assert browser.keys[-1] == ("]", file_row_testid("outer"), {"meta": True})
+
+
+def test_the_drive_menu_lists_the_drives_and_a_pick_opens_its_root():
+    browser = _Browser("C:\\Users\\runner\\ws", drives=("C:", "D:"))
+    files = _Files(browser)
+    assert files.open_drive_menu() == ["C", "D"]
+    root = files.switch_drive("D")
+    assert root == "D:\\" and is_drive_root(root)
+    # The switch is a history step: Back returns to the folder that was left.
+    assert files.history_step("back") == "C:\\Users\\runner\\ws"
+
+
+# ── the connection tree: selection, bulk edit, favorites ──────────────────
+class _Tree:
+    """Saved connections as tree rows, with a keyboard multi-selection."""
+
+    def __init__(self, names, config_dir=None):
+        self.rows = [{"id": f"id-{n}", "name": n} for n in names]
+        self.selected: list[str] = []
+        self.menu: set[str] = set()
+        self.dialog = False
+        self.toast = False
+        self.clicked: list[str] = []
+        self.config_dir = config_dir
+        self.starred: set[str] = set()
+
+    def _index(self, test_id):
+        ids = [f"connection-item-{row['id']}" for row in self.rows]
+        return ids.index(test_id) if test_id in ids else -1
+
+    # Driver surface
+    def projection_subscribe(self, region):
+        return {"subscriptionId": region}
+
+    def projection_state(self, _subscription):
+        rows = [{**row, "favorite": row["name"] in self.starred} for row in self.rows]
+        return {"cache": {"version": 1, "view": {"connections": rows, "folders": []}}}
+
+    def exists(self, test_id):
+        if test_id in self.menu:
+            return True
+        if test_id == BULK_EDIT_DIALOG:
+            return self.dialog
+        if test_id == BULK_EDIT_UNDO:
+            return self.toast
+        if test_id.startswith("favorite-item-saved:") or test_id.startswith("favorite-unstar-saved:"):
+            row_id = test_id.split("saved:", 1)[1]
+            return any(row["id"] == row_id and row["name"] in self.starred for row in self.rows)
+        return self._index(test_id) >= 0
+
+    def get_text(self, test_id):
+        assert test_id == CTX_BULK_EDIT
+        return f"Edit {len(self.selected)} connections…"
+
+    def click(self, test_id, force=False):
+        self.clicked.append(test_id)
+        index = self._index(test_id)
+        if index >= 0:
+            self.selected = [self.rows[index]["name"]]
+        elif test_id == CTX_BULK_EDIT:
+            self.menu.clear()
+            self.dialog = True
+        elif test_id == BULK_EDIT_SAVE:
+            self.dialog, self.toast = False, True
+        elif test_id == BULK_EDIT_UNDO:
+            self.toast = False
+        elif test_id == CTX_FAVORITE:
+            self.menu.clear()
+            self._set_star(self.selected[0], self.selected[0] not in self.starred)
+        elif test_id.startswith("favorite-unstar-saved:"):
+            row_id = test_id.split("saved:", 1)[1]
+            self._set_star(next(r["name"] for r in self.rows if r["id"] == row_id), False)
+
+    def press_key(self, key, test_id=None, **modifiers):
+        index = self._index(test_id)
+        if key == "ArrowDown" and modifiers.get("shift") and 0 <= index < len(self.rows) - 1:
+            self.selected.append(self.rows[index + 1]["name"])
+
+    def context_menu(self, test_id):
+        index = self._index(test_id)
+        name = self.rows[index]["name"]
+        if name not in self.selected:
+            self.selected = [name]
+        self.menu = {CTX_BULK_EDIT} if len(self.selected) > 1 else {CTX_FAVORITE}
+
+    def _set_star(self, name, starred):
+        (self.starred.add if starred else self.starred.discard)(name)
+        if self.config_dir is not None:
+            children = [
+                {"type": "connection", "name": r["name"], "config": {"type": "local", "config": {}}}
+                | ({"favorite": True} if r["name"] in self.starred else {})
+                for r in self.rows
+            ]
+            (self.config_dir / "connections.json").write_text(
+                json.dumps({"version": "2", "children": children, "agents": []}), encoding="utf-8"
+            )
+
+
+class _BulkEdit(_Harness, BulkEditUi):
+    def __init__(self, tree):
+        self.driver = tree
+        self.config_dir = tree.config_dir
+
+
+def test_a_selection_is_a_click_then_shift_down_onto_each_next_row():
+    tree = _Tree(["a", "b", "c", "d"])
+    _BulkEdit(tree).select_connections(["a", "b", "c"])
+    assert tree.selected == ["a", "b", "c"]
+
+
+def test_open_bulk_edit_checks_the_menu_counts_the_whole_selection():
+    tree = _Tree(["a", "b", "c"])
+    ui = _BulkEdit(tree)
+    ui.open_bulk_edit(["a", "b", "c"])
+    assert tree.dialog
+    ui.save_bulk_edit()
+    assert not tree.dialog
+    ui.undo_bulk_edit()
+    assert tree.clicked[-1] == BULK_EDIT_UNDO
+
+
+def test_open_bulk_edit_names_rows_that_are_not_neighbours():
+    # "a" and "c" with "b" between them: Shift+Down from "a" selects "b".
+    tree = _Tree(["a", "b", "c", "d"])
+    with pytest.raises(AssertionError, match="are the rows neighbours"):
+        _BulkEdit(tree).open_bulk_edit(["a", "c", "d", "b"])
+
+
+class _Favorites(_Harness, FavoritesUi):
+    def __init__(self, tree):
+        self.driver = tree
+        self.config_dir = tree.config_dir
+
+    def connection_context_action(self, name, action_test_id):
+        self.driver.selected = [name]
+        self.driver.click(action_test_id)
+
+
+def test_starring_waits_for_the_group_and_for_the_disk(tmp_path):
+    tree = _Tree(["prod", "lab"], tmp_path)
+    ui = _Favorites(tree)
+    assert ui.starred_on_disk("prod") is None  # nothing stored yet
+    ui.star_connection("prod")
+    assert ui.favorite_row_shown("prod") and not ui.favorite_row_shown("lab")
+    assert ui.starred_on_disk("prod") is True and ui.starred_on_disk("lab") is False
+    with pytest.raises(AssertionError, match="already a favorite"):
+        ui.star_connection("prod")
+    ui.unstar_favorite("prod")
+    assert not ui.favorite_row_shown("prod") and ui.starred_on_disk("prod") is False
+
+
+def test_a_star_that_never_reaches_the_disk_fails_the_wait(tmp_path):
+    tree = _Tree(["prod"], tmp_path)
+    tree._set_star("prod", False)  # the file exists, unstarred
+    tree.config_dir = None  # from here on the window changes, the disk does not
+    ui = _Favorites(tree)
+    ui.config_dir = tmp_path
+    with pytest.raises(AssertionError, match="to be stored as starred"):
+        ui.star_connection("prod")

@@ -17,6 +17,7 @@ pub(crate) mod builder;
 pub(crate) mod connection_id_changes;
 pub(crate) mod early_log;
 pub(crate) mod logging;
+pub(crate) mod recovery_warnings;
 pub(crate) mod sequence;
 pub(crate) mod startup_phases;
 
@@ -135,6 +136,12 @@ pub(crate) fn resolve_and_manage_config_dir(
     resolve_and_manage_config_dir_with(app, inputs, recovery_warnings)
 }
 
+/// The running app's shared lock on its config dir (#7336), kept as managed
+/// state so it is held for the app's whole lifetime.
+struct RunningAppConfigLock {
+    _lock: utils::data_dir_lock::ConfigDirLock,
+}
+
 /// The process-environment inputs of [`resolve_and_manage_config_dir`], passed
 /// explicitly so the resolution can run against a mock app and temp dirs
 /// without reading or mutating the real environment (#5311).
@@ -237,6 +244,15 @@ pub(crate) fn resolve_and_manage_config_dir_with<R: tauri::Runtime>(
     // `TERMIHUB_CONFIG_DIR` (WA-RS-011). Managed before any storage module
     // is constructed below.
     app.manage(utils::config_paths::ConfigDirOverride(config_dir.clone()));
+
+    // Hold the shared running-app lock on the config dir for the app's whole
+    // lifetime (#7336): a settings-writing CLI subcommand takes it exclusively
+    // and refuses while any instance holds it, because this app never re-reads
+    // `settings.json`. Managed state lives until the app exits; the OS releases
+    // the lock if the process crashes.
+    if let Some(lock) = utils::data_dir_lock::lock_config_dir_for_app(&config_dir) {
+        app.manage(RunningAppConfigLock { _lock: lock });
+    }
 
     // What the library holds before a restore is the user's own (#6019); what the
     // restore brings is not.
@@ -1430,6 +1446,8 @@ pub(crate) fn init_secondary_managers_with<R: tauri::Runtime>(
     // Bookmarks and open tabs follow a saved connection's id when it is renamed
     // or moved (#3569, #3579).
     connection_id_changes::follow_connection_id_changes(app.handle());
+    // A store recovered by a later reload from disk is shown at once (#7336).
+    recovery_warnings::announce_late_recovery_warnings(app.handle());
 
     // Initialize the HTTP monitor check-history manager (#3462). On failure the
     // app still starts; monitors run as before, their checks just aren't kept.

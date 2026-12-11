@@ -14,8 +14,9 @@ prompt and follows the terminal's CWD.
 
 from __future__ import annotations
 
+import sys
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 from .. import deadlines, timing
 from ..bridge import BridgeError
@@ -25,6 +26,36 @@ from .base import HarnessMixin
 #: How long an opened "New" menu gets to show its item before the menus are
 #: closed and the action is looked for again.
 NEW_MENU_ITEM_TIMEOUT = 8.0
+
+
+def history_chord(direction: str, platform: str) -> tuple[str, dict[str, bool]]:
+    """The default Back / Forward shortcut of the file browser on ``platform`` (#7101).
+
+    ``direction`` is ``"back"`` or ``"forward"``; ``platform`` a ``sys.platform``
+    value. Returns ``(key, modifiers)`` for :meth:`Driver.press_key`: Cmd+[ /
+    Cmd+] on macOS, Alt+Left / Alt+Right elsewhere.
+    """
+    if direction not in ("back", "forward"):
+        raise ValueError(f"unknown history direction {direction!r}")
+    back = direction == "back"
+    if platform == "darwin":
+        return ("[" if back else "]"), {"meta": True}
+    return ("ArrowLeft" if back else "ArrowRight"), {"alt": True}
+
+
+def drive_letter_of(path: str) -> str:
+    """The drive letter of a Windows path (``C:\\Users`` → ``C``), or ``""``."""
+    return path[0].upper() if len(path) >= 2 and path[1] == ":" and path[0].isalpha() else ""
+
+
+def drive_item_testid(letter: str) -> str:
+    """The "This PC" menu entry of drive ``letter`` (a bare letter, ``C``)."""
+    return f"file-browser-drive-{letter}:"
+
+
+def is_drive_root(path: str) -> bool:
+    """Whether a displayed Windows path is a drive's root (``C:\\`` or ``C:/``)."""
+    return bool(drive_letter_of(path)) and path[2:].strip("\\/") == ""
 
 
 def file_row_testid(name: str) -> str:
@@ -206,6 +237,13 @@ class FilesUi(FileBrowserPathReads):
     OPEN_IN_EXPLORER = "file-browser-open-in-explorer"
     OPEN_FOLDER_VSCODE = "file-browser-open-folder-vscode"
 
+    #: Back / Forward through the folders the browser showed (#7101).
+    HISTORY_BACK = "file-browser-back"
+    HISTORY_FORWARD = "file-browser-forward"
+    #: The "This PC" drive menu left of the path (#7185); Windows only.
+    DRIVES = "file-browser-drives"
+    DRIVES_MENU = "file-browser-drives-menu"
+
     if TYPE_CHECKING:  # provided by SidebarUi, with which suites combine this
         def switch_to_files_sidebar(self) -> None: ...
 
@@ -316,6 +354,70 @@ class FilesUi(FileBrowserPathReads):
         return self.wait(
             lambda: (lambda p: p if p != before else None)(self.file_browser_path()),
             what="the file-browser path to change after Up",
+        )
+
+    def _history_control(self, direction: str) -> str:
+        return self.HISTORY_BACK if direction == "back" else self.HISTORY_FORWARD
+
+    def history_step_available(self, direction: str) -> bool:
+        """Whether the Back / Forward button is enabled (it has a folder to open)."""
+        control = self._history_control(direction)
+        return (
+            self.driver.exists(control)
+            and self.driver.get_attribute(control, "disabled") is None
+            and self.driver.get_attribute(control, "aria-disabled") != "true"
+        )
+
+    def _path_change(self, act: Callable[[], None], what: str) -> str:
+        before = self.file_browser_path()
+        act()
+        return self.wait(
+            lambda: (lambda p: p if p and p != before else None)(self.file_browser_path()),
+            what=what,
+        )
+
+    def history_step(self, direction: str) -> str:
+        """Click the header's Back / Forward button; return the path it opens."""
+        control = self._history_control(direction)
+        self.wait(
+            lambda: self.history_step_available(direction), what=f"{direction} to be available"
+        )
+        return self._path_change(
+            lambda: self.driver.click(control), f"the path to change after {direction}"
+        )
+
+    def history_step_by_key(self, direction: str, row: str) -> str:
+        """Press the Back / Forward shortcut on file row ``row``; return the new path."""
+        key, modifiers = history_chord(direction, sys.platform)
+        self.wait_for_file_row(row)
+        return self._path_change(
+            lambda: self.driver.press_key(key, file_row_testid(row), **modifiers),
+            f"the path to change after the {direction} shortcut",
+        )
+
+    # -- drives (Windows) ----------------------------------------------------------
+    def open_drive_menu(self) -> list[str]:
+        """Open the "This PC" menu; return the drive letters it lists."""
+        self.driver.click(self.DRIVES)
+        self.wait(lambda: self.driver.exists(self.DRIVES_MENU), what="the This PC menu")
+        self.wait(
+            lambda: not self.driver.exists(f"{self.DRIVES}-loading"),
+            what="the drives to be read",
+        )
+        return [
+            letter
+            for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+            if self.driver.exists(drive_item_testid(letter))
+        ]
+
+    def switch_drive(self, letter: str) -> str:
+        """Pick drive ``letter`` in the open "This PC" menu; return the path shown."""
+        self.driver.click(drive_item_testid(letter))
+        return self.wait(
+            lambda: (lambda p: p if drive_letter_of(p) == letter else None)(
+                self.file_browser_path()
+            ),
+            what=f"the browser to show drive {letter}:",
         )
 
     # -- create ------------------------------------------------------------------

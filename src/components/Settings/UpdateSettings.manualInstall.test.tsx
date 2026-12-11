@@ -22,7 +22,7 @@ vi.mock("@/utils/frontendLog", () => ({
   frontendLog: vi.fn(),
 }));
 
-const { openUrl } = await import("@tauri-apps/plugin-opener");
+const { openExternalUrl: openUrl } = await import("@/services/openExternalUrl");
 const mockedOpenUrl = vi.mocked(openUrl);
 const mockedInvoke = vi.mocked(invoke);
 

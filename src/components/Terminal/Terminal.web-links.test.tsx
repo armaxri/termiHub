@@ -24,8 +24,8 @@ const h = vi.hoisted(() => {
 // (instead of safeOpenExternal itself) exercises the real allowlist, so the
 // "disallowed scheme is blocked" assertion is genuine.
 const mockOpenUrl = vi.fn().mockResolvedValue(undefined);
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openUrl: (...args: unknown[]) => mockOpenUrl(...args),
+vi.mock("@/services/openExternalUrl", () => ({
+  openExternalUrl: (...args: unknown[]) => mockOpenUrl(...args),
 }));
 
 vi.mock("@xterm/xterm", async () => {

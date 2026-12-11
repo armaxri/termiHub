@@ -5,7 +5,7 @@
  * command, and `openGitForWindowsDownload` deep-links the official installer.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl as openUrl } from "@/services/openExternalUrl";
 import { useAppStore } from "@/store/appStore";
 import { listAvailableShells } from "@/services/api";
 import { GIT_FOR_WINDOWS_DOWNLOAD_URL, GIT_FOR_WINDOWS_WINGET_COMMAND } from "@/utils/gitBashSetup";

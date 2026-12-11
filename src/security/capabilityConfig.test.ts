@@ -41,8 +41,6 @@ interface Capability {
 /** Every permission the webview may carry, each with the reason it is needed. */
 const ALLOWED_PERMISSIONS: Record<string, string> = {
   "core:default": "Tauri core (events, window, app, path) — the baseline every app needs",
-  "opener:allow-open-url":
-    "external links (About, licences, plugin pages, installers, embedded HTTP servers); scoped below",
   "dialog:default": "native open/save/message dialogs; a pick is what extends the fs scope",
   "fs:allow-read-text-file": "read a file the user picked in a native open dialog (imports)",
   "fs:allow-write-text-file": "write a file the user picked in a native save dialog (exports)",
@@ -57,9 +55,6 @@ const ALLOWED_PERMISSIONS: Record<string, string> = {
   "core:window:allow-show": "showing it again if that destroy fails (#6368)",
   "core:window:allow-close": "closing windows",
 };
-
-/** The only URL schemes `opener:allow-open-url` may open (mirrors safeOpenExternal.ts). */
-const ALLOWED_OPEN_URL_SCOPES = ["http://*", "https://*", "mailto:*"];
 
 function readCapabilities(): { file: string; capability: Capability }[] {
   return readdirSync(CAPABILITIES_DIR)
@@ -116,18 +111,14 @@ describe("Tauri capability scoping (#3115)", () => {
     }
   });
 
-  it("scopes openUrl to http, https and mailto", () => {
-    const openUrl = allPermissions().filter((p) => permissionId(p) === "opener:allow-open-url");
-    expect(openUrl).toHaveLength(1);
-    const entry = openUrl[0];
-    if (typeof entry === "string") throw new Error("opener:allow-open-url must carry a URL scope");
-    expect(entry.deny ?? []).toEqual([]);
-    const urls = (entry.allow ?? []).map((a) => {
-      const scope = a as { url?: string; path?: string };
-      expect(scope.path, "openUrl must not carry a path scope").toBeUndefined();
-      return scope.url;
-    });
-    expect([...urls].sort()).toEqual([...ALLOWED_OPEN_URL_SCOPES].sort());
+  it("grants no opener permission: links go through open_external_url (#7347)", () => {
+    // The plugin's openUrl starts the launcher with the app's environment —
+    // the image's, from an AppImage. The backend command applies the host's
+    // and checks the scheme (http, https, mailto) itself.
+    const opener = allPermissions()
+      .map(permissionId)
+      .filter((id) => id.startsWith("opener:"));
+    expect(opener).toEqual([]);
   });
 
   it("adds no fs / opener scope through tauri.conf.json", () => {
@@ -166,10 +157,11 @@ describe("frontend use of the fs / opener plugins (#3115)", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("uses only readTextFile / writeTextFile from the fs plugin and openUrl from the opener", () => {
+  it("uses only readTextFile / writeTextFile from the fs plugin and nothing from the opener", () => {
     const allowed: Record<string, string[]> = {
       fs: ["readTextFile", "writeTextFile"],
-      opener: ["openUrl"],
+      // Links go through the backend's open_external_url (#7347).
+      opener: [],
     };
     const offenders: string[] = [];
     for (const path of frontendSources()) {

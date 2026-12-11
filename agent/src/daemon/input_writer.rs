@@ -18,6 +18,9 @@
 //!   waits for room before it reads the next frame from its worker, so the
 //!   worker's socket fills and its (timed) input write waits too: the desktop
 //!   sees its input accepted late, or an error, but never silently dropped.
+//! - **A backend's own full queue.** A serial or Docker backend that refuses
+//!   a write because its input queue is full is tried again until it has
+//!   room; the slice is never logged and dropped.
 //! - **Teardown.** Disconnecting needs the connection exclusively, so
 //!   [`InputWriter::shutdown`] stops the thread first, unblocking a stalled
 //!   write with [`ConnectionType::interrupt_io`] if it has to.
@@ -242,12 +245,55 @@ fn write_loop(
         if item.data.is_empty() {
             continue;
         }
-        if let Err(e) = connection.write(&item.data) {
-            warn!("Connection write error: {e}");
-        }
+        write_waiting_for_room(connection.as_ref(), &item.data, stop);
         // `item` drops here, returning its share of the budget.
     }
     drop(connection);
+}
+
+/// First pause between two tries at a backend whose input queue is full.
+const FULL_QUEUE_PAUSE: Duration = Duration::from_millis(5);
+
+/// Longest pause between two tries; also bounds how late a stop is noticed.
+const FULL_QUEUE_PAUSE_MAX: Duration = Duration::from_millis(200);
+
+/// Write one slice, waiting while the backend's own input queue is full.
+///
+/// A serial or Docker backend refuses a write with
+/// [`SessionError::input_queue_full`](termihub_core::errors::SessionError::input_queue_full)
+/// when its device or container takes input slower than it arrives. Nothing
+/// was sent, so the slice is tried again, in order, until the backend has
+/// room: this thread is the only writer, and the queue behind it holds the
+/// workers back meanwhile, so the wait is the backpressure the module doc
+/// promises. The desktop's direct sessions wait the same way. It used to be
+/// logged and dropped, which lost input without a word.
+///
+/// The wait ends when the writer is stopped or the backend is no longer
+/// connected; the slice is then discarded with the session. Any other write
+/// error is the backend's verdict on the slice and is logged.
+fn write_waiting_for_room(connection: &dyn ConnectionType, data: &[u8], stop: &AtomicBool) {
+    let mut pause = FULL_QUEUE_PAUSE;
+    loop {
+        match connection.write(data) {
+            Ok(()) => return,
+            Err(e) if !e.is_input_queue_full() => {
+                warn!("Connection write error: {e}");
+                return;
+            }
+            Err(e) => {
+                if stop.load(Ordering::SeqCst) {
+                    debug!("Input writer stopped while the backend's queue was full");
+                    return;
+                }
+                if !connection.is_connected() {
+                    warn!("Backend disconnected with input still waiting: {e}");
+                    return;
+                }
+                std::thread::sleep(pause);
+                pause = (pause * 2).min(FULL_QUEUE_PAUSE_MAX);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

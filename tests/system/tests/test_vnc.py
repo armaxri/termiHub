@@ -20,9 +20,14 @@ tests assert the server's colours actually reached the screen — not just that 
 canvas element exists.
 
 The ``vnc_fixtures`` / ``vnc_vencrypt_fixtures`` session fixtures bring the
-containers up (naming a service activates its compose profile) and skip cleanly
-when no container runtime is available — the macOS/Windows nightly legs, which
-have no Linux Docker daemon (TIN-007 / CI-020).
+containers up (naming a service activates its compose profile). The macOS and
+Windows nightly legs have no Linux Docker daemon (TIN-007 / CI-020). There
+``vnc_server_fixtures`` starts the pure-Python scripted server instead
+(``termihub_harness/vnc_server.py``, #7323), so the render, status-bar, resize
+and reconnect suites run in WKWebView and WebView2; they read the server's port
+and its stop/start control through ``_VncSuite.vnc_port()`` and
+``vnc_server_control()``. The Tight-JPEG and VeNCrypt suites need what only the
+container servers speak and still skip there.
 """
 
 from __future__ import annotations
@@ -33,6 +38,7 @@ from typing import Optional
 import pytest
 
 from termihub_harness.ui.remote_desktop import color_matches
+from termihub_harness.vnc_server import active_target
 from termihub_harness import (
     LIVE_CONNECT_REQUEST_TIMEOUT,
     VNC_CONTAINER_SUFFIX,
@@ -82,6 +88,43 @@ class _VncSuite(
     # paints them; give bridge commands the live-connect budget (#2460).
     request_timeout = LIVE_CONNECT_REQUEST_TIMEOUT
 
+    @staticmethod
+    def vnc_port() -> int:
+        """Port of the ``vnc_server_fixtures`` server: the container's published port,
+        or the scripted server's where no container runtime exists (#7323)."""
+        target = active_target()
+        return target.port if target is not None else VNC_PORT
+
+    @staticmethod
+    def vnc_server_control():
+        """``stop()`` / ``start()`` for the ``vnc_server_fixtures`` server."""
+        return active_target() or ContainerControl(VNC_CONTAINER_SUFFIX)
+
+    def _answer_password_prompt(self) -> None:
+        """Answer the VNC password prompt.
+
+        The container server asks for a password (VncAuth), so the prompt is
+        raised and must be answered. The scripted server offers security type
+        None: the app may connect with no prompt, so wait for whichever comes
+        first, the prompt or the session.
+        """
+        if active_target() is None:
+            self.handle_password_prompt(VNC_PASSWORD)
+            return
+        first = self.wait(
+            lambda: (
+                "prompt"
+                if self.password_prompt_open()
+                else "session"
+                if self.remote_desktop_session_id() is not None
+                else None
+            ),
+            timeout=PAINT_TIMEOUT,
+            what="the VNC password prompt or the session",
+        )
+        if first == "prompt":
+            self.handle_password_prompt(VNC_PASSWORD)
+
     def open_vnc_tab(
         self,
         purpose: str,
@@ -111,7 +154,7 @@ class _VncSuite(
             quality=quality,
             auto_reconnect=auto_reconnect,
         )
-        self.handle_password_prompt(VNC_PASSWORD)
+        self._answer_password_prompt()
         self.wait(lambda: self.find_tab(name), what="the VNC tab to open")
         self.wait(
             lambda: self.remote_desktop_session_id() is not None,
@@ -152,12 +195,12 @@ class _VncSuite(
         )
 
 
-@pytest.mark.usefixtures("vnc_fixtures")
+@pytest.mark.usefixtures("vnc_server_fixtures")
 class TestVncRender(_VncSuite):
     """VNC-UI-01: a VNC tab mounts its canvas and paints the server's pixels."""
 
     def test_opens_a_remote_desktop_tab_with_a_canvas(self):
-        name = self.open_vnc_tab("vnc-render", VNC_PORT)
+        name = self.open_vnc_tab("vnc-render", self.vnc_port())
         tab = self.active_tab()
         assert tab is not None and name in (tab.get("title") or "")
         assert tab.get("contentType") == "remote-desktop"
@@ -179,11 +222,11 @@ class TestVncRender(_VncSuite):
             ),
             what="the remote-desktop status-bar segment with the resolution",
         )
-        assert f"{VNC_HOST}:{VNC_PORT}" in text
+        assert f"{VNC_HOST}:{self.vnc_port()}" in text
         assert f"{VNC_FB_WIDTH}×{VNC_FB_HEIGHT}" in text
 
 
-@pytest.mark.usefixtures("vnc_fixtures")
+@pytest.mark.usefixtures("vnc_server_fixtures")
 class TestVncResize(_VncSuite):
     """VNC-UI-02: resizing the window rescales the canvas; the pattern stays true.
 
@@ -193,7 +236,7 @@ class TestVncResize(_VncSuite):
     """
 
     def test_window_resize_rescales_the_canvas(self):
-        self.open_vnc_tab("vnc-resize", VNC_PORT, scale_mode="fit")
+        self.open_vnc_tab("vnc-resize", self.vnc_port(), scale_mode="fit")
         self.wait_for_pattern(what="the pattern before the resize")
         before = self.canvas_size()
 
@@ -362,19 +405,19 @@ class TestVncDynamicResolution(_VncSuite):
                 print(f"[vnc] could not restore {control.container}: {exc}")
 
 
-@pytest.mark.usefixtures("vnc_fixtures")
+@pytest.mark.usefixtures("vnc_server_fixtures")
 class TestVncReconnect(_VncSuite):
     """VNC-UI-04: a server outage shows the disconnect overlay; the session
     reconnects once the server is back and paints the pattern again."""
 
-    def _restart_server_after_outage(self, control: ContainerControl) -> None:
+    def _restart_server_after_outage(self, control) -> None:
         control.start()
-        wait_for_banner(VNC_HOST, VNC_PORT, b"RFB ", timeout=SERVER_READY_TIMEOUT)
+        wait_for_banner(VNC_HOST, self.vnc_port(), b"RFB ", timeout=SERVER_READY_TIMEOUT)
 
     def test_manual_reconnect_after_server_outage(self):
-        control = ContainerControl(VNC_CONTAINER_SUFFIX)
+        control = self.vnc_server_control()
         # Auto-Reconnect off: the drop must rest on the manual Reconnect prompt.
-        self.open_vnc_tab("vnc-manual-reconnect", VNC_PORT, auto_reconnect=False)
+        self.open_vnc_tab("vnc-manual-reconnect", self.vnc_port(), auto_reconnect=False)
         self.wait_for_pattern(what="the pattern before the outage")
         try:
             control.stop()
@@ -401,8 +444,8 @@ class TestVncReconnect(_VncSuite):
         self.wait_for_pattern(what="the pattern after the manual reconnect")
 
     def test_auto_reconnect_recovers_after_server_restart(self):
-        control = ContainerControl(VNC_CONTAINER_SUFFIX)
-        self.open_vnc_tab("vnc-auto-reconnect", VNC_PORT)
+        control = self.vnc_server_control()
+        self.open_vnc_tab("vnc-auto-reconnect", self.vnc_port())
         self.wait_for_pattern(what="the pattern before the outage")
         try:
             control.stop()

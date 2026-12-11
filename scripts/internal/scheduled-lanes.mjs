@@ -175,6 +175,19 @@ export const LANES = [
     },
   },
   {
+    // Test hygiene (#7322): skip reasons that cite a closed tracker, and tests
+    // that pass only on a retry in two of the last five nightlies. Seconds per
+    // run, nothing is built. Dispatched after the 05:05 nightly, whose rerun
+    // reports it reads; a self-path develop push runs the same jobs. No
+    // schedule of its own.
+    file: "test-hygiene.yml",
+    cadence: "daily",
+    cron: "23 7 * * *",
+    dispatch: true,
+    ownSchedule: false,
+    sources: [DEVELOP_DISPATCH, DEVELOP_PUSH],
+  },
+  {
     // The upstream-drift job runs only on dispatch; the path-filtered push
     // runs do not exercise it, so they do not count. Dispatched only (#4847):
     // the register it checks is kept current on develop, so it keeps no
