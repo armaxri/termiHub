@@ -96,6 +96,10 @@ tauri-codegen = { version = "2", default-features = false, features = ["compress
 # See: https://github.com/tauri-apps/tauri/issues/13419
 tauri = { version = "2", default-features = false, features = ["wry", "compression", "dynamic-acl"] }
 tauri-plugin-opener = "2"
+# The opener plugin's own launcher list, used directly when the app runs as an
+# AppImage so the file manager gets the host's environment (#7305). Already in
+# the tree through `tauri-plugin-opener`.
+open = "5"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 # Native OS drag-out of file-browser rows to Finder / Explorer / GTK file managers

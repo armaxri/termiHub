@@ -117,6 +117,55 @@ pub fn resolve_folder_target(path: &str) -> Result<FolderTarget, TerminalError> 
     })
 }
 
+/// The desktop's launchers for `dir`, in the order to try them, each with the
+/// host's environment (`host`).
+///
+/// The opener plugin starts `xdg-open` with the app's environment. From an
+/// AppImage that is the image's private library and GTK paths, which the file
+/// manager and everything it starts would inherit (#7305).
+pub fn host_open_commands(
+    dir: &Path,
+    host: &termihub_core::util::host_env::HostEnv,
+) -> Vec<std::process::Command> {
+    let mut commands = open::commands(dir);
+    for command in &mut commands {
+        host.apply(command);
+    }
+    commands
+}
+
+/// Open `dir` in the file manager with the host's environment: the first
+/// launcher that starts wins. Used instead of the opener plugin when the app
+/// runs as an AppImage.
+pub fn open_with_host_env(
+    dir: &Path,
+    host: &termihub_core::util::host_env::HostEnv,
+) -> std::io::Result<()> {
+    use std::process::Stdio;
+
+    let mut last_error = std::io::Error::new(
+        std::io::ErrorKind::NotFound,
+        "no program to open folders with was found",
+    );
+    for mut command in host_open_commands(dir, host) {
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        match command.spawn() {
+            Ok(mut child) => {
+                // Reap the launcher when it ends; it may outlive this call.
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                return Ok(());
+            }
+            Err(e) => last_error = e,
+        }
+    }
+    Err(last_error)
+}
+
 #[cfg(test)]
 #[path = "open_folder_tests.rs"]
 mod tests;

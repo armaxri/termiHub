@@ -118,6 +118,36 @@ impl LocalShellSpawner for NativeLocalShellSpawner {
     }
 }
 
+/// The PTY command for `command`: the app's environment, turned back into the
+/// host's when the app runs as an AppImage (`host`, #7305), then the session's
+/// own variables, which win.
+pub(crate) fn pty_command(
+    command: &crate::session::shell::ShellCommand,
+    host: &crate::util::host_env::HostEnv,
+) -> portable_pty::CommandBuilder {
+    let mut cmd = portable_pty::CommandBuilder::new(&command.program);
+    for arg in &command.args {
+        cmd.arg(arg);
+    }
+    for (key, value) in host.changes() {
+        match value {
+            Some(value) => cmd.env(key, value),
+            None => cmd.env_remove(key),
+        }
+    }
+    // Empty outside a test-bridge build (#5055, see `local_shell_env`).
+    for (key, value) in super::local_shell_env::shell_env_override() {
+        cmd.env(key, value);
+    }
+    for (key, value) in &command.env {
+        cmd.env(key, value);
+    }
+    if let Some(ref cwd) = command.cwd {
+        cmd.cwd(cwd);
+    }
+    cmd
+}
+
 impl NativeLocalShellSpawner {
     /// [`spawn`](LocalShellSpawner::spawn) with a chosen resize nudge: the
     /// production spawn uses [`MsysResizeNudge::Detect`], which writes a
@@ -129,7 +159,7 @@ impl NativeLocalShellSpawner {
         command: &crate::session::shell::ShellCommand,
         resize_nudge: MsysResizeNudge,
     ) -> Result<SpawnedShell, SessionError> {
-        use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+        use portable_pty::{native_pty_system, PtySize};
 
         let pty_system = native_pty_system();
         let pty_pair = pty_system
@@ -141,20 +171,7 @@ impl NativeLocalShellSpawner {
             })
             .map_err(|e| SessionError::SpawnFailed(e.to_string()))?;
 
-        let mut cmd = CommandBuilder::new(&command.program);
-        for arg in &command.args {
-            cmd.arg(arg);
-        }
-        // Empty outside a test-bridge build (#5055, see `local_shell_env`).
-        for (key, value) in super::local_shell_env::shell_env_override() {
-            cmd.env(key, value);
-        }
-        for (key, value) in &command.env {
-            cmd.env(key, value);
-        }
-        if let Some(ref cwd) = command.cwd {
-            cmd.cwd(cwd);
-        }
+        let cmd = pty_command(command, crate::util::host_env::HostEnv::current());
 
         // Windows: a child inherits its parent's "ignore Ctrl+C" attribute, so
         // clear it first or `\x03` never interrupts the shell's foreground
@@ -3603,3 +3620,7 @@ mod startup_prompt_tests;
 #[cfg(test)]
 #[path = "local_shell_exit_status_tests.rs"]
 mod exit_status_tests;
+
+#[cfg(all(test, unix))]
+#[path = "local_shell_host_env_tests.rs"]
+mod host_env_tests;

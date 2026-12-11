@@ -54,19 +54,33 @@ pub fn publish_portable_base_dir(app_mode: &AppMode) {
 /// Detect whether the app is running in portable mode.
 ///
 /// Checks for:
-/// 1. `portable.marker` file next to the executable (or next to the `.app` bundle on macOS)
-/// 2. `data/` directory next to the executable
+/// 1. `portable.marker` file next to the executable (next to the `.app` bundle
+///    on macOS, next to the `.AppImage` file for an AppImage)
+/// 2. `data/` directory in the same place
 ///
 /// Returns `AppMode::Portable` with the data directory path if detected,
 /// otherwise `AppMode::Installed`.
 pub fn detect_app_mode() -> Result<AppMode> {
     let exe_path = std::env::current_exe().context("Failed to resolve executable path")?;
+    let base_dir = portable_base_dir(termihub_core::util::host_env::appimage_file(), &exe_path)?;
+    Ok(detect_mode_at(&base_dir))
+}
+
+/// The folder that holds `portable.marker` and `data/`.
+///
+/// For an AppImage that is the folder of the `.AppImage` file (`appimage`),
+/// which is where a user puts the marker. The executable itself runs from a
+/// read-only mount that is gone after the run, so nothing next to it can be
+/// the user's, and nothing could be stored there (#7316). Every other install
+/// uses the executable's folder (the folder of the `.app` bundle on macOS).
+fn portable_base_dir(appimage: Option<&Path>, exe_path: &Path) -> Result<PathBuf> {
+    if let Some(dir) = appimage.and_then(Path::parent) {
+        return Ok(dir.to_path_buf());
+    }
     let exe_dir = exe_path
         .parent()
         .context("Failed to resolve executable directory")?;
-
-    let base_dir = resolve_base_dir(exe_dir);
-    Ok(detect_mode_at(&base_dir))
+    Ok(resolve_base_dir(exe_dir))
 }
 
 /// Decide the [`AppMode`] for a given portable base directory.
@@ -168,6 +182,50 @@ mod tests {
         // We only verify the function doesn't panic.
         let result = detect_app_mode();
         assert!(result.is_ok());
+    }
+
+    /// #7316: the marker beside the `.AppImage` file switches portable mode
+    /// on; the mounted image's own folder is never looked at.
+    #[test]
+    fn an_appimage_is_portable_by_the_marker_beside_its_file() {
+        let stick = TempDir::new().unwrap();
+        let mount = TempDir::new().unwrap();
+        let exe = mount.path().join("usr/bin/termihub");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        let appimage = stick.path().join("termiHub.AppImage");
+        std::fs::write(stick.path().join("portable.marker"), "").unwrap();
+
+        let base = portable_base_dir(Some(&appimage), &exe).unwrap();
+        assert_eq!(base, stick.path());
+        assert_eq!(
+            detect_mode_at(&base),
+            AppMode::Portable {
+                data_dir: stick.path().join("data")
+            }
+        );
+    }
+
+    #[test]
+    fn a_marker_inside_the_mounted_image_does_not_make_an_appimage_portable() {
+        let stick = TempDir::new().unwrap();
+        let mount = TempDir::new().unwrap();
+        let exe = mount.path().join("usr/bin/termihub");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(exe.parent().unwrap().join("portable.marker"), "").unwrap();
+        let appimage = stick.path().join("termiHub.AppImage");
+
+        let base = portable_base_dir(Some(&appimage), &exe).unwrap();
+        assert_eq!(detect_mode_at(&base), AppMode::Installed);
+    }
+
+    #[test]
+    fn without_an_appimage_the_base_is_the_executables_folder() {
+        let dir = TempDir::new().unwrap();
+        let exe = dir.path().join("termihub");
+        assert_eq!(
+            portable_base_dir(None, &exe).unwrap(),
+            resolve_base_dir(dir.path())
+        );
     }
 
     #[test]

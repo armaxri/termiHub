@@ -26,6 +26,8 @@
 // Surfaces that carry these steps and must not drift apart:
 //   - the release body: release.yml runs this script and appends its output
 //     after the macOS note;
+//   - the Dev Build release body: dev-build.yml runs this script with
+//     --dev-build, after the macOS note (#7327);
 //   - README.md: the Windows install steps between the WINDOWS_README_BEGIN /
 //     WINDOWS_README_END markers and the system requirements between the
 //     REQUIREMENTS_README_BEGIN / REQUIREMENTS_README_END markers;
@@ -34,6 +36,7 @@
 //
 // Usage:
 //   node scripts/internal/install-first-launch.mjs --version 0.1.0 >> release_notes.md
+//   node scripts/internal/install-first-launch.mjs --dev-build # dev-build.yml
 //   node scripts/internal/install-first-launch.mjs --readme   # the README blocks
 
 import { isMainModule } from "./is-main-module.mjs";
@@ -140,6 +143,36 @@ export function renderReleaseBody(version) {
   ].join("\n");
 }
 
+/** The version part of a Dev Build file name: `termiHub-dev-linux-x64.deb`. */
+export const DEV_BUILD_VERSION = "dev";
+
+/**
+ * The note dev-build.yml puts in every Dev Build release body, after the macOS
+ * note: a Markdown blockquote with the "Dev Build" framing around the same
+ * canonical Windows and Linux steps, with the Dev Build file names (#7327).
+ *
+ * @returns {string} Markdown, ending in a newline.
+ */
+export function renderDevBuildNote() {
+  const lines = [
+    "**Windows — the browser and Windows warn once.** These dev builds have no Windows",
+    "code-signing (Authenticode) certificate:",
+    "",
+    ...WINDOWS_FIRST_LAUNCH_STEPS.split("\n"),
+    "",
+    "**Linux — installing.** Install the packages with apt or dnf so their dependencies come",
+    "along; the AppImage needs FUSE 2:",
+    "",
+    ...linuxInstallSteps(DEV_BUILD_VERSION).split("\n"),
+    "",
+    `The Linux builds need glibc ${LINUX_GLIBC_FLOOR} or newer and WebKitGTK 4.1, for example`,
+    `${LINUX_SUPPORTED_DISTROS}. On older systems such as`,
+    `${LINUX_TOO_OLD_DISTROS} termiHub does not start: the loader reports that`,
+    `\`GLIBC_${LINUX_GLIBC_FLOOR}\` is not found.`,
+  ];
+  return lines.map((line) => (line ? `> ${line}` : ">")).join("\n") + "\n";
+}
+
 /**
  * The blocks README.md embeds between its markers, for pasting after a change.
  *
@@ -167,14 +200,22 @@ export function renderReadmeBlocks() {
 export function renderForArgs(args) {
   let version = "<version>";
   let readme = false;
+  let devBuild = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--readme") {
       readme = true;
+    } else if (args[i] === "--dev-build") {
+      devBuild = true;
     } else if (args[i] === "--version" && i + 1 < args.length && args[i + 1].trim() !== "") {
       version = args[++i];
     } else {
-      throw new Error(`unexpected argument: ${args[i]} (expected: [--version <v>] | --readme)`);
+      throw new Error(
+        `unexpected argument: ${args[i]} (expected: [--version <v>] | --readme | --dev-build)`
+      );
     }
+  }
+  if (devBuild) {
+    return renderDevBuildNote();
   }
   return readme ? renderReadmeBlocks() : renderReleaseBody(version);
 }
