@@ -106,6 +106,8 @@ from termihub_harness import (
     wait_for_banner,
     wait_for_rdp,
 )
+from termihub_harness import vnc_server
+from termihub_harness.fixtures import VNC_FB_HEIGHT, VNC_FB_WIDTH
 from termihub_harness.traceroute_fixture import (
     TracerouteFixtureUnavailable,
     ensure_traceroute_fixture,
@@ -963,6 +965,41 @@ def _ensure_vnc_service(service, port):
 def vnc_fixtures():
     """Classic-VncAuth VNC server (x11vnc + Xvfb, profile ``vnc``, port 2501)."""
     return _ensure_vnc_service(VNC_SERVICE, VNC_PORT)
+
+
+@pytest.fixture(scope="session")
+@tool_preflight.fixture_needs("docker")
+def vnc_server_fixtures():
+    """A VNC server with the four-quadrant desktop: the container, or the
+    scripted server where no container runtime exists (#7323).
+
+    On Linux this is :func:`vnc_fixtures`' container, and a missing runtime
+    skips (and fails the nightly) as before. Off Linux (the macOS and Windows
+    lanes, a developer Mac without Docker) the pure-Python scripted server
+    stands in: the same 1024x768 desktop on a free loopback port, so the
+    render, status-bar, resize and reconnect grades run in WKWebView and
+    WebView2. The tests read the port and the outage control from
+    :func:`termihub_harness.vnc_server.active_target`.
+    """
+    if sys.platform.startswith("linux"):
+        yield _ensure_vnc_service(VNC_SERVICE, VNC_PORT)
+        return
+    fixture = ComposeFixture()
+    try:
+        fixture.ensure(VNC_SERVICE, ports=[(VNC_HOST, VNC_PORT)])
+        wait_for_banner(VNC_HOST, VNC_PORT, b"RFB ", timeout=90.0)
+    except ContainerRuntimeUnavailable:
+        target = vnc_server.ScriptedVncTarget(
+            width=VNC_FB_WIDTH, height=VNC_FB_HEIGHT, name="termiHub integration lane"
+        )
+        vnc_server.set_active_target(target)
+        try:
+            yield target
+        finally:
+            vnc_server.set_active_target(None)
+            target.close()
+        return
+    yield fixture
 
 
 @pytest.fixture(scope="session")
