@@ -489,6 +489,29 @@ async fn cancelled_download_removes_the_local_partial() {
     .await;
 }
 
+/// Replace, then cancel (#7299): an upload over a file that was already in
+/// the container writes it in place, so a cancel leaves that file there
+/// (the row warns it may be partly written) instead of deleting it.
+#[tokio::test]
+async fn cancelled_upload_keeps_an_existing_container_file() {
+    with_container("ul-cancel-keep", |fx| async move {
+        fx.sh("echo original > /tmp/dst.bin").await;
+        let local = fx.local("src.bin");
+        make_local(&local, 96);
+        let run = Run::start(&fx, TransferDirection::Upload, "/tmp/dst.bin", &local);
+        run.pause_mid_flight().await;
+        assert!(run.handle.snapshot().in_place);
+        assert!(run.registry.cancel("t"));
+        let events = run.finish().await;
+        assert_eq!(last_phase(&events), TransferPhase::Cancelled);
+        assert_eq!(
+            fx.sh("[ -e /tmp/dst.bin ] && echo kept").await.trim(),
+            "kept"
+        );
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn cancelled_upload_removes_the_container_partial() {
     with_container("ul-cancel", |fx| async move {
