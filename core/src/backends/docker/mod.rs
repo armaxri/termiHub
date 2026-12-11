@@ -11,6 +11,7 @@ mod image;
 mod list;
 mod monitoring;
 mod process;
+mod reaper;
 mod reattach;
 mod runtime;
 mod shell;
@@ -44,6 +45,7 @@ use crate::session::docker::{parse_compose_target, validate_docker_config};
 pub use self::list::{
     list_containers, pick_compose_container, summarize_containers, ContainerInfo,
 };
+pub use self::reaper::{reap_orphaned_containers, MANAGED_LABEL};
 pub use self::reattach::{
     check_reattach_identity, reattach_transfer_target, short_container_id, ReattachError,
 };
@@ -669,12 +671,18 @@ fn checkout_label_value() -> Option<String> {
 
 /// Labels to stamp on every container this process creates.
 ///
-/// Carries `com.termihub.checkout=<checkout>` only when a checkout identifier is
-/// present (parallel-test runs); an empty map otherwise, so production containers
-/// stay unlabelled. Kept pure (takes the resolved checkout) so the mapping is
-/// unit-testable without touching the process environment.
-fn container_labels_for(checkout: Option<&str>) -> std::collections::HashMap<String, String> {
-    let mut labels = std::collections::HashMap::new();
+/// Always carries the ownership labels of [`reaper::owner_labels`] (#7304), so
+/// a container that outlives its owner can be told apart from one the user
+/// made and reaped at the next start. Adds `com.termihub.checkout=<checkout>`
+/// when a checkout identifier is present (parallel-test runs). Kept pure (takes
+/// the resolved owner and checkout) so the mapping is unit-testable without
+/// touching the process environment.
+fn container_labels_for(
+    owner: &reaper::Owner,
+    remove_on_exit: bool,
+    checkout: Option<&str>,
+) -> std::collections::HashMap<String, String> {
+    let mut labels = reaper::owner_labels(owner, remove_on_exit);
     if let Some(checkout) = checkout {
         labels.insert(CHECKOUT_LABEL_KEY.to_string(), checkout.to_string());
     }
@@ -683,8 +691,12 @@ fn container_labels_for(checkout: Option<&str>) -> std::collections::HashMap<Str
 
 /// Labels to stamp on every container this process creates, resolved from the
 /// environment. See [`container_labels_for`].
-fn container_labels() -> std::collections::HashMap<String, String> {
-    container_labels_for(checkout_label_value().as_deref())
+fn container_labels(remove_on_exit: bool) -> std::collections::HashMap<String, String> {
+    container_labels_for(
+        &reaper::Owner::current(),
+        remove_on_exit,
+        checkout_label_value().as_deref(),
+    )
 }
 
 /// Build the `HostConfig.binds` strings for a set of [`VolumeMount`]s.
@@ -1120,10 +1132,11 @@ impl ConnectionType for Docker {
                 // Build volume binds.
                 let binds = build_volume_binds(&config.volumes);
 
-                // Attribute the container to the owning checkout under the test
-                // harness so a crashed run's orphan can be reaped per-checkout
-                // (#3049); empty (→ no label) in normal use.
-                let labels = container_labels();
+                // Record who owns the container (#7304), so one that outlives
+                // this process is reaped at the next start. Under the test
+                // harness it is also attributed to the owning checkout, so a
+                // crashed run's orphan can be reaped per-checkout (#3049).
+                let labels = container_labels(config.remove_on_exit);
 
                 // Create container configuration.
                 let container_config = Config {
@@ -1719,22 +1732,50 @@ mod tests {
         assert!(name.ends_with(&format!("-{pid}")));
     }
 
+    fn test_owner() -> reaper::Owner {
+        reaper::Owner {
+            pid: 42,
+            instance: "token".to_string(),
+            host: "box".to_string(),
+        }
+    }
+
     #[test]
-    fn no_checkout_means_no_labels() {
-        // Production (no test-harness checkout env) → container carries no label.
-        assert!(container_labels_for(None).is_empty());
+    fn every_created_container_names_its_owner() {
+        // #7304: without these a container that outlives the app is
+        // indistinguishable from one the user made, so nothing may reap it.
+        let labels = container_labels_for(&test_owner(), true, None);
+        assert_eq!(labels.get(reaper::MANAGED_LABEL), Some(&"true".to_string()));
+        assert_eq!(labels.get(reaper::OWNER_PID_LABEL), Some(&"42".to_string()));
+        assert_eq!(
+            labels.get(reaper::OWNER_INSTANCE_LABEL),
+            Some(&"token".to_string())
+        );
+        assert_eq!(
+            labels.get(reaper::OWNER_HOST_LABEL),
+            Some(&"box".to_string())
+        );
+        assert_eq!(
+            labels.get(reaper::REMOVE_ON_EXIT_LABEL),
+            Some(&"true".to_string())
+        );
+        // No checkout label outside the test harness.
+        assert!(!labels.contains_key(CHECKOUT_LABEL_KEY));
+        assert_eq!(
+            container_labels_for(&test_owner(), false, None).get(reaper::REMOVE_ON_EXIT_LABEL),
+            Some(&"false".to_string())
+        );
     }
 
     #[test]
     fn checkout_is_stamped_under_the_termihub_checkout_label() {
         // The label the reaper filters on, carrying exactly this checkout's value
         // — so an orphaned app container is attributable to one checkout only.
-        let labels = container_labels_for(Some("termihub-test-5"));
+        let labels = container_labels_for(&test_owner(), true, Some("termihub-test-5"));
         assert_eq!(
             labels.get(CHECKOUT_LABEL_KEY),
             Some(&"termihub-test-5".to_string())
         );
-        assert_eq!(labels.len(), 1);
     }
 
     #[test]

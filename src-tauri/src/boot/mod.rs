@@ -1118,7 +1118,16 @@ fn seed_projection_regions(
             // A VNC side-channel transfer the quit cut off waits for its VNC
             // connection and shows why (#4205).
             let parked = crate::files::transfer::relaunch_graphical::park_interrupted(&pm);
-            seed_rehydrated_transfers(store.as_ref(), pm.load_incomplete_as_paused(), &parked);
+            let rehydrated = pm.load_incomplete_as_paused();
+            // Tear down the Docker containers a previous run left behind
+            // (#7304) — except the ones these transfers can still resume on.
+            if let Some(tasks) = app.handle().try_state::<app_tasks::AppTasks>() {
+                crate::session::container_reaper::spawn_orphan_reaper(
+                    &tasks,
+                    crate::session::container_reaper::transfer_container_ids(&rehydrated),
+                );
+            }
+            seed_rehydrated_transfers(store.as_ref(), rehydrated, &parked);
         }
         projection_state.projector.register_region(
             transfers_projection::projection::TRANSFERS_REGION,
