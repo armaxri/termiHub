@@ -1,6 +1,6 @@
 //! Links are opened with the host's environment from an AppImage (#7347).
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::path::Path;
 
 use super::*;
@@ -82,8 +82,13 @@ fn a_string_that_is_no_absolute_url_is_refused() {
     }
 }
 
+/// AppImages exist only on Linux; `HostEnv` recognises one only on Unix
+/// (`own_appdir` is `None` on Windows), like core's own tests.
+#[cfg(unix)]
 #[test]
 fn from_an_appimage_the_launchers_get_the_host_environment() {
+    use std::ffi::OsStr;
+
     let (vars, exe) = appimage_env();
     let host = HostEnv::from_vars(vars, Path::new(exe));
     assert!(!host.is_unchanged());
@@ -124,11 +129,39 @@ fn an_install_that_is_no_appimage_changes_nothing() {
     let ours = url_open_commands(url, &host);
     assert_eq!(ours.len(), plain.len());
     for (ours, plain) in ours.iter().zip(&plain) {
-        assert_eq!(ours.get_envs().count(), 0, "{ours:?}");
+        // Exactly the `open` crate's own environment (none on Unix; on
+        // Windows its `powershell.exe` launcher carries `OPEN_RS_TARGET`).
+        assert_eq!(
+            ours.get_envs().collect::<Vec<_>>(),
+            plain.get_envs().collect::<Vec<_>>(),
+            "{ours:?}"
+        );
         assert_eq!(ours.get_program(), plain.get_program());
         assert_eq!(
             ours.get_args().collect::<Vec<_>>(),
             plain.get_args().collect::<Vec<_>>()
+        );
+    }
+}
+
+/// Off Unix no AppImage runs: even the image's own variables and an
+/// executable inside `$APPDIR` leave the launchers untouched.
+#[cfg(not(unix))]
+#[test]
+fn off_unix_an_appimage_environment_changes_nothing() {
+    let (vars, exe) = appimage_env();
+    let host = HostEnv::from_vars(vars, Path::new(exe));
+    assert!(host.is_unchanged());
+
+    let url = "https://github.com/armaxri/termiHub";
+    let plain = open::commands(url);
+    let ours = url_open_commands(url, &host);
+    assert_eq!(ours.len(), plain.len());
+    for (ours, plain) in ours.iter().zip(&plain) {
+        assert_eq!(
+            ours.get_envs().collect::<Vec<_>>(),
+            plain.get_envs().collect::<Vec<_>>(),
+            "{ours:?}"
         );
     }
 }
