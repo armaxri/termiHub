@@ -18,6 +18,17 @@
 //! this needs; when it lacks one (a minimal image without `tail`, `stat` or
 //! `wc`), resume is **refused** and the transfer restarts from byte zero rather
 //! than risk a corrupt splice.
+//!
+//! **Replacing a file (#7360).** An upload over an existing container file
+//! never truncates it up front: it writes a hidden partial beside it
+//! (`RemoteDest::staged`, tagged with the transfer id so a relaunch finds it
+//! again) and moves that over the destination with `mv -f` — a `rename` within
+//! one folder — once every byte has arrived, giving it the original's mode
+//! first. A cancel or a failure removes only the partial. Where staging is
+//! impossible (a read-only folder, a symbolic link or a file with several hard
+//! links at the destination) the upload writes in place, as it did before,
+//! and the transfer says so (`inPlace`); a cancel then still keeps a file
+//! that was already there.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -25,15 +36,15 @@ use std::sync::Arc;
 use tokio::sync::OnceCell;
 use tracing::{debug, info, warn};
 
-use crate::backends::docker::{ContainerCaps, DockerTransferTarget};
+use crate::backends::docker::{ContainerCaps, DockerTransferTarget, UploadPlan};
 use crate::files::copy::{run_chunked_copy, ChunkedCopyOutcome, CopyPhase};
 
 use super::attempt::{
     apply_partial_gate, close_writer, drive_transfer, emit, guard_probe, guard_stall,
     local_fingerprint, local_partial_size, map_copy_outcome, open_local_dest, open_local_read,
     probe_timed_out, rehydrate_start_offset, settle_attempt, stop_reason, trim_remote_partial,
-    AttemptOutcome, AttemptsResult, LocalEnd, PartialProbe, Probed, ProgressReporter, ResumeCursor,
-    StopReason, STALL_TIMEOUT,
+    AttemptOutcome, AttemptsResult, LocalEnd, PartialProbe, Probed, ProgressReporter, RemoteDest,
+    ResumeCursor, StopReason, STALL_TIMEOUT,
 };
 use super::registry::{TransferHandle, TransferRegistry};
 use super::state::TransferEvent;
@@ -265,12 +276,15 @@ async fn run_attempts(
     target: &DockerTransferTarget,
     caps: &OnceCell<ContainerCaps>,
     direction: TransferDirection,
-    remote_path: &str,
+    remote: &RemoteDest,
     local: &LocalEnd,
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
 ) -> AttemptsResult {
+    // A download reads the destination's path; an upload writes the partial
+    // when it is staged (#7360).
+    let remote_path = remote.path();
     let mut attempt = 0u32;
     loop {
         if handle.is_cancelled() {
@@ -306,7 +320,7 @@ async fn run_attempts(
                 .await
                 {
                     Probed::Done(()) => {
-                        run_one(target, direction, remote_path, local, cursor, handle, sink).await
+                        run_one(target, direction, remote, local, cursor, handle, sink).await
                     }
                     Probed::Cancelled => {
                         handle.transition(TransferEvent::Cancel);
@@ -350,7 +364,7 @@ async fn run_attempts(
 async fn run_one(
     target: &DockerTransferTarget,
     direction: TransferDirection,
-    remote_path: &str,
+    remote: &RemoteDest,
     local: &LocalEnd,
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
@@ -366,6 +380,7 @@ async fn run_one(
     );
     let stop_handle = handle.clone();
     let offset = cursor.offset;
+    let remote_path = remote.path();
     let attempt_fut = async {
         match direction {
             TransferDirection::Download => {
@@ -384,7 +399,7 @@ async fn run_one(
                 })
             }
             TransferDirection::Upload => {
-                upload_attempt(
+                let outcome = upload_attempt(
                     target,
                     local.path(),
                     remote_path,
@@ -392,7 +407,16 @@ async fn run_one(
                     |t| reporter.report(t),
                     move || stop_reason(&stop_handle),
                 )
-                .await
+                .await?;
+                // Only a completed upload replaces the destination.
+                if let (AttemptOutcome::Completed { .. }, Some((work, dest))) =
+                    (outcome, remote.rename())
+                {
+                    target.replace_with(work, dest).await.map_err(|e| {
+                        DockerTransferError::Exec(format!("move the upload into place: {e}"))
+                    })?;
+                }
+                Ok(outcome)
             }
         }
     };
@@ -409,25 +433,53 @@ async fn run_one(
 }
 
 /// Best-effort cleanup of a partial destination on cancel. Either direction
-/// removes only what the transfer created, never a file the user had (#7299).
-///
-/// An upload writes the container file in place, so a cancel removes it only
-/// when it was not there before the upload (`existed`).
+/// removes only what the transfer created — its partial, or a destination
+/// that was not there when it started — never a file the user had (#7299,
+/// #7360).
 async fn cleanup_partial(
     target: &DockerTransferTarget,
     direction: TransferDirection,
-    remote_path: &str,
-    existed: bool,
+    remote: &RemoteDest,
     local: &LocalEnd,
 ) {
     match direction {
         TransferDirection::Download => local.discard().await,
-        TransferDirection::Upload if existed => {}
         TransferDirection::Upload => {
-            if let Err(e) = target.remove_file(remote_path).await {
-                debug!(error = %e, "could not remove partial Docker upload (best-effort)");
+            if let Some(path) = remote.removable() {
+                if let Err(e) = target.remove_file(path).await {
+                    debug!(error = %e, "could not remove partial Docker upload (best-effort)");
+                }
             }
         }
+    }
+}
+
+/// How an upload to `remote_path` writes it (#7360): staged where the
+/// container can move a partial over the destination, in place otherwise.
+/// The plan is cancel-aware and bounded (#4672); anything it cannot settle
+/// writes in place and keeps whatever is there.
+async fn plan_upload(
+    target: &DockerTransferTarget,
+    remote_path: &str,
+    handle: &TransferHandle,
+) -> RemoteDest {
+    let staged = RemoteDest::staged(remote_path, &handle.transfer_id);
+    let planned = guard_probe(
+        target.plan_upload(remote_path, staged.path()),
+        handle,
+        STALL_TIMEOUT,
+    )
+    .await;
+    match planned {
+        Probed::Done(UploadPlan::Staged) => staged,
+        Probed::Done(UploadPlan::InPlace { existed }) => RemoteDest::InPlace {
+            dest: remote_path.to_string(),
+            existed,
+        },
+        Probed::Cancelled | Probed::TimedOut => RemoteDest::InPlace {
+            dest: remote_path.to_string(),
+            existed: true,
+        },
     }
 }
 
@@ -458,6 +510,15 @@ pub async fn run_docker_transfer(
         &handle.transfer_id,
     )
     .await;
+    let remote = match direction {
+        TransferDirection::Upload => plan_upload(&target, &remote_path, &handle).await,
+        // A download only reads the container file.
+        TransferDirection::Download => RemoteDest::InPlace {
+            dest: remote_path.clone(),
+            existed: true,
+        },
+    };
+    handle.set_in_place(remote.in_place() && direction == TransferDirection::Upload);
     // Probe up front so the baseline fingerprint and total are meaningful; a
     // failed probe is retried by the first attempt.
     // The probe is cancel-aware and bounded (#4672): a cancel or a wedged
@@ -488,16 +549,6 @@ pub async fn run_docker_transfer(
             (None, 0)
         }
     };
-    // Whether an upload's destination was already there (#7299): a cancel
-    // must not delete it. Unknown counts as there.
-    let existed = match direction {
-        TransferDirection::Download => true,
-        TransferDirection::Upload => !matches!(
-            guard_probe(target.exists(&remote_path), &handle, STALL_TIMEOUT).await,
-            Probed::Done(Some(false))
-        ),
-    };
-    handle.set_in_place(direction == TransferDirection::Upload);
     let offset = rehydrate_start_offset(start_offset, &handle, baseline, BACKEND);
     handle.set_metrics(offset, total, 0);
     emit(&handle, &sink, TransferPhase::Transferring, None, None);
@@ -507,8 +558,8 @@ pub async fn run_docker_transfer(
         total,
         baseline,
     };
-    let (target, caps, remote_path, local, handle, sink) =
-        (&target, &caps, &remote_path, &local, &handle, &sink);
+    let (target, caps, remote, local, handle, sink) =
+        (&target, &caps, &remote, &local, &handle, &sink);
     drive_transfer(
         handle,
         &registry,
@@ -520,7 +571,7 @@ pub async fn run_docker_transfer(
                 target,
                 caps,
                 direction,
-                remote_path,
+                remote,
                 local,
                 &mut cursor,
                 handle,
@@ -529,10 +580,14 @@ pub async fn run_docker_transfer(
             .await;
             (result, cursor)
         },
-        || cleanup_partial(target, direction, remote_path, existed, local),
+        || cleanup_partial(target, direction, remote, local),
     )
     .await;
 }
+
+#[cfg(all(test, unix))]
+#[path = "docker_replace_tests.rs"]
+mod replace_tests;
 
 #[cfg(test)]
 mod tests {

@@ -3234,9 +3234,14 @@ STREAM` and `MDTM` are supported, and `SIZE` + `MDTM` fingerprint the remote
   `core/src/backends/ssh/sftp_replace.rs`) after copying the replaced file's
   mode onto it; FTP uses `RNFR`/`RNTO` when the server lets `RNTO` replace an
   existing file (probed once per server, `core/src/backends/ftp/replace.rs`).
+  A Docker container does it with two `docker exec` scripts (#7360,
+  `core/src/backends/docker/transfer.rs`): one plans the upload before any
+  byte is written (it creates the partial to prove the folder allows it), the
+  other copies the replaced file's mode (and, where allowed, its owner) onto
+  the partial and `mv -f`s it over the destination.
   Where that is not possible — no posix-rename, a symlinked or hard-linked
   destination, a folder that refuses the partial, an FTP server that will not
-  rename over a file, a Docker or agent-hosted end (the agent protocol has no
+  rename over a file, an agent-hosted end (the agent protocol has no
   replacing rename yet) — the transfer writes in place as before, its row is
   flagged `inPlace`, and its Cancel control says the remote file may be left
   partly written. Either way a cancel removes only what the transfer created
