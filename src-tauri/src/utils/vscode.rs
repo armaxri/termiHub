@@ -21,7 +21,9 @@ fn vscode_command_impl() -> Command {
 
 #[cfg(not(windows))]
 fn vscode_command_impl() -> Command {
-    Command::new("code")
+    // From the AppImage, VS Code gets the host's environment, not the image's
+    // GTK and library paths (#7305); a plain `Command::new` everywhere else.
+    termihub_core::util::host_env::host_command("code")
 }
 
 /// Check if VS Code CLI (`code`) is available on PATH.

@@ -332,6 +332,40 @@ where
     })
 }
 
+/// The command [`execute_local_process`] starts: `program` with the discrete
+/// `args`, piped output, and the environment of the host (`host`).
+fn local_process_command(
+    program: &Program,
+    args: &[String],
+    host: &termihub_core::util::host_env::HostEnv,
+) -> Command {
+    // Direct argv — NEVER a shell. `program` + discrete `args`, no interpolation.
+    // The judged file itself: the OS gets no name to search for again.
+    let mut command = Command::new(&program.path);
+    // Run from the AppImage, the program gets the host's environment, not the
+    // image's private library and Python paths (#7305). No change elsewhere.
+    host.apply(command.as_std_mut());
+    // A program found by its name still sees that name.
+    #[cfg(unix)]
+    if let Some(name) = &program.bare_name {
+        command.arg0(name);
+    }
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    // Suppress the console-window flash on Windows. No-op elsewhere.
+    // (`tokio::process::Command::creation_flags` is inherent — no `CommandExt`.)
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
 /// Spawn `program` with the discrete `args`, stream its output as `(stream, line)`
 /// pairs on `output_tx`, and wait for it to finish — bounded by `timeout` and
 /// cancellable through `token`.
@@ -352,27 +386,11 @@ async fn execute_local_process(
 ) -> Result<LocalProcessOutcome, TerminalError> {
     let shown = program.path.display();
 
-    // Direct argv — NEVER a shell. `program` + discrete `args`, no interpolation.
-    // The judged file itself: the OS gets no name to search for again.
-    let mut command = Command::new(&program.path);
-    // A program found by its name still sees that name.
-    #[cfg(unix)]
-    if let Some(name) = &program.bare_name {
-        command.arg0(name);
-    }
-    command
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    // Suppress the console-window flash on Windows. No-op elsewhere.
-    // (`tokio::process::Command::creation_flags` is inherent — no `CommandExt`.)
-    #[cfg(windows)]
-    {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
+    let mut command = local_process_command(
+        program,
+        args,
+        termihub_core::util::host_env::HostEnv::current(),
+    );
 
     let mut child = command.spawn().map_err(|e| {
         TerminalError::AutomationError(format!("failed to spawn local process '{shown}': {e}"))
@@ -752,6 +770,47 @@ mod tests {
             path: path.into(),
             bare_name: None,
         }
+    }
+
+    /// From the AppImage a program an automation runs gets the host's
+    /// environment, not the image's (#7305); the image here is synthetic.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_local_process_does_not_see_the_appimage_environment() {
+        use std::ffi::OsString;
+        use termihub_core::util::host_env::HostEnv;
+
+        let d = "/tmp/.mount_termiHabc123";
+        let image = [
+            ("APPDIR", d.to_string()),
+            ("PYTHONHOME", format!("{d}/usr/")),
+            ("LD_LIBRARY_PATH", format!("{d}/usr/lib/:")),
+            ("PATH", format!("{d}/usr/bin/:/usr/bin:/bin")),
+        ]
+        .map(|(k, v)| (OsString::from(k), OsString::from(v)));
+        let exe = format!("{d}/usr/bin/termihub");
+        let host = HostEnv::from_vars(image.clone(), Path::new(&exe));
+
+        let env_of = |host: &HostEnv| {
+            let mut command = local_process_command(&program("/usr/bin/env"), &[], host);
+            // The app's (image's) environment, as the child would inherit it.
+            command.as_std_mut().envs(image.iter().cloned());
+            host.apply(command.as_std_mut());
+            command
+        };
+        let out = env_of(&host).output().await.expect("run env");
+        let seen = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(!seen.contains(d), "the image leaked:\n{seen}");
+        assert!(!seen.contains("PYTHONHOME="), "{seen}");
+        assert!(seen.contains("PATH=/usr/bin:/bin\n"), "{seen}");
+
+        // What the command itself was told, before any environment is faked.
+        let command = local_process_command(&program("/usr/bin/env"), &[], &host);
+        let told: Vec<_> = command.as_std().get_envs().collect();
+        assert!(told.contains(&(std::ffi::OsStr::new("PYTHONHOME"), None)));
+        // Outside an AppImage the command is told nothing.
+        let plain = local_process_command(&program("/usr/bin/env"), &[], &HostEnv::default());
+        assert_eq!(plain.as_std().get_envs().count(), 0);
     }
 
     /// The judged file is what starts, under the name it was asked for by.

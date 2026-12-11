@@ -1,7 +1,8 @@
 //! Docker / Podman availability and image probes.
 //!
-//! Every probe spawns through [`no_window_command`] so the GUI-subsystem app
-//! never flashes a console window on Windows (#3814).
+//! Every probe spawns through [`host_command`], so the GUI-subsystem app never
+//! flashes a console window on Windows (#3814) and, run from an AppImage, the
+//! CLI and its credential helpers get the host's environment (#7305).
 //!
 //! The CLI is spawned by its absolute path when it is found on `PATH` or in a
 //! well-known install directory (Homebrew, Nix, the Docker Desktop and Podman
@@ -10,7 +11,7 @@
 
 use std::path::PathBuf;
 
-use termihub_core::util::no_window::no_window_command;
+use termihub_core::util::host_env::host_command;
 use termihub_core::util::program_dirs::resolve_program;
 
 /// Install directories of the container CLIs beyond the shared well-known
@@ -31,7 +32,7 @@ fn container_cli(name: &str) -> String {
 
 /// Check if Docker is available and running.
 pub fn is_docker_available() -> bool {
-    no_window_command(container_cli("docker"))
+    host_command(container_cli("docker"))
         .args(["info"])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -57,7 +58,7 @@ pub fn is_podman_installed() -> bool {
 
 /// Whether the container CLI `name` runs and answers `--version`.
 fn cli_answers_version(name: &str) -> bool {
-    no_window_command(container_cli(name))
+    host_command(container_cli(name))
         .args(["--version"])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -70,7 +71,7 @@ fn cli_answers_version(name: &str) -> bool {
 ///
 /// Filters out images with `<none>` repository or tag.
 pub fn list_docker_images() -> Vec<String> {
-    let output = no_window_command(container_cli("docker"))
+    let output = host_command(container_cli("docker"))
         .args(["images", "--format", "{{.Repository}}:{{.Tag}}"])
         .output();
 
@@ -86,7 +87,7 @@ pub fn list_docker_images() -> Vec<String> {
 
 /// Check if Podman is available and running.
 pub fn is_podman_available() -> bool {
-    no_window_command(container_cli("podman"))
+    host_command(container_cli("podman"))
         .args(["info"])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -99,7 +100,7 @@ pub fn is_podman_available() -> bool {
 ///
 /// Filters out images with `<none>` repository or tag.
 pub fn list_podman_images() -> Vec<String> {
-    let output = no_window_command(container_cli("podman"))
+    let output = host_command(container_cli("podman"))
         .args(["images", "--format", "{{.Repository}}:{{.Tag}}"])
         .output();
 
