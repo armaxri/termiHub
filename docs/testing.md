@@ -1060,6 +1060,19 @@ Docker-daemon boundary is the same one behind the [SSH-tunnel macOS
 carve-out](#per-feature-walkthrough-triage-3695) (the live tunnel UI tests run
 on macOS against the native loopback sshd instead, #4005) and ADR-5.
 
+**A skip that waits for a fix names its tracker, and goes when the tracker
+closes (#7322).** The Test Hygiene lane runs
+`scripts/internal/check-skip-trackers.mjs` daily. It collects the issue numbers
+cited in skip reasons: the `reason` of an allowlist fragment (plus an optional
+`_tracker` key and "tracked in #N" / "until #N" in its `why`), the arguments of
+`pytest.skip`, `pytest.xfail`, `mark.skip`, `mark.skipif` and `mark.xfail` in
+the harness, and Rust `#[ignore = "..."]` reasons. It fails when one of them is
+closed. A permanent skip may keep citing the closed issue that introduced it:
+list that issue in
+[`tests/system/skip-trackers-settled.json`](../tests/system/skip-trackers-settled.json)
+with one sentence on why the skip stays. `--list` prints the citations without
+asking GitHub.
+
 ### Runner-tool preflight (#5340)
 
 A lane missing a runner tool used to show it as one setup error per test that
@@ -1185,9 +1198,21 @@ counts it came from. To raise a budget, **add** a fragment named
 `<issue>-<slug>.json`; do not edit a seed number. Fixing the race is always the
 better change.
 
-Tests that rerun on two consecutive nights get a tracking issue. The coordinator
-files it from the JSON artifact or the step summary. Nothing in the harness files
-issues. The machinery tests are in `tests/system/tests/test_rerun_budget.py`.
+Each bulk lane's budget is 3 (#7322; the 2026-11 seed was 8, when the lanes
+absorbed 2–5 a night; they now absorb 0–2). A test bounds every lane at 3.
+
+**Repeat offenders (#7322).** The budget has no memory across nights, so a race
+that passes on its retry every night would stay inside it. Each bulk leg uploads
+its report as a small `rerun-report-<os>-<branch>` artifact, and the daily
+**Test Hygiene** lane (`test-hygiene.yml`) runs
+`scripts/internal/rerun-repeat-offenders.mjs` over the last five develop
+nightlies. It fails when a test that passed only on a retry in the newest
+nightly also did so in an earlier one. Only the newest night can trip it, so the
+rule goes quiet as soon as the race is fixed. Find the root cause (#6353); do not
+raise a budget for it.
+
+Nothing in the harness files issues. The machinery tests are in
+`tests/system/tests/test_rerun_budget.py`.
 
 ### Crash guard (#6370)
 
