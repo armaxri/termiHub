@@ -2369,8 +2369,8 @@ run them on a Windows machine with two distributions:
 [`update-rehearsal.yml`](../.github/workflows/update-rehearsal.yml) proves the in-place update
 path end to end without a release and without the real updater key. It runs after `develop`
 pushes that touch the updater path and weekly as a scheduled lane (Saturdays, dispatched by
-`scheduled-dispatch.yml`; the heartbeat fails when it has no green `develop` run for 8 days,
-#7308); never per PR.
+`scheduled-dispatch.yml`; the heartbeat fails when it has no green `develop` run for 8
+days, see #7308); never per PR.
 
 | Step | What runs                                                                                                                                                                                                                                                                                                                |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
