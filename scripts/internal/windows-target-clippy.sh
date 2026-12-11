@@ -53,7 +53,7 @@ fi
 # (e.g. a clang wrapper with --target=x86_64-w64-mingw32 and the mingw headers).
 CROSS_CC="${CC_x86_64_pc_windows_gnu:-$CROSS_CC}"
 if ! "$CROSS_CC" --version >/dev/null 2>&1; then
-    missing+=("$CROSS_CC (Ubuntu: apt-get install gcc-mingw-w64-x86-64; macOS: brew install mingw-w64)")
+    missing+=("$CROSS_CC (Ubuntu: the gcc-mingw-w64-x86-64 package; macOS: brew install mingw-w64)")
 fi
 if [ "${#missing[@]}" -gt 0 ]; then
     echo "windows-target-clippy: missing ${missing[*]}" >&2
