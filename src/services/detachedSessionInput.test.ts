@@ -4,6 +4,10 @@ const sendInput = vi.fn();
 vi.mock("@/services/api", () => ({
   sendInput: (...args: unknown[]) => sendInput(...args),
 }));
+const toastFailure = vi.fn();
+vi.mock("@/components/ui", () => ({
+  toast: { failure: (...args: unknown[]) => toastFailure(...args) },
+}));
 vi.mock("@/utils/frontendLog", () => ({
   frontendLog: vi.fn(),
   frontendError: vi.fn(),
@@ -27,6 +31,7 @@ describe("sendInputDetached (#5384)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     sendInput.mockReset();
+    toastFailure.mockReset();
     vi.mocked(frontendLog).mockReset();
     vi.mocked(frontendError).mockReset();
   });
@@ -51,6 +56,35 @@ describe("sendInputDetached (#5384)", () => {
     // Traced, not surfaced: the session's exit path owns telling the user.
     expect(frontendLog).toHaveBeenCalledWith("terminal", expect.stringContaining("already ended"));
     expect(frontendError).not.toHaveBeenCalled();
+  });
+
+  it("tells the user when a live session did not take the input (#7317)", async () => {
+    const timedOut = {
+      code: "timeout",
+      details: null,
+      message: "input not sent after 30 s: input queue full",
+    };
+    sendInput.mockRejectedValue(timedOut);
+    await expect(sendInputDetached("s1", "AT\r", "typed input")).resolves.toBe(false);
+    await expect(sendInputDetached("s1", "AT\r", "typed input")).resolves.toBe(false);
+    // Not "already ended": the session is alive, and the input is missing.
+    expect(frontendLog).not.toHaveBeenCalled();
+    expect(frontendError).toHaveBeenCalledTimes(2);
+    // One replaceable toast per session, however many keystrokes failed.
+    expect(toastFailure).toHaveBeenCalledTimes(2);
+    for (const call of toastFailure.mock.calls) {
+      expect(call[0]).toEqual({
+        title: "Input wasn't sent",
+        reason: timedOut.message,
+        id: "input-not-sent-s1",
+      });
+    }
+  });
+
+  it("does not toast for input dropped to an ended session", async () => {
+    sendInput.mockRejectedValue(WRITE_FAILED);
+    await sendInputDetached("gone", "x", "typed input");
+    expect(toastFailure).not.toHaveBeenCalled();
   });
 
   it("surfaces a genuine failure on a live session as an error", async () => {

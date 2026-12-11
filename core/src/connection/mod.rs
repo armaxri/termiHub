@@ -28,6 +28,7 @@ pub mod graphical_resolution;
 // The shared SSH Tunnel group of the graphical types (VNC, RDP, #4865).
 #[cfg(any(feature = "vnc", feature = "rdp-sidecar"))]
 pub mod graphical_ssh_tunnel;
+pub mod input_queue;
 pub mod lifecycle;
 pub mod plugin_type_id;
 // Outbound proxy rows: the SSH backend's Proxy group, the graphical SSH

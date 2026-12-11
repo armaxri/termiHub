@@ -15,6 +15,7 @@ mod reaper;
 mod reattach;
 mod runtime;
 mod shell;
+mod stream;
 mod transfer;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -58,7 +59,7 @@ use self::monitoring::docker_monitoring_provider;
 use self::process::docker_process_manager;
 use self::shell::{shell_command, AUTO_SHELL_LABEL};
 
-use crate::output::OUTPUT_CHANNEL_CAPACITY;
+use crate::output::early::EarlyOutput;
 
 /// Default container name prefix.
 const CONTAINER_PREFIX: &str = "termihub";
@@ -80,6 +81,9 @@ pub struct Docker {
     /// the channel. The reader task also holds a reference and picks up
     /// the replacement on its next iteration.
     output_tx: Arc<Mutex<Option<OutputSender>>>,
+    /// Holds the connect-time output channel until the first subscriber takes
+    /// it, so the exec's first output (a prompt, a banner) is not lost (#7317).
+    early_output: EarlyOutput,
     /// File browser provider, created on connect.
     file_browser_provider: Option<Arc<DockerFileBrowser>>,
     /// System-monitoring provider, created on connect (#3182). Reads `/proc`
@@ -219,6 +223,7 @@ impl Docker {
         Self {
             state: None,
             output_tx: Arc::new(Mutex::new(None)),
+            early_output: EarlyOutput::new(),
             file_browser_provider: None,
             monitoring_provider: None,
             process_manager: None,
@@ -1308,10 +1313,17 @@ impl ConnectionType for Docker {
             let exit_status = exit::ExitStatusSlot::default();
 
             // Set up stdin channel.
-            let (stdin_tx, mut stdin_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
+            let (stdin_tx, stdin_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
 
             match exec_result {
-                StartExecResults::Attached { mut output, input } => {
+                StartExecResults::Attached { output, input } => {
+                    // Open the output channel before the reader starts, and
+                    // hold its receiver for the first subscriber (#7317): what
+                    // the exec prints before anyone subscribed — the first
+                    // prompt — then waits in the channel instead of being
+                    // discarded.
+                    self.early_output.open(&self.output_tx);
+
                     // Spawn reader task: forwards exec output to the output channel.
                     let alive_clone = alive.clone();
                     let output_tx_clone = self.output_tx.clone();
@@ -1322,30 +1334,8 @@ impl ConnectionType for Docker {
                         container_id: container_id.clone(),
                     };
                     tokio::spawn(async move {
-                        while alive_clone.load(Ordering::SeqCst) {
-                            match output.next().await {
-                                Some(Ok(log_output)) => {
-                                    let bytes = log_output.into_bytes();
-                                    if bytes.is_empty() {
-                                        continue;
-                                    }
-                                    // Clone the sender out of the lock before awaiting.
-                                    let sender =
-                                        output_tx_clone.lock().ok().and_then(|guard| guard.clone());
-                                    if let Some(sender) = sender {
-                                        if sender.send(bytes.to_vec()).await.is_err() {
-                                            break;
-                                        }
-                                    }
-                                    // No subscriber yet — discard output and keep reading.
-                                }
-                                Some(Err(e)) => {
-                                    warn!("Docker exec output error: {e}");
-                                    break;
-                                }
-                                None => break,
-                            }
-                        }
+                        let chunks = output.map(|item| item.map(|log| log.into_bytes().to_vec()));
+                        stream::forward_exec_output(chunks, &alive_clone, &output_tx_clone).await;
                         // Ended on its own (#5783): record how, then close the
                         // output so the session owner sees the session end.
                         exit::finish_session(
@@ -1358,23 +1348,13 @@ impl ConnectionType for Docker {
                         alive_clone.store(false, Ordering::SeqCst);
                     });
 
-                    // Spawn stdin writer task: forwards stdin channel to exec input.
+                    // Spawn stdin writer task: forwards stdin channel to exec
+                    // input. A failed write marks the session dead (#7317).
                     let alive_clone = alive.clone();
+                    let output_tx_clone = self.output_tx.clone();
                     tokio::spawn(async move {
-                        let mut input = input;
-                        while alive_clone.load(Ordering::SeqCst) {
-                            match stdin_rx.recv().await {
-                                Some(data) => {
-                                    if input.write_all(&data).await.is_err() {
-                                        break;
-                                    }
-                                    if input.flush().await.is_err() {
-                                        break;
-                                    }
-                                }
-                                None => break,
-                            }
-                        }
+                        stream::run_stdin_writer(input, stdin_rx, &alive_clone, &output_tx_clone)
+                            .await;
                     });
                 }
                 StartExecResults::Detached => {
@@ -1456,6 +1436,9 @@ impl ConnectionType for Docker {
             if let Ok(mut guard) = self.output_tx.lock() {
                 *guard = None;
             }
+            // Drop a connect-time receiver nobody took, so a reader parked on
+            // the full channel stops (#7317).
+            self.early_output.clear();
 
             // Stop (and optionally remove) the container — best-effort, errors
             // logged not propagated. Shared with the `Drop` guard so both paths
@@ -1492,10 +1475,18 @@ impl ConnectionType for Docker {
             .as_ref()
             .ok_or_else(|| SessionError::NotRunning("Not connected".to_string()))?;
 
-        state
-            .stdin_tx
-            .try_send(data.to_vec())
-            .map_err(|e| SessionError::Io(std::io::Error::other(format!("Write failed: {e}"))))
+        // A full queue (the container's program stopped reading its stdin) is
+        // retryable, not a dead session (#7317): the caller is held back until
+        // there is room instead of its input being dropped.
+        crate::connection::input_queue::queue_input(&state.stdin_tx, data)
+    }
+
+    /// A tab close while a caller waits for room in the input queue (#7317):
+    /// the session reads as gone at once, so the wait ends and the close goes on.
+    fn interrupt_io(&self) {
+        if let Some(state) = self.state.as_ref() {
+            state.alive.store(false, Ordering::SeqCst);
+        }
     }
 
     fn resize(&self, cols: u16, rows: u16) -> Result<(), SessionError> {
@@ -1522,11 +1513,7 @@ impl ConnectionType for Docker {
     }
 
     fn subscribe_output(&self) -> OutputReceiver {
-        let (tx, rx) = tokio::sync::mpsc::channel(OUTPUT_CHANNEL_CAPACITY);
-        if let Ok(mut guard) = self.output_tx.lock() {
-            *guard = Some(tx);
-        }
-        rx
+        self.early_output.subscribe(&self.output_tx)
     }
 
     fn monitoring(&self) -> Option<&dyn MonitoringProvider> {
@@ -2487,6 +2474,49 @@ mod tests {
             stdin_tx,
             disconnected,
         })
+    }
+
+    /// #7317: when the container's program stops reading its stdin the writer
+    /// stalls and the queue fills. That is retryable, never a "write failed"
+    /// (which the desktop files under "session already ended" and drops).
+    #[tokio::test]
+    async fn a_full_input_queue_is_retryable_not_a_dead_session() {
+        // An unmanaged, already-"disconnected" state: nothing is torn down.
+        let Some(mut state) = fake_connected_state(true, false) else {
+            return; // no client constructable here — skip
+        };
+        let (stdin_tx, mut stdin_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(1);
+        state.stdin_tx = stdin_tx;
+        let mut docker = Docker::new();
+        docker.state = Some(state);
+
+        docker.write(b"ls").unwrap();
+        let full = docker.write(b"\n").unwrap_err();
+        assert!(full.is_input_queue_full(), "got: {full}");
+        assert!(
+            docker.is_connected(),
+            "a full queue does not end the session"
+        );
+
+        assert_eq!(stdin_rx.recv().await.as_deref(), Some(&b"ls"[..]));
+        docker.write(b"\n").unwrap();
+
+        // A tab close interrupts a caller waiting for room.
+        docker.interrupt_io();
+        assert!(!docker.is_connected());
+    }
+
+    /// The first subscriber takes the channel `connect` opened, with the
+    /// exec's early output still in it (#7317); a later one replaces it.
+    #[tokio::test]
+    async fn the_first_subscriber_gets_the_connect_time_channel() {
+        let docker = Docker::new();
+        docker.early_output.open(&docker.output_tx);
+        let sender = docker.output_tx.lock().unwrap().clone().expect("sender");
+        sender.send(b"root@box:/# ".to_vec()).await.unwrap();
+
+        let mut first = docker.subscribe_output();
+        assert_eq!(first.recv().await.as_deref(), Some(&b"root@box:/# "[..]));
     }
 
     /// Double-teardown guard for CORE-020: a `ConnectedState` already torn down
