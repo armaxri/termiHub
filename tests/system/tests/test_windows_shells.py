@@ -311,6 +311,27 @@ class TestWindowsShells(
         assert "Windows" in self.wait_for_path_contains("Windows")
         self.switch_to_connections_sidebar()
 
+    # ── #7185: the "This PC" menu lists the drives and switches to one ──────────
+    def test_this_pc_menu_lists_the_drives_and_opens_one(self):
+        # Never driven through the app before #7325 (audit 2026-12, T-04): the
+        # menu exists only on Windows and the drive list is `cfg(windows)`.
+        self.close_all_tabs()
+        name = unique_name("win-drives")
+        self.create_local_connection(name, shell="powershell", connect=True)
+        self.wait(self.has_terminal, what="the shell to be readable")
+        start = self.open_file_browser()
+        current = drive_letter_of(start)
+        assert current, f"the browser shows no drive path: {start!r}"
+
+        letters = self.open_drive_menu()
+        assert current in letters, f"the menu lists {letters}, the browser is on {current}:"
+        assert not self.driver.exists("file-browser-drives-error")
+        root = self.switch_drive(current)
+        assert is_drive_root(root), f"picking {current}: opened {root!r}, not the drive's root"
+        # The switch is one step of the folder history (#7101): Back returns.
+        assert self.history_step("back") == start
+        self.switch_to_connections_sidebar()
+
 
 @skip_on_non_windows
 @skip_without_wsl
