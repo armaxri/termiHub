@@ -846,6 +846,12 @@ pub struct RemoteFileBrowserProxy {
     ///
     /// [`RangedTransferTarget::truncate`]: termihub_core::files::transfer::ranged::RangedTransferTarget::truncate
     file_truncate: bool,
+    /// The agent renames over a file (`fileReplace`, protocol 0.57.0,
+    /// #7361), so a queued upload is staged in a partial and moved into
+    /// place when it is done (see [`RangedTransferTarget::plan_replace`]).
+    ///
+    /// [`RangedTransferTarget::plan_replace`]: termihub_core::files::transfer::ranged::RangedTransferTarget::plan_replace
+    file_replace: bool,
     /// The agent-side saved connection definition the session was opened
     /// from, if any — with `agent_id`, the identity a queued transfer records
     /// so a relaunch after a restart can find the reopened session (#4114).
@@ -953,7 +959,7 @@ pub(crate) fn hosted_attribute_ops(
 mod ranged;
 mod serial_line;
 mod session_caps;
-pub(crate) use ranged::{confirm_truncated, truncate_params};
+pub(crate) use ranged::{confirm_truncated, replace_plan, truncate_params};
 use session_caps::RemoteSessionTarget;
 
 /// Message of the `agent_outdated` file-browser failure (#3242).
@@ -3863,6 +3869,9 @@ mod tests {
 
     /// Crashed agent-hosted uploads trimmed back to their checkpoint (#5736).
     mod truncate_tests;
+
+    /// A staged upload through an agent that renames over a file (#7361).
+    mod replace_tests;
 
     /// The negotiated SSH algorithms of agent-hosted sessions (#5896).
     mod ssh_algorithms_tests;
