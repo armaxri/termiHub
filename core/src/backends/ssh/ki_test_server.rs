@@ -135,6 +135,11 @@ struct KiServer {
     script: Arc<Script>,
     observed: Arc<Mutex<Observed>>,
     round: usize,
+    /// Echo each typed line as its own message, the way a PTY echoes a paste
+    /// in many small pieces (#7294), instead of one message per packet.
+    line_echo: bool,
+    /// Jump-host channels: relayed, never echoed by the shell's `data`.
+    relays: std::collections::HashSet<ChannelId>,
 }
 
 fn partial(round: &Round) -> Auth {
@@ -232,6 +237,70 @@ impl russh::server::Handler for KiServer {
         Ok(())
     }
 
+    /// A jump host (#7294): relay the channel to the address asked for on
+    /// loopback, so a test can chain a session through this server. The
+    /// channel is always read (into an unbounded queue), so this test server
+    /// never parks its own connection the way a bare relay would.
+    async fn channel_open_direct_tcpip(
+        &mut self,
+        channel: Channel<Msg>,
+        host_to_connect: &str,
+        port_to_connect: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: russh::server::ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let Ok(port) = u16::try_from(port_to_connect) else {
+            return Ok(());
+        };
+        let Ok(target) = tokio::net::TcpStream::connect((host_to_connect, port)).await else {
+            return Ok(());
+        };
+        self.relays.insert(channel.id());
+        reply.accept().await;
+        let (mut from_client, to_client) = channel.split();
+        let (mut from_target, mut to_target) = target.into_split();
+        let (queue_tx, mut queue_rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+        tokio::spawn(async move {
+            while let Some(msg) = from_client.wait().await {
+                match msg {
+                    russh::ChannelMsg::Data { data } => {
+                        if queue_tx.send(data.to_vec()).is_err() {
+                            break;
+                        }
+                    }
+                    russh::ChannelMsg::Eof | russh::ChannelMsg::Close => break,
+                    _ => {}
+                }
+            }
+        });
+        tokio::spawn(async move {
+            while let Some(data) = queue_rx.recv().await {
+                if to_target.write_all(&data).await.is_err() {
+                    break;
+                }
+            }
+            let _ = to_target.shutdown().await;
+        });
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 32 * 1024];
+            loop {
+                match from_target.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if to_client.data(&buf[..n]).await.is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+            let _ = to_client.eof().await;
+        });
+        Ok(())
+    }
+
     async fn pty_request(
         &mut self,
         channel: ChannelId,
@@ -283,6 +352,10 @@ impl russh::server::Handler for KiServer {
         data: &[u8],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if self.relays.contains(&channel) {
+            // Russh hands a relayed channel's data here too; the relay has it.
+            return Ok(());
+        }
         self.observed
             .lock()
             .expect("observed")
@@ -295,7 +368,13 @@ impl russh::server::Handler for KiServer {
             // channel close, no exit status and no disconnect message.
             return Err(russh::Error::Disconnect);
         }
-        session.data(channel, data.to_vec())?;
+        if self.line_echo {
+            for piece in data.split_inclusive(|b| *b == b'\r' || *b == b'\n') {
+                session.data(channel, piece.to_vec())?;
+            }
+        } else {
+            session.data(channel, data.to_vec())?;
+        }
         if line == SHELL_HANGUP {
             session.eof(channel)?;
             session.exit_signal_request(channel, russh::Sig::HUP, false, "", "")?;
@@ -333,6 +412,8 @@ pub fn serve(script: Script) -> (tokio::io::DuplexStream, Arc<Mutex<Observed>>) 
         script: Arc::new(script),
         observed: observed.clone(),
         round: 0,
+        line_echo: false,
+        relays: Default::default(),
     };
     let (client_io, server_io) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move {
@@ -398,7 +479,23 @@ impl Drop for TcpServer {
 /// fresh exchange of `script`. Must be called inside a Tokio runtime, which
 /// then drives the server.
 pub async fn serve_tcp(script: Script) -> std::io::Result<TcpServer> {
-    serve_tcp_with(script, server_config()).await
+    serve_tcp_with(script, server_config(), false).await
+}
+
+/// [`serve_tcp`] with a shell that echoes every typed line as its own
+/// message (#7294): a large paste comes back as many small messages, the
+/// way a real PTY echoes it. `window_size` is the window the server gives
+/// each channel: a small one makes a paste wait on window adjusts while its
+/// echo comes back, as over a slow link.
+pub async fn serve_tcp_line_echo(script: Script, window_size: u32) -> std::io::Result<TcpServer> {
+    let config = russh::server::Config {
+        keys: vec![host_key()],
+        auth_rejection_time: std::time::Duration::ZERO,
+        auth_rejection_time_initial: Some(std::time::Duration::ZERO),
+        window_size,
+        ..Default::default()
+    };
+    serve_tcp_with(script, Arc::new(config), true).await
 }
 
 /// [`serve_tcp`] with the server identifying itself as `server_id`
@@ -408,12 +505,13 @@ pub async fn serve_tcp_identified_as(
     script: Script,
     server_id: &'static str,
 ) -> std::io::Result<TcpServer> {
-    serve_tcp_with(script, config_identified_as(Some(server_id))).await
+    serve_tcp_with(script, config_identified_as(Some(server_id)), false).await
 }
 
 async fn serve_tcp_with(
     script: Script,
     server_config: Arc<russh::server::Config>,
+    line_echo: bool,
 ) -> std::io::Result<TcpServer> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
     let addr = listener.local_addr()?;
@@ -426,6 +524,8 @@ async fn serve_tcp_with(
                 script: script.clone(),
                 observed: task_observed.clone(),
                 round: 0,
+                line_echo,
+                relays: Default::default(),
             };
             let config = server_config.clone();
             tokio::spawn(async move {
