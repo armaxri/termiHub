@@ -879,6 +879,15 @@ export async function collectWindowLayouts(): Promise<WindowLayoutReport[]> {
 }
 
 /**
+ * Whether this window is the one that saves the last session (#7303): the main
+ * window while it exists, otherwise the oldest surviving window. The backend
+ * elects it, so two windows never both hold the role.
+ */
+export async function isSessionSaver(): Promise<boolean> {
+  return await invoke<boolean>("is_session_saver");
+}
+
+/**
  * Take (and clear) the tab groups this window should hydrate on boot when it was
  * spawned by a multi-window restore (#1925). `null` for a window that was not
  * restore-spawned.

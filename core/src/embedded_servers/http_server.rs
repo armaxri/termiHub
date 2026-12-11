@@ -20,6 +20,7 @@ use tower_http::services::ServeDir;
 use super::activity::{AccessRecord, TransferGuard};
 use super::auth_guard::{secret_eq, LoginThrottle, LOCKOUT};
 use super::config::{AtomicServerStats, EmbeddedServerConfig, HttpBasicAuth};
+use super::confine::{self, Resolved};
 use super::service::BindSignal;
 use super::shutdown::ShutdownSignal;
 
@@ -421,21 +422,16 @@ async fn dir_listing_handler(
     axum::extract::OriginalUri(uri): axum::extract::OriginalUri,
 ) -> Response {
     let url_path = uri.path();
-    // Resolve the filesystem path, rejecting traversal outside root.
+    // Resolve the filesystem path, rejecting anything outside the root. (The
+    // confinement gate in front of the file service has already refused a
+    // link that leaves it; this keeps the handler safe on its own.)
     let rel = url_path.trim_start_matches('/');
-    let full_path = root.join(rel);
-    let full_path = match full_path.canonicalize() {
-        Ok(p) => p,
-        Err(_) => return StatusCode::NOT_FOUND.into_response(),
-    };
-    let root_canon = match root.canonicalize() {
-        Ok(p) => p,
+    let full_path = match confine::resolve_existing(&root, &root.join(rel)).await {
+        Ok(Resolved::Inside(path)) => path,
+        Ok(Resolved::Outside) => return StatusCode::FORBIDDEN.into_response(),
+        Ok(Resolved::Missing) => return StatusCode::NOT_FOUND.into_response(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    // Security: reject paths that escape the root.
-    if !full_path.starts_with(&root_canon) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
     if !full_path.is_dir() {
         // Not a directory (e.g. a genuinely missing path) — 404.
         return StatusCode::NOT_FOUND.into_response();
@@ -443,6 +439,50 @@ async fn dir_listing_handler(
     match directory_listing_html(&full_path, url_path) {
         Ok(html) => Html(html).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// The filesystem path a request path names under `root`, decoded the way
+/// [`ServeDir`] decodes it: percent-escapes resolved, then only plain names
+/// joined onto the root. `None` for a path `ServeDir` does not serve at all (an
+/// escape that is not UTF-8, a `..`, a drive or root component).
+fn requested_path(root: &std::path::Path, url_path: &str) -> Option<PathBuf> {
+    use std::path::Component;
+    let decoded = percent_encoding::percent_decode_str(url_path.trim_start_matches('/'))
+        .decode_utf8()
+        .ok()?;
+    let mut path = root.to_path_buf();
+    for component in std::path::Path::new(&*decoded).components() {
+        match component {
+            Component::Normal(name) => path.push(name),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    Some(path)
+}
+
+/// Confinement gate in front of the file service (#7315, audit SEC-04).
+///
+/// [`ServeDir`] opens the requested path and follows symbolic links, so a link
+/// in the shared folder that points outside it would be served. The gate
+/// resolves the path first and answers `403` when it ends outside the root —
+/// the rule every embedded server follows (see the private `confine` module).
+/// A path that does not exist, or that `ServeDir` refuses anyway, passes
+/// through to its usual `404`.
+async fn confine_to_root(
+    State(root): State<PathBuf>,
+    request: Request<Body>,
+    next: Next,
+) -> Response {
+    let Some(path) = requested_path(&root, request.uri().path()) else {
+        return next.run(request).await;
+    };
+    match confine::resolve_existing(&root, &path).await {
+        Ok(Resolved::Inside(_) | Resolved::Missing) => next.run(request).await,
+        Ok(Resolved::Outside) => StatusCode::FORBIDDEN.into_response(),
+        // A link loop or an unreadable folder: nothing there can be served.
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
@@ -460,6 +500,10 @@ async fn dir_listing_handler(
 /// the server unauthenticated exactly as before. The auth gate sits *inside* the
 /// connection tracker so challenged (401) and throttled (429) requests are still
 /// counted.
+///
+/// Innermost, directly in front of the file service, sits the confinement gate
+/// ([`confine_to_root`]): it runs only for an authenticated request, and its
+/// `403` is counted and logged like any other response.
 fn build_router(
     root: PathBuf,
     directory_listing: bool,
@@ -467,14 +511,15 @@ fn build_router(
     auth: Option<HttpBasicAuth>,
     realm: &str,
 ) -> Router {
-    let mut router = if directory_listing {
+    let router = if directory_listing {
         let serve_dir = ServeDir::new(root.clone())
             .append_index_html_on_directories(false)
-            .fallback(dir_listing_handler.with_state(root));
+            .fallback(dir_listing_handler.with_state(root.clone()));
         Router::new().fallback_service(serve_dir)
     } else {
-        Router::new().fallback_service(ServeDir::new(root))
+        Router::new().fallback_service(ServeDir::new(root.clone()))
     };
+    let mut router = router.layer(middleware::from_fn_with_state(root, confine_to_root));
 
     if let Some(auth) = auth {
         router = router.layer(middleware::from_fn_with_state(
@@ -1154,5 +1199,82 @@ mod tests {
             html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"),
             "reflected path should be escaped: {html}"
         );
+    }
+
+    // ── #7315: the served folder is the limit, links included (SEC-04) ─────────
+
+    /// A router over `shared/`, with a secret next to it (`outside/secret.txt`)
+    /// and, in the root, a link to that file (`leak.txt`), a link to its folder
+    /// (`away`), a real file (`real.txt`) and a link to it (`alias.txt`).
+    #[cfg(unix)]
+    fn router_with_links(directory_listing: bool) -> (tempfile::TempDir, Router) {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().expect("create temp dir");
+        let root = dir.path().join("shared");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::create_dir_all(&outside).expect("outside");
+        std::fs::write(outside.join("secret.txt"), "not shared").expect("secret");
+        std::fs::write(root.join("real.txt"), "shared").expect("real");
+        symlink(outside.join("secret.txt"), root.join("leak.txt")).expect("link to file");
+        symlink(&outside, root.join("away")).expect("link to folder");
+        symlink(root.join("real.txt"), root.join("alias.txt")).expect("link inside");
+        let tracking_state = TrackingState {
+            stats: AtomicServerStats::new(),
+            auth_enabled: false,
+        };
+        let router = build_router(root, directory_listing, tracking_state, None, "Test Realm");
+        (dir, router)
+    }
+
+    /// `ServeDir` follows links, so a file behind a link out of the shared
+    /// folder used to be served (only the listing handler refused it).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_file_behind_a_link_that_leaves_the_root_is_refused() {
+        for directory_listing in [true, false] {
+            for uri in [
+                "/leak.txt",
+                "/away/secret.txt",
+                // The same file, spelled with a percent-escape.
+                "/le%61k.txt",
+            ] {
+                let (_dir, router) = router_with_links(directory_listing);
+                let (status, body) = get(router, uri).await;
+                assert_eq!(
+                    status,
+                    StatusCode::FORBIDDEN,
+                    "{uri} (listing {directory_listing})"
+                );
+                assert!(!body.contains("not shared"), "{uri} leaked the file");
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_folder_behind_a_link_that_leaves_the_root_is_not_listed() {
+        let (_dir, router) = router_with_links(true);
+        let (status, body) = get(router, "/away/").await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(!body.contains("secret.txt"));
+    }
+
+    /// A link that stays inside the shared folder is still served, as is a
+    /// plain file; a missing path is still a 404.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_link_inside_the_root_is_still_served() {
+        for directory_listing in [true, false] {
+            for uri in ["/alias.txt", "/real.txt"] {
+                let (_dir, router) = router_with_links(directory_listing);
+                let (status, body) = get(router, uri).await;
+                assert_eq!(status, StatusCode::OK, "{uri}");
+                assert_eq!(body, "shared");
+            }
+            let (_dir, router) = router_with_links(directory_listing);
+            let (status, _) = get(router, "/missing.txt").await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+        }
     }
 }

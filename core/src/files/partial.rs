@@ -1,0 +1,277 @@
+//! Write-then-rename for a file that may replace another (#7299, #7315).
+//!
+//! Anything that receives a file under a name the user already has a file at —
+//! a queued download, an upload to the embedded TFTP server — writes its bytes
+//! into a hidden sibling ([`partial_path`]) and moves it over the destination
+//! ([`promote`]) only once every byte has arrived. Until then the destination
+//! holds whatever was there before, so a cancel, a failure or a crash can
+//! neither delete nor truncate it; the receiver only ever removes its own
+//! partial ([`discard`]). A transfer names its partial after its id
+//! ([`partial_path`]) so a resume finds it again; a writer without an id gets a
+//! fresh one ([`create_unique`]).
+//!
+//! The partial lives in the destination's own folder, so the final rename never
+//! crosses a filesystem and replaces the destination in one step.
+//!
+//! The filesystem calls run on the blocking pool, so this module needs no
+//! optional tokio feature and every consumer of core can use it.
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// Extension that marks a partial file written by termiHub.
+pub const PARTIAL_SUFFIX: &str = "termihub-part";
+
+/// Longest file name (in bytes) most filesystems accept.
+const NAME_MAX: usize = 255;
+
+/// The hidden sibling a transfer to `dest` writes into before the final
+/// rename: `.<name>.<tag>.termihub-part` in the same folder. Pure.
+///
+/// `tag` tells two writers to the same name apart (its first eight ASCII
+/// letters and digits are used). A transfer derives it from its id, so a
+/// relaunched transfer finds its own partial again. A very long `name` is
+/// shortened so the result still fits in a file name.
+pub fn partial_path(dest: &Path, tag: &str) -> PathBuf {
+    let name = dest
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tag: String = tag
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(8)
+        .collect();
+    // ".", ".", "." around the three parts.
+    let room = NAME_MAX.saturating_sub(tag.len() + PARTIAL_SUFFIX.len() + 3);
+    let mut keep = name.len().min(room);
+    while !name.is_char_boundary(keep) {
+        keep -= 1;
+    }
+    dest.with_file_name(format!(".{}.{tag}.{PARTIAL_SUFFIX}", &name[..keep]))
+}
+
+/// The file a write to `dest` really replaces: `dest` itself, or the file it
+/// points at when `dest` is a symbolic link (so the link survives the rename,
+/// as it survives a write through it). A dangling or unreadable link resolves
+/// to `dest`.
+pub fn resolve_destination_sync(dest: &Path) -> PathBuf {
+    match std::fs::symlink_metadata(dest) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            std::fs::canonicalize(dest).unwrap_or_else(|_| dest.to_path_buf())
+        }
+        _ => dest.to_path_buf(),
+    }
+}
+
+/// Move the finished partial `part` over `dest`: flush it to disk, give it the
+/// permission bits of the file it replaces (a file written in place would have
+/// kept them), and rename it into place. On any error `dest` is unchanged and
+/// `part` is still there.
+pub fn promote_sync(part: &Path, dest: &Path) -> io::Result<()> {
+    let file = std::fs::OpenOptions::new().write(true).open(part)?;
+    file.sync_all()?;
+    drop(file);
+    if let Ok(meta) = std::fs::metadata(dest) {
+        if meta.is_file() {
+            // Best-effort: a refused chmod must not fail a finished transfer.
+            let _ = std::fs::set_permissions(part, meta.permissions());
+        }
+    }
+    std::fs::rename(part, dest)
+}
+
+/// Remove the partial `part`. A partial that is already gone is not an error.
+pub fn discard_sync(part: &Path) -> io::Result<()> {
+    match std::fs::remove_file(part) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Create a new, empty partial for a write to `dest` whose writer has no id of
+/// its own (an upload to the embedded TFTP server): the tag is random, and the
+/// file is created exclusively, so it is never an existing file or a link
+/// someone put there. Returns the open file and its path.
+pub fn create_unique_sync(dest: &Path) -> io::Result<(std::fs::File, PathBuf)> {
+    use rand::Rng;
+    const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+    let mut last = None;
+    for _ in 0..8 {
+        let tag: String = {
+            let mut rng = rand::thread_rng();
+            (0..8)
+                .map(|_| char::from(ALPHABET[rng.gen_range(0..ALPHABET.len())]))
+                .collect()
+        };
+        let part = partial_path(dest, &tag);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&part)
+        {
+            Ok(file) => return Ok((file, part)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => last = Some(e),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| io::Error::other("no free partial name")))
+}
+
+/// [`create_unique_sync`] off the async runtime.
+pub async fn create_unique(dest: &Path) -> io::Result<(std::fs::File, PathBuf)> {
+    let dest = dest.to_path_buf();
+    blocking(move || create_unique_sync(&dest)).await
+}
+
+/// Run a blocking filesystem step on the blocking pool.
+async fn blocking<T, F>(step: F) -> io::Result<T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> io::Result<T> + Send + 'static,
+{
+    tokio::task::spawn_blocking(step)
+        .await
+        .map_err(io::Error::other)?
+}
+
+/// [`resolve_destination_sync`] off the async runtime.
+pub async fn resolve_destination(dest: &Path) -> PathBuf {
+    let owned = dest.to_path_buf();
+    blocking(move || Ok(resolve_destination_sync(&owned)))
+        .await
+        .unwrap_or_else(|_| dest.to_path_buf())
+}
+
+/// [`promote_sync`] off the async runtime.
+pub async fn promote(part: &Path, dest: &Path) -> io::Result<()> {
+    let (part, dest) = (part.to_path_buf(), dest.to_path_buf());
+    blocking(move || promote_sync(&part, &dest)).await
+}
+
+/// [`discard_sync`] off the async runtime.
+pub async fn discard(part: &Path) -> io::Result<()> {
+    let part = part.to_path_buf();
+    blocking(move || discard_sync(&part)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_path_is_a_hidden_tagged_sibling() {
+        let p = partial_path(Path::new("/data/out/big.iso"), "3f2a-9b1c-77de-0000");
+        assert_eq!(p, Path::new("/data/out/.big.iso.3f2a9b1c.termihub-part"));
+    }
+
+    #[test]
+    fn partial_path_shortens_a_name_that_would_not_fit() {
+        let long = "é".repeat(140); // 280 bytes
+        let p = partial_path(&Path::new("/d").join(&long), "abcdef123456");
+        let name = p.file_name().expect("name").to_string_lossy().into_owned();
+        assert!(name.len() <= NAME_MAX, "{} bytes", name.len());
+        assert!(name.starts_with(".é") && name.ends_with(".abcdef12.termihub-part"));
+    }
+
+    #[test]
+    fn promote_replaces_the_destination_and_removes_the_partial() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("a.conf");
+        std::fs::write(&dest, b"old").expect("seed");
+        let part = partial_path(&dest, "t1");
+        std::fs::write(&part, b"new content").expect("part");
+
+        promote_sync(&part, &dest).expect("promote");
+
+        assert_eq!(std::fs::read(&dest).expect("read"), b"new content");
+        assert!(!part.exists());
+    }
+
+    #[test]
+    fn promote_creates_a_destination_that_was_not_there() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("fresh.bin");
+        let part = partial_path(&dest, "t2");
+        std::fs::write(&part, b"x").expect("part");
+        promote_sync(&part, &dest).expect("promote");
+        assert_eq!(std::fs::read(&dest).expect("read"), b"x");
+    }
+
+    #[test]
+    fn a_failed_promote_leaves_the_destination_alone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("a.conf");
+        std::fs::write(&dest, b"old").expect("seed");
+        let missing = partial_path(&dest, "gone");
+        assert!(promote_sync(&missing, &dest).is_err());
+        assert_eq!(std::fs::read(&dest).expect("read"), b"old");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn promote_keeps_the_permissions_of_the_file_it_replaces() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("secret.key");
+        std::fs::write(&dest, b"old").expect("seed");
+        std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o600)).expect("chmod");
+        let part = partial_path(&dest, "t3");
+        std::fs::write(&part, b"new").expect("part");
+        std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+
+        promote_sync(&part, &dest).expect("promote");
+
+        let mode = std::fs::metadata(&dest).expect("meta").permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_at_the_destination_resolves_to_its_target() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let real = dir.path().join("real.txt");
+        std::fs::write(&real, b"old").expect("seed");
+        let link = dir.path().join("link.txt");
+        std::os::unix::fs::symlink(&real, &link).expect("symlink");
+
+        let resolved = resolve_destination_sync(&link);
+        assert_eq!(resolved, std::fs::canonicalize(&real).expect("canon"));
+        // A plain file and a missing one resolve to themselves.
+        assert_eq!(resolve_destination_sync(&real), real);
+        let missing = dir.path().join("missing");
+        assert_eq!(resolve_destination_sync(&missing), missing);
+    }
+
+    #[test]
+    fn create_unique_makes_a_new_tagged_partial_each_time() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("up.bin");
+        let (_a, first) = create_unique_sync(&dest).expect("first");
+        let (_b, second) = create_unique_sync(&dest).expect("second");
+        assert_ne!(first, second);
+        for part in [&first, &second] {
+            let name = part
+                .file_name()
+                .expect("name")
+                .to_string_lossy()
+                .into_owned();
+            assert!(
+                name.starts_with(".up.bin.") && name.ends_with(".termihub-part"),
+                "{name}"
+            );
+            assert_eq!(part.parent(), dest.parent());
+        }
+        assert!(!dest.exists(), "the destination is not created");
+    }
+
+    #[test]
+    fn discard_removes_the_partial_and_tolerates_a_missing_one() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let part = dir.path().join(".x.t.termihub-part");
+        std::fs::write(&part, b"x").expect("part");
+        discard_sync(&part).expect("discard");
+        assert!(!part.exists());
+        discard_sync(&part).expect("already gone");
+    }
+}

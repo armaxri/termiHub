@@ -27,8 +27,10 @@ use tokio::task::JoinSet;
 
 use super::activity::{AccessRecord, TransferGuard};
 use super::config::{AtomicServerStats, EmbeddedServerConfig};
+use super::confine::{self, Resolved, WriteTarget};
 use super::service::BindSignal;
 use super::shutdown::ShutdownSignal;
+use crate::files::partial;
 
 // ─── TFTP opcodes (RFC 1350 §5) ──────────────────────────────────────────────
 
@@ -62,6 +64,9 @@ const DEFAULT_MAX_TRANSFER_BYTES: u64 = 100 * 1024 * 1024;
 /// (CORE-022). Requests arriving while this many transfers are already in flight
 /// are rejected with a TFTP ERROR rather than starting another transfer.
 const MAX_CONCURRENT_TRANSFERS: usize = 64;
+
+/// Why a request is denied when it names something outside the shared folder.
+const OUTSIDE_ROOT: &str = "path outside the served root";
 
 // TFTP error codes (RFC 1350 §5).
 const ERR_NOT_DEFINED: u16 = 0;
@@ -326,14 +331,26 @@ async fn handle_rrq(
     progress: &TransferGuard,
     shutdown: &ShutdownSignal,
 ) -> Result<TransferEnd> {
-    let Some(path) = safe_path(root, filename) else {
-        return Ok(TransferEnd::Denied("path outside the served root"));
+    let Some(requested) = safe_path(root, filename) else {
+        return Ok(TransferEnd::Denied(OUTSIDE_ROOT));
+    };
+    // The lexical check above never sees a link: resolve the path and serve it
+    // only when it really ends inside the root (#7315).
+    let path = match confine::resolve_existing(root, &requested)
+        .await
+        .with_context(|| format!("Cannot read {}", requested.display()))?
+    {
+        Resolved::Inside(path) => path,
+        Resolved::Outside => return Ok(TransferEnd::Denied(OUTSIDE_ROOT)),
+        Resolved::Missing => {
+            anyhow::bail!("Cannot read {}: file not found", requested.display())
+        }
     };
 
     // Open the file and stream it block-by-block rather than reading the whole
     // thing into memory, so a large served file cannot balloon host memory
     // (CORE-021, read side).
-    let file = tokio::fs::File::open(&path)
+    let file = confine::open_resolved(&path)
         .await
         .with_context(|| format!("Cannot read {}", path.display()))?;
 
@@ -619,8 +636,20 @@ async fn handle_wrq(
     progress: &TransferGuard,
     shutdown: &ShutdownSignal,
 ) -> Result<TransferEnd> {
-    let Some(path) = safe_path(root, filename) else {
-        return Ok(TransferEnd::Denied("path outside the served root"));
+    let Some(requested) = safe_path(root, filename) else {
+        return Ok(TransferEnd::Denied(OUTSIDE_ROOT));
+    };
+    // The lexical check above never sees a link: the upload goes ahead only
+    // when the file it creates or replaces really is inside the root (#7315).
+    let path = match confine::resolve_for_write(root, &requested)
+        .await
+        .with_context(|| format!("Cannot write {}", requested.display()))?
+    {
+        WriteTarget::Inside(path) => path,
+        WriteTarget::Outside => return Ok(TransferEnd::Denied(OUTSIDE_ROOT)),
+        WriteTarget::MissingParent => {
+            anyhow::bail!("Cannot write {}: folder not found", requested.display())
+        }
     };
 
     let transfer_addr = format!("{bind_host}:0");
@@ -630,9 +659,15 @@ async fn handle_wrq(
 
     // Stream each received DATA block straight to disk instead of buffering the
     // whole upload in memory, so an unauthenticated client cannot OOM the host
-    // (CORE-021). The transfer is capped at `max_bytes`; a partial file is
-    // discarded if the transfer aborts.
-    let mut file = tokio::fs::File::create(&path)
+    // (CORE-021). The transfer is capped at `max_bytes`.
+    //
+    // The blocks go into a new temporary file next to the destination, which
+    // replaces it only after the last block (#7315, SEC-03). Until then the
+    // destination holds what it held before: TFTP has no login, so a WRQ
+    // followed by silence must not be able to truncate or delete a file. Every
+    // way out of this function that is not a completed upload removes the
+    // temporary file, through `upload`'s drop.
+    let mut upload = PartialUpload::create(&path)
         .await
         .with_context(|| format!("Cannot write {}", path.display()))?;
 
@@ -657,7 +692,7 @@ async fn handle_wrq(
             // Abort the instant the server is stopped mid-transfer, even while
             // parked on a stalled client. (#1145 / G1, #2782)
             _ = shutdown.wait() => {
-                discard_partial(file, &path).await;
+                upload.discard().await;
                 return Ok(TransferEnd::Aborted);
             }
             // Transient Windows ICMP resets are skipped, not fatal.
@@ -666,7 +701,7 @@ async fn handle_wrq(
         let (len, src) = match received {
             Ok(Ok(r)) => r,
             Ok(Err(e)) => {
-                discard_partial(file, &path).await;
+                upload.discard().await;
                 return Err(anyhow::Error::new(e).context("Receive DATA failed"));
             }
             // No DATA within the retransmit timeout: re-send the last ACK, and
@@ -674,7 +709,7 @@ async fn handle_wrq(
             Err(_elapsed) => {
                 retries += 1;
                 if retries >= MAX_RETRIES {
-                    discard_partial(file, &path).await;
+                    upload.discard().await;
                     return Ok(TransferEnd::TimedOut);
                 }
                 let _ = socket.send_to(&last_ack, peer).await;
@@ -700,7 +735,7 @@ async fn handle_wrq(
         if op == OP_ERROR {
             // The client gave up mid-upload (RFC 1350 §7): drop the partial
             // file and end now, rather than report it as a completed upload.
-            discard_partial(file, &path).await;
+            upload.discard().await;
             return Ok(TransferEnd::CancelledByClient);
         }
         if op != OP_DATA {
@@ -725,13 +760,14 @@ async fn handle_wrq(
                 "Upload exceeds maximum transfer size",
             )
             .await;
-            discard_partial(file, &path).await;
+            upload.discard().await;
             return Ok(TransferEnd::Rejected(
                 "upload exceeds maximum transfer size",
             ));
         }
 
-        file.write_all(data_slice)
+        upload
+            .write_all(data_slice)
             .await
             .with_context(|| format!("Cannot write {}", path.display()))?;
         total_written += data_slice.len() as u64;
@@ -756,25 +792,79 @@ async fn handle_wrq(
         }
     }
 
-    // `tokio::fs::File` completes writes in the background; flushing waits for
-    // them so the upload is fully on disk before the transfer reports success.
-    file.flush()
+    // The upload is complete: flush it to disk and move it over the
+    // destination in one step.
+    upload
+        .promote(&path)
         .await
-        .with_context(|| format!("Cannot flush {}", path.display()))?;
+        .with_context(|| format!("Cannot write {}", path.display()))?;
 
     Ok(TransferEnd::Completed)
 }
 
-/// Best-effort removal of a partially-written upload after an aborted WRQ, so a
-/// cancelled or over-limit transfer never leaves a truncated file behind.
+/// The temporary file an upload is written into (#7315, SEC-03): a new hidden
+/// sibling of the destination ([`crate::files::partial`]), renamed over it by
+/// [`promote`](Self::promote) once the last block has arrived.
 ///
-/// Settles any in-flight background write and closes the handle *before*
-/// unlinking, so the removal never races a pending write (and on Windows is not
-/// deferred behind an open handle).
-async fn discard_partial(mut file: tokio::fs::File, path: &Path) {
-    let _ = file.flush().await;
-    drop(file);
-    let _ = tokio::fs::remove_file(path).await;
+/// Dropping it without promoting removes the temporary file, so an aborted,
+/// timed-out, over-limit or failed upload leaves nothing behind and never
+/// touches the destination.
+struct PartialUpload {
+    /// `None` once the upload was promoted or discarded.
+    file: Option<tokio::fs::File>,
+    part: PathBuf,
+}
+
+impl PartialUpload {
+    /// Create the temporary file for an upload to `dest`. It is created
+    /// exclusively, so it is never an existing file or a link.
+    async fn create(dest: &Path) -> std::io::Result<Self> {
+        let (file, part) = partial::create_unique(dest).await?;
+        Ok(Self {
+            file: Some(tokio::fs::File::from_std(file)),
+            part,
+        })
+    }
+
+    /// Append one received block to the temporary file.
+    async fn write_all(&mut self, data: &[u8]) -> std::io::Result<()> {
+        match self.file.as_mut() {
+            Some(file) => file.write_all(data).await,
+            None => Err(std::io::Error::other("the upload is already closed")),
+        }
+    }
+
+    /// Settle any background write and close the handle. A removal or rename
+    /// must not race a pending write, and on Windows neither works on an open
+    /// file.
+    async fn close(&mut self) -> std::io::Result<()> {
+        match self.file.take() {
+            Some(mut file) => file.flush().await,
+            None => Ok(()),
+        }
+    }
+
+    /// Move the finished upload over `dest`.
+    async fn promote(mut self, dest: &Path) -> std::io::Result<()> {
+        self.close().await?;
+        partial::promote(&self.part, dest).await
+        // On an error the drop below removes the temporary file.
+    }
+
+    /// Best-effort removal of the temporary file after an aborted upload.
+    async fn discard(mut self) {
+        let _ = self.close().await;
+        let _ = partial::discard(&self.part).await;
+    }
+}
+
+impl Drop for PartialUpload {
+    fn drop(&mut self) {
+        // Covers the paths that leave by `?` (a failed write or send) and a
+        // promoted upload, whose temporary file is already gone.
+        self.file = None;
+        let _ = partial::discard_sync(&self.part);
+    }
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -790,6 +880,9 @@ fn parse_request(payload: &[u8]) -> Option<(String, String)> {
 }
 
 /// Resolve `filename` relative to `root`, rejecting any path traversal.
+///
+/// This is the lexical half of the check: it never looks at the filesystem,
+/// so the handlers follow it with [`confine`] to see through links (#7315).
 fn safe_path(root: &Path, filename: &str) -> Option<PathBuf> {
     let stripped = filename.trim_start_matches('/');
     let candidate = root.join(stripped);
@@ -1689,9 +1782,14 @@ mod tests {
             .expect("send DATA 1");
         let (n, _) = client.recv_from(&mut buf).expect("recv ACK 1");
         assert_eq!(&buf[..n], &make_ack(1), "expected ACK for block 1");
+        // The upload is in progress: its blocks are in a temporary file, and
+        // nothing is under the uploaded name yet (#7315).
+        let in_progress = names_in(dir.path());
+        assert_eq!(in_progress.len(), 1, "{in_progress:?}");
         assert!(
-            dir.path().join("stalled.bin").exists(),
-            "upload in progress"
+            in_progress[0].starts_with(".stalled.bin.")
+                && in_progress[0].ends_with(".termihub-part"),
+            "{in_progress:?}"
         );
 
         let start = std::time::Instant::now();
@@ -1705,7 +1803,7 @@ mod tests {
             "server with a stalled upload took {elapsed:?} to stop"
         );
         assert!(
-            !dir.path().join("stalled.bin").exists(),
+            names_in(dir.path()).is_empty(),
             "the in-flight upload must be discarded on shutdown, not left partial"
         );
     }
@@ -1998,5 +2096,253 @@ mod tests {
             acks += 1;
         }
         assert_eq!(acks, MAX_RETRIES as usize);
+    }
+
+    // ── #7315: an upload never destroys the file it replaces (SEC-03) ──────────
+
+    /// What the folder held under the uploaded name before the upload began.
+    const ORIGINAL: &[u8] = b"the last good config backup";
+
+    /// The names in `dir`, sorted.
+    fn names_in(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .expect("read dir")
+            .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// Run `handle_wrq` for `filename` under `root` against a client that never
+    /// sends anything, to its end.
+    async fn wrq_from_a_silent_client(root: &Path, filename: &str) -> Result<TransferEnd> {
+        let client = UdpSocket::bind("127.0.0.1:0").await.expect("bind client");
+        let peer = client.local_addr().expect("client addr");
+        let stats = AtomicServerStats::new();
+        let shutdown = ShutdownSignal::new();
+        let progress = stats.activity.begin_transfer("WRQ", None, None);
+        handle_wrq(
+            root,
+            filename,
+            peer,
+            "127.0.0.1",
+            1024 * 1024,
+            &stats,
+            &progress,
+            &shutdown,
+        )
+        .await
+    }
+
+    /// Run `handle_rrq` for `filename` under `root` against a client that never
+    /// acknowledges anything, to its end.
+    async fn rrq_from_a_silent_client(root: &Path, filename: &str) -> Result<TransferEnd> {
+        let client = UdpSocket::bind("127.0.0.1:0").await.expect("bind client");
+        let peer = client.local_addr().expect("client addr");
+        let stats = AtomicServerStats::new();
+        let shutdown = ShutdownSignal::new();
+        let progress = stats.activity.begin_transfer("RRQ", None, None);
+        handle_rrq(
+            root,
+            filename,
+            peer,
+            "127.0.0.1",
+            1024 * 1024,
+            &stats,
+            &progress,
+            &shutdown,
+        )
+        .await
+    }
+
+    /// TFTP has no login: one WRQ naming an existing file, followed by silence,
+    /// used to delete that file once the retry budget ran out.
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_wrq_deletes_nothing() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(dir.path().join("router.cfg"), ORIGINAL).expect("seed");
+
+        let outcome = wrq_from_a_silent_client(dir.path(), "router.cfg").await;
+
+        assert!(
+            matches!(outcome, Ok(TransferEnd::TimedOut)),
+            "expected TimedOut, got {outcome:?}"
+        );
+        assert!(
+            std::fs::read(dir.path().join("router.cfg")).ok().as_deref() == Some(ORIGINAL),
+            "a WRQ that sends no data must leave the existing file untouched"
+        );
+        assert_eq!(names_in(dir.path()), ["router.cfg"], "no temp file left");
+    }
+
+    /// A device whose upload drops halfway keeps its previous good copy.
+    #[test]
+    fn an_aborted_wrq_keeps_the_file_it_would_replace() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(dir.path().join("router.cfg"), ORIGINAL).expect("seed");
+        let (client, server_addr, _shutdown, handle) =
+            start_wrq(dir.path().to_path_buf(), "router.cfg", u64::MAX);
+        client
+            .send_to(&data_packet(1, &[0x11u8; BLOCK_SIZE]), server_addr)
+            .expect("send DATA 1");
+        let mut buf = [0u8; 516];
+        let (n, _) = client.recv_from(&mut buf).expect("recv ACK 1");
+        assert_eq!(&buf[..n], &make_ack(1));
+        assert!(
+            std::fs::read(dir.path().join("router.cfg")).ok().as_deref() == Some(ORIGINAL),
+            "a running upload must not write onto the file it replaces"
+        );
+        client
+            .send_to(&error_packet(0, "link lost"), server_addr)
+            .expect("send ERROR");
+
+        let end = handle.join().expect("transfer thread").expect("transfer");
+        assert_eq!(end, TransferEnd::CancelledByClient);
+        assert!(
+            std::fs::read(dir.path().join("router.cfg")).ok().as_deref() == Some(ORIGINAL),
+            "an aborted upload must leave the existing file untouched"
+        );
+        assert_eq!(names_in(dir.path()), ["router.cfg"], "no temp file left");
+    }
+
+    /// An upload stopped by the server shutting down keeps the original too.
+    #[test]
+    fn a_wrq_cut_by_shutdown_keeps_the_file_it_would_replace() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(dir.path().join("router.cfg"), ORIGINAL).expect("seed");
+        let (client, server_addr, shutdown, handle) =
+            start_wrq(dir.path().to_path_buf(), "router.cfg", u64::MAX);
+        client
+            .send_to(&data_packet(1, &[0x22u8; BLOCK_SIZE]), server_addr)
+            .expect("send DATA 1");
+        let mut buf = [0u8; 516];
+        let _ = client.recv_from(&mut buf).expect("recv ACK 1");
+        shutdown.trigger();
+
+        let end = handle.join().expect("transfer thread").expect("transfer");
+        assert_eq!(end, TransferEnd::Aborted);
+        assert!(
+            std::fs::read(dir.path().join("router.cfg")).ok().as_deref() == Some(ORIGINAL),
+            "an upload cut by shutdown must leave the existing file untouched"
+        );
+        assert_eq!(names_in(dir.path()), ["router.cfg"], "no temp file left");
+    }
+
+    /// A finished upload replaces the file, and only then.
+    #[test]
+    fn a_completed_wrq_replaces_the_file() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        std::fs::write(dir.path().join("router.cfg"), ORIGINAL).expect("seed");
+        let (client, server_addr, _shutdown, handle) =
+            start_wrq(dir.path().to_path_buf(), "router.cfg", u64::MAX);
+        client
+            .send_to(&data_packet(1, b"new config"), server_addr)
+            .expect("send DATA 1");
+        let mut buf = [0u8; 516];
+        let (n, _) = client.recv_from(&mut buf).expect("recv ACK 1");
+        assert_eq!(&buf[..n], &make_ack(1));
+
+        let end = handle.join().expect("transfer thread").expect("transfer");
+        assert_eq!(end, TransferEnd::Completed);
+        assert_eq!(
+            std::fs::read(dir.path().join("router.cfg")).expect("read"),
+            b"new config"
+        );
+        assert_eq!(names_in(dir.path()), ["router.cfg"], "no temp file left");
+    }
+
+    // ── #7315: the served folder is the limit, links included (SEC-04) ─────────
+
+    /// A served root with a secret next to it: `outside/secret.txt`, and in the
+    /// root a link to that file (`leak.txt`), a link to its folder (`away`), a
+    /// real file (`real.txt`) and a link to it (`alias.txt`).
+    #[cfg(unix)]
+    fn root_with_links() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path().join("shared");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::create_dir_all(&outside).expect("outside");
+        std::fs::write(outside.join("secret.txt"), b"not shared").expect("secret");
+        std::fs::write(root.join("real.txt"), b"shared").expect("real");
+        symlink(outside.join("secret.txt"), root.join("leak.txt")).expect("link to file");
+        symlink(&outside, root.join("away")).expect("link to folder");
+        symlink(root.join("real.txt"), root.join("alias.txt")).expect("link inside");
+        (dir, root, outside)
+    }
+
+    #[cfg(unix)]
+    #[tokio::test(start_paused = true)]
+    async fn rrq_through_a_link_that_leaves_the_root_is_denied() {
+        let (_dir, root, _outside) = root_with_links();
+        for name in ["leak.txt", "away/secret.txt"] {
+            let outcome = rrq_from_a_silent_client(&root, name).await;
+            assert!(
+                matches!(outcome, Ok(TransferEnd::Denied(_))),
+                "{name}: expected Denied, got {outcome:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rrq_through_a_link_inside_the_root_is_served() {
+        let (_dir, root, _outside) = root_with_links();
+        let (client, peer) = rrq_client();
+        let (_shutdown, handle) = start_rrq(root, "alias.txt", peer, 1024);
+        let mut buf = [0u8; 516];
+        let (n, server_addr) = client.recv_from(&mut buf).expect("recv DATA 1");
+        assert_eq!(&buf[4..n], b"shared");
+        client
+            .send_to(&make_ack(1), server_addr)
+            .expect("send ACK 1");
+        let end = handle.join().expect("transfer thread").expect("transfer");
+        assert_eq!(end, TransferEnd::Completed);
+    }
+
+    /// On a writable server anyone can send a WRQ: a link in the root must not
+    /// let it overwrite (or, before #7315, truncate and delete) a file outside.
+    #[cfg(unix)]
+    #[tokio::test(start_paused = true)]
+    async fn wrq_through_a_link_that_leaves_the_root_is_denied_and_writes_nothing() {
+        let (_dir, root, outside) = root_with_links();
+        for name in ["leak.txt", "away/secret.txt", "away/new.txt"] {
+            let outcome = wrq_from_a_silent_client(&root, name).await;
+            assert!(
+                matches!(outcome, Ok(TransferEnd::Denied(_))),
+                "{name}: expected Denied, got {outcome:?}"
+            );
+        }
+        assert_eq!(
+            std::fs::read(outside.join("secret.txt")).expect("secret"),
+            b"not shared"
+        );
+        assert_eq!(names_in(&outside), ["secret.txt"]);
+    }
+
+    /// A link that stays inside the root still works: the upload replaces the
+    /// file it points at, and the link stays a link.
+    #[cfg(unix)]
+    #[test]
+    fn wrq_through_a_link_inside_the_root_replaces_its_target() {
+        let (_dir, root, _outside) = root_with_links();
+        let (client, server_addr, _shutdown, handle) =
+            start_wrq(root.clone(), "alias.txt", u64::MAX);
+        client
+            .send_to(&data_packet(1, b"updated"), server_addr)
+            .expect("send DATA 1");
+        let mut buf = [0u8; 516];
+        let _ = client.recv_from(&mut buf).expect("recv ACK 1");
+        let end = handle.join().expect("transfer thread").expect("transfer");
+        assert_eq!(end, TransferEnd::Completed);
+        assert_eq!(
+            std::fs::read(root.join("real.txt")).expect("real"),
+            b"updated"
+        );
+        assert!(std::fs::symlink_metadata(root.join("alias.txt"))
+            .expect("alias")
+            .file_type()
+            .is_symlink());
     }
 }

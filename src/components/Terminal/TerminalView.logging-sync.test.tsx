@@ -140,6 +140,30 @@ afterEach(() => {
 });
 
 describe("TerminalView — session logging status sync (#5172)", () => {
+  it("reports a transcript that can no longer be written (#7304)", async () => {
+    vi.mocked(sessionLoggingStatus).mockResolvedValueOnce({
+      ...STATUS,
+      writeError: "No space left on device",
+    });
+    seedTabs([termTab("t1")], "t1");
+    renderView();
+    await flush();
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(toast.error).mock.calls[0][0]).toBe(
+      "Couldn't write the session log — /tmp/session.log: No space left on device"
+    );
+    // Still logging: the next write may succeed again.
+    expect(pressed()).toBe("true");
+  });
+
+  it("says nothing while the transcript is written fine", async () => {
+    vi.mocked(sessionLoggingStatus).mockResolvedValueOnce(STATUS);
+    seedTabs([termTab("t1")], "t1");
+    renderView();
+    await flush();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it("skips the status query when no terminal session is active", async () => {
     seedTabs([termTab("t1", null)], "t1");
     renderView();

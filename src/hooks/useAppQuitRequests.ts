@@ -8,6 +8,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { flushDebouncedWrites } from "@/utils/debouncedWrites";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { frontendError } from "@/utils/frontendLog";
+import { clock, type TimerHandle } from "@/utils/clock";
 import { subscribeGuarded, useTauriListener } from "./useTauriListener";
 
 /** Backend event: an explicit app quit (Cmd+Q / menu Quit) needs this window's answer. */
@@ -29,6 +30,56 @@ function ownsServices(): boolean {
 }
 
 /**
+ * How long the pre-quit writes may take before this window tells the backend
+ * it is still working on its answer (#7304). The backend stops waiting for a
+ * window that has not acknowledged the quit within 5 s — and then quits
+ * without that window's decision dialog.
+ */
+export const QUIT_FLUSH_ACK_AFTER_MS = 1000;
+/** After this long the pre-quit writes are given up on, so a quit cannot hang. */
+export const QUIT_FLUSH_GIVE_UP_AFTER_MS = 30_000;
+
+/**
+ * Write what still waits before the quit is answered: deletes inside their undo
+ * window (#5158) and the last change of the layout or the session (#6094).
+ *
+ * The answer used to wait for these writes with no acknowledgement in between,
+ * so a slow write (a busy disk, a network home) made the backend drop the
+ * window as unresponsive and quit past its decision dialog (#7304). A write
+ * that takes more than a moment is now acknowledged first; one that fails or
+ * never ends is logged and the quit goes on to ask the user.
+ */
+async function flushBeforeQuit(): Promise<void> {
+  const writes = (async () => {
+    await flushPendingDeletes();
+    await flushDebouncedWrites();
+  })().catch((err: unknown) => {
+    frontendError(
+      "app_quit",
+      `Writing pending changes before the quit failed: ${errorMessage(err)}`
+    );
+  });
+  const ackTimer = clock.setTimeout(() => {
+    // "Prompting" is the backend's "this window is on it": keep waiting for me.
+    quitWindowPrompting().catch((err: unknown) => {
+      frontendError("app_quit", `Acknowledging the app quit failed: ${errorMessage(err)}`);
+    });
+  }, QUIT_FLUSH_ACK_AFTER_MS);
+  let giveUpTimer: TimerHandle | undefined;
+  const gaveUp = new Promise<boolean>((resolve) => {
+    giveUpTimer = clock.setTimeout(() => resolve(true), QUIT_FLUSH_GIVE_UP_AFTER_MS);
+  });
+  try {
+    if (await Promise.race([writes.then(() => false), gaveUp])) {
+      frontendError("app_quit", "Pending changes were still being written; quitting goes on");
+    }
+  } finally {
+    clock.clearTimeout(ackTimer);
+    clock.clearTimeout(giveUpTimer);
+  }
+}
+
+/**
  * Answer an app quit request for this window (#4296). A window with nothing to
  * lose agrees straight away; one that would lose a non-persistent session or an
  * unsaved editor raises the close decision dialog in quit mode and tells the
@@ -36,10 +87,7 @@ function ownsServices(): boolean {
  * while the quit dialog is already up only re-acknowledges it.
  */
 export async function handleAppQuitRequested(): Promise<void> {
-  // Commit deletes still inside their undo window before the app goes (#5158).
-  await flushPendingDeletes();
-  // The last change of the layout or the session, still waiting (#6094).
-  await flushDebouncedWrites();
+  await flushBeforeQuit();
   const store = useAppStore.getState();
   try {
     if (store.pendingWindowClose?.mode === "quit") {

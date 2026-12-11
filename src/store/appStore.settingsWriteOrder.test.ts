@@ -64,6 +64,57 @@ describe("updateSettingsWith (#7034)", () => {
     expect(saved[1].workflowLocalProcessEnabled).toBe(true);
   });
 
+  it("builds an idle edit on the save that just finished, not on the older view (#7320)", async () => {
+    // Two awaited edits back to back. The first save is done, but its region
+    // diff has not reached this window: the view is still the old document.
+    const { saved, release } = deferredSaves();
+    const store = useAppStore.getState();
+
+    const first = store.updateSettingsWith((latest) => ({
+      ...latest,
+      experimentalFeaturesEnabled: true,
+    }));
+    release[0]();
+    await first;
+
+    const second = store.updateSettingsWith((latest) => ({
+      ...latest,
+      workflowLocalProcessEnabled: true,
+    }));
+    // Idle: sent at once…
+    expect(saved).toHaveLength(2);
+    release[1]();
+    await second;
+    // …and it holds the first edit too, instead of saving it away.
+    expect(saved[1].experimentalFeaturesEnabled).toBe(true);
+    expect(saved[1].workflowLocalProcessEnabled).toBe(true);
+  });
+
+  it("reflects only the fields a save changed into the region (#7320)", async () => {
+    // The whole-document `settings.replace` this used to send took a field the
+    // backend had just written and folded (the X server consent) back out of
+    // the region; the next save, built on that view, removed it from disk.
+    teardown();
+    const harness = installSettingsHarness(settingsDoc());
+    teardown = harness.teardown;
+    const { release } = deferredSaves();
+
+    const done = useAppStore
+      .getState()
+      .updateSettingsWith((latest) => ({ ...latest, workflowLocalProcessEnabled: true }));
+    release[0]();
+    await done;
+
+    const sent = harness.transport.dispatched.filter((i) => i.kind.startsWith("settings."));
+    expect(sent.map((i) => i.kind)).toEqual(["settings.patch"]);
+    const patch = (sent[0].payload as { patch: Record<string, unknown> }).patch;
+    expect(patch.workflowLocalProcessEnabled).toBe(true);
+    // Not the document: fields this save did not touch are not sent.
+    expect(patch).not.toHaveProperty("version");
+    expect(patch).not.toHaveProperty("externalConnectionFiles");
+    expect(patch).not.toHaveProperty("provideXServerAutomatically");
+  });
+
   it("saves at once when nothing is in flight", async () => {
     const { saved, release } = deferredSaves();
 

@@ -3196,6 +3196,20 @@ STREAM` and `MDTM` are supported, and `SIZE` + `MDTM` fingerprint the remote
   either, so such an upload restarts from zero and the row says why ("remote
   partial is past the last checkpoint and cannot be trimmed"); a failed trim
   restarts the same way with the error.
+  A **download** never writes the file it replaces (#7299): every executor
+  (SFTP, FTP, Docker, ranged, and the local copy) writes a hidden sibling,
+  `.<name>.<transfer id>.termihub-part` (`core/src/files/partial.rs`), and
+  renames it over the destination only after the last byte and a sync. Until
+  then the destination holds what the user had: a cancel removes only the
+  partial, and a pause or a failure keeps it for the resume or retry (the
+  relaunch finds it again through the transfer id). The rename keeps the
+  replaced file's permission bits, and a symlink at the destination keeps
+  pointing at the file that is replaced. An **upload** still writes the remote
+  file in place.
+  The embedded TFTP server receives an upload the same way (#7315), and the
+  HTTP and TFTP servers serve a path only when it lies inside the shared folder
+  after every symbolic link is followed (`core/src/embedded_servers/confine.rs`),
+  as the FTP server's storage backend already does.
   A remote-to-remote copy does the same for its destination end (#5737): the
   per-attempt probe trims the destination partial through that end's truncate
   (SFTP `setstat`, the container's `truncate`/`dd`,
@@ -3502,6 +3516,49 @@ fresh TLS) to libunftp on loopback. Passing TLS through to libunftp would lose t
   reader at all.
 
 ---
+
+### App Shutdown and the Last Session (#7303, #7304)
+
+**Who saves the last session.** Every native window has its own JS context, so
+exactly one window writes `last-session.json` and the others only report their
+layout slice. The backend elects that window from the live ones
+(`window::elect_session_saver`): `main` while it exists, otherwise the oldest
+surviving window. A window asks through `is_session_saver` on boot and on every
+`windows-changed` event, so the role moves on when its holder closes, and a
+window the macOS Dock reopen created saves too. When no `main` window is open
+the saving window is recorded as the main one, so the next start restores its
+tabs into the primary window.
+
+**What a quit does.** A confirmed quit (and, on Windows and Linux, closing the
+last window) runs `run_app_teardown` once:
+
+| Step                                                           | Where            |
+| -------------------------------------------------------------- | ---------------- |
+| Freeze `last-session.json` (`LastSessionManager::finalize`)    | synchronous      |
+| Kill running `run-local-process` children (process group)      | synchronous      |
+| Stop tunnels, embedded servers, the managed X server, monitors | async runtime    |
+| Cancel transfers                                               | async runtime    |
+| Close the sessions this process hosts (bounded, 3 s)           | async runtime    |
+| Shut down owned background tasks (bounded, 5 s)                | async runtime    |
+| Wait for the steps above to finish (bounded, 9 s)              | `RunEvent::Exit` |
+
+The asynchronous steps cannot run on the event-loop thread (re-entering Tauri
+from a `RunEvent` handler panics), so `RunEvent::Exit` waits for them on a
+condition variable instead of letting the process end underneath them. Every
+wait is bounded: a step that hangs delays the exit by its bound and no longer.
+Agent-hosted sessions are not closed — they outlive the desktop by design. The
+last session is frozen first because the windows are still alive for a moment
+and would otherwise save a session without the tabs the teardown just closed.
+
+**Containers.** A Docker "new container" session stops its container in
+`disconnect()`, which the teardown now reaches. For the cases it cannot reach (a
+crash, a kill), every container the app creates carries ownership labels
+(`com.termihub.managed`, `owner-pid`, `owner-instance`, `owner-host`,
+`remove-on-exit`), and a background task at startup
+(`session::container_reaper`) tears down the labelled containers whose owner
+process is gone. A container without the labels, one owned by a live process or
+by another machine, and one an unfinished transfer can still resume on are left
+alone.
 
 ## 9. Architecture Decisions
 
@@ -4451,7 +4508,7 @@ graph TD
 | **ConPTY dependency**                            | Windows PTY requires Windows 10 1809+                                                                                                                                                                   | Document minimum version; fail gracefully on older Windows                                                                                                                                                                                                                       |
 | **xterm.js canvas testing**                      | Terminal renders to `<canvas>`, invisible to DOM-based test tools                                                                                                                                       | Manual testing plan ([testing.md](testing.md#manual-testing)); E2E tests cover surrounding UI                                                                                                                                                                                    |
 | **WebView rendering differences**                | Tauri uses platform WebView (Edge/WebKitGTK/WebKit) with subtle CSS differences                                                                                                                         | CI builds on all 3 OSes; test matrix for visual regression                                                                                                                                                                                                                       |
-| **Single-threaded IPC**                          | Tauri commands run on the main thread by default                                                                                                                                                        | Heavy operations use `tauri::async_runtime::spawn`                                                                                                                                                                                                                               |
+| **Single-threaded IPC**                          | Tauri commands run on the main thread by default                                                                                                                                                        | Heavy operations use `tauri::async_runtime::spawn`. Local file commands are `async` and run on the blocking pool (`files/off_main.rs`, #7306); reads time out (30 s, 120 s content); `check-invoke-contract.mjs` rejects a synchronous command in `commands/files.rs`            |
 | **Session limit**                                | Hard cap at 50 concurrent terminals (desktop), 20 concurrent sessions (agent)                                                                                                                           | Sufficient for target use case; can be raised if needed                                                                                                                                                                                                                          |
 | **No automated cross-platform tests for serial** | Serial tests require physical hardware                                                                                                                                                                  | Docker-based virtual serial via socat in `examples/`                                                                                                                                                                                                                             |
 | **macOS: Docker fixtures + WKWebView rendering** | The cross-platform bridge suite runs natively on macOS (no `tauri-driver`), but the Docker SSH/telnet/serial fixtures need a Linux daemon and the smoke test's WKWebView UI checks have no macOS driver | Bridge app-launch/UI integration runs on the macOS CI leg; Docker-fixture suites self-skip and low-level macOS rendering stays manual (see ADR-5)                                                                                                                                |

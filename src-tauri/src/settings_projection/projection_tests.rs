@@ -453,3 +453,68 @@ fn a_dead_subscriber_is_reaped_on_publish() {
         "the dead subscriber was reaped"
     );
 }
+
+/// #7320: a backend writer (the X server consent) changes one settings field.
+/// The frontend saves the whole document from its view of the region, so the
+/// field must be in the region — else that save, for any other setting,
+/// removes the field from disk again and the next X11 connect asks once more.
+#[test]
+fn a_backend_written_field_survives_the_next_frontend_settings_save() {
+    use tauri::Manager;
+
+    let (manager, _dir) = test_manager();
+    let (app, store, _sink, _cache) = wire_app(manager);
+    // The region starts from what the frontend loaded at boot.
+    fold_settings_from_manager(app.handle());
+    assert_eq!(store.get("provideXServerAutomatically"), None);
+
+    // The backend records the consent…
+    crate::terminal::xserver::persist_consent_in(app.handle());
+    // …and the region — the frontend's view — has it.
+    assert_eq!(
+        store.get("provideXServerAutomatically"),
+        Some(serde_json::json!(true))
+    );
+
+    // The frontend changes another setting and saves the whole document it
+    // sees in the region.
+    let mut view = store.snapshot();
+    view["powerMonitoringEnabled"] = serde_json::json!(false);
+    let from_frontend: crate::connection::settings::AppSettings =
+        serde_json::from_value(view).unwrap();
+    crate::commands::connection::save_settings(
+        from_frontend,
+        app.handle().clone(),
+        app.state::<ConnectionManager>(),
+    )
+    .unwrap();
+
+    let saved = app.state::<ConnectionManager>().get_settings();
+    assert!(!saved.power_monitoring_enabled);
+    assert_eq!(
+        saved.provide_x_server_automatically,
+        Some(true),
+        "the consent must survive a later settings save"
+    );
+}
+
+/// #7320: the update commands fold too, so the frontend no longer has to
+/// re-read the settings after each of them to keep its view current.
+#[test]
+fn a_settings_update_from_a_command_reaches_the_region() {
+    let (manager, _dir) = test_manager();
+    let (app, store, _sink, _cache) = wire_app(manager);
+
+    let saved = crate::commands::connection::update_settings_and_fold(app.handle(), |s| {
+        s.updates.skipped_version = Some("9.9.9".to_string());
+        Ok::<(), std::convert::Infallible>(())
+    });
+    assert!(matches!(saved, Some(Ok(()))));
+
+    assert_eq!(
+        store
+            .get("updates")
+            .and_then(|u| u.get("skippedVersion").cloned()),
+        Some(serde_json::json!("9.9.9"))
+    );
+}

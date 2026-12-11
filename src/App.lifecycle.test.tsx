@@ -336,6 +336,60 @@ describe("App lifecycle (#5173)", () => {
       expect(spies.scheduleLastSessionSave).not.toHaveBeenCalled();
     });
 
+    it("takes the session save over once the main window is gone (#7303)", async () => {
+      win = makeWindow("win-1");
+      let saver = false;
+      backend.is_session_saver = () => saver;
+      const { spies } = spyStore();
+      await mount();
+      await act(async () => {
+        useAppStore.getState().addTab("shell", "local");
+      });
+      expect(spies.scheduleLastSessionSave).not.toHaveBeenCalled();
+
+      // The main window closed: the backend elects this window.
+      saver = true;
+      await act(async () => emitEvent("windows-changed"));
+      expect(spies.scheduleLastSessionSave).toHaveBeenCalledTimes(1);
+
+      // From here on its layout changes and the other windows' reports save.
+      spies.scheduleLastSessionSave.mockClear();
+      spies.scheduleWindowLayoutReport.mockClear();
+      await act(async () => {
+        useAppStore.getState().addTab("shell", "local");
+      });
+      expect(spies.scheduleLastSessionSave).toHaveBeenCalled();
+      expect(spies.scheduleWindowLayoutReport).not.toHaveBeenCalled();
+      spies.scheduleLastSessionSave.mockClear();
+      await act(async () => emitEvent("window-layout-changed"));
+      expect(spies.scheduleLastSessionSave).toHaveBeenCalledTimes(1);
+    });
+
+    it("a window recreated by the Dock reopen saves the session (#7303)", async () => {
+      win = makeWindow("win-4");
+      backend.is_session_saver = () => true;
+      const { spies } = spyStore();
+      await mount();
+      // Booting empty must not replace (clear) the stored session…
+      expect(spies.scheduleLastSessionSave).not.toHaveBeenCalled();
+      expect(spies.restoreLastSession).not.toHaveBeenCalled();
+      expect(useAppStore.getState().lastSessionHeld).toBe(true);
+      // …but the first real tab is saved.
+      await act(async () => {
+        useAppStore.getState().addTab("shell", "local");
+      });
+      expect(spies.scheduleLastSessionSave).toHaveBeenCalled();
+    });
+
+    it("a window that does not save ignores the other windows' reports", async () => {
+      win = makeWindow("win-1");
+      backend.is_session_saver = () => false;
+      const { spies } = spyStore();
+      await mount();
+      await act(async () => emitEvent("window-layout-changed"));
+      expect(spies.scheduleLastSessionSave).not.toHaveBeenCalled();
+    });
+
     it("does not listen for forwarded CLI workspace requests", async () => {
       win = makeWindow("win-1");
       spyStore();

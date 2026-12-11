@@ -4,6 +4,7 @@ pub mod copy_guard;
 pub mod drives;
 pub mod entry_name;
 pub mod local;
+pub mod partial;
 pub mod paste_guard;
 pub mod ranged;
 pub mod shared_fs;

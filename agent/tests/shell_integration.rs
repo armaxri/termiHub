@@ -715,3 +715,113 @@ async fn test_detached_timeout_spares_an_attached_daemon() {
         "the window must start on detach and then expire"
     );
 }
+
+/// Read output frames until `pattern` appears, keeping only a short tail of
+/// what came before so a multi-megabyte echo is scanned in linear time.
+async fn read_until_pattern_streaming(
+    reader: &mut FrameReader,
+    pattern: &[u8],
+    timeout: Duration,
+) -> Result<(), String> {
+    let deadline = tokio::time::Instant::now() + timeout;
+    let mut window: Vec<u8> = Vec::new();
+    let mut seen: usize = 0;
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return Err(format!("timed out after {seen} output bytes"));
+        }
+        match reader.next_frame(remaining).await {
+            Ok(Some(frame)) if frame.msg_type == MSG_OUTPUT => {
+                seen += frame.payload.len();
+                window.extend_from_slice(&frame.payload);
+                if window.windows(pattern.len()).any(|w| w == pattern) {
+                    return Ok(());
+                }
+                let keep = pattern.len().saturating_sub(1);
+                let cut = window.len().saturating_sub(keep);
+                window.drain(..cut);
+            }
+            Ok(Some(frame)) if frame.msg_type == MSG_EXITED => {
+                return Err("the session exited".to_string());
+            }
+            Ok(Some(_)) => {}
+            Ok(None) => return Err(format!("EOF after {seen} output bytes")),
+            Err(e) => return Err(format!("{e} after {seen} output bytes")),
+        }
+    }
+}
+
+/// A large echoed input burst completes and the session stays responsive
+/// (#7295).
+///
+/// The daemon used to write input to the PTY on its event loop, the only task
+/// that drains the PTY's output. A program that echoes its input (here `tee`
+/// to the terminal, on top of the terminal's own echo) stops reading stdin
+/// once its output is not drained, the PTY input queue fills, and the write
+/// blocked the loop for good: no output, no ping answers, a hung session.
+/// Every byte must also arrive, so `wc -c` counts them.
+#[tokio::test]
+async fn test_large_echoed_input_burst_completes() {
+    const LINE: usize = 64;
+    const LINES: usize = 16 * 1024;
+    const TOTAL: usize = LINE * LINES; // 1 MiB
+    const FRAME: usize = 16 * 1024;
+
+    let (_dir, socket_path) = temp_socket_path("burst");
+    let _daemon = spawn_daemon("test-burst", &socket_path);
+    assert!(
+        wait_for_socket(&socket_path, Duration::from_secs(5)).await,
+        "Daemon socket did not appear"
+    );
+    let (mut reader, mut writer, _replay) = connect_and_handshake(&socket_path).await;
+
+    // `tee` echoes every line to the terminal; its stdout goes to `wc -c`, so
+    // the count proves that no input byte was lost.
+    write_frame(
+        &mut writer,
+        MSG_INPUT,
+        b"printf 'READY_%s\\n' go; n=$(tee /dev/stderr | wc -c); printf 'GOT_%s_BYTES\\n' $n\n",
+    )
+    .await
+    .expect("Failed to send the command");
+    read_until_pattern_streaming(&mut reader, b"READY_go", Duration::from_secs(10))
+        .await
+        .expect("the pipeline must start");
+    // Let `tee` take over the terminal's input before the burst arrives.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    // Send the burst on its own task: against a daemon that stopped reading,
+    // the socket fills and the writes park, which must not stop the reads.
+    let burst = tokio::spawn(async move {
+        let mut line = vec![b'x'; LINE - 1];
+        line.push(b'\n');
+        let data: Vec<u8> = line.repeat(LINES);
+        for chunk in data.chunks(FRAME) {
+            write_frame(&mut writer, MSG_INPUT, chunk).await?;
+        }
+        // End `tee`'s input at the start of a line.
+        write_frame(&mut writer, MSG_INPUT, b"\x04").await?;
+        Ok::<_, std::io::Error>(writer)
+    });
+
+    let expected = format!("GOT_{TOTAL}_BYTES");
+    let outcome =
+        read_until_pattern_streaming(&mut reader, expected.as_bytes(), Duration::from_secs(60))
+            .await;
+    if outcome.is_err() {
+        burst.abort();
+    }
+    outcome.expect("the burst must complete with every byte delivered");
+
+    let mut writer = burst
+        .await
+        .expect("the burst task must not panic")
+        .expect("the burst must be written");
+    write_frame(&mut writer, MSG_INPUT, b"printf 'ALIVE_%s\\n' yes\n")
+        .await
+        .expect("Failed to send input after the burst");
+    read_until_pattern_streaming(&mut reader, b"ALIVE_yes", Duration::from_secs(10))
+        .await
+        .expect("the session must stay responsive after the burst");
+}

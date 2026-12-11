@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { AgentSetupDialog } from "./AgentSetupDialog";
+import { forgetAgentSetupChoices } from "./agentSetupChoices";
 import { withTooltip } from "@/test/tooltip";
 import type { RemoteArchInfo } from "@/services/api";
 import type { RemoteAgentDefinition } from "@/types/connection";
@@ -170,6 +171,8 @@ describe("AgentSetupDialog on a host no agent is built for (#6659)", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
+    // Each test opens the dialog as a first setup would (#7326).
+    forgetAgentSetupChoices();
     detectAgentArch.mockReset();
     setupRemoteAgent.mockReset();
     setupRemoteAgent.mockResolvedValue({ sessionId: "setup-session" });
@@ -330,6 +333,8 @@ describe("AgentSetupDialog on a supported host (#6659)", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
+    // Each test opens the dialog as a first setup would (#7326).
+    forgetAgentSetupChoices();
     detectAgentArch.mockReset();
     setupRemoteAgent.mockReset();
     setupRemoteAgent.mockResolvedValue({ sessionId: "setup-session" });

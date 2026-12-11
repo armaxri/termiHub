@@ -17,7 +17,8 @@ use crate::utils::errors::TerminalError;
 use crate::window::events::WindowEventSink;
 use crate::window::quit::{finish_if_ready, QuitCoordinator, QUIT_CANCELLED_EVENT};
 use crate::window::{
-    superseded_notification, HandoffRecord, WindowLayoutReport, WindowManager, MAIN_WINDOW_LABEL,
+    elect_session_saver, superseded_notification, HandoffRecord, WindowLayoutReport, WindowManager,
+    MAIN_WINDOW_LABEL,
 };
 use crate::workspace::config::WorkspaceWindowGeometry;
 
@@ -346,16 +347,46 @@ pub fn take_pending_handoffs(
     window_manager.take_handoffs(window.label())
 }
 
+/// Whether the **calling** window is the one that saves the last session
+/// (#7303).
+///
+/// Exactly one live window holds the role, elected by
+/// [`elect_session_saver`]: `main` while it exists, otherwise the oldest
+/// surviving window. A window asks on boot and again on every `windows-changed`
+/// nudge, so the role moves on when the saver closes and a window recreated by
+/// the macOS Dock reopen saves too.
+#[tauri::command]
+pub fn is_session_saver(
+    app: AppHandle,
+    window: WebviewWindow,
+    quit: State<'_, QuitCoordinator>,
+) -> bool {
+    // A confirmed quit destroys the windows one by one. No window may take the
+    // role over then, or it would save the session without the windows already
+    // gone.
+    if quit.phase() == crate::window::quit::QuitPhase::Confirmed {
+        return window.label() == MAIN_WINDOW_LABEL;
+    }
+    session_saver_label(&app).as_deref() == Some(window.label())
+}
+
+/// The label of the live window that saves the last session, if any is open.
+fn session_saver_label(app: &AppHandle) -> Option<String> {
+    let windows = app.webview_windows();
+    elect_session_saver(windows.keys().map(String::as_str))
+}
+
 /// Report the **calling** window's captured layout slice for multi-window
 /// persistence aggregation (#1925).
 ///
-/// Each window's tab groups live in its own JS context, so the main window
+/// Each window's tab groups live in its own JS context, so the saving window
 /// cannot see another window's layout. Every window reports its own slice here;
-/// the main window assembles the full last-session / workspace document from
-/// [`collect_window_layouts`]. A report from a **secondary** window whose layout
-/// actually changed nudges every window with `window-layout-changed` so the main
-/// window re-persists. The main window's own reports never nudge — it persists
-/// from its own layout subscription — which prevents a self-triggering save loop.
+/// the session saver ([`is_session_saver`]) assembles the full last-session /
+/// workspace document from [`collect_window_layouts`]. A report from a window
+/// that is **not** the saver whose layout actually changed nudges every window
+/// with `window-layout-changed` so the saver re-persists. The saver's own
+/// reports never nudge — it persists from its own layout subscription — which
+/// prevents a self-triggering save loop.
 #[tauri::command]
 pub fn report_window_layout(
     app: AppHandle,
@@ -364,26 +395,31 @@ pub fn report_window_layout(
     active_group_index: usize,
     window_manager: State<'_, WindowManager>,
 ) -> Result<(), String> {
+    let saver = session_saver_label(&app);
     report_window_layout_for(
         &window_manager,
         &app,
         window.label(),
+        saver.as_deref(),
         tab_groups,
         active_group_index,
     )
 }
 
 /// The layout report behind [`report_window_layout`]: only a changed layout of
-/// a secondary window nudges, so the main window never re-saves itself in a loop.
+/// a window other than the session saver nudges, so the saver never re-saves
+/// itself in a loop. With no saver known the report nudges, so a change is
+/// never left unsaved.
 pub(crate) fn report_window_layout_for(
     window_manager: &WindowManager,
     sink: &dyn WindowEventSink,
     label: &str,
+    saver: Option<&str>,
     tab_groups: serde_json::Value,
     active_group_index: usize,
 ) -> Result<(), String> {
     let changed = window_manager.report_layout(label, tab_groups, active_group_index);
-    if changed && label != MAIN_WINDOW_LABEL {
+    if changed && saver != Some(label) {
         sink.window_layout_changed()?;
     }
     Ok(())

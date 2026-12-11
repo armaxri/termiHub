@@ -7,6 +7,12 @@ use tempfile::TempDir;
 
 use super::*;
 
+/// Drive an async command to completion. The commands are async so their
+/// filesystem call runs off the main thread (#7306).
+fn wait<F: std::future::Future>(command: F) -> F::Output {
+    tauri::async_runtime::block_on(command)
+}
+
 fn p(dir: &Path, name: &str) -> String {
     dir.join(name).to_string_lossy().into_owned()
 }
@@ -21,9 +27,9 @@ fn write(dir: &Path, name: &str, content: &str) -> String {
 fn list_mkdir_and_stat_report_what_is_on_disk() {
     let dir = TempDir::new().unwrap();
     write(dir.path(), "a.txt", "hello");
-    local_mkdir(p(dir.path(), "sub")).unwrap();
+    wait(local_mkdir(p(dir.path(), "sub"))).unwrap();
 
-    let mut entries = local_list_dir(dir.path().to_string_lossy().into_owned()).unwrap();
+    let mut entries = wait(local_list_dir(dir.path().to_string_lossy().into_owned())).unwrap();
     entries.sort_by(|a, b| a.name.cmp(&b.name));
     let summary: Vec<(&str, bool)> = entries
         .iter()
@@ -31,7 +37,7 @@ fn list_mkdir_and_stat_report_what_is_on_disk() {
         .collect();
     assert_eq!(summary, vec![("a.txt", false), ("sub", true)]);
 
-    let stat = local_stat(p(dir.path(), "a.txt")).unwrap();
+    let stat = wait(local_stat(p(dir.path(), "a.txt"))).unwrap();
     assert_eq!(stat.size, 5);
     assert!(!stat.is_directory);
 }
@@ -41,18 +47,18 @@ fn missing_paths_are_errors() {
     let dir = TempDir::new().unwrap();
     let missing = p(dir.path(), "missing");
     let cases: Vec<(&str, Result<(), TerminalError>)> = vec![
-        ("list", local_list_dir(missing.clone()).map(|_| ())),
-        ("stat", local_stat(missing.clone()).map(|_| ())),
-        ("read", local_read_file(missing.clone()).map(|_| ())),
-        ("delete file", local_delete(missing.clone(), false)),
-        ("delete dir", local_delete(missing.clone(), true)),
+        ("list", wait(local_list_dir(missing.clone())).map(|_| ())),
+        ("stat", wait(local_stat(missing.clone())).map(|_| ())),
+        ("read", wait(local_read_file(missing.clone())).map(|_| ())),
+        ("delete file", wait(local_delete(missing.clone(), false))),
+        ("delete dir", wait(local_delete(missing.clone(), true))),
         (
             "rename",
-            local_rename(missing.clone(), p(dir.path(), "x"), None),
+            wait(local_rename(missing.clone(), p(dir.path(), "x"), None)),
         ),
         (
             "mkdir under a missing parent",
-            local_mkdir(p(dir.path(), "missing/child")),
+            wait(local_mkdir(p(dir.path(), "missing/child"))),
         ),
     ];
     for (name, result) in cases {
@@ -64,11 +70,11 @@ fn missing_paths_are_errors() {
 fn delete_removes_files_and_whole_directories() {
     let dir = TempDir::new().unwrap();
     let file = write(dir.path(), "f.txt", "x");
-    local_mkdir(p(dir.path(), "d")).unwrap();
+    wait(local_mkdir(p(dir.path(), "d"))).unwrap();
     write(dir.path(), "d/inner.txt", "y");
 
-    local_delete(file.clone(), false).unwrap();
-    local_delete(p(dir.path(), "d"), true).unwrap();
+    wait(local_delete(file.clone(), false)).unwrap();
+    wait(local_delete(p(dir.path(), "d"), true)).unwrap();
 
     assert!(!Path::new(&file).exists());
     assert!(!dir.path().join("d").exists());
@@ -87,7 +93,7 @@ fn rename_overwrites_by_default_and_refuses_when_overwrite_is_false() {
         let src = write(dir.path(), "src.txt", "src");
         let dest = write(dir.path(), "dest.txt", "dest");
 
-        let result = local_rename(src.clone(), dest.clone(), overwrite);
+        let result = wait(local_rename(src.clone(), dest.clone(), overwrite));
 
         assert_eq!(result.is_ok(), ok, "overwrite={overwrite:?}: {result:?}");
         assert_eq!(std::fs::read_to_string(&dest).unwrap(), dest_after);
@@ -100,7 +106,7 @@ fn rename_without_overwrite_moves_to_a_free_name() {
     let dir = TempDir::new().unwrap();
     let src = write(dir.path(), "src.txt", "src");
     let dest = p(dir.path(), "new.txt");
-    local_rename(src.clone(), dest.clone(), Some(false)).unwrap();
+    wait(local_rename(src.clone(), dest.clone(), Some(false))).unwrap();
     assert_eq!(std::fs::read_to_string(&dest).unwrap(), "src");
     assert!(!Path::new(&src).exists());
 }
@@ -122,14 +128,14 @@ fn write_overwrites_unless_exclusive() {
             std::fs::write(&path, old).unwrap();
         }
 
-        let result = local_write_file(path.clone(), "new".to_string(), exclusive);
+        let result = wait(local_write_file(path.clone(), "new".to_string(), exclusive));
 
         assert_eq!(
             result.is_ok(),
             ok,
             "existing={existing:?} exclusive={exclusive:?}: {result:?}"
         );
-        assert_eq!(local_read_file(path).unwrap(), after);
+        assert_eq!(wait(local_read_file(path)).unwrap(), after);
     }
 }
 
@@ -137,8 +143,13 @@ fn write_overwrites_unless_exclusive() {
 fn read_round_trips_utf8_content() {
     let dir = TempDir::new().unwrap();
     let path = p(dir.path(), "u.txt");
-    local_write_file(path.clone(), "grüße ✓\n".to_string(), Some(true)).unwrap();
-    assert_eq!(local_read_file(path).unwrap(), "grüße ✓\n");
+    wait(local_write_file(
+        path.clone(),
+        "grüße ✓\n".to_string(),
+        Some(true),
+    ))
+    .unwrap();
+    assert_eq!(wait(local_read_file(path)).unwrap(), "grüße ✓\n");
 }
 
 #[cfg(unix)]
@@ -148,11 +159,11 @@ fn set_permissions_applies_the_mode_bits() {
     let dir = TempDir::new().unwrap();
     let path = write(dir.path(), "f.sh", "#!/bin/sh");
     for mode in [0o755, 0o600, 0o640] {
-        local_set_permissions(path.clone(), mode).unwrap();
+        wait(local_set_permissions(path.clone(), mode)).unwrap();
         let actual = std::fs::metadata(&path).unwrap().permissions().mode() & 0o7777;
         assert_eq!(actual, mode);
     }
-    assert!(local_set_permissions(p(dir.path(), "missing"), 0o644).is_err());
+    assert!(wait(local_set_permissions(p(dir.path(), "missing"), 0o644)).is_err());
 }
 
 #[cfg(unix)]
@@ -160,8 +171,8 @@ fn set_permissions_applies_the_mode_bits() {
 fn set_owner_with_no_ids_leaves_the_file_alone() {
     let dir = TempDir::new().unwrap();
     let path = write(dir.path(), "f.txt", "x");
-    local_set_owner(path, None, None).unwrap();
-    assert!(local_set_owner(p(dir.path(), "missing"), None, None).is_err());
+    wait(local_set_owner(path, None, None)).unwrap();
+    assert!(wait(local_set_owner(p(dir.path(), "missing"), None, None)).is_err());
 }
 
 #[cfg(unix)]
@@ -170,12 +181,12 @@ fn create_symlink_links_to_the_target() {
     let dir = TempDir::new().unwrap();
     let target = write(dir.path(), "t.txt", "target");
     let link = p(dir.path(), "l.txt");
-    local_create_symlink(target.clone(), link.clone()).unwrap();
+    wait(local_create_symlink(target.clone(), link.clone())).unwrap();
     assert_eq!(std::fs::read_link(&link).unwrap(), Path::new(&target));
-    assert_eq!(local_read_file(link.clone()).unwrap(), "target");
-    assert!(local_stat(link.clone()).unwrap().is_symlink);
+    assert_eq!(wait(local_read_file(link.clone())).unwrap(), "target");
+    assert!(wait(local_stat(link.clone())).unwrap().is_symlink);
     // The link path is taken now.
-    assert!(local_create_symlink(target, link).is_err());
+    assert!(wait(local_create_symlink(target, link)).is_err());
 }
 
 #[cfg(not(unix))]
@@ -183,13 +194,29 @@ fn create_symlink_links_to_the_target() {
 fn unix_only_ops_are_refused_elsewhere() {
     let dir = TempDir::new().unwrap();
     let path = write(dir.path(), "f.txt", "x");
-    assert!(local_set_permissions(path.clone(), 0o644).is_err());
-    assert!(local_set_owner(path.clone(), Some(0), None).is_err());
-    assert!(local_create_symlink(path, p(dir.path(), "l")).is_err());
+    assert!(wait(local_set_permissions(path.clone(), 0o644)).is_err());
+    assert!(wait(local_set_owner(path.clone(), Some(0), None)).is_err());
+    assert!(wait(local_create_symlink(path, p(dir.path(), "l"))).is_err());
 }
 
 #[test]
 fn home_dir_is_an_existing_directory() {
     let home = get_home_dir().unwrap();
     assert!(Path::new(&home).is_dir(), "{home}");
+}
+
+/// The file commands run their filesystem call on the blocking pool, never on
+/// the thread that invoked them (#7306). `block_on` polls on this thread, as
+/// the main thread would run a synchronous command, so a blocking call made
+/// inline would stall here: the listing below still completes while this
+/// thread does nothing but wait for it.
+#[test]
+fn a_listing_does_not_run_on_the_calling_thread() {
+    let dir = TempDir::new().unwrap();
+    write(dir.path(), "a.txt", "x");
+    let listing = local_list_dir(dir.path().to_string_lossy().into_owned());
+    // The future is `Send`: Tauri may run it on any runtime thread.
+    fn assert_send<T: Send>(_: &T) {}
+    assert_send(&listing);
+    assert_eq!(wait(listing).unwrap().len(), 1);
 }

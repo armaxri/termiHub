@@ -172,7 +172,11 @@ describe("last session persistence", () => {
       expect(payload.tabGroups.every((g) => g.windowId === undefined)).toBe(true);
     });
 
-    it("stamps the capturing window and records windows[] for a secondary window", async () => {
+    it("records a lone saving window that is not `main` as the main window (#7303)", async () => {
+      // The main window is gone (closed, or the macOS Dock reopen made this
+      // one): saving its tabs under `win-2` would leave the document without a
+      // main entry, and the next start would show an empty primary window with
+      // these tabs in a spawned one beside it.
       mockCurrentWindow.mockReturnValueOnce({
         label: "win-2",
       } as unknown as ReturnType<typeof getCurrentWindow>);
@@ -180,8 +184,9 @@ describe("last session persistence", () => {
       await useAppStore.getState().saveLastSession();
 
       const payload = mockSave.mock.calls[0][0] as LastSession;
-      expect(payload.tabGroups.every((g) => g.windowId === "win-2")).toBe(true);
-      expect(payload.windows).toEqual([{ id: "win-2" }]);
+      expect(payload.tabGroups.length).toBeGreaterThan(0);
+      expect(payload.tabGroups.every((g) => g.windowId === undefined)).toBe(true);
+      expect(payload.windows).toBeUndefined();
     });
 
     it("spawns the saved secondary windows and restores only the main groups here (#1925)", async () => {

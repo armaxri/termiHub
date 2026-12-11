@@ -33,8 +33,8 @@ use crate::files::{FileEntry, RangedFileAccess};
 use super::attempt::{
     apply_partial_gate, drive_transfer, emit, guard_probe, guard_stall, local_fingerprint,
     local_partial_size, open_local_dest, open_local_read, probe_timed_out, rehydrate_start_offset,
-    settle_attempt, stop_reason, trim_remote_partial, AttemptOutcome, AttemptsResult, PartialProbe,
-    Probed, ProgressReporter, ResumeCursor, StopReason, STALL_TIMEOUT,
+    settle_attempt, stop_reason, trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd,
+    PartialProbe, Probed, ProgressReporter, ResumeCursor, StopReason, STALL_TIMEOUT,
 };
 use super::registry::{TransferHandle, TransferRegistry};
 use super::state::TransferEvent;
@@ -260,14 +260,14 @@ async fn gate_resume(
     target: &dyn RangedTransferTarget,
     direction: TransferDirection,
     remote_path: &str,
-    local_path: &str,
+    local: &LocalEnd,
     cursor: &mut ResumeCursor,
     handle: &TransferHandle,
     sink: &ProgressSink,
 ) -> Probed<()> {
     let offset = cursor.offset;
     let probe = async {
-        let current = source_fingerprint(target, direction, remote_path, local_path).await;
+        let current = source_fingerprint(target, direction, remote_path, local.path()).await;
         // A partial past the checkpoint (a crash kept writing after the last
         // persisted one) is trimmed back to it first (#5609, #5611).
         let partial = if offset == 0 {
@@ -275,7 +275,7 @@ async fn gate_resume(
         } else {
             match direction {
                 TransferDirection::Download => {
-                    PartialProbe::measured(local_partial_size(local_path, offset).await)
+                    PartialProbe::measured(local_partial_size(local.path(), offset).await)
                 }
                 TransferDirection::Upload => {
                     let present = remote_fingerprint(target, remote_path)
@@ -303,7 +303,7 @@ async fn run_attempts(
     target: &dyn RangedTransferTarget,
     direction: TransferDirection,
     remote_path: &str,
-    local_path: &str,
+    local: &LocalEnd,
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
@@ -316,28 +316,10 @@ async fn run_attempts(
         }
         attempt += 1;
         handle.set_attempt(attempt);
-        let gated = gate_resume(
-            target,
-            direction,
-            remote_path,
-            local_path,
-            cursor,
-            handle,
-            sink,
-        )
-        .await;
+        let gated = gate_resume(target, direction, remote_path, local, cursor, handle, sink).await;
         let result = match gated {
             Probed::Done(()) => {
-                run_one(
-                    target,
-                    direction,
-                    remote_path,
-                    local_path,
-                    cursor,
-                    handle,
-                    sink,
-                )
-                .await
+                run_one(target, direction, remote_path, local, cursor, handle, sink).await
             }
             Probed::Cancelled => {
                 handle.transition(TransferEvent::Cancel);
@@ -370,7 +352,7 @@ async fn run_one(
     target: &dyn RangedTransferTarget,
     direction: TransferDirection,
     remote_path: &str,
-    local_path: &str,
+    local: &LocalEnd,
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
@@ -388,20 +370,25 @@ async fn run_one(
     let attempt_fut = async {
         match direction {
             TransferDirection::Download => {
-                download_attempt(
+                let outcome = download_attempt(
                     target,
                     remote_path,
-                    local_path,
+                    local.path(),
                     offset,
                     |t| reporter.report(t),
                     move || stop_reason(&stop_handle),
                 )
-                .await
+                .await?;
+                // Only a completed download replaces the destination.
+                local
+                    .finish(outcome)
+                    .await
+                    .map_err(|e| RangedTransferError::remote("move the download into place", e))
             }
             TransferDirection::Upload => {
                 upload_attempt(
                     target,
-                    local_path,
+                    local.path(),
                     remote_path,
                     offset,
                     |t| reporter.report(t),
@@ -423,19 +410,16 @@ async fn run_one(
     result
 }
 
-/// Best-effort cleanup of a partial destination on cancel.
+/// Best-effort cleanup of a partial destination on cancel. A download removes
+/// only its own partial, never the destination (#7299).
 async fn cleanup_partial(
     target: &dyn RangedTransferTarget,
     direction: TransferDirection,
     remote_path: &str,
-    local_path: &str,
+    local: &LocalEnd,
 ) {
     match direction {
-        TransferDirection::Download => {
-            if let Err(e) = tokio::fs::remove_file(local_path).await {
-                debug!(error = %e, "could not remove partial ranged download (best-effort)");
-            }
-        }
+        TransferDirection::Download => local.discard().await,
         TransferDirection::Upload => {
             if let Err(e) = target.remove_file(remote_path).await {
                 debug!(error = %e, "could not remove partial ranged upload (best-effort)");
@@ -465,6 +449,12 @@ pub async fn run_ranged_transfer(
     start_offset: u64,
 ) {
     let target = target.as_ref();
+    let local = LocalEnd::new(
+        direction == TransferDirection::Download,
+        &local_path,
+        &handle.transfer_id,
+    )
+    .await;
     // The probe is cancel-aware and bounded (#4672): a cancel or a dead peer
     // leaves the source unknown and falls through to `drive_transfer`, which
     // settles a cancel exactly once.
@@ -487,7 +477,7 @@ pub async fn run_ranged_transfer(
         total,
         baseline,
     };
-    let (remote_path, local_path, handle, sink) = (&remote_path, &local_path, &handle, &sink);
+    let (remote_path, local, handle, sink) = (&remote_path, &local, &handle, &sink);
     drive_transfer(
         handle,
         &registry,
@@ -499,7 +489,7 @@ pub async fn run_ranged_transfer(
                 target,
                 direction,
                 remote_path,
-                local_path,
+                local,
                 &mut cursor,
                 handle,
                 sink,
@@ -507,7 +497,7 @@ pub async fn run_ranged_transfer(
             .await;
             (result, cursor)
         },
-        || cleanup_partial(target, direction, remote_path, local_path),
+        || cleanup_partial(target, direction, remote_path, local),
     )
     .await;
 }

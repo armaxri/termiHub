@@ -68,7 +68,7 @@ use serde::{Deserialize, Serialize};
 
 use super::config::{ExternalConnectionStore, SavedConnection};
 use crate::credential::{CredentialKey, CredentialStore, CredentialType};
-use crate::utils::fs::write_atomic;
+use crate::utils::fs::{write_atomic, write_atomic_keeping_mode};
 use crate::utils::migrate::{backup_corrupt_file, guard_not_newer, protect_unbacked_corrupt};
 
 /// Prefix of the owner id of an external-file connection's secrets.
@@ -357,7 +357,8 @@ fn stamp_file_id(path: &str, id: &str) {
                 ExternalConnectionStore::parse_gated(&data).context("Failed to parse the file")?;
             store.file_id = Some(id.to_string());
             let data = serde_json::to_string_pretty(&store).context("Failed to serialize")?;
-            write_atomic(Path::new(path), &data)
+            // The user's own, possibly shared file: its mode is kept (#7319).
+            write_atomic_keeping_mode(Path::new(path), &data)
         });
     if let Err(e) = stamped {
         tracing::warn!(
