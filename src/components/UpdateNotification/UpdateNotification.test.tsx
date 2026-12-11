@@ -10,14 +10,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { flushAsync as flush } from "@/test/flushAsync";
 import { createRoot, Root } from "react-dom/client";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl as openUrl } from "@/services/openExternalUrl";
 import { useAppStore } from "@/store/appStore";
 import { toast } from "@/components/ui/Toast";
 import { UpdateNotification } from "./UpdateNotification";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openUrl: vi.fn(() => Promise.resolve()),
+vi.mock("@/services/openExternalUrl", () => ({
+  openExternalUrl: vi.fn(() => Promise.resolve()),
 }));
 
 // Button surfaces async rejections through the ./Toast module directly.

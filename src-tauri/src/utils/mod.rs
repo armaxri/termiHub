@@ -39,6 +39,8 @@ pub mod macos_unthrottle;
 /// Schema-version migration + downgrade data-safety for the JSON config stores
 /// (PER-001 / PER-004 / PER-010).
 pub mod migrate;
+/// External links opened with the host environment from an AppImage (#7347).
+pub mod open_external;
 pub mod panic_hook;
 pub mod portable;
 /// The path that starts this termiHub again: the `.AppImage` file, or the

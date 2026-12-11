@@ -2758,12 +2758,13 @@ The fs and opener plugins were the capability set's one broad grant (`fs:default
 text read/write, `opener:allow-open-path`). They are now cut down to what the frontend actually
 uses, and everything else goes through typed backend commands:
 
-| Permission                                                  | What it allows                                                        |
-| ----------------------------------------------------------- | --------------------------------------------------------------------- |
-| `fs:allow-read-text-file`                                   | `readTextFile` — command only, **no static scope**                    |
-| `fs:allow-write-text-file`                                  | `writeTextFile` — command only, **no static scope**                   |
-| `fs:deny-default`                                           | Denies the webview-data folders even if a pick lands in them          |
-| `opener:allow-open-url` scoped to `http`, `https`, `mailto` | `openUrl` for external links; matches `src/utils/safeOpenExternal.ts` |
+| Permission                 | What it allows                                               |
+| -------------------------- | ------------------------------------------------------------ |
+| `fs:allow-read-text-file`  | `readTextFile` — command only, **no static scope**           |
+| `fs:allow-write-text-file` | `writeTextFile` — command only, **no static scope**          |
+| `fs:deny-default`          | Denies the webview-data folders even if a pick lands in them |
+
+The webview holds **no opener permission** at all (#7347); see "External links" below.
 
 - **Dialog-picked paths (imports / exports).** Every native open/save dialog goes through
   `src/services/nativeDialog.ts`. A real pick makes the dialog plugin add that one path to the fs
@@ -2792,11 +2793,22 @@ uses, and everything else goes through typed backend commands:
   **directory** (symlinks judged by their target) and reveals a launching bundle such as
   `Foo.app` or a Windows `name.{CLSID}` shell folder in its parent instead of opening it.
 
+- **External links.** The webview no longer calls the opener plugin's `openUrl`
+  (`opener:allow-open-url` is gone, #7347). The plugin starts the desktop's launcher
+  (`xdg-open`) with the app's own environment, and from an AppImage that is the image's private
+  `LD_LIBRARY_PATH`, `GTK_*`, `GIO_MODULE_DIR` and `XDG_DATA_DIRS`, which the browser inherited.
+  Every link goes through `openExternalUrl` (`src/services/openExternalUrl.ts`; untrusted links
+  through `safeOpenExternal`, which checks the scheme first) to the `open_external_url` command
+  (`src-tauri/src/utils/open_external.rs`). The command accepts only `http:`, `https:` and
+  `mailto:`, starts the launcher with the host's environment from an AppImage
+  (`termihub_core::util::host_env`, #7305) and opens the link through the plugin, from Rust, on
+  every other install. ESLint and `src/services/openExternalUrl.guard.test.ts` fail on any file
+  under `src/` that names the plugin again.
+
 **Guard.** `src/security/capabilityConfig.test.ts` fails on any permission that is not on its
-reviewed allow-list, on any static fs scope, on `opener:allow-open-path` / `default` / reveal, and on
-an `openUrl` scope other than `http` / `https` / `mailto`; it also rejects a dynamic import of
-either plugin. ESLint (`no-restricted-imports` in `eslint.config.js`) allows only `readTextFile` /
-`writeTextFile` from the fs plugin and `openUrl` from the opener. The nightly
+reviewed allow-list, on any static fs scope and on any opener permission; it also rejects a dynamic
+import of either plugin. ESLint (`no-restricted-imports` in `eslint.config.js`) allows only
+`readTextFile` / `writeTextFile` from the fs plugin and nothing from the opener. The nightly
 `tests/system/tests/test_native_dialogs.py` exercises the export / import flows end to end under
 this capability.
 

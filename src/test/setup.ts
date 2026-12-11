@@ -216,7 +216,7 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
   writeText: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openUrl: vi.fn().mockResolvedValue(undefined),
-  openPath: vi.fn().mockResolvedValue(undefined),
+// External links leave the app through one helper (#7347); no test opens one.
+vi.mock("@/services/openExternalUrl", () => ({
+  openExternalUrl: vi.fn().mockResolvedValue(undefined),
 }));

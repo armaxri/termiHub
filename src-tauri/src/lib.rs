@@ -1148,6 +1148,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::portable::import_config_from_portable,
             // About screen: bundled third-party license notices (PKG-009)
             commands::about::get_third_party_notices,
+            commands::open_external::open_external_url,
             // Update checker
             commands::update::get_app_info,
             commands::update::check_for_updates,

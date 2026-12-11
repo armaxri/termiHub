@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl } from "@/services/openExternalUrl";
 import {
   CircleArrowUp,
   CircleAlert,
@@ -82,7 +82,7 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
 
   const handleChangelog = useCallback(async (url: string) => {
     try {
-      await openUrl(url);
+      await openExternalUrl(url);
     } catch (err) {
       toast.failure({ title: `Couldn't open the changelog`, reason: err });
     }

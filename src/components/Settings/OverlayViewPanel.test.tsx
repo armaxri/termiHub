@@ -42,8 +42,8 @@ vi.mock("@/services/api", () => ({
   setUpdateAutoCheck: vi.fn(),
 }));
 
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openUrl: vi.fn(() => Promise.resolve()),
+vi.mock("@/services/openExternalUrl", () => ({
+  openExternalUrl: vi.fn(() => Promise.resolve()),
 }));
 
 import { useAppStore } from "@/store/appStore";
