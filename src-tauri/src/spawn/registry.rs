@@ -212,9 +212,11 @@ pub fn unregister(settings: &mut ShellIntegrationSettings) -> anyhow::Result<()>
     Ok(())
 }
 
-/// Resolve the current executable's absolute path as a string.
+/// The absolute path of the program the file-manager entries start: the
+/// `.AppImage` file when termiHub runs from one (its executable is a mount
+/// that is gone once the app closes, #7316), the executable otherwise.
 fn current_exe_path() -> anyhow::Result<String> {
-    Ok(std::env::current_exe()
+    Ok(crate::utils::program_path::program_path()
         .context("resolve current executable path")?
         .to_string_lossy()
         .into_owned())
@@ -1652,6 +1654,7 @@ mod linux {
         file_contains_marker, id_slug, sanitize_display_name, spawn_command_line,
         DetectedFileManager, ShellEntry, ShellIntegrationSettings,
     };
+    use crate::spawn::thunar_uca as thunar;
     use anyhow::{Context, Result};
     #[cfg(test)]
     use std::ffi::OsString;
@@ -1672,7 +1675,7 @@ mod linux {
     /// `uca.xml`; used to de-append ours while preserving foreign actions.
     const THUNAR_ID_PREFIX: &str = "termihub-";
     /// Icon name referenced by every generated launcher/action.
-    const ICON: &str = "termihub";
+    const ICON: &str = thunar::ICON;
 
     /// Best-effort callback that refreshes the desktop MIME database after the
     /// XDG launchers change. Injected so tests can assert it ran without
@@ -1891,21 +1894,29 @@ mod linux {
         /// Install the enabled + detected surfaces (idempotent — a prior
         /// registration is cleared first).
         pub fn install(&self, settings: &ShellIntegrationSettings, exe_path: &str) -> Result<()> {
+            let entries = &settings.entries;
+            let toggles = settings.linux_file_managers;
+            // Thunar's file is the user's own: read it before anything is
+            // changed, so a file termiHub cannot rebuild safely stops the
+            // registration here instead of half-way through (#7316).
+            let thunar_xml = if !entries.is_empty() && toggles.thunar && self.thunar_detected() {
+                Some(self.plan_thunar(entries, exe_path)?)
+            } else {
+                None
+            };
             // Idempotency: start from a clean slate (without refreshing the
             // desktop database yet — a single refresh happens at the end).
             self.remove_all()?;
-            let entries = &settings.entries;
             if !entries.is_empty() {
                 self.install_xdg(entries, exe_path)?;
-                let toggles = settings.linux_file_managers;
                 if toggles.nautilus && self.nautilus_detected() {
                     self.install_nautilus(entries, exe_path)?;
                 }
                 if toggles.kde && self.kde_detected() {
                     self.install_kde(entries, exe_path)?;
                 }
-                if toggles.thunar && self.thunar_detected() {
-                    self.install_thunar(entries, exe_path)?;
+                if let Some(xml) = &thunar_xml {
+                    self.install_thunar(xml)?;
                 }
             }
             self.refresh_desktop_db();
@@ -2037,12 +2048,10 @@ mod linux {
 
         // ── Thunar custom action (XFCE) ─────────────────────────────────
 
-        fn install_thunar(&self, entries: &[ShellEntry], exe_path: &str) -> Result<()> {
-            let uca = self.thunar_uca();
-            std::fs::create_dir_all(self.thunar_dir()).with_context(|| {
-                format!("create Thunar config dir {}", self.thunar_dir().display())
-            })?;
-            let existing = std::fs::read_to_string(&uca).ok();
+        /// The `uca.xml` content that registers `entries`, worked out from
+        /// the file as it is now. Fails, writing nothing, when the file cannot
+        /// be read or is not a complete actions document (REL-23, #7316).
+        fn plan_thunar(&self, entries: &[ShellEntry], exe_path: &str) -> Result<String> {
             let ours: Vec<thunar::Action> = entries
                 .iter()
                 .map(|entry| thunar::Action {
@@ -2053,22 +2062,24 @@ mod linux {
                     other_files: entry.show_for.files,
                 })
                 .collect();
-            let xml = thunar::rewrite(existing.as_deref(), &ours, THUNAR_ID_PREFIX)
-                .context("rebuild Thunar uca.xml")?;
-            std::fs::write(&uca, xml)
-                .with_context(|| format!("write Thunar uca.xml {}", uca.display()))?;
-            Ok(())
+            thunar::plan(&self.thunar_uca(), &ours, THUNAR_ID_PREFIX)
         }
 
+        /// Write the content [`plan_thunar`](Self::plan_thunar) produced.
+        fn install_thunar(&self, xml: &str) -> Result<()> {
+            std::fs::create_dir_all(self.thunar_dir()).with_context(|| {
+                format!("create Thunar config dir {}", self.thunar_dir().display())
+            })?;
+            thunar::write(&self.thunar_uca(), xml)
+        }
+
+        /// Take termiHub's actions out of `uca.xml`. A file that cannot be
+        /// read or parsed is left exactly as it is and does not stop the other
+        /// file managers from being unregistered.
         fn remove_thunar(&self) -> Result<()> {
-            let uca = self.thunar_uca();
-            let Ok(existing) = std::fs::read_to_string(&uca) else {
-                return Ok(());
-            };
-            let xml = thunar::rewrite(Some(&existing), &[], THUNAR_ID_PREFIX)
-                .context("strip termiHub actions from Thunar uca.xml")?;
-            std::fs::write(&uca, xml)
-                .with_context(|| format!("write Thunar uca.xml {}", uca.display()))?;
+            if let Err(e) = thunar::strip(&self.thunar_uca(), THUNAR_ID_PREFIX) {
+                tracing::warn!("Thunar custom actions were not changed: {e:#}");
+            }
             Ok(())
         }
     }
@@ -2191,176 +2202,6 @@ mod linux {
         std::fs::set_permissions(path, perms)
             .with_context(|| format!("chmod 0o755 {}", path.display()))?;
         Ok(())
-    }
-
-    /// Thunar `uca.xml` editing via a streaming XML reader/writer. termiHub's
-    /// actions are appended to the shared file and de-appended on uninstall,
-    /// preserving every foreign action already present.
-    mod thunar {
-        use anyhow::{Context, Result};
-        use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event};
-        use quick_xml::{Reader, Writer};
-
-        /// One termiHub custom action to embed in `uca.xml`.
-        pub struct Action {
-            pub name: String,
-            pub unique_id: String,
-            pub command: String,
-            /// Show for directories.
-            pub directories: bool,
-            /// Show for regular files.
-            pub other_files: bool,
-        }
-
-        /// Produce the new `uca.xml` content: preserve every foreign `<action>`
-        /// verbatim — together with the comments and whitespace between them —
-        /// drop any prior termiHub action (unique-id starting `our_id_prefix`),
-        /// then append `ours`. A `None`/blank/invalid `existing` yields a fresh
-        /// document containing only `ours`.
-        pub fn rewrite(
-            existing: Option<&str>,
-            ours: &[Action],
-            our_id_prefix: &str,
-        ) -> Result<String> {
-            let mut writer = Writer::new(Vec::new());
-            writer
-                .write_event(Event::Decl(BytesDecl::new("1.0", Some("UTF-8"), None)))
-                .context("write xml decl")?;
-            writer
-                .write_event(Event::Start(BytesStart::new("actions")))
-                .context("write <actions>")?;
-            if let Some(xml) = existing {
-                let foreign = copy_foreign_actions(xml, our_id_prefix)?;
-                // Inject the preserved source bytes verbatim so comments and
-                // whitespace between foreign actions survive byte-for-byte.
-                writer.get_mut().extend_from_slice(foreign.as_bytes());
-            }
-            for action in ours {
-                write_action(&mut writer, action)?;
-            }
-            writer
-                .write_event(Event::End(BytesEnd::new("actions")))
-                .context("write </actions>")?;
-            let bytes = writer.into_inner();
-            let mut out = String::from_utf8(bytes).context("uca.xml is not valid UTF-8")?;
-            out.push('\n');
-            Ok(out)
-        }
-
-        /// Return the verbatim source bytes of the existing document's
-        /// `<actions>` body, minus any top-level `<action>` subtree termiHub
-        /// owns (its `<unique-id>` starts with `our_id_prefix`).
-        ///
-        /// Rather than replaying parsed events — which would normalise comments
-        /// and insignificant whitespace — this walks the reader only to learn
-        /// the byte offsets (`reader.buffer_position()`) of the body and of each
-        /// top-level `<action>…</action>` span, then copies the body slice while
-        /// skipping the owned spans. Foreign actions, and every comment and
-        /// whitespace run between them, are preserved exactly. A document
-        /// without an `<actions>` root yields an empty string.
-        fn copy_foreign_actions(xml: &str, our_id_prefix: &str) -> Result<String> {
-            let mut reader = Reader::from_str(xml);
-            // Depth relative to the <actions> root: 0 = outside, 1 = directly
-            // inside <actions>, >=2 = inside an <action> subtree.
-            let mut depth = 0usize;
-            // Byte range of the <actions> body: from just after the opening tag
-            // to just before the closing tag.
-            let mut body_start: Option<usize> = None;
-            let mut body_end: Option<usize> = None;
-            // Start offset of the top-level <action> currently being scanned.
-            let mut action_start: Option<usize> = None;
-            // Byte ranges of termiHub-owned <action> subtrees to drop, in order.
-            let mut owned: Vec<(usize, usize)> = Vec::new();
-            let owned_marker = format!("<unique-id>{our_id_prefix}");
-
-            loop {
-                // buffer_position() is the offset just past the previously
-                // emitted event, i.e. the start of the event about to be read.
-                let before = reader.buffer_position() as usize;
-                let event = reader.read_event().context("parse uca.xml")?;
-                let after = reader.buffer_position() as usize;
-                match &event {
-                    Event::Eof => break,
-                    Event::Start(e) if e.name().as_ref() == b"actions" && depth == 0 => {
-                        depth = 1;
-                        body_start = Some(after);
-                    }
-                    Event::End(e) if e.name().as_ref() == b"actions" && depth == 1 => {
-                        depth = 0;
-                        body_end = Some(before);
-                    }
-                    Event::Start(e) if e.name().as_ref() == b"action" && depth == 1 => {
-                        depth = 2;
-                        action_start = Some(before);
-                    }
-                    Event::End(e) if e.name().as_ref() == b"action" && depth == 2 => {
-                        depth = 1;
-                        if let Some(start) = action_start.take() {
-                            if xml[start..after].contains(&owned_marker) {
-                                owned.push((start, after));
-                            }
-                        }
-                    }
-                    Event::Start(_) => depth += 1,
-                    Event::End(_) => depth = depth.saturating_sub(1),
-                    _ => {}
-                }
-            }
-
-            let (Some(start), Some(end)) = (body_start, body_end) else {
-                return Ok(String::new());
-            };
-            // Copy the body verbatim, skipping the termiHub-owned action spans.
-            let mut foreign = String::new();
-            let mut cursor = start;
-            for (drop_start, drop_end) in owned {
-                foreign.push_str(&xml[cursor..drop_start]);
-                cursor = drop_end;
-            }
-            foreign.push_str(&xml[cursor..end]);
-            Ok(foreign)
-        }
-
-        /// Write one termiHub `<action>` element.
-        fn write_action(writer: &mut Writer<Vec<u8>>, action: &Action) -> Result<()> {
-            writer
-                .write_event(Event::Start(BytesStart::new("action")))
-                .context("write <action>")?;
-            text_element(writer, "icon", super::ICON)?;
-            text_element(writer, "name", &action.name)?;
-            text_element(writer, "unique-id", &action.unique_id)?;
-            text_element(writer, "command", &action.command)?;
-            text_element(writer, "description", "Open in termiHub")?;
-            text_element(writer, "patterns", "*")?;
-            if action.directories {
-                writer
-                    .write_event(Event::Empty(BytesStart::new("directories")))
-                    .context("write <directories/>")?;
-            }
-            if action.other_files {
-                writer
-                    .write_event(Event::Empty(BytesStart::new("other-files")))
-                    .context("write <other-files/>")?;
-            }
-            writer
-                .write_event(Event::End(BytesEnd::new("action")))
-                .context("write </action>")?;
-            Ok(())
-        }
-
-        /// Write `<name>value</name>`, escaping `value` via the writer.
-        fn text_element(writer: &mut Writer<Vec<u8>>, name: &str, value: &str) -> Result<()> {
-            writer
-                .write_event(Event::Start(BytesStart::new(name)))
-                .with_context(|| format!("write <{name}>"))?;
-            writer
-                .write_event(Event::Text(BytesText::new(value)))
-                .with_context(|| format!("write text for <{name}>"))?;
-            writer
-                .write_event(Event::End(BytesEnd::new(name)))
-                .with_context(|| format!("write </{name}>"))?;
-            Ok(())
-        }
     }
 
     #[cfg(test)]
@@ -2940,6 +2781,44 @@ mod linux {
                 if on_path {
                     assert!(manager.detected, "{manager:?} is on PATH but undetected");
                 }
+            }
+        }
+
+        /// REL-23 (#7316): a `uca.xml` termiHub cannot read completely stops
+        /// the registration before anything is written, and stays as it was.
+        #[test]
+        fn thunar_unparseable_uca_stops_the_registration_untouched() {
+            let xdg = TempXdg::new("thunar-latin1");
+            let thunar_dir = xdg.config.join("Thunar");
+            std::fs::create_dir_all(&thunar_dir).unwrap();
+            let uca = thunar_dir.join("uca.xml");
+            // A Latin-1 name (0xD6), and a document cut before </actions>.
+            let latin1: &[u8] =
+                b"<?xml version=\"1.0\"?>\n<actions>\n<action><name>\xD6ffnen</name>\
+                <unique-id>1-1</unique-id></action>\n</actions>\n";
+            let truncated: &[u8] =
+                b"<?xml version=\"1.0\"?>\n<actions>\n<action><name>Mine</name></action>\n";
+            let reg = xdg.registrar();
+            let s = settings(
+                vec![entry(
+                    "open",
+                    "Open in termiHub",
+                    targets(true, false, false),
+                )],
+                all_on(),
+            );
+            for broken in [latin1, truncated] {
+                std::fs::write(&uca, broken).unwrap();
+                assert!(reg.install(&s, EXE).is_err());
+                assert_eq!(std::fs::read(&uca).unwrap(), broken);
+                // Nothing else was registered either.
+                assert!(!xdg
+                    .data_local
+                    .join("applications/termihub-open.desktop")
+                    .exists());
+                // Unregistering leaves it alone and still succeeds.
+                reg.uninstall().unwrap();
+                assert_eq!(std::fs::read(&uca).unwrap(), broken);
             }
         }
 

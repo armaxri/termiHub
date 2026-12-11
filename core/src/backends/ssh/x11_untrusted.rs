@@ -365,7 +365,7 @@ fn generate_untrusted_cookie(
         .map_or(0, |t| (t + XAUTH_TIMEOUT_SLACK).as_secs())
         .to_string();
     for program in xauth {
-        let mut command = crate::util::no_window::no_window_command(program);
+        let mut command = crate::util::host_env::host_command(program);
         command
             .arg("-f")
             .arg(&auth_out)

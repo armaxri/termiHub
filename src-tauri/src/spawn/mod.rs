@@ -23,6 +23,8 @@ pub mod ipc_client;
 pub mod ipc_server;
 pub mod registry;
 pub mod shell_integration_cli;
+#[cfg(any(target_os = "linux", test))]
+mod thunar_uca;
 
 #[cfg(test)]
 mod tests;
