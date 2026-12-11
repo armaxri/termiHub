@@ -25,8 +25,11 @@ mod key_load;
 #[cfg(any(test, feature = "ssh-test-support"))]
 pub mod ki_test_server;
 mod legacy_pem;
-#[cfg(test)]
-pub(crate) mod locking_sftp_test_server;
+// In-process writable SFTP server (#6040, #7299), exposed like
+// `ki_test_server` behind `ssh-test-support` for the agent's staged-upload
+// end-to-end suite (#7370).
+#[cfg(any(test, feature = "ssh-test-support"))]
+pub mod locking_sftp_test_server;
 mod monitoring;
 mod process;
 mod prompt_clock;

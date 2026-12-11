@@ -49,7 +49,7 @@ use tracing::debug;
 use termihub_core::errors::{FileError, FileErrorKind};
 use termihub_core::files::paste_guard::{real_path, PathCanonicalizer};
 use termihub_core::files::{
-    FileBrowser, FileEntry, RangedFileAccess, MAX_RANGE_BYTES, MAX_REMOTE_READ_BYTES,
+    FileBrowser, FileEntry, RangedFileAccess, ReplacePlan, MAX_RANGE_BYTES, MAX_REMOTE_READ_BYTES,
 };
 
 use super::client::{write_frame_timed, DaemonWriterHandle};
@@ -177,6 +177,21 @@ pub enum FileOp {
         path: String,
         length: u64,
     },
+    /// Decide how an upload to `dest` writes it (#7370): staged in the hidden
+    /// sibling `partial`, which the backend then creates, or in place. Sent
+    /// only to a daemon that advertised
+    /// [`CAP2_FILE_REPLACE`](super::protocol::CAP2_FILE_REPLACE).
+    ReplacePlan {
+        dest: String,
+        partial: String,
+    },
+    /// Move the finished `partial` over `dest` in one step (#7370). Sent only
+    /// to a daemon that advertised
+    /// [`CAP2_FILE_REPLACE`](super::protocol::CAP2_FILE_REPLACE).
+    Replace {
+        partial: String,
+        dest: String,
+    },
 }
 
 impl FileOp {
@@ -234,6 +249,13 @@ pub enum FileOutcome {
     /// A file was shortened; `size` is what it holds afterwards (#5736).
     Truncated {
         size: u64,
+    },
+    /// How an upload writes its destination (#7370): `staged` in the partial
+    /// the backend created, or in place, where `existed` says a file is
+    /// there that a cancel must keep.
+    Planned {
+        staged: bool,
+        existed: bool,
     },
     /// A write / delete / rename / mkdir / chmod / chown / symlink / copy
     /// finished.
@@ -513,6 +535,30 @@ pub async fn serve(
             Some(ranged) => run!(ranged.write_range(&path, offset, &data), done),
             None => (failed(FileError::NotSupported), None),
         },
+        // A backend that cannot rename over a file answers `NotSupported`
+        // (the trait's default), and the upload writes in place.
+        FileOp::ReplacePlan { dest, partial } => match browser.ranged() {
+            Some(ranged) => run!(ranged.replace_plan(&dest, &partial), planned),
+            None => (failed(FileError::NotSupported), None),
+        },
+        FileOp::Replace { partial, dest } => match browser.ranged() {
+            Some(ranged) => run!(ranged.replace_file(&partial, &dest), done),
+            None => (failed(FileError::NotSupported), None),
+        },
+    }
+}
+
+/// A [`ReplacePlan`] as it crosses the daemon socket.
+fn planned(plan: ReplacePlan) -> FileOutcome {
+    match plan {
+        ReplacePlan::Staged => FileOutcome::Planned {
+            staged: true,
+            existed: true,
+        },
+        ReplacePlan::InPlace { existed } => FileOutcome::Planned {
+            staged: false,
+            existed,
+        },
     }
 }
 
@@ -667,6 +713,9 @@ pub struct FileChannel {
     realpath: AtomicBool,
     /// Whether the connected daemon also shortens files (#5736).
     truncate: AtomicBool,
+    /// Whether the connected daemon also plans and performs the replacing
+    /// rename of a staged upload (#7370).
+    replace: AtomicBool,
     next_id: AtomicU64,
     pending: Mutex<HashMap<u64, Pending>>,
 }
@@ -719,6 +768,17 @@ impl FileChannel {
     /// Record the connected daemon's advertised truncate support.
     pub fn set_truncate_supported(&self, supported: bool) {
         self.truncate.store(supported, Ordering::SeqCst);
+    }
+
+    /// Whether the connected daemon moves a partial over its destination
+    /// (#7370).
+    pub fn replace_supported(&self) -> bool {
+        self.replace.load(Ordering::SeqCst)
+    }
+
+    /// Record the connected daemon's advertised replace support.
+    pub fn set_replace_supported(&self, supported: bool) {
+        self.replace.store(supported, Ordering::SeqCst);
     }
 
     /// Reserve a request id and the receiver its reply is delivered to.
@@ -1092,6 +1152,39 @@ impl RangedFileAccess for DaemonFileBrowser {
             Ok((other, _)) => Err(unexpected(other)),
             Err(e) => Err(e),
         }
+    }
+
+    /// Ask the session daemon's backend how an upload to `dest` writes it
+    /// (#7370). A daemon that did not advertise it (one started by an older
+    /// agent survives the upgrade) is never asked — it would drop the unknown
+    /// request — and the upload writes in place, as it did before.
+    async fn replace_plan(&self, dest: &str, partial: &str) -> Result<ReplacePlan, FileError> {
+        if !self.channel.replace_supported() {
+            return Err(FileError::NotSupported);
+        }
+        let op = FileOp::ReplacePlan {
+            dest: dest.into(),
+            partial: partial.into(),
+        };
+        match self.call(op, &[]).await {
+            Ok((FileOutcome::Planned { staged: true, .. }, _)) => Ok(ReplacePlan::Staged),
+            Ok((FileOutcome::Planned { existed, .. }, _)) => Ok(ReplacePlan::InPlace { existed }),
+            Ok((other, _)) => Err(unexpected(other)),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Move the finished partial over `dest` through the session daemon's
+    /// backend (#7370). Only a daemon that advertised it is asked.
+    async fn replace_file(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        if !self.channel.replace_supported() {
+            return Err(FileError::NotSupported);
+        }
+        self.call_done(FileOp::Replace {
+            partial: partial.into(),
+            dest: dest.into(),
+        })
+        .await
     }
 }
 

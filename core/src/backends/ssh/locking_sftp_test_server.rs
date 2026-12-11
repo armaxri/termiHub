@@ -7,6 +7,16 @@
 //!
 //! It can also offer `posix-rename@openssh.com` and report links and modes,
 //! for the tests of how an upload replaces a file (#7299).
+//!
+//! [`serve_tcp`] listens on a loopback TCP port, so the SSH client can live in
+//! **another process**: the agent's session daemon in the staged-upload agent
+//! suite (`agent/tests/ssh_staged_upload_integration.rs`, #7370). Like an
+//! OpenSSH host with `ForceCommand internal-sftp` it refuses a shell, so the
+//! session an agent opens to it is files-only. The host key is the
+//! keyboard-interactive test server's fixed key.
+//!
+//! Compiled for this crate's tests and, behind the `ssh-test-support` feature,
+//! for other crates' tests. Never part of a shipping build.
 
 // Test-support code: a poisoned lock is a bug in the test, and panicking is the
 // right way to report it.
@@ -26,7 +36,7 @@ use super::ki_test_server::server_config;
 
 /// What the server holds and how it behaves.
 #[derive(Default)]
-pub(crate) struct Disk {
+pub struct Disk {
     pub files: HashMap<String, Vec<u8>>,
     /// Open handles per path: `(readers, writers)`.
     open: HashMap<String, (usize, usize)>,
@@ -69,7 +79,8 @@ impl Disk {
     }
 }
 
-pub(crate) type SharedDisk = Arc<Mutex<Disk>>;
+/// A [`Disk`] shared between the server and the test that inspects it.
+pub type SharedDisk = Arc<Mutex<Disk>>;
 
 struct Open {
     path: String,
@@ -366,6 +377,17 @@ struct Server {
     channels: HashMap<ChannelId, Channel<Msg>>,
 }
 
+impl Server {
+    /// Refuse a shell or exec request the way `ForceCommand internal-sftp`
+    /// does: a failure reply, then the channel closes.
+    fn refuse(&mut self, channel: ChannelId, session: &mut Session) -> Result<(), russh::Error> {
+        self.channels.remove(&channel);
+        session.channel_failure(channel)?;
+        session.close(channel)?;
+        Ok(())
+    }
+}
+
 impl russh::server::Handler for Server {
     type Error = russh::Error;
 
@@ -382,6 +404,38 @@ impl russh::server::Handler for Server {
         self.channels.insert(channel.id(), channel);
         reply.accept().await;
         Ok(())
+    }
+
+    async fn pty_request(
+        &mut self,
+        channel: ChannelId,
+        _term: &str,
+        _col_width: u32,
+        _row_height: u32,
+        _pix_width: u32,
+        _pix_height: u32,
+        _modes: &[(russh::Pty, u32)],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        session.channel_success(channel)?;
+        Ok(())
+    }
+
+    async fn shell_request(
+        &mut self,
+        channel: ChannelId,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.refuse(channel, session)
+    }
+
+    async fn exec_request(
+        &mut self,
+        channel: ChannelId,
+        _data: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.refuse(channel, session)
     }
 
     async fn subsystem_request(
@@ -405,7 +459,45 @@ impl russh::server::Handler for Server {
     }
 }
 
+/// The server listening on a loopback TCP port. Stops accepting when dropped.
+pub struct TcpServer {
+    /// The bound address (`127.0.0.1:<ephemeral port>`).
+    pub addr: std::net::SocketAddr,
+    accept_task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for TcpServer {
+    fn drop(&mut self) {
+        self.accept_task.abort();
+    }
+}
+
+/// Serve `disk` on `127.0.0.1:0`, to any user and password. Must be called
+/// inside a Tokio runtime, which then drives the server.
+pub async fn serve_tcp(disk: &SharedDisk) -> std::io::Result<TcpServer> {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+    let addr = listener.local_addr()?;
+    let config = server_config();
+    let disk = disk.clone();
+    let accept_task = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let handler = Server {
+                disk: disk.clone(),
+                channels: HashMap::new(),
+            };
+            let config = config.clone();
+            tokio::spawn(async move {
+                if let Ok(running) = russh::server::run_stream(config, stream, handler).await {
+                    let _ = running.await;
+                }
+            });
+        }
+    });
+    Ok(TcpServer { addr, accept_task })
+}
+
 /// Serve one connection to `disk` over an in-memory stream.
+#[cfg(test)]
 pub(crate) fn serve(disk: &SharedDisk) -> tokio::io::DuplexStream {
     let handler = Server {
         disk: disk.clone(),
@@ -421,8 +513,10 @@ pub(crate) fn serve(disk: &SharedDisk) -> tokio::io::DuplexStream {
 }
 
 /// Trusts the test server's key without consulting any trust store.
+#[cfg(test)]
 struct TrustAll;
 
+#[cfg(test)]
 #[async_trait::async_trait]
 impl super::host_key::HostKeyVerifier for TrustAll {
     async fn verify(&self, _info: &super::host_key::HostKeyInfo) -> bool {
@@ -431,6 +525,7 @@ impl super::host_key::HostKeyVerifier for TrustAll {
 }
 
 /// A file browser on its own connection to `disk`.
+#[cfg(test)]
 pub(crate) async fn browser(disk: &SharedDisk) -> Arc<super::SftpFileBrowser> {
     let config = crate::config::SshConfig {
         host: "locking".to_string(),

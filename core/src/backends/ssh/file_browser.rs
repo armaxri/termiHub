@@ -901,6 +901,30 @@ impl RangedFileAccess for SftpFileBrowser {
             .size
             .ok_or_else(|| FileError::OperationFailed(format!("{path}: size unknown after trim")))
     }
+
+    /// How an upload through an agent writes `dest` (#7370): what the
+    /// session daemon of an agent-hosted SSH session answers a
+    /// `connection.files.rename` plan with. The same decision a direct SFTP
+    /// upload takes ([`SftpFileBrowser::plan_replace`]): staged where the
+    /// server offers `posix-rename@openssh.com` and `dest` is not a symbolic
+    /// link or a file with another hard link, in place otherwise.
+    async fn replace_plan(
+        &self,
+        dest: &str,
+        partial: &str,
+    ) -> Result<crate::files::ReplacePlan, FileError> {
+        let dest = self.resolve_home(dest).await?;
+        let partial = self.resolve_home(partial).await?;
+        Ok(self.plan_replace(&dest, &partial).await)
+    }
+
+    /// Move the finished partial over `dest` with `posix-rename@openssh.com`
+    /// (#7370), keeping the mode of the file it replaces.
+    async fn replace_file(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        let dest = self.resolve_home(dest).await?;
+        let partial = self.resolve_home(partial).await?;
+        self.replace_with(&partial, &dest).await
+    }
 }
 
 /// Join a remote (POSIX) directory path with a child name.

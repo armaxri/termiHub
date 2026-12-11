@@ -1143,12 +1143,13 @@ fn capability_flags(processes: bool, monitoring: bool, files: bool, file_ranges:
 
 /// The second [`MSG_CAPABILITIES`] flag byte (#5736): a file browser with
 /// ranged access also shortens files ([`CAP2_FILE_TRUNCATE`]), answering
-/// `NotSupported` when its backend cannot; a serial port serves line control
-/// ([`CAP2_SERIAL_LINE`], #6761).
+/// `NotSupported` when its backend cannot, and forwards the replacing rename
+/// of a staged upload the same way ([`CAP2_FILE_REPLACE`], #7370); a serial
+/// port serves line control ([`CAP2_SERIAL_LINE`], #6761).
 fn capability_flags2(files: bool, file_ranges: bool, serial_line: bool) -> u8 {
     let mut flags = 0;
     if files && file_ranges {
-        flags |= CAP2_FILE_TRUNCATE;
+        flags |= CAP2_FILE_TRUNCATE | CAP2_FILE_REPLACE;
     }
     if serial_line {
         flags |= CAP2_SERIAL_LINE;
@@ -1680,14 +1681,17 @@ pub(crate) mod tests {
     /// #5736: only a daemon whose browser serves slices advertises truncate.
     #[test]
     fn truncate_is_advertised_in_the_second_byte_with_ranged_files() {
-        assert_eq!(capability_flags2(true, true, false), CAP2_FILE_TRUNCATE);
+        assert_eq!(
+            capability_flags2(true, true, false),
+            CAP2_FILE_TRUNCATE | CAP2_FILE_REPLACE
+        );
         assert_eq!(capability_flags2(true, false, false), 0);
         assert_eq!(capability_flags2(false, false, false), 0);
         // A serial port advertises line control alongside (#6761).
         assert_eq!(capability_flags2(false, false, true), CAP2_SERIAL_LINE);
         assert_eq!(
             capability_flags2(true, true, true),
-            CAP2_FILE_TRUNCATE | CAP2_SERIAL_LINE
+            CAP2_FILE_TRUNCATE | CAP2_FILE_REPLACE | CAP2_SERIAL_LINE
         );
     }
 
