@@ -271,6 +271,153 @@ pub fn lock_for_cli_write(
     }
 }
 
+// ---- the running-app config-dir lock (#7336) ---------------------------------
+
+/// Name of the lock file a running termiHub holds **shared** in its config
+/// directory for its whole lifetime (#7336).
+///
+/// Unlike [`LOCK_FILE_NAME`] this lock is taken in every mode (installed,
+/// portable, `TERMIHUB_CONFIG_DIR` override). Several installed instances may
+/// share one config dir, so the app takes it shared and they coexist. A
+/// settings-writing CLI subcommand takes it **exclusively**: it gets it only
+/// when no app uses that config dir. The running app never re-reads
+/// `settings.json`, so a CLI write under a live app would be silently lost on
+/// the app's next save; refusing is the only correct answer.
+pub const CONFIG_DIR_LOCK_FILE_NAME: &str = ".termihub-running.lock";
+
+/// How long app startup retries the shared lock while a CLI write holds it
+/// exclusively. A CLI write takes milliseconds; past this the app starts
+/// without the lock rather than hang.
+const SHARED_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// A held config-dir lock, shared (running app) or exclusive (CLI write). The
+/// lock lasts as long as this value and, as an OS lock, never past the
+/// process's life.
+#[derive(Debug)]
+pub struct ConfigDirLock {
+    // Held only for its OS lock; dropping the file releases it.
+    _file: File,
+    path: PathBuf,
+}
+
+impl ConfigDirLock {
+    /// Path of the lock file.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+fn open_config_dir_lock_file(config_dir: &Path) -> std::io::Result<(File, PathBuf)> {
+    let path = config_dir.join(CONFIG_DIR_LOCK_FILE_NAME);
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(&path)?;
+    Ok((file, path))
+}
+
+/// Take the shared running-app lock on `config_dir` (which must exist).
+///
+/// Retries for a few seconds while a CLI write holds the lock exclusively.
+/// Returns `Err` with [`std::io::ErrorKind::WouldBlock`] if it is still held
+/// after that, or the I/O error that prevented locking.
+pub fn acquire_config_dir_shared(config_dir: &Path) -> std::io::Result<ConfigDirLock> {
+    acquire_config_dir_shared_within(config_dir, SHARED_LOCK_WAIT)
+}
+
+pub(crate) fn acquire_config_dir_shared_within(
+    config_dir: &Path,
+    wait: std::time::Duration,
+) -> std::io::Result<ConfigDirLock> {
+    let (file, path) = open_config_dir_lock_file(config_dir)?;
+    let deadline = std::time::Instant::now() + wait;
+    loop {
+        match file.try_lock_shared() {
+            Ok(()) => return Ok(ConfigDirLock { _file: file, path }),
+            Err(TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(TryLockError::WouldBlock) => {
+                return Err(std::io::Error::from(std::io::ErrorKind::WouldBlock))
+            }
+            Err(TryLockError::Error(e)) => return Err(e),
+        }
+    }
+}
+
+/// Startup entry point: take the shared running-app lock on the resolved
+/// config dir and keep it for the app's whole lifetime (#7336). A failure is
+/// logged and startup continues unlocked (degrade, don't die); the CLI then
+/// cannot see this instance.
+pub fn lock_config_dir_for_app(config_dir: &Path) -> Option<ConfigDirLock> {
+    match acquire_config_dir_shared(config_dir) {
+        Ok(lock) => {
+            tracing::debug!(lock_file = %lock.path().display(), "Config directory lock held (shared)");
+            Some(lock)
+        }
+        Err(e) => {
+            tracing::warn!(
+                "config-dir lock: could not lock {} ({e}); continuing without it",
+                config_dir.display()
+            );
+            None
+        }
+    }
+}
+
+/// User-facing explanation printed when a settings-writing CLI subcommand is
+/// refused because a running termiHub uses its config dir (#7336).
+pub fn cli_app_running_message(config_dir: &Path) -> String {
+    format!(
+        "termiHub is running, so this command cannot change its settings.\n\n\
+         The running termiHub uses the settings folder:\n{}\n\n\
+         Use Settings in the running termiHub, or close it first and run the command again. \
+         Nothing was changed.",
+        config_dir.display()
+    )
+}
+
+/// Take the running-app lock on `config_dir` **exclusively** for a CLI
+/// subcommand that writes the settings (#7336), without blocking.
+///
+/// * Lock free: returns the held lock; keep it alive until the write is done.
+/// * A running app holds it: returns `Err` with [`cli_app_running_message`].
+///   The caller must change nothing and exit non-zero.
+/// * Any other failure (creating the dir, a read-only medium): logged, and
+///   `Ok(None)` — the same degrade-don't-die policy as [`lock_for_cli_write`].
+pub fn lock_config_dir_for_cli_write(config_dir: &Path) -> Result<Option<ConfigDirLock>, String> {
+    if let Err(e) = std::fs::create_dir_all(config_dir) {
+        tracing::warn!(
+            "config-dir lock: cannot create {}, not locking: {e}",
+            config_dir.display()
+        );
+        return Ok(None);
+    }
+    let (file, path) = match open_config_dir_lock_file(config_dir) {
+        Ok(opened) => opened,
+        Err(e) => {
+            tracing::warn!(
+                "config-dir lock: cannot open the lock file in {}, not locking: {e}",
+                config_dir.display()
+            );
+            return Ok(None);
+        }
+    };
+    match file.try_lock() {
+        Ok(()) => Ok(Some(ConfigDirLock { _file: file, path })),
+        Err(TryLockError::WouldBlock) => Err(cli_app_running_message(config_dir)),
+        Err(TryLockError::Error(e)) => {
+            tracing::warn!(
+                "config-dir lock: could not lock {}: {e}; continuing without the lock",
+                config_dir.display()
+            );
+            Ok(None)
+        }
+    }
+}
+
 /// Show a blocking native error dialog. Runs before the Tauri event loop
 /// exists, so it uses `rfd` directly (already in the tree via
 /// `tauri-plugin-dialog`).

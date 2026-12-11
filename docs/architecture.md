@@ -1533,6 +1533,17 @@ fully installable/uninstallable from the Settings ▸ Open in termiHub page or t
   `uca.xml`, written only for the file managers detected on the box; launchers reference the themed
   `termihub` icon.
 
+**CLI and a running app (#5245, #7336).** The `(un)install-shell-integration` subcommands
+read-modify-write `settings.json`, which a running app never re-reads (its next save would drop
+the change). So they refuse while any termiHub uses the same settings folder: every running app
+holds a **shared** OS advisory lock (`flock` / `LockFileEx`) on `.termihub-running.lock` in its
+config dir for its whole lifetime (several installed instances coexist), and the CLI takes it
+**exclusively**. In portable mode the CLI first takes the portable `data/.termihub.lock` too. If
+either is held, the command changes nothing, prints "use Settings in the running termiHub" and exits
+with code 1. OS locks die with their process, so a crashed app never blocks the command, and a
+leftover lock file is harmless. Read-only commands (`--list-workspaces`, `--help`, `--version`) and
+`spawn` take no lock and work while the app runs.
+
 **Bundle assets.** The integration needs almost no static bundle configuration: the only
 build-time asset is `src-tauri/Info.plist` (auto-merged into the macOS `.app` by tauri-bundler),
 the Windows registry `Icon` reuses the bundled `.exe`'s embedded icon, and the Linux launchers use
