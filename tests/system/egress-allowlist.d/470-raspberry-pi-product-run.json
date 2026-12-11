@@ -1,0 +1,5 @@
+{
+  "nodeid": "test_product_run_raspberry_pi\\.py",
+  "issue": 470,
+  "reason": "the Raspberry Pi product run deploys the agent onto the operator's real Pi (its global IPv6 address over ssh) and downloads the release binary from GitHub, as the setup wizard's default source does"
+}
