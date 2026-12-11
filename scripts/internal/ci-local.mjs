@@ -125,6 +125,10 @@ export const CI_LOCAL_JOBS = {
     gates: ["System-test harness (machinery)", "Test inventory ratchet"],
   },
   "commit-lint": { gates: ["Commit messages (commitlint)"] },
+  "develop-red-tracker": {
+    notReproduced:
+      "Develop Red Tracker: keeps the ci-red issues of develop's runs; never runs on a PR",
+  },
   "pr-gate": {
     notReproduced: "PR Gate: aggregates the jobs above; the ci-local summary is its equivalent",
   },
