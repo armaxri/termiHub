@@ -59,6 +59,26 @@ class ManualUi(HarnessMixin):
         self._record("step", instruction, expected, result)
         self._enforce(result, instruction)
 
+    def manual_step_optional(self, instruction: str, expected: str, *, skip_reason: str) -> bool:
+        """Like :meth:`manual_step`, but a *skip* lets the test go on (#7378).
+
+        For a step the operator may not be able to do (it needs a second
+        device, say) while the steps after it still can run. Returns ``True``
+        when the operator passed it; on a *skip* the operator may type why
+        (Enter keeps ``skip_reason``), the step is recorded as skipped with a
+        ``not tested: <reason>`` note, and it returns ``False`` so the test can
+        adapt its next instruction. A *fail* still raises ``AssertionError``.
+        """
+        result = self._manual_prompter.step(instruction, expected)
+        if result.status == "skip":
+            why = self._manual_prompter.reason("why not tested?", skip_reason)
+            result = ManualResult("skip", f"not tested: {why}")
+        self._record("step", instruction, expected, result)
+        if result.status == "skip":
+            return False
+        self._enforce(result, instruction)
+        return True
+
     def manual_confirm(self, question: str) -> bool:
         """Ask a yes/no question and return the answer (also recorded)."""
         answer = self._manual_prompter.confirm(question)

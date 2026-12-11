@@ -4230,12 +4230,25 @@ Every item is a guided-manual pytest (`@pytest.mark.manual`): the harness does a
 - [ ] `test_guided_look_and_feel.py` — MT-UI-40, 46 (legibility and font choice, judged with a native Dark | Light / WebGL | DOM contact sheet attached; the theme, layout and scrollbar items are automated since #4930, the repaint, inline images and startup flash since #4937). MT-UI-53 (sidebar rows: tooltips, hover/focus actions and overflow actions, #4954) and MT-UI-54/55 (Settings layout) are graded by the rendered visual checks and MT-UI-56 (imported workspace confirmations) by unit tests plus a visual surface (#4928)
 - [ ] `test_guided_shells_and_tools.py` — MT-LOCAL-03/31 (WSL flash, Git install; MT-LOCAL-08 key repeat is graded with real HID events, #4980), MT-SSH-51/52 (X11 install on the real desktop per OS; MT-SSH-50 is automated, #4965), MT-NET-21 (latency charts)
 - [ ] `test_guided_rust_live_smokes.py` — MT-RUST-01 (macOS: Podman machine routing; start a Podman machine when asked) and MT-RUST-02 (every OS: USB identity of a plugged-in serial adapter; only lists ports, never opens one). The harness runs each ignored core test and grades its output
-- [ ] `test_real_hardware.py` — physical serial adapter (MT-SER-09 physical variant), serial line control on that adapter (Send break, DTR, RTS, Pulse DTR, and the RTS lock under hardware flow control, #6762; watch the lines with LEDs, a meter or a board that resets on DTR, or wire the adapter DTR→DSR and RTS→CTS and set `TERMIHUB_SERIAL_LOOPBACK_LINES=1` so the harness reads DSR / CTS back and asserts the levels, #6770), the same adapter on an agent host (the agent reopens it in place, #5396; a second, different adapter is needed), agent deploy and sessions on a real Windows / arm64 host, MT-AGENT-28 Docker session from a Windows agent. Name the device / hosts with `TERMIHUB_SERIAL_DEVICE`, `TERMIHUB_AGENT_SERIAL_DEVICE` (the adapter's path on the `TERMIHUB_REAL_AGENT_HOST` host), `TERMIHUB_REAL_AGENT_HOST`, `TERMIHUB_WINDOWS_AGENT_HOST` and `TERMIHUB_RDP_HOST` (the RDP suite); a test whose variable is unset skips and says what to set.
+- [ ] `test_real_hardware.py` — physical serial adapter (MT-SER-09 physical variant), serial line control on that adapter (Send break, DTR, RTS, Pulse DTR, and the RTS lock under hardware flow control, #6762; watch the lines with LEDs, a meter or a board that resets on DTR, or wire the adapter DTR→DSR and RTS→CTS and set `TERMIHUB_SERIAL_LOOPBACK_LINES=1` so the harness reads DSR / CTS back and asserts the levels, #6770), the same adapter on an agent host (the agent reopens it in place, #5396; the step that plugs a second, different adapter can be skipped, which records it as not tested with the reason and goes on with the reopen and Cancel checks, #7378), agent deploy and sessions on a real Windows / arm64 host, MT-AGENT-28 Docker session from a Windows agent. Name the device / hosts with `TERMIHUB_SERIAL_DEVICE`, `TERMIHUB_AGENT_SERIAL_DEVICE` (the adapter's path on the `TERMIHUB_REAL_AGENT_HOST` host), `TERMIHUB_REAL_AGENT_HOST` (with `TERMIHUB_REAL_AGENT_KEY` / `TERMIHUB_REAL_AGENT_AUTH` for key auth, below), `TERMIHUB_WINDOWS_AGENT_HOST` and `TERMIHUB_RDP_HOST` (the RDP suite); a test whose variable is unset skips and says what to set.
 
   The real-host agent walk asserts what the Raspberry Pi checklists (#470/#473) asked a person to check (#6270). These are: the deployed binary matches the host's `uname -m` (its ELF machine) and is statically linked (`ldd` / `file`); its `--version` is the checkout's agent version; the file browser lists the home and a scratch folder through the agent, with a create, check and delete round trip; and the status bar shows plausible CPU, memory and disk numbers. Point it at any SSH host with one command, from the repo root. You answer only the password prompt and one look at a full-screen program after a resize:
 
   ```bash
   TERMIHUB_REAL_AGENT_HOST=pi@raspberrypi.local:22 \
+    ./tests/system/pytest.sh --manual -s -k real_host_agent_deploy
+  ```
+
+  The agent is saved with password auth by default. For a host that accepts only your SSH key, choose key auth (#7377); it applies to every walk on the `TERMIHUB_REAL_AGENT_HOST` host, including the agent-hosted serial adapter:
+  - `TERMIHUB_REAL_AGENT_KEY=~/.ssh/id_ed25519` saves the agent with key auth and that private key file. termiHub reads the file in place; the harness only checks that it exists.
+  - `TERMIHUB_REAL_AGENT_AUTH=key` without a key path uses the first of `~/.ssh/id_ed25519`, `id_ecdsa` and `id_rsa` that exists.
+  - `TERMIHUB_REAL_AGENT_AUTH=password` forces password auth even when a key is set.
+
+  An unknown method or a missing key file fails the test with a message saying what to fix. You then answer only the host-key prompt, and the key's passphrase if it has one:
+
+  ```bash
+  TERMIHUB_REAL_AGENT_HOST=pi@raspberrypi.local:22 \
+  TERMIHUB_REAL_AGENT_KEY=~/.ssh/id_ed25519 \
     ./tests/system/pytest.sh --manual -s -k real_host_agent_deploy
   ```
 
