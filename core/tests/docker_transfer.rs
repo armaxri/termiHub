@@ -373,6 +373,7 @@ async fn large_upload_to_a_hostile_path_is_byte_exact() {
             local_sha(&local)
         );
         assert!(hash.contains(remote), "exact name preserved: {hash}");
+        assert_eq!(partials(&fx).await, "", "the staged partial was moved");
     })
     .await;
 }
@@ -461,6 +462,11 @@ async fn upload_killed_after_resume_retries_and_resumes_byte_exact() {
 
         assert_eq!(last_phase(&events), TransferPhase::Done, "{events:?}");
         assert_eq!(fx.remote_sha("/tmp/dst.bin").await, local_sha(&local));
+        assert_eq!(
+            partials(&fx).await,
+            "",
+            "a completed upload leaves no partial"
+        );
         let after = &events[paused_at..];
         assert!(
             !messages(after).is_empty(),
@@ -503,6 +509,7 @@ async fn cancelled_upload_removes_the_container_partial() {
             fx.sh("[ -e /tmp/dst.bin ] || echo gone").await.trim(),
             "gone"
         );
+        assert_eq!(partials(&fx).await, "", "the staged partial is removed");
     })
     .await;
 }

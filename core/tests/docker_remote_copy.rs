@@ -23,6 +23,7 @@ use bollard::exec::{CreateExecOptions, StartExecOptions, StartExecResults};
 use futures_util::StreamExt;
 use termihub_core::backends::docker::DockerTransferTarget;
 use termihub_core::backends::ssh::SftpFileBrowser;
+use termihub_core::files::partial::remote_partial_path;
 use termihub_core::files::transfer::remote_copy::{
     run_remote_copy, RemoteCopyEndpoint, ResumeMode,
 };
@@ -313,6 +314,13 @@ fn docker(c: &Container) -> RemoteCopyEndpoint {
     RemoteCopyEndpoint::Docker(c.target())
 }
 
+/// Where a copy to `/tmp/dst.bin` stages its bytes (#7360): a hidden
+/// sibling tagged with the transfer id (`"t"`), moved over the destination
+/// only once the copy has completed.
+fn staged_partial() -> String {
+    remote_partial_path("/tmp/dst.bin", "t")
+}
+
 #[tokio::test]
 async fn docker_to_docker_copy_is_byte_exact() {
     with_containers("d2d-exact", 2, |c| async move {
@@ -338,10 +346,17 @@ async fn docker_to_docker_pause_resume_continues_byte_exact() {
         let run = Run::fresh(docker(&c[0]), docker(&c[1]), "/tmp/src.bin", "/tmp/dst.bin");
         run.pause_after(MIB).await;
         let paused_at = run.handle.snapshot().transferred;
-        let partial = c[1].size("/tmp/dst.bin").await.expect("partial kept");
+        // A pause keeps the staged partial; the destination does not exist
+        // until the copy has completed (#7360).
+        let partial = c[1].size(&staged_partial()).await.expect("partial kept");
         assert!(
             partial > 0 && partial <= paused_at,
             "{partial} vs {paused_at}"
+        );
+        assert_eq!(
+            c[1].size("/tmp/dst.bin").await,
+            None,
+            "destination untouched while paused"
         );
 
         assert!(run.registry.resume("t"));
@@ -351,11 +366,16 @@ async fn docker_to_docker_pause_resume_continues_byte_exact() {
             c[1].sha("/tmp/dst.bin").await,
             c[0].sha("/tmp/src.bin").await
         );
-        // Resumed from the bytes at the destination, not restarted.
+        // Resumed from the bytes in the partial, not restarted.
         assert!(
             !messages(&events).iter().any(|m| m.contains("restarting")),
             "{:?}",
             messages(&events)
+        );
+        assert_eq!(
+            c[1].size(&staged_partial()).await,
+            None,
+            "a completed copy leaves no partial"
         );
     })
     .await;
@@ -380,13 +400,15 @@ async fn docker_to_docker_cancel_removes_the_partial() {
 async fn docker_to_docker_relaunch_resumes_from_the_checkpoint() {
     with_containers("d2d-relaunch", 2, |c| async move {
         // The same deterministic bytes in both containers: the whole file as
-        // the source, its first 3 MiB as the checkpointed destination prefix.
+        // the source, its first 3 MiB as the checkpointed prefix — in the
+        // staged partial the copy wrote before the restart (#7360).
         let bytes = "seq 1 2000000";
+        let partial = staged_partial();
         c[0].sh(&format!("{bytes} | head -c {} > /tmp/src.bin", 8 * MIB))
             .await;
-        c[1].sh(&format!("{bytes} | head -c {} > /tmp/dst.bin", 3 * MIB))
+        c[1].sh(&format!("{bytes} | head -c {} > '{partial}'", 3 * MIB))
             .await;
-        assert_eq!(c[1].size("/tmp/dst.bin").await, Some(3 * MIB));
+        assert_eq!(c[1].size(&partial).await, Some(3 * MIB));
         let fingerprint = c[0]
             .target()
             .fingerprint("/tmp/src.bin")
@@ -407,10 +429,21 @@ async fn docker_to_docker_relaunch_resumes_from_the_checkpoint() {
         let events = run.finish().await;
         assert_eq!(last_phase(&events), TransferPhase::Done, "{events:?}");
         assert_eq!(events.first().map(|p| p.transferred), Some(3 * MIB));
+        // Continued from the partial's checkpoint, never from zero.
+        assert!(
+            events.iter().all(|p| p.transferred >= 3 * MIB),
+            "{events:?}"
+        );
+        assert!(
+            !messages(&events).iter().any(|m| m.contains("restarting")),
+            "{:?}",
+            messages(&events)
+        );
         assert_eq!(
             c[1].sha("/tmp/dst.bin").await,
             c[0].sha("/tmp/src.bin").await
         );
+        assert_eq!(c[1].size(&partial).await, None, "no partial left");
     })
     .await;
 }
