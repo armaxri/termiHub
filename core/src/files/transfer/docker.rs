@@ -556,3 +556,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "docker_replace_tests.rs"]
+mod replace_tests;

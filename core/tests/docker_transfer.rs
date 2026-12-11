@@ -507,6 +507,72 @@ async fn cancelled_upload_removes_the_container_partial() {
     .await;
 }
 
+/// The hidden partials (#7360) left in the container's `/tmp`.
+async fn partials(fx: &Fixture) -> String {
+    fx.sh("ls -a /tmp | grep termihub-part || true")
+        .await
+        .trim()
+        .to_string()
+}
+
+#[tokio::test]
+async fn cancelled_upload_over_an_existing_file_keeps_it() {
+    with_container("ul-replace-cancel", |fx| async move {
+        fx.sh("printf original > /tmp/dst.bin").await;
+        let local = fx.local("src.bin");
+        make_local(&local, 96);
+        let run = Run::start(&fx, TransferDirection::Upload, "/tmp/dst.bin", &local);
+        run.pause_mid_flight().await;
+        assert!(!run.handle.snapshot().in_place, "staged, not in place");
+        assert!(run.registry.cancel("t"));
+        let events = run.finish().await;
+        assert_eq!(last_phase(&events), TransferPhase::Cancelled);
+        assert_eq!(fx.sh("cat /tmp/dst.bin").await, "original");
+        assert_eq!(partials(&fx).await, "", "the partial is removed");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn upload_over_an_existing_file_replaces_it_and_keeps_its_mode() {
+    with_container("ul-replace", |fx| async move {
+        fx.sh("printf original > /tmp/dst.bin && chmod 640 /tmp/dst.bin")
+            .await;
+        let local = fx.local("src.bin");
+        make_local(&local, 8);
+        let events = Run::start(&fx, TransferDirection::Upload, "/tmp/dst.bin", &local)
+            .finish()
+            .await;
+        assert_eq!(last_phase(&events), TransferPhase::Done);
+        assert_eq!(fx.remote_sha("/tmp/dst.bin").await, local_sha(&local));
+        assert_eq!(fx.sh("stat -c %a /tmp/dst.bin").await.trim(), "640");
+        assert_eq!(partials(&fx).await, "");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn upload_onto_a_hard_linked_file_writes_in_place() {
+    with_container("ul-hardlink", |fx| async move {
+        fx.sh("printf original > /tmp/dst.bin && ln /tmp/dst.bin /tmp/other.bin")
+            .await;
+        let local = fx.local("src.bin");
+        make_local(&local, 8);
+        let run = Run::start(&fx, TransferDirection::Upload, "/tmp/dst.bin", &local);
+        let handle = run.handle.clone();
+        let events = run.finish().await;
+        assert_eq!(last_phase(&events), TransferPhase::Done);
+        assert!(
+            handle.snapshot().in_place,
+            "a hard-linked file is written in place"
+        );
+        // Both names still share the new contents.
+        assert_eq!(fx.remote_sha("/tmp/other.bin").await, local_sha(&local));
+        assert_eq!(partials(&fx).await, "");
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn container_without_tail_refuses_resume_and_restarts_byte_exact() {
     with_container("no-tail", |fx| async move {
