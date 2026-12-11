@@ -12,10 +12,12 @@ and since the re-base on 0.27.0 (2026-12-10, #7282) only its peer filter half.
    re-based on 0.24.0 (#5119). Kept below as history.
 2. [Prebound listener and PROXY peer filter](#2-prebound-listener-and-proxy-peer-filter-4100)
    (#4100): an API proposal. **Submitted 2026-10-06:** issue
-   [libunftp#581](https://github.com/bolcom/libunftp/issues/581). **Half released:** upstream
-   added `Server::listen_with_listener` as `3d259de7` in libunftp 0.26.0 (2026-12-08); the fork
-   re-based on 0.27.0 and dropped its copy (#7282). The PROXY peer filter is still fork-only, so
-   the fork cannot retire before it lands.
+   [libunftp#581](https://github.com/Cloudinvoke/libunftp/issues/581). **Half released:**
+   upstream added `Server::listen_with_listener` as `3d259de7` in libunftp 0.26.0 (2026-12-08);
+   the fork re-based on 0.27.0 and dropped its copy (#7282). **Peer filter: pull request open.**
+   [libunftp#662](https://github.com/Cloudinvoke/libunftp/pull/662) ("Add a peer filter for
+   PROXY protocol mode", opened 2026-12-11, closes libunftp#581) is not merged yet. The fork
+   retires on the first libunftp release that carries the peer filter.
 
 ## 1. PROXY header EOF fix (#4099)
 
@@ -207,15 +209,19 @@ differences from upstream are packaging only and are **not** part of the submiss
 An additive API proposal: no behaviour change for existing callers. termiHub uses it so that
 each session's loopback libunftp server only serves connections termiHub's relay opened.
 
-- **Status: half of it is upstream.** Issue
-  [libunftp#581](https://github.com/bolcom/libunftp/issues/581) was submitted 2026-10-06. On
+- **Status: half of it is upstream, the other half is an open pull request.** Issue
+  [libunftp#581](https://github.com/Cloudinvoke/libunftp/issues/581) was submitted 2026-10-06. On
   2026-12-08 a maintainer implemented the first half, `Server::listen_with_listener`, as
   `3d259de7` ("Accept a prebound FTP control listener") and released it in libunftp 0.26.0. Its
   signature is the one proposed (`listen_with_listener(self, listener: tokio::net::TcpListener)`)
   and every listener mode (legacy, pooled, proxy) serves on the listener it is given. The fork
   re-based on 0.27.0 (#7282) dropped its own `listen_with_listener`, `listen_on` and
-  `bind_control_listener` and uses upstream's. The issue is still open: the second half,
-  `ServerBuilder::proxy_protocol_peer_filter`, is not upstream and is the fork's only delta.
+  `bind_control_listener` and uses upstream's. The second half,
+  `ServerBuilder::proxy_protocol_peer_filter`, is the fork's only delta. It is submitted as pull
+  request [libunftp#662](https://github.com/Cloudinvoke/libunftp/pull/662) ("Add a peer filter
+  for PROXY protocol mode", opened 2026-12-11), which closes libunftp#581; it is open and not
+  merged yet. The fork can be retired on the first libunftp release that carries the peer filter
+  (see "Retiring the fork" below).
 - **Base:** the patch below is against `libunftp-0.27.0`, commit
   `9284d325e7de3f7b367a5ccb90df45d9b595552a` (2026-12-10), and applies unchanged to `master` at
   `a2e96ac` (`git apply --check`). The first version of the patch (both halves, against
@@ -501,8 +507,12 @@ index 4de7ca3..dcc208d 100644
 
 ### How to submit
 
-1. Post the comment above on [libunftp#581](https://github.com/bolcom/libunftp/issues/581), or
-   open the pull request right away and link it there.
+Done: steps 1 to 6 below led to pull request
+[libunftp#662](https://github.com/Cloudinvoke/libunftp/pull/662) (opened 2026-12-11). They are
+kept for a re-submission if upstream asks for a different shape.
+
+1. Post the comment above on [libunftp#581](https://github.com/Cloudinvoke/libunftp/issues/581),
+   or open the pull request right away and link it there.
 2. Fork `Cloudinvoke/libunftp` and branch from `master` (check that `master` still has no peer
    filter or accept hook; if the listener code moved, re-apply by hand).
 3. Save the diff above as `proxy-protocol-peer-filter.patch` and apply it with
@@ -519,8 +529,9 @@ needs "refuse peers I did not open".
 
 ## Retiring the fork
 
-Once a `libunftp` release contains the PROXY peer filter (or an equivalent; #4099 is in 0.24.0
-and `listen_with_listener` in 0.26.0):
+Once the first `libunftp` release contains the PROXY peer filter
+([libunftp#662](https://github.com/Cloudinvoke/libunftp/pull/662) or an equivalent; #4099 is in
+0.24.0 and `listen_with_listener` in 0.26.0):
 
 1. Remove the `[patch.crates-io]` entry for `libunftp` and `vendor/libunftp` from the `exclude`
    list in the root `Cargo.toml`, bump the `core/Cargo.toml` `libunftp` requirement to that
