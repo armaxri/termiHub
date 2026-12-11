@@ -734,6 +734,9 @@ impl DaemonClient {
 
     /// Send kill frame and disconnect.
     pub async fn close(&mut self) {
+        // Dead before the kill goes out (#7300): the daemon closing its end
+        // in answer is then a deliberate close, not a lost daemon.
+        self.alive.store(false, Ordering::SeqCst);
         // Send Kill frame if connected
         {
             let mut guard = self.writer.lock().await;
