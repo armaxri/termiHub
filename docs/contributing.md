@@ -724,6 +724,13 @@ ones, plus fallback mirrors outside `ubuntu.com` that also carry the `-security`
 verifies the signed `InRelease` files against the Ubuntu keyring. When no mirror answers, the step
 fails with an `APT mirrors unreachable` error annotation.
 
+It also takes the runner image's third-party apt sources out of the way. `third-party-sources.sh`
+moves every source that is not an Ubuntu one (for example `packages.microsoft.com`) to
+`/etc/apt/sources.list.d.ci-disabled/` before anything downloads. One broken external repository
+otherwise fails the package-list refresh of a job that installs nothing from it. A job that needs a
+third-party repository adds it after the action. Last, `update-with-retry.sh` refreshes the package
+lists once, up to three times with a growing pause.
+
 ### Git hooks
 
 Committed git hooks (in [`scripts/hooks/`](../scripts/hooks/)) are enabled by `./scripts/setup.sh`
