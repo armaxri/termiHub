@@ -289,7 +289,7 @@ const HOLDER_READY: &str = "CONFIG_DIR_LOCK_HELD";
 /// either blocks until killed or, when asked, exits without releasing it.
 /// Ignored in normal runs; without the env var it is a no-op.
 #[test]
-#[ignore = "child process, not a test; helper for the config-dir lock release tests"]
+#[ignore = "child process, not a test; helper: the_cli_works_again_after_the_app_process_crashes"]
 fn config_dir_lock_holder_child_process() {
     let Some(dir) = std::env::var_os(HOLDER_DIR_ENV) else {
         return;
