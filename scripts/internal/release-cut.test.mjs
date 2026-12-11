@@ -584,6 +584,158 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       });
     });
 
+    // Maintainer decision 2026-12-11: an emergency cut may override the
+    // freshness/green entry conditions, never the correctness checks, and the
+    // release PR records the reason and every overridden condition.
+    describe("--override (emergency cut)", () => {
+      const REASON = "CVE fix must ship today; nightly red on an unrelated flake";
+      const bodyOf = (r) =>
+        r.stdout
+          .split("\n")
+          .filter((l) => l.startsWith("[dry-run]   | "))
+          .map((l) => l.slice("[dry-run]   | ".length))
+          .join("\n");
+
+      it("cuts despite failed entry conditions, prints each and records them in the PR body", () => {
+        setRuns("release.yml", "[]");
+        setJsonRuns("system-integration.yml", ghRun({ databaseId: 501, conclusion: "failure" }));
+        const r = run(["prepare", "1.2.3", "--override", REASON]);
+        expect(r.status, r.out).toBe(0);
+        expect(r.stderr).toContain(`WARNING: reason: ${REASON}`);
+        expect(r.stderr).toContain("OVERRIDE: no release dry run has ever run on develop");
+        expect(r.stderr).toContain(
+          "OVERRIDE: nightly System Integration on develop: run 501 concluded 'failure'"
+        );
+        expect(r.stderr).not.toContain("preflight failed");
+        // The real cut happened: branch pushed, PR opened.
+        const head = git(["rev-parse", "chore/release-1.2.3"]);
+        expect(remoteHead("chore/release-1.2.3")).toBe(head);
+        expect(r.calls.some((c) => c.startsWith("pr create"))).toBe(true);
+        expect(r.calls.some((c) => /^(pr merge|workflow run|run rerun|api)/.test(c))).toBe(false);
+      });
+
+      it("writes the Override section with the reason and the list into the PR body", () => {
+        setJsonRuns("update-rehearsal.yml", ghRun({ databaseId: 502, conclusion: "failure" }));
+        const r = run(["prepare", "1.2.3", "--dry-run", `--override=${REASON}`]);
+        expect(r.status, r.out).toBe(0);
+        const body = bodyOf(r);
+        expect(body).toContain("## Override");
+        expect(body).toContain(`Reason: ${REASON}`);
+        expect(body).toMatch(/^- Update Rehearsal on develop: run 502 concluded 'failure'/m);
+        expect(body).toContain("- [ ] Reviewer: the reason justifies releasing");
+        // The X11 sign-off stays.
+        expect(body).toContain("- [ ] X11 licensing: maintainer sign-off");
+      });
+
+      it("adds no Override section when every entry condition holds", () => {
+        const r = run(["prepare", "1.2.3", "--dry-run", "--override", REASON]);
+        expect(r.status, r.out).toBe(0);
+        expect(r.stdout).toContain("every entry condition holds; nothing is overridden");
+        expect(bodyOf(r)).not.toContain("## Override");
+      });
+
+      it.each([
+        ["no argument", ["--override"]],
+        ["an empty reason", ["--override", ""]],
+        ["a blank reason", ["--override", "   "]],
+        ["an empty --override=", ["--override="]],
+        ["an option instead of a reason", ["--override", "--dry-run"]],
+      ])("refuses --override with %s", (_what, flag) => {
+        setRuns("release.yml", "[]");
+        const r = run(["prepare", "1.2.3", ...flag]);
+        expect(r.status, r.out).toBe(1);
+        expect(r.stderr).toContain("--override needs a");
+        expect(remoteHead("chore/release-1.2.3")).toBe("");
+        expect(git(["branch", "--list", "chore/*"])).toBe("");
+        expect(r.calls).toEqual([]);
+      });
+
+      it("refuses --override outside prepare", () => {
+        const r = run(["gate", "1.2.3", "--override", REASON]);
+        expect(r.status, r.out).toBe(1);
+        expect(r.stderr).toContain("--override only applies to prepare");
+      });
+
+      it("without --override a failed entry condition still refuses", () => {
+        setRuns("release.yml", "[]");
+        const r = run(["prepare", "1.2.3"]);
+        expect(r.status, r.out).toBe(1);
+        expect(r.stderr).toContain("preflight failed; nothing was changed");
+        expect(r.stderr).not.toContain("OVERRIDE:");
+        expect(remoteHead("chore/release-1.2.3")).toBe("");
+      });
+
+      it.each([
+        [
+          "uncommitted changes",
+          () => write("CHANGELOG.md", "dirty\n"),
+          "the working tree has uncommitted changes",
+        ],
+        [
+          "inconsistent version sources",
+          () => {},
+          "version sources are not all 1.2.3",
+          { VERSIONS_EXIT: "1" },
+        ],
+        [
+          "a missing CHANGELOG section",
+          () => {
+            landOnDevelop("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n");
+            setJsonRuns("release.yml", ghRun({ headSha: git(["rev-parse", "develop"]) }));
+          },
+          "CHANGELOG.md has no '## [1.2.3]' section",
+        ],
+        [
+          "develop behind origin/develop",
+          () => {
+            landOnDevelop("README.md");
+            git(["reset", "--quiet", "--hard", "HEAD~1"]);
+          },
+          "develop is not equal to origin/develop",
+        ],
+      ])("never overrides %s", (_what, arrange, message, env = {}) => {
+        arrange();
+        setJsonRuns("system-integration.yml", ghRun({ databaseId: 501, conclusion: "failure" }));
+        const r = run(["prepare", "1.2.3", "--override", REASON], env);
+        expect(r.status, r.out).toBe(1);
+        expect(r.stderr).toContain(message);
+        expect(r.stderr).not.toContain("OVERRIDE:");
+        expect(remoteHead("chore/release-1.2.3")).toBe("");
+        expect(r.calls.some((c) => c.startsWith("pr create"))).toBe(false);
+      });
+
+      it("says --override does not cover the other preflight failures", () => {
+        write("docs/changes/feature/x.md", "### Added\n");
+        git(["add", "-A"]);
+        git(["commit", "--quiet", "-m", "docs: fragment"]);
+        git(["push", "--quiet", "origin", "develop"]);
+        setJsonRuns("system-integration.yml", ghRun({ conclusion: "failure" }));
+        const r = run(["prepare", "1.2.3", "--override", REASON]);
+        expect(r.status, r.out).toBe(1);
+        expect(r.stderr).toContain("docs/changes fragment(s) are not consolidated");
+        expect(r.stderr).toContain("--override covers only the entry conditions");
+        expect(git(["branch", "--list", "chore/*"])).toBe("");
+      });
+
+      it("never overrides a readiness check that could not be read", () => {
+        setRuns("release.yml", "not json");
+        const r = run(["prepare", "1.2.3", "--override", REASON]);
+        expect(r.status).toBe(1);
+        expect(r.stderr).toContain("could not read the release dry run and the develop lanes");
+        expect(git(["branch", "--list", "chore/*"])).toBe("");
+      });
+
+      it("warns that an already open PR needs the Override section added by hand", () => {
+        writeFileSync(path.join(state, "pr-list"), "77 OPEN https://x/pull/77\n");
+        setRuns("release.yml", "[]");
+        const r = run(["prepare", "1.2.3", "--override", REASON]);
+        expect(r.status, r.out).toBe(0);
+        expect(r.stderr).toContain("add this Override section to it by hand (gh pr edit 77)");
+        expect(r.stderr).toContain(`Reason: ${REASON}`);
+        expect(r.calls.some((c) => c.startsWith("pr create"))).toBe(false);
+      });
+    });
+
     // R-12: the push runs the pre-push hook; a failure used to leave the release
     // branch checked out with an unpushed commit that the re-run refused.
     describe("push failure recovery (R-12)", () => {

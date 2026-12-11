@@ -1609,6 +1609,21 @@ scripts/internal/release-cut.sh backmerge X.Y.Z # after the release: open the PR
   workflow. The driver's own files (`release-cut*`) and unit tests do not make a dry run
   stale.
 
+  **Emergency override** (maintainer decision 2026-12-11). When a release cannot wait for
+  these three entry conditions (a security fix while the nightly is red on an unrelated
+  flake, say), `prepare X.Y.Z --override "<reason>"` cuts anyway:
+  - It prints every entry condition it overrides (`release-cut: OVERRIDE: ...`).
+  - It adds an **Override** section to the release PR body with the reason, the list of
+    overridden conditions and an unticked reviewer box, so the merge review sees them. If
+    the PR is already open, it prints the section for you to add with `gh pr edit`.
+  - The reason is required: `--override` with no argument, an empty or blank reason, or an
+    option in its place is refused. `--override` applies only to `prepare`.
+  - It overrides **only** the three entry conditions above. A dirty tree, `develop` not
+    equal to `origin/develop`, missing `main` ancestry, leftover fragments, inconsistent
+    version sources, a missing `CHANGELOG.md` section and a readiness check that could not
+    be read still refuse. The push still runs the pre-push hook (commitlint and the quick
+    checks), and `gate` still requires all six lanes on the merge commit.
+
   It reports every failed check at once. Then it dates the `## [X.Y.Z] - Unreleased`
   heading, commits `chore: release vX.Y.Z` on `chore/release-X.Y.Z`, pushes it, checks the
   push with `git ls-remote` and opens the PR into `main`. The push runs the pre-push hook
@@ -1696,7 +1711,9 @@ Before creating a release, run the quality scripts and verify:
       the last change to the release workflows, the Tauri bundle configs, the release and
       updater scripts and the updater signing secrets; a green nightly System Integration on
       `develop`; and a green Update Rehearsal on `develop`. `prepare` checks all three and
-      refuses otherwise (see [Cutting a release](#cutting-a-release-in-three-commands))
+      refuses otherwise (see [Cutting a release](#cutting-a-release-in-three-commands)).
+      Only in an emergency: `prepare X.Y.Z --override "<reason>"`, which records the reason
+      and the overridden conditions in the release PR
 - [ ] The [release integration gate](#release-integration-gate) is satisfied on the exact
       commit you will tag: green **Release Candidate: Full Integration** and **Update
       Rehearsal** runs dispatched on it and green post-merge **Code Quality**, **Build**,
@@ -2858,6 +2875,22 @@ For urgent bug fixes on a released version:
    `CHANGELOG.md` section then sits below `## [Unreleased]` on `develop`. If the fix
    conflicts with newer work on `develop`, the script aborts and prints the manual
    merge; resolve it there, never by rebasing
+
+When the fix can go through `develop` instead (it is already there, or nothing newer on
+`develop` blocks a release), cut it with `release-cut.sh prepare X.Y.Z+1` as usual: that
+keeps `main` and `develop` in step. A hotfix rarely has time for a fresh release dry run, a
+green nightly and a green Update Rehearsal. If one of them fails and the fix cannot wait,
+use the emergency override (maintainer decision 2026-12-11):
+
+```bash
+scripts/internal/release-cut.sh prepare X.Y.Z+1 --dry-run --override "<why this cannot wait>"
+scripts/internal/release-cut.sh prepare X.Y.Z+1 --override "<why this cannot wait>"
+```
+
+It overrides only those three entry conditions and writes the reason and the list into the
+release PR's **Override** section for the merge review. Every correctness check still
+refuses (see [Cutting a release](#cutting-a-release-in-three-commands)), and `gate` still
+waits for all six lanes on the merge commit before it prints the tag commands.
 
 ---
 
