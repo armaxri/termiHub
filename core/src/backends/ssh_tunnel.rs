@@ -16,9 +16,9 @@
 //! a TCP address. A loopback port serves both, and mirrors how a native SSH
 //! local forward presents the tunnel as a local port.
 
+use crate::backends::ssh::drained_channel::{relay, DrainedChannel};
 use std::sync::Arc;
 
-use tokio::io::copy_bidirectional;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
@@ -194,11 +194,14 @@ async fn run_forwarder(
             return;
         }
     };
-    let mut remote = channel.into_stream();
+    // Always read, so a local client that stops reading stalls only this
+    // channel, never the SSH connection (#7297).
+    let mut remote = DrainedChannel::new(channel);
+    let severed = remote.severed();
 
     tokio::select! {
         _ = cancel.cancelled() => {}
-        result = copy_bidirectional(&mut local, &mut remote) => {
+        result = relay(&mut local, &mut remote, Some(severed)) => {
             if let Err(e) = result {
                 debug!(error = %e, "ssh-tunnel forward ended");
             }

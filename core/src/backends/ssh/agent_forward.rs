@@ -16,6 +16,7 @@
 //! Absence of a local agent (`SSH_AUTH_SOCK` unset, or the Windows OpenSSH agent
 //! stopped) is a no-op with a debug log — it never fails the connection (#1699).
 
+use super::drained_channel::{relay, DrainedChannel};
 use russh::client::Msg;
 use russh::Channel;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -173,9 +174,12 @@ pub(crate) fn spawn_forwarded_agent_bridge(channel: Channel<Msg>) {
                 return;
             }
         };
-        let mut stream = channel.into_stream();
-        match tokio::io::copy_bidirectional(&mut stream, &mut agent).await {
-            Ok((to_agent, to_server)) => {
+        // Always read, so an agent that stops reading stalls only this
+        // channel (#7297).
+        let mut stream = DrainedChannel::new(channel);
+        let severed = stream.severed();
+        match relay(&mut agent, &mut stream, Some(severed)).await {
+            Ok((to_server, to_agent)) => {
                 debug!(to_agent, to_server, "forwarded SSH agent channel closed")
             }
             Err(e) => debug!("forwarded SSH agent bridge ended: {e}"),
