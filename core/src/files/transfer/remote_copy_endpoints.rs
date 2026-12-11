@@ -408,14 +408,18 @@ mod ranged {
             }))
         }
 
-        /// In place: the agent protocol has no rename that replaces a file yet
-        /// (#7299). Only a destination that was not there may be removed.
-        async fn plan_write(&self, path: &str, _transfer_id: &str) -> RemoteDest {
-            let existed = !matches!(self.target.stat(path).await, Err(FileError::NotFound(_)));
-            RemoteDest::InPlace {
-                dest: path.to_string(),
-                existed,
-            }
+        /// Staged where the far side can rename over the destination
+        /// (#7361), in place otherwise.
+        async fn plan_write(&self, path: &str, transfer_id: &str) -> RemoteDest {
+            crate::files::transfer::ranged::plan_write(self.target.as_ref(), path, transfer_id)
+                .await
+        }
+
+        async fn replace(&self, partial: &str, dest: &str) -> Result<(), String> {
+            self.target
+                .replace(partial, dest)
+                .await
+                .map_err(|e| e.to_string())
         }
 
         async fn remove_partial(&self, path: &str) {

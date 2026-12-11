@@ -750,10 +750,10 @@ impl LocalEnd {
 /// partial, or a destination that was not there when it started — never a
 /// file the user already had.
 #[cfg_attr(
-    not(any(feature = "ssh", feature = "ftp")),
+    not(any(feature = "ssh", feature = "ftp", feature = "local-transfer")),
     allow(
         dead_code,
-        reason = "only the SFTP and FTP executors stage a remote file"
+        reason = "only the SFTP, FTP and ranged executors stage a remote file"
     )
 )]
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -766,10 +766,10 @@ pub(crate) enum RemoteDest {
 }
 
 #[cfg_attr(
-    not(any(feature = "ssh", feature = "ftp")),
+    not(any(feature = "ssh", feature = "ftp", feature = "local-transfer")),
     allow(
         dead_code,
-        reason = "only the SFTP and FTP executors stage a remote file"
+        reason = "only the SFTP, FTP and ranged executors stage a remote file"
     )
 )]
 impl RemoteDest {
