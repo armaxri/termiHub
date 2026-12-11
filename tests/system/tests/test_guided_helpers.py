@@ -19,9 +19,13 @@ from termihub_harness.artifacts import ARTIFACT_ROOT_ENV
 
 from termihub_harness.guided import (
     PODMAN_MACHINE_SMOKE_TEST,
+    REAL_AGENT_AUTH_ENV,
     REAL_AGENT_HOST_ENV,
+    REAL_AGENT_KEY_ENV,
     SERIAL_USB_IDENTITY_TEST,
+    AgentAuth,
     HostSpec,
+    agent_auth_from_env,
     host_from_env,
     is_termihub_app_name,
     missing_env_reason,
@@ -86,6 +90,68 @@ class TestHostFromEnv:
     def test_skip_reason_names_variable_and_example(self):
         reason = missing_env_reason("X_HOST", "me@h:22", "a real host")
         assert "X_HOST=me@h:22" in reason and "a real host" in reason
+
+
+class TestAgentAuthFromEnv:
+    """#7377: the real-host agent walk picks password or key auth from the env."""
+
+    HOME = os.path.join("/home", "op")
+
+    def _auth(self, environ, files=()):
+        present = set(files)
+        return agent_auth_from_env(environ=environ, home=self.HOME, exists=present.__contains__)
+
+    def _ssh(self, name):
+        return os.path.join(self.HOME, ".ssh", name)
+
+    def test_unset_defaults_to_password(self):
+        assert self._auth({}) == AgentAuth("password")
+
+    def test_blank_values_default_to_password(self):
+        assert self._auth({REAL_AGENT_AUTH_ENV: " ", REAL_AGENT_KEY_ENV: ""}).method == "password"
+
+    def test_key_path_alone_selects_key_auth(self):
+        key = "/keys/pi_ed25519"
+        assert self._auth({REAL_AGENT_KEY_ENV: key}, [key]) == AgentAuth("key", key)
+
+    def test_key_path_tilde_expands_to_home(self):
+        key = self._ssh("pi")
+        auth = self._auth({REAL_AGENT_KEY_ENV: "~/.ssh/pi"}, [key])
+        assert auth == AgentAuth("key", key)
+
+    def test_auth_key_with_explicit_key(self):
+        key = "/keys/pi"
+        environ = {REAL_AGENT_AUTH_ENV: "KEY", REAL_AGENT_KEY_ENV: key}
+        assert self._auth(environ, [key]) == AgentAuth("key", key)
+
+    def test_auth_key_picks_the_first_default_key_that_exists(self):
+        files = [self._ssh("id_ecdsa"), self._ssh("id_rsa")]
+        auth = self._auth({REAL_AGENT_AUTH_ENV: "key"}, files)
+        assert auth == AgentAuth("key", self._ssh("id_ecdsa"))
+
+    def test_auth_key_prefers_ed25519(self):
+        files = [self._ssh("id_rsa"), self._ssh("id_ed25519")]
+        assert self._auth({REAL_AGENT_AUTH_ENV: "key"}, files).key_path == self._ssh("id_ed25519")
+
+    def test_auth_key_without_any_key_says_what_to_set(self):
+        with pytest.raises(ValueError, match=REAL_AGENT_KEY_ENV):
+            self._auth({REAL_AGENT_AUTH_ENV: "key"})
+
+    def test_missing_key_file_fails_fast(self):
+        with pytest.raises(ValueError, match="names no file"):
+            self._auth({REAL_AGENT_KEY_ENV: "/keys/typo"})
+
+    def test_explicit_password_wins_over_a_key(self):
+        environ = {REAL_AGENT_AUTH_ENV: "password", REAL_AGENT_KEY_ENV: "/keys/pi"}
+        assert self._auth(environ, ["/keys/pi"]) == AgentAuth("password")
+
+    def test_unknown_method_is_rejected(self):
+        with pytest.raises(ValueError, match="'password' or 'key'"):
+            self._auth({REAL_AGENT_AUTH_ENV: "agent"})
+
+    def test_str_names_the_method_and_key(self):
+        assert str(AgentAuth()) == "password"
+        assert str(AgentAuth("key", "/keys/pi")) == "key /keys/pi"
 
 
 class TestOtherTermihubInstances:

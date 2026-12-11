@@ -15,6 +15,8 @@ The real device or host is named through an environment variable, parsed by
 | ``TERMIHUB_SERIAL_DEVICE`` | ``/dev/ttyUSB0``, ``COM3`` | physical serial loopback |
 | ``TERMIHUB_SERIAL_LOOPBACK_LINES`` | ``1`` | that adapter is wired DTR→DSR, RTS→CTS |
 | ``TERMIHUB_REAL_AGENT_HOST`` | ``pi@raspberrypi.local:22`` | agent deploy + sessions on a real host |
+| ``TERMIHUB_REAL_AGENT_KEY`` | ``~/.ssh/id_ed25519`` | key auth to that host (default: password) |
+| ``TERMIHUB_REAL_AGENT_AUTH`` | ``key`` / ``password`` | key auth with the default key, or force password |
 | ``TERMIHUB_AGENT_SERIAL_DEVICE`` | ``/dev/ttyUSB0``, ``COM3`` | serial adapter on that agent host |
 | ``TERMIHUB_WINDOWS_AGENT_HOST`` | ``me@winbox:22`` | Docker session from a Windows agent |
 
@@ -66,6 +68,8 @@ What stays here:
   place: the harness asserts the strip's countdown and reason, that a different
   adapter on the same name is not opened, that the original reopens in the same
   agent session (and echoes again), and that Cancel closes the agent session.
+  The different-adapter step needs a second adapter; the operator may skip it
+  (recorded as not tested, with the reason) and the walk goes on (#7378).
 - **Agent on a real remote host** (release residue of #470/#473/#474/#477): the
   GUI deploys the agent to a real Windows notebook or Raspberry Pi, opens a
   shell session (ConPTY on Windows), and a persistent session survives a
@@ -79,6 +83,10 @@ What stays here:
 
       TERMIHUB_REAL_AGENT_HOST=pi@raspberrypi.local:22 \\
         ./tests/system/pytest.sh --manual -s -k real_host_agent_deploy
+
+  A host that accepts only a key: add ``TERMIHUB_REAL_AGENT_KEY=~/.ssh/id_ed25519``
+  (or ``TERMIHUB_REAL_AGENT_AUTH=key`` for the default key) and the agent is
+  saved with key auth and that file, read in place (#7377).
 - **MT-AGENT-28** (container half): a Docker container session through a
   Windows-hosted agent. GitHub's Windows runners only run Windows containers.
 
@@ -119,7 +127,9 @@ from termihub_harness.guided import (
     SERIAL_DEVICE_ENV,
     SERIAL_LOOPBACK_LINES_ENV,
     WINDOWS_AGENT_HOST_ENV,
+    AgentAuth,
     HostSpec,
+    agent_auth_from_env,
     host_from_env,
     missing_env_reason,
     serial_input_lines_problem,
@@ -180,6 +190,11 @@ _RTS_FLOW_CONTROLLED = "Hardware flow control drives RTS"
 
 
 
+def _secret_prompt(auth: AgentAuth) -> str:
+    """The prompt the operator answers for ``auth``: the password or the key's passphrase."""
+    return "key passphrase (if any)" if auth.method == "key" else "password"
+
+
 def _require_host(var: str, example: str, purpose: str) -> HostSpec:
     spec = host_from_env(var)
     if spec is None:
@@ -226,21 +241,32 @@ class TestRealHardware(
     request_timeout = LIVE_CONNECT_REQUEST_TIMEOUT
 
     # ── Helpers ──────────────────────────────────────────────────────────────
-    def _connect_real_agent(self, spec: HostSpec, label: str) -> dict:
+    def _connect_real_agent(
+        self, spec: HostSpec, label: str, auth: AgentAuth = AgentAuth()
+    ) -> dict:
         """Create an agent for ``spec``, connect, and let the operator answer prompts.
 
-        The password is the operator's, so the harness does not answer the
-        prompt. If the host has no agent yet the app offers the setup wizard;
-        the operator accepts it and the harness waits for the deploy.
+        The password (or the key's passphrase) is the operator's, so the harness
+        does not answer the prompt. ``auth`` saves the agent with password auth
+        (the default) or key auth with the operator's key file (#7377). If the
+        host has no agent yet the app offers the setup wizard; the operator
+        accepts it and the harness waits for the deploy.
         """
         self.enable_experimental_features()
         name = unique_name(label)
-        self.create_remote_agent(name, host=spec.host, port=spec.port, username=spec.user)
+        self.create_remote_agent(
+            name,
+            host=spec.host,
+            port=spec.port,
+            username=spec.user,
+            auth_method=auth.method,
+            key_path=auth.key_path,
+        )
         self.connect_agent(name)
         self.manual_step(
-            f"termiHub is connecting agent {name!r} to {spec}. Answer the password "
-            "and host-key prompts. If it offers to install the agent, accept and "
-            "let the setup finish.",
+            f"termiHub is connecting agent {name!r} to {spec} ({auth} auth). Answer "
+            f"the {_secret_prompt(auth)} and host-key prompts. If it offers to install "
+            "the agent, accept and let the setup finish.",
             "The agent reaches 'connected' in the sidebar (the harness checks this "
             "next; answer y once you have answered the prompts).",
         )
@@ -738,14 +764,15 @@ class TestRealHardware(
                     AGENT_SERIAL_DEVICE_ENV,
                     "/dev/ttyUSB0",
                     f"a USB-serial adapter with TX and RX bridged on the "
-                    f"{REAL_AGENT_HOST_ENV} host, plus a second, different adapter",
+                    f"{REAL_AGENT_HOST_ENV} host, ideally plus a second, different adapter",
                 )
             )
         spec = _require_host(
             REAL_AGENT_HOST_ENV, "pi@raspberrypi.local:22", "the agent host the adapter is on"
         )
+        auth = agent_auth_from_env()
         self.close_all_tabs()
-        agent = self._connect_real_agent(spec, "agent-serial")
+        agent = self._connect_real_agent(spec, "agent-serial", auth)
         name = unique_name("agent-serial-physical")
         definition = self.create_agent_definition(
             agent["name"], name, session_type="serial", fields={"port": device}
@@ -788,12 +815,16 @@ class TestRealHardware(
         # The agent keeps the same session alive while it reopens the port.
         assert self.terminal_session_lifecycle(tab["id"]).get("sessionId") == session_id
 
-        self.manual_step(
+        # Needs a second adapter, which most operators do not own: a skip is
+        # recorded as not tested and the reopen and Cancel checks still run (#7378).
+        different_adapter = self.manual_step_optional(
             f"Plug a DIFFERENT USB-serial adapter into the agent host, so that it takes "
-            f"the name {device}. Leave the original unplugged.",
+            f"the name {device}. Leave the original unplugged. No second adapter? "
+            "Skip this step; the rest of the walk goes on.",
             "The strip stays up and its reason says a different device is on the port "
             "and was not opened, or that the device could not be identified yet (the "
             "harness checks this next).",
+            skip_reason="no second, different adapter",
         )
 
         def refused() -> bool:
@@ -803,16 +834,21 @@ class TestRealHardware(
                 "not opened" in text or "could not be identified" in text
             )
 
-        self.wait(
-            refused,
-            timeout=60.0,
-            what="the agent to see the different adapter and refuse to open it",
-        )
-        assert self.terminal_session_status(tab["id"]) == "reconnecting"
+        if different_adapter:
+            self.wait(
+                refused,
+                timeout=60.0,
+                what="the agent to see the different adapter and refuse to open it",
+            )
+            assert self.terminal_session_status(tab["id"]) == "reconnecting"
 
+        replug = (
+            "Unplug the different adapter and plug the original back in"
+            if different_adapter
+            else "Plug the original adapter back in"
+        )
         self.manual_step(
-            f"Unplug the different adapter and plug the original back in (it should "
-            f"come back as {device}).",
+            f"{replug} (it should come back as {device}).",
             "Within about 2 seconds the strip disappears and the tab is live again "
             "(the harness checks the session and the loopback echo next).",
         )
@@ -874,6 +910,10 @@ class TestRealHardware(
             TERMIHUB_REAL_AGENT_HOST=pi@raspberrypi.local:22 \\
               ./tests/system/pytest.sh --manual -s -k real_host_agent_deploy
 
+        A key-only host: add ``TERMIHUB_REAL_AGENT_KEY=<private key>`` (or
+        ``TERMIHUB_REAL_AGENT_AUTH=key`` for ``~/.ssh/id_ed25519`` and the other
+        default names) and the agent is saved with key auth (#7377).
+
         Asserted (#6270): the deployed binary is built for the host's
         ``uname -m`` (its ELF machine), is statically linked (``ldd`` / ``file``),
         and its ``--version`` is this checkout's agent version, which the agent
@@ -887,8 +927,9 @@ class TestRealHardware(
         spec = _require_host(
             REAL_AGENT_HOST_ENV, "pi@raspberrypi.local:22", "a real Windows or Linux/arm64 host"
         )
+        auth = agent_auth_from_env()
         self.close_all_tabs()
-        agent = self._connect_real_agent(spec, "real-agent")
+        agent = self._connect_real_agent(spec, "real-agent", auth)
         shells = self.agent_available_shells(agent["name"])
         assert shells, "the real agent reported no shells"
         windows = is_windows_agent(shells)
@@ -928,7 +969,8 @@ class TestRealHardware(
         )
         self.connect_agent(agent["name"])
         self.manual_step(
-            "termiHub is reconnecting the agent. Answer the password prompt if asked.",
+            f"termiHub is reconnecting the agent. Answer the {_secret_prompt(auth)} "
+            "prompt if asked.",
             "The agent reconnects.",
         )
         self.wait_agent_connected(agent["name"], timeout=_REAL_CONNECT_TIMEOUT)
