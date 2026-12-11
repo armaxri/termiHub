@@ -65,7 +65,7 @@ use termihub_core::protocol::methods as pm;
 
 mod common;
 
-use common::daemon_reaper::{session_endpoint, DaemonGuard};
+use common::daemon_reaper::{session_endpoint_for_home, DaemonGuard};
 use common::parent_death::GuardedSpawn;
 
 const PORT_ENV: &str = "TERMIHUB_NATIVE_SSHD_PORT";
@@ -391,7 +391,7 @@ impl StdioAgent {
         // up once, before the attach, as in the keyboard-interactive suite: the
         // lookup connects to the daemon, so it must not race the worker's own
         // attach (a second lookup did, and the attach was refused).
-        match DaemonGuard::try_discover(&session_endpoint(&session_id)) {
+        match DaemonGuard::try_discover(&session_endpoint_for_home(self.home.path(), &session_id)) {
             Ok(guard) => self.daemons.push(guard),
             Err(e) => panic!("no session daemon serving session {session_id}: {e}"),
         }

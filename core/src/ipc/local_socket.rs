@@ -82,6 +82,8 @@ pub struct ListenerOptions {
 }
 
 #[cfg(unix)]
+pub(crate) use unix_impl::ensure_private_dir_as;
+#[cfg(unix)]
 pub use unix_impl::{connect, ensure_private_dir, LocalSocketListener};
 #[cfg(windows)]
 pub use windows_impl::{connect, current_user_sid_string, LocalSocketListener};
@@ -126,7 +128,7 @@ pub async fn connect_with_retry(
 mod unix_impl {
     use super::{BoxedReader, BoxedWriter, ListenerOptions, ListenerSecurity, StaleReclaim};
     use std::io;
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
     use std::path::{Path, PathBuf};
     use tokio::net::{UnixListener, UnixStream};
 
@@ -232,11 +234,10 @@ mod unix_impl {
         }
     }
 
-    /// The current process's real user id.
+    /// The current process's effective user id — the owner of every directory
+    /// and socket this process creates.
     fn current_uid() -> u32 {
-        // SAFETY: `getuid` has no preconditions, never fails, and simply returns
-        // the real uid of the calling process.
-        unsafe { libc::getuid() }
+        crate::ipc::runtime_dir::effective_uid()
     }
 
     /// Whether the peer connected on `stream` is the **same local user** as this
@@ -335,14 +336,15 @@ mod unix_impl {
     /// Assert the per-user endpoint dir's *parent* is not an attacker-squattable
     /// directory (AGT-020).
     ///
-    /// The parent (e.g. `/tmp/termihub`) is a shared location. It is safe only
+    /// The parent may be a shared location (e.g. `/tmp` for the
+    /// `/tmp/termihub-<uid>` fallback, see [`crate::ipc::runtime_dir`]). It is safe only
     /// if we own it, or it is a sticky-bit directory (the `/tmp` model, where a
     /// non-owner can neither rename nor delete our subdirectory). A plain
     /// directory owned by another local user is a swap/rename vector, so refuse
     /// it rather than trusting a leaf created inside it. Uses
     /// [`symlink_metadata`](std::fs::symlink_metadata) so a symlinked parent is
     /// rejected, not followed.
-    fn assert_safe_parent(parent: &Path) -> io::Result<()> {
+    fn assert_safe_parent(parent: &Path, uid: u32) -> io::Result<()> {
         let meta = match std::fs::symlink_metadata(parent) {
             Ok(m) => m,
             // Nothing we created (e.g. the filesystem root); leave it be.
@@ -355,7 +357,7 @@ mod unix_impl {
             ));
         }
         let sticky = meta.mode() & 0o1000 != 0;
-        if meta.uid() != current_uid() && !sticky {
+        if meta.uid() != uid && !sticky {
             return Err(unsafe_dir_error(
                 parent,
                 format!(
@@ -384,7 +386,22 @@ mod unix_impl {
     /// Shared so the same fail-closed hardening applies both here (listener bind)
     /// and to the agent's ssh-agent relay directory creation.
     pub fn ensure_private_dir(dir: &Path) -> io::Result<()> {
-        std::fs::create_dir_all(dir)?;
+        ensure_private_dir_as(dir, current_uid())
+    }
+
+    /// [`ensure_private_dir`] for an explicit `uid` (the owner every checked
+    /// directory must have). Production passes the effective uid; tests pass a
+    /// different one to simulate a second local user without root (#7298).
+    ///
+    /// Missing directories are created `0o700` (no umask-dependent `0755`
+    /// intermediates), and after tightening the leaf is re-checked with
+    /// [`verify_private_dir`](crate::ipc::runtime_dir::verify_private_dir): owner
+    /// `uid`, mode exactly `0o700`, not a symlink.
+    pub(crate) fn ensure_private_dir_as(dir: &Path, uid: u32) -> io::Result<()> {
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
 
         // Verify ownership + not-a-symlink BEFORE chmod (see doc comment).
         let meta = std::fs::symlink_metadata(dir)?;
@@ -394,23 +411,22 @@ mod unix_impl {
                 "path is not a directory (possible symlink attack)".to_string(),
             ));
         }
-        if meta.uid() != current_uid() {
+        if meta.uid() != uid {
             return Err(unsafe_dir_error(
                 dir,
                 format!(
-                    "owned by uid {} not the current user (uid {})",
-                    meta.uid(),
-                    current_uid()
+                    "owned by uid {} not the current user (uid {uid})",
+                    meta.uid()
                 ),
             ));
         }
         if let Some(parent) = dir.parent() {
-            assert_safe_parent(parent)?;
+            assert_safe_parent(parent, uid)?;
         }
 
         // Now safe to tighten to 0o700: we own it and it is a real directory.
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-        Ok(())
+        crate::ipc::runtime_dir::verify_private_dir(dir, uid)
     }
 
     /// Connect once to a socket path, failing fast if nothing is listening.

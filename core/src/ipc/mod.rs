@@ -12,11 +12,15 @@
 //!   loop, and [`ListenerOptions`] (a [`ListenerSecurity`] hardening policy plus
 //!   a [`StaleReclaim`] policy) for security-hardened, self-reclaiming
 //!   listeners such as the agent session daemon.
+//! - `runtime_dir` (unix) — the per-user directory the agent binds its
+//!   endpoints in, with no shared parent another user can squat (#7298).
 //! - [`ndjson`] — newline-delimited-JSON line read/write helpers layered on top
 //!   of any async reader/writer.
 
 pub mod local_socket;
 pub mod ndjson;
+#[cfg(unix)]
+pub mod runtime_dir;
 
 /// Current-user SID string (windows) — scopes a machine-global pipe name by the
 /// real user identity rather than a spoofable env var (AGT-020).
