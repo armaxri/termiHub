@@ -1,0 +1,564 @@
+"""Product run: the remote agent and its serial adapter on a real Raspberry Pi (#470, #473).
+
+Hand-triggered only (``scripts/internal/product-run.sh``; deselected without
+``--product-run``). Replaces the hands-on wizard of 2026-12-11: every check is
+a recorded step with a window capture and an ``expect`` line for the UI review.
+The walk reuses ``test_real_hardware.py``'s real-host and agent-serial logic,
+but asserts through the test bridge instead of asking the operator.
+
+Gated on ``raspberry_pi`` in ``product-run.local.json`` (host, user,
+``key_path``: the deploy runs with key auth, no password to type); the serial
+steps also on ``raspberry_pi.serial_device`` (a USB-serial adapter on the Pi
+with TX and RX bridged). Missing input: the steps are *not tested*.
+
+Steps: forced fresh **agent setup** (host key trusted, Linux aarch64 detected,
+installed, connected); a **shell** (``uname -m``); the deployed binary is the
+app's cached download (SHA-256), an aarch64 ELF, static, runs; the **file
+browser** lists the Pi's home; **monitoring** shows the Pi's figures; **top**
+redraws cleanly after two window resizes; a **background session** survives an
+agent disconnect + reconnect (marker and shell PID kept); the **serial port
+list** names the FT232R with its USB identity; the **loopback** echoes once;
+**unplug** shows the waiting strip, **replug** reconnects in place, **Stop
+reconnecting** stays stopped after a replug.
+
+Unplug and replug run without hands when the Pi allows it: the adapter's USB
+device is unbound and bound in sysfs over ssh (passwordless ``sudo`` on the Pi,
+:mod:`termihub_harness.product_run.raspberry_pi`); otherwise the operator is
+asked (attended steps; *not tested* under ``--unattended``).
+
+Leaves the freshly deployed agent installed on the Pi (that is the point of
+#470); the background shell it starts is exited again.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import sys
+import time
+from typing import Any, Optional
+
+import pytest
+
+from termihub_harness import (
+    AgentUi,
+    ConnectionsUi,
+    FilesUi,
+    MonitoringUi,
+    SettingsUi,
+    SidebarUi,
+    SystemTest,
+    TabsUi,
+    TerminalUi,
+    unique_name,
+)
+from termihub_harness.product_run import ProductRunUi
+from termihub_harness.product_run.raspberry_pi import (
+    PiUsbReplug,
+    grid_changed,
+    meminfo_total_kb,
+    newest_cached_agent,
+    occurrences,
+    pi_memory_problems,
+    replug_mode,
+    serial_identity_problems,
+    sha256_of_line,
+    top_screen_problems,
+)
+from termihub_harness.product_run.raspberry_pi_ui import STOP_RECONNECTING, PORT_FIELD, PiPhaseUi
+from termihub_harness.real_host import (
+    POSIX_DEFAULT_AGENT_PATH,
+    elf_arch_problem,
+    monitoring_chip_problems,
+    monitoring_stats_problems,
+    parse_agent_version,
+    static_link_problem,
+)
+from termihub_harness.ui.agent import SETUP_DEADLINE, setup_tab_end
+
+pytestmark = [
+    pytest.mark.product_run,
+    pytest.mark.integration,
+    pytest.mark.skipif(sys.platform.startswith("win"), reason="the Pi leg runs from macOS/Linux"),
+]
+
+#: Detection and every connect cross the LAN; the first one may also wait for
+#: the macOS "find devices on your local network" permission click.
+LAN_TIMEOUT = 180.0
+#: How long a replugged adapter may take to be reopened, and how long a
+#: stopped tab is watched for a reconnect it must not make.
+REPLUG_TIMEOUT = 30.0
+STOPPED_WATCH = 8.0
+
+
+def _local_memory_kb() -> Optional[int]:
+    try:
+        return int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // 1024)
+    except (ValueError, OSError, AttributeError):
+        return None
+
+
+class TestProductRunRaspberryPi(
+    ProductRunUi,
+    PiPhaseUi,
+    AgentUi,
+    MonitoringUi,
+    FilesUi,
+    SettingsUi,
+    TerminalUi,
+    TabsUi,
+    SidebarUi,
+    ConnectionsUi,
+    SystemTest,
+):
+    phase = "Raspberry Pi"
+    request_timeout = 90.0
+
+    name = unique_name("pr-pi-agent")
+    state: dict[str, Any] = {}
+
+    # ── inputs ───────────────────────────────────────────────────────────────
+    def _pi(self) -> dict[str, Any]:
+        """The Pi input, or skip the step (not tested) saying what is missing."""
+        pi = self.inputs.get("raspberry_pi")
+        if pi is None:
+            raise pytest.skip.Exception(self.inputs.missing("raspberry_pi") or "no input")
+        if not str(pi.get("key_path") or "").strip():
+            raise pytest.skip.Exception(
+                "raspberry_pi.key_path not given (the unattended deploy runs with key auth)"
+            )
+        return dict(pi)
+
+    def _device(self) -> str:
+        device = str(self._pi().get("serial_device") or "").strip()
+        if not device:
+            raise pytest.skip.Exception("no raspberry_pi.serial_device in the run's input")
+        return device
+
+    def _shell_tab(self) -> str:
+        return str(self.state["shell_tab"])
+
+    # ── 1. forced fresh setup ────────────────────────────────────────────────
+    def test_00_deploy(self):
+        with self.step(
+            "pi.agent.setup",
+            "Set up agent on the Pi: host key trusted, Linux aarch64 detected, agent installed",
+            expect="the agent's setup tab with the 'Agent installed' strip",
+        ):
+            pi = self._pi()
+            self.create_remote_agent(
+                self.name, host=str(pi["host"]), port=int(pi.get("port") or 22),
+                username=str(pi["user"]), auth_method="key", key_path=str(pi["key_path"]),
+                description="Raspberry Pi (product run)",
+            )
+            self.open_agent_setup(self.name)
+            trusted: list[str] = []
+
+            def ready() -> bool:
+                shown = self.accept_pi_hostkey()
+                if shown:
+                    trusted.append(shown)
+                    return False
+                return self.setup_ready()
+
+            self.wait(ready, timeout=LAN_TIMEOUT, what="the setup form after arch detection")
+            self.evidence(f"host key trusted: {trusted or 'already known'}")
+            build = self.driver.get_attribute(self.SETUP_ARCH, "data-value")
+            source = next(
+                (s for s in ("branch", "github", "local")
+                 if self.driver.get_attribute(f"agent-setup-source-{s}", "data-state") == "checked"),
+                "?",
+            )
+            self.evidence(f"detected build {build!r}; binary source {source!r}")
+            self.shot(label="wizard", expect=self.SETUP_ARCH)
+            assert build == "linux-arm64", f"the wizard picked {build!r}, not linux-arm64"
+            self.driver.click(self.SETUP_SUBMIT)
+
+            def ended() -> Optional[str]:
+                self.accept_pi_hostkey()
+                if self.driver.exists("agent-setup-error"):
+                    raise AssertionError(f"setup error: {self.driver.get_text('agent-setup-error')}")
+                if not self.driver.exists("agent-setup-tab-strip"):
+                    return None
+                return setup_tab_end(
+                    self.driver.get_attribute("terminal-disconnect-overlay", "data-variant")
+                )
+
+            variant = self.wait(ended, timeout=SETUP_DEADLINE, interval=2.0, what="the setup to end")
+            self.evidence(f"setup ended {variant!r}")
+            assert variant == "agent-setup-installed", f"the setup ended {variant!r}"
+        with self.step(
+            "pi.agent.connect",
+            "The freshly installed agent connects without a password and reports its shells",
+            expect="the Pi agent row connected (green dot), listing its shells",
+        ):
+            self.require("pi.agent.setup")
+            self.driver.click("agent-setup-tab-close-btn")
+            if self.agent_connection_state(self.name) not in ("connected", "connecting"):
+                self.connect_agent(self.name)
+            agent = self.wait_agent_connected(self.name, timeout=LAN_TIMEOUT)
+            caps = agent.get("capabilities") or {}
+            self.state["reported_version"] = caps.get("agentVersion")
+            self.evidence(f"agentVersion {caps.get('agentVersion')}; "
+                          f"shells {self.agent_available_shells(self.name)}")
+            assert self.agent_available_shells(self.name), "the agent reported no shells"
+
+    # ── 2. shell + the deployed binary ───────────────────────────────────────
+    def test_10_shell_and_binary(self):
+        with self.step(
+            "pi.agent.shell",
+            "A shell on the Pi agent: uname -m prints aarch64",
+            expect="an agent shell tab on the Pi showing 'aarch64'",
+        ):
+            self.require("pi.agent.connect")
+            before = set(self.tab_ids())
+            self.new_shell_session(self.name)
+            tab = self.wait(lambda: next(iter(set(self.tab_ids()) - before), None),
+                            what="the agent shell tab")
+            self.state["shell_tab"] = tab
+            arch = self.shell_output(tab, "uname -m").strip()
+            self.evidence(f"uname -m: {arch!r}")
+            assert arch == "aarch64", f"uname -m printed {arch!r}"
+        with self.step(
+            "pi.agent.binary",
+            "The Pi runs the agent the app downloaded: same SHA-256 as the app's cache, "
+            "aarch64 ELF, statically linked, --version matches what it reported",
+            expect="the agent shell tab with the checksum and version lines",
+        ):
+            self.require("pi.agent.shell")
+            tab = self._shell_tab()
+            cached = newest_cached_agent(self.profile_home)
+            assert cached is not None, f"no cached linux-arm64 agent under {self.profile_home}"
+            want = hashlib.sha256(cached.read_bytes()).hexdigest()
+            agent = self.find_agent(self.name) or {}
+            path = (agent.get("config") or {}).get("agentPath") or POSIX_DEFAULT_AGENT_PATH
+            path = f'"$HOME/{path[2:]}"' if path.startswith("~/") else f'"{path}"'
+            got = sha256_of_line(self.shell_output(tab, f"sha256sum {path}"))
+            self.evidence(f"cache {cached.name} {want}; Pi {path} {got}")
+            assert got == want, "the Pi's agent is not the binary the app cached (not redeployed?)"
+            problem = elf_arch_problem("aarch64", self.shell_output(tab, f"od -An -tx1 -N20 {path}"))
+            assert problem is None, problem
+            problem = static_link_problem(
+                self.shell_output(tab, f"ldd {path} 2>&1"),
+                self.shell_output(tab, f"file -bL {path} 2>&1"),
+            )
+            assert problem is None, problem
+            version = parse_agent_version(self.shell_output(tab, f"{path} --version 2>&1"))
+            self.evidence(f"--version {version}; reported {self.state.get('reported_version')}")
+            assert version, "the deployed agent prints no version"
+            reported = self.state.get("reported_version")
+            assert not reported or version == reported, f"{version} != reported {reported}"
+
+    # ── 3. file browser ──────────────────────────────────────────────────────
+    def test_20_files(self):
+        with self.step(
+            "pi.agent.files",
+            "The file browser lists the Pi's home through the agent (not this Mac's)",
+            expect="the Files sidebar beside the Pi shell, listing /home/<user>",
+        ):
+            self.require("pi.agent.shell")
+            tab = self._shell_tab()
+            home = self.shell_output(tab, "cd ~ && pwd").strip()
+            entry = self.shell_output(tab, "ls -1 ~ | head -1").strip()
+            self.switch_to_tab(tab)
+            self.switch_to_files_sidebar()
+            path = self.wait_for_path_contains(home.rstrip("/").rsplit("/", 1)[-1], timeout=60.0)
+            self.evidence(f"Pi home {home!r}; browser path {path!r}; first entry {entry!r}")
+            local = os.path.expanduser("~")
+            assert not path.startswith(local), f"the browser shows this machine's {path!r}"
+            if entry:
+                self.wait_for_file_row(entry, timeout=30.0)
+                self.clear_entry_filter()
+
+    # ── 4. monitoring ────────────────────────────────────────────────────────
+    def test_30_monitoring(self):
+        with self.step(
+            "pi.agent.monitoring",
+            "The status bar shows the Pi's CPU, memory and disk: plausible and not this Mac's",
+            expect="the Pi shell tab with CPU, Mem and Disk chips in the status bar",
+        ):
+            self.require("pi.agent.shell")
+            tab = self._shell_tab()
+            pi_mem = meminfo_total_kb(self.shell_output(tab, "grep MemTotal /proc/meminfo"))
+            self.switch_to_tab(tab)
+            chips = self.wait_for_monitoring_stats(timeout=60.0)
+            stats = self.wait(lambda: self.monitor_sample(tab), timeout=60.0,
+                              what="a monitoring sample")
+            self.evidence(f"chips {chips}; Pi MemTotal {pi_mem} kB; sample memoryTotalKb "
+                          f"{stats.get('memoryTotalKb')}, diskTotalKb {stats.get('diskTotalKb')}")
+            problems = monitoring_chip_problems(chips) + monitoring_stats_problems(stats)
+            problems += pi_memory_problems(stats, pi_mem, _local_memory_kb())
+            assert not problems, problems
+
+    # ── 5. top after a resize ────────────────────────────────────────────────
+    def _wait_top(self, tab: str, before: Optional[dict[str, int]], what: str) -> dict[str, int]:
+        last: list[str] = []
+
+        def clean() -> Optional[dict[str, int]]:
+            nonlocal last
+            grid = self.grid(tab)
+            if before is not None and not grid_changed(before, grid):
+                last = [f"grid still {grid}"]
+                return None
+            last = top_screen_problems(self.visible_rows(tab), grid["cols"], grid["rows"])
+            return grid if not last else None
+
+        try:
+            return self.wait(clean, timeout=20.0, interval=0.5, what=what)
+        except AssertionError as exc:
+            raise AssertionError(f"{exc}: {'; '.join(last)}") from None
+
+    def test_40_top_resize(self):
+        with self.step(
+            "pi.agent.top-resize",
+            "top redraws to the new size after the window shrinks and grows again",
+            expect="the Pi shell running top, filling the terminal with intact header lines",
+        ):
+            self.require("pi.agent.shell")
+            tab = self._shell_tab()
+            geometry = self.driver.window_geometry()
+            scale = float(geometry.get("scaleFactor") or 1.0)
+            width = geometry["inner"]["width"] / scale
+            height = geometry["inner"]["height"] / scale
+            self.switch_to_tab(tab)
+            self.driver.terminal_input("top -d 1", tab_id=tab)
+            try:
+                grid = self._wait_top(tab, None, "top to draw")
+                self.shot(label="before")
+                for label, size in (("smaller", (max(700, width * 0.6), max(460, height * 0.6))),
+                                    ("larger", (width, height))):
+                    self.driver.resize_window(*size)
+                    after = self._wait_top(tab, grid, f"top to redraw {label}")
+                    self.evidence(f"{label} {size[0]:.0f}x{size[1]:.0f}: grid {grid} -> {after}")
+                    self.shot(label=label)
+                    grid = after
+            finally:
+                self.driver.terminal_input("q", tab_id=tab)
+                self.driver.resize_window(width, height)
+
+    # ── 6. background session across a reconnect ─────────────────────────────
+    def test_50_persistent(self):
+        marker = f"PR_PI_PERSIST_{int(time.time())}"
+        with self.step(
+            "pi.agent.persist",
+            "A background session on the agent runs a shell that prints a marker",
+            expect="the background session's tab on the Pi showing the marker line",
+        ):
+            self.require("pi.agent.connect")
+            agent_id = self.require_agent(self.name)["id"]
+            name = unique_name("pr-pi-persist")
+            definition = self.create_agent_definition(self.name, name, persistent=True)
+            self.state["persist"] = (definition["id"], name)
+            self.open_persistent_definition(definition["id"])
+            self.wait_persistent_running(agent_id, definition["id"], timeout=60.0)
+            tab = self.tab_id_of(name)
+            self.state["persist_pid"] = self.shell_output(tab, f"echo {marker}; echo $$").split()[-1]
+            self.evidence(f"{name}: shell PID {self.state['persist_pid']}")
+        with self.step(
+            "pi.agent.persist-reconnect",
+            "Disconnect and reconnect the agent: the background session is the same shell, "
+            "its marker line still on screen",
+            expect="the background session's tab after the reconnect, the earlier marker line shown",
+        ):
+            self.require("pi.agent.persist")
+            def_id, name = self.state["persist"]
+            agent_id = self.require_agent(self.name)["id"]
+            self.disconnect_agent(self.name)
+            self.wait(lambda: self.agent_connection_state(self.name) == "disconnected",
+                      timeout=60.0, what="the agent to disconnect")
+            self.connect_agent(self.name)
+            self.wait_agent_connected(self.name, timeout=LAN_TIMEOUT)
+            self.wait(lambda: any(s.get("definitionId") == def_id
+                                  for s in self.agent_sessions(agent_id)),
+                      timeout=60.0, what="the background session on the agent")
+            tab = self._attached_tab(def_id, name)
+            self.wait_for_output(marker, tab_id=tab, timeout=30.0)
+            pid = self.shell_output(tab, "echo $$").split()[-1]
+            self.evidence(f"marker kept; shell PID {pid} (before {self.state['persist_pid']})")
+            self.shot()
+            self.driver.terminal_input("exit", tab_id=tab)  # leave no background shell behind
+            assert pid == self.state["persist_pid"], "the reconnect started a fresh shell"
+
+    def _attached_tab(self, def_id: str, name: str) -> str:
+        """The background session's tab, attached again after the reconnect.
+
+        The tab may reattach by itself; if it has not within 20 s, opening the
+        saved connection again attaches a tab to the running session.
+        """
+
+        def attached() -> Optional[str]:
+            tab = self.find_tab(name)
+            return tab["id"] if tab and self.terminal_session_status(tab["id"]) == "connected" else None
+
+        try:
+            return self.wait(attached, timeout=20.0, what="the background tab to reattach")
+        except AssertionError:
+            self.evidence("the tab did not reattach by itself; opened the saved connection again")
+            self.open_persistent_definition(def_id)
+            return self.wait(attached, timeout=60.0, what="the background tab to attach")
+
+    # ── 7./8. serial adapter on the Pi ───────────────────────────────────────
+    def test_60_serial_port_and_echo(self):
+        with self.step(
+            "pi.serial.list",
+            "The agent's serial port list names the FT232R on the Pi's port, with its USB identity",
+            expect="the new serial connection editor with the port field showing "
+            "'FT232R USB UART' under it",
+            expect_testid=PORT_FIELD,
+        ):
+            self.require("pi.agent.connect")
+            device = self._device()
+            name = unique_name("pr-pi-serial")
+            self.open_serial_definition_editor(self.name, name)
+            self.driver.type(PORT_FIELD, device)
+            shown = self.wait(lambda: self.port_device_name(), timeout=30.0,
+                              what=f"the device behind {device}")
+            last: list[str] = []
+
+            def identity() -> Optional[dict[str, Any]]:
+                nonlocal last
+                entries = self.remembered_serial_devices()
+                last = serial_identity_problems(entries, device)
+                return None if last else next(e for e in entries if e.get("path") == device)
+
+            try:
+                remembered = self.wait(identity, timeout=20.0, what="the remembered USB identity")
+            except AssertionError as exc:
+                raise AssertionError(f"{exc}: {'; '.join(last)}") from None
+            self.evidence(f"{device}: {shown!r}; USB {remembered.get('vendorId')}:"
+                          f"{remembered.get('productId')} serial {remembered.get('serialNumber')}")
+            self.state["usb_vendor"] = remembered.get("vendorId")
+            assert "FT232R" in shown, f"the port shows {shown!r}, not the FT232R"
+            self.shot()
+            self.driver.click(self.DEF_EDITOR_SAVE)
+            agent_id = self.require_agent(self.name)["id"]
+            definition = self.wait(
+                lambda: next((d for d in self.agent_definitions(agent_id) if d.get("name") == name),
+                             None),
+                what="the saved serial connection",
+            )
+            self.state["serial"] = (definition["id"], name)
+        with self.step(
+            "pi.serial.echo",
+            "The loopback echoes what is typed exactly once (no local echo)",
+            expect="the Pi serial tab showing the typed marker once",
+        ):
+            self.require("pi.serial.list")
+            def_id, name = self.state["serial"]
+            self.open_persistent_definition(def_id)
+            tab = self.tab_id_of(name)
+            self.wait(lambda: self.terminal_session_status(tab) == "connected", timeout=60.0,
+                      what="the serial session to open")
+            self.state["serial_tab"] = tab
+            self.state["serial_session"] = self.terminal_session_lifecycle(tab).get("sessionId")
+            self._echo_once(tab, "hello")
+
+    def _echo_once(self, tab: str, word: str) -> None:
+        marker = f"{word}{int(time.time()) % 100000}"
+        self.driver.terminal_input(marker, tab_id=tab)
+        self.wait_for_output(marker, tab_id=tab, timeout=15.0)
+        time.sleep(1.5)  # a doubled echo would land by now
+        count = occurrences(self.driver.read_terminal(tab), marker)
+        self.evidence(f"typed {marker!r}: shown {count}x")
+        assert count == 1, f"{marker!r} shows {count} times, expected exactly once"
+
+    # ── 9. unplug / replug / stop ────────────────────────────────────────────
+    def _replugger(self) -> Optional[PiUsbReplug]:
+        """The sysfs replug for the adapter, or ``None`` when the operator does it."""
+        pi = self._pi()
+        mode = replug_mode(pi.get("serial_replug"))
+        if mode == "manual":
+            self.evidence("serial_replug=manual: the operator pulls the adapter")
+            return None
+        replug = PiUsbReplug(pi, self._device())
+        reason = replug.probe(vendor=self.state.get("usb_vendor"))
+        if reason is None:
+            self.evidence(f"unplug by sysfs: USB device {replug.usb} ({replug.info})")
+            return replug
+        if mode == "sysfs":
+            raise AssertionError(f"serial_replug=sysfs but {reason}")
+        self.evidence(f"no sysfs unplug ({reason}); the operator pulls the adapter")
+        return None
+
+    def _pull(self, replug: Optional[PiUsbReplug], device: str) -> None:
+        if replug is not None:
+            replug.unplug()
+        else:
+            self.human_step(f"Pull the USB-serial adapter ({device}) out of the Raspberry Pi "
+                            "and keep it out.", "the Pi serial tab shows a waiting strip")
+
+    def _plug(self, replug: Optional[PiUsbReplug], device: str) -> None:
+        if replug is not None:
+            replug.replug()
+        else:
+            self.human_step(f"Plug the same adapter back into the Pi (it returns as {device}).",
+                            "the strip goes away by itself")
+
+    def _wait_waiting(self, tab: str, device: str) -> None:
+        self.wait(
+            lambda: self.terminal_session_lifecycle(tab).get("waitingForDevice") == device,
+            timeout=REPLUG_TIMEOUT, what=f"the tab to wait for {device}",
+        )
+
+    def test_70_serial_unplug(self):
+        replug: Optional[PiUsbReplug] = None
+        try:
+            with self.step(
+                "pi.serial.unplug",
+                "Unplugging the adapter: the tab waits for the device, with Stop reconnecting",
+                expect="the Pi serial tab with the strip saying it waits for ttyUSB0 and a "
+                "'Stop reconnecting' button",
+                expect_testid=STOP_RECONNECTING,
+            ):
+                self.require("pi.serial.echo")
+                device = self._device()
+                tab = self.state["serial_tab"]
+                replug = self._replugger()
+                self.switch_to_tab(tab)
+                self._pull(replug, device)
+                self._wait_waiting(tab, device)
+                life = self.terminal_session_lifecycle(tab)
+                self.evidence(f"lifecycle {life.get('status')!r}, reason {life.get('reconnectError')!r}")
+                assert life.get("status") == "reconnecting", life
+                self.wait(lambda: self.driver.exists(STOP_RECONNECTING), what="Stop reconnecting")
+            with self.step(
+                "pi.serial.replug",
+                "Replugging: the same tab reconnects by itself and echoes once again",
+                expect="the Pi serial tab live again, the strip gone, the new marker shown once",
+            ):
+                self.require("pi.serial.unplug")
+                device, tab = self._device(), self.state["serial_tab"]
+                self._plug(replug, device)
+                self.wait(lambda: self.terminal_session_status(tab) == "connected",
+                          timeout=REPLUG_TIMEOUT, what="the port to be reopened")
+                same = self.terminal_session_lifecycle(tab).get("sessionId") == self.state["serial_session"]
+                self.evidence(f"reopened in the same agent session: {same}")
+                assert same, "the agent reopened the port in a new session"
+                self._echo_once(tab, "back")
+            with self.step(
+                "pi.serial.stop",
+                "Stop reconnecting ends the wait; replugging afterwards does not reopen the tab",
+                expect="the Pi serial tab ended, no reconnect strip, after the adapter came back",
+            ):
+                self.require("pi.serial.replug")
+                device, tab = self._device(), self.state["serial_tab"]
+                self._pull(replug, device)
+                self._wait_waiting(tab, device)
+                self.driver.click(STOP_RECONNECTING)
+                self.wait(lambda: self.terminal_session_exited(tab), timeout=15.0,
+                          what="Stop reconnecting to end the session")
+                self._plug(replug, device)
+                time.sleep(STOPPED_WATCH)
+                status = self.terminal_session_status(tab)
+                self.evidence(f"{STOPPED_WATCH:.0f}s after the replug: status {status!r}")
+                assert self.terminal_session_exited(tab) and status != "connected", (
+                    f"the stopped tab came back ({status!r})"
+                )
+        finally:
+            if replug is not None:
+                replug.restore()
+        self.not_tested(
+            "pi.serial.other-adapter",
+            "A different adapter on the same port is not opened",
+            "needs a second, different USB-serial adapter (only one exists)",
+        )
