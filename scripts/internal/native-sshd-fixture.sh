@@ -96,6 +96,8 @@
 #   --second-user      log in as a second dedicated user, `termihubnosudo`
 #                      (same password and keys, no sudo rule)
 #   --elevated-target  a root-owned /etc/termihub-elevated-target.txt (mode 644)
+# On Windows (#7324) variant-up serves --banner and --sftp-only only, for the
+# fixture's one test user (no own HOME, no MOTD); see native-sshd-fixture.ps1.
 # The last three change system config, so like --password-login they need its
 # root fixture, run only on CI (or with TERMIHUB_NATIVE_SSHD_ALLOW_SYSTEM_USER=1)
 # and refuse anywhere else. `down` removes the drop-in, the file and the user.
@@ -247,6 +249,16 @@ case "$(uname -s)" in
     [ "$PASSWORD_LOGIN" -eq 0 ] || ps_args+=(-PasswordLogin)
     [ "$JUMP_HOST" -eq 0 ] || ps_args+=(-JumpHost)
     [ -z "$DEFAULT_SHELL" ] || ps_args+=(-DefaultShell "$DEFAULT_SHELL")
+    # variant-up (#7324): the Windows fixture serves the banner and SFTP-only
+    # hosts; what it cannot do is refused here, not dropped.
+    [ -z "$VARIANT" ] || ps_args+=(-Variant "$VARIANT")
+    [ "$BANNER" -eq 0 ] || ps_args+=(-Banner)
+    [ "$SFTP_ONLY" -eq 0 ] || ps_args+=(-SftpOnly)
+    if [ "$KBDINT" -eq 1 ] || [ "$SUDOER" -eq 1 ] || [ "$SECOND_USER_LOGIN" -eq 1 ] ||
+      [ "$ELEVATED" -eq 1 ] || [ "${#SETENV[@]}" -gt 0 ]; then
+      echo "error: on Windows variant-up takes only --banner and --sftp-only" >&2
+      exit 2
+    fi
     exec pwsh -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$SCRIPT_DIR/native-sshd-fixture.ps1")" "${ps_args[@]}"
     ;;
 esac

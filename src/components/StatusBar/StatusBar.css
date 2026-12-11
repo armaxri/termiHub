@@ -642,6 +642,17 @@
 
 /* Process table (PROD-0028): the process list + kill panel. Grid rows keep the
    columns aligned; tokens only — no magic values. */
+/* Why Kill is disabled: the session's agent is reconnecting (#7346). */
+.process-table__notice {
+  margin: 0 0 var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  font-size: var(--font-size-xs);
+  color: var(--text-primary);
+  background: var(--bg-banner-warning);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-sm);
+}
+
 .process-table {
   display: flex;
   flex-direction: column;

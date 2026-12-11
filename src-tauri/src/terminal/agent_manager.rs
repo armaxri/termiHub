@@ -106,6 +106,7 @@ mod alive;
 mod backoff_clock;
 mod capabilities;
 pub(crate) mod files_only;
+mod input_refusal;
 mod io_lanes;
 mod io_task;
 mod reattach;
@@ -3926,6 +3927,9 @@ mod output_flow_tests;
 // A large echoed paste never hangs the agent connection (#7294).
 #[cfg(test)]
 mod echoed_input_tests;
+// Terminal input the agent refuses reaches the desktop once (#7345).
+#[cfg(test)]
+mod refused_input_tests;
 // Capability refresh across an in-place reconnect (#4440).
 #[cfg(test)]
 mod capability_refresh_tests;

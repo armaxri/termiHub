@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl } from "@/services/openExternalUrl";
 import {
   BreakableToken,
   Button,
@@ -165,7 +165,7 @@ export function ServiceListItem({
       }
     } else if (id === "openInBrowser") {
       const url = address?.copy;
-      if (url) fireAndForget(openUrl(url), `open ${url} in browser`);
+      if (url) fireAndForget(openExternalUrl(url), `open ${url} in browser`);
     } else {
       await onAction(id);
     }

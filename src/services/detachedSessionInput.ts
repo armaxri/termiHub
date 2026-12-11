@@ -21,10 +21,12 @@
  * holding the line off, a container program that stopped reading its stdin, an
  * SSH host taking input slower than it is sent. The session is alive and the
  * tab stays green, so without a word the user would believe the input arrived.
+ * An agent-hosted session reports the same through an event instead
+ * (`inputNotSentNotice`, #7345).
  */
 
-import { toast } from "@/components/ui";
 import { sendInput } from "@/services/api";
+import { showInputNotSent } from "@/services/inputNotSentNotice";
 import type { SessionId } from "@/types/terminal";
 import { isSessionEndedError, parseBackendError } from "@/utils/backendErrorCode";
 import { frontendError, frontendLog } from "@/utils/frontendLog";
@@ -60,11 +62,7 @@ export async function sendInputDetached(
       if (code === "timeout") {
         // One toast per session: a burst of keystrokes that all time out
         // replaces it instead of stacking.
-        toast.failure({
-          title: "Input wasn't sent",
-          reason: message,
-          id: `input-not-sent-${sessionId}`,
-        });
+        showInputNotSent(sessionId, message);
       }
     }
     return false;

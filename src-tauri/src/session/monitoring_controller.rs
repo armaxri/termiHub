@@ -301,10 +301,38 @@ impl<'a, M: SessionMap> MonitoringController<'a, M> {
         F: std::future::Future<Output = ()> + Send + 'static,
     {
         let mut tasks = self.monitoring_tasks.lock().await;
+        // A push task ends by itself when its session's stream closes (the
+        // session exited or dropped). Nothing stops that monitor any more, so
+        // its handle would stay for the life of the process (#7329, REL-28).
+        tasks.retain(|_, handle| !handle.is_finished());
         // Not app-owned (#3105): session-scoped; aborted via `monitoring_tasks` on stop/close.
         let handle = tokio::spawn(task);
         if let Some(previous) = tasks.insert(session_id.to_string(), handle.abort_handle()) {
             previous.abort();
+        }
+    }
+
+    /// The session was closed: drop what its monitor left behind (#7329,
+    /// REL-28).
+    ///
+    /// The frontend normally stops a monitor before it closes the tab. A
+    /// session closed without that (a kill from Open connections, a redrive
+    /// that replaces it, an evicted view) left its push task's handle and, for
+    /// a monitor routed to an agent (#2593), the standalone override proxy in
+    /// the maps until the process ended. The session's own provider is gone
+    /// with the session; only the override, which the session never owned, has
+    /// to be unsubscribed here. Best-effort: a stop the agent does not confirm
+    /// is retried in the background (see
+    /// [`agent_monitor_stops`](super::agent_monitor_stops)).
+    pub(super) async fn forget_closed_session(&self, session_id: &str) {
+        if let Some(handle) = self.monitoring_tasks.lock().await.remove(session_id) {
+            handle.abort();
+        }
+        let Some(proxy) = self.monitoring_overrides.lock().await.remove(session_id) else {
+            return;
+        };
+        if let Err(e) = proxy.unsubscribe().await {
+            warn!(session_id, error = %e, "Closed session's agent monitor did not confirm its stop");
         }
     }
 

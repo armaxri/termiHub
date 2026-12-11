@@ -131,13 +131,16 @@ if NATIVE_SSH_TARGET is not None:
 #: The login user of the no-sudo host: the containers share ``testuser``; the
 #: macOS native ``nosudo`` host logs in as the fixture's second user (#5423).
 SSH_NOSUDO_USERNAME = SSH_USERNAME
-#: On macOS the fixture-specific hosts are variants of the native sshd on fixed
-#: ports above it (#5423), brought up by :func:`native_system_hosts`.
-if NATIVE_SSH_TARGET is not None and native_ssh.serves_hosts():
+#: Where the native target serves a fixture-specific host, it is a variant of
+#: the native sshd on a fixed port above it (#5423; on Windows the banner and
+#: SFTP-only hosts, #7324), brought up by :func:`native_system_hosts`.
+if NATIVE_SSH_TARGET is not None and native_ssh.serves_host("ssh_permission_fixtures"):
     SSH_SUDO_PORT = native_ssh.variant_port(NATIVE_SSH_TARGET, "sudo")
     SSH_NOSUDO_PORT = native_ssh.variant_port(NATIVE_SSH_TARGET, "nosudo")
     SSH_NOSUDO_USERNAME = native_ssh.SECOND_USER
+if NATIVE_SSH_TARGET is not None and native_ssh.serves_host("ssh_banner_fixtures"):
     SSH_BANNER_PORT = native_ssh.variant_port(NATIVE_SSH_TARGET, "banner")
+if NATIVE_SSH_TARGET is not None and native_ssh.serves_host("ssh_sftp_only_fixtures"):
     SSH_SFTP_ONLY_PORT = native_ssh.variant_port(NATIVE_SSH_TARGET, "sftponly")
 
 # ── Telnet fixture coordinates (mirror tests/docker/docker-compose.yml) ───────
@@ -1485,14 +1488,16 @@ def ssh_server_control(service: str = SSH_PASSWORD_SERVICE):
     ``agent_crash_dir()``. On macOS the deployed-agent service maps to the
     native sshd too, where the plain agent suites run (#5424), and so do the
     sudo and SFTP-only hosts (#5423): they are variants for the same login
-    user, so its key-auth exec on the main sshd sees the same files.
+    user, so its key-auth exec on the main sshd sees the same files. On
+    Windows that holds for the SFTP-only host (#7324); there is no sudo host.
     """
     if NATIVE_SSH_TARGET is not None and (
         service in (SSH_PASSWORD_SERVICE, SSH_KEYS_SERVICE)
         or (service == REMOTE_AGENT_SERVICE and native_ssh.serves_agent())
+        or (service == SSH_SUDO_SERVICE and native_ssh.serves_host("ssh_permission_fixtures"))
         or (
-            service in (SSH_SUDO_SERVICE, SSH_SFTP_ONLY_SERVICE)
-            and native_ssh.serves_hosts()
+            service == SSH_SFTP_ONLY_SERVICE
+            and native_ssh.serves_host("ssh_sftp_only_fixtures")
         )
     ):
         return native_ssh.NativeSshServerControl(NATIVE_SSH_TARGET)

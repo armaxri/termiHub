@@ -10,8 +10,8 @@ name: Branch Protection Drift
 # GITHUB_TOKEN cannot be granted (there is no `administration` permission for
 # it). Store a fine-grained PAT scoped to this repository with
 # "Administration: Read-only" (nothing else) as the BRANCH_PROTECTION_TOKEN
-# secret. Without it the check SKIPS with a notice instead of failing; with a
-# broken one it fails. The check only reads: applying protection is done by an
+# secret. Without it the checker reports every branch as NOT CHECKED with a
+# warning (exit 0) instead of failing; with a broken one it fails. The check only reads: applying protection is done by an
 # admin with scripts/internal/apply-branch-protection.sh, never by CI.
 
 on:
@@ -59,18 +59,14 @@ jobs:
           node-version: '22'
 
       # Dependency-free script: no pnpm install needed. GH_TOKEN/GITHUB_TOKEN
-      # are deliberately NOT passed: only the admin-read secret is used, so a
-      # missing secret is an explicit skip rather than a confusing 403.
+      # are deliberately NOT passed: only the admin-read secret is used. With
+      # the secret missing the checker still runs (#7351): it reads nothing,
+      # reports every branch as NOT CHECKED with a warning annotation and exits
+      # 0, so an unread branch never reads as "no drift". No shell early exit
+      # here, or that warning would never show.
       - name: Compare live protection with .github/branch-protection.json
         env:
           BRANCH_PROTECTION_TOKEN: ${{ secrets.BRANCH_PROTECTION_TOKEN }}
         run: |
-          if [ -z "$BRANCH_PROTECTION_TOKEN" ]; then
-            msg="BRANCH_PROTECTION_TOKEN is not set; skipping the drift check."
-            msg="$msg Add a fine-grained PAT with Administration: Read-only on this repo."
-            echo "::notice title=Branch protection check skipped::$msg"
-            printf '## Branch protection drift\n\nSkipped: %s\n' "$msg" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           node scripts/internal/check-branch-protection.mjs \
             --repo "$GITHUB_REPOSITORY" --summary "$GITHUB_STEP_SUMMARY"

@@ -43,7 +43,9 @@ vi.mock("@/services/api", () => ({
   previewPlugin: (...a: unknown[]) => validateMock(...a),
   assessPluginTrust: (...a: unknown[]) => assessTrustMock(...a),
 }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: (...a: unknown[]) => openUrlMock(...a) }));
+vi.mock("@/services/openExternalUrl", () => ({
+  openExternalUrl: (...a: unknown[]) => openUrlMock(...a),
+}));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 vi.mock("@/components/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/components/ui")>()),

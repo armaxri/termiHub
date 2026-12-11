@@ -598,7 +598,7 @@ mkdir -p "$LS"
 cat >"$LS/stub-app" <<'STUB'
 #!/usr/bin/env bash
 set -u
-here="$(cd "$(dirname "$0")" && pwd)"
+here="${STUB_BASE:-$(cd "$(dirname "$0")" && pwd)}"
 if [ -f "$here/portable.marker" ]; then
   data="$here/data"
   mkdir -p "$data/logs"
@@ -722,11 +722,33 @@ chmod +x "$LS/fakebin/osascript"
 mkdir -p "$LS/portable"
 cp "$LS/stub-app" "$LS/portable/stub-app"
 touch "$LS/portable/portable.marker"
+# A portable .AppImage file (#7348): like the image's runtime, the launched
+# file starts the app as its CHILD and waits for it, passing on its exit code;
+# the marker and data/ sit beside the file, not beside the app inside the
+# "image". The app's dialog and the kills must reach that child.
+mkdir -p "$LS/portable-image/image"
+cp "$LS/stub-app" "$LS/portable-image/image/stub-app"
+touch "$LS/portable-image/portable.marker"
+cat >"$LS/portable-image/stub.AppImage" <<'IMAGE'
+#!/usr/bin/env bash
+here="$(cd "$(dirname "$0")" && pwd)"
+trap : TERM # not ignored: an ignored signal would be inherited, untrappable, by the app
+STUB_BASE="$here" "$here/image/stub-app" "$@" &
+wait $!
+code=$?
+while [ "$code" -gt 128 ] && kill -0 $! 2>/dev/null; do wait $!; code=$?; done
+exit "$code"
+IMAGE
+chmod +x "$LS/portable-image/stub.AppImage"
 lifecycle_cmd() { # <sh|applevent|probe|ps1>: the smoke command line for the stub
   if [ "$1" = sh ]; then
     echo bash scripts/internal/release-smoke-app-lifecycle.sh --exe "$LS/stub-app" \
       --log "$LS/termihub.log" --version 9.8.7 --close sigterm --out "$LS/out" \
       --portable-exe "$LS/portable/stub-app"
+  elif [ "$1" = image ]; then
+    echo bash scripts/internal/release-smoke-app-lifecycle.sh --exe "$LS/stub-app" \
+      --log "$LS/termihub.log" --version 9.8.7 --close sigterm --out "$LS/out" \
+      --portable-exe "$LS/portable-image/stub.AppImage"
   elif [ "$1" = applevent ]; then
     echo bash scripts/internal/release-smoke-app-lifecycle.sh --exe "$LS/stub-app" \
       --log "$LS/termihub.log" --version 9.8.7 --close applevent \
@@ -750,7 +772,8 @@ lifecycle_run() {
   shift 3
   read -r -a cmd <<<"$(lifecycle_cmd "$kind")"
   label="(${kind}) ${label}"
-  rm -rf "$LS/lock" "$LS/lock.min" "$LS/termihub.log" "$LS/portable/data"
+  rm -rf "$LS/lock" "$LS/lock.min" "$LS/termihub.log" "$LS/portable/data" \
+    "$LS/portable-image/data"
   out="$(env PATH="$LS/fakebin:$PATH" STUB_LOG="$LS/termihub.log" STUB_LOCK="$LS/lock" \
     STUB_VERSION=9.8.7 SMOKE_IPC_TIMEOUT=20 SMOKE_EXIT_TIMEOUT=5 SMOKE_LOG_TIMEOUT=5 \
     "$@" "${cmd[@]}" 2>&1)" || rc=$?
@@ -780,6 +803,16 @@ for kind in "${lifecycle_kinds[@]}"; do
   lifecycle_run "$kind" "fails when the log holds a CSP violation" fail STUB_CSP_VIOLATION=1
   lifecycle_run "$kind" "fails when a portable copy runs twice" fail STUB_NO_DATA_LOCK=1
 done
+# A portable .AppImage file: the app runs under the launched file (#7348).
+lifecycle_run image "passes on a portable copy that runs under its launcher" pass
+lifecycle_run image "fails when a portable .AppImage file runs twice" fail STUB_NO_DATA_LOCK=1
+if pgrep -f "$LS/portable-image/image/stub-app" >/dev/null 2>&1; then
+  echo "::error file=scripts/internal/release-smoke-app-lifecycle.sh::app lifecycle smoke:" \
+    "a portable .AppImage stub outlived the smoke (its launcher was killed, not the app)"
+  failures=$((failures + 1))
+else
+  echo "ok    app lifecycle smoke: no portable .AppImage stub outlives the smoke"
+fi
 lifecycle_run applevent "macOS Quit through the app's menu item" pass
 lifecycle_run applevent "falls back to a Quit AppleEvent when System Events refuses" pass \
   FAKE_NO_MENU=1
@@ -797,7 +830,7 @@ lifecycle_run probe "quit probe fails, without an Apple event, when the menu is 
   FAKE_NO_MENU=1
 lifecycle_run probe "quit probe fails when the clean-exit line is missing" fail \
   STUB_NO_CLEAN_EXIT=1
-rm -rf "$LS/lock" "$LS/lock.min" "$LS/portable/data"
+rm -rf "$LS/lock" "$LS/lock.min" "$LS/portable/data" "$LS/portable-image/data"
 
 # --- release-smoke-bundle-icon.sh on a fake Linux install root (#4933) ---
 # The .deb layout tauri writes: a .desktop entry naming Icon=termihub and the

@@ -14,6 +14,8 @@ Mixin → concern:
 - :class:`LayoutUi`          — split-leaf count + sidebar visibility toggle
 - :class:`SidebarUi`         — switch the activity-bar sidebar *view*
 - :class:`ConnectionsUi`     — connection editor + connection-list flows
+- :class:`FavoritesUi`       — star / unstar a connection, read the Favorites group and the disk
+- :class:`BulkEditUi`        — select neighbouring connections, "Edit N connections…", Undo
 - :class:`ConfigRecoveryUi`  — corrupt a config file, restart, inspect recovery
 - :class:`CredentialStoreUi` — switch/unlock the master-password credential store
 - :class:`CrashReportUi`     — seed crash reports, drive the local/agent crash notices
@@ -44,12 +46,14 @@ testid helpers) stay functions so they remain unit-testable without an app.
 from __future__ import annotations
 
 from .agent import AgentUi
+from .bulk_edit import BulkEditUi
 from .config_recovery import ConfigRecoveryUi
 from .connections import ConnectionsUi
 from .credential_store import CredentialStoreUi
 from .diagnostics import CrashReportUi
 from .editor import EditorUi
 from .embedded_services import EmbeddedServicesUi
+from .favorites import FavoritesUi
 from .files import FilesUi, file_row_testid
 from .jump_host import JumpHostUi
 from .layout import LayoutUi
@@ -87,6 +91,7 @@ from .workflow import WorkflowUi
 
 __all__ = [
     "AgentUi",
+    "BulkEditUi",
     "ConfigRecoveryUi",
     "ConnectionsUi",
     "CredentialStoreUi",
@@ -100,6 +105,7 @@ __all__ = [
     "JumpHostUi",
     "MonitoringUi",
     "SftpUi",
+    "FavoritesUi",
     "FilesUi",
     "TransferPaneUi",
     "EditorUi",

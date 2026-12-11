@@ -10,6 +10,7 @@
  * detail line, so nothing the server said is lost.
  */
 
+import { t } from "@/i18n/catalog";
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
 
 import { parseBackendError } from "./backendErrorCode";
@@ -23,6 +24,7 @@ export type FileOpFailureKind =
   | "too_large"
   | "disk_full"
   | "connection_lost"
+  | "agent_reconnecting"
   | "timeout"
   | "not_supported"
   | "other";
@@ -36,15 +38,16 @@ const KIND_BY_CODE: Partial<Record<IpcErrorCode, FileOpFailureKind>> = {
   too_large: "too_large",
   disk_full: "disk_full",
   connection_lost: "connection_lost",
-  // An agent-hosted session whose agent link dropped or stopped answering.
-  agent_transport_closed: "connection_lost",
+  // An agent-hosted session whose agent link is down: the request was not
+  // sent, or the link dropped under it. The agent is reconnecting (#7346).
+  agent_transport_closed: "agent_reconnecting",
   timeout: "timeout",
   agent_timeout: "timeout",
   not_supported: "not_supported",
 };
 
 /** The reason clause of the title, after "Couldn't <action> "<name>": ". */
-const REASONS: Record<Exclude<FileOpFailureKind, "other">, string> = {
+const REASONS: Readonly<Record<Exclude<FileOpFailureKind, "other">, string>> = {
   not_found: "it no longer exists",
   permission_denied: "you don't have permission",
   already_exists: "that name is already taken",
@@ -52,6 +55,7 @@ const REASONS: Record<Exclude<FileOpFailureKind, "other">, string> = {
   too_large: "the file is too large to open here",
   disk_full: "the disk is full",
   connection_lost: "the connection was lost",
+  agent_reconnecting: t("agent.reconnecting.fileOpReason"),
   timeout: "the server did not answer in time",
   not_supported: "this connection can't do that",
 };
@@ -86,7 +90,12 @@ export function describeFileOpFailure(
   err: unknown
 ): FileOpFailure {
   const kind = fileOpFailureKind(err);
-  const detail = parseBackendError(err).message;
+  // An agent that is reconnecting says what to do, in the same words on
+  // every surface, instead of the raw "Remote agent error: …" (#7346).
+  const detail =
+    kind === "agent_reconnecting"
+      ? t("agent.reconnecting.retryHint")
+      : parseBackendError(err).message;
   const what = target === null ? action : `${action} "${target}"`;
   if (kind !== "other") return { kind, title: `Couldn't ${what}: ${REASONS[kind]}.`, detail };
   // No typed cause: the server's words are the reason.

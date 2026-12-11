@@ -744,6 +744,16 @@ jobs:
         if: ${{ !cancelled() && env.TESTID_DRIFT == 'true' }}
         run: python3 scripts/check-testid-drift.py
 
+      # A change fragment with an "### Added" section announces a feature and
+      # must name the system test that drives it in the real app, or accept the
+      # gap with an issue (#7325, docs/changes/README.md). The harness job runs
+      # the same ratchet, but only when the harness changed; a feature PR that
+      # adds a fragment and no real-app test is exactly the one that does not
+      # touch it. Stdlib only, a few seconds, on the runner this job already has.
+      - name: Check that a new feature's change fragment names its system test
+        if: ${{ !cancelled() && needs.changes.outputs.markdown != 'false' }}
+        run: python3 scripts/build-test-inventory.py --check-baseline
+
   # Rendered visual checks (#4712). Two UI audits read the code but never
   # rendered it, so an unstyled Settings page (#4708), clipped narrow sidebars
   # (#4709), overlapping dialog text (#4710) and a wrong shortcuts overlay

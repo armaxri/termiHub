@@ -332,7 +332,8 @@ pub struct WorkspaceWindowGeometry {
     /// Height of the window content.
     pub height: u32,
     /// The window was maximized; it is maximized again on the monitor that
-    /// holds the saved rect.
+    /// holds the saved rect. The rect is then the one the window had before it
+    /// was maximized (#7329), so un-maximizing gives that size back.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub maximized: bool,

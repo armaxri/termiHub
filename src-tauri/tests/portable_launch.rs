@@ -451,3 +451,70 @@ fn shell_integration_on_a_locked_data_dir_refuses_and_writes_nothing() {
     );
     drop(lock_file);
 }
+
+// ---- installed mode while an app runs (#7336) --------------------------------
+
+/// Lock file every running app holds shared in its config dir
+/// (`utils::data_dir_lock::CONFIG_DIR_LOCK_FILE_NAME`).
+#[cfg(not(windows))]
+const CONFIG_DIR_LOCK_FILE_NAME: &str = ".termihub-running.lock";
+
+/// #7336: in installed mode, while a running app holds its shared config-dir
+/// lock, `uninstall-shell-integration` refuses (exit 1, a message pointing at
+/// Settings, `settings.json` unchanged), while the read-only
+/// `--list-workspaces` still works. Once the app is gone the command succeeds.
+///
+/// The running app is this test process holding the same shared OS lock the
+/// app takes at startup. Skipped on Windows like the other write-path tests.
+#[cfg(not(windows))]
+#[test]
+fn installed_shell_integration_refuses_while_an_app_runs_but_reads_still_work() {
+    let launch = PortableLaunch::new(PortableFlavor::Installed);
+    let profile = launch.profile_config_dir();
+    fs::create_dir_all(&profile).expect("create profile config dir");
+    let original = br#"{"version":"1","shellIntegration":{"registered":false}}"#;
+    fs::write(profile.join("settings.json"), original).expect("seed settings.json");
+    fs::write(
+        profile.join("workspaces.json"),
+        r#"{"version":"2","workspaces":[{"id":"ws-running","name":"running-ws","tabGroups":[]}]}"#,
+    )
+    .expect("seed workspaces.json");
+    let app_lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(profile.join(CONFIG_DIR_LOCK_FILE_NAME))
+        .expect("open lock file");
+    app_lock
+        .try_lock_shared()
+        .expect("the running app holds its config dir shared");
+
+    let output = launch.run(&["uninstall-shell-integration"]);
+    assert_eq!(output.status.code(), Some(1), "{}", describe(&output));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("termiHub is running")
+            && stderr.contains("Use Settings in the running termiHub")
+            && stderr.contains(&profile.display().to_string()),
+        "the message must point at Settings and name the folder; {}",
+        describe(&output)
+    );
+    assert_eq!(
+        fs::read(profile.join("settings.json")).expect("read settings.json"),
+        original,
+        "settings.json must be byte-for-byte unchanged"
+    );
+
+    let listing = launch.run(&["--list-workspaces"]);
+    assert!(listing.status.success(), "{}", describe(&listing));
+    assert!(
+        String::from_utf8_lossy(&listing.stdout).contains("running-ws"),
+        "a read-only command must work while the app runs; {}",
+        describe(&listing)
+    );
+
+    drop(app_lock);
+    let output = launch.run(&["uninstall-shell-integration"]);
+    assert!(output.status.success(), "{}", describe(&output));
+}

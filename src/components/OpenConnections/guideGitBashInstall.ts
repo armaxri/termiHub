@@ -1,4 +1,4 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl } from "@/services/openExternalUrl";
 import { GIT_FOR_WINDOWS_DOWNLOAD_URL, GIT_FOR_WINDOWS_WINGET_COMMAND } from "@/utils/gitBashSetup";
 import { guideTerminalInstall } from "./guideTerminalInstall";
 
@@ -25,5 +25,5 @@ export async function guideGitForWindowsInstall(): Promise<void> {
  * the help ends at this deep link.
  */
 export async function openGitForWindowsDownload(): Promise<void> {
-  await openUrl(GIT_FOR_WINDOWS_DOWNLOAD_URL);
+  await openExternalUrl(GIT_FOR_WINDOWS_DOWNLOAD_URL);
 }

@@ -101,26 +101,33 @@ Remove-FixtureDir -Seconds ${seconds}
 });
 
 describe.skipIf(!HAS_PWSH)("Stop-FixtureLeftover", () => {
-  it("stops the test user's processes and the fixture's own sshd, and no other", () => {
+  it("stops the test user's processes and the fixture's own sshds (variants too), and no other", () => {
     const r = run(
-      ["Stop-FixtureLeftover", "Wait-FixtureProcess"],
+      ["Stop-FixtureLeftover", "Wait-FixtureProcess", "Get-VariantSshdList", "Get-VariantSshd"],
       String.raw`
 $env:COMPUTERNAME = 'HOST'
 $TestUser = 'termihubssh'
 $Config = 'C:\fx\sshd_config'; $JumpConfig = 'C:\fx\jump_sshd_config'
 $LogFile = 'C:\fx\sshd.log'; $JumpLogFile = 'C:\fx\jump_sshd.log'
+$VariantsDir = 'C:\fx\variants'; $VariantTaskPrefix = 'termihub-native-sshd-v-'
+function Get-ScheduledTask { [pscustomobject]@{ TaskName = 'termihub-native-sshd-v-banner' } }
+function Join-Path($Path, $ChildPath) { "$Path\$ChildPath" }
 function Proc($Id, $ProcessName, $UserName) { [pscustomobject]@{ Id = $Id; ProcessName = $ProcessName; UserName = $UserName } }
 function Get-CimInstance {
     [pscustomobject]@{ ProcessId = 10; Name = 'sshd-session.exe'; CommandLine = 'sshd-session.exe -E c:\FX\sshd.log -R' }
     [pscustomobject]@{ ProcessId = 11; Name = 'sshd.exe'; CommandLine = 'C:\Windows\System32\OpenSSH\sshd.exe' }
     [pscustomobject]@{ ProcessId = 12; Name = 'sshd.exe'; CommandLine = $null }
     [pscustomobject]@{ ProcessId = 13; Name = 'notepad.exe'; CommandLine = 'notepad C:\fx\sshd.log' }
+    [pscustomobject]@{ ProcessId = 14; Name = 'sshd.exe'; CommandLine = 'sshd.exe -D -f "C:\fx\variants\banner\sshd_config"' }
+    [pscustomobject]@{ ProcessId = 15; Name = 'sshd.exe'; CommandLine = 'sshd.exe -D -f "C:\other\variants\banner\sshd_config"' }
 }
 function Get-Process {
     Proc 10 'sshd-session' 'NT AUTHORITY\SYSTEM'
     Proc 11 'sshd' 'NT AUTHORITY\SYSTEM'
     Proc 12 'sshd' 'NT AUTHORITY\SYSTEM'
     Proc 13 'notepad' 'HOST\runner'
+    Proc 14 'sshd' 'NT AUTHORITY\SYSTEM'
+    Proc 15 'sshd' 'NT AUTHORITY\SYSTEM'
     Proc 20 'bash' 'host\termihubssh'
     Proc 21 'bash' 'OTHER\termihubssh'
     Proc 22 'bash' 'HOST\termihubssh2'
@@ -134,7 +141,7 @@ Stop-FixtureLeftover
     expect(r.stderr).toBe("");
     expect(r.status).toBe(0);
     const lines = r.stdout.split(/\r?\n/);
-    expect(lines.filter((l) => l.startsWith("STOP"))).toEqual(["STOP 10", "STOP 20"]);
-    expect(lines.filter((l) => l.startsWith("WAIT"))).toEqual(["WAIT 10", "WAIT 20"]);
+    expect(lines.filter((l) => l.startsWith("STOP"))).toEqual(["STOP 10", "STOP 14", "STOP 20"]);
+    expect(lines.filter((l) => l.startsWith("WAIT"))).toEqual(["WAIT 10", "WAIT 14", "WAIT 20"]);
   });
 });

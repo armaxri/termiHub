@@ -16,10 +16,8 @@ import type { TerminalTab, LeafPanel } from "@/types/terminal";
 import { seedLayoutState } from "@/test/layoutState";
 import { findFileBrowserAction } from "@/test/fileBrowserMenu";
 
-const openPath = vi.fn().mockResolvedValue(undefined);
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openPath: (...args: unknown[]) => openPath(...args),
-  openUrl: vi.fn().mockResolvedValue(undefined),
+vi.mock("@/services/openExternalUrl", () => ({
+  openExternalUrl: vi.fn().mockResolvedValue(undefined),
 }));
 
 const toastSuccess = vi.fn();

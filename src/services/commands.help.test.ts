@@ -3,7 +3,7 @@
  * installed version's release notes and Report a problem.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl as openUrl } from "@/services/openExternalUrl";
 
 vi.mock("@/hooks/useAppInfo", () => ({
   useAppInfo: () => null,
