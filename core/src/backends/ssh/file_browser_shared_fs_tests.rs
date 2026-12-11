@@ -221,3 +221,24 @@ async fn a_side_channel_browser_is_the_server_its_owner_dialled() {
     })
     .await;
 }
+
+/// A hostile server lists names that are not one path component (#7293):
+/// `..`, `../../.zshrc`, `a/b`, a NUL. The listing drops them; a name that is
+/// legal on the server (`..\\x.bat` on Linux) is kept for the copy engines to
+/// refuse where it would land unsafely.
+#[tokio::test]
+async fn listing_drops_names_that_are_not_one_component() {
+    bounded(async {
+        let end = sftp_end(config("files-7293.invalid", 22)).await;
+        let mut names: Vec<String> = sftp_browser(&end)
+            .list_dir("/hostile")
+            .await
+            .expect("list")
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        names.sort();
+        assert_eq!(names, ["..\\x.bat", "ok.txt"]);
+    })
+    .await;
+}

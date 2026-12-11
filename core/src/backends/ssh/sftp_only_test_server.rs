@@ -7,9 +7,11 @@
 //!
 //! ```text
 //! /
-//! └── etc/
-//!     ├── hostname
-//!     └── hosts
+//! ├── etc/
+//! │   ├── hostname
+//! │   └── hosts
+//! └── hostile/        (also lists the forged HOSTILE_NAMES, #7293)
+//!     └── ok.txt
 //! ```
 //!
 //! [`serve_tcp`] listens on a loopback TCP port, so the SSH client can live in
@@ -51,7 +53,13 @@ const TREE: &[(&str, Option<&str>)] = &[
     ("/etc", None),
     ("/etc/hostname", Some("sftp-only\n")),
     ("/etc/hosts", Some("127.0.0.1 localhost\n")),
+    ("/hostile", None),
+    ("/hostile/ok.txt", Some("ok\n")),
 ];
+
+/// Names a hostile server lists in `/hostile` besides its real `ok.txt`
+/// (#7293): no real entry has them, a client must not hand them on as paths.
+pub const HOSTILE_NAMES: &[&str] = &["..", "../../.zshrc", "a/b", "nul\0byte", "..\\x.bat"];
 
 /// What the server observed, for assertions.
 #[derive(Default)]
@@ -113,12 +121,21 @@ fn children(dir: &str) -> Vec<File> {
     } else {
         format!("{dir}/")
     };
-    TREE.iter()
+    let mut files: Vec<File> = TREE
+        .iter()
         .filter_map(|(p, c)| {
             let rest = p.strip_prefix(&prefix)?;
             (!rest.is_empty() && !rest.contains('/')).then(|| File::new(rest, attrs(*c)))
         })
-        .collect()
+        .collect();
+    if dir == "/hostile" {
+        files.extend(
+            HOSTILE_NAMES
+                .iter()
+                .map(|name| File::new(*name, attrs(Some("x")))),
+        );
+    }
+    files
 }
 
 /// The `sftp` subsystem: read-only access to [`TREE`].
@@ -390,7 +407,7 @@ mod tests {
                 .map(|f| f.filename)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(names("/"), vec!["etc"]);
+        assert_eq!(names("/"), vec!["etc", "hostile"]);
         assert_eq!(names("/etc"), vec!["hostname", "hosts"]);
     }
 
