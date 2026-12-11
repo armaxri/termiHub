@@ -35,7 +35,7 @@
 //!   applies there.
 
 use std::ffi::{OsStr, OsString};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
@@ -64,13 +64,9 @@ impl HostEnv {
                 .find(|(key, _)| key == name)
                 .map(|(_, value)| value.as_os_str())
         };
-        let Some(appdir) = lookup(OsStr::new("APPDIR")).filter(|dir| !dir.is_empty()) else {
+        let Some(appdir) = own_appdir(lookup(OsStr::new("APPDIR")), exe) else {
             return Self::default();
         };
-        let appdir = Path::new(appdir);
-        if !exe_is_inside(exe, appdir) {
-            return Self::default();
-        }
 
         let mut changes: Vec<(OsString, Option<OsString>)> = Vec::new();
         let mut saved_copies: Vec<OsString> = Vec::new();
@@ -159,6 +155,53 @@ pub fn host_command<S: AsRef<OsStr>>(program: S) -> Command {
     let mut command = super::no_window::no_window_command(program);
     HostEnv::current().apply(&mut command);
     command
+}
+
+/// The `.AppImage` file a process with the environment `vars` and the
+/// executable `exe` runs from: `$APPIMAGE`, when it is an absolute path and
+/// `exe` lies inside `$APPDIR`. `None` for every other install, also one that
+/// merely inherited another AppImage's variables.
+///
+/// The executable of an AppImage is a file of a mount that exists only while
+/// the app runs (`/tmp/.mount_…/usr/bin/termihub`), with a new name on every
+/// start. Whatever must outlive the run or sit beside the app (a file-manager
+/// entry, the portable `data/` folder) goes by this file instead (#7316).
+pub fn appimage_file_from<I>(vars: I, exe: &Path) -> Option<PathBuf>
+where
+    I: IntoIterator<Item = (OsString, OsString)>,
+{
+    let mut appdir = None;
+    let mut appimage = None;
+    for (name, value) in vars {
+        if name == "APPDIR" {
+            appdir = Some(value);
+        } else if name == "APPIMAGE" {
+            appimage = Some(value);
+        }
+    }
+    own_appdir(appdir.as_deref(), exe)?;
+    appimage
+        .map(PathBuf::from)
+        .filter(|file| file.is_absolute())
+}
+
+/// The `.AppImage` file this process runs from, worked out once; see
+/// [`appimage_file_from`].
+pub fn appimage_file() -> Option<&'static Path> {
+    static CURRENT: OnceLock<Option<PathBuf>> = OnceLock::new();
+    CURRENT
+        .get_or_init(|| {
+            let exe = std::env::current_exe().ok()?;
+            appimage_file_from(std::env::vars_os(), &exe)
+        })
+        .as_deref()
+}
+
+/// `appdir` as a path when it is set and `exe` lies inside it: this process
+/// is the AppImage's own program.
+fn own_appdir<'a>(appdir: Option<&'a OsStr>, exe: &Path) -> Option<&'a Path> {
+    let appdir = Path::new(appdir.filter(|dir| !dir.is_empty())?);
+    exe_is_inside(exe, appdir).then_some(appdir)
 }
 
 /// Whether `exe` lies inside `appdir`, also when `appdir` names it through a

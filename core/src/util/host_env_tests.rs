@@ -282,3 +282,34 @@ fn the_test_process_is_no_appimage() {
     assert!(HostEnv::current().is_unchanged());
     assert_eq!(host_command("true").get_envs().count(), 0);
 }
+
+#[test]
+fn the_appimage_file_is_named_only_for_the_images_own_program() {
+    let file = Path::new("/home/me/Apps/termiHub.AppImage");
+    assert_eq!(
+        appimage_file_from(appimage_env(), Path::new(EXE)).as_deref(),
+        Some(file)
+    );
+    // Another AppImage's variables, inherited by an installed termiHub.
+    assert_eq!(
+        appimage_file_from(appimage_env(), Path::new("/usr/bin/termihub")),
+        None
+    );
+    // No AppImage at all.
+    let plain = vars(&[("HOME", "/home/me")]);
+    assert_eq!(
+        appimage_file_from(plain, Path::new("/usr/bin/termihub")),
+        None
+    );
+    // An extracted image started through its AppRun: APPDIR without APPIMAGE.
+    let extracted = vars(&[("APPDIR", APPDIR)]);
+    assert_eq!(appimage_file_from(extracted, Path::new(EXE)), None);
+    // A relative APPIMAGE names nothing once the working folder changes.
+    let relative = vars(&[("APPDIR", APPDIR), ("APPIMAGE", "termiHub.AppImage")]);
+    assert_eq!(appimage_file_from(relative, Path::new(EXE)), None);
+}
+
+#[test]
+fn this_test_process_runs_from_no_appimage() {
+    assert_eq!(appimage_file(), None);
+}

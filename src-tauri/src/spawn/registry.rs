@@ -212,9 +212,11 @@ pub fn unregister(settings: &mut ShellIntegrationSettings) -> anyhow::Result<()>
     Ok(())
 }
 
-/// Resolve the current executable's absolute path as a string.
+/// The absolute path of the program the file-manager entries start: the
+/// `.AppImage` file when termiHub runs from one (its executable is a mount
+/// that is gone once the app closes, #7316), the executable otherwise.
 fn current_exe_path() -> anyhow::Result<String> {
-    Ok(std::env::current_exe()
+    Ok(crate::utils::program_path::program_path()
         .context("resolve current executable path")?
         .to_string_lossy()
         .into_owned())

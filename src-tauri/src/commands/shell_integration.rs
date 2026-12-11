@@ -35,7 +35,9 @@ fn current_status(manager: &ConnectionManager) -> ShellIntegrationStatus {
     let settings = manager.get_settings();
     status_from_runtime(
         &settings.shell_integration,
-        std::env::current_exe().ok().as_deref(),
+        // The same path `register` records: the `.AppImage` file for an
+        // AppImage, whose mounted executable is renamed on every start (#7316).
+        crate::utils::program_path::program_path().ok().as_deref(),
         detect_app_mode(),
         registry::detect_file_managers(),
     )

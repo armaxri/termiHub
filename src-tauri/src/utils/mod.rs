@@ -41,6 +41,9 @@ pub mod macos_unthrottle;
 pub mod migrate;
 pub mod panic_hook;
 pub mod portable;
+/// The path that starts this termiHub again: the `.AppImage` file, or the
+/// executable (#7316).
+pub mod program_path;
 /// Self-relaunch that keeps the instance's environment and identity (#5647).
 pub mod relaunch;
 pub mod remote_exec;

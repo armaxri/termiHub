@@ -10,3 +10,10 @@
   UTF-8, or cut off) now stops the registration with an error and stays
   untouched, and the file is replaced in one step instead of being rewritten
   in place (#7316).
+- Linux AppImage: "Open in termiHub" in the file manager keeps working after
+  termiHub is closed and no longer shows as out of date on every start. The
+  entries now start the `.AppImage` file instead of a temporary path that
+  only exists while termiHub runs (#7316).
+- Linux AppImage: portable mode works. Put `portable.marker` (or a `data/`
+  folder) next to the `.AppImage` file and everything is stored there; before,
+  the marker was ignored and data went to your home folder (#7316).
