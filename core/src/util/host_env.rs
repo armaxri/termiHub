@@ -105,6 +105,7 @@ impl HostEnv {
         CURRENT.get_or_init(|| match std::env::current_exe() {
             Ok(exe) => {
                 let host = Self::from_vars(std::env::vars_os(), &exe);
+                #[cfg(feature = "tracing")]
                 if !host.is_unchanged() {
                     tracing::info!(
                         variables = host.changes.len(),
