@@ -438,7 +438,7 @@ impl ConnectionManager {
     }
 
     /// Drain and return the recovery warnings collected during initialization
-    /// and by every reload from disk since ([`Self::sync_from_disk`], #7319).
+    /// and by every reload from disk since (`sync_from_disk`, #7319).
     pub fn take_recovery_warnings(&self) -> Vec<RecoveryWarning> {
         self.recovery_warnings
             .lock()
