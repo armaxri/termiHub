@@ -144,7 +144,7 @@ impl RunningChildren {
         pids.len()
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     fn pids(&self) -> Vec<u32> {
         self.pids
             .lock()
