@@ -51,6 +51,7 @@ pythonpath = ["."]
 testpaths = ["tests"]
 markers = [
     "integration: launches the real built app/agent (needs `pnpm tauri build`)",
+    "smoke: with integration, the post-merge smoke subset (#7310): one or two fixture-free tests per major surface, run by .github/workflows/post-merge-smoke.yml against Dev Build's test app; tests/test_smoke_selection.py bounds the set",
     "product_run: on-demand full product run (#5518) — deselected unless --product-run; run via scripts/internal/product-run.sh",
     "update_rehearsal: the in-app update rehearsal (#6275) — deselected unless --update-rehearsal; run by .github/workflows/update-rehearsal.yml",
     "manual: guided-manual test — automated setup then an operator prompt (skipped unless --manual + TTY)",

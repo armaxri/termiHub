@@ -812,9 +812,11 @@ jobs:
           name: test-app-linux-x64
           path: ${{ runner.temp }}/test-app-linux-x64.tar.zst
           if-no-files-found: error
-          # Already zstd; a week covers the daily smoke and the weekly product run.
+          # Already zstd. Two weeks: the daily smoke dispatch and the weekly
+          # product run take the newest one, also after a stretch of pushes that
+          # changed no app or test code.
           compression-level: 0
-          retention-days: 7
+          retention-days: 14
 
   # Start the post-merge smoke on this run's test app. A dispatch, because the
   # smoke must outlive this run: a newer push cancels Dev Build (#3325), and a

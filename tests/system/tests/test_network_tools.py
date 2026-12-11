@@ -35,6 +35,7 @@ class TestNetworkTools(NetworkToolsUi, SidebarUi, SettingsUi, TabsUi, SystemTest
         self.switch_to_connections_sidebar()
 
     # ── NT-01: sidebar ──────────────────────────────────────────────────────────
+    @pytest.mark.smoke
     def test_sidebar_shows_all_quick_actions(self):
         """NT-01: the sidebar lists every quick action, the Local section's
         actions, and the New Monitor button."""

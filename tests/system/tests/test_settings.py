@@ -24,6 +24,7 @@ class TestSettings(TerminalUi, TabsUi, LayoutUi, SettingsUi, SystemTest):
         self.dismiss_modals()
 
     # ── Settings tab + gear menu ────────────────────────────────────────────
+    @pytest.mark.smoke
     def test_opens_a_settings_tab(self):
         self.close_all_tabs()
         self.open_settings_tab()

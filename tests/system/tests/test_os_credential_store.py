@@ -251,6 +251,7 @@ class TestOsCredentialStore(
         return type(self)._backup
 
     # ── MT-CRED-01/02/03 ─────────────────────────────────────────────────────
+    @pytest.mark.smoke
     def test_saved_password_lands_in_the_os_credential_store(self):
         """MT-CRED-01 (Windows Credential Manager), MT-CRED-02 (macOS Keychain),
         MT-CRED-03 (Linux Secret Service).

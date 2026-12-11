@@ -20,6 +20,7 @@ class TestAppLifecycle(TerminalUi, SystemTest):
         self.run_command(f"echo {marker}")
         assert marker in self.wait_for_output(marker)
 
+    @pytest.mark.smoke
     def test_restart_reacquires_bridge(self):
         # Kill + relaunch, then the suite's driver is re-acquired automatically.
         self.restart_app()

@@ -200,6 +200,7 @@ class TestConnectionCrud(TabsUi, SidebarUi, SettingsUi, ConnectionsUi, SystemTes
         assert self.find_tab(f"Edit: {name2}") is not None
 
     # ── CONN-SAVE-CONNECT: Save and connect (PR #112) ──────────────────────────
+    @pytest.mark.smoke
     def test_save_and_connect_opens_terminal(self):
         name = unique_name("save-conn")
         self.open_new_connection_editor()
@@ -209,6 +210,7 @@ class TestConnectionCrud(TabsUi, SidebarUi, SettingsUi, ConnectionsUi, SystemTes
         self.wait(lambda: self.find_tab(name) is not None, what="the connected terminal tab")
 
     # ── CONN-DUP-NAME: duplicate-name validation (#380) ────────────────────────
+    @pytest.mark.smoke
     def test_duplicate_name_shows_error(self):
         name = unique_name("dup-check")
         self.create_local_connection(name)

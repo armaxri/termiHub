@@ -1,0 +1,235 @@
+name: Product Run (Linux, unattended)
+
+# The full product run on a runner (#7310, audit 2026-12 T-03).
+#
+# scripts/internal/product-run.sh grades every automated product step against a
+# fresh test instance (#5518). It used to run only when someone started it by
+# hand, so its drift was found late: 15 steps asserted UI that had changed on
+# purpose (#6691), then 15 more (#7036). This workflow runs it with
+# `--unattended`: the steps that need a person (fingerprint, physical devices)
+# and the ones whose setup input is missing are reported as "not tested".
+#
+# DISPATCH-ONLY FOR NOW. The product run has never run on a runner, and a first
+# scheduled run would most likely be red and add to the heartbeat's noise. Run
+# it by hand until it is green:
+#
+#   gh workflow run product-run.yml --ref develop
+#
+# Then give it its weekly slot (one change, see docs/testing.md -> "Product run
+# in CI"): add it as a weekly lane to scripts/internal/scheduled-lanes.mjs.
+# scheduled-dispatch.yml then dispatches it and the heartbeat watches it. Do
+# NOT add a `schedule:` here: a cron fires only from main's copy of this file
+# and would run main's YAML (#4847).
+#
+# It builds nothing: the app, the dev agent and the RDP sidecar with its
+# scripted server come from Dev Build's `test-app-linux-x64` artifact
+# (dev-build.yml, job test-app-build), taken only from a `push` run of
+# dev-build.yml on develop in this repository
+# (scripts/internal/test-app-artifact.mjs). The job checks out the commit that
+# app was built from.
+#
+# The push trigger only registers the workflow with GitHub, which a dispatch of
+# a file that is not on main needs (#4277): on a push the product run itself is
+# skipped and a seconds-long job prints how to start it.
+on:
+  workflow_dispatch:
+    inputs:
+      dev_build_run_id:
+        description: "Dev Build run to take the test app from (empty = the newest on develop)"
+        type: string
+        default: ""
+  push:
+    branches: [develop]
+    paths:
+      - ".github/workflows/product-run.yml"
+
+concurrency:
+  group: product-run-${{ github.ref }}
+  cancel-in-progress: false
+
+# Report only: read the repository, write nothing.
+permissions:
+  contents: read
+
+jobs:
+  registered:
+    name: How to start the product run
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Print the dispatch command
+        run: |
+          {
+            echo "### Product run"
+            echo ""
+            echo "This push only registered the workflow. Start the run with:"
+            echo ""
+            echo '```'
+            echo "gh workflow run product-run.yml --ref develop"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  product-run:
+    name: Product run (linux-x64, unattended)
+    if: github.event_name == 'workflow_dispatch'
+    # The SAME image as dev-build.yml's test-app-build: the app links that
+    # image's glibc and WebKitGTK (test-app-artifact.test.mjs pins the three).
+    runs-on: ubuntu-24.04
+    # Not measured on a runner yet; the first dispatched runs set the real number.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      # Reads Dev Build's runs and downloads its artifact.
+      actions: read
+
+    env:
+      # The headless WebKitGTK knobs of the nightly's Linux leg
+      # (system-integration.yml explains each, #2646).
+      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+      WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+      NO_AT_BRIDGE: "1"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      GALLIUM_DRIVER: "llvmpipe"
+      WEBKIT_DEBUG: "Process"
+      G_MESSAGES_DEBUG: "all"
+
+    steps:
+      # develop's resolver first; the tree under test is checked out below.
+      - name: Checkout the resolver
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+
+      # Dependency-free script: no pnpm install needed.
+      - name: Find the test app
+        id: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.dev_build_run_id }}
+        run: |
+          args=(--repo "$GITHUB_REPOSITORY" --branch develop)
+          if [ -n "$RUN_ID" ]; then args+=(--run-id "$RUN_ID"); fi
+          node scripts/internal/test-app-artifact.mjs resolve "${args[@]}"
+
+      - name: Checkout the commit the test app was built from
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ steps.app.outputs.sha }}
+          persist-credentials: false
+
+      - name: Setup uv
+        # uv version comes from .github/uv-version (#1552, WA-CI-017).
+        uses: ./.github/actions/setup-uv
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: tests/system/uv.lock
+
+      - name: Make apt retry downloads
+        uses: ./.github/actions/apt-retries
+
+      # The runtime half of the nightly's Linux leg (system-integration.yml
+      # explains each tool): WebKitGTK/GTK through the -dev packages, software
+      # GL, Xvfb and a session bus, the private keyring, the window manager and
+      # input tools of the OS-input grades, socat for the serial steps.
+      - name: Install the run's dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libasound2-dev \
+            libgl1-mesa-dri \
+            dbus-x11 \
+            xvfb \
+            gnome-keyring \
+            libsecret-tools \
+            xsettingsd \
+            xdotool \
+            openbox \
+            x11-utils \
+            x11-xkb-utils \
+            xclip \
+            python3-tk \
+            python3-gi \
+            gir1.2-gtk-3.0 \
+            socat
+
+      # WebKitGTK's sandbox needs an unprivileged user namespace, which the
+      # image's AppArmor policy blocks; without this the page never loads and
+      # every step fails with "no app connected to the bridge" (#2646).
+      - name: Relax AppArmor unprivileged-userns restriction (#2646)
+        run: |
+          set -euo pipefail
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          else
+            echo "kernel.apparmor_restrict_unprivileged_userns absent; nothing to relax"
+          fi
+
+      - name: Download the test app
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: test-app-linux-x64
+          run-id: ${{ steps.app.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/test-app
+
+      # The archive keeps repository-relative paths: the app, the dev agent and
+      # the RDP sidecar land where product-run.sh and the harness look for
+      # them, so the script builds nothing.
+      - name: Unpack the test app
+        env:
+          APP_SHA: ${{ steps.app.outputs.sha }}
+        run: |
+          set -euo pipefail
+          tar --zstd -xf "$RUNNER_TEMP/test-app/test-app-linux-x64.tar.zst"
+          cat test-app-info.json
+          grep -q "\"sha\": \"$APP_SHA\"" test-app-info.json || {
+            echo "::error::the test app was not built from $APP_SHA"
+            exit 1
+          }
+          test -x target/debug/termihub
+          test -x target/debug/termihub-agent
+
+      # product-run.sh refuses to start without the checkout's port file. A
+      # runner is a single checkout, so the committed template (checkout 0) is
+      # the right one here.
+      - name: Give the checkout its dev.local.json
+        run: cp default.dev.local.json dev.local.json
+
+      # --unattended: human steps become "not tested" at once. --no-open: no
+      # browser for the progress page. Xvfb and a session bus as in the smoke.
+      # The script exits with pytest's status: a failed step fails the job.
+      - name: Run the product run
+        run: xvfb-run -a dbus-run-session -- scripts/internal/product-run.sh --unattended --no-open
+
+      - name: Summarise the run
+        if: always()
+        run: |
+          set -euo pipefail
+          results="$(find tests/system/artifacts/product-run -name results.json 2>/dev/null | sort | tail -n 1)"
+          if [ -z "$results" ]; then
+            echo "No results.json: the run ended before pytest recorded anything." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          (cd tests/system && uv run --frozen python -m termihub_harness.product_run.ci_summary \
+            "$GITHUB_WORKSPACE/$results") >> "$GITHUB_STEP_SUMMARY"
+
+      # The page, results.json, every screenshot and the UI-review hand-off.
+      - name: Upload the run
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: product-run
+          path: tests/system/artifacts/product-run/
+          if-no-files-found: ignore
+          retention-days: 14

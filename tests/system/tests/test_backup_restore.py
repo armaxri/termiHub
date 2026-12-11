@@ -202,6 +202,7 @@ class TestBackupRestore(ConnectionsUi, SidebarUi, SettingsUi, TabsUi, SystemTest
         self.driver.click("backup-restore-submit")
 
     # ── MT-APP-01 ────────────────────────────────────────────────────────────
+    @pytest.mark.smoke
     def test_backup_and_restore_bring_back_a_connection_and_the_theme(self):
         """A sealed backup restores a deleted connection and the theme after a restart.
 

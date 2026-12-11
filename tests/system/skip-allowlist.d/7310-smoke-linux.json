@@ -1,0 +1,6 @@
+{
+  "why": "#7310: the post-merge smoke (post-merge-smoke.yml) runs a hand-picked subset that needs no fixture, so it allows no skip: a smoke test that skips proves nothing about the merge",
+  "max_skips": {
+    "smoke-linux": 0
+  }
+}
