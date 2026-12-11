@@ -62,7 +62,7 @@ use termihub_core::test_fixtures;
 
 mod common;
 
-use common::daemon_reaper::{session_endpoint, DaemonGuard};
+use common::daemon_reaper::{session_endpoint_for_home, DaemonGuard};
 use common::parent_death::GuardedSpawn;
 
 /// Budget for one step. A create spawns a daemon and runs a full SSH
@@ -433,7 +433,9 @@ impl Desktop {
                 )
             })
             .to_string();
-        if let Some(guard) = DaemonGuard::discover(&session_endpoint(&session_id)) {
+        if let Some(guard) =
+            DaemonGuard::discover(&session_endpoint_for_home(self.home.path(), &session_id))
+        {
             self.daemons.push(guard);
         }
         let attach = self.rpc(pm::CONNECTION_ATTACH, json!({"session_id": session_id}));

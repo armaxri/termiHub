@@ -69,13 +69,39 @@ impl Drop for DaemonGuard {
 
 /// The default endpoint of session `session_id`'s daemon — mirrors the agent's
 /// `daemon::transport::session_endpoint` (the agent is a binary crate, so the
-/// suites cannot call it).
+/// suites cannot call it). Resolved through the same core `ipc::runtime_dir`
+/// the agent uses (#7298), for an agent that inherited this test's `HOME`.
 #[cfg(unix)]
 pub fn session_endpoint(session_id: &str) -> String {
-    // Safety: `getuid` has no preconditions and cannot fail.
-    let uid = unsafe { libc::getuid() };
-    format!("/tmp/termihub/uid-{uid}/session-{session_id}.sock")
+    endpoint_in(RuntimeDirEnv::from_process(), session_id)
 }
+
+/// [`session_endpoint`] for an agent spawned with `HOME=home` (a scratch home):
+/// its socket dir follows its own home, not the test process's.
+#[cfg(unix)]
+pub fn session_endpoint_for_home(home: &std::path::Path, session_id: &str) -> String {
+    let mut env = RuntimeDirEnv::from_process();
+    env.home = Some(home.to_path_buf());
+    endpoint_in(env, session_id)
+}
+
+/// Windows pipe names do not depend on the home directory.
+#[cfg(windows)]
+pub fn session_endpoint_for_home(_home: &std::path::Path, session_id: &str) -> String {
+    session_endpoint(session_id)
+}
+
+#[cfg(unix)]
+fn endpoint_in(env: RuntimeDirEnv, session_id: &str) -> String {
+    runtime_dir_for(&env)
+        .0
+        .join(format!("session-{session_id}.sock"))
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[cfg(unix)]
+use termihub_core::ipc::runtime_dir::{runtime_dir_for, RuntimeDirEnv};
 
 #[cfg(windows)]
 pub fn session_endpoint(session_id: &str) -> String {

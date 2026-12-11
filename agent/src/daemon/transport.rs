@@ -236,15 +236,6 @@ mod unix_impl {
         Path::new(endpoint).exists()
     }
 
-    /// Path to the per-session stderr log older agents kept beside the socket.
-    ///
-    /// Daemon stderr now goes to a capped capture file in the agent's log dir
-    /// (#4319, [`crate::file_log::open_daemon_stderr`]) that outlives the
-    /// session; this path is still reclaimed so an upgrade leaves nothing behind.
-    fn session_log_path(session_id: &str) -> PathBuf {
-        socket_dir().join(format!("session-{session_id}.log"))
-    }
-
     /// Reclaim the on-disk files a dead session daemon leaves behind (AGT-019).
     ///
     /// A daemon killed with `SIGKILL` (or that crashed) never runs
@@ -257,26 +248,65 @@ mod unix_impl {
     /// endpoint is gone, or a recovery-intent connect failed) — never for a live
     /// session or one a live peer still owns — so a dead daemon's files are no
     /// longer leaked. Best-effort: a missing file is not an error.
+    ///
+    /// A session started by a pre-#7298 agent lives in the legacy
+    /// `/tmp/termihub/uid-<uid>` directory (its absolute socket path is in
+    /// `state.json`, which is how recovery still reaches it), so the same file
+    /// names are reclaimed there too. Unlinking never follows a symlink.
     pub fn remove_session_files(session_id: &str) {
-        let _ = std::fs::remove_file(session_endpoint(session_id));
-        let _ = std::fs::remove_file(agent_forward_endpoint(session_id));
-        let _ = std::fs::remove_file(ki_prompt_endpoint(session_id));
-        let _ = std::fs::remove_file(session_log_path(session_id));
+        let legacy = termihub_core::ipc::runtime_dir::legacy_runtime_dir(
+            termihub_core::ipc::runtime_dir::effective_uid(),
+        );
+        remove_session_files_in(&[socket_dir(), legacy], session_id);
     }
 
-    /// Get the per-user socket directory (`/tmp/termihub/uid-<uid>`).
+    /// [`remove_session_files`] over explicit directories (testable without
+    /// touching the real per-user or legacy dirs).
+    pub(super) fn remove_session_files_in(dirs: &[PathBuf], session_id: &str) {
+        for dir in dirs {
+            for name in session_file_names(session_id) {
+                let _ = std::fs::remove_file(dir.join(name));
+            }
+        }
+    }
+
+    /// Every file name a session may leave in the socket dir.
     ///
-    /// Scoped by the real user id (AGT-020), never the spoofable `USER` env var:
-    /// a hostile `USER` can no longer redirect the path, and two users with
-    /// `USER` unset no longer collide on a shared `/tmp/termihub/unknown` bucket.
-    /// The shared [`ListenerSecurity::CurrentUserOnly`](termihub_core::ipc::ListenerSecurity)
-    /// bind additionally verifies this directory is owned by us with `0o700`
-    /// perms before binding into it.
+    /// The `.log` is the per-session stderr log older agents kept beside the
+    /// socket. Daemon stderr now goes to a capped capture file in the agent's
+    /// log dir (#4319, [`crate::file_log::open_daemon_stderr`]); the old name is
+    /// still reclaimed so an upgrade leaves nothing behind.
+    fn session_file_names(session_id: &str) -> [String; 4] {
+        [
+            format!("session-{session_id}.sock"),
+            format!("session-{session_id}-agent.sock"),
+            format!("session-{session_id}-ki.sock"),
+            format!("session-{session_id}.log"),
+        ]
+    }
+
+    /// Get the per-user socket directory.
+    ///
+    /// Resolved once per process by
+    /// [`runtime_dir_for`](termihub_core::ipc::runtime_dir::runtime_dir_for):
+    /// `$HOME/.cache/termihub/<host>` when the home is a safe base, else
+    /// `/tmp/termihub-<uid>` directly under the sticky `/tmp` (#7298). Neither
+    /// has a shared parent another user could create first, which is what made
+    /// the old `/tmp/termihub/uid-<uid>` layout unusable for every user but the
+    /// first on a shared host. Scoped by the effective uid and the user's own
+    /// home (AGT-020), never the spoofable `USER` env var. The
+    /// [`ListenerSecurity::CurrentUserOnly`](termihub_core::ipc::ListenerSecurity)
+    /// bind verifies the directory (owned by us, mode `0o700`, not a symlink)
+    /// before binding into it.
+    ///
+    /// Every process of one user on one host — worker, registry daemon,
+    /// session daemons — inherits the same `HOME` and so resolves the same
+    /// directory.
     pub fn socket_dir() -> PathBuf {
-        // SAFETY: `getuid` has no preconditions and never fails; it returns the
-        // real uid of the calling process.
-        let uid = unsafe { libc::getuid() };
-        PathBuf::from("/tmp/termihub").join(format!("uid-{uid}"))
+        use termihub_core::ipc::runtime_dir::{runtime_dir_for, RuntimeDirEnv};
+        static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        DIR.get_or_init(|| runtime_dir_for(&RuntimeDirEnv::from_process()).0)
+            .clone()
     }
 
     /// Ensure the per-user socket directory exists (mode `0700`, owned by us) so
@@ -407,29 +437,63 @@ mod tests {
     #[test]
     fn unix_endpoint_is_per_user_socket_path() {
         let endpoint = session_endpoint("xyz");
-        assert!(endpoint.starts_with("/tmp/termihub/"), "got {endpoint}");
+        let dir = socket_dir();
+        assert!(
+            endpoint.starts_with(&*dir.to_string_lossy()),
+            "got {endpoint}"
+        );
         assert!(endpoint.ends_with("session-xyz.sock"), "got {endpoint}");
     }
 
-    /// AGT-020: the per-user socket dir must be scoped by the real uid, never
-    /// the spoofable `USER` env var, so a hostile `USER` cannot redirect the path
-    /// and two `USER`-unset users cannot collide on a shared `unknown` bucket.
+    /// #7298 / SEC-02: the socket dir must not sit under the shared
+    /// `/tmp/termihub` parent the first user's agent used to create and own,
+    /// which locked every other user on the host out.
+    #[cfg(unix)]
+    #[test]
+    fn socket_dir_has_no_shared_termihub_parent() {
+        let dir = socket_dir();
+        assert!(
+            !dir.starts_with("/tmp/termihub"),
+            "socket dir must not live under the shared /tmp/termihub, got {}",
+            dir.display()
+        );
+        assert!(
+            !dir.starts_with("/private/tmp/termihub/"),
+            "got {}",
+            dir.display()
+        );
+        let uid = termihub_core::ipc::runtime_dir::effective_uid();
+        let tmp_fallback = format!("termihub-{uid}");
+        let name = dir.file_name().map(|n| n.to_string_lossy().into_owned());
+        assert!(
+            std::env::var_os("HOME")
+                .filter(|h| !h.is_empty())
+                .is_some_and(|h| dir.starts_with(h))
+                || name.as_deref() == Some(tmp_fallback.as_str()),
+            "socket dir must be under HOME or /tmp/termihub-<uid>, got {}",
+            dir.display()
+        );
+    }
+
+    /// AGT-020: the per-user socket dir must be scoped by the user's own
+    /// identity (their verified home, or the uid), never the spoofable `USER`
+    /// env var, so a hostile `USER` cannot redirect the path and two
+    /// `USER`-unset users cannot collide on a shared `unknown` bucket.
     #[cfg(unix)]
     #[test]
     fn session_endpoint_scopes_by_uid_not_user_env() {
-        // SAFETY: `getuid` never fails and has no preconditions.
-        let uid = unsafe { libc::getuid() };
         let endpoint = session_endpoint("agt020");
-        assert!(
-            endpoint.contains(&format!("/uid-{uid}/")),
-            "endpoint must be scoped by uid, got {endpoint}"
-        );
-        // Whatever `USER` currently is, it must not appear as the scoping segment
-        // (the fix ignores the env var entirely).
+        // Below the home prefix (which legitimately names the user) or in the
+        // `/tmp/termihub-<uid>` fallback, `USER` must not appear as a segment.
+        let home = std::env::var("HOME").unwrap_or_default();
+        let rest = endpoint
+            .strip_prefix(home.as_str())
+            .filter(|_| !home.is_empty())
+            .unwrap_or(&endpoint);
         if let Ok(user) = std::env::var("USER") {
             if !user.is_empty() {
                 assert!(
-                    !endpoint.contains(&format!("/{user}/")),
+                    !rest.contains(&format!("/{user}/")),
                     "endpoint must not be scoped by the USER env var, got {endpoint}"
                 );
             }
@@ -464,6 +528,45 @@ mod tests {
                 "remove_session_files must reclaim {path}"
             );
         }
+    }
+
+    /// #7298 migration: a session started by a pre-#7298 agent keeps its files
+    /// in the legacy `/tmp/termihub/uid-<uid>` dir; reclaiming a dead session
+    /// clears them there as well as in the new dir.
+    #[cfg(unix)]
+    #[test]
+    fn remove_session_files_also_reclaims_the_legacy_dir() {
+        let new_dir = tempfile::tempdir().expect("new dir");
+        let legacy_dir = tempfile::tempdir().expect("legacy dir");
+        let session = unique_session("legacy");
+        let names = [
+            format!("session-{session}.sock"),
+            format!("session-{session}-agent.sock"),
+            format!("session-{session}-ki.sock"),
+            format!("session-{session}.log"),
+        ];
+        let keep = legacy_dir.path().join("session-other.sock");
+        std::fs::write(&keep, b"x").expect("unrelated file");
+        for dir in [new_dir.path(), legacy_dir.path()] {
+            for name in &names {
+                std::fs::write(dir.join(name), b"x").expect("session file");
+            }
+        }
+
+        unix_impl::remove_session_files_in(
+            &[
+                new_dir.path().to_path_buf(),
+                legacy_dir.path().to_path_buf(),
+            ],
+            &session,
+        );
+
+        for dir in [new_dir.path(), legacy_dir.path()] {
+            for name in &names {
+                assert!(!dir.join(name).exists(), "{name} left in {}", dir.display());
+            }
+        }
+        assert!(keep.exists(), "another session's file must be kept");
     }
 
     #[cfg(windows)]

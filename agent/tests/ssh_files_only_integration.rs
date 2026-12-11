@@ -47,7 +47,7 @@ use termihub_core::test_fixtures;
 
 mod common;
 
-use common::daemon_reaper::{session_endpoint, DaemonGuard};
+use common::daemon_reaper::{session_endpoint_for_home, DaemonGuard};
 use common::parent_death::GuardedSpawn;
 
 /// Budget for one step: a create spawns a daemon and runs an SSH handshake,
@@ -248,7 +248,9 @@ fn assert_files_only_session(agent: &mut StdioAgent, port: u16, user: &str, pass
         .as_str()
         .unwrap_or_else(|| panic!("create failed: {created}"))
         .to_string();
-    if let Some(guard) = DaemonGuard::discover(&session_endpoint(&session_id)) {
+    if let Some(guard) =
+        DaemonGuard::discover(&session_endpoint_for_home(agent.home.path(), &session_id))
+    {
         agent.daemons.push(guard);
     }
 

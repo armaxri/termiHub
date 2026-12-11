@@ -1995,7 +1995,11 @@ fn live_agent_tcp_fresh_agent_after_reconnect_creates_session_over_surviving_reg
     // process (#3636). Looked up only now that agent A is gone, so the lookup's
     // connection cannot evict a live writer.
     let _agent_a_session_daemon = common::daemon_reaper::DaemonGuard::discover(
-        &common::daemon_reaper::session_endpoint(&agent_a_sid),
+        // The agent runs with the scratch HOME, so its socket dir follows it.
+        &common::daemon_reaper::session_endpoint_for_home(
+            ScratchShellEnv::shared().home(),
+            &agent_a_sid,
+        ),
     )
     .expect("could not find agent A's session daemon to reap");
 
