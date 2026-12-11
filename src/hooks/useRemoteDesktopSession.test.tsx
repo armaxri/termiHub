@@ -595,6 +595,38 @@ describe("useRemoteDesktopSession", () => {
     });
   });
 
+  it("sends input in order: a key never overtakes the Ctrl press before it", async () => {
+    // ⌘C on macOS goes out as Ctrl down, C down, C up in one tick. Separate
+    // async invokes could reach the backend in any order, so the next input
+    // waits until the one in flight has settled (nightly 48721981783).
+    const tabId = addTab(false);
+    const h = renderSession(tabId);
+    await flush();
+    let settle = () => {};
+    mockedSendInput.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          settle = resolve;
+        })
+    );
+    act(() => {
+      h.get().sendInput({ kind: "key", code: "ControlLeft", pressed: true });
+      h.get().sendInput({ kind: "key", code: "KeyC", pressed: true });
+      h.get().sendInput({ kind: "key", code: "KeyC", pressed: false });
+      h.get().releaseInput();
+    });
+    expect(mockedSendInput).toHaveBeenCalledOnce();
+    expect(mockedReleaseInput).not.toHaveBeenCalled();
+    settle();
+    await flush();
+    expect(mockedSendInput.mock.calls.map(([, e]) => e)).toEqual([
+      { kind: "key", code: "ControlLeft", pressed: true },
+      { kind: "key", code: "KeyC", pressed: true },
+      { kind: "key", code: "KeyC", pressed: false },
+    ]);
+    expect(mockedReleaseInput).toHaveBeenCalledWith("rd-1");
+  });
+
   it("releases held input on the remote while this window controls it (#3402)", async () => {
     const tabId = addTab(false);
     const h = renderSession(tabId);
