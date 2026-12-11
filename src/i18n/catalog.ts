@@ -1977,6 +1977,9 @@ const en = {
   "agent.delete.stopFailed": "Couldn't stop what “{agent}” runs, so it was not deleted",
   "settings.save.failed": "Couldn't save settings",
   "settings.save.failed.named": "Couldn't save “{setting}”",
+  // ── Terminal input a live session did not take (#7317, #7345) ────────────
+  // The toast's description is the reason the backend or the agent gave.
+  "terminal.inputNotSent.title": "Input wasn't sent",
   // ── Failure toasts that list what failed (#7197) ─────────────────────────
   // The disclosure under the description that lists each item and its reason.
   "toast.details": "Details",

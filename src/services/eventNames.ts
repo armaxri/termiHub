@@ -41,6 +41,7 @@ export const TAURI_EVENT = {
   jumpHostHopStatus: "jump-host-hop-status",
   connectProgress: "connect-progress",
   initialCommandHeld: "initial-command-held",
+  terminalInputRefused: "terminal-input-refused",
   jumpHostProbeComplete: "jump-host-probe-complete",
   transferProgress: "transfer-progress",
   xServerProgress: "x-server-progress",

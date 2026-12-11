@@ -26,6 +26,9 @@
 //! It echoes `connection.write` input back as `connection.output`, in
 //! messages of a few hundred bytes, like an echoing shell (#7294).
 //!
+//! Input starting with [`REFUSE_INPUT`] is answered with an error instead,
+//! and [`ACCEPT_INPUT`] with a result (#7345).
+//!
 //! For the reconnect give-up test (#4404) it answers `connection.create`,
 //! `connection.attach` and `connection.types`, so `SessionManager` can open an
 //! agent-hosted session over it.
@@ -41,6 +44,13 @@ use termihub_core::ipc::ndjson::LineSplitter;
 use tokio::sync::{watch, Notify};
 
 use crate::terminal::backend::RemoteAgentConfig;
+
+/// Input the fake agent refuses: it answers the `connection.write` with an
+/// error whose message is the rest of the input (#7345).
+pub(super) const REFUSE_INPUT: &str = "fake:refuse:";
+
+/// Input the fake agent accepts with an answer, like the real agent (#7345).
+pub(super) const ACCEPT_INPUT: &str = "fake:accept";
 
 /// The account password the server accepts.
 pub(super) const LOGIN_PASSWORD: &str = "Fake-Agent-Login-Pw-4304";
@@ -482,6 +492,26 @@ impl russh::server::Handler for FakeAgentHandler {
                         .as_str()
                         .and_then(|d| b64.decode(d).ok())
                         .unwrap_or_default();
+                    // A session that refuses input (#7345): `fake:refuse:<why>`
+                    // is answered with an error, `fake:accept` with a result.
+                    if let Some(why) = typed.strip_prefix(REFUSE_INPUT.as_bytes()) {
+                        let reply = serde_json::json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "error": {
+                                "code": termihub_core::protocol::errors::SESSION_NOT_FOUND,
+                                "message": String::from_utf8_lossy(why),
+                                "data": { "session_id": sid },
+                            },
+                        });
+                        let _ = session.data(channel, ndjson_line(&reply).into_bytes());
+                        continue;
+                    }
+                    if typed == ACCEPT_INPUT.as_bytes() {
+                        let reply = serde_json::json!({ "jsonrpc": "2.0", "id": id, "result": {} });
+                        let _ = session.data(channel, ndjson_line(&reply).into_bytes());
+                        continue;
+                    }
                     for piece in typed.chunks(ECHO_PIECE) {
                         let note = serde_json::json!({
                             "jsonrpc": "2.0",
