@@ -765,6 +765,10 @@ jobs:
             # and README.md use too (#4472); --dev-build keeps the dev framing.
             node scripts/internal/macos-first-launch.mjs --dev-build
             echo ""
+            # The Windows (browser hold, SmartScreen) and Linux (apt/dnf, FUSE 2,
+            # glibc floor) steps, from the single source release.yml uses (#7327).
+            node scripts/internal/install-first-launch.mjs --dev-build
+            echo ""
             echo "### Agent Binaries"
             echo "| Target | Artifact |"
             echo "|--------|---------|"

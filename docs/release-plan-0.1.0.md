@@ -507,10 +507,15 @@ Or manually verify:
 - [ ] README.md has installation instructions
 - [ ] No blocker bugs open
 - [ ] Release branch is up to date with `origin/main`
+- [ ] **X11 licensing sign-off** recorded by the maintainer in the release PR (tick the
+      `X11 licensing: maintainer sign-off` line; see
+      [Licensing → Maintainer sign-off](licensing.md#maintainer-sign-off))
 - [ ] **Release integration gate green** (#3652) — dispatch
       `gh workflow run release-candidate.yml --ref main` on the release commit and
       wait for it to pass; the Release workflow refuses to publish without a green
-      run of it (and of the post-merge Code Quality push run) on the tagged commit.
+      run of it, of the Update Rehearsal and of the post-merge Code Quality, Build,
+      Dev Build and Security Audit push runs on the tagged commit
+      (`release-cut.sh gate` dispatches and waits for all six).
       See [Release integration gate](contributing.md#release-integration-gate).
 - [ ] **Tunnel forwarding integration lanes green on the exact release commit**
       (#2044) — confirm the release-candidate run above (system-integration **and**
@@ -549,9 +554,10 @@ required checks (#3677) — as a repository admin, one command:
 scripts/internal/apply-branch-protection.sh --branch main --target pending --apply
 ```
 
-`main`'s current required checks predate the slim PR lane and name checks the release
-PR never reports (the macOS/Windows Build legs, `Run Tests (macos-latest)`, Security
-Audit), and admins cannot bypass them — so without this step the PR can never merge.
+`main`'s live required checks name two checks the release PR never reports
+(`Test-ID Drift Guard`, a step since 2026-12-09 and no longer a job, and the post-merge-only
+`Windows cmd Script Smoke`), and admins cannot bypass them — so without this step the PR can
+never merge. It is a maintainer admin action; nothing applies it automatically.
 Skip it only if `.github/branch-protection.json` has no `branches.main.pending` block
 any more (already applied and promoted). Run it without `--apply` first to see the
 dry run. After the release, promote the pending block in a PR (see

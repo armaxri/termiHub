@@ -163,7 +163,7 @@ includes transcripts, terminal content, connection settings or the credential st
 uploaded; you decide whether to share it.
 
 **Portable mode.** When termiHub runs in portable mode (a `portable.marker` file or `data/`
-folder next to the program), everything termiHub writes on its own stays in that `data/` folder:
+folder next to the program; for the Linux AppImage, next to the `.AppImage` file), everything termiHub writes on its own stays in that `data/` folder:
 the config files, the logs, crash reports and transcripts (`data/logs`), the caches (`data/cache`),
 the web view's data on Windows and Linux (`data/webview`) and temporary files such as files opened
 in VS Code (`data/tmp`, emptied when termiHub starts and quits). On macOS the web view's data
