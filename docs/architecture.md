@@ -3211,10 +3211,18 @@ STREAM` and `MDTM` are supported, and `SIZE` + `MDTM` fingerprint the remote
   `core/src/backends/ssh/sftp_replace.rs`) after copying the replaced file's
   mode onto it; FTP uses `RNFR`/`RNTO` when the server lets `RNTO` replace an
   existing file (probed once per server, `core/src/backends/ftp/replace.rs`).
+  An agent-hosted end does it through the agent (#7361): the ranged executor
+  asks `RangedTransferTarget::plan_replace` before the first byte and
+  `replace` after the last, which the desktop sends as
+  `connection.files.rename` with `replace` (protocol 0.57.0, capability
+  `fileReplace`); on its own host the agent answers from
+  `core/src/files/replace.rs`, a `rename(2)` within the destination's folder
+  that keeps the replaced file's mode.
   Where that is not possible — no posix-rename, a symlinked or hard-linked
-  destination, a folder that refuses the partial, an FTP server that will not
-  rename over a file, a Docker or agent-hosted end (the agent protocol has no
-  replacing rename yet) — the transfer writes in place as before, its row is
+  destination, a file that is not writable on an agent host, a folder that
+  refuses the partial, an FTP server that will not rename over a file, a
+  Docker end, an agent without `fileReplace`, or a session the agent itself
+  opens to another machine — the transfer writes in place as before, its row is
   flagged `inPlace`, and its Cancel control says the remote file may be left
   partly written. Either way a cancel removes only what the transfer created
   (the partial, or a destination that was not there), never the user's file.

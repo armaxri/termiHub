@@ -339,6 +339,7 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 | Desktop Version | Agent Version | Compatible?                                                                                                                              |
 | --------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.57.0        | Yes (the desktop requests 0.24.0; `fileReplace` stages an agent-hosted upload, so a cancelled upload keeps the original)                 |
 | 0.24.0          | 0.56.0        | Yes (the desktop requests 0.24.0; independent requests run side by side and are answered in completion order, see [Ordering](#ordering)) |
 | 0.24.0          | 0.55.0        | Yes (the desktop requests 0.24.0; session output is written while a request is in flight, see [Ordering](#ordering))                     |
 | 0.24.0          | 0.54.0        | Yes (the desktop requests 0.24.0; `agent.cancel_deferred_update` cancels the wait for a deferred update)                                 |
@@ -439,6 +440,8 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                               |
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                     |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                      |
+
+**0.57.0 (additive, minor)** — [`connection.files.rename`](#connectionfilesrename) gains the optional `replace` and `plan` params (#7361), and the `initialize` result gains `capabilities.fileReplace: true` to advertise them. With `replace: true` the agent moves a finished partial over the destination in one step, keeping the permission bits of the file it replaces; with `plan: true` as well it moves nothing and answers whether that is possible. An upload into an agent-hosted session therefore writes `.<name>.<id>.termihub-part` and swaps it into place once every byte has arrived: a cancel, a failure or a lost connection never leaves the destination half written, and a cancel removes only the partial. A destination that is a symbolic link, has another hard link or is not writable, a folder that takes no new file, and a session whose backend cannot rename over a file keep the in-place write. An older desktop never sends the params; an older agent would ignore them and rename, so the desktop sends them only to an agent that advertises `fileReplace` and writes in place otherwise.
 
 **0.56.0 (behaviour, minor)** — no new message. The agent no longer serves requests one at a time (#7343, #7344). **Independent requests run side by side:** a request waits only for the earlier requests of the same session, forward stream, monitored host or tool run, and for nothing else. Before, one slow request — a [`connection.create`](#connectioncreate) waiting for the user's one-time code — kept every later request waiting, so the other terminals on the agent took no input. **Responses are written in completion order**, not request order; they carry the request's `id`, which is how a desktop of every version matches them. **Every notification that no request in flight concerns is written at once:** port-forward data, monitoring data, tool events and a session's exit or state change, not only session output as in 0.55.0. The order of each resource's requests and notifications is unchanged, and a request's own resource still waits for its response; see [Ordering](#ordering). There is **no capability flag and nothing to negotiate**. An older agent serves requests in order and holds more notifications, which a desktop reads the same way; an older desktop already sends requests without waiting for earlier answers and reads responses by id. The desktop still requests `0.24.0`.
 
@@ -646,6 +649,7 @@ On a successful `initialize`, the agent records the client (`client`, `client_ve
 | `capabilities.connectionDescription`      | `boolean`              | Saved connection definitions store a one-line `description` (0.42.0+; absent = `false`, the desktop hides the Description field)                                                                       |
 | `capabilities.serialPortRescan`           | `boolean`              | [`serial.list_ports`](#seriallist_ports) re-enumerates the host's serial ports on demand (0.34.0+; absent = `false`, the desktop keeps the `availableSerialPorts` snapshot)                            |
 | `capabilities.hostAddresses`              | `boolean`              | [`host.addresses`](#hostaddresses) lists the host's IPv4 addresses (0.46.0+; absent = `false`, the desktop lets the address of a file server be typed)                                                 |
+| `capabilities.fileReplace`                | `boolean`              | [`connection.files.rename`](#connectionfilesrename) honors `replace` / `plan`: an upload is staged and swapped into place (0.57.0+; absent = `false`, never send them)                                 |
 | `capabilities.fileTruncate`               | `boolean`              | [`connection.files.truncate`](#connectionfilestruncate) shortens a file so a crashed upload resumes from its checkpoint (0.41.0+; absent = `false`)                                                    |
 | `capabilities.fileCreateNew`              | `boolean`              | [`write_range`](#connectionfileswrite_range) honors `create_new` as an exclusive create on the agent host's own file system (0.30.0+; absent = `false`, never send the flag)                           |
 
@@ -2694,11 +2698,13 @@ Rename or move a file or directory.
 }
 ```
 
-| Param           | Type      | Description                                                     |
-| --------------- | --------- | --------------------------------------------------------------- |
-| `connection_id` | `string?` | Connection to scope the operation to. Omit for local filesystem |
-| `old_path`      | `string`  | Current path                                                    |
-| `new_path`      | `string`  | New path                                                        |
+| Param           | Type       | Description                                                                                                |
+| --------------- | ---------- | ---------------------------------------------------------------------------------------------------------- |
+| `connection_id` | `string?`  | Connection to scope the operation to. Omit for local filesystem                                            |
+| `old_path`      | `string`   | Current path                                                                                               |
+| `new_path`      | `string`   | New path                                                                                                   |
+| `replace`       | `boolean?` | Move `old_path` over `new_path` in one step (0.57.0+, see below). Send only to an agent with `fileReplace` |
+| `plan`          | `boolean?` | With `replace`: move nothing, answer whether the replace is possible (0.57.0+). `-32602` without `replace` |
 
 **Errors:**
 
@@ -2706,6 +2712,71 @@ Rename or move a file or directory.
 - `-32011` Permission denied
 - `-32012` File operation failed
 - `-32013` File browsing not supported
+
+#### Replacing a file in one step (`replace`, 0.57.0+)
+
+An upload that writes straight into its destination truncates it at the first byte, so a cancel, a failure or a lost connection leaves neither the old file nor the new one. With `replace: true` (#7361) the desktop instead writes a hidden sibling of the destination — `.<name>.<transfer id>.termihub-part`, with [`write_range`](#connectionfileswrite_range) — and asks the agent to move it over the destination when every byte has arrived. Until then the destination holds what it held before, and a cancel removes only the partial.
+
+The upload takes two requests around its `write_range` slices:
+
+```mermaid
+sequenceDiagram
+    participant D as Desktop
+    participant A as Agent
+    D->>A: rename {old_path: partial, new_path: dest, replace, plan}
+    alt the destination can be replaced by a rename
+        A-->>D: {staged: true}
+        D->>A: write_range(partial, …) for every chunk
+        D->>A: rename {old_path: partial, new_path: dest, replace}
+        A-->>D: {} (dest now holds the upload)
+    else symbolic link, other hard link, not writable, folder takes no file
+        A-->>D: {staged: false, existed}
+        D->>A: write_range(dest, …) for every chunk (in place, as before 0.57.0)
+    end
+```
+
+**Plan** (`replace: true, plan: true`) — asked before the first byte is written. Nothing is moved. The agent answers `staged: true` and creates `old_path` (empty; a partial a resumed upload already wrote is kept as it is), or `staged: false` when moving a file over `new_path` would not be the same as writing it:
+
+- `new_path` is a symbolic link (a rename would replace the link, not the file it points at), a directory or a special file;
+- `new_path` has more than one hard link (a rename would split it from its other names);
+- `new_path` is not writable (a rename would get around its write protection);
+- its folder does not let the agent create `old_path`, or something that is not a regular file holds that name.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "connection.files.rename",
+  "params": {
+    "old_path": "/srv/.report.pdf.3f9a1c2e.termihub-part",
+    "new_path": "/srv/report.pdf",
+    "replace": true,
+    "plan": true
+  },
+  "id": 22
+}
+```
+
+```json
+{
+  "jsonrpc": "2.0",
+  "result": { "staged": true, "existed": true },
+  "id": 22
+}
+```
+
+| Result Field | Type      | Description                                                                                                                        |
+| ------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `staged`     | `boolean` | `true`: write `old_path`, then replace. `false`: write `new_path` itself                                                           |
+| `existed`    | `boolean` | With `staged: false`: something is at `new_path` now, so a cancelled in-place upload must not delete it. Always `true` when staged |
+
+**Replace** (`replace: true`) — `rename(2)` of `old_path` over `new_path`, after the partial is flushed to disk and given the permission bits of the file it replaces (a file written in place would have kept them). The result is `{}`. The checks of the plan are made again: a `new_path` that has become a symbolic link, a directory, a special file or a file with another hard link is refused with `-32013` and nothing is touched. On any error `new_path` is unchanged and `old_path` is still there.
+
+| Backend                       | `replace`                                                 |
+| ----------------------------- | --------------------------------------------------------- |
+| Agent host / local session    | `rename(2)` within the destination's folder               |
+| SSH, Docker, WSL, FTP session | Not supported (`-32013` to both the plan and the replace) |
+
+The session daemon does not forward the two calls yet (#7370), so an upload into such a session writes in place. A desktop reads `-32013`, or any other failure of the plan, as "write in place". It sends `replace` only to an agent that advertises `capabilities.fileReplace`: an older agent ignores the unknown params and would perform a plain rename.
 
 ---
 
