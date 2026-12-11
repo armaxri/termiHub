@@ -3250,12 +3250,17 @@ STREAM` and `MDTM` are supported, and `SIZE` + `MDTM` fingerprint the remote
   `core/src/backends/docker/transfer.rs`): one plans the upload before any
   byte is written (it creates the partial to prove the folder allows it), the
   other copies the replaced file's mode (and, where allowed, its owner) onto
-  the partial and `mv -f`s it over the destination.
+  the partial and `mv -f`s it over the destination (`core/src/files/replace_sh.rs`).
+  A Docker session an agent opens answers the session daemon with the same
+  two scripts, and a WSL session runs them inside its distribution with
+  `wsl.exe --exec sh` (#7375): the `\\wsl$` share the partial is written
+  through reports no hard-link count, so only the distribution can tell a
+  file with a second name apart.
   Where that is not possible — no posix-rename, a symlinked or hard-linked
   destination, a file that is not writable on an agent host, a folder that
   refuses the partial, an FTP server that will not rename over a file, an
-  agent without `fileReplace`, a Docker, WSL or FTP session the agent itself
-  opens to another machine, or a session daemon started by an agent from
+  agent without `fileReplace`, an FTP session the agent itself opens to
+  another machine, a WSL distribution that cannot be asked, or a session daemon started by an agent from
   before #7370 — the transfer writes in place as before, its row is
   flagged `inPlace`, and its Cancel control says the remote file may be left
   partly written. Either way a cancel removes only what the transfer created
