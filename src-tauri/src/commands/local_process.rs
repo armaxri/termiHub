@@ -24,7 +24,7 @@
 //! The spawn/stream/bound core lives in [`execute_local_process`] with no Tauri
 //! dependency so the guardrails can be unit-tested directly.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -101,9 +101,129 @@ pub struct LocalProcessOutcome {
 #[derive(Default, Clone)]
 pub struct LocalProcessRegistry {
     active: Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
+    /// The children that are running right now, for [`Self::cancel_all`].
+    running: RunningChildren,
+}
+
+/// The process ids of the children that are running right now (#7304).
+///
+/// A run's cancel token is honoured by its own task, which then kills the
+/// child — too late when the app is exiting, because the task dies with the
+/// process and `kill_on_drop` never runs. The app teardown instead kills by
+/// pid, synchronously, through [`RunningChildren::kill_all`].
+#[derive(Default, Clone)]
+pub(crate) struct RunningChildren {
+    pids: Arc<Mutex<HashSet<u32>>>,
+}
+
+impl RunningChildren {
+    /// Record a spawned child until the returned guard is dropped.
+    fn track(&self, pid: u32) -> RunningChild {
+        self.pids
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(pid);
+        RunningChild {
+            pid,
+            children: self.clone(),
+        }
+    }
+
+    /// Kill every recorded child (and, on Unix, its whole process group) now.
+    /// Returns how many were signalled.
+    pub(crate) fn kill_all(&self) -> usize {
+        let pids: Vec<u32> = self
+            .pids
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .drain()
+            .collect();
+        for pid in &pids {
+            kill_process_tree(*pid);
+        }
+        pids.len()
+    }
+
+    #[cfg(test)]
+    fn pids(&self) -> Vec<u32> {
+        self.pids
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .copied()
+            .collect()
+    }
+}
+
+/// Forgets its child when dropped — after the child was reaped, so its pid can
+/// no longer be signalled once the OS may hand it to another process.
+struct RunningChild {
+    pid: u32,
+    children: RunningChildren,
+}
+
+impl Drop for RunningChild {
+    fn drop(&mut self) {
+        self.children
+            .pids
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.pid);
+    }
+}
+
+/// Kill the child `pid` and everything it started.
+///
+/// On Unix the child leads its own process group (see
+/// [`execute_local_process_tracked`]), so one signal to the group reaches the
+/// programs it spawned as well.
+#[cfg(unix)]
+fn kill_process_tree(pid: u32) {
+    let Ok(pgid) = libc::pid_t::try_from(pid) else {
+        return;
+    };
+    // Never signal group 0 or 1: that would be this app's own group, or init.
+    if pgid <= 1 {
+        return;
+    }
+    // SAFETY: plain syscall with a pid this module recorded for a child it
+    // spawned as a group leader; no memory is touched.
+    unsafe {
+        libc::killpg(pgid, libc::SIGKILL);
+    }
+}
+
+/// Kill the child `pid`. Programs it started itself are not reached on
+/// Windows, where that needs a job object.
+#[cfg(windows)]
+fn kill_process_tree(pid: u32) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    // SAFETY: plain Win32 calls on a handle this function owns and closes.
+    unsafe {
+        let handle = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if handle.is_null() {
+            return;
+        }
+        TerminateProcess(handle, 1);
+        CloseHandle(handle);
+    }
 }
 
 impl LocalProcessRegistry {
+    /// Stop every in-flight run now, for the app teardown (#7304): cancel each
+    /// run's token and kill its child synchronously, so no `run-local-process`
+    /// program keeps running — without its timeout — after the app is gone.
+    /// Returns how many children were killed.
+    pub fn cancel_all(&self) -> usize {
+        if let Ok(map) = self.active.lock() {
+            for token in map.values() {
+                token.cancel();
+            }
+        }
+        self.running.kill_all()
+    }
+
     /// Register a run and return its cancellation token, cancelling any prior run
     /// registered under the same id first.
     fn register(&self, run_id: &str) -> Arc<CancellationToken> {
@@ -343,12 +463,29 @@ where
 /// the program as a single, literal argument and can never be reinterpreted as a
 /// command line. Kept free of any Tauri dependency so the guardrails are unit
 /// testable.
+#[cfg(test)]
 async fn execute_local_process(
     program: &Program,
     args: &[String],
     timeout: Duration,
     token: &CancellationToken,
     output_tx: mpsc::Sender<(&'static str, String)>,
+) -> Result<LocalProcessOutcome, TerminalError> {
+    let running = RunningChildren::default();
+    execute_local_process_tracked(program, args, timeout, token, output_tx, &running).await
+}
+
+/// [`execute_local_process`], recording the child in `running` while it runs so
+/// the app teardown can kill it (#7304). The child leads its own process group
+/// on Unix, so a kill — on cancel, on timeout or at teardown — also reaches
+/// the programs it started.
+async fn execute_local_process_tracked(
+    program: &Program,
+    args: &[String],
+    timeout: Duration,
+    token: &CancellationToken,
+    output_tx: mpsc::Sender<(&'static str, String)>,
+    running: &RunningChildren,
 ) -> Result<LocalProcessOutcome, TerminalError> {
     let shown = program.path.display();
 
@@ -366,6 +503,9 @@ async fn execute_local_process(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    // Its own process group (#7304): killing the group stops what it started too.
+    #[cfg(unix)]
+    command.process_group(0);
     // Suppress the console-window flash on Windows. No-op elsewhere.
     // (`tokio::process::Command::creation_flags` is inherent — no `CommandExt`.)
     #[cfg(windows)]
@@ -377,6 +517,9 @@ async fn execute_local_process(
     let mut child = command.spawn().map_err(|e| {
         TerminalError::AutomationError(format!("failed to spawn local process '{shown}': {e}"))
     })?;
+
+    // Known to the app teardown until the child was reaped below.
+    let tracked = child.id().map(|pid| running.track(pid));
 
     let stdout_task = spawn_reader(child.stdout.take(), "stdout", output_tx.clone());
     let stderr_task = spawn_reader(child.stderr.take(), "stderr", output_tx);
@@ -415,7 +558,7 @@ async fn execute_local_process(
             )));
         }
         Ending::Cancelled => {
-            let _ = child.start_kill();
+            kill_child_tree(&mut child);
             let _ = child.wait().await;
             LocalProcessOutcome {
                 exit_code: None,
@@ -424,7 +567,7 @@ async fn execute_local_process(
             }
         }
         Ending::TimedOut => {
-            let _ = child.start_kill();
+            kill_child_tree(&mut child);
             let _ = child.wait().await;
             LocalProcessOutcome {
                 exit_code: None,
@@ -434,11 +577,23 @@ async fn execute_local_process(
         }
     };
 
+    // The child was reaped: its pid must not be signalled any more.
+    drop(tracked);
+
     // Let the readers drain any buffered output now the pipes have closed.
     let _ = stdout_task.await;
     let _ = stderr_task.await;
 
     Ok(outcome)
+}
+
+/// Kill `child` and, on Unix, the rest of its process group. A child that
+/// already exited has no id and nothing left to kill.
+fn kill_child_tree(child: &mut tokio::process::Child) {
+    if let Some(pid) = child.id() {
+        kill_process_tree(pid);
+    }
+    let _ = child.start_kill();
 }
 
 /// Spawn a guarded local process for a `run-local-process` workflow step.
@@ -501,7 +656,15 @@ pub async fn run_local_process<R: Runtime>(
         })
     };
 
-    let outcome = execute_local_process(&program, &args, timeout, &token, tx).await;
+    let outcome = execute_local_process_tracked(
+        &program,
+        &args,
+        timeout,
+        &token,
+        tx,
+        &registry_handle.running,
+    )
+    .await;
 
     // The channel senders are dropped when execute_local_process returns, so the
     // emit task drains and ends on its own.
@@ -752,6 +915,98 @@ mod tests {
             path: path.into(),
             bare_name: None,
         }
+    }
+
+    /// Whether the process `pid` still exists.
+    #[cfg(unix)]
+    fn alive(pid: i32) -> bool {
+        // SAFETY: signal 0 only checks for existence.
+        unsafe { libc::kill(pid, 0) == 0 }
+    }
+
+    /// Poll until `done` holds, for at most five seconds.
+    #[cfg(unix)]
+    async fn eventually(mut done: impl FnMut() -> bool) -> bool {
+        for _ in 0..500 {
+            if done() {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        done()
+    }
+
+    /// #7304: the app teardown kills a running child at once — and the program
+    /// that child started — without waiting for the run's own task, which dies
+    /// with the app (as does the run's timeout).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn teardown_kills_a_running_child_and_what_it_started() {
+        let registry = LocalProcessRegistry::default();
+        let token = registry.register("run-1");
+        let (tx, mut rx) = mpsc::channel(LOCAL_PROCESS_OUTPUT_QUEUE_CAP);
+        let running = registry.running.clone();
+        // The shell starts a grandchild, prints its pid, then both sleep.
+        let args = ["-c".to_string(), "sleep 300 & echo $!; wait".to_string()];
+        let run = tokio::spawn(async move {
+            let sh = program("/bin/sh");
+            // A token nobody cancels: only the pid kill may end this run.
+            let never = CancellationToken::new();
+            execute_local_process_tracked(
+                &sh,
+                &args,
+                Duration::from_secs(300),
+                &never,
+                tx,
+                &running,
+            )
+            .await
+        });
+        let (_, line) = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .expect("the shell prints the grandchild's pid")
+            .expect("output");
+        let grandchild: i32 = line.trim().parse().expect("a pid");
+        assert!(alive(grandchild));
+        assert_eq!(registry.running.pids().len(), 1);
+
+        assert_eq!(registry.cancel_all(), 1);
+        assert!(token.is_cancelled(), "the run's token is cancelled too");
+
+        let outcome = tokio::time::timeout(Duration::from_secs(5), run)
+            .await
+            .expect("the killed run returns")
+            .unwrap()
+            .unwrap();
+        assert_eq!(outcome.exit_code, None, "killed by a signal");
+        assert!(
+            eventually(|| !alive(grandchild)).await,
+            "the grandchild died with its process group"
+        );
+        assert!(registry.running.pids().is_empty());
+        // Nothing left: a second teardown call kills nothing.
+        assert_eq!(registry.cancel_all(), 0);
+    }
+
+    /// A finished run leaves no pid behind for a later teardown to signal.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_finished_child_is_forgotten() {
+        let running = RunningChildren::default();
+        let (tx, _rx) = mpsc::channel(LOCAL_PROCESS_OUTPUT_QUEUE_CAP);
+        let token = CancellationToken::new();
+        execute_local_process_tracked(
+            &program("/usr/bin/true"),
+            &[],
+            Duration::from_secs(5),
+            &token,
+            tx,
+            &running,
+        )
+        .await
+        .unwrap();
+        assert!(running.pids().is_empty());
+        assert_eq!(running.kill_all(), 0);
     }
 
     /// The judged file is what starts, under the name it was asked for by.

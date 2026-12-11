@@ -245,12 +245,26 @@ fn handle_shell_integration_command(install: bool) -> ! {
     }
 }
 
-/// Run app-wide teardown (tunnels, embedded/X servers, HTTP monitors,
-/// transfers, SFTP) when the app is actually going away.
+/// How long the app teardown waits for this process's sessions to close
+/// (#7304). A Docker "new container" session stops its container here; one that
+/// takes longer is reaped at the next start.
+const QUIT_SESSION_CLOSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// How long the exit waits for the app teardown to finish (#7304): the session
+/// closes plus the owned-task shutdown, each bounded on its own, and a margin.
+/// A teardown that hangs past this is abandoned so the app always exits.
+const TEARDOWN_EXIT_WAIT: std::time::Duration = std::time::Duration::from_secs(9);
+
+/// Run app-wide teardown (local processes, tunnels, embedded/X servers, HTTP
+/// monitors, transfers, sessions, owned tasks) when the app is actually going
+/// away.
 ///
-/// Spawned off the event-loop thread: calling `emit()` (or otherwise re-entering
-/// Tauri) directly inside a `RunEvent` handler re-borrows a `RefCell` Tauri
-/// already holds mutably and panics, so the cleanup runs on the async runtime.
+/// The asynchronous part is spawned off the event-loop thread: calling `emit()`
+/// (or otherwise re-entering Tauri) directly inside a `RunEvent` handler
+/// re-borrows a `RefCell` Tauri already holds mutably and panics, so the
+/// cleanup runs on the async runtime. It is **not** left to race the process
+/// exit (#7304): `RunEvent::Exit` waits for it through
+/// [`wait_for_app_teardown`], bounded.
 ///
 /// Invoked when the last window closes on Windows/Linux, and on an explicit quit
 /// on macOS (where last-window-close instead keeps the app alive) — see the
@@ -274,55 +288,115 @@ fn run_app_teardown(app_handle: &tauri::AppHandle) {
     if let Some(agents) = app_handle.try_state::<Arc<dyn AgentRpcClient>>() {
         agents.clear_all_retained_agent_configs();
     }
+    // The stored last session is final from here (#7304): the teardown below
+    // closes the sessions, and a window reacting to its tabs closing must not
+    // save a session without the tabs the user quit with.
+    if let Some(last_session) =
+        app_handle.try_state::<workspace::last_session::LastSessionManager>()
+    {
+        last_session.finalize();
+    }
+    // Kill every workflow `run-local-process` child synchronously (#7304): its
+    // own task — and with it its timeout and `kill_on_drop` — dies with the app,
+    // so nothing else would ever stop it.
+    if let Some(processes) = app_handle.try_state::<commands::local_process::LocalProcessRegistry>()
+    {
+        let killed = processes.cancel_all();
+        if killed > 0 {
+            info!(
+                killed,
+                "Killed running local-process steps on teardown (#7304)"
+            );
+        }
+    }
     let handle = app_handle.clone();
     tauri::async_runtime::spawn(async move {
-        if let Some(mgr) = handle.try_state::<Arc<tunnel::tunnel_manager::TunnelManager>>() {
-            mgr.stop_all();
-        }
-        if let Some(mgr) =
-            handle.try_state::<Arc<embedded_servers::server_manager::EmbeddedServerManager>>()
-        {
-            mgr.stop_all();
-        }
-        // Stop the managed X server so no orphan vcxsrv.exe is left behind
-        // (issue #1049). Adopted external servers are untouched.
-        if let Some(mgr) = handle.try_state::<Arc<terminal::xserver::XServerManager>>() {
-            mgr.stop();
-        }
-        // Cancel all HTTP monitor poll loops so in-flight reqwest requests are
-        // aborted rather than abandoned on exit (#1147).
-        if let Some(mgr) = handle.try_state::<Arc<NetworkManager>>() {
-            mgr.stop_all_http_monitors();
-        }
-        // Cancel every in-flight transfer *before* closing sessions, so no
-        // half-written file keeps a dedicated channel open during teardown
-        // (#1245).
-        if let Some(reg) = handle.try_state::<TransferRegistry>() {
-            reg.cancel_all();
-        }
-        // Session-scoped SSH+SFTP connections are torn down with their owning
-        // sessions by `SessionManager`, so there is no standalone SFTP session
-        // registry to close here since the UUID `SftpManager` was retired (#2314).
-
-        // Deterministic owned-task shutdown (ARCH-007). After the managers above
-        // have signalled their own resources to stop, cancel the app-wide token
-        // and wait — bounded — for every task spawned via `AppTasks` to finish,
-        // so no tracked background task outlives teardown. This teardown task is
-        // itself *not* tracked (bare `async_runtime::spawn` above), so awaiting
-        // the tracker cannot deadlock against the caller; the bound guarantees a
-        // wedged task cannot hang exit.
-        if let Some(tasks) = handle.try_state::<app_tasks::AppTasks>() {
-            match tasks.shutdown(app_tasks::DEFAULT_SHUTDOWN_TIMEOUT).await {
-                app_tasks::ShutdownOutcome::Completed => {
-                    info!("All owned background tasks finished on teardown (ARCH-007)")
-                }
-                app_tasks::ShutdownOutcome::TimedOut => warn!(
-                    timeout = ?app_tasks::DEFAULT_SHUTDOWN_TIMEOUT,
-                    "Owned-task shutdown timed out; proceeding with exit (ARCH-007)"
-                ),
-            }
+        run_async_app_teardown(&handle).await;
+        // Let a waiting exit go (#7304).
+        if let Some(quit) = handle.try_state::<window::quit::QuitCoordinator>() {
+            quit.mark_teardown_finished();
         }
     });
+}
+
+/// The asynchronous half of [`run_app_teardown`].
+async fn run_async_app_teardown(handle: &tauri::AppHandle) {
+    if let Some(mgr) = handle.try_state::<Arc<tunnel::tunnel_manager::TunnelManager>>() {
+        mgr.stop_all();
+    }
+    if let Some(mgr) =
+        handle.try_state::<Arc<embedded_servers::server_manager::EmbeddedServerManager>>()
+    {
+        mgr.stop_all();
+    }
+    // Stop the managed X server so no orphan vcxsrv.exe is left behind
+    // (issue #1049). Adopted external servers are untouched.
+    if let Some(mgr) = handle.try_state::<Arc<terminal::xserver::XServerManager>>() {
+        mgr.stop();
+    }
+    // Cancel all HTTP monitor poll loops so in-flight reqwest requests are
+    // aborted rather than abandoned on exit (#1147).
+    if let Some(mgr) = handle.try_state::<Arc<NetworkManager>>() {
+        mgr.stop_all_http_monitors();
+    }
+    // Cancel every in-flight transfer *before* closing sessions, so no
+    // half-written file keeps a dedicated channel open during teardown
+    // (#1245).
+    if let Some(reg) = handle.try_state::<TransferRegistry>() {
+        reg.cancel_all();
+    }
+    // Close the sessions this process hosts (#7304). The process exit ends
+    // most of them anyway, but a Docker "new container" session only stops
+    // its container in `disconnect()`: without this every quit with such a
+    // tab open left a container running for good. Agent-hosted sessions are
+    // not closed — they are meant to outlive the desktop. Session-scoped
+    // SSH+SFTP connections go with their owning sessions (#2314).
+    if let Some(sessions) = handle.try_state::<session::manager::SessionManager>() {
+        sessions
+            .close_local_sessions(QUIT_SESSION_CLOSE_TIMEOUT)
+            .await;
+    }
+
+    // Deterministic owned-task shutdown (ARCH-007). After the managers above
+    // have signalled their own resources to stop, cancel the app-wide token
+    // and wait — bounded — for every task spawned via `AppTasks` to finish,
+    // so no tracked background task outlives teardown. This teardown task is
+    // itself *not* tracked (bare `async_runtime::spawn`), so awaiting the
+    // tracker cannot deadlock against the caller; the bound guarantees a
+    // wedged task cannot hang exit.
+    if let Some(tasks) = handle.try_state::<app_tasks::AppTasks>() {
+        match tasks.shutdown(app_tasks::DEFAULT_SHUTDOWN_TIMEOUT).await {
+            app_tasks::ShutdownOutcome::Completed => {
+                info!("All owned background tasks finished on teardown (ARCH-007)")
+            }
+            app_tasks::ShutdownOutcome::TimedOut => warn!(
+                timeout = ?app_tasks::DEFAULT_SHUTDOWN_TIMEOUT,
+                "Owned-task shutdown timed out; proceeding with exit (ARCH-007)"
+            ),
+        }
+    }
+}
+
+/// Hold the exit until the app teardown finished, bounded (#7304).
+///
+/// The teardown's asynchronous half runs on the async runtime while the exit
+/// continues on the event-loop thread; without this the process ended
+/// underneath it, so stopping the X server, cancelling transfers and closing
+/// sessions only happened when the worker happened to win. Called from
+/// `RunEvent::Exit`, where the event loop has finished: nothing re-enters Tauri
+/// from this thread, it only waits on a condition variable.
+fn wait_for_app_teardown(app_handle: &tauri::AppHandle) {
+    let Some(quit) = app_handle.try_state::<window::quit::QuitCoordinator>() else {
+        return;
+    };
+    if quit.wait_teardown_finished(TEARDOWN_EXIT_WAIT) {
+        info!("App teardown finished before exit (#7304)");
+    } else {
+        warn!(
+            timeout = ?TEARDOWN_EXIT_WAIT,
+            "App teardown did not finish in time; exiting anyway (#7304)"
+        );
+    }
 }
 
 /// Which startup storage location is being prepared. Selects the wording of the
@@ -1188,6 +1262,9 @@ pub fn run() -> anyhow::Result<()> {
             // Dock's Quit, logout or shutdown) still gets its teardown (#4296).
             if let RunEvent::Exit = &event {
                 run_app_teardown(app_handle);
+                // The teardown runs on the async runtime: wait for it (bounded)
+                // so the process does not end underneath it (#7304).
+                wait_for_app_teardown(app_handle);
                 utils::app_dirs::clean_app_temp_dir(&exit_app_mode);
                 // A relaunch was already spawned (#5647): finish the exit the way
                 // Tauri's own restart does — clean up, then exit with code 0

@@ -197,6 +197,9 @@ impl LastSessionStorage {
 pub struct LastSessionManager {
     storage: LastSessionStorage,
     write_lock: Mutex<()>,
+    /// Set by [`Self::finalize`] once the app is going away: the stored
+    /// session is final from then on (#7304).
+    finalized: std::sync::atomic::AtomicBool,
 }
 
 impl LastSessionManager {
@@ -217,7 +220,24 @@ impl LastSessionManager {
         Self {
             storage,
             write_lock: Mutex::new(()),
+            finalized: std::sync::atomic::AtomicBool::new(false),
         }
+    }
+
+    /// Make the stored session final: the app is going away (#7304).
+    ///
+    /// The app teardown closes the sessions, and the windows — still running
+    /// for a moment — react by closing those tabs. Saving that would replace
+    /// the session the user quit with by one without its tabs, and the next
+    /// start would have nothing to restore. So from here on a window's save or
+    /// clear is accepted and dropped.
+    pub fn finalize(&self) {
+        self.finalized
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn is_final(&self) -> bool {
+        self.finalized.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, ()>> {
@@ -257,6 +277,9 @@ impl LastSessionManager {
         active: impl FnOnce() -> Option<String>,
     ) -> Result<()> {
         let _guard = self.lock()?;
+        if self.is_final() {
+            return Ok(());
+        }
         session.active_workspace_id = active();
         self.save_unlocked(session)
     }
@@ -324,6 +347,9 @@ impl LastSessionManager {
     /// Remove the persisted last session.
     pub fn clear(&self) -> Result<()> {
         let _guard = self.lock()?;
+        if self.is_final() {
+            return Ok(());
+        }
         self.storage.clear()
     }
 }
@@ -359,6 +385,30 @@ mod tests {
             active_workspace_id: None,
             extra: Default::default(),
         }
+    }
+
+    #[test]
+    fn a_finalized_session_survives_what_the_windows_save_during_teardown() {
+        // #7304: the teardown closes the sessions; a window reacting to its
+        // tabs closing must not replace or clear the session the user quit with.
+        let dir = TempDir::new().unwrap();
+        let manager = LastSessionManager::new_for_test(dir.path());
+        manager
+            .save_with_active(sample_session(), || Some("ws".to_string()))
+            .unwrap();
+
+        manager.finalize();
+
+        // An empty session (every tab closed) would clear the file…
+        let mut emptied = sample_session();
+        emptied.tab_groups.clear();
+        manager.save_with_active(emptied, || None).unwrap();
+        // …and so would an explicit clear.
+        manager.clear().unwrap();
+
+        let stored = manager.load().unwrap().expect("the session is kept");
+        assert_eq!(stored.tab_groups.len(), 1);
+        assert_eq!(stored.active_workspace_id.as_deref(), Some("ws"));
     }
 
     #[test]

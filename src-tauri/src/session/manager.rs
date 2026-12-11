@@ -3128,6 +3128,9 @@ mod held_initial_command;
 pub use held_initial_command::InitialCommandHeldEvent;
 use held_initial_command::{HeldInitialCommands, InitialCommandCue};
 
+/// Closing this process's sessions when the app quits (#7304).
+pub mod quit_teardown;
+
 /// Backend write / resize / teardown outside the session-map lock (#4300).
 pub(super) mod session_io;
 use session_io::{write_waiting_for_room, SessionIo};
