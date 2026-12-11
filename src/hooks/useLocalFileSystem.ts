@@ -17,6 +17,7 @@ import {
   sessionDeleteFile,
 } from "@/services/api";
 import { copyPaneEntry, probePaneRemote } from "@/services/paneTransfer";
+import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import { pasteRemoteFolderToLocal } from "./sessionFolderPaste";
 import { FileEntry } from "@/types/connection";
 import {
@@ -274,6 +275,11 @@ export function useLocalFileSystem() {
           let tracked = false;
           const remote = srcSession ? await probePaneRemote(srcSession) : null;
           for (const clipEntry of clipboard.entries) {
+            if (remote) {
+              // A remote name is joined onto a local folder: refuse an unsafe
+              // one before anything is written or moved (#7293).
+              RemoteNameGuard.forLocalDestination().require(clipEntry);
+            }
             const destPath = joinPath(destDir, clipEntry.name);
             if (remote) {
               // Session → local: queued download or byte round-trip. A folder

@@ -34,6 +34,7 @@ import {
   sessionUploadLocalFile,
 } from "@/services/api";
 import { runMaybeTrackedTransfer, seedTransferQueueRow } from "@/hooks/transferFeedback";
+import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import type { FileEntry } from "@/types/connection";
 import { joinPath } from "@/utils/paths";
 import { withLoggedFallback } from "@/utils/loggedFallback";
@@ -172,6 +173,32 @@ interface PaneCopyOptions {
    * link it to its manifest (#3643).
    */
   onRegistered?: (transferId: string) => void;
+  /**
+   * Checks every remote name before it is joined onto a local folder (#7293).
+   * A copy from the remote side that passes none gets its own, reported when
+   * the copy ends; a caller passes one to report itself (a move keeps its
+   * source when any entry was skipped).
+   */
+  nameGuard?: RemoteNameGuard;
+}
+
+/**
+ * Run a copy from `from` with a name guard (#7293): only a remote source is
+ * checked. Without a guard in `options`, one is made for the copy and its
+ * skipped entries are reported when it ends.
+ */
+async function withNameGuard<T>(
+  from: PaneSide,
+  options: PaneCopyOptions,
+  run: (options: PaneCopyOptions) => Promise<T>
+): Promise<T> {
+  if (from !== "remote" || options.nameGuard) return run(options);
+  const nameGuard = RemoteNameGuard.forLocalDestination();
+  try {
+    return await run({ ...options, nameGuard });
+  } finally {
+    nameGuard.report();
+  }
 }
 
 /** Copy one file; resolves to whether the leg is tracked by the transfer queue. */
@@ -238,22 +265,38 @@ function alreadyCopied(child: FileEntry, existing: FileEntry[]): boolean {
 /**
  * Copy the folder `srcDir` to `destPath` on the other side, recursively and
  * file by file. Resolves to whether any leg is tracked by the transfer queue.
+ * A remote entry whose name is not one safe path component is skipped and
+ * reported, never written (#7293).
  */
-export async function copyPaneFolder(
+export function copyPaneFolder(
   from: PaneSide,
   srcDir: string,
   destPath: string,
   remote: PaneRemote,
   options: PaneCopyOptions = {}
 ): Promise<boolean> {
+  return withNameGuard(from, options, (guarded) =>
+    copyFolderTree(from, srcDir, destPath, remote, guarded)
+  );
+}
+
+/** {@link copyPaneFolder} below its name guard. */
+async function copyFolderTree(
+  from: PaneSide,
+  srcDir: string,
+  destPath: string,
+  remote: PaneRemote,
+  options: PaneCopyOptions
+): Promise<boolean> {
   const to: PaneSide = from === "local" ? "remote" : "local";
   const existing = await prepareDestFolder(to, destPath, remote, !!options.continueExisting);
   const children = await listSide(from, srcDir, remote);
   let tracked = false;
   for (const child of children) {
+    if (options.nameGuard && !options.nameGuard.accept(child)) continue;
     const childDest = joinPath(destPath, child.name);
     if (child.isDirectory) {
-      tracked = (await copyPaneFolder(from, child.path, childDest, remote, options)) || tracked;
+      tracked = (await copyFolderTree(from, child.path, childDest, remote, options)) || tracked;
     } else if (!(options.continueExisting && alreadyCopied(child, existing))) {
       tracked =
         (await copyFile(from, child.path, childDest, remote, options.onRegistered)) || tracked;
@@ -265,7 +308,8 @@ export async function copyPaneFolder(
 /**
  * Copy one entry into `destDir` of the other side (recursively for a folder),
  * with no feedback of its own. Resolves to whether any leg is tracked by the
- * transfer queue.
+ * transfer queue. A remote entry whose own name is not one safe path component
+ * fails the copy (#7293).
  */
 export async function copyPaneEntry(
   from: PaneSide,
@@ -274,6 +318,9 @@ export async function copyPaneEntry(
   remote: PaneRemote,
   options: PaneCopyOptions = {}
 ): Promise<boolean> {
+  if (from === "remote") {
+    (options.nameGuard ?? RemoteNameGuard.forLocalDestination()).require(entry);
+  }
   const dest = joinPath(destDir, entry.name);
   if (!entry.isDirectory) return copyFile(from, entry.path, dest, remote, options.onRegistered);
   return copyPaneFolder(from, entry.path, dest, remote, options);

@@ -87,20 +87,26 @@ pub(super) fn with_c_locale(cmd: Vec<&str>) -> Vec<&str> {
 ///
 /// It emits the **same tab-separated 7-field record** the previous `-printf`
 /// format did — `name\town-type\tsize\tmtime\tmode\tfollowed-type\ttarget` —
-/// so [`parse_find_output`] is unchanged. `name` is first (so a leading tab in
-/// a name would split it, matching the old behavior) and `target` is the
+/// so [`parse_find_output`] is unchanged. `name` is first and `target` is the
 /// rest-of-line final field (so a target may itself contain tabs). Records are
-/// newline-separated, the same delimiter the old format used — a filename
-/// containing a literal newline was, and remains, out of scope.
+/// newline-separated, so an entry whose name holds a newline or a tab, or whose
+/// link target holds a newline, is skipped: such a value would split its
+/// record and could forge another row, with a name like `../../x` (#7293,
+/// SEC-05).
 ///
 /// The per-entry `stat` is guarded: an entry that vanishes between the `find`
 /// enumeration and the `stat` (a TOCTOU race) is skipped rather than emitted
 /// with zeroed fields.
-const LIST_DIR_SCRIPT: &str = r#"for f in "$@"; do
+const LIST_DIR_SCRIPT: &str = r#"nl='
+'
+tab=$(printf '\t')
+for f in "$@"; do
   name=${f##*/}
+  case $name in *"$nl"*|*"$tab"*) continue ;; esac
   meta=$(stat -c '%s %Y %a' "$f" 2>/dev/null) || continue
   [ -n "$meta" ] || continue
   if [ -L "$f" ]; then y=l; t=$(readlink "$f" 2>/dev/null); else y=f; t=; fi
+  case $t in *"$nl"*) continue ;; esac
   if [ -d "$f" ]; then yy=d; else yy=f; fi
   set -- $meta
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$y" "$1" "$2" "$3" "$yy" "$t"
@@ -440,6 +446,10 @@ fn parse_find_output(output: &str, parent_path: &str) -> Result<Vec<FileEntry>, 
         }
 
         let name = fields[0].to_string();
+        // A name that is not one path component names no real entry (#7293).
+        if !crate::files::entry_name::is_listable_name(&name) {
+            continue;
+        }
         let own_type = fields[1];
         let size: u64 = fields[2].parse().unwrap_or(0);
         let mtime_secs = parse_epoch_seconds(fields[3]);
@@ -1001,5 +1011,67 @@ mod tests {
         // `*` is not whitespace (so it survives the strip) and is not a base64
         // alphabet character, so it must produce a decode error.
         assert!(b64_decode("SGVs*bG8=").is_err());
+    }
+
+    // --- hostile names (#7293, SEC-05) ---
+
+    #[test]
+    fn parse_find_output_drops_rows_that_are_not_one_component() {
+        // What a symlink target holding a newline used to forge: a second row
+        // whose name walks out of the folder.
+        let output = "link\tl\t7\t1705321845\t777\tf\tx\n\
+                      ../../.zshrc\tf\t1\t1705321845\t644\tf\t\n\
+                      a/b\tf\t1\t1705321845\t644\tf\t\n\
+                      ..\tf\t1\t1705321845\t755\td\t\n\
+                      ok.txt\tf\t1\t1705321845\t644\tf\t\n";
+        let names: Vec<String> = parse_find_output(output, "/project")
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(names, ["link", "ok.txt"]);
+    }
+
+    /// Run [`LIST_DIR_SCRIPT`] on a real folder with entries whose name or link
+    /// target holds a newline or a tab: none of them may come out as a row, so
+    /// nothing can be forged. Needs a `stat` with `-c` (GNU / BusyBox); skipped
+    /// where `stat` has no `-c` (macOS).
+    #[cfg(unix)]
+    #[test]
+    fn list_dir_script_skips_names_and_targets_that_would_split_a_record() {
+        use std::os::unix::fs::symlink;
+        let has_stat_c = std::process::Command::new("stat")
+            .args(["-c", "%s", "/"])
+            .output()
+            .is_ok_and(|o| o.status.success());
+        if !has_stat_c {
+            eprintln!("skipped: `stat -c` is not available here");
+            return;
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let d = dir.path();
+        std::fs::write(d.join("ok.txt"), b"x").expect("write");
+        std::fs::write(d.join("new\nline"), b"x").expect("write");
+        std::fs::write(d.join("tab\tname"), b"x").expect("write");
+        symlink("x\n../../.zshrc\tf\t1\t1\t644\tf\t", d.join("forger")).expect("symlink");
+        let mut args: Vec<std::path::PathBuf> = std::fs::read_dir(d)
+            .expect("read_dir")
+            .map(|e| e.expect("entry").path())
+            .collect();
+        args.sort();
+        let out = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(LIST_DIR_SCRIPT)
+            .arg("sh")
+            .args(&args)
+            .output()
+            .expect("run sh");
+        let text = String::from_utf8_lossy(&out.stdout);
+        let names: Vec<String> = parse_find_output(&text, &d.to_string_lossy())
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(names, ["ok.txt"], "script output: {text:?}");
     }
 }

@@ -109,7 +109,8 @@ fn attrs_to_file_entry(
 
 /// List a remote directory, mapping each row into a [`FileEntry`].
 ///
-/// Filters out `.` and `..`. `read_dir` returns lstat-style attributes, so
+/// Filters out `.`, `..` and names that are not one path component
+/// ([`crate::files::entry_name::is_listable_name`]). `read_dir` returns lstat-style attributes, so
 /// `is_symlink` flags the link itself; for link rows only, the target is
 /// resolved with a best-effort `read_link` (a plain file never triggers the
 /// extra round-trip, and a failed `read_link` yields `None` rather than an
@@ -121,7 +122,9 @@ pub async fn list_dir(sftp: &RusshSftp, path: &str) -> Result<Vec<FileEntry>, Ru
     let mut result = Vec::new();
     for entry in entries {
         let name = entry.file_name();
-        if name == "." || name == ".." {
+        // `.`, `..` and any name that is not one path component (`../../x`, a
+        // NUL) name no real entry; a hostile server could send them (#7293).
+        if !crate::files::entry_name::is_listable_name(&name) {
             continue;
         }
         let meta = entry.metadata();

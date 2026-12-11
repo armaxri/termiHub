@@ -52,34 +52,14 @@ pub const MAX_BYTE_STAGED_BYTES: u64 = 1024 * 1024 * 1024;
 /// Name of the staging root beneath the app cache dir.
 pub const STAGING_DIR_NAME: &str = "drag-out";
 
-/// Characters that are invalid in a file name on at least one supported OS.
-const INVALID_NAME_CHARS: &[char] = &['/', '\\', '<', '>', ':', '"', '|', '?', '*', '\0'];
-
 /// Reduce a remote entry name to a single, safe local file-name component.
 ///
 /// The name comes from a remote listing, so a hostile server could send
-/// `../../.bashrc`: separators and characters invalid on any supported OS become
-/// `_`, control characters are dropped, and a name that would still resolve to
-/// the directory itself (`""`, `.`, `..`) falls back to `download`.
+/// `../../.bashrc`. The staging folder is private, so the name is rewritten
+/// rather than refused: see the shared rule,
+/// [`termihub_core::files::entry_name::sanitize_entry_name`] (#7293).
 pub fn sanitize_staged_name(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
-        .filter(|c| !c.is_control() || *c == '\0')
-        .map(|c| {
-            if INVALID_NAME_CHARS.contains(&c) {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    // Windows silently strips trailing dots/spaces, which could collide names.
-    let trimmed = cleaned.trim_end_matches(['.', ' ']);
-    if trimmed.is_empty() {
-        "download".to_string()
-    } else {
-        trimmed.to_string()
-    }
+    termihub_core::files::entry_name::sanitize_entry_name(name)
 }
 
 /// Make `base` unique within `used` (compared case-insensitively, as on macOS
