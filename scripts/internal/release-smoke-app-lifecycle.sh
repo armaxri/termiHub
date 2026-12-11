@@ -802,13 +802,15 @@ portable_double_launch() {
   if alive "$second"; then
     # Its error dialog is up; dismiss it the way a user clicks OK. The dialog
     # belongs to the app, which is the launched process or (an .AppImage file)
-    # a process under it: deepest first, the launched one last.
+    # a process under it. A window close only succeeds on the process that owns
+    # the dialog, so the first success ends the search; a plain SIGTERM is
+    # "delivered" to any process, so it goes to all of them.
     local owner dismissed=false
     for ((i = 0; i < 10; i++)); do
-      for owner in $(descendants "$second") "$second"; do
-        if dismiss_dialog "$owner"; then
+      for owner in "$second" $(descendants "$second"); do
+        if dismiss_dialog "$owner" 2>/dev/null; then
           dismissed=true
-          break
+          [ "$CLOSE" = sigterm ] || break
         fi
       done
       [ "$dismissed" = true ] && break

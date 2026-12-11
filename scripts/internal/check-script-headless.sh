@@ -732,7 +732,7 @@ touch "$LS/portable-image/portable.marker"
 cat >"$LS/portable-image/stub.AppImage" <<'IMAGE'
 #!/usr/bin/env bash
 here="$(cd "$(dirname "$0")" && pwd)"
-trap '' TERM
+trap : TERM # not ignored: an ignored signal would be inherited, untrappable, by the app
 STUB_BASE="$here" "$here/image/stub-app" "$@" &
 wait $!
 code=$?
