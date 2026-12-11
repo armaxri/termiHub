@@ -589,6 +589,72 @@ async fn download_of_a_folder_path_fails_and_lands_no_content() {
     run.await.expect("executor task");
 }
 
+/// A download that fails for good leaves the file it would have replaced
+/// exactly as it was (#7299): nothing is written under the real name before
+/// the transfer has completed.
+#[tokio::test]
+async fn a_failed_download_keeps_the_file_it_would_replace() {
+    const ORIGINAL: &[u8] = b"the good copy the user already had";
+    let server = MockFtpServer::start(MockFtpOptions::default()).await;
+    server.put("/pub/inner.bin", &content(64), MTIME);
+    let dir = tempfile::tempdir().expect("tempdir");
+    let local = dir.path().join("data.bin");
+    std::fs::write(&local, ORIGINAL).expect("seed original");
+    let reg = TransferRegistry::new();
+    let handle = reg.enqueue(
+        "ftp-keep",
+        "ftp-session",
+        TransferDirection::Download,
+        "data.bin",
+        "/pub",
+        0,
+    );
+    let (sink, _events) = recording_sink();
+
+    // `RETR` on a folder is refused, so every attempt fails after the local
+    // destination has been opened.
+    let run = tokio::spawn(run_ftp_transfer(
+        server.config(),
+        FtpDirection::Download,
+        "/pub".to_string(),
+        s(&local),
+        handle.clone(),
+        reg.clone(),
+        sink,
+        0,
+    ));
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        while !matches!(
+            handle.state(),
+            TransferState::Failed {
+                retryable: false,
+                ..
+            }
+        ) {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the download fails for good");
+    assert!(
+        std::fs::read(&local).expect("read original") == ORIGINAL,
+        "a failed download must not truncate the file it would replace"
+    );
+
+    reg.cancel("ftp-keep");
+    run.await.expect("executor task");
+    assert!(std::fs::read(&local).expect("read original") == ORIGINAL);
+    let left: Vec<_> = std::fs::read_dir(dir.path())
+        .expect("list")
+        .map(|e| e.expect("entry").file_name())
+        .collect();
+    assert_eq!(
+        left.len(),
+        1,
+        "no temp file left after the cancel: {left:?}"
+    );
+}
+
 // --- Cancel while the probe is parked (#4672) ---
 
 /// A server that accepts the control connection and never sends its greeting
