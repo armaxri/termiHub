@@ -12,6 +12,7 @@ pub mod connector;
 pub mod exec;
 mod file_browser;
 pub mod handler;
+mod hop_stream;
 pub mod host_key;
 pub mod install_key;
 pub mod jump_host;
