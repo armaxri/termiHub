@@ -466,6 +466,62 @@ fn exited_ssh_shell_reports_its_status_on_connection_exit() {
     assert_eq!(exit["params"]["end_cause"], "remote_closed", "{exit}");
 }
 
+/// #7301: a second session's connect waits for its one-time code — for as
+/// long as the user takes — and the first session's terminal keeps printing
+/// meanwhile. Before, the agent held every session's output until the waiting
+/// `connection.create` finished.
+#[test]
+fn another_sessions_output_flows_while_a_create_waits_for_its_otp() {
+    let fixture = Fixture::start();
+    let mut agent = StdioAgent::spawn(&fixture);
+    agent.initialize(true);
+    let first = create_session(&mut agent, &fixture);
+    attach_shell(&mut agent, &fixture, &first);
+
+    // Type into the first session and start the second connect right behind
+    // it: the echo comes back while that connect waits for its code.
+    let marker = "output-during-otp-wait";
+    let write = agent.send(
+        pm::CONNECTION_WRITE,
+        json!({
+            "session_id": first,
+            "data": base64::engine::general_purpose::STANDARD.encode(format!("{marker}\n")),
+        }),
+    );
+    let create = agent.start_create(fixture.ssh_config("password"));
+    let request_id = agent.expect_otp_prompt(fixture.port());
+
+    // The prompt is unanswered, so the create is still in flight.
+    agent.wait_for("the first session's output during the OTP wait", |m| {
+        m["method"] == pm::CONNECTION_OUTPUT
+            && m["params"]["session_id"] == json!(first)
+            && decode_output(m).contains(marker)
+    });
+    assert!(
+        !agent
+            .stash
+            .iter()
+            .any(|m| m["id"] == json!(create) && m.get("method").is_none()),
+        "the create must still be waiting for its code"
+    );
+    assert!(agent.response(write).get("error").is_none());
+
+    agent.respond(&request_id, Some(GOOD_CODE));
+    let resp = agent.response(create);
+    let second = resp["result"]["session_id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("create failed: {resp}"))
+        .to_string();
+    if let Some(guard) = DaemonGuard::discover(&session_endpoint_in(agent.home.path(), &second)) {
+        agent.daemons.push(guard);
+    }
+
+    for session_id in [first, second] {
+        let close = agent.rpc(pm::CONNECTION_CLOSE, json!({"session_id": session_id}));
+        assert!(close.get("error").is_none(), "close failed: {close}");
+    }
+}
+
 /// Dismissing the dialog fails the create with the typed `AUTH_CANCELLED`, and
 /// the code is never sent to the server.
 #[test]

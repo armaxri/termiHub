@@ -501,6 +501,21 @@ impl russh::server::Handler for FakeAgentHandler {
                         let chunks = params["chunks"].as_u64().unwrap_or(0);
                         let size = params["size"].as_u64().unwrap_or(1) as usize;
                         let b64 = base64::engine::general_purpose::STANDARD;
+                        let reply = serde_json::json!({ "jsonrpc": "2.0", "id": id, "result": {} });
+                        // `"reply": "first"` answers before the output, the
+                        // order of an agent that holds every notification
+                        // while a request is in flight (before 0.55.0, #7301).
+                        // By default the output comes first, as a newer agent
+                        // writes another session's output during a request.
+                        let reply_first = params["reply"] == "first";
+                        if reply_first
+                            && handle
+                                .data(channel, ndjson_line(&reply).into_bytes())
+                                .await
+                                .is_err()
+                        {
+                            return;
+                        }
                         for i in 0..chunks {
                             // Each chunk is filled with its own index byte, so
                             // a lost or reordered chunk is visible.
@@ -518,8 +533,9 @@ impl russh::server::Handler for FakeAgentHandler {
                                 return;
                             }
                         }
-                        let reply = serde_json::json!({ "jsonrpc": "2.0", "id": id, "result": {} });
-                        let _ = handle.data(channel, ndjson_line(&reply).into_bytes()).await;
+                        if !reply_first {
+                            let _ = handle.data(channel, ndjson_line(&reply).into_bytes()).await;
+                        }
                     });
                 }
                 Some("fake.flood") => {
