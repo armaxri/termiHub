@@ -81,8 +81,8 @@ VARIANT_PORT_OFFSETS: Mapping[str, int] = {
     "sftponly": 16,
 }
 
-#: The fixture-specific SSH hosts the native target serves on macOS (#5423):
-#: conftest fixture -> the variants it brings up.
+#: The fixture-specific SSH hosts the native target serves (#5423): conftest
+#: fixture -> the variants it brings up. Where: :data:`HOST_FIXTURE_PLATFORMS`.
 HOST_FIXTURES: Mapping[str, tuple[str, ...]] = {
     "ssh_permission_fixtures": ("sudo", "nosudo"),
     "ssh_banner_fixtures": ("banner",),
@@ -99,8 +99,21 @@ HOST_VARIANT_FLAGS: Mapping[str, tuple[str, ...]] = {
     "sftponly": ("--sftp-only",),
 }
 
-#: Where the native target serves :data:`HOST_FIXTURES`: the macOS fixture.
-HOST_PLATFORMS: tuple[str, ...] = ("darwin",)
+#: Where the native target serves each of :data:`HOST_FIXTURES`. The macOS
+#: fixture serves them all. The Windows one (#7324) serves the banner and
+#: SFTP-only hosts, which need nothing but sshd config; the sudo hosts need
+#: ``sudo`` and a second user's POSIX permissions, which Windows has not.
+HOST_FIXTURE_PLATFORMS: Mapping[str, tuple[str, ...]] = {
+    "ssh_permission_fixtures": ("darwin",),
+    "ssh_banner_fixtures": ("darwin", "win32"),
+    "ssh_sftp_only_fixtures": ("darwin", "win32"),
+}
+
+#: The file the Windows SFTP-only host's user may read and not write (#7324),
+#: as ``<home>/<dir>/<name>``: the fixture's stand-in for the root-owned
+#: ``/etc/hostname`` (``native-sshd-fixture.ps1``, ``-SftpOnly``).
+WINDOWS_READ_ONLY_DIR = "termihub-readonly"
+WINDOWS_READ_ONLY_NAME = "hostname"
 
 #: The ``nosudo`` host's login user: the fixture's second dedicated user,
 #: with the same password and keys and no sudo rule (``--second-user``).
@@ -128,13 +141,17 @@ def serves_agent_variants(platform: str = sys.platform) -> bool:
     return platform in AGENT_VARIANT_PLATFORMS
 
 
-def serves_hosts(platform: str = sys.platform) -> bool:
-    """Whether the native target stands in for :data:`HOST_FIXTURES` here.
+def serves_host(fixture: str, platform: str = sys.platform) -> bool:
+    """Whether the native target stands in for host fixture ``fixture`` here.
 
-    macOS only, like the agent: the hosts are variants of the macOS fixture's
-    root sshd, and the suites type POSIX shell commands.
+    ``fixture`` is a key of :data:`HOST_FIXTURES`; anything else is not served.
     """
-    return platform in HOST_PLATFORMS
+    return platform in HOST_FIXTURE_PLATFORMS.get(fixture, ())
+
+
+def served_host_fixtures(platform: str = sys.platform) -> frozenset[str]:
+    """The :data:`HOST_FIXTURES` the native target stands in for on ``platform``."""
+    return frozenset(name for name in HOST_FIXTURES if serves_host(name, platform))
 
 
 def served_fixtures(platform: str = sys.platform) -> frozenset[str]:
@@ -144,8 +161,7 @@ def served_fixtures(platform: str = sys.platform) -> frozenset[str]:
         served |= PLAIN_AGENT_FIXTURES
     if serves_agent_variants(platform):
         served |= AGENT_VARIANT_FIXTURES
-    if serves_hosts(platform):
-        served |= set(HOST_FIXTURES)
+    served |= served_host_fixtures(platform)
     return frozenset(served)
 
 
@@ -192,6 +208,38 @@ def fixture_argv(
             *extra,
         ]
     return ["bash", str(_FIXTURE_SH), action, "--dir", state_dir, *extra]
+
+
+#: ``variant-up`` / ``variant-log`` flags as the PowerShell twin spells them
+#: (#7324). It has no other: a variant there is the banner or SFTP-only host.
+_WINDOWS_VARIANT_FLAGS: Mapping[str, str] = {
+    "--variant": "-Variant",
+    "--port": "-Port",
+    "--banner": "-Banner",
+    "--sftp-only": "-SftpOnly",
+}
+
+
+def variant_argv(
+    action: str, state_dir: str, *args: str, platform: str = sys.platform
+) -> list[str]:
+    """The command that runs variant ``action`` with its ``.sh``-style ``args``.
+
+    On Windows the flags are translated for the PowerShell twin
+    (:func:`fixture_argv`); a flag it does not have is a :class:`ValueError`
+    rather than a call that quietly brings up a different host.
+    """
+    if platform != "win32":
+        return ["bash", str(_FIXTURE_SH), action, *args, "--dir", state_dir]
+    translated = []
+    for arg in args:
+        if not arg.startswith("--"):
+            translated.append(arg)
+        elif arg in _WINDOWS_VARIANT_FLAGS:
+            translated.append(_WINDOWS_VARIANT_FLAGS[arg])
+        else:
+            raise ValueError(f"the Windows native sshd fixture has no {arg} for {action}")
+    return fixture_argv(action, state_dir, *translated, platform=platform)
 
 
 class NativeSshTargetError(RuntimeError):
@@ -1268,19 +1316,31 @@ class NativeAgentVariant:
     keyboard-interactive-only variant needs no key login of its own.
 
     The fixture-specific SSH hosts (#5423) are variants too, told apart by
-    their ``variant-up`` flags (:data:`HOST_VARIANT_FLAGS`).
+    their ``variant-up`` flags (:data:`HOST_VARIANT_FLAGS`). On Windows
+    (#7324) only the banner and SFTP-only hosts exist: the PowerShell twin
+    starts them for the fixture's one test user, whose profile is the home of
+    every variant (no ``SetEnv``, so ``env`` and ``kbdint`` are refused there).
     """
 
-    def __init__(self, target: NativeSshTarget, name: str) -> None:
+    def __init__(
+        self, target: NativeSshTarget, name: str, *, platform: str = sys.platform
+    ) -> None:
         self.target = target
         self.name = name
         self.port = variant_port(target, name)
-        self.control = NativeSshServerControl(target)
+        self.control = NativeSshServerControl(target, platform=platform)
+        self._platform = platform
         self._dir = Path(target.state_dir) / "variants" / name
 
     def _fixture(self, *args: str, timeout: float = 120.0) -> str:
+        try:
+            argv = variant_argv(
+                args[0], self.target.state_dir, *args[1:], platform=self._platform
+            )
+        except ValueError as exc:
+            raise NativeSshExecError(f"variant {self.name}: {exc}") from exc
         result = subprocess.run(
-            ["bash", str(_FIXTURE_SH), *args, "--dir", self.target.state_dir],
+            argv,
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -1322,6 +1382,11 @@ class NativeAgentVariant:
         more ``variant-up`` flags (:data:`HOST_VARIANT_FLAGS`).
         """
         args = ["variant-up", "--variant", self.name, "--port", str(self.port)]
+        if self._platform == "win32" and (env or kbdint):
+            raise NativeSshExecError(
+                f"variant {self.name}: the Windows native sshd fixture has no per-variant "
+                "env and no keyboard-interactive host"
+            )
         for key, value in (env or {}).items():
             args += ["--setenv", f"{key}={value}"]
         if kbdint:

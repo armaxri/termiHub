@@ -990,7 +990,7 @@ function Invoke-Up([int]$ListenPort, [string]$AgentSource, [bool]$ToGitHubEnv, [
     Write-FixtureEnvironment $ToGitHubEnv
 }
 
-# ── Fixture-specific hosts (#7324) ────────────────────────────────────────────
+# ---- Fixture-specific hosts (#7324) ----
 function Get-VariantSshd([string]$Name) {
     # The sshd instance of variant $Name, in the shape of $MainSshd.
     if ($Name -cnotmatch '^[a-z0-9-]+$') {

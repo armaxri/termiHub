@@ -14,6 +14,9 @@ import { fileURLToPath } from "node:url";
 
 const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), "native-sshd-fixture.ps1");
 const HAS_PWSH = spawnSync("pwsh", ["-NoProfile", "-Command", "exit 0"]).status === 0;
+// The suites that write a config stand a shell script in for sshd.exe (its
+// `-t` check), which Windows cannot run; there the real sshd is the judge.
+const HAS_FAKE_SSHD = HAS_PWSH && process.platform !== "win32";
 
 /** Define the named functions of the fixture, then run `body`. */
 function run(functions, body) {
@@ -57,7 +60,9 @@ Write-Output "PARAMS $(($param | ForEach-Object { $_.Name.VariablePath.UserPath 
     const actions = out.find((l) => l.startsWith("ACTIONS")).split(" ");
     expect(actions).toEqual(expect.arrayContaining(["variant-up", "variant-log", "down"]));
     const params = out.find((l) => l.startsWith("PARAMS")).split(" ");
-    expect(params).toEqual(expect.arrayContaining(["Variant", "Port", "Banner", "SftpOnly", "Dir"]));
+    expect(params).toEqual(
+      expect.arrayContaining(["Variant", "Port", "Banner", "SftpOnly", "Dir"])
+    );
   });
 });
 
@@ -134,7 +139,7 @@ Write-Output "COUNT $(@(Get-VariantSshdList).Count)"
   });
 });
 
-describe.skipIf(!HAS_PWSH)("the variant's sshd_config", () => {
+describe.skipIf(!HAS_FAKE_SSHD)("the variant's sshd_config", () => {
   let root;
   beforeEach(() => {
     root = mkdtempSync(path.join(tmpdir(), "native-sshd-config-"));
@@ -225,7 +230,7 @@ describe.skipIf(!HAS_PWSH)("Test-ExecAnswersAsUser", () => {
   });
 });
 
-describe.skipIf(!HAS_PWSH)("Invoke-VariantUp", () => {
+describe.skipIf(!HAS_FAKE_SSHD)("Invoke-VariantUp", () => {
   let root;
   beforeEach(() => {
     root = mkdtempSync(path.join(tmpdir(), "native-sshd-up-"));
@@ -299,7 +304,8 @@ ${call}
   });
 
   it("restarts a known variant on its recorded port, and refuses another", () => {
-    const first = "Invoke-VariantUp -Name banner -WantPort 22415 -WithBanner $true -WithSftpOnly $false";
+    const first =
+      "Invoke-VariantUp -Name banner -WantPort 22415 -WithBanner $true -WithSftpOnly $false";
     const again = up(
       `${first} | Out-Null; Invoke-VariantUp -Name banner -WantPort 0 -WithBanner $true -WithSftpOnly $false`
     );

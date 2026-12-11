@@ -1806,6 +1806,27 @@ CI unless `TERMIHUB_NATIVE_SSHD_ALLOW_SYSTEM_USER=1` is set, and they need that
 fixture's root sshd. `down` removes the drop-in, the file and the second user,
 and only the fixed paths and names it recorded in the state dir.
 
+**Banner and SFTP-only hosts on Windows (#7324).** The Windows fixture
+(`native-sshd-fixture.ps1 -Action variant-up`) serves those two hosts as well,
+on the same ports (`+15` banner, `+16` sftponly). Each is one more
+Win32-OpenSSH sshd for the fixture's test user, with its own scheduled task
+(`termihub-native-sshd-v-<name>`) and its config, log and port under
+`<state dir>\variants\<name>`:
+
+- `-Banner`: a pre-auth `Banner` with the text of the `ssh-banner` image. There
+  is no MOTD: the variants share the test user's profile, so a line printed by
+  its login shell would reach the main sshd's suites too.
+- `-SftpOnly`: `ForceCommand internal-sftp`. Windows has no `/etc`, so the
+  fixture writes the file the suite opens read-only into the test user's home,
+  `termihub-readonly\hostname`: owned by Administrators, the test user may only
+  read it. The suite enters it straight from the home directory.
+
+`variant-up` proves the host before it returns: login and SFTP, the banner
+text on the banner host, and a refused exec on the SFTP-only host. `down`
+stops the variants and removes their tasks and the read-only file. The sudo
+hosts stay off Windows (no `sudo`, no POSIX permissions), and so do the
+keyboard-interactive and X11 hosts.
+
 Which suites run where:
 
 | Suite(s)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | macOS                                                                                           | Windows                                                                                      |
@@ -1814,7 +1835,8 @@ Which suites run where:
 | `test_ssh_monitoring.py`, `test_ssh_monitoring_settings.py`, `test_ssh.py` (monitoring)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | yes: the stats command detects macOS and reads `sysctl`, `vm_stat`, `top` and `netstat` (#5471) | yes: the MSYS runtime behind the Git Bash login emulates `/proc`                             |
 | `test_file_browser_remote_to_local.py`, `test_remote_agent_live.py`, `test_agent_update_banner_live.py`, `test_agent_crash_notice_live.py`, `test_remote_agent.py`                                                                                                                                                                                                                                                                                                                                                                                                                        | yes                                                                                             | yes (#5511): a host agent at the app's deploy location; the agent definitions carry its path |
 | the agent-host variants (Apply Now, real swap, keyboard-interactive)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | yes                                                                                             | no: extra sshds of the fixture that only the macOS fixture starts                            |
-| `test_editor_permissions_live.py`, `test_ssh_banner.py`, `test_sftp_only_host_live.py`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | yes                                                                                             | no: no sudo, banner or SFTP-only host on the Windows fixture yet                             |
+| `test_ssh_banner.py`, `test_sftp_only_host_live.py`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | yes                                                                                             | yes (#7324): `variant-up` of the Windows fixture                                             |
+| `test_editor_permissions_live.py`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | yes                                                                                             | no: Windows has no sudo host                                                                 |
 
 **What stays on the Linux lane in `tests/system/`.** These suites still skip on
 macOS and Windows. Each skip reason has a capped fragment in
@@ -1825,7 +1847,7 @@ that reason fails the lane:
 | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `test_telnet.py`, `test_ftp_file_browser_live.py`, `test_vnc_file_transfer.py`, the Tight-JPEG and VeNCrypt suites of `test_vnc.py` | need a telnet daemon, the `ftp-server` container, or Xvfb-backed VNC servers                                                                          |
 | `test_ssh_kbd_interactive.py`, X11 suites                                                                                           | fixture-specific servers: a two-factor PAM module, X11 forwarding                                                                                     |
-| `test_ssh_banner.py`, `test_editor_permissions_live.py`, `test_sftp_only_host_live.py` (Windows only)                               | fixture-specific servers: a pre-auth banner, sudo/no-sudo hosts with a root-owned file, a `ForceCommand internal-sftp` host                           |
+| `test_editor_permissions_live.py` (Windows only)                                                                                    | fixture-specific servers: sudo/no-sudo hosts with a root-owned file                                                                                   |
 | `test_network_tools_agent_live.py`                                                                                                  | on the native target the agent host is this computer, so "the agent's sockets, not this computer's" cannot be told apart (its own skip reason, #5449) |
 
 The render, status-bar, resize and reconnect suites of `test_vnc.py` do run on
