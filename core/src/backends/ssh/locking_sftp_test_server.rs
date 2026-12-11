@@ -4,6 +4,9 @@
 //! handle is open for writing, no other handle of any session opens the file,
 //! and a file with an open handle is not removed. Both answer a bare `Failure`.
 //! A close can be slow, or fail.
+//!
+//! It can also offer `posix-rename@openssh.com` and report links and modes,
+//! for the tests of how an upload replaces a file (#7299).
 
 // Test-support code: a poisoned lock is a bug in the test, and panicking is the
 // right way to report it.
@@ -16,7 +19,7 @@ use std::time::Duration;
 use russh::server::{Auth, Msg, Session};
 use russh::{Channel, ChannelId};
 use russh_sftp::protocol::{
-    Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, Status, StatusCode, Version,
+    Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, Packet, Status, StatusCode, Version,
 };
 
 use super::ki_test_server::server_config;
@@ -38,6 +41,16 @@ pub(crate) struct Disk {
     pub hold_writes: bool,
     /// Writes that arrived.
     pub writes: usize,
+    /// Advertise and serve `posix-rename@openssh.com`.
+    pub posix_rename: bool,
+    /// Paths that are symbolic links (to a file of the same contents).
+    pub symlinks: std::collections::HashSet<String>,
+    /// Link counts the folder listing reports (default 1).
+    pub links: HashMap<String, u64>,
+    /// Permission bits per path (default `0o644`).
+    pub modes: HashMap<String, u32>,
+    /// `posix-rename@openssh.com` requests served: `(from, to)`.
+    pub renames: Vec<(String, String)>,
 }
 
 impl Disk {
@@ -67,7 +80,16 @@ struct Open {
 struct Subsystem {
     disk: SharedDisk,
     handles: HashMap<String, Open>,
+    /// Folder handles: the folder until it has been listed.
+    dirs: HashMap<String, Option<String>>,
     next: u64,
+}
+
+/// Split an SSH `string` off the front of `data`.
+fn ssh_string(data: &[u8]) -> Option<(String, &[u8])> {
+    let len = u32::from_be_bytes(data.get(..4)?.try_into().ok()?) as usize;
+    let bytes = data.get(4..4 + len)?;
+    Some((String::from_utf8(bytes.to_vec()).ok()?, &data[4 + len..]))
 }
 
 fn status(id: u32) -> Status {
@@ -105,7 +127,78 @@ impl russh_sftp::server::Handler for Subsystem {
         _version: u32,
         _extensions: HashMap<String, String>,
     ) -> Result<Version, Self::Error> {
-        Ok(Version::new())
+        let mut version = Version::new();
+        if self.disk.lock().expect("disk").posix_rename {
+            version
+                .extensions
+                .insert(super::POSIX_RENAME.to_string(), "1".to_string());
+        }
+        Ok(version)
+    }
+
+    async fn extended(
+        &mut self,
+        id: u32,
+        request: String,
+        data: Vec<u8>,
+    ) -> Result<Packet, Self::Error> {
+        let mut disk = self.disk.lock().expect("disk");
+        if request != super::POSIX_RENAME || !disk.posix_rename {
+            return Err(StatusCode::OpUnsupported);
+        }
+        let (from, rest) = ssh_string(&data).ok_or(StatusCode::BadMessage)?;
+        let (to, _) = ssh_string(rest).ok_or(StatusCode::BadMessage)?;
+        if disk.open(&from) != (0, 0) {
+            return Err(StatusCode::Failure);
+        }
+        let file = disk.files.remove(&from).ok_or(StatusCode::NoSuchFile)?;
+        disk.files.insert(to.clone(), file);
+        let mode = disk.modes.remove(&from);
+        match mode {
+            Some(mode) => disk.modes.insert(to.clone(), mode),
+            None => disk.modes.remove(&to),
+        };
+        disk.symlinks.remove(&to);
+        disk.links.remove(&to);
+        disk.renames.push((from, to));
+        Ok(Packet::Status(status(id)))
+    }
+
+    async fn opendir(&mut self, id: u32, path: String) -> Result<Handle, Self::Error> {
+        self.next += 1;
+        let handle = format!("d{}", self.next);
+        self.dirs.insert(handle.clone(), Some(path));
+        Ok(Handle { id, handle })
+    }
+
+    async fn readdir(&mut self, id: u32, handle: String) -> Result<Name, Self::Error> {
+        let dir = self
+            .dirs
+            .get_mut(&handle)
+            .ok_or(StatusCode::Failure)?
+            .take()
+            .ok_or(StatusCode::Eof)?;
+        let prefix = if dir.ends_with('/') {
+            dir
+        } else {
+            format!("{dir}/")
+        };
+        let disk = self.disk.lock().expect("disk");
+        let files = disk
+            .files
+            .keys()
+            .filter_map(|p| p.strip_prefix(&prefix).map(|name| (p, name)))
+            .filter(|(_, name)| !name.contains('/'))
+            .map(|(path, name)| {
+                let links = disk.links.get(path).copied().unwrap_or(1);
+                File {
+                    filename: name.to_string(),
+                    longname: format!("-rw-r--r-- {links} u g 0 Jan 01 2025 {name}"),
+                    attrs: FileAttributes::default(),
+                }
+            })
+            .collect();
+        Ok(Name { id, files })
     }
 
     async fn open(
@@ -142,6 +235,9 @@ impl russh_sftp::server::Handler for Subsystem {
     }
 
     async fn close(&mut self, id: u32, handle: String) -> Result<Status, Self::Error> {
+        if self.dirs.remove(&handle).is_some() {
+            return Ok(status(id));
+        }
         let lag = self.disk.lock().expect("disk").close_lag;
         tokio::time::sleep(lag).await;
         let open = self.handles.remove(&handle).ok_or(StatusCode::Failure)?;
@@ -204,11 +300,12 @@ impl russh_sftp::server::Handler for Subsystem {
     async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
         let disk = self.disk.lock().expect("disk");
         let file = disk.files.get(&path).ok_or(StatusCode::NoSuchFile)?;
+        let mode = disk.modes.get(&path).copied().unwrap_or(0o644);
         Ok(Attrs {
             id,
             attrs: FileAttributes {
                 size: Some(file.len() as u64),
-                permissions: Some(0o100_644),
+                permissions: Some(0o100_000 | mode),
                 mtime: Some(1_762_862_400),
                 atime: Some(1_762_862_400),
                 ..FileAttributes::default()
@@ -217,7 +314,12 @@ impl russh_sftp::server::Handler for Subsystem {
     }
 
     async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
-        self.stat(id, path).await
+        let link = self.disk.lock().expect("disk").symlinks.contains(&path);
+        let mut attrs = self.stat(id, path).await?;
+        if link {
+            attrs.attrs.permissions = Some(0o120_777);
+        }
+        Ok(attrs)
     }
 
     async fn setstat(
@@ -233,6 +335,9 @@ impl russh_sftp::server::Handler for Subsystem {
         let file = disk.files.get_mut(&path).ok_or(StatusCode::NoSuchFile)?;
         if let Some(size) = attrs.size {
             file.resize(usize::try_from(size).map_err(|_| StatusCode::Failure)?, 0);
+        }
+        if let Some(mode) = attrs.permissions {
+            disk.modes.insert(path, mode & 0o7777);
         }
         Ok(status(id))
     }
@@ -292,6 +397,7 @@ impl russh::server::Handler for Server {
         let subsystem = Subsystem {
             disk: self.disk.clone(),
             handles: HashMap::new(),
+            dirs: HashMap::new(),
             next: 0,
         };
         russh_sftp::server::run(stream.into_stream(), subsystem).await;

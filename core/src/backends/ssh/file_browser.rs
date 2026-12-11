@@ -211,6 +211,14 @@ impl SftpFileBrowser {
         Ok(SftpTransferChannel { sftp })
     }
 
+    /// The authenticated SSH session this browser rides, connecting first.
+    async fn session_handle(&self) -> Result<Arc<SshSession>, FileError> {
+        self.ensure_connected().await?;
+        let guard = self.state.lock().await;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
+        Ok(state.session.clone())
+    }
+
     /// Best-effort size (in bytes) of a remote file via SFTP `stat`.
     ///
     /// Returns `0` when the size is unavailable — the transfer UI treats
@@ -1060,6 +1068,10 @@ impl SftpAdvancedOps for SftpFileBrowser {
         .await
     }
 }
+
+#[path = "sftp_replace.rs"]
+mod replace;
+pub use replace::{ReplacePlan, POSIX_RENAME};
 
 #[cfg(test)]
 #[path = "file_browser_shared_fs_tests.rs"]
