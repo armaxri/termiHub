@@ -33,6 +33,12 @@
 //!   `APPIMAGE_ORIGINAL_<NAME>`, that value is restored as it was and the
 //!   saved copy is removed. Tauri's `AppRun` saves none; stripping is what
 //!   applies there.
+//!
+//! AppImages exist only on Linux. Elsewhere [`HostEnv::current`] is always
+//! empty and [`appimage_file`] always `None`, without reading the
+//! environment. [`HostEnv::from_vars`] and [`appimage_file_from`] read the
+//! variables as a POSIX system writes them (`:`-separated lists, `/`-rooted
+//! paths); on Windows, where neither holds, they find no AppImage either.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -99,10 +105,21 @@ impl HostEnv {
         Self { changes }
     }
 
-    /// The changes for this process, worked out once on first use.
+    /// The changes for this process, worked out once on first use. Always
+    /// empty off Linux.
     pub fn current() -> &'static HostEnv {
         static CURRENT: OnceLock<HostEnv> = OnceLock::new();
-        CURRENT.get_or_init(|| match std::env::current_exe() {
+        CURRENT.get_or_init(|| {
+            if !cfg!(target_os = "linux") {
+                return Self::default();
+            }
+            Self::from_current_process()
+        })
+    }
+
+    /// [`HostEnv::from_vars`] over this process's environment and executable.
+    fn from_current_process() -> Self {
+        match std::env::current_exe() {
             Ok(exe) => {
                 let host = Self::from_vars(std::env::vars_os(), &exe);
                 #[cfg(feature = "tracing")]
@@ -116,7 +133,7 @@ impl HostEnv {
                 host
             }
             Err(_) => Self::default(),
-        })
+        }
     }
 
     /// Whether there is nothing to undo (always, outside an AppImage).
@@ -192,6 +209,9 @@ pub fn appimage_file() -> Option<&'static Path> {
     static CURRENT: OnceLock<Option<PathBuf>> = OnceLock::new();
     CURRENT
         .get_or_init(|| {
+            if !cfg!(target_os = "linux") {
+                return None;
+            }
             let exe = std::env::current_exe().ok()?;
             appimage_file_from(std::env::vars_os(), &exe)
         })
@@ -199,8 +219,13 @@ pub fn appimage_file() -> Option<&'static Path> {
 }
 
 /// `appdir` as a path when it is set and `exe` lies inside it: this process
-/// is the AppImage's own program.
+/// is the AppImage's own program. Never on Windows: no AppImage runs there,
+/// and its `;`-separated lists and drive-rooted paths are not what the rest
+/// of this module parses.
 fn own_appdir<'a>(appdir: Option<&'a OsStr>, exe: &Path) -> Option<&'a Path> {
+    if !cfg!(unix) {
+        return None;
+    }
     let appdir = Path::new(appdir.filter(|dir| !dir.is_empty())?);
     exe_is_inside(exe, appdir).then_some(appdir)
 }
