@@ -504,6 +504,7 @@ export interface Commands {
   install_shell_integration: { args: undefined; result: ShellIntegrationStatus };
   intent_dispatch: { args: { intent: Intent }; result: IntentAck };
   interpreters_among: { args: { programs: Array<string> }; result: Array<string> };
+  is_session_saver: { args: undefined; result: boolean };
   is_ssh_key_encrypted: { args: { path: string }; result: boolean };
   keep_embedded_server_running: { args: { serverId: string }; result: unknown };
   kill_process: { args: { sessionId: string; pid: number; signal: KillSignal }; result: unknown };

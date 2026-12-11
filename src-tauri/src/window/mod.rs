@@ -153,6 +153,39 @@ fn recover<T>(result: Result<T, PoisonError<T>>) -> T {
 // unit-testable without a running event loop; `lib.rs` calls them from the
 // `RunEvent` handler.
 
+/// Elect the window that saves the last session (#7303).
+///
+/// The last-session document is written by exactly one window, the *saver*; the
+/// others only report their layout slice. The role used to be tied to the label
+/// `main`, so once that window was gone (closed while another stayed open, or
+/// recreated by a macOS Dock reopen under a `win-N` label) nothing saved the
+/// session any more. The role is now elected from the live windows:
+///
+/// - the window labelled [`MAIN_WINDOW_LABEL`] while it exists;
+/// - otherwise the oldest surviving window (lowest `win-N` number, then label
+///   order for anything else).
+///
+/// The rule is a pure function of the live label set, so every window asking at
+/// the same time gets the same answer and two windows never both save.
+pub fn elect_session_saver<'a>(live_labels: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    fn rank(label: &str) -> (u8, u64, &str) {
+        if label == MAIN_WINDOW_LABEL {
+            return (0, 0, label);
+        }
+        match label
+            .strip_prefix("win-")
+            .and_then(|n| n.parse::<u64>().ok())
+        {
+            Some(n) => (1, n, label),
+            None => (2, 0, label),
+        }
+    }
+    live_labels
+        .into_iter()
+        .min_by(|a, b| rank(a).cmp(&rank(b)))
+        .map(str::to_string)
+}
+
 /// Whether app-wide teardown (tunnels, embedded/X servers, transfers, SFTP)
 /// should run when the **last** window is destroyed.
 ///
@@ -565,6 +598,30 @@ mod tests {
         HandoffRecord {
             tab: serde_json::json!({ "sessionId": session_id }),
         }
+    }
+
+    #[test]
+    fn main_is_the_session_saver_while_it_lives() {
+        assert_eq!(
+            elect_session_saver(["win-2", "main", "win-1"]).as_deref(),
+            Some("main")
+        );
+    }
+
+    #[test]
+    fn the_oldest_window_saves_once_main_is_gone() {
+        // #7303: closing `main` while other windows stay open hands the role on.
+        assert_eq!(
+            elect_session_saver(["win-10", "win-2", "win-3"]).as_deref(),
+            Some("win-2")
+        );
+    }
+
+    #[test]
+    fn a_dock_reopened_window_is_the_saver() {
+        // #7303: the macOS Dock reopen creates a lone `win-N`; it must save.
+        assert_eq!(elect_session_saver(["win-4"]).as_deref(), Some("win-4"));
+        assert_eq!(elect_session_saver(std::iter::empty::<&str>()), None);
     }
 
     #[test]
