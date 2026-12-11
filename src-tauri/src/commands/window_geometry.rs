@@ -13,7 +13,7 @@ use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
 
 use crate::commands::window_drop::{monitor_areas, WindowPlacement};
 use crate::window::geometry::{
-    place_saved_rect, window_frame, ScreenRect, WindowFrame, FALLBACK_FRAME,
+    place_saved_rect, window_frame, ScreenRect, WindowFrame, FALLBACK_FRAME, ZERO_FRAME_IS_MEASURED,
 };
 use crate::workspace::config::WorkspaceWindowGeometry;
 
@@ -46,7 +46,7 @@ fn saved_rect(geometry: &WorkspaceWindowGeometry) -> ScreenRect {
 }
 
 /// The frame (title bar, borders) of `window`: its outer size minus its inner
-/// size, or the platform's standard frame when it reports none (#7287).
+/// size, or the platform's standard frame when it cannot be measured (#7287).
 fn live_frame(window: &WebviewWindow) -> WindowFrame {
     let outer = window.outer_size().ok().map(|s| (s.width, s.height));
     let inner = window.inner_size().ok().map(|s| (s.width, s.height));
@@ -55,6 +55,7 @@ fn live_frame(window: &WebviewWindow) -> WindowFrame {
         inner,
         window.scale_factor().unwrap_or(1.0),
         window.is_decorated().unwrap_or(true),
+        ZERO_FRAME_IS_MEASURED,
         FALLBACK_FRAME,
     )
 }

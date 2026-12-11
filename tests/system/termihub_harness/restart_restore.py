@@ -17,6 +17,8 @@ corner and the inner size). The bridge's ``resizeWindow`` verb takes
 
 from __future__ import annotations
 
+import math
+import sys
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
@@ -253,12 +255,27 @@ class GeometryTarget:
     height: int
 
 
-def _frame(current: WindowGeometry) -> tuple[int, int]:
-    """The window frame (title bar, borders) around the inner area, physical."""
-    return (
-        max(0, current.outer.width - current.inner.width),
-        max(0, current.outer.height - current.inner.height),
-    )
+#: The title bar the app assumes on Linux when the live window reports none
+#: (``FALLBACK_FRAME`` in ``geometry.rs``), in logical pixels.
+LINUX_FALLBACK_FRAME = (0, 37)
+
+
+def _frame(current: WindowGeometry, platform: str = sys.platform) -> tuple[int, int]:
+    """The window frame (title bar, borders) the restore uses, physical.
+
+    Mirrors ``live_frame``/``window_frame`` in the app: the outer size minus
+    the inner size. On macOS and Windows a zero frame is a measurement and is
+    kept (``ZERO_FRAME_IS_MEASURED``); on Linux a window that reports no title
+    bar gets the fallback title bar at the window's scale instead.
+    """
+    width = max(0, current.outer.width - current.inner.width)
+    height = max(0, current.outer.height - current.inner.height)
+    if height == 0 and platform.startswith("linux"):
+        scale = current.scale if current.scale > 0 else 1.0
+        # Rust's f64::round: half away from zero.
+        fw, fh = LINUX_FALLBACK_FRAME
+        return (math.floor(fw * scale + 0.5), math.floor(fh * scale + 0.5))
+    return (width, height)
 
 
 def _fit_offset(start: int, offset: int, room: int) -> int:
@@ -275,7 +292,7 @@ def _nudge(position: int, step: int, low: int, high: int) -> int:
     return position
 
 
-def pick_target_geometry(current: WindowGeometry) -> GeometryTarget:
+def pick_target_geometry(current: WindowGeometry, platform: str = sys.platform) -> GeometryTarget:
     """A window rect on the current monitor that differs from ``current``.
 
     It covers :data:`TARGET_SHARE` of the work area (at least
@@ -295,7 +312,7 @@ def pick_target_geometry(current: WindowGeometry) -> GeometryTarget:
     """
     area = current.work_area()
     scale = current.scale if current.scale > 0 else 1.0
-    frame_w, frame_h = _frame(current)
+    frame_w, frame_h = _frame(current, platform)
     # One physical pixel per scale step of slack for rounding the logical size.
     slack = max(1, round(scale))
     # The largest logical inner size whose outer frame fits the work area.
@@ -329,7 +346,9 @@ def pick_target_geometry(current: WindowGeometry) -> GeometryTarget:
     return GeometryTarget(x, y, width, height)
 
 
-def clamp_problems(saved: SavedGeometry, current: WindowGeometry) -> list[str]:
+def clamp_problems(
+    saved: SavedGeometry, current: WindowGeometry, platform: str = sys.platform
+) -> list[str]:
     """Whether the restore's clamp would move ``saved`` (empty: it keeps it).
 
     The restore fits the window's whole outer frame, title bar included, into
@@ -339,7 +358,7 @@ def clamp_problems(saved: SavedGeometry, current: WindowGeometry) -> list[str]:
     that the clamp would move cannot come back to the pixel, whatever the app
     does right, so the check says so before the restart, not after it.
     """
-    frame_w, frame_h = _frame(current)
+    frame_w, frame_h = _frame(current, platform)
     outer = Rect(saved.x, saved.y, saved.width + frame_w, saved.height + frame_h)
     monitor = monitor_for_point(current.monitors, outer.center)
     if monitor is None:
