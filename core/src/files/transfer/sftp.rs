@@ -27,7 +27,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use crate::backends::ssh::{SftpFileBrowser, SftpTransferChannel};
+use crate::backends::ssh::{ReplacePlan, SftpFileBrowser, SftpTransferChannel};
 use crate::files::copy::run_chunked_copy;
 use tokio::io::AsyncWriteExt;
 use tracing::{debug, warn};
@@ -38,7 +38,7 @@ use super::attempt::{
     handle_attempt_error, local_fingerprint, local_partial_size, map_copy_outcome, open_local_dest,
     open_local_read, probe_timed_out, rehydrate_start_offset, settle_attempt, stop_reason,
     trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd, PartialProbe, Probed,
-    ProgressReporter, ResumeCursor, StopReason, RELEASE_TIMEOUT,
+    ProgressReporter, RemoteDest, ResumeCursor, StopReason, RELEASE_TIMEOUT,
 };
 use super::registry::{TransferHandle, TransferRegistry};
 use super::state::TransferEvent;
@@ -213,13 +213,16 @@ where
 async fn run_attempts(
     browser: &Arc<SftpFileBrowser>,
     direction: TransferDirection,
-    remote_path: &str,
+    remote: &RemoteDest,
     local: &LocalEnd,
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
     resume_mode: ResumeMode,
 ) -> AttemptsResult {
+    // A download reads the destination's path; an upload writes the partial
+    // when it is staged (#7299).
+    let remote_path = remote.path();
     let mut attempt = 0u32;
     loop {
         if handle.is_cancelled() {
@@ -346,7 +349,7 @@ async fn run_attempts(
                     })
                 }
                 TransferDirection::Upload => {
-                    upload_attempt(
+                    let outcome = upload_attempt(
                         &channel,
                         local.path(),
                         remote_path,
@@ -354,7 +357,16 @@ async fn run_attempts(
                         |t| reporter.report(t),
                         move || stop_reason(&stop_handle),
                     )
-                    .await
+                    .await?;
+                    // Only a completed upload replaces the destination.
+                    if let (AttemptOutcome::Completed { .. }, Some((work, dest))) =
+                        (outcome, remote.rename())
+                    {
+                        browser.replace_with(work, dest).await.map_err(|e| {
+                            SftpTransferError::Ssh(format!("move the upload into place: {e}"))
+                        })?;
+                    }
+                    Ok(outcome)
                 }
             }
         };
@@ -384,23 +396,61 @@ async fn run_attempts(
     }
 }
 
-/// Best-effort cleanup of a partial destination on cancel. A download removes
-/// only its own partial, never the destination (#7299).
+/// Best-effort cleanup of a partial destination on cancel. Either direction
+/// removes only what the transfer created, never a file the user had (#7299).
 async fn cleanup_partial(
     browser: &Arc<SftpFileBrowser>,
     direction: TransferDirection,
-    remote_path: &str,
+    remote: &RemoteDest,
     local: &LocalEnd,
 ) {
     match direction {
         TransferDirection::Download => local.discard().await,
-        TransferDirection::Upload => match browser.open_dedicated_channel().await {
-            Ok(ch) => {
-                if let Err(e) = ch.remove_partial(remote_path).await {
-                    debug!(error = %e, "could not remove partial SFTP upload (best-effort)");
-                }
+        TransferDirection::Upload => {
+            if let Some(path) = remote.removable() {
+                remove_remote_partial(browser, path).await;
             }
-            Err(e) => debug!(error = %e, "could not open channel to clean partial SFTP upload"),
+        }
+    }
+}
+
+/// Best-effort removal of a remote partial on a fresh channel.
+async fn remove_remote_partial(browser: &Arc<SftpFileBrowser>, path: &str) {
+    match browser.open_dedicated_channel().await {
+        Ok(ch) => {
+            if let Err(e) = ch.remove_partial(path).await {
+                debug!(error = %e, "could not remove partial SFTP upload (best-effort)");
+            }
+        }
+        Err(e) => debug!(error = %e, "could not open channel to clean partial SFTP upload"),
+    }
+}
+
+/// How an upload to `remote_path` writes it (#7299): staged when the server
+/// can replace the destination in one step, in place otherwise. The plan is
+/// cancel-aware and bounded (#4672); anything it cannot settle writes in place
+/// and keeps whatever is there.
+async fn plan_upload(
+    browser: &Arc<SftpFileBrowser>,
+    remote_path: &str,
+    handle: &TransferHandle,
+) -> RemoteDest {
+    let staged = RemoteDest::staged(remote_path, &handle.transfer_id);
+    let planned = guard_probe(
+        browser.plan_replace(remote_path, staged.path()),
+        handle,
+        STALL_TIMEOUT,
+    )
+    .await;
+    match planned {
+        Probed::Done(ReplacePlan::Staged) => staged,
+        Probed::Done(ReplacePlan::InPlace { existed }) => RemoteDest::InPlace {
+            dest: remote_path.to_string(),
+            existed,
+        },
+        Probed::Cancelled | Probed::TimedOut => RemoteDest::InPlace {
+            dest: remote_path.to_string(),
+            existed: true,
         },
     }
 }
@@ -437,6 +487,15 @@ pub async fn run_sftp_transfer(
         &handle.transfer_id,
     )
     .await;
+    let remote = match direction {
+        TransferDirection::Upload => plan_upload(&browser, &remote_path, &handle).await,
+        // A download only reads the remote file.
+        TransferDirection::Download => RemoteDest::InPlace {
+            dest: remote_path.clone(),
+            existed: true,
+        },
+    };
+    handle.set_in_place(remote.in_place() && direction == TransferDirection::Upload);
     // Establish the source identity + total up front so progress/ETA are
     // meaningful and a later resume can detect a changed source (PARITY-004).
     // The probe is cancel-aware and bounded (#4672): a cancel or a dead
@@ -475,8 +534,7 @@ pub async fn run_sftp_transfer(
         total,
         baseline,
     };
-    let (browser, remote_path, local, handle, sink) =
-        (&browser, &remote_path, &local, &handle, &sink);
+    let (browser, remote, local, handle, sink) = (&browser, &remote, &local, &handle, &sink);
     drive_transfer(
         handle,
         &registry,
@@ -487,7 +545,7 @@ pub async fn run_sftp_transfer(
             let result = run_attempts(
                 browser,
                 direction,
-                remote_path,
+                remote,
                 local,
                 &mut cursor,
                 handle,
@@ -497,7 +555,7 @@ pub async fn run_sftp_transfer(
             .await;
             (result, cursor)
         },
-        || cleanup_partial(browser, direction, remote_path, local),
+        || cleanup_partial(browser, direction, remote, local),
     )
     .await;
 }
@@ -539,6 +597,10 @@ pub async fn run_sftp_remote_copy(
 #[cfg(test)]
 #[path = "sftp_close_tests.rs"]
 mod close_tests;
+
+#[cfg(test)]
+#[path = "sftp_replace_tests.rs"]
+mod replace_tests;
 
 #[cfg(test)]
 mod tests {

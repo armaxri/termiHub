@@ -40,6 +40,9 @@ pub struct TransferSnapshot {
     pub speed: u64,
     pub attempt: u32,
     pub max_attempts: u32,
+    /// The remote destination is written in place (#7299): a cancel or a
+    /// failure may leave it partly written.
+    pub in_place: bool,
 }
 
 /// Mutable, lock-guarded control block of a rich transfer.
@@ -62,6 +65,9 @@ struct HandleControl {
     /// (re)fingerprints the source; persisted with the resume offset so a
     /// relaunch can detect a same-size rewrite. `None` when unknown.
     source_mtime: Option<u64>,
+    /// The transfer writes its remote destination in place (#7299), so a
+    /// cancel or a failure may leave that file partly written.
+    in_place: bool,
 }
 
 /// Shared control handle for one rich (queued) transfer.
@@ -185,6 +191,11 @@ impl TransferHandle {
         self.notify.notified().await;
     }
 
+    /// Record whether the remote destination is written in place (#7299).
+    pub fn set_in_place(&self, in_place: bool) {
+        self.lock().in_place = in_place;
+    }
+
     /// Record the source's modification time at the current baseline (#3572).
     pub fn set_source_mtime(&self, mtime: Option<u64>) {
         self.lock().source_mtime = mtime;
@@ -212,6 +223,7 @@ impl TransferHandle {
             speed: c.speed,
             attempt: c.attempt,
             max_attempts: self.max_attempts,
+            in_place: c.in_place,
         }
     }
 }
@@ -358,6 +370,7 @@ impl TransferRegistry {
                 speed: 0,
                 attempt: 0,
                 source_mtime: None,
+                in_place: false,
             }),
             notify: Notify::new(),
             max_attempts: super::state::MAX_RETRIES,
@@ -409,6 +422,7 @@ impl TransferRegistry {
                 speed: 0,
                 attempt: 0,
                 source_mtime: None,
+                in_place: false,
             }),
             notify: Notify::new(),
             max_attempts: super::state::MAX_RETRIES,

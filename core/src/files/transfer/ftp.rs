@@ -43,7 +43,7 @@ use super::attempt::{
     apply_partial_gate, drive_transfer, emit, guard_probe, guard_stall, handle_attempt_error,
     local_fingerprint, local_partial_size, probe_timed_out, rehydrate_start_offset, settle_attempt,
     stop_reason, trim_remote_partial, AttemptOutcome, AttemptsResult, LocalEnd, PartialProbe,
-    Probed, ProgressReporter, ResumeCursor, StopReason, STALL_TIMEOUT,
+    Probed, ProgressReporter, RemoteDest, ResumeCursor, StopReason, STALL_TIMEOUT,
 };
 use super::registry::{TransferHandle, TransferRegistry};
 use super::retry::SourceFingerprint;
@@ -66,6 +66,9 @@ enum FtpTransferError {
     /// The finished download could not be moved over its destination.
     #[error("move the download into place: {0}")]
     Promote(std::io::Error),
+    /// The finished upload could not be moved over its destination.
+    #[error("move the upload into place: {0}")]
+    Replace(SessionError),
 }
 
 /// What one probe learnt about both ends of the transfer.
@@ -176,12 +179,15 @@ fn drop_unsupported_resume(
 async fn run_attempts(
     config: &FtpConfig,
     direction: FtpDirection,
-    remote_path: &str,
+    remote: &RemoteDest,
     local: &LocalEnd,
     cursor: &mut ResumeCursor,
     handle: &Arc<TransferHandle>,
     sink: &ProgressSink,
 ) -> AttemptsResult {
+    // A download reads the destination; an upload writes the partial when it
+    // is staged (#7299).
+    let remote_path = remote.path();
     let mut attempt = 0u32;
     loop {
         if handle.is_cancelled() {
@@ -249,12 +255,19 @@ async fn run_attempts(
             .await
             .map(attempt_outcome)
             .map_err(FtpTransferError::Session)?;
-            // Only a completed download replaces the destination (an upload
-            // passes through).
-            local
+            // Only a completed transfer replaces the destination.
+            let outcome = local
                 .finish(outcome)
                 .await
-                .map_err(FtpTransferError::Promote)
+                .map_err(FtpTransferError::Promote)?;
+            if let (AttemptOutcome::Completed { .. }, Some((work, dest))) =
+                (outcome, remote.rename())
+            {
+                ftp::replace_file(config, work, dest)
+                    .await
+                    .map_err(FtpTransferError::Replace)?;
+            }
+            Ok(outcome)
         };
         let result = guard_stall(
             attempt_fut,
@@ -282,10 +295,40 @@ async fn run_attempts(
     }
 }
 
-/// Best-effort cleanup on cancel: a download removes its own partial, never
-/// the destination (#7299). An upload leaves the remote file as it is.
-async fn cleanup_partial(local: &LocalEnd) {
+/// Best-effort cleanup on cancel: either direction removes only what the
+/// transfer created — a download its local partial, an upload its remote
+/// partial or a destination it created — never a file the user had (#7299).
+async fn cleanup_partial(config: &FtpConfig, remote: &RemoteDest, local: &LocalEnd) {
     local.discard().await;
+    if let Some(path) = remote.removable() {
+        if let Err(e) = ftp::remove_file(config, path).await {
+            debug!(error = %e, "could not remove the partial FTP upload (best-effort)");
+        }
+    }
+}
+
+/// How an upload to `remote_path` writes it (#7299): staged when the server
+/// renames over an existing file, in place otherwise. Cancel-aware and
+/// bounded (#4672); anything unsettled writes in place and keeps what is there.
+async fn plan_upload(config: &FtpConfig, remote_path: &str, handle: &TransferHandle) -> RemoteDest {
+    let staged = RemoteDest::staged(remote_path, &handle.transfer_id);
+    let planned = guard_probe(
+        ftp::plan_upload(config, remote_path, staged.path()),
+        handle,
+        STALL_TIMEOUT,
+    )
+    .await;
+    match planned {
+        Probed::Done(ftp::FtpUploadPlan::Staged) => staged,
+        Probed::Done(ftp::FtpUploadPlan::InPlace { existed }) => RemoteDest::InPlace {
+            dest: remote_path.to_string(),
+            existed,
+        },
+        Probed::Cancelled | Probed::TimedOut => RemoteDest::InPlace {
+            dest: remote_path.to_string(),
+            existed: true,
+        },
+    }
 }
 
 /// Drive a queued FTP transfer to a terminal state, emitting `transfer-progress`
@@ -315,6 +358,15 @@ pub async fn run_ftp_transfer(
         &handle.transfer_id,
     )
     .await;
+    let remote = match direction {
+        FtpDirection::Upload => plan_upload(&config, &remote_path, &handle).await,
+        // A download only reads the remote file.
+        FtpDirection::Download => RemoteDest::InPlace {
+            dest: remote_path.clone(),
+            existed: true,
+        },
+    };
+    handle.set_in_place(direction == FtpDirection::Upload && remote.in_place());
     // Establish the source identity + total up front so progress/ETA are
     // meaningful and a later resume can detect a changed source.
     // The probe is cancel-aware and bounded (#4672): a cancel or a dead server
@@ -345,8 +397,7 @@ pub async fn run_ftp_transfer(
         total,
         baseline,
     };
-    let (config, remote_path, local, handle, sink) =
-        (&config, &remote_path, &local, &handle, &sink);
+    let (config, remote, local, handle, sink) = (&config, &remote, &local, &handle, &sink);
     drive_transfer(
         handle,
         &registry,
@@ -354,19 +405,11 @@ pub async fn run_ftp_transfer(
         BACKEND,
         cursor,
         |mut cursor| async move {
-            let result = run_attempts(
-                config,
-                direction,
-                remote_path,
-                local,
-                &mut cursor,
-                handle,
-                sink,
-            )
-            .await;
+            let result =
+                run_attempts(config, direction, remote, local, &mut cursor, handle, sink).await;
             (result, cursor)
         },
-        || cleanup_partial(local),
+        || cleanup_partial(config, remote, local),
     )
     .await;
 }

@@ -107,6 +107,11 @@ pub struct TransferProgress {
     pub attempt: u32,
     /// Maximum retry attempts before permanent failure.
     pub max_attempts: u32,
+    /// The remote destination is written in place (#7299): the server cannot
+    /// replace it in one step, so a cancel or a failure may leave it partly
+    /// written. Omitted from the payload when `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_place: bool,
 }
 
 impl TransferProgress {
@@ -134,6 +139,7 @@ impl TransferProgress {
             eta_secs,
             attempt: snap.attempt,
             max_attempts: snap.max_attempts,
+            in_place: snap.in_place,
         }
     }
 }

@@ -6,6 +6,8 @@ use std::io;
 
 use async_trait::async_trait;
 
+#[cfg(any(feature = "ssh", feature = "local-transfer"))]
+use super::RemoteDest;
 use super::{CopyEndpoint, CopyReader, CopyWriter, EndpointLink, OpenError};
 use crate::errors::FileError;
 use crate::files::transfer::SourceFingerprint;
@@ -61,6 +63,27 @@ mod sftp {
                 .await
                 .map_err(|e| format!("SFTP transfer channel: {e}"))?;
             Ok(Box::new(SftpLink { channel }))
+        }
+
+        /// Staged where the server can `posix-rename` over the destination
+        /// (#7299), in place otherwise.
+        async fn plan_write(&self, path: &str, transfer_id: &str) -> RemoteDest {
+            use crate::backends::ssh::ReplacePlan;
+            let staged = RemoteDest::staged(path, transfer_id);
+            match self.browser.plan_replace(path, staged.path()).await {
+                ReplacePlan::Staged => staged,
+                ReplacePlan::InPlace { existed } => RemoteDest::InPlace {
+                    dest: path.to_string(),
+                    existed,
+                },
+            }
+        }
+
+        async fn replace(&self, partial: &str, dest: &str) -> Result<(), String> {
+            self.browser
+                .replace_with(partial, dest)
+                .await
+                .map_err(|e| e.to_string())
         }
 
         async fn remove_partial(&self, path: &str) {
@@ -383,6 +406,16 @@ mod ranged {
             Ok(Box::new(RangedLink {
                 target: self.target.clone(),
             }))
+        }
+
+        /// In place: the agent protocol has no rename that replaces a file yet
+        /// (#7299). Only a destination that was not there may be removed.
+        async fn plan_write(&self, path: &str, _transfer_id: &str) -> RemoteDest {
+            let existed = !matches!(self.target.stat(path).await, Err(FileError::NotFound(_)));
+            RemoteDest::InPlace {
+                dest: path.to_string(),
+                existed,
+            }
         }
 
         async fn remove_partial(&self, path: &str) {

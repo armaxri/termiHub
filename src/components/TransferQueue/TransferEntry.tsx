@@ -283,6 +283,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       onReveal={revealPath ? handleReveal : undefined}
       revealLabel={revealDownloadLabel()}
       retryDescribedBy={describedBy}
+      inPlace={entry.inPlace === true}
     />
   );
 

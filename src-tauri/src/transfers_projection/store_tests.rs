@@ -43,6 +43,7 @@ fn progress(id: &str, state: TransferQueueState, transferred: u64) -> TransferPr
         total_bytes: Some(1000),
         attempt: None,
         max_attempts: None,
+        in_place: None,
     }
 }
 
@@ -314,6 +315,26 @@ fn progress_carries_retry_counters_and_preserves_them_across_events() {
     let entry = store.get("t1").unwrap();
     assert_eq!(entry.attempt, Some(2));
     assert_eq!(entry.max_attempts, Some(5));
+}
+
+/// A transfer that writes its remote file in place says so on its row, so
+/// the Cancel control can warn that the file may be left partial (#7299).
+#[test]
+fn an_in_place_transfer_is_flagged_on_its_row() {
+    let store = TransferStore::new();
+    let mut p = progress("t1", TransferQueueState::Active, 200);
+    p.in_place = Some(true);
+    store.progress(&p, 1_000);
+    let entry = store.get("t1").unwrap();
+    assert!(entry.in_place);
+    assert_eq!(
+        serde_json::to_value(&entry).unwrap()["inPlace"],
+        json!(true)
+    );
+
+    store.progress(&progress("t2", TransferQueueState::Active, 200), 1_000);
+    let staged = serde_json::to_value(store.get("t2").unwrap()).unwrap();
+    assert!(staged.get("inPlace").is_none(), "absent when false");
 }
 
 #[test]

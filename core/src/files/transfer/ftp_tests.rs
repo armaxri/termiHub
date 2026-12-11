@@ -830,3 +830,164 @@ async fn a_passive_range_that_stays_busy_fails_and_names_the_425() {
     );
     assert!(server.transfers().is_empty(), "no data was ever streamed");
 }
+
+// ── Replace, then cancel: the original survives (#7299) ─────────────────────
+
+/// An upload of `data` over [`REMOTE`] (which holds `b"the original"`) on its
+/// own task, with the server holding every `STOR` after its first bytes.
+async fn held_upload(
+    options: MockFtpOptions,
+    data: &[u8],
+) -> (
+    MockFtpServer,
+    TransferRegistry,
+    Arc<TransferHandle>,
+    tokio::task::JoinHandle<()>,
+    tempfile::TempDir,
+) {
+    let server = MockFtpServer::start(options).await;
+    server.put(REMOTE, b"the original", MTIME);
+    server.hold_stor(true);
+    let dir = tempfile::tempdir().expect("tempdir");
+    let local = dir.path().join("data.bin");
+    std::fs::write(&local, data).expect("write");
+    let reg = TransferRegistry::new();
+    let handle = reg.enqueue(
+        "rc7299",
+        "ftp-session",
+        TransferDirection::Upload,
+        "data.bin",
+        REMOTE,
+        data.len() as u64,
+    );
+    let (sink, _events) = recording_sink();
+    let task = tokio::spawn(run_ftp_transfer(
+        server.config(),
+        FtpDirection::Upload,
+        REMOTE.to_string(),
+        s(&local),
+        handle.clone(),
+        reg.clone(),
+        sink,
+        0,
+    ));
+    (server, reg, handle, task, dir)
+}
+
+/// Wait until `check` holds, failing after 10 s.
+async fn until(what: &str, check: impl Fn() -> bool) {
+    let waited = async {
+        while !check() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(10), waited)
+        .await
+        .unwrap_or_else(|_| panic!("timed out waiting for {what}"));
+}
+
+/// Cancel a held upload once bytes arrived, then release the server.
+async fn cancel_held(
+    server: &MockFtpServer,
+    reg: &TransferRegistry,
+    handle: &Arc<TransferHandle>,
+    task: tokio::task::JoinHandle<()>,
+) {
+    until("upload bytes", || server.received() > 0).await;
+    assert!(reg.cancel("rc7299"));
+    // Long enough for the executor to see the cancel before the data flows.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    server.hold_stor(false);
+    tokio::time::timeout(std::time::Duration::from_secs(30), task)
+        .await
+        .expect("the upload settles")
+        .expect("task");
+    assert_eq!(handle.state().tag(), TransferStateTag::Cancelled);
+}
+
+#[tokio::test]
+async fn replace_then_cancel_keeps_the_original_on_a_renaming_server() {
+    let options = MockFtpOptions {
+        rename_overwrites: true,
+        ..MockFtpOptions::default()
+    };
+    let (server, reg, handle, task, _dir) = held_upload(options, &content(4_000_000)).await;
+    until("the upload is planned", || server.received() > 0).await;
+    assert!(!handle.snapshot().in_place);
+    cancel_held(&server, &reg, &handle, task).await;
+
+    assert_eq!(server.get(REMOTE).as_deref(), Some(&b"the original"[..]));
+    until("the partial is removed", || {
+        !server.paths().iter().any(|p| p.ends_with(".termihub-part"))
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_completed_upload_on_a_renaming_server_is_moved_into_place() {
+    let server = MockFtpServer::start(MockFtpOptions {
+        rename_overwrites: true,
+        ..MockFtpOptions::default()
+    })
+    .await;
+    server.put(REMOTE, b"the original", MTIME);
+    let data = content(CHUNK_SIZE * 2 + 5);
+    let dir = tempfile::tempdir().expect("tempdir");
+    let local = dir.path().join("data.bin");
+    std::fs::write(&local, &data).expect("write");
+    let reg = TransferRegistry::new();
+    let handle = reg.enqueue(
+        "up7299",
+        "ftp-session",
+        TransferDirection::Upload,
+        "data.bin",
+        REMOTE,
+        data.len() as u64,
+    );
+    let (sink, events) = recording_sink();
+    run_ftp_transfer(
+        server.config(),
+        FtpDirection::Upload,
+        REMOTE.to_string(),
+        s(&local),
+        handle.clone(),
+        reg,
+        sink,
+        0,
+    )
+    .await;
+
+    assert_eq!(
+        handle.state().tag(),
+        TransferStateTag::Completed,
+        "{:?}",
+        messages(&events)
+    );
+    assert!(server.get(REMOTE).expect("uploaded") == data);
+    assert_eq!(
+        server.renames(),
+        vec![(
+            "/pub/.data.bin.up7299.termihub-part".to_string(),
+            REMOTE.to_string()
+        )]
+    );
+    assert!(!server.paths().iter().any(|p| p.contains(".termihub-")));
+}
+
+/// A server that refuses to rename over a file gets the in-place write; the
+/// row says so, and a cancel does not delete the file that was there.
+#[tokio::test]
+async fn without_overwrite_on_rename_the_upload_writes_in_place() {
+    let (server, reg, handle, task, _dir) =
+        held_upload(MockFtpOptions::default(), &content(4_000_000)).await;
+    until("upload bytes", || server.received() > 0).await;
+    assert!(handle.snapshot().in_place);
+    cancel_held(&server, &reg, &handle, task).await;
+
+    assert!(
+        server.get(REMOTE).is_some(),
+        "the user's file is not deleted"
+    );
+    assert!(server.renames().is_empty());
+    assert!(!server.paths().iter().any(|p| p.contains(".termihub-")));
+}

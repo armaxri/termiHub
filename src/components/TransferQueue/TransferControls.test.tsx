@@ -153,4 +153,24 @@ describe("TransferControls", () => {
     expect(remove?.querySelector(".lucide-trash-2")).toBeNull();
     expect(remove?.querySelector(".lucide-list-x")).not.toBeNull();
   });
+
+  // #7299: a server that cannot replace the remote file in one step gets it
+  // written in place, so Cancel says the file may be left partly written.
+  it("Cancel warns that an in-place transfer may leave the remote file partial", () => {
+    act(() => {
+      root.render(
+        <TooltipProvider>
+          <TransferControls state="active" inPlace {...handlers()} />
+        </TooltipProvider>
+      );
+    });
+    expect(query("transfer-cancel")?.getAttribute("aria-label")).toBe(
+      "Cancel transfer (the remote file may be left partly written)"
+    );
+  });
+
+  it("Cancel of a staged transfer reads plainly", () => {
+    render("active");
+    expect(query("transfer-cancel")?.getAttribute("aria-label")).toBe("Cancel transfer");
+  });
 });
