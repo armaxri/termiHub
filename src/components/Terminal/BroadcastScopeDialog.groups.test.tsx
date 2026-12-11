@@ -5,6 +5,7 @@
  * `custom` membership), the dialog says which members are not open, and the
  * custom picker can save its selection as a group.
  */
+import type { AppSettings } from "@/types/connection";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -25,7 +26,9 @@ vi.mock("@/services/storage", () => ({
       fileBrowserEnabled: true,
     })
   ),
-  saveSettings: vi.fn(() => Promise.resolve()),
+  saveSettings: vi.fn(async (doc: AppSettings) =>
+    (await import("@/test/savedSettingsFold")).fakeSaveSettings(doc)
+  ),
   moveConnectionToFile: vi.fn(() => Promise.resolve()),
   reloadExternalConnections: vi.fn(() => Promise.resolve([])),
   getRecoveryWarnings: vi.fn(() => Promise.resolve([])),

@@ -16,6 +16,7 @@
  * output panel's streamed `lines` / `exitCode` / `timedOut` are read from the
  * bridge's frontend-owned content store. appStore holds no workflow-run slice.
  */
+import type { AppSettings } from "@/types/connection";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import type { Workflow, WorkflowStep } from "@/types/workflow";
@@ -46,7 +47,9 @@ vi.mock("@/services/storage", () => ({
       fileBrowserEnabled: true,
     })
   ),
-  saveSettings: vi.fn(() => Promise.resolve()),
+  saveSettings: vi.fn(async (doc: AppSettings) =>
+    (await import("@/test/savedSettingsFold")).fakeSaveSettings(doc)
+  ),
   moveConnectionToFile: vi.fn(() => Promise.resolve()),
   reloadExternalConnections: vi.fn(() => Promise.resolve([])),
   getRecoveryWarnings: vi.fn(() => Promise.resolve([])),

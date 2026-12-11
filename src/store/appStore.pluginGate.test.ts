@@ -3,8 +3,8 @@
  * (`frontendPluginsEnabled`) live must unmount the plugin's widget and unload its
  * sandbox, even while the authoritative `settings` region is still catching up.
  *
- * The bug: `updateSettings` fires the gate-off transition into the region
- * fire-and-forget (`mirrorSettingsIntent`), then kicks `loadPlugins`, which read
+ * The bug: `updateSettings` saved the gate-off document, whose region diff
+ * arrives on its own time, then kicked `loadPlugins`, which read
  * the gate back from the *eventually-consistent* region via
  * `currentSettingsView()`. If the region diff had not landed yet, reconcile ran
  * with the stale `enabled = true`, kept the plugin loaded, and nothing re-ran
@@ -118,10 +118,10 @@ describe("appStore — frontend-plugin gate live disable (#2630)", () => {
   /**
    * Prime the `settings` region to `doc` — both seed the transport and commit the
    * view synchronously so `currentSettingsView()` reflects it now. Because the
-   * harness is installed with `reflectDispatch: false`, a *later* `settings.replace`
-   * dispatch folds the transport's document but never updates the projected view,
-   * so `currentSettingsView()` stays deliberately stale — modelling the async
-   * production region that has not delivered its diff yet.
+   * harness is installed with `reflectDispatch: false`, a *later* save is not
+   * folded into the projected view, so `currentSettingsView()` stays
+   * deliberately stale — modelling the async production region that has not
+   * delivered its diff yet.
    */
   function primeRegion(doc: AppSettings): void {
     harness.transport.seed(doc);

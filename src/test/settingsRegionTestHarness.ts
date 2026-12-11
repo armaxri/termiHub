@@ -14,6 +14,11 @@
  * {@link FakeSettingsTransport.seed} pre-populates the document for a test's
  * initial render; {@link FakeSettingsTransport.dispatched} records dispatched
  * intents for assertions.
+ *
+ * A **save** reaches the region the way it does in the app: through the save
+ * command, not through an intent. The `invoke` mock hands every document a
+ * fake `save_settings` accepted to {@link FakeSettingsTransport.foldSaved}
+ * (`src/test/savedSettingsFold.ts`, #7337).
  */
 
 import type {
@@ -35,6 +40,7 @@ import {
   stopSettingsSubscription,
 } from "@/store/settingsBridge";
 import type { AppSettings } from "@/types/connection";
+import { setSavedSettingsListener } from "./savedSettingsFold";
 
 /** Build an `AppSettings` document with sensible required-field defaults. */
 export function settingsDoc(overrides: Partial<AppSettings> = {}): AppSettings {
@@ -61,16 +67,31 @@ export class FakeSettingsTransport implements Transport {
   private handlers = new Set<FrameHandler>();
 
   /**
-   * When `true`, a folded `settings.*` dispatch is also reflected synchronously
-   * into the bridge's projected view via {@link __emitSettingsViewForTest} — the
-   * stand-in for the production server-side fold, so a UI-driven mutation (an
-   * `updateSettings` / `updateShellIntegration` from a command wrapper) updates
-   * every reader without waiting for a subscribe round-trip. The
-   * {@link setupSettingsRegion} path enables this; the lower-level
-   * {@link installSettingsHarness} leaves it off so bridge-level tests observe the
-   * raw transport without an implicit view commit.
+   * When `true`, the region double behaves like the backend for a reader: a
+   * folded `settings.*` dispatch (the Settings panel's preview patch, the
+   * optimistic `updateShellIntegration` patch) and a saved document
+   * ({@link foldSaved}) are also reflected synchronously into the bridge's
+   * projected view via {@link __emitSettingsViewForTest} — the stand-in for the
+   * production server-side fold, so a UI-driven mutation updates every reader
+   * without waiting for a subscribe round-trip. The {@link setupSettingsRegion}
+   * path enables this; the lower-level {@link installSettingsHarness} leaves it
+   * off so bridge-level tests observe the raw transport without an implicit view
+   * commit, and decide themselves when a save's region diff arrives.
    */
   constructor(private readonly reflectDispatch = false) {}
+
+  /**
+   * Fold a document `save_settings` persisted into the region, as the backend
+   * does after every save (#2386): the region becomes the saved document. The
+   * frontend sends no intent after a save (#7337), so this is the only way a
+   * save reaches the region. Does nothing unless `reflectDispatch` is on.
+   */
+  foldSaved(saved: AppSettings): void {
+    if (!this.reflectDispatch) return;
+    this.view = structuredClone(saved) as unknown as Record<string, unknown>;
+    this.bump();
+    __emitSettingsViewForTest(this.regionView(), this.version);
+  }
 
   /** Seed the region document directly (test setup), fanning a snapshot. */
   seed(view: AppSettings): void {
@@ -161,9 +182,13 @@ export function installSettingsHarness(
   const transport = new FakeSettingsTransport(opts?.reflectDispatch ?? false);
   setSettingsTransportForTest(transport);
   if (initial) transport.seed(initial);
+  // The fake `save_settings` folds what it saved into this region double.
+  const foldSaved = (saved: AppSettings) => transport.foldSaved(saved);
+  setSavedSettingsListener(foldSaved);
   return {
     transport,
     teardown: () => {
+      setSavedSettingsListener(null);
       stopSettingsSubscription();
       setSettingsTransportForTest(null);
     },

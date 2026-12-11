@@ -781,6 +781,17 @@ export async function onCredentialStoreUnlocked(callback: () => void): Promise<U
   });
 }
 
+/**
+ * Subscribe to "recovery warnings are available" (#7336): a store was found
+ * corrupt and recovered after startup, and `get_recovery_warnings` now returns
+ * its warning. The event has no payload.
+ */
+export async function onRecoveryWarningsAvailable(callback: () => void): Promise<UnlistenFn> {
+  return await listen(TAURI_EVENT.recoveryWarningsAvailable, () => {
+    callback();
+  });
+}
+
 /** Subscribe to credential store status change events. */
 export async function onCredentialStoreStatusChanged(
   callback: (status: CredentialStoreStatusInfo) => void

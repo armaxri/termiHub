@@ -1,3 +1,4 @@
+import type { AppSettings } from "@/types/connection";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // Mock service modules before importing the store (mirrors other store tests).
@@ -17,7 +18,9 @@ vi.mock("@/services/storage", () => ({
       fileBrowserEnabled: true,
     })
   ),
-  saveSettings: vi.fn(() => Promise.resolve()),
+  saveSettings: vi.fn(async (doc: AppSettings) =>
+    (await import("@/test/savedSettingsFold")).fakeSaveSettings(doc)
+  ),
   moveConnectionToFile: vi.fn(() => Promise.resolve()),
   reloadExternalConnections: vi.fn(() => Promise.resolve([])),
   getRecoveryWarnings: vi.fn(() => Promise.resolve([])),
