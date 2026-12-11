@@ -120,6 +120,70 @@ pub(crate) fn parse_resolved_path(output: &str) -> Option<String> {
     path.starts_with('/').then(|| path.to_string())
 }
 
+/// Decide how an upload writes the container file `$1` (#7360), before any
+/// byte is written, and print one token:
+///
+/// - `staged`: `$1` is missing or a plain file with one name, and the partial
+///   `$2` beside it could be created (it is kept, not truncated, so a resumed
+///   upload continues it);
+/// - `inplace-new`: nothing is at `$1`, but the partial cannot be used;
+/// - `inplace-existing`: `$1` is a symbolic link (a move would replace the
+///   link, not the file it points at), not a plain file, has more than one
+///   hard link (a move would split it from its other names), or its folder
+///   does not let us create the partial.
+///
+/// The link count comes from `stat -c %h` (GNU, busybox) or `stat -f %l`
+/// (BSD); a container that offers neither is taken at one link.
+const PLAN_UPLOAD_SCRIPT: &str = r#"if [ -L "$1" ]; then echo inplace-existing; exit 0; fi
+e=new
+if [ -e "$1" ]; then
+  [ -f "$1" ] || { echo inplace-existing; exit 0; }
+  n=$(stat -c %h -- "$1" 2>/dev/null || stat -f %l -- "$1" 2>/dev/null)
+  case $n in ''|*[!0-9]*) ;; *) [ "$n" -gt 1 ] && { echo inplace-existing; exit 0; } ;; esac
+  e=existing
+fi
+command -v mv >/dev/null 2>&1 || { echo "inplace-$e"; exit 0; }
+if [ -L "$2" ] || { [ -e "$2" ] && [ ! -f "$2" ]; }; then echo "inplace-$e"; exit 0; fi
+if ( : >> "$2" ) 2>/dev/null; then echo staged; else echo "inplace-$e"; fi
+exit 0"#;
+
+/// Move the finished partial `$1` over `$2` in one step (#7360). The partial
+/// first takes the permission bits and, where allowed, the owner of the plain
+/// file it replaces (a file written in place would have kept them); both are
+/// best-effort. `mv` within one folder is a `rename`, so `$2` holds either the
+/// old file or the new one, never a mix.
+const REPLACE_SCRIPT: &str = r#"if [ -f "$2" ] && [ ! -L "$2" ]; then
+  m=$(stat -c %a -- "$2" 2>/dev/null || stat -f %Lp -- "$2" 2>/dev/null)
+  case $m in ''|*[!0-7]*) ;; *) chmod "$m" "$1" 2>/dev/null ;; esac
+  o=$(stat -c %u:%g -- "$2" 2>/dev/null || stat -f %u:%g -- "$2" 2>/dev/null)
+  case $o in ''|*[!0-9:]*) ;; *) chown "$o" "$1" 2>/dev/null ;; esac
+fi
+exec mv -f "$1" "$2""#;
+
+/// How an upload writes a container file (#7360).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UploadPlan {
+    /// Write the partial beside the destination, then
+    /// [`replace_with`](DockerTransferTarget::replace_with) it over the
+    /// destination.
+    Staged,
+    /// Write the destination itself. `existed`: something was there when the
+    /// upload was planned, so a stopped upload may leave it partly written
+    /// and a cancel must not remove it.
+    InPlace { existed: bool },
+}
+
+/// Parse [`PLAN_UPLOAD_SCRIPT`] output. Anything unexpected writes in place
+/// over a file taken to exist, so nothing is ever moved over it or removed.
+/// Pure.
+fn parse_upload_plan(output: &str) -> UploadPlan {
+    match output.trim() {
+        "staged" => UploadPlan::Staged,
+        "inplace-new" => UploadPlan::InPlace { existed: false },
+        _ => UploadPlan::InPlace { existed: true },
+    }
+}
+
 /// Upper bound on the stderr kept per exec for error reporting.
 const STDERR_CAP: usize = 16 * 1024;
 
@@ -280,26 +344,125 @@ fn push_stderr(buf: &Mutex<Vec<u8>>, message: &[u8]) {
     }
 }
 
-type OutputStream = Pin<Box<dyn Stream<Item = Result<LogOutput, bollard::errors::Error>> + Send>>;
+pub(crate) type OutputStream =
+    Pin<Box<dyn Stream<Item = Result<LogOutput, bollard::errors::Error>> + Send>>;
 
-/// Wait for the daemon to report an exec's exit code, then map a non-zero or
-/// unknown code to an error carrying the captured stderr.
-async fn wait_exit(
-    client: &bollard::Docker,
-    exec_id: &str,
-    stderr: &Mutex<Vec<u8>>,
-) -> Result<(), FileError> {
-    let deadline = tokio::time::Instant::now() + EXIT_WAIT;
-    loop {
-        let inspect = client
-            .inspect_exec(exec_id)
-            .await
-            .map_err(|e| op_err("Failed to inspect exec", e))?;
-        if inspect.running != Some(true) || tokio::time::Instant::now() >= deadline {
-            let stderr = stderr.lock().map(|b| b.clone()).unwrap_or_default();
-            return check_exec_exit_code(inspect.exit_code, &stderr);
+/// How a [`DockerTransferTarget`] runs a command in its container (#7360):
+/// through the container runtime's exec API, or — in unit tests — a fake
+/// that runs the very same argv on the host.
+#[async_trait::async_trait]
+pub(crate) trait ContainerExec: Send + Sync {
+    /// Run `argv` to completion and return its stdout; a non-zero or unknown
+    /// exit is an error carrying its stderr.
+    async fn run(&self, argv: &[&str]) -> Result<String, FileError>;
+    /// Start `argv` with its output attached (and its stdin, when `stdin`).
+    async fn start(&self, argv: &[&str], stdin: bool) -> Result<StartedExec, FileError>;
+}
+
+/// A command [`ContainerExec::start`] started.
+pub(crate) struct StartedExec {
+    /// Its stdout and stderr frames, ending when it exits.
+    pub(crate) output: OutputStream,
+    /// Its stdin (a sink that discards when stdin was not attached).
+    pub(crate) input: Pin<Box<dyn AsyncWrite + Send>>,
+    /// How to learn its exit code once its output has ended.
+    pub(crate) exit: Box<dyn ExecExit>,
+}
+
+/// The exit of a started command.
+#[async_trait::async_trait]
+pub(crate) trait ExecExit: Send + Sync {
+    /// The exit code once the command has exited, or `None` when it is still
+    /// unknown after a bounded wait.
+    async fn exit_code(&self) -> Result<Option<i64>, FileError>;
+}
+
+/// Wait for a started command's exit code, then map a non-zero or unknown
+/// code to an error carrying the captured stderr.
+async fn wait_exit(exit: &dyn ExecExit, stderr: &Mutex<Vec<u8>>) -> Result<(), FileError> {
+    let code = exit.exit_code().await?;
+    let stderr = stderr.lock().map(|b| b.clone()).unwrap_or_default();
+    check_exec_exit_code(code, &stderr)
+}
+
+/// [`ContainerExec`] over the container runtime's exec API.
+struct RuntimeExec {
+    client: bollard::Docker,
+    container_id: String,
+}
+
+/// The exit of an exec, read back from the runtime.
+struct RuntimeExit {
+    client: bollard::Docker,
+    exec_id: String,
+}
+
+#[async_trait::async_trait]
+impl ExecExit for RuntimeExit {
+    /// Poll the daemon until it records the exec's exit, for at most
+    /// [`EXIT_WAIT`] after its stream ended.
+    async fn exit_code(&self) -> Result<Option<i64>, FileError> {
+        let deadline = tokio::time::Instant::now() + EXIT_WAIT;
+        loop {
+            let inspect = self
+                .client
+                .inspect_exec(&self.exec_id)
+                .await
+                .map_err(|e| op_err("Failed to inspect exec", e))?;
+            if inspect.running != Some(true) || tokio::time::Instant::now() >= deadline {
+                return Ok(inspect.exit_code);
+            }
+            tokio::time::sleep(EXIT_POLL).await;
         }
-        tokio::time::sleep(EXIT_POLL).await;
+    }
+}
+
+#[async_trait::async_trait]
+impl ContainerExec for RuntimeExec {
+    async fn run(&self, argv: &[&str]) -> Result<String, FileError> {
+        exec_command(&self.client, &self.container_id, argv.to_vec()).await
+    }
+
+    /// Create and attach a streaming exec (under the C locale).
+    async fn start(&self, argv: &[&str], stdin: bool) -> Result<StartedExec, FileError> {
+        let exec = self
+            .client
+            .create_exec(
+                &self.container_id,
+                CreateExecOptions {
+                    attach_stdin: Some(stdin),
+                    attach_stdout: Some(true),
+                    attach_stderr: Some(true),
+                    cmd: Some(with_c_locale(argv.to_vec())),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(|e| op_err("Failed to create exec", e))?;
+        let started = self
+            .client
+            .start_exec(
+                &exec.id,
+                Some(StartExecOptions {
+                    detach: false,
+                    ..Default::default()
+                }),
+            )
+            .await
+            .map_err(|e| op_err("Failed to start exec", e))?;
+        match started {
+            StartExecResults::Attached { output, input } => Ok(StartedExec {
+                output,
+                input,
+                exit: Box::new(RuntimeExit {
+                    client: self.client.clone(),
+                    exec_id: exec.id,
+                }),
+            }),
+            StartExecResults::Detached => Err(FileError::OperationFailed(
+                "Exec started in detached mode".to_string(),
+            )),
+        }
     }
 }
 
@@ -310,14 +473,13 @@ async fn wait_exit(
 ///
 /// [`finish`]: ExecReader::finish
 pub struct ExecReader {
-    client: bollard::Docker,
-    exec_id: String,
+    exit: Box<dyn ExecExit>,
     reader: Pin<Box<dyn AsyncRead + Send>>,
     stderr: Arc<Mutex<Vec<u8>>>,
 }
 
 impl ExecReader {
-    fn new(client: bollard::Docker, exec_id: String, output: OutputStream) -> Self {
+    fn new(exit: Box<dyn ExecExit>, output: OutputStream) -> Self {
         let stderr = Arc::new(Mutex::new(Vec::new()));
         let sink = stderr.clone();
         let stdout = output.filter_map(move |frame| {
@@ -333,8 +495,7 @@ impl ExecReader {
             std::future::ready(item)
         });
         Self {
-            client,
-            exec_id,
+            exit,
             reader: Box::pin(tokio_util::io::StreamReader::new(stdout)),
             stderr,
         }
@@ -342,7 +503,7 @@ impl ExecReader {
 
     /// Confirm the producing command exited `0` after its stdout hit EOF.
     pub async fn finish(self) -> Result<(), FileError> {
-        wait_exit(&self.client, &self.exec_id, &self.stderr).await
+        wait_exit(self.exit.as_ref(), &self.stderr).await
     }
 }
 
@@ -366,8 +527,7 @@ impl AsyncRead for ExecReader {
 ///
 /// [`finish`]: ExecWriter::finish
 pub struct ExecWriter {
-    client: bollard::Docker,
-    exec_id: String,
+    exit: Box<dyn ExecExit>,
     input: Pin<Box<dyn AsyncWrite + Send>>,
     output: OutputStream,
     stderr: Mutex<Vec<u8>>,
@@ -376,14 +536,12 @@ pub struct ExecWriter {
 
 impl ExecWriter {
     fn new(
-        client: bollard::Docker,
-        exec_id: String,
+        exit: Box<dyn ExecExit>,
         input: Pin<Box<dyn AsyncWrite + Send>>,
         output: OutputStream,
     ) -> Self {
         Self {
-            client,
-            exec_id,
+            exit,
             input,
             output,
             stderr: Mutex::new(Vec::new()),
@@ -437,7 +595,7 @@ impl ExecWriter {
                 None => self.exited = true,
             }
         }
-        wait_exit(&self.client, &self.exec_id, &self.stderr).await
+        wait_exit(self.exit.as_ref(), &self.stderr).await
     }
 }
 
@@ -472,8 +630,8 @@ impl AsyncWrite for ExecWriter {
 /// handle, so a transfer never holds the session lock and browsing stays live.
 #[derive(Clone)]
 pub struct DockerTransferTarget {
-    client: bollard::Docker,
     container_id: String,
+    exec: Arc<dyn ContainerExec>,
 }
 
 impl std::fmt::Debug for DockerTransferTarget {
@@ -496,9 +654,20 @@ pub fn docker_transfer_target_of(browser: &dyn FileBrowser) -> Option<DockerTran
 impl DockerTransferTarget {
     /// Build a target for `container_id` on `client`.
     pub fn new(client: bollard::Docker, container_id: String) -> Self {
-        Self {
+        let exec = Arc::new(RuntimeExec {
             client,
-            container_id,
+            container_id: container_id.clone(),
+        });
+        Self { container_id, exec }
+    }
+
+    /// A target whose commands run through `exec` instead of the container
+    /// runtime: the unit tests' seam (#7360).
+    #[cfg(test)]
+    pub(crate) fn with_exec(container_id: &str, exec: Arc<dyn ContainerExec>) -> Self {
+        Self {
+            container_id: container_id.to_string(),
+            exec,
         }
     }
 
@@ -509,30 +678,21 @@ impl DockerTransferTarget {
 
     /// Probe which streaming tools the container provides.
     pub async fn probe(&self) -> Result<ContainerCaps, FileError> {
-        let out = exec_command(
-            &self.client,
-            &self.container_id,
-            vec!["sh", "-c", PROBE_SCRIPT],
-        )
-        .await?;
+        let out = self.exec.run(&["sh", "-c", PROBE_SCRIPT]).await?;
         Ok(ContainerCaps::parse(&out))
     }
 
     /// Size + mtime of a container file, or `None` when absent / un-stattable.
     pub async fn fingerprint(&self, path: &str) -> Option<SourceFingerprint> {
         let argv = fingerprint_argv(path);
-        let out = exec_command(&self.client, &self.container_id, as_strs(&argv))
-            .await
-            .ok()?;
+        let out = self.exec.run(&as_strs(&argv)).await.ok()?;
         parse_fingerprint(&out)
     }
 
     /// Size of a container file, or `None` when absent / unmeasurable.
     pub async fn file_size(&self, path: &str) -> Option<u64> {
         let argv = size_argv(path);
-        let out = exec_command(&self.client, &self.container_id, as_strs(&argv))
-            .await
-            .ok()?;
+        let out = self.exec.run(&as_strs(&argv)).await.ok()?;
         parse_size(&out)
     }
 
@@ -542,7 +702,7 @@ impl DockerTransferTarget {
     /// the file does not hold `len` bytes afterwards.
     pub async fn truncate_file(&self, path: &str, len: u64) -> Result<(), FileError> {
         let argv = truncate_argv(path, len);
-        exec_command(&self.client, &self.container_id, as_strs(&argv)).await?;
+        self.exec.run(&as_strs(&argv)).await?;
         match self.file_size(path).await {
             Some(size) if size == len => Ok(()),
             other => Err(FileError::OperationFailed(format!(
@@ -556,72 +716,65 @@ impl DockerTransferTarget {
     /// `None` when it cannot be resolved (#5330).
     pub async fn resolve_path(&self, path: &str) -> Option<String> {
         let argv = ["sh", "-c", RESOLVE_PATH_SCRIPT, "sh", path];
-        let out = exec_command(&self.client, &self.container_id, argv.to_vec())
-            .await
-            .ok()?;
+        let out = self.exec.run(&argv).await.ok()?;
         parse_resolved_path(&out)
     }
 
     /// Remove a container file (best-effort partial cleanup; missing is fine).
     pub async fn remove_file(&self, path: &str) -> Result<(), FileError> {
         let argv = remove_argv(path);
-        exec_command(&self.client, &self.container_id, as_strs(&argv)).await?;
+        self.exec.run(&as_strs(&argv)).await?;
         Ok(())
+    }
+
+    /// Decide how an upload to `dest` writes it, before any byte is written
+    /// (#7360). `partial` is the hidden sibling a staged upload writes; it is
+    /// created (empty, or kept when a resumed upload already wrote it) to
+    /// prove the folder lets us.
+    ///
+    /// Never fails: a relative path, or anything it cannot establish, writes
+    /// in place and keeps whatever is there.
+    pub async fn plan_upload(&self, dest: &str, partial: &str) -> UploadPlan {
+        if !dest.starts_with('/') || !partial.starts_with('/') {
+            return UploadPlan::InPlace { existed: true };
+        }
+        match self
+            .exec
+            .run(&["sh", "-c", PLAN_UPLOAD_SCRIPT, "sh", dest, partial])
+            .await
+        {
+            Ok(out) => parse_upload_plan(&out),
+            Err(e) => {
+                tracing::debug!(error = %e, "could not plan the container upload; writing in place");
+                UploadPlan::InPlace { existed: true }
+            }
+        }
+    }
+
+    /// Move the finished `partial` over `dest` in one step (#7360), giving it
+    /// the mode (and, where allowed, the owner) of the file it replaces
+    /// first. On any error `dest` is unchanged and `partial` is still there.
+    pub async fn replace_with(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        self.exec
+            .run(&["sh", "-c", REPLACE_SCRIPT, "sh", partial, dest])
+            .await
+            .map(|_| ())
     }
 
     /// Start streaming `path` from byte `offset` (needs
     /// [`ContainerCaps::offset_read`] when `offset > 0`).
     pub async fn open_read(&self, path: &str, offset: u64) -> Result<ExecReader, FileError> {
         let argv = read_argv(path, offset);
-        let (exec_id, output, _input) = self.start(as_strs(&argv), false).await?;
-        Ok(ExecReader::new(self.client.clone(), exec_id, output))
+        let started = self.exec.start(&as_strs(&argv), false).await?;
+        Ok(ExecReader::new(started.exit, started.output))
     }
 
     /// Start writing `path` from stdin — appending to the existing file, or
     /// creating/truncating it.
     pub async fn open_write(&self, path: &str, append: bool) -> Result<ExecWriter, FileError> {
         let argv = write_argv(path, append);
-        let (exec_id, output, input) = self.start(as_strs(&argv), true).await?;
-        Ok(ExecWriter::new(self.client.clone(), exec_id, input, output))
-    }
-
-    /// Create and attach a streaming exec (under the C locale).
-    async fn start(
-        &self,
-        cmd: Vec<&str>,
-        stdin: bool,
-    ) -> Result<(String, OutputStream, Pin<Box<dyn AsyncWrite + Send>>), FileError> {
-        let exec = self
-            .client
-            .create_exec(
-                &self.container_id,
-                CreateExecOptions {
-                    attach_stdin: Some(stdin),
-                    attach_stdout: Some(true),
-                    attach_stderr: Some(true),
-                    cmd: Some(with_c_locale(cmd)),
-                    ..Default::default()
-                },
-            )
-            .await
-            .map_err(|e| op_err("Failed to create exec", e))?;
-        let started = self
-            .client
-            .start_exec(
-                &exec.id,
-                Some(StartExecOptions {
-                    detach: false,
-                    ..Default::default()
-                }),
-            )
-            .await
-            .map_err(|e| op_err("Failed to start exec", e))?;
-        match started {
-            StartExecResults::Attached { output, input } => Ok((exec.id, output, input)),
-            StartExecResults::Detached => Err(FileError::OperationFailed(
-                "Exec started in detached mode".to_string(),
-            )),
-        }
+        let started = self.exec.start(&as_strs(&argv), true).await?;
+        Ok(ExecWriter::new(started.exit, started.input, started.output))
     }
 }
 
@@ -641,8 +794,8 @@ impl DockerTransferTarget {
     ) -> Result<Vec<u8>, FileError> {
         use tokio::io::AsyncReadExt;
         let argv = read_slice_argv(path, offset, len);
-        let (exec_id, output, _input) = self.start(as_strs(&argv), false).await?;
-        let mut reader = ExecReader::new(self.client.clone(), exec_id, output);
+        let started = self.exec.start(&as_strs(&argv), false).await?;
+        let mut reader = ExecReader::new(started.exit, started.output);
         let mut data = Vec::with_capacity(len as usize);
         (&mut reader)
             .take(u64::from(len))
@@ -709,7 +862,7 @@ impl crate::files::RangedFileAccess for DockerFileBrowser {
     async fn shorten(&self, path: &str, len: u64) -> Result<u64, FileError> {
         let target = self.transfer_target();
         let argv = ["sh", "-c", FILE_KIND_SCRIPT, "sh", path];
-        let kind = exec_command(&target.client, &target.container_id, argv.to_vec()).await?;
+        let kind = target.exec.run(&argv).await?;
         match parse_file_kind(&kind) {
             FileKind::Regular => {}
             FileKind::Missing => return Err(FileError::NotFound(path.to_string())),
@@ -841,6 +994,39 @@ mod tests {
     }
 
     #[test]
+    fn upload_plan_output_is_parsed_conservatively() {
+        assert_eq!(parse_upload_plan("staged\n"), UploadPlan::Staged);
+        assert_eq!(
+            parse_upload_plan("inplace-new\n"),
+            UploadPlan::InPlace { existed: false }
+        );
+        for other in ["inplace-existing\n", "", "sh: mv: not found"] {
+            assert_eq!(
+                parse_upload_plan(other),
+                UploadPlan::InPlace { existed: true },
+                "{other:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn staging_scripts_reference_paths_only_as_quoted_positionals() {
+        for script in [PLAN_UPLOAD_SCRIPT, REPLACE_SCRIPT] {
+            for (i, _) in script.match_indices('$') {
+                let rest = &script[i + 1..];
+                // A quoted positional, or one of the scripts' own variables
+                // (`$n`, `$m`, `$o`, `$e`) — never a path byte.
+                let quoted =
+                    (rest.starts_with('1') || rest.starts_with('2')) && script[..i].ends_with('"');
+                let own = ["n", "m", "o", "e", "("]
+                    .iter()
+                    .any(|v| rest.starts_with(v));
+                assert!(quoted || own, "{script}");
+            }
+        }
+    }
+
+    #[test]
     fn a_slice_reads_from_a_one_based_offset_for_a_bounded_length() {
         let argv = read_slice_argv("/f", 0, 4096);
         assert_eq!(argv[5..], ["1", "4096"]);
@@ -922,6 +1108,20 @@ mod tests {
             .expect("client")
     }
 
+    /// An exit that reports success at once.
+    struct ExitedOk;
+
+    #[async_trait::async_trait]
+    impl ExecExit for ExitedOk {
+        async fn exit_code(&self) -> Result<Option<i64>, FileError> {
+            Ok(Some(0))
+        }
+    }
+
+    fn exited_ok() -> Box<dyn ExecExit> {
+        Box::new(ExitedOk)
+    }
+
     #[test]
     fn transfer_target_is_recovered_only_from_a_docker_browser() {
         let docker = DockerFileBrowser::new(offline_client(), "c0ffee".into());
@@ -939,12 +1139,7 @@ mod tests {
                 .into(),
         })];
         let output: OutputStream = Box::pin(futures_util::stream::iter(frames));
-        let mut writer = ExecWriter::new(
-            offline_client(),
-            "x".into(),
-            Box::pin(tokio::io::sink()),
-            output,
-        );
+        let mut writer = ExecWriter::new(exited_ok(), Box::pin(tokio::io::sink()), output);
         let err = writer.write_all(b"data").await.expect_err("exited early");
         assert_eq!(err.kind(), std::io::ErrorKind::BrokenPipe);
         assert!(err.to_string().contains("nonexistent directory"), "{err}");
@@ -953,12 +1148,7 @@ mod tests {
     #[tokio::test]
     async fn exec_writer_passes_writes_through_while_the_command_runs() {
         let output: OutputStream = Box::pin(futures_util::stream::pending());
-        let mut writer = ExecWriter::new(
-            offline_client(),
-            "x".into(),
-            Box::pin(tokio::io::sink()),
-            output,
-        );
+        let mut writer = ExecWriter::new(exited_ok(), Box::pin(tokio::io::sink()), output);
         writer.write_all(b"data").await.expect("write");
         writer.flush().await.expect("flush");
     }
@@ -978,7 +1168,7 @@ mod tests {
             }),
         ];
         let output: OutputStream = Box::pin(futures_util::stream::iter(frames));
-        let mut reader = ExecReader::new(offline_client(), "x".into(), output);
+        let mut reader = ExecReader::new(exited_ok(), output);
         let mut out = Vec::new();
         reader.read_to_end(&mut out).await.expect("read");
         assert_eq!(out, b"hello world");
@@ -989,3 +1179,7 @@ mod tests {
 #[cfg(all(test, unix))]
 #[path = "transfer_resolve_tests.rs"]
 mod resolve_tests;
+
+#[cfg(all(test, unix))]
+#[path = "host_exec_tests.rs"]
+pub(crate) mod host_exec;
