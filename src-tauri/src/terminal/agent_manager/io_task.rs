@@ -20,10 +20,12 @@ use russh::ChannelMsg;
 use serde_json::Value;
 use tauri::{AppHandle, Runtime};
 use termihub_core::ipc::ndjson::LineSplitter;
+use tokio::io::AsyncWriteExt;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 use tracing::{error, info, warn};
 
+use termihub_core::backends::ssh::channel_send::PendingSend;
 use termihub_core::backends::ssh::handler::SshSession;
 use termihub_core::protocol::methods::{
     AgentForwardAckParams, AgentForwardCloseParams, AgentForwardDataParams, SessionInputParams,
@@ -34,7 +36,7 @@ use super::agent_stderr::AgentStderr;
 use super::alive::AgentAlive;
 use super::capabilities::{refresh_agent_capabilities, SharedCapabilities};
 use super::files_only::FilesOnlyRoutes;
-use super::io_lanes::{AgentIoSender, CloseBudgetOnDrop, IoBudget, IoLanes, Next};
+use super::io_lanes::{AgentIoSender, CloseBudgetOnDrop, DataCredit, IoBudget, IoLanes, Next};
 use super::session_exit::SessionExitRoutes;
 use super::stdout_reader::{frame, Frame};
 use super::{
@@ -73,6 +75,27 @@ pub(super) fn test_sever_desktop_transport(
 ) {
     drop(channel);
     drop(session);
+}
+
+/// Start writing `line` to the agent's channel as the task's one write in
+/// flight (#7294). The task polls it beside `channel.wait()`, so the channel
+/// is read the whole time the write waits: a write awaited on its own, while
+/// nothing read the channel, hung the agent's whole connection once the
+/// agent's output filled russh's queue for the channel. The line (a secret
+/// one included) is dropped once written.
+fn start_write<L>(
+    sending: &mut PendingSend<std::io::Result<()>>,
+    channel: &russh::Channel<russh::client::Msg>,
+    line: L,
+) where
+    L: std::ops::Deref + Send + 'static,
+    L::Target: AsRef<[u8]>,
+{
+    let mut writer = channel.make_writer();
+    sending.start(async move {
+        writer.write_all((*line).as_ref()).await?;
+        writer.flush().await
+    });
 }
 
 /// Decide which queued I/O commands survive an agent reconnect (CONC-014).
@@ -290,19 +313,41 @@ pub(super) async fn agent_io_task<R: Runtime>(
     // break has already closed the socket). Never set on the production path.
     let mut test_severed = false;
 
+    // The one write in flight (#7294), the request whose reply waits on it
+    // and the data credit it holds.
+    let mut sending: PendingSend<std::io::Result<()>> = PendingSend::new();
+    let mut sending_request: Option<u64> = None;
+    let mut _held_credit: Option<DataCredit> = None;
+
     'outer: loop {
         // connection_broken is true when we need to reconnect.
         let connection_broken = loop {
             tokio::select! {
                 biased;
 
+                // 0. The write in flight finished (#7294): it ran while the
+                //    channel was read, never awaited on its own.
+                written = sending.finished() => {
+                    // Its data credit goes back now that it is written.
+                    _held_credit = None;
+                    if let (Err(e), Some(id)) = (written, sending_request.take()) {
+                        if let Some(tx) = pending_responses.remove(&id) {
+                            let _ = tx.send(Err(AgentRpcFailure::transport_closed(format!(
+                                "Write failed: {e}"
+                            ))));
+                        }
+                    }
+                }
+
                 // 1. Process incoming commands: control first, then the oldest
-                //    queued data (#3018).
-                next = lanes.next_command() => {
-                    // `_credit` returns the data command's budget once this arm
-                    // has written it (dropped at the end of the arm, or on any
-                    // early exit from it).
-                    let (cmd, _credit) = match next {
+                //    queued data (#3018). Only once the last write has gone
+                //    out: queued input waits in the lanes, under their data
+                //    budget, while the channel keeps being read (#7294).
+                next = lanes.next_command(), if sending.is_idle() => {
+                    // `credit` returns the data command's budget once its
+                    // write has finished (held below while it is in flight;
+                    // otherwise dropped at the end of the arm).
+                    let (cmd, credit) = match next {
                         Next::Control(c) => (c, None),
                         Next::Data(c, credit) => (c, Some(credit)),
                         Next::Closed => {
@@ -323,12 +368,10 @@ pub(super) async fn agent_io_task<R: Runtime>(
                             request_id += 1;
                             match serialize_request(request_id, &method, params) {
                                 Ok(line) => {
-                                    if let Err(e) = channel.data(line.as_bytes()).await {
-                                        let _ = response_tx
-                                            .send(Err(AgentRpcFailure::transport_closed(format!("Write failed: {}", e))));
-                                    } else {
-                                        pending_responses.insert(request_id, response_tx);
-                                    }
+                                    // Failed by the write's own arm if it fails.
+                                    pending_responses.insert(request_id, response_tx);
+                                    sending_request = Some(request_id);
+                                    start_write(&mut sending, &channel, line);
                                 }
                                 Err(e) => {
                                     let _ = response_tx.send(Err(e.into()));
@@ -348,7 +391,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                     termihub_core::protocol::methods::CONNECTION_WRITE,
                                     params,
                                 ) {
-                                    let _ = channel.data(line.as_bytes()).await;
+                                    start_write(&mut sending, &channel, line);
                                 }
                             }
                         }
@@ -364,7 +407,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                     termihub_core::protocol::methods::CONNECTION_RESIZE,
                                     params,
                                 ) {
-                                    let _ = channel.data(line.as_bytes()).await;
+                                    start_write(&mut sending, &channel, line);
                                 }
                             }
                         }
@@ -383,7 +426,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                     termihub_core::protocol::methods::CONNECTION_OUTPUT_FLOW,
                                     params,
                                 ) {
-                                    let _ = channel.data(line.as_bytes()).await;
+                                    start_write(&mut sending, &channel, line);
                                 }
                             }
                         }
@@ -399,7 +442,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                     termihub_core::protocol::methods::AGENT_FORWARD_DATA,
                                     params,
                                 ) {
-                                    let _ = channel.data(line.as_bytes()).await;
+                                    start_write(&mut sending, &channel, line);
                                 }
                             }
                         }
@@ -414,7 +457,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                     termihub_core::protocol::methods::AGENT_FORWARD_ACK,
                                     params,
                                 ) {
-                                    let _ = channel.data(line.as_bytes()).await;
+                                    start_write(&mut sending, &channel, line);
                                 }
                             }
                         }
@@ -424,7 +467,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                 serialize_ki_respond(request_id, &round_id, responses.as_deref())
                             {
                                 // Never logged; the line is wiped once written.
-                                let _ = channel.data(line.as_bytes()).await;
+                                start_write(&mut sending, &channel, line);
                             }
                         }
                         AgentIoCommand::AgentForwardClose { stream_id } => {
@@ -437,7 +480,7 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                     termihub_core::protocol::methods::AGENT_FORWARD_CLOSE,
                                     params,
                                 ) {
-                                    let _ = channel.data(line.as_bytes()).await;
+                                    start_write(&mut sending, &channel, line);
                                 }
                             }
                         }
@@ -494,6 +537,9 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                 Some("test-only in-process transport sever (#2573)".to_string());
                             break true;
                         }
+                    }
+                    if !sending.is_idle() {
+                        _held_credit = credit;
                     }
                 }
 
@@ -606,6 +652,12 @@ pub(super) async fn agent_io_task<R: Runtime>(
         if !connection_broken {
             break;
         }
+
+        // The write in flight went down with the transport; its request is
+        // failed with the rest below and its credit goes back.
+        sending.cancel();
+        sending_request = None;
+        _held_credit = None;
 
         // The agent that asked for these answers is gone; close their dialogs
         // (a reconnected agent re-asks if its connect is still running, #3375).

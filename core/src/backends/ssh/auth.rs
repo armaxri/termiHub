@@ -258,8 +258,8 @@ fn host_key_error(
 /// The `channel` must be a `direct-tcpip` channel opened on a previous hop's
 /// session (via [`channel_open_direct_tcpip`](russh::client::Handle::channel_open_direct_tcpip))
 /// targeting the next hop or the final target `host:port`. The russh handshake
-/// runs over the channel's byte stream — the same `into_stream()` transport that
-/// SFTP, X11, and the tunnel forwarders use. Used by the jump-host connect path.
+/// runs over the channel's byte stream, wrapped so its writes never wait
+/// (#7294). Used by the jump-host connect path.
 ///
 /// Unlike [`connect_and_authenticate_cancellable`], this has **no built-in
 /// timeout or cancellation** — a hop that accepts the channel but never speaks
@@ -281,7 +281,9 @@ pub async fn connect_and_authenticate_over_channel_with_liveness(
     config: &SshConfig,
     channel: russh::Channel<russh::client::Msg>,
 ) -> Result<(SshSession, ForwardedChannelRegistry, LivenessWatch), SessionError> {
-    handshake_and_authenticate(config, channel.into_stream()).await
+    // Writes never wait on the gateway's window, so the session cannot park
+    // the gateway's connection while it sends (#7294).
+    handshake_and_authenticate(config, super::hop_stream::HopStream::new(channel)).await
 }
 
 /// Perform SSH authentication on an already-connected session.

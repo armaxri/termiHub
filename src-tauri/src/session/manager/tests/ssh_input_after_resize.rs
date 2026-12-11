@@ -17,6 +17,12 @@ use termihub_core::backends::ssh::ki_test_server::{ShellEvent, TcpServer};
 use termihub_core::backends::ssh::resize_nudge::RESIZE_NUDGE;
 use termihub_core::backends::ssh::Ssh;
 
+use std::sync::atomic::Ordering;
+
+use super::ssh_backpressure::{
+    drain, line_echo_server, open, paste, typed_bytes, wait_for, PASTE_CEILING, PASTE_LINES,
+    SLOW_WINDOW,
+};
 use crate::session::registry::build_desktop_registry;
 
 /// Resize/type rounds, each one resize pair (a panel closing and opening) and
@@ -90,6 +96,34 @@ async fn a_burst_of_lines_the_shell_echoes_all_reaches_it() {
         );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+}
+
+/// The burst above as one paste (#7294): its echo comes back as one message
+/// per line, far past what the session's channel task once took in while a
+/// send waited (256), so the task stopped reading and the session hung for
+/// good. A paste of any size now goes through and comes back whole.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paste_whose_echo_is_far_past_any_queue_all_reaches_the_shell_and_back() {
+    let server = line_echo_server(SLOW_WINDOW).await;
+    let backend = open(&server, None).await;
+    let received = drain(backend.subscribe_output());
+
+    let big = paste("BURST", PASTE_LINES);
+    backend.write(&big).expect("paste");
+
+    wait_for(
+        PASTE_CEILING,
+        "the shell did not see the whole paste",
+        || typed_bytes(&server) >= big.len(),
+    )
+    .await;
+    wait_for(
+        PASTE_CEILING,
+        "the paste's echo did not all come back",
+        || received.load(Ordering::SeqCst) >= big.len(),
+    )
+    .await;
+    assert_eq!(typed_bytes(&server), big.len());
 }
 
 /// Resize and type `ROUNDS` times; the shell must see exactly that, in order,

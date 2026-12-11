@@ -3939,6 +3939,9 @@ mod concurrent_attach;
 mod ssh_exit_status;
 mod ssh_input_after_resize;
 
+/// Heavy echoed input never hangs an SSH session or the backend (#7294).
+mod ssh_backpressure;
+
 /// #5960: desktop session ids → the agent's session ids.
 mod agent_session_ids;
 
