@@ -33,7 +33,7 @@ use crate::protocol::methods::{
 };
 use crate::session::output_budget::OutputBudget;
 use crate::transport::{charged, to_params};
-use termihub_core::connection::SshNegotiatedAlgorithms;
+use termihub_core::connection::{SessionEndCause, SshNegotiatedAlgorithms};
 
 /// How long to wait for the Ready frame after connecting.
 ///
@@ -734,6 +734,9 @@ impl DaemonClient {
 
     /// Send kill frame and disconnect.
     pub async fn close(&mut self) {
+        // Dead before the kill goes out (#7300): the daemon closing its end
+        // in answer is then a deliberate close, not a lost daemon.
+        self.alive.store(false, Ordering::SeqCst);
         // Send Kill frame if connected
         {
             let mut guard = self.writer.lock().await;
@@ -1120,6 +1123,9 @@ impl termihub_core::session::traits::ProcessHandle for DaemonClient {
         // close is best-effort cleanup: without a runtime we cannot send the
         // kill frame, but we can still mark the session dead. Degrade to a
         // logged no-op instead of panicking (AGT-025).
+        // Dead before the connection drops (#7300): the reader then sees a
+        // deliberate close, not a lost daemon, and reports no exit for it.
+        self.alive.store(false, Ordering::SeqCst);
         match tokio::runtime::Handle::try_current() {
             Ok(handle) => handle.block_on(async {
                 let mut guard = self.writer.lock().await;
@@ -1771,18 +1777,55 @@ async fn read_frames(
             Ok(None) => {
                 // Daemon closed the connection (EOF)
                 info!("Daemon connection closed for session {session_id}");
-                alive.store(false, Ordering::SeqCst);
+                report_daemon_lost(notification_tx, session_id, alive);
                 run_exit_hook(&on_exit).await;
                 return;
             }
             Err(e) => {
                 error!("Frame read error for session {session_id}: {e}");
-                alive.store(false, Ordering::SeqCst);
+                report_daemon_lost(notification_tx, session_id, alive);
                 run_exit_hook(&on_exit).await;
                 return;
             }
         }
     }
+}
+
+/// Mark the session dead and tell the desktop its daemon is gone (#7300).
+///
+/// The daemon's connection ended without an `MSG_EXITED`: the daemon was
+/// killed (out of memory, logout cleanup), panicked, or was failed by the
+/// heartbeat as wedged. The session's process went with it, yet until this
+/// was sent the desktop heard nothing — the tab stayed "Connected" and every
+/// keystroke was dropped.
+///
+/// The end is reported as a `connection.exit` with the cause
+/// [`SessionEndCause::IoError`] (the link to the session failed) and no exit
+/// code, since no process status is known. An existing cause is used on
+/// purpose: a desktop reads a cause it does not know as absent and then keeps
+/// the tab open, so a new one would leave every older desktop with exactly
+/// the dead tab this fixes.
+///
+/// Sent once, and only for a session that was still alive: a session this
+/// worker closed itself ([`ProcessHandle::close`] clears `alive` before it
+/// drops the connection) ends without a second, false "connection lost".
+/// A detach and an eviction never reach this point — the reader is stopped
+/// before a detach, and returns on `MSG_EVICTED`.
+fn report_daemon_lost(notification_tx: &NotificationSender, session_id: &str, alive: &AtomicBool) {
+    if !alive.swap(false, Ordering::SeqCst) {
+        return;
+    }
+    warn!("Session {session_id} lost its daemon without an exit; reporting the session as ended");
+    let notification = JsonRpcNotification::new(
+        CONNECTION_EXIT,
+        to_params(&ConnectionExitNotification {
+            session_id: session_id.to_owned(),
+            exit_code: None,
+            end_cause: Some(SessionEndCause::IoError),
+            exit_status: None,
+        }),
+    );
+    let _ = notification_tx.send(notification);
 }
 
 /// Send output data as a base64-encoded `connection.output` notification.
@@ -1915,8 +1958,9 @@ fn spawn_output_flow_forwarder(writer: DaemonWriterHandle, features: &FeatureCha
 mod tests {
     use super::*;
     use crate::daemon::protocol;
-    use termihub_core::connection::SessionEndCause;
 
+    /// A daemon lost without an exit is reported to the desktop (#7300).
+    mod daemon_lost_tests;
     /// The worker's half of the session heartbeat (#3140).
     mod heartbeat_tests;
 

@@ -12,9 +12,9 @@
 // Why "a run on this sha" and not "the nightly was green": the nightly
 // system-integration lane is scheduled from the default branch and checks out the
 // branch it grades, so its run's head_sha is NOT the commit it tested. Only the
-// Release Candidate workflow (dispatched on the release ref, grading github.sha)
-// and the post-merge Code Quality / Build / Dev Build / Security Audit push runs are
-// keyed to the exact commit.
+// Release Candidate and Update Rehearsal workflows (dispatched on the release ref,
+// grading github.sha) and the post-merge Code Quality / Build / Dev Build /
+// Security Audit push runs are keyed to the exact commit.
 //
 // scripts/release-check.sh / .cmd run the same gate from a workstation before the
 // tag is pushed (RELEASE_GATE_LOCAL=1, token from `gh auth token`, #3750), so the
@@ -59,6 +59,12 @@ import { isMainModule } from "./is-main-module.mjs";
  *   the shell-integration CLI smoke. Like Code Quality its push runs are never
  *   cancelled (a newer push waits as the one pending run, and a pending run a
  *   newer push replaces concludes `cancelled`: re-run it).
+ * - update-rehearsal.yml is the only end-to-end proof of the in-app updater: a
+ *   tampered update is refused and a signed one installs in place (MSI, .app,
+ *   AppImage), with a throw-away key (#6275, #7311). It has no push trigger on
+ *   main, so like the candidate it is dispatched on the release ref; only a
+ *   `workflow_dispatch` run on the exact commit counts. Without it a release
+ *   would ship its updater on unit tests alone.
  */
 export const REQUIRED_WORKFLOWS = [
   {
@@ -85,6 +91,11 @@ export const REQUIRED_WORKFLOWS = [
     file: "build.yml",
     name: "Build (post-merge release compile)",
     event: "push",
+  },
+  {
+    file: "update-rehearsal.yml",
+    name: "Update Rehearsal (in-app updater, end to end)",
+    event: "workflow_dispatch",
   },
 ];
 
@@ -171,8 +182,9 @@ export function formatReport(verdict, { sha, repo, refName, runUrl, runId, local
     "Refusing to release: the full integration lanes have not passed on this exact commit.",
     "Per-PR CI does not run them (slim PR lane, #3325), so per-PR green is not enough.",
     "To fix:",
-    `  1. Run the full integration lanes on the release ref:`,
+    `  1. Run the full integration lanes and the update rehearsal on the release ref:`,
     `       gh workflow run release-candidate.yml --repo ${repo} --ref ${ref}`,
+    `       gh workflow run update-rehearsal.yml --repo ${repo} --ref ${ref}`,
     "     (a missing Code Quality, Build, Dev Build or Security Audit push run means the commit",
     "     was never pushed to main/develop — tag a commit that was, so the post-merge lanes",
     "     grade it; a push run cancelled by a newer push is re-run with",

@@ -795,3 +795,67 @@ async fn disconnect_releases_waiting_input() {
     assert!(result.is_err(), "a write to a torn-down agent fails");
     assert!(budget.is_closed());
 }
+
+/// A change the user asks for while the agent link is reconnecting fails at
+/// once and is never queued (#7318): it used to wait in the queue and run
+/// after the reconnect, long after its caller had reported a timeout.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_file_delete_while_reconnecting_fails_at_once_and_is_not_queued() {
+    let (manager, mut rx, _budget, reconnecting) = manager_with_agent(numbered_cost());
+    reconnecting.store(true, Ordering::SeqCst);
+
+    let request = {
+        let manager = manager.clone();
+        tokio::task::spawn_blocking(move || {
+            manager.send_request(
+                "agent-1",
+                termihub_core::protocol::methods::CONNECTION_FILES_DELETE,
+                serde_json::json!({ "session_id": "s", "path": "/tmp/x" }),
+            )
+        })
+    };
+    let err = tokio::time::timeout(Duration::from_secs(5), request)
+        .await
+        .expect("refused without waiting for the reconnect")
+        .expect("join")
+        .expect_err("a delete during a reconnect is refused");
+
+    assert_eq!(
+        err.code(),
+        crate::utils::errors::IpcErrorCode::AgentTransportClosed
+    );
+    assert!(err.to_string().contains("reconnecting"), "{err}");
+    assert!(rx.try_recv().is_err(), "the delete never entered the queue");
+}
+
+/// A read asked for while reconnecting still queues, and the same delete is
+/// sent as usual once the link is up.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reads_queue_while_reconnecting_and_changes_flow_when_connected() {
+    let (manager, mut rx, _budget, reconnecting) = manager_with_agent(numbered_cost());
+    let send = |method: &'static str| {
+        let manager = manager.clone();
+        tokio::task::spawn_blocking(move || {
+            manager.send_request_with_timeout(
+                "agent-1",
+                method,
+                serde_json::json!({}),
+                Duration::from_millis(50),
+            )
+        })
+    };
+
+    reconnecting.store(true, Ordering::SeqCst);
+    let _ = send(termihub_core::protocol::methods::CONNECTION_FILES_LIST).await;
+    assert!(
+        matches!(rx.try_recv(), Ok(AgentIoCommand::Request { .. })),
+        "a read is queued during the reconnect"
+    );
+
+    reconnecting.store(false, Ordering::SeqCst);
+    let _ = send(termihub_core::protocol::methods::CONNECTION_FILES_DELETE).await;
+    assert!(
+        matches!(rx.try_recv(), Ok(AgentIoCommand::Request { .. })),
+        "a delete is sent while connected"
+    );
+}

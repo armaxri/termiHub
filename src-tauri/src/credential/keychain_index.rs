@@ -27,6 +27,12 @@
 //! first free `keychain-index.json.bak[.N]` (#7319), logged and treated as
 //! empty (the next on-demand seed rebuilds what can be derived).
 //!
+//! A file with a format version newer than this build's is never written
+//! (#7336): a newer termiHub wrote it and may keep fields this build would
+//! drop. The key names in it that this build can still read are used for this
+//! run; changes made meanwhile stay in memory and each failed save is
+//! reported to the caller.
+//!
 //! # Drift
 //!
 //! - An indexed key whose keychain item has gone (deleted outside termiHub) is
@@ -52,6 +58,9 @@ pub const FILE_NAME: &str = "keychain-index.json";
 
 /// Current on-disk format version.
 const FORMAT_VERSION: u32 = 1;
+
+/// The store's name in a newer-version refusal.
+const STORE_NAME: &str = "keychain index";
 
 /// On-disk shape: a version and the sorted key names.
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -89,9 +98,23 @@ impl KeychainKeyIndex {
     /// Load the index persisted at `path`. A missing file is an empty index;
     /// an unreadable or corrupt one is logged and treated as empty. Entries
     /// that do not parse as a [`CredentialKey`] are dropped.
+    ///
+    /// A file written by a newer format version is left exactly as it is, now
+    /// and by every later change (#7336); the key names still readable in it
+    /// are loaded.
     pub fn load(path: PathBuf) -> Self {
         let sets = match read_sets(&path) {
-            Ok(sets) => sets,
+            Ok(Loaded::Current(sets)) => sets,
+            Ok(Loaded::Newer { sets, found }) => {
+                warn!(
+                    path = %path.display(),
+                    found,
+                    supported = FORMAT_VERSION,
+                    "The OS keychain key index was written by a newer termiHub; \
+                     it is read but will not be changed"
+                );
+                sets
+            }
             Err(e) => {
                 // Keep the unreadable file (#7319): the empty index is saved
                 // over it at the next change, and until then it is the only
@@ -211,6 +234,10 @@ impl KeychainKeyIndex {
         let Some(path) = &self.path else {
             return Ok(());
         };
+        // Re-read on every save: a newer build may have written the file
+        // after this index was loaded.
+        termihub_core::util::persist::guard_not_newer(path, STORE_NAME, FORMAT_VERSION)
+            .context("The OS keychain key index was not saved")?;
         let file = IndexFile {
             version: FORMAT_VERSION,
             keys: sets.keys.iter().cloned().collect(),
@@ -241,20 +268,58 @@ fn valid_names(names: Vec<String>) -> BTreeSet<String> {
         .collect()
 }
 
+/// What [`read_sets`] found in the index file.
+enum Loaded {
+    /// A file of this build's format version or an older one (or no file).
+    Current(Sets),
+    /// A file of a newer format version, which must not be written. `sets`
+    /// holds the key names this build could still read from it.
+    Newer { sets: Sets, found: u32 },
+}
+
 /// Read and validate the key names in the index file at `path`.
-fn read_sets(path: &Path) -> Result<Sets> {
+fn read_sets(path: &Path) -> Result<Loaded> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Sets::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Loaded::Current(Sets::default()))
+        }
         Err(e) => return Err(e).context("Failed to read the index file"),
     };
-    let file: IndexFile = serde_json::from_str(&text).context("The index file is not valid")?;
-    let keys = valid_names(file.keys);
-    let candidates = valid_names(file.candidates)
+    let value: serde_json::Value =
+        serde_json::from_str(&text).context("The index file is not valid")?;
+    // Checked before the shape: a newer file this build cannot deserialize is
+    // still a newer file, not a corrupt one to back up and replace.
+    let newer =
+        termihub_core::util::persist::read_version(&value).filter(|found| *found > FORMAT_VERSION);
+    if let Some(found) = newer {
+        let names = |field: &str| -> Vec<String> {
+            value
+                .get(field)
+                .and_then(serde_json::Value::as_array)
+                .map(|names| {
+                    names
+                        .iter()
+                        .filter_map(|n| n.as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let sets = sets_of(names("keys"), names("candidates"));
+        return Ok(Loaded::Newer { sets, found });
+    }
+    let file: IndexFile = serde_json::from_value(value).context("The index file is not valid")?;
+    Ok(Loaded::Current(sets_of(file.keys, file.candidates)))
+}
+
+/// The valid names of `keys` and of the `candidates` that are not keys.
+fn sets_of(keys: Vec<String>, candidates: Vec<String>) -> Sets {
+    let keys = valid_names(keys);
+    let candidates = valid_names(candidates)
         .into_iter()
         .filter(|c| !keys.contains(c))
         .collect();
-    Ok(Sets { keys, candidates })
+    Sets { keys, candidates }
 }
 
 #[cfg(test)]
@@ -370,6 +435,72 @@ mod tests {
         let again = KeychainKeyIndex::load(path);
         assert!(again.candidates().is_empty());
         assert_eq!(again.keys(), vec![found, known]);
+    }
+
+    /// #7336: a file from a newer format version is read where possible and
+    /// never written — not at load, not by a later change.
+    #[test]
+    fn newer_version_file_is_read_but_left_untouched() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let newer = r#"{"version":2,"keys":["conn-a:password"],"candidates":[],"owners":{"conn-a:password":"main"}}"#;
+        std::fs::write(&path, newer).unwrap();
+
+        let index = KeychainKeyIndex::load(path.clone());
+        let a = key("conn-a", CredentialType::Password);
+        assert_eq!(index.keys(), vec![a], "the readable key names are used");
+
+        let b = key("conn-b", CredentialType::Password);
+        let saved = index.insert(&b);
+        assert!(saved.is_err(), "the save is refused and reported");
+        assert!(index.contains(&b), "the key is kept for this run");
+
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            newer,
+            "the newer file is byte-for-byte intact"
+        );
+        assert!(
+            !dir.path().join(format!("{FILE_NAME}.bak")).exists(),
+            "a newer file is not corrupt: no backup is made"
+        );
+    }
+
+    /// A newer file whose shape this build cannot read is still a newer file:
+    /// it loads as empty and is neither backed up as corrupt nor overwritten.
+    #[test]
+    fn newer_version_file_with_unknown_shape_is_left_untouched() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let newer = r#"{"version":"3","keys":{"conn-a:password":{"since":1}}}"#;
+        std::fs::write(&path, newer).unwrap();
+
+        let index = KeychainKeyIndex::load(path.clone());
+        assert!(index.keys().is_empty());
+        assert!(index
+            .insert(&key("conn-a", CredentialType::Password))
+            .is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
+        assert!(!dir.path().join(format!("{FILE_NAME}.bak")).exists());
+    }
+
+    /// The gate re-reads the file at every save, so a file a newer build wrote
+    /// after this index was loaded is protected too.
+    #[test]
+    fn file_turned_newer_after_load_is_not_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let index = KeychainKeyIndex::load(path.clone());
+        index
+            .insert(&key("conn-a", CredentialType::Password))
+            .unwrap();
+
+        let newer = r#"{"version":2,"keys":["conn-z:password"]}"#;
+        std::fs::write(&path, newer).unwrap();
+        assert!(index
+            .insert(&key("conn-b", CredentialType::Password))
+            .is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
     }
 
     #[test]

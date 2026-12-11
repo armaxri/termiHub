@@ -228,9 +228,22 @@ pub async fn local_open_folder<R: tauri::Runtime>(
     // Which folder the file manager was asked for: the evidence a "wrong folder
     // opened" report needs (#5290). Paths only, no file contents.
     tracing::info!(requested = %path, ?target, "opening in the file manager");
+    let host = termihub_core::util::host_env::HostEnv::current();
     let opened = match target {
-        FolderTarget::Open(dir) => app.opener().open_path(dir.to_string_lossy(), None::<&str>),
-        FolderTarget::Reveal(entry) => app.opener().reveal_item_in_dir(entry),
+        // From the AppImage the file manager must not inherit the image's
+        // environment, which the plugin's `xdg-open` would hand it (#7305).
+        FolderTarget::Open(dir) if !host.is_unchanged() => {
+            crate::files::open_folder::open_with_host_env(&dir, host).map_err(|e| e.to_string())
+        }
+        FolderTarget::Open(dir) => app
+            .opener()
+            .open_path(dir.to_string_lossy(), None::<&str>)
+            .map_err(|e| e.to_string()),
+        // Revealing goes over D-Bus on Linux: no child process.
+        FolderTarget::Reveal(entry) => app
+            .opener()
+            .reveal_item_in_dir(entry)
+            .map_err(|e| e.to_string()),
     };
     opened.map_err(|e| TerminalError::EditorError(format!("could not open the folder: {e}")))
 }

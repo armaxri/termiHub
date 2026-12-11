@@ -611,3 +611,44 @@ def test_clamp_problems_never_lets_the_title_bar_overhang():
     current = _windows_geometry((100, -8, 816, 540))
     problems = clamp_problems(SavedGeometry(100, -8, 800, 501), current, platform="win32")
     assert problems and "to (100, 0) 800x501" in problems[0], problems
+
+
+# The nightly macOS runner of run 48721981783: outer size == inner size, so the
+# measured frame is empty, and a window saved at y 67 fits the work area
+# (0, 31) 1024x677 exactly (bottom 707 <= 708).
+ZERO_FRAME_RUNNER = {
+    "outer": (82, 40, 840, 640),
+    "inner": (82, 40, 840, 640),
+    "scale": 1.0,
+    "work_area": (0, 31, 1024, 677),
+}
+
+
+@pytest.mark.parametrize("platform", ["darwin", "win32"])
+def test_clamp_problems_keeps_a_measured_zero_frame(platform):
+    current = _geometry(**ZERO_FRAME_RUNNER)
+    assert clamp_problems(SavedGeometry(82, 67, 840, 640), current, platform) == []
+    # One pixel lower and the window's bottom passes the work area's.
+    assert clamp_problems(SavedGeometry(82, 69, 840, 640), current, platform) == [
+        "the restore would clamp the window (82, 69) 840x640 to (82, 68) 840x640 "
+        "(frame 0x0) inside the work area (0, 31) 1024x677"
+    ]
+
+
+def test_clamp_problems_uses_the_linux_fallback_title_bar_for_a_zero_frame():
+    current = _geometry(**ZERO_FRAME_RUNNER)
+    assert clamp_problems(SavedGeometry(82, 67, 840, 640), current, "linux") == [
+        "the restore would clamp the window (82, 67) 840x640 to (82, 31) 840x640 "
+        "(frame 0x37) inside the work area (0, 31) 1024x677"
+    ]
+    scaled = _geometry(**{**ZERO_FRAME_RUNNER, "scale": 1.5})
+    assert "(frame 0x56)" in clamp_problems(SavedGeometry(82, 67, 840, 640), scaled, "linux")[0]
+
+
+@pytest.mark.parametrize("platform", ["darwin", "win32"])
+def test_pick_target_geometry_with_a_zero_frame_is_left_alone(platform):
+    current = _geometry(**ZERO_FRAME_RUNNER)
+    target = pick_target_geometry(current, platform)
+    placed = _placed(target, frame=0, work_area=ZERO_FRAME_RUNNER["work_area"])
+    assert clamp_problems(SavedGeometry.from_live(placed), placed, platform) == []
+    assert (target.x, target.y) != (current.outer.x, current.outer.y)

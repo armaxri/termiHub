@@ -2448,6 +2448,57 @@ fn reconnect_backlog_drops_prompt_answers() {
     assert!(kept.is_empty());
 }
 
+/// A request whose caller timed out during the outage was already reported
+/// to the user as failed: it is not replayed after the reconnect (#7318).
+/// A request whose caller still waits is kept, in order.
+#[test]
+fn reconnect_backlog_drops_requests_whose_caller_gave_up() {
+    let request = |method: &str| {
+        let (response_tx, response_rx) = oneshot::channel();
+        let cmd = AgentIoCommand::Request {
+            method: method.to_string(),
+            params: json!({}),
+            response_tx,
+        };
+        (cmd, response_rx)
+    };
+    let (delete, delete_rx) = request("connection.files.delete");
+    let (create, create_rx) = request("connection.create");
+    let (list, _list_rx) = request("connection.files.list");
+    let (rename, _rename_rx) = request("connection.files.rename");
+    // The callers of the delete and the create timed out.
+    drop(delete_rx);
+    drop(create_rx);
+
+    let kept = filter_reconnect_backlog(vec![
+        delete,
+        list,
+        AgentIoCommand::UnregisterSession {
+            session_id: "s1".to_string(),
+        },
+        create,
+        rename,
+    ]);
+
+    let kept: Vec<String> = kept
+        .iter()
+        .map(|c| match c {
+            AgentIoCommand::Request { method, .. } => method.clone(),
+            AgentIoCommand::UnregisterSession { .. } => "unregister".to_string(),
+            _ => "other".to_string(),
+        })
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            "connection.files.list",
+            "unregister",
+            "connection.files.rename"
+        ],
+        "only requests still awaited survive, in order"
+    );
+}
+
 // ── Reattach-config retention + scrub points (#3661) ─────────────────
 
 /// Build a manager (on `MockRuntime`) with one placeholder **live** agent

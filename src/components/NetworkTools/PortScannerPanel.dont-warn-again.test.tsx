@@ -17,7 +17,8 @@ import { createRoot, Root } from "react-dom/client";
 // optimistic store update lands without touching a real Tauri backend.
 vi.mock("@/services/storage", async () => {
   const actual = await vi.importActual<typeof import("@/services/storage")>("@/services/storage");
-  return { ...actual, saveSettings: vi.fn(() => Promise.resolve()) };
+  const { fakeSaveSettings } = await import("@/test/savedSettingsFold");
+  return { ...actual, saveSettings: vi.fn(fakeSaveSettings) };
 });
 
 vi.mock("@/services/networkApi", () => ({

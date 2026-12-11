@@ -115,3 +115,44 @@ fn verbatim_prefixes_are_stripped() {
         PathBuf::from("/home/me")
     );
 }
+
+/// From the AppImage, every launcher of the file manager is told to drop the
+/// image's variables (#7305); elsewhere it is told nothing.
+#[cfg(unix)]
+#[test]
+fn file_manager_launchers_get_the_host_environment() {
+    use std::ffi::{OsStr, OsString};
+    use termihub_core::util::host_env::HostEnv;
+
+    let d = "/tmp/.mount_termiHabc123";
+    let image = [
+        ("APPDIR", d.to_string()),
+        ("LD_LIBRARY_PATH", format!("{d}/usr/lib/:")),
+        ("XDG_DATA_DIRS", format!("{d}/usr/share/:/usr/share")),
+    ]
+    .map(|(k, v)| (OsString::from(k), OsString::from(v)));
+    let exe = format!("{d}/usr/bin/termihub");
+    let host = HostEnv::from_vars(image, Path::new(&exe));
+
+    let commands = host_open_commands(Path::new("/home/me/projects"), &host);
+    assert!(!commands.is_empty());
+    for command in &commands {
+        let told: Vec<_> = command.get_envs().collect();
+        assert!(
+            told.contains(&(OsStr::new("LD_LIBRARY_PATH"), None)),
+            "{command:?}"
+        );
+        assert!(
+            told.contains(&(OsStr::new("XDG_DATA_DIRS"), Some(OsStr::new("/usr/share")))),
+            "{command:?}"
+        );
+        assert!(
+            command.get_args().any(|arg| arg == "/home/me/projects"),
+            "{command:?}"
+        );
+    }
+
+    for command in host_open_commands(Path::new("/home/me/projects"), &HostEnv::default()) {
+        assert_eq!(command.get_envs().count(), 0, "{command:?}");
+    }
+}

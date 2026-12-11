@@ -2907,6 +2907,29 @@ fn not_found() -> String {
     "Session not found".to_string()
 }
 
+/// How long an in-process backend may hold the caller of a write (#7301);
+/// the daemon client bounds a daemon-backed write the same way.
+const IN_PROCESS_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// A write that reached an in-process backend and has not returned: it is
+/// still pending and will land once the backend takes input again.
+fn input_still_pending(waited: Duration) -> String {
+    format!(
+        "Session is not taking input: the write is still pending after {} s",
+        waited.as_secs_f32()
+    )
+}
+
+/// A write that never got its turn: the session is still busy with earlier
+/// input, and nothing of this write was sent.
+fn input_not_taken(waited: Duration) -> String {
+    format!(
+        "Session is not taking input: earlier input is still pending after {} s, \
+         this input was not sent",
+        waited.as_secs_f32()
+    )
+}
+
 /// The entry of `session_id` if it is still the one whose turn the caller
 /// holds — not removed or replaced since the turn was taken (#4286).
 fn turn_entry<'a>(
@@ -3192,55 +3215,11 @@ impl SessionManagerApi for SessionManager {
 
     /// The sessions lock is released before the backend I/O: an in-process
     /// write runs on the blocking pool, so a backend that stopped draining its
-    /// input holds up only this session (#4476).
+    /// input holds up only this session (#4476), and only for
+    /// [`IN_PROCESS_WRITE_TIMEOUT`] (#7301).
     async fn write_input(&self, session_id: &str, data: &[u8]) -> Result<(), String> {
-        let mut daemon_handle: Option<DaemonWriterHandle> = None;
-        let mut in_process: Option<Arc<dyn ConnectionType>> = None;
-        let sync_result: Option<Result<(), String>>;
-
-        // In the session's turn, so input and resizes keep their order and
-        // wait for a re-attach in flight instead of failing (#4286). The turn
-        // is held across the daemon or in-process backend I/O below, which runs
-        // after the sessions lock is released (#4476).
-        let turn = self.take_turn(session_id).await.ok_or_else(not_found)?;
-        {
-            let mut sessions = self.sessions.lock().await;
-            let info = turn_entry(&mut sessions, session_id, &turn).ok_or_else(not_found)?;
-            info.last_activity = Utc::now();
-            match &info.backend {
-                // SM-003: never write to a session another desktop took over — its
-                // control belongs to the other side until an explicit Reclaim.
-                SessionBackend::Daemon(client) if client.is_evicted() => {
-                    return Err(SESSION_TAKEN_OVER.to_string());
-                }
-                SessionBackend::Daemon(client) => {
-                    daemon_handle = Some(client.writer_handle());
-                    sync_result = None;
-                }
-                SessionBackend::InProcess { connection, .. } => {
-                    in_process = Some(connection.clone());
-                    sync_result = None;
-                }
-                #[cfg(test)]
-                SessionBackend::Stub { .. } => {
-                    sync_result = Some(Ok(()));
-                }
-            }
-        }
-
-        if let Some(result) = sync_result {
-            return result;
-        }
-        if let Some(connection) = in_process {
-            let data = data.to_vec();
-            return run_in_process_io(turn, move || connection.write(&data)).await;
-        }
-        if let Some(handle) = daemon_handle {
-            return DaemonClient::write_via_handle(&handle, data)
-                .await
-                .map_err(|e| e.to_string());
-        }
-        Ok(())
+        self.write_input_bounded(session_id, data, IN_PROCESS_WRITE_TIMEOUT)
+            .await
     }
 
     async fn set_output_paused(&self, session_id: &str, paused: bool) -> Result<(), String> {
@@ -3337,6 +3316,101 @@ impl SessionManagerApi for SessionManager {
 
     async fn agent_forward_ack(&self, stream_id: &str, bytes: u64) {
         self.agent_forward.ack(stream_id, bytes).await;
+    }
+}
+
+impl SessionManager {
+    /// [`SessionManagerApi::write_input`] with an explicit bound on how long
+    /// an in-process backend may hold the caller (tests shorten it).
+    ///
+    /// A daemon-backed write is bounded by the daemon client's own write
+    /// timeout. An in-process write had no bound: a backend that stopped
+    /// taking input kept its caller — the transport loop, and with it every
+    /// request of every session on this connection — for good (#7301). Now
+    /// the caller is given back after `in_process_timeout`:
+    ///
+    /// - A write that reached the backend is **not** abandoned. It keeps the
+    ///   session's turn and completes when the backend takes it, so later
+    ///   input still cannot overtake it; the caller only stops waiting, and
+    ///   is told the input is still pending.
+    /// - A write still queued behind such a write is refused, with an error
+    ///   that says the session is not taking input. Nothing of it was sent.
+    pub(crate) async fn write_input_bounded(
+        &self,
+        session_id: &str,
+        data: &[u8],
+        in_process_timeout: Duration,
+    ) -> Result<(), String> {
+        let mut daemon_handle: Option<DaemonWriterHandle> = None;
+        let mut in_process: Option<Arc<dyn ConnectionType>> = None;
+        let sync_result: Option<Result<(), String>>;
+
+        // Only an in-process session's turn can be held without a bound (by a
+        // write its backend does not take), so only its wait gets a deadline.
+        let deadline = {
+            let sessions = self.sessions.lock().await;
+            let info = sessions.get(session_id).ok_or_else(not_found)?;
+            matches!(info.backend, SessionBackend::InProcess { .. })
+                .then(|| tokio::time::Instant::now() + in_process_timeout)
+        };
+
+        // In the session's turn, so input and resizes keep their order and
+        // wait for a re-attach in flight instead of failing (#4286). The turn
+        // is held across the daemon or in-process backend I/O below, which runs
+        // after the sessions lock is released (#4476).
+        let turn = match deadline {
+            Some(deadline) => tokio::time::timeout_at(deadline, self.take_turn(session_id))
+                .await
+                .map_err(|_| input_not_taken(in_process_timeout))?,
+            None => self.take_turn(session_id).await,
+        }
+        .ok_or_else(not_found)?;
+        {
+            let mut sessions = self.sessions.lock().await;
+            let info = turn_entry(&mut sessions, session_id, &turn).ok_or_else(not_found)?;
+            info.last_activity = Utc::now();
+            match &info.backend {
+                // SM-003: never write to a session another desktop took over — its
+                // control belongs to the other side until an explicit Reclaim.
+                SessionBackend::Daemon(client) if client.is_evicted() => {
+                    return Err(SESSION_TAKEN_OVER.to_string());
+                }
+                SessionBackend::Daemon(client) => {
+                    daemon_handle = Some(client.writer_handle());
+                    sync_result = None;
+                }
+                SessionBackend::InProcess { connection, .. } => {
+                    in_process = Some(connection.clone());
+                    sync_result = None;
+                }
+                #[cfg(test)]
+                SessionBackend::Stub { .. } => {
+                    sync_result = Some(Ok(()));
+                }
+            }
+        }
+
+        if let Some(result) = sync_result {
+            return result;
+        }
+        if let Some(connection) = in_process {
+            let data = data.to_vec();
+            let write = run_in_process_io(turn, move || connection.write(&data));
+            // Dropping the wait does not drop the write: it runs detached and
+            // releases the turn only once the backend returned.
+            return match deadline {
+                Some(deadline) => tokio::time::timeout_at(deadline, write)
+                    .await
+                    .unwrap_or_else(|_| Err(input_still_pending(in_process_timeout))),
+                None => write.await,
+            };
+        }
+        if let Some(handle) = daemon_handle {
+            return DaemonClient::write_via_handle(&handle, data)
+                .await
+                .map_err(|e| e.to_string());
+        }
+        Ok(())
     }
 }
 

@@ -107,6 +107,40 @@ pub(crate) fn commit<R: Runtime, T, E>(
     result
 }
 
+/// [`commit`] for a command that can change a connection id — a rename or move
+/// of a connection or of a folder above it, or a delete that moves a folder's
+/// content up (#7337).
+///
+/// Such a change makes the manager re-point the broadcast groups and
+/// shell-integration entries in the settings (`follow_references`, #3596), so
+/// the settings document on disk changes inside a command that names only
+/// [`Fold::Connections`]. Left at that, the `settings` region kept the old ids
+/// until some later settings fold, and a frontend whole-document save built on
+/// that view wrote the old ids back to disk.
+///
+/// This folds [`Fold::Connections`] whatever the outcome, like [`commit`], and
+/// [`Fold::Settings`] when `op` wrote the settings. It folds the settings only
+/// then: a fold replaces the region with the persisted document, which would
+/// take a Settings-panel edit that is shown but not saved yet (an optimistic
+/// `settings.patch`) off the screen on every folder toggle.
+///
+/// The check is exact: every settings writer that folds runs under
+/// [`COMMIT_LOCK`], so a revision that moved during `op` moved because of it.
+pub(crate) fn commit_id_change<R: Runtime, T, E>(
+    app: &AppHandle<R>,
+    manager: &ConnectionManager,
+    op: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
+    let _serial = COMMIT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let before = manager.settings_revision();
+    let result = op();
+    Fold::Connections.apply(app);
+    if manager.settings_revision() != before {
+        Fold::Settings.apply(app);
+    }
+    result
+}
+
 /// Change the settings from a backend code path — one field or two, not the
 /// whole document — and reflect the result into the `settings` region (#7320).
 ///
@@ -205,7 +239,7 @@ pub fn save_connection<R: Runtime>(
     // publishes the saved row, so the client can replace its optimistic preview
     // whichever of the diff and this reply reaches it first (#3961).
     let arrived_as = connection.id.clone();
-    commit(&app, &[Fold::Connections], || {
+    commit_id_change(&app, &manager, || {
         let persisted = manager
             .save_connection_routed(connection)
             .map_err(config_error)?;
@@ -283,7 +317,7 @@ pub fn move_connection_to_file<R: Runtime>(
     // The fold reflects both the main store and the external-file overlay
     // (#2394), so a move into/out of the main store *and* an external↔external
     // move (the `sourceFile` changes) are reflected in the region.
-    commit(&app, &[Fold::Connections], || {
+    commit_id_change(&app, &manager, || {
         manager
             .move_connection_to_file(&connection_id, current_source.as_deref(), target_source)
             .map_err(config_error)
@@ -307,7 +341,7 @@ pub fn save_connection_to_file<R: Runtime>(
         target_source = ?connection.source_file,
         "Saving connection to file"
     );
-    commit(&app, &[Fold::Connections], || {
+    commit_id_change(&app, &manager, || {
         manager
             .save_connection_to_file(connection, current_source.as_deref())
             .map_err(config_error)
@@ -323,7 +357,7 @@ pub fn save_folder<R: Runtime>(
 ) -> Result<(), TerminalError> {
     // Covers `addFolder` and the `toggleFolder`-persist edge (the frontend
     // persists a folder's `isExpanded` flip via `save_folder`).
-    commit(&app, &[Fold::Connections], || {
+    commit_id_change(&app, &manager, || {
         manager.save_folder(folder).map_err(config_error)
     })
 }
@@ -340,7 +374,7 @@ pub fn move_folder<R: Runtime>(
     app: AppHandle<R>,
     manager: State<'_, ConnectionManager>,
 ) -> Result<String, TerminalError> {
-    commit(&app, &[Fold::Connections], || {
+    commit_id_change(&app, &manager, || {
         manager
             .move_folder(&folder_id, parent_id.as_deref(), index)
             .map_err(config_error)
@@ -354,7 +388,7 @@ pub fn delete_folder<R: Runtime>(
     app: AppHandle<R>,
     manager: State<'_, ConnectionManager>,
 ) -> Result<(), TerminalError> {
-    commit(&app, &[Fold::Connections], || {
+    commit_id_change(&app, &manager, || {
         manager.delete_folder(&id).map_err(config_error)
     })
 }

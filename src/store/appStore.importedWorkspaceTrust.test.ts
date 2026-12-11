@@ -3,9 +3,12 @@
  * connection configs (#4434).
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import type { AppSettings } from "@/types/connection";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const mockSaveSettings = vi.fn<(...args: any[]) => Promise<void>>(() => Promise.resolve());
+// Accepts the document and folds it into the settings region, like the backend.
+const mockSaveSettings = vi.fn(async (doc: AppSettings) =>
+  (await import("@/test/savedSettingsFold")).fakeSaveSettings(doc)
+);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockSendInput = vi.fn<(...args: any[]) => Promise<void>>(() => Promise.resolve());
@@ -27,7 +30,7 @@ vi.mock("@/services/storage", () => ({
       fileBrowserEnabled: true,
     })
   ),
-  saveSettings: (...args: unknown[]) => mockSaveSettings(...args),
+  saveSettings: (doc: AppSettings) => mockSaveSettings(doc),
   moveConnectionToFile: vi.fn(() => Promise.resolve()),
   reloadExternalConnections: vi.fn(() => Promise.resolve([])),
   getRecoveryWarnings: vi.fn(() => Promise.resolve([])),

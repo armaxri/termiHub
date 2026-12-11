@@ -273,12 +273,29 @@ pub const FALLBACK_FRAME: WindowFrame = WindowFrame {
 // Every platform's standard window has a title bar.
 const _: () = assert!(FALLBACK_FRAME.height > 0);
 
+/// Whether a live window whose outer size equals its inner size really has no
+/// frame (the nightly's macOS runner, #7287 follow-up).
+///
+/// - macOS: the outer size is the `NSWindow` frame and the inner size its
+///   content view, both read straight from AppKit, so a zero difference is a
+///   measurement. Adding the 28 pt fallback there moved a window that fit.
+/// - Windows: the outer size is `GetWindowRect`, always read from the window.
+/// - Linux: GTK caches both sizes from configure events and cannot see a
+///   server-side title bar, so a zero difference often means "not known".
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub const ZERO_FRAME_IS_MEASURED: bool = true;
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub const ZERO_FRAME_IS_MEASURED: bool = false;
+
 /// The frame of a live window from its physical `outer` and `inner` sizes at
 /// `scale` (#7287).
 ///
 /// An undecorated window has no frame. A decorated window whose sizes cannot
-/// be read, or that reports no title bar at all (some Linux window managers,
-/// or a window not mapped yet), gets `fallback` sized for `scale` instead.
+/// be read gets `fallback` sized for `scale` instead. So does one that reports
+/// no title bar at all (some Linux window managers, or a window not mapped
+/// yet), unless `zero_is_measured` says the platform measures the frame
+/// reliably ([`ZERO_FRAME_IS_MEASURED`]): then the measured (empty) frame is
+/// used, so a window that fits is never moved.
 ///
 /// `fallback` also says whether the platform has an invisible resize border
 /// (`fallback.border > 0`, Windows): the measured frame's border is then half
@@ -288,6 +305,7 @@ pub fn window_frame(
     inner: Option<(u32, u32)>,
     scale: f64,
     decorated: bool,
+    zero_is_measured: bool,
     fallback: WindowFrame,
 ) -> WindowFrame {
     let scale = sane_scale(scale);
@@ -298,11 +316,11 @@ pub fn window_frame(
         };
     }
     match (outer, inner) {
-        (Some((ow, oh)), Some((iw, ih))) if oh > ih => {
+        (Some((ow, oh)), Some((iw, ih))) if oh > ih || zero_is_measured => {
             let width = ow.saturating_sub(iw);
             WindowFrame {
                 width,
-                height: oh - ih,
+                height: oh.saturating_sub(ih),
                 border: if fallback.border > 0 { width / 2 } else { 0 },
                 scale,
             }

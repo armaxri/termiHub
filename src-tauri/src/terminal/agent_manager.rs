@@ -113,6 +113,7 @@ mod reconnect;
 mod reconnect_notice;
 mod recovery;
 mod session_exit;
+mod stale_requests;
 pub(crate) use session_exit::SessionEndSlot;
 mod state_events;
 mod stdout_reader;
@@ -2412,6 +2413,16 @@ impl<R: Runtime> AgentConnectionManager<R> {
                 agent_id
             )))
         })?;
+
+        // A change asked for while the link is down fails now instead of
+        // waiting to run, unseen, whenever the link returns (#7318).
+        if conn.reconnecting.load(Ordering::SeqCst)
+            && stale_requests::refused_while_reconnecting(method)
+        {
+            return Err(AgentRequestFailure::Local(
+                stale_requests::reconnecting_error(),
+            ));
+        }
 
         let (resp_tx, resp_rx) = oneshot::channel();
         conn.command_tx

@@ -18,16 +18,20 @@
 //!   waits for room before it reads the next frame from its worker, so the
 //!   worker's socket fills and its (timed) input write waits too: the desktop
 //!   sees its input accepted late, or an error, but never silently dropped.
+//! - **A backend's own full queue.** A serial or Docker backend that refuses
+//!   a write because its input queue is full is tried again until it has
+//!   room; the slice is never logged and dropped.
 //! - **Teardown.** Disconnecting needs the connection exclusively, so
 //!   [`InputWriter::shutdown`] stops the thread first, unblocking a stalled
 //!   write with [`ConnectionType::interrupt_io`] if it has to.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::Duration;
 
 use termihub_core::connection::ConnectionType;
-use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
 use tracing::{debug, warn};
 
 /// Input bytes that may wait for the backend before readers wait for room.
@@ -109,7 +113,9 @@ impl InputSender {
 pub struct InputWriter {
     sender: InputSender,
     stop: Arc<AtomicBool>,
-    done: Option<oneshot::Receiver<()>>,
+    /// Reports (by a message or by hanging up) that the thread has let go of
+    /// the connection.
+    done: Option<Receiver<()>>,
 }
 
 impl InputWriter {
@@ -123,7 +129,7 @@ impl InputWriter {
         let capacity = capacity.clamp(1, Semaphore::MAX_PERMITS);
         let (tx, rx) = mpsc::unbounded_channel();
         let stop = Arc::new(AtomicBool::new(false));
-        let (done_tx, done_rx) = oneshot::channel();
+        let (done_tx, done_rx) = std::sync::mpsc::sync_channel(1);
         let span = tracing::Span::current();
         let thread_stop = stop.clone();
         let spawned = std::thread::Builder::new()
@@ -163,15 +169,17 @@ impl InputWriter {
     /// disconnect. Returns whether the writer finished within the bounds.
     pub async fn shutdown(&mut self, connection: &dyn ConnectionType) -> bool {
         self.signal_stop();
-        let Some(mut done) = self.done.take() else {
+        let Some(done) = self.done.take() else {
             return true;
         };
-        if tokio::time::timeout(STOP_GRACE, &mut done).await.is_ok() {
-            return true;
-        }
+        let done = match wait_for_thread(done, STOP_GRACE).await {
+            Waited::Finished => return true,
+            Waited::Failed => return false,
+            Waited::Running(done) => done,
+        };
         debug!("Input write still in progress; interrupting the backend's I/O");
         connection.interrupt_io();
-        tokio::time::timeout(STOP_BOUND, done).await.is_ok()
+        matches!(wait_for_thread(done, STOP_BOUND).await, Waited::Finished)
     }
 
     /// Tell the thread to stop, refuse new input and wake an idle thread.
@@ -191,6 +199,38 @@ impl Drop for InputWriter {
     }
 }
 
+/// How a wait for the writer thread ended.
+enum Waited {
+    /// The thread let go of the connection.
+    Finished,
+    /// The bound passed first; the thread can still be waited on.
+    Running(Receiver<()>),
+    /// The wait itself could not run.
+    Failed,
+}
+
+/// Wait up to `bound` of wall-clock time for the writer thread to let go of
+/// the connection.
+///
+/// The thread runs in real time, so its bounds are measured in real time, on
+/// the blocking pool. A `tokio::time::timeout` here elapsed at once under a
+/// paused test clock: the runtime saw nothing to do while the thread was
+/// still waking, auto-advanced past the grace and the bound, and the kill
+/// looked hung. Tokio does not auto-advance while a blocking task runs.
+async fn wait_for_thread(done: Receiver<()>, bound: Duration) -> Waited {
+    let waited = tokio::task::spawn_blocking(move || match done.recv_timeout(bound) {
+        // A thread that hung up without a message (it panicked, or never
+        // started) holds no connection either.
+        Ok(()) | Err(RecvTimeoutError::Disconnected) => Waited::Finished,
+        Err(RecvTimeoutError::Timeout) => Waited::Running(done),
+    })
+    .await;
+    waited.unwrap_or_else(|e| {
+        warn!("Waiting for the input writer thread failed: {e}");
+        Waited::Failed
+    })
+}
+
 /// The writer thread: write each queued slice in order until stopped or the
 /// queue closes. The connection is dropped before the thread reports done.
 fn write_loop(
@@ -205,12 +245,55 @@ fn write_loop(
         if item.data.is_empty() {
             continue;
         }
-        if let Err(e) = connection.write(&item.data) {
-            warn!("Connection write error: {e}");
-        }
+        write_waiting_for_room(connection.as_ref(), &item.data, stop);
         // `item` drops here, returning its share of the budget.
     }
     drop(connection);
+}
+
+/// First pause between two tries at a backend whose input queue is full.
+const FULL_QUEUE_PAUSE: Duration = Duration::from_millis(5);
+
+/// Longest pause between two tries; also bounds how late a stop is noticed.
+const FULL_QUEUE_PAUSE_MAX: Duration = Duration::from_millis(200);
+
+/// Write one slice, waiting while the backend's own input queue is full.
+///
+/// A serial or Docker backend refuses a write with
+/// [`SessionError::input_queue_full`](termihub_core::errors::SessionError::input_queue_full)
+/// when its device or container takes input slower than it arrives. Nothing
+/// was sent, so the slice is tried again, in order, until the backend has
+/// room: this thread is the only writer, and the queue behind it holds the
+/// workers back meanwhile, so the wait is the backpressure the module doc
+/// promises. The desktop's direct sessions wait the same way. It used to be
+/// logged and dropped, which lost input without a word.
+///
+/// The wait ends when the writer is stopped or the backend is no longer
+/// connected; the slice is then discarded with the session. Any other write
+/// error is the backend's verdict on the slice and is logged.
+fn write_waiting_for_room(connection: &dyn ConnectionType, data: &[u8], stop: &AtomicBool) {
+    let mut pause = FULL_QUEUE_PAUSE;
+    loop {
+        match connection.write(data) {
+            Ok(()) => return,
+            Err(e) if !e.is_input_queue_full() => {
+                warn!("Connection write error: {e}");
+                return;
+            }
+            Err(e) => {
+                if stop.load(Ordering::SeqCst) {
+                    debug!("Input writer stopped while the backend's queue was full");
+                    return;
+                }
+                if !connection.is_connected() {
+                    warn!("Backend disconnected with input still waiting: {e}");
+                    return;
+                }
+                std::thread::sleep(pause);
+                pause = (pause * 2).min(FULL_QUEUE_PAUSE_MAX);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
