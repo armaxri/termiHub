@@ -766,6 +766,12 @@ async fn served_source(server: &FtpServer, root: &Path, bytes: &[u8]) -> Option<
 const LEN: usize = 300 * 1024;
 const PARTIAL: usize = 100 * 1024;
 
+/// Where the relaunched download (id `relaunched`) to `local` keeps its bytes
+/// until it is done (#7299): never under the destination's own name.
+fn part_of(local: &Path) -> std::path::PathBuf {
+    termihub_core::files::partial::partial_path(local, "relaunched")
+}
+
 /// The happy path: an unchanged source resumes from the checkpoint and the
 /// result is byte-identical to the source.
 #[cfg(feature = "ftp")]
@@ -778,7 +784,7 @@ async fn a_partial_ftp_download_resumes_from_the_checkpoint() {
 
     let local_dir = tempfile::tempdir().unwrap();
     let local = local_dir.path().join(REMOTE_NAME);
-    std::fs::write(&local, &source[..PARTIAL]).unwrap();
+    std::fs::write(part_of(&local), &source[..PARTIAL]).unwrap();
     let (handle, events) = relaunch(
         server.target(),
         TransferDirection::Download,
@@ -812,7 +818,7 @@ async fn a_source_changed_since_the_interruption_restarts_from_zero() {
 
     let local_dir = tempfile::tempdir().unwrap();
     let local = local_dir.path().join(REMOTE_NAME);
-    std::fs::write(&local, &stale[..PARTIAL]).unwrap();
+    std::fs::write(part_of(&local), &stale[..PARTIAL]).unwrap();
     let (handle, events) = relaunch(
         server.target(),
         TransferDirection::Download,
@@ -870,7 +876,7 @@ async fn a_local_partial_shorter_than_the_checkpoint_never_lands_a_gap() {
 
     let local_dir = tempfile::tempdir().unwrap();
     let local = local_dir.path().join(REMOTE_NAME);
-    std::fs::write(&local, &source[..PARTIAL / 2]).unwrap();
+    std::fs::write(part_of(&local), &source[..PARTIAL / 2]).unwrap();
     let (handle, _) = relaunch(
         server.target(),
         TransferDirection::Download,
@@ -949,9 +955,10 @@ async fn parked_server() -> (u16, tokio::sync::mpsc::UnboundedReceiver<()>) {
 
 /// Cancel a relaunch of `target` once it has connected to the parked server:
 /// the row is cancelled exactly once. A cancelled **download** discards its
-/// own partial destination (the documented cancel semantics, as for a fresh
-/// download — `ftp_fault_03_cancel_removes_partial_download`); a cancelled
-/// **upload** never touches its local source.
+/// own partial (the documented cancel semantics, as for a fresh download —
+/// `ftp_fault_03_cancel_removes_partial_download`) and leaves the file that is
+/// already at the destination untouched (#7299); a cancelled **upload** never
+/// touches its local source.
 async fn cancel_during_relaunch(
     target: SessionTarget,
     direction: TransferDirection,
@@ -960,7 +967,12 @@ async fn cancel_during_relaunch(
     let local_dir = tempfile::tempdir().unwrap();
     let local = local_dir.path().join(REMOTE_NAME);
     let partial = content(PARTIAL, 1);
+    // An upload reads `local`. A download finds the file the user already has
+    // there, and its own partial next to it.
     std::fs::write(&local, &partial).unwrap();
+    if direction == TransferDirection::Download {
+        std::fs::write(part_of(&local), content(PARTIAL, 2)).unwrap();
+    }
     let registry = TransferRegistry::new();
     let handle = registry.enqueue(
         "relaunched",
@@ -1002,10 +1014,17 @@ async fn cancel_during_relaunch(
             partial,
             "a cancelled upload relaunch leaves its local source untouched"
         ),
-        TransferDirection::Download => assert!(
-            !local.exists(),
-            "a cancelled download relaunch discards its partial, never leaves a stub"
-        ),
+        TransferDirection::Download => {
+            assert!(
+                !part_of(&local).exists(),
+                "a cancelled download relaunch discards its partial, never leaves a stub"
+            );
+            assert_eq!(
+                std::fs::read(&local).unwrap(),
+                partial,
+                "the file already at the destination is not the download's to remove"
+            );
+        }
     }
 }
 

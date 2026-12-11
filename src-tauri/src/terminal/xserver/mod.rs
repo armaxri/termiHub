@@ -224,14 +224,26 @@ impl XServerProvisionerImpl {
 
     /// Persist that the user consented to automatic provisioning, so subsequent
     /// connects provision silently without re-prompting.
+    ///
+    /// Written in one atomic step and folded into the settings region (#7320).
+    /// Without the fold the frontend never saw the consent, and its next
+    /// settings save — any setting — wrote a document without it: the consent
+    /// was undone and the next X11 connect asked again.
     fn persist_consent(&self) {
-        if let Some(manager) = self.app.try_state::<ConnectionManager>() {
-            let mut settings = manager.get_settings();
-            settings.provide_x_server_automatically = Some(true);
-            if let Err(e) = manager.save_settings(settings) {
-                tracing::warn!("Failed to persist X server consent: {e}");
-            }
-        }
+        persist_consent_in(&self.app);
+    }
+}
+
+/// Record the consent to automatic X server provisioning in `app`'s settings
+/// and reflect it into the settings region. See
+/// [`XServerProvisionerImpl::persist_consent`].
+pub(crate) fn persist_consent_in<R: Runtime>(app: &AppHandle<R>) {
+    let saved = crate::commands::connection::update_settings_and_fold(app, |settings| {
+        settings.provide_x_server_automatically = Some(true);
+        Ok::<(), std::convert::Infallible>(())
+    });
+    if let Some(Err(e)) = saved {
+        tracing::warn!("Failed to persist X server consent: {e}");
     }
 }
 

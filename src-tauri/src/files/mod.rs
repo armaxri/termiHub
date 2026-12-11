@@ -6,6 +6,7 @@ pub mod drag_out;
 pub(crate) mod drag_out_gtk;
 pub mod local;
 pub mod local_copy;
+pub mod off_main;
 pub mod open_folder;
 pub mod sftp;
 pub mod transfer;

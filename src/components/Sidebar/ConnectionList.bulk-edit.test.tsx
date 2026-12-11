@@ -165,7 +165,8 @@ describe("ConnectionList — Edit N connections… (#7231)", () => {
   });
 
   it("applies a typed username and blocks an empty one", async () => {
-    await render([ssh("web", "root"), ssh("db", "deploy")]);
+    // The connections share one username: an empty one would clear them all.
+    await render([ssh("web", "root"), ssh("db", "root")]);
     await openBulkEdit(["web", "db"]);
     const username = q("bulk-edit-username") as HTMLInputElement;
     typeInto(username, " ");
@@ -175,6 +176,56 @@ describe("ConnectionList — Edit N connections… (#7231)", () => {
     typeInto(username, "ops");
     await act(async () => q("bulk-edit-save").click());
     expect(apply).toHaveBeenCalledWith(["web", "db"], { username: "ops" });
+  });
+
+  it("an emptied (mixed) username is untouched again, not an error (#7328)", async () => {
+    await render([ssh("web", "root"), ssh("db", "deploy")]);
+    await openBulkEdit(["web", "db"]);
+    const username = q("bulk-edit-username") as HTMLInputElement;
+    typeInto(username, "o");
+    expect(fieldLabels()).toContain("Username");
+    typeInto(username, "");
+    expect(fieldLabels()).toContain("Username (mixed)");
+    expect(username.placeholder).toBe("(mixed)");
+    expect(q("bulk-edit-dialog").textContent).not.toContain("Enter a username.");
+    // The other field's edit is kept and saved; the usernames stay as they are.
+    act(() => q("icon-color-swatch-green").click());
+    await act(async () => q("bulk-edit-save").click());
+    expect(apply).toHaveBeenCalledWith(["web", "db"], { iconColor: "green" });
+  });
+
+  it("puts a touched (mixed) field back with its Back to (mixed) (#7328)", async () => {
+    await render([ssh("web", "root"), ssh("db", "deploy", "red")]);
+    await openBulkEdit(["web", "db"]);
+    // Untouched fields offer nothing to put back.
+    expect(q("bulk-edit-reset-username")).toBeNull();
+    expect(q("bulk-edit-reset-icon-color")).toBeNull();
+
+    const username = q("bulk-edit-username") as HTMLInputElement;
+    typeInto(username, "ops");
+    expect(q("bulk-edit-reset-username").textContent).toBe("Back to (mixed)");
+    act(() => q("bulk-edit-reset-username").click());
+    expect(username.value).toBe("");
+    expect(fieldLabels()).toContain("Username (mixed)");
+    expect(q("bulk-edit-reset-username")).toBeNull();
+
+    act(() => q("icon-color-swatch-green").click());
+    expect(q("bulk-edit-dialog").textContent).not.toContain("Icon color (mixed)");
+    act(() => q("bulk-edit-reset-icon-color").click());
+    expect(q("bulk-edit-dialog").textContent).toContain("Icon color (mixed)");
+    expect(q("icon-color-swatch-green").getAttribute("aria-checked")).toBe("false");
+
+    await act(async () => q("bulk-edit-save").click());
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it("offers no Back to (mixed) on a field the connections share (#7328)", async () => {
+    await render([ssh("web", "root", "red"), ssh("db", "root", "red")]);
+    await openBulkEdit(["web", "db"]);
+    typeInto(q("bulk-edit-username") as HTMLInputElement, "ops");
+    act(() => q("icon-color-swatch-green").click());
+    expect(q("bulk-edit-reset-username")).toBeNull();
+    expect(q("bulk-edit-reset-icon-color")).toBeNull();
   });
 
   it("saves nothing when nothing was changed", async () => {

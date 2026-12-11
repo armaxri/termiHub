@@ -10,8 +10,8 @@ use super::tree::flatten_tree;
 use crate::utils::config_paths::resolve_app_config_dir;
 use crate::utils::fs::write_atomic;
 use crate::utils::migrate::{
-    guard_not_newer, load_versioned, read_unknown_fields, recover_corrupt_store,
-    release_unbacked_corrupt, LoadOutcome, Salvage, VersionedStore,
+    guard_not_newer, keep_lossy_store, load_versioned, read_store_text, read_unknown_fields,
+    recover_corrupt_store, release_unbacked_corrupt, LoadOutcome, Salvage, VersionedStore,
 };
 
 const FILE_NAME: &str = "connections.json";
@@ -57,8 +57,11 @@ impl ConnectionStorage {
             });
         }
 
-        let data =
-            fs::read_to_string(&self.file_path).context("Failed to read connections file")?;
+        // Bytes, not `read_to_string` (#7319): a byte that is not valid UTF-8
+        // failed the read itself, before the recovery below — connections were
+        // unavailable on every start. `bad_utf8` carries the reason; `data` is
+        // then the text with the bad bytes replaced.
+        let (data, bad_utf8) = read_store_text(&self.file_path, FILE_NAME)?;
 
         // Version gate first (PER-001/PER-004): read the on-disk `version` before
         // the typed parse. A current/older file loads (or migrates) as usual; a
@@ -67,9 +70,23 @@ impl ConnectionStorage {
         // the granular per-node recovery below.
         let detail = match load_versioned::<ConnectionStore>(&data) {
             LoadOutcome::Loaded { data: store, .. } => {
-                // The file parses again, so a guard armed by an earlier failed
-                // backup has nothing left to protect (#4466).
-                release_unbacked_corrupt(&self.file_path);
+                let (store, warnings) = match bad_utf8 {
+                    // Everything but the bad bytes is readable: keep it all,
+                    // back the original up and rewrite the file as valid text.
+                    Some(detail) => {
+                        let kept =
+                            keep_lossy_store(&self.file_path, FILE_NAME, store, detail, |store| {
+                                self.save_store(store)
+                            });
+                        (kept.data, kept.warnings)
+                    }
+                    None => {
+                        // The file parses again, so a guard armed by an earlier
+                        // failed backup has nothing left to protect (#4466).
+                        release_unbacked_corrupt(&self.file_path);
+                        (store, Vec::new())
+                    }
+                };
                 let (connections, folders) = flatten_tree(&store.children, None);
                 let mut flat = FlatConnectionStore {
                     connections,
@@ -79,7 +96,7 @@ impl ConnectionStorage {
                 self.migrate_plugin_type_ids(&mut flat);
                 return Ok(RecoveryResult {
                     data: flat,
-                    warnings: Vec::new(),
+                    warnings,
                 });
             }
             LoadOutcome::Newer(err) => {
@@ -106,7 +123,10 @@ impl ConnectionStorage {
             // rule (ERR2-002) backs the file up to a fresh `.bak`, salvages per
             // node on the migrated document (PER-004/PER2-007), and rewrites it
             // only once the backup is on disk.
-            LoadOutcome::Corrupt(detail) => detail,
+            LoadOutcome::Corrupt(detail) => match bad_utf8 {
+                Some(encoding) => format!("{encoding}; {detail}"),
+                None => detail,
+            },
         };
 
         let recovered = recover_corrupt_store::<ConnectionStore>(
@@ -533,6 +553,42 @@ mod tests {
             result.data.connections[0].folder_id.as_deref(),
             Some("Work")
         );
+    }
+
+    /// #7319: one byte that is not valid UTF-8 (here a Latin-1 `é` in a name)
+    /// used to make connections unavailable on every start — the read failed
+    /// before the recovery. Now every connection loads, the original is backed
+    /// up byte for byte and the file is rewritten as valid text.
+    #[test]
+    fn load_with_recovery_keeps_connections_of_a_file_with_invalid_utf8() {
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let mut bytes = br#"{"version":"2","children":[{"type":"connection","name":"Caf"#.to_vec();
+        bytes.push(0xE9);
+        bytes.extend_from_slice(
+            br#"","config":{"type":"local","config":{}}},{"type":"connection","name":"Other","config":{"type":"local","config":{}}}],"agents":[]}"#,
+        );
+        fs::write(&storage.file_path, &bytes).unwrap();
+
+        let result = storage.load_with_recovery().unwrap();
+
+        let names: Vec<&str> = result
+            .data
+            .connections
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(names, vec!["Caf\u{FFFD}", "Other"]);
+        assert_eq!(result.warnings.len(), 1);
+        assert!(result.warnings[0].message.contains("connections.json.bak"));
+        assert_eq!(
+            fs::read(storage.file_path.with_extension("json.bak")).unwrap(),
+            bytes
+        );
+        // The next start is clean: the file is valid text again.
+        let again = storage.load_with_recovery().unwrap();
+        assert!(again.warnings.is_empty());
+        assert_eq!(again.data.connections.len(), 2);
     }
 
     #[test]

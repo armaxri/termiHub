@@ -630,11 +630,17 @@ pub async fn switch_credential_store(
             // Persist the new mode to settings so it survives app restarts.
             // A switch is a storage choice (#5187): the first-use chooser
             // never asks again.
-            let mut settings = connection_manager.get_settings();
-            settings.credential_storage_mode = CredentialStorageMode::parse(mode.to_settings_str());
-            settings.credential_storage_chosen = Some(true);
+            // One atomic read-modify-write (#7320), so a settings writer
+            // running at the same moment keeps its own field. The fold follows
+            // below, once the switch is known to have held.
+            let saved = connection_manager.update_settings(|settings| {
+                settings.credential_storage_mode =
+                    CredentialStorageMode::parse(mode.to_settings_str());
+                settings.credential_storage_chosen = Some(true);
+                Ok::<(), std::convert::Infallible>(())
+            });
             manager.set_storage_choice_recorded(true);
-            if let Err(e) = connection_manager.save_settings(settings) {
+            if let Err(e) = saved {
                 warn!(
                     "Failed to persist credential storage mode to settings: {}",
                     e
@@ -669,16 +675,19 @@ pub async fn switch_credential_store(
 pub fn mark_credential_storage_chosen(
     app_handle: AppHandle,
     manager: State<'_, Arc<CredentialManager>>,
-    connection_manager: State<'_, ConnectionManager>,
 ) -> Result<CredentialStoreStatusInfo, String> {
     info!("Recording the credential storage choice");
-    let mut settings = connection_manager.get_settings();
-    settings.credential_storage_chosen = Some(true);
-    connection_manager
-        .save_settings(settings)
-        .map_err(|e| format!("Failed to save the credential storage choice: {e}"))?;
+    // Atomic, under the commit lock, and folded into the settings region
+    // (#7320) — so a later whole-document settings save starts from it.
+    match crate::commands::connection::update_settings_and_fold(&app_handle, |settings| {
+        settings.credential_storage_chosen = Some(true);
+        Ok::<(), std::convert::Infallible>(())
+    }) {
+        Some(Ok(())) => {}
+        Some(Err(e)) => return Err(format!("Failed to save the credential storage choice: {e}")),
+        None => return Err("Failed to save the credential storage choice".to_string()),
+    }
     manager.set_storage_choice_recorded(true);
-    crate::settings_projection::projection::fold_settings_from_manager(&app_handle);
     emit_status_changed(&app_handle, &manager);
     Ok(build_status_info(&manager))
 }

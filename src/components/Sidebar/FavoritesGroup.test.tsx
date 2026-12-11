@@ -2,7 +2,9 @@
  * The Favorites group's agent rows (#7230): a connection starred on a remote
  * agent is listed with the agent's name, opens on Enter (connecting the agent
  * first when needed) and is unstarred on the agent. One kept while its agent is
- * offline (#7237) shows the agent's state and connects it before opening.
+ * offline (#7237) shows the agent's state and connects it before opening, the
+ * way every other "Connect agent" does (#7307): it asks for what it needs and
+ * says why it failed. Each row has the tree's hover Connect button (#7307).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -10,6 +12,7 @@ import { createRoot, Root } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
+import type { SavedConnection } from "@/types/connection";
 import type { FavoriteEntry } from "@/utils/connectionFavorites";
 
 const state = vi.hoisted(() => ({ connectionState: "connected" as string }));
@@ -21,25 +24,50 @@ const store = vi.hoisted(() => ({
   startAndAttachAgentPersistentSession: vi.fn(() => Promise.resolve()),
   openAgentDefinitionEditorTab: vi.fn(),
   updateRemoteAgent: vi.fn(),
+  requestPassword: vi.fn(),
 }));
+/** The shared "Connect agent" path (#6063); the real one asks and unlocks. */
+const connectAgentWithCredentials = vi.hoisted(() =>
+  vi.fn(
+    async (
+      agent: { id: string },
+      deps: { connectRemoteAgent: (id: string) => Promise<void> }
+    ): Promise<boolean> => {
+      await deps.connectRemoteAgent(agent.id);
+      return true;
+    }
+  )
+);
 const openAgentDefinition = vi.hoisted(() => vi.fn());
 const listAgentConnections = vi.hoisted(() =>
   vi.fn(() => Promise.resolve({ connections: [] as unknown[], folders: [] }))
 );
 const toastInfo = vi.hoisted(() => vi.fn());
-vi.mock("@/store/appStore", () => ({ useAppStore: { getState: () => store } }));
-vi.mock("@/store/agentsBridge", () => ({
-  currentAgentsView: () => ({
-    remoteAgents: [
-      { id: "x", name: "Lab", connectionState: state.connectionState, favoriteConnections: ["d1"] },
-    ],
-    agentDefinitions: {},
+const toastFailure = vi.hoisted(() => vi.fn());
+const agentsView = vi.hoisted(() => () => ({
+  remoteAgents: [
+    {
+      id: "x",
+      name: "Lab",
+      config: { host: "lab.example.com", port: 22, username: "ops", authMethod: "password" },
+      connectionState: state.connectionState,
+      favoriteConnections: ["d1"],
+    },
+  ],
+  agentDefinitions: {},
+}));
+vi.mock("@/store/appStore", () => ({
+  useAppStore: Object.assign((select: (s: typeof store) => unknown) => select(store), {
+    getState: () => store,
   }),
 }));
+vi.mock("@/store/agentsBridge", () => ({ currentAgentsView: agentsView }));
+vi.mock("@/store/useProjectedAgents", () => ({ useProjectedAgents: agentsView }));
+vi.mock("@/utils/connectAgent", () => ({ connectAgentWithCredentials }));
 vi.mock("@/services/api", () => ({ listAgentConnections }));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
-  return { ...actual, toast: { ...actual.toast, info: toastInfo } };
+  return { ...actual, toast: { ...actual.toast, info: toastInfo, failure: toastFailure } };
 });
 vi.mock("@/store/connectionsBridge", () => ({
   currentConnectionsView: () => ({ connections: [] }),
@@ -77,6 +105,8 @@ let container: HTMLDivElement;
 let root: Root;
 const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
+const onConnect = vi.fn();
+
 function render(entries: FavoriteEntry[], connectionState = "connected") {
   state.connectionState = connectionState;
   const shown = entries.map((e) =>
@@ -95,7 +125,7 @@ function render(entries: FavoriteEntry[], connectionState = "connected") {
       React.createElement(TooltipProvider, {
         children: React.createElement(FavoritesGroup, {
           entries: shown,
-          onConnect: vi.fn(),
+          onConnect,
           onEdit: vi.fn(),
         }),
       })
@@ -146,6 +176,23 @@ describe("FavoritesGroup — agent rows (#7230)", () => {
     });
     expect(store.connectRemoteAgent).toHaveBeenCalledWith("x");
     expect(openAgentDefinition).toHaveBeenCalledWith("x", definition);
+  });
+
+  it("connects the agent the way every Connect agent does (#7307)", async () => {
+    state.connectionState = "disconnected";
+    const row = q("favorite-item-agent:x:d1")!;
+    await act(async () => {
+      row.focus();
+      key(row, "Enter");
+    });
+    // The shared path unlocks the credential store and asks for the password.
+    expect(connectAgentWithCredentials).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "x", name: "Lab" }),
+      expect.objectContaining({
+        requestPassword: store.requestPassword,
+        connectRemoteAgent: store.connectRemoteAgent,
+      })
+    );
   });
 
   it("edits on F2 and unstars on the agent with its star", async () => {
@@ -200,9 +247,9 @@ describe("FavoritesGroup — a favorite kept while its agent is offline (#7237)"
     expect(toastInfo).toHaveBeenCalledWith("bench shell is no longer saved on Lab.");
   });
 
-  it("opens nothing when the agent does not connect", async () => {
+  it("says why when the agent does not connect (#7307)", async () => {
     render([offlineEntry], "disconnected");
-    store.connectRemoteAgent.mockImplementationOnce(() => Promise.resolve());
+    connectAgentWithCredentials.mockRejectedValueOnce(new Error("Connection refused"));
     const row = q("favorite-item-agent:x:d1")!;
     await act(async () => {
       row.focus();
@@ -210,5 +257,74 @@ describe("FavoritesGroup — a favorite kept while its agent is offline (#7237)"
     });
     expect(listAgentConnections).not.toHaveBeenCalled();
     expect(openAgentDefinition).not.toHaveBeenCalled();
+    expect(toastFailure).toHaveBeenCalledTimes(1);
+    expect(toastFailure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Couldn't connect to Lab",
+        action: expect.objectContaining({ label: "Show agent" }),
+      })
+    );
+  });
+
+  it("says why when editing it cannot connect the agent (#7307)", async () => {
+    render([offlineEntry], "disconnected");
+    connectAgentWithCredentials.mockRejectedValueOnce(new Error("Connection refused"));
+    const row = q("favorite-item-agent:x:d1")!;
+    await act(async () => {
+      row.focus();
+      key(row, "F2");
+    });
+    expect(store.openAgentDefinitionEditorTab).not.toHaveBeenCalled();
+    expect(toastFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Couldn't connect to Lab" })
+    );
+  });
+
+  it("opens nothing, and says nothing, when the user declines the prompt", async () => {
+    render([offlineEntry], "disconnected");
+    connectAgentWithCredentials.mockResolvedValueOnce(false);
+    const row = q("favorite-item-agent:x:d1")!;
+    await act(async () => {
+      row.focus();
+      key(row, "Enter");
+    });
+    expect(listAgentConnections).not.toHaveBeenCalled();
+    expect(openAgentDefinition).not.toHaveBeenCalled();
+    expect(toastFailure).not.toHaveBeenCalled();
+  });
+});
+
+describe("FavoritesGroup — the hover Connect button (#7307)", () => {
+  const saved = {
+    id: "s1",
+    name: "prod-web",
+    folderId: null,
+    config: { type: "local", config: {} },
+  } as unknown as SavedConnection;
+  const savedEntry: FavoriteEntry = { kind: "saved", key: "saved:s1", connection: saved };
+
+  it("connects a saved favorite", () => {
+    render([savedEntry]);
+    const connect = q("favorite-connect-saved:s1")!;
+    expect(connect.getAttribute("aria-label")).toBe("Connect to prod-web");
+    act(() => connect.click());
+    expect(onConnect).toHaveBeenCalledWith(saved);
+  });
+
+  it("opens an agent favorite", async () => {
+    const connect = q("favorite-connect-agent:x:d1")!;
+    expect(connect.getAttribute("aria-label")).toBe("Connect to bench shell");
+    await act(async () => connect.click());
+    expect(openAgentDefinition).toHaveBeenCalledWith("x", definition);
+  });
+
+  it("sits beside the row button, before the star, out of the tab order", () => {
+    const connect = q("favorite-connect-agent:x:d1")!;
+    const star = q("favorite-unstar-agent:x:d1")!;
+    expect(connect.parentElement!.closest("button")).toBeNull();
+    expect(connect.closest(".connection-tree__item-row")).not.toBeNull();
+    expect(connect.tabIndex).toBe(-1);
+    // The row button keeps its double-click; the button never opens twice.
+    expect(connect.compareDocumentPosition(star) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

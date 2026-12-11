@@ -4,6 +4,7 @@ use termihub_core::backends::ssh::SftpFileBrowser;
 use termihub_core::files::FileBrowser;
 use tracing::debug;
 
+use crate::files::off_main::{self, LOCAL_READ_TIMEOUT};
 use crate::files::sftp::sftp_op_error;
 use crate::files::transfer::TransferRegistry;
 use crate::files::FileEntry;
@@ -65,21 +66,39 @@ pub async fn local_list_drives(
 }
 
 /// List directory contents on the local filesystem.
+///
+/// Like every local file command it runs off the main thread (#7306, see
+/// [`crate::files::off_main`]): a folder on a drive whose server is gone
+/// answers only after the operating system's timeout. A listing that is still
+/// silent after [`LOCAL_READ_TIMEOUT`] fails with a typed `timeout`.
 #[tauri::command]
-pub fn local_list_dir(path: String) -> Result<Vec<FileEntry>, TerminalError> {
-    crate::files::local::list_dir(&path)
+pub async fn local_list_dir(path: String) -> Result<Vec<FileEntry>, TerminalError> {
+    let target = path.clone();
+    off_main::run_within("list the folder", &path, LOCAL_READ_TIMEOUT, move || {
+        crate::files::local::list_dir(&target)
+    })
+    .await
 }
 
 /// Create a directory on the local filesystem.
 #[tauri::command]
-pub fn local_mkdir(path: String) -> Result<(), TerminalError> {
-    crate::files::local::mkdir(&path)
+pub async fn local_mkdir(path: String) -> Result<(), TerminalError> {
+    off_main::run("create the folder", move || {
+        crate::files::local::mkdir(&path)
+    })
+    .await
 }
 
 /// Delete a file or directory on the local filesystem.
+///
+/// No time limit: deleting a large folder takes as long as it takes, and the
+/// delete keeps running whatever the command answers.
 #[tauri::command]
-pub fn local_delete(path: String, is_directory: bool) -> Result<(), TerminalError> {
-    crate::files::local::delete(&path, is_directory)
+pub async fn local_delete(path: String, is_directory: bool) -> Result<(), TerminalError> {
+    off_main::run("delete", move || {
+        crate::files::local::delete(&path, is_directory)
+    })
+    .await
 }
 
 /// Rename a file or directory on the local filesystem.
@@ -88,12 +107,15 @@ pub fn local_delete(path: String, is_directory: bool) -> Result<(), TerminalErro
 /// cut-paste behaviour). The file browser's rename passes `false` until the
 /// user confirmed a replacement, so it fails instead of clobbering (#5157).
 #[tauri::command]
-pub fn local_rename(
+pub async fn local_rename(
     old_path: String,
     new_path: String,
     overwrite: Option<bool>,
 ) -> Result<(), TerminalError> {
-    crate::files::local::rename(&old_path, &new_path, overwrite.unwrap_or(true))
+    off_main::run("rename", move || {
+        crate::files::local::rename(&old_path, &new_path, overwrite.unwrap_or(true))
+    })
+    .await
 }
 
 /// Change the permission bits (chmod) of a local file or directory.
@@ -101,8 +123,11 @@ pub fn local_rename(
 /// `mode` is the low 12 bits of a Unix mode (e.g. `0o755`). Unix only; other
 /// platforms return a "not supported" error.
 #[tauri::command]
-pub fn local_set_permissions(path: String, mode: u32) -> Result<(), TerminalError> {
-    crate::files::local::set_permissions(&path, mode)
+pub async fn local_set_permissions(path: String, mode: u32) -> Result<(), TerminalError> {
+    off_main::run("change the permissions", move || {
+        crate::files::local::set_permissions(&path, mode)
+    })
+    .await
 }
 
 /// Change the owner (`uid`) and/or group (`gid`) of a local file or directory.
@@ -110,34 +135,56 @@ pub fn local_set_permissions(path: String, mode: u32) -> Result<(), TerminalErro
 /// A `null` id leaves that side unchanged. Unix only; other platforms return a
 /// "not supported" error.
 #[tauri::command]
-pub fn local_set_owner(
+pub async fn local_set_owner(
     path: String,
     uid: Option<u32>,
     gid: Option<u32>,
 ) -> Result<(), TerminalError> {
-    crate::files::local::set_owner(&path, uid, gid)
+    off_main::run("change the owner", move || {
+        crate::files::local::set_owner(&path, uid, gid)
+    })
+    .await
 }
 
 /// Create a symbolic link at `link_path` pointing at `target` on the local
 /// filesystem. Unix only; other platforms return a "not supported" error.
 #[tauri::command]
-pub fn local_create_symlink(target: String, link_path: String) -> Result<(), TerminalError> {
-    crate::files::local::create_symlink(&target, &link_path)
+pub async fn local_create_symlink(target: String, link_path: String) -> Result<(), TerminalError> {
+    off_main::run("create the link", move || {
+        crate::files::local::create_symlink(&target, &link_path)
+    })
+    .await
 }
 
-/// Read a local file's contents as a UTF-8 string.
+/// Read a local file's contents as a UTF-8 string. Fails with a typed
+/// `timeout` when the read has not finished after
+/// [`LOCAL_CONTENT_READ_TIMEOUT`].
 #[tauri::command]
-pub fn local_read_file(path: String) -> Result<String, TerminalError> {
-    crate::files::local::read_file_content(&path)
+pub async fn local_read_file(path: String) -> Result<String, TerminalError> {
+    let target = path.clone();
+    let limit = off_main::LOCAL_CONTENT_READ_TIMEOUT;
+    off_main::run_within("read the file", &path, limit, move || {
+        crate::files::local::read_file_content(&target)
+    })
+    .await
 }
 
 /// Get metadata (including size) for a single local file.
 ///
 /// Backs the editor's large-file guard (#PROD-014 / #PERF-002): the frontend
 /// stats before reading so it can warn instead of freezing on a huge file.
+/// Fails with a typed `timeout` when the path is still silent after
+/// [`LOCAL_READ_TIMEOUT`].
 #[tauri::command]
-pub fn local_stat(path: String) -> Result<FileEntry, TerminalError> {
-    crate::files::local::stat(&path)
+pub async fn local_stat(path: String) -> Result<FileEntry, TerminalError> {
+    let target = path.clone();
+    off_main::run_within(
+        "read the file's details",
+        &path,
+        LOCAL_READ_TIMEOUT,
+        move || crate::files::local::stat(&target),
+    )
+    .await
 }
 
 /// Write a string to a local file.
@@ -145,12 +192,15 @@ pub fn local_stat(path: String) -> Result<FileEntry, TerminalError> {
 /// With `exclusive` the file must not exist yet (the file browser's "New
 /// File", #5157); otherwise an existing file is overwritten.
 #[tauri::command]
-pub fn local_write_file(
+pub async fn local_write_file(
     path: String,
     content: String,
     exclusive: Option<bool>,
 ) -> Result<(), TerminalError> {
-    crate::files::local::write_file_content(&path, &content, exclusive.unwrap_or(false))
+    off_main::run("write the file", move || {
+        crate::files::local::write_file_content(&path, &content, exclusive.unwrap_or(false))
+    })
+    .await
 }
 
 /// Open a local folder in the OS file manager (Finder / Explorer / …).
@@ -160,16 +210,21 @@ pub fn local_write_file(
 /// webview cannot use it to launch a program; a launching bundle such as
 /// `Foo.app` is revealed in its parent folder instead. This replaces the
 /// blanket `opener:allow-open-path` capability (#3115); see
-/// [`crate::files::open_folder`].
+/// [`crate::files::open_folder`]. The check reads the folder, so it runs off
+/// the main thread with the read time limit (#7306).
 #[tauri::command]
-pub fn local_open_folder<R: tauri::Runtime>(
+pub async fn local_open_folder<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     path: String,
 ) -> Result<(), TerminalError> {
     use crate::files::open_folder::{resolve_folder_target, FolderTarget};
     use tauri_plugin_opener::OpenerExt;
 
-    let target = resolve_folder_target(&path)?;
+    let requested = path.clone();
+    let target = off_main::run_within("check the folder", &path, LOCAL_READ_TIMEOUT, move || {
+        resolve_folder_target(&requested)
+    })
+    .await?;
     // Which folder the file manager was asked for: the evidence a "wrong folder
     // opened" report needs (#5290). Paths only, no file contents.
     tracing::info!(requested = %path, ?target, "opening in the file manager");
@@ -185,15 +240,19 @@ pub fn local_open_folder<R: tauri::Runtime>(
 /// `watch_id` is an opaque per-editor-instance key the frontend also matches the
 /// resulting `local-file-changed` events against; re-watching the same id
 /// replaces the previous watch. Only local editor files are watched — remote
-/// (SFTP / session) files never call this.
+/// (SFTP / session) files never call this. Registering the watch resolves the
+/// path and opens its folder, so it runs off the main thread (#7306).
 #[tauri::command]
-pub fn watch_local_file(
+pub async fn watch_local_file(
     watch_id: String,
     path: String,
-    manager: State<'_, crate::files::watcher::FileWatchManager>,
     app_handle: tauri::AppHandle,
 ) -> Result<(), TerminalError> {
-    manager.watch(app_handle, watch_id, path)
+    off_main::run("watch the file", move || {
+        let manager = app_handle.state::<crate::files::watcher::FileWatchManager>();
+        manager.watch(app_handle.clone(), watch_id, path)
+    })
+    .await
 }
 
 /// Stop watching a local file previously registered with [`watch_local_file`].
@@ -212,15 +271,20 @@ pub fn unwatch_local_file(
 /// the resulting `local-dir-changed` events against; re-watching the same id
 /// replaces the previous watch (used to re-target when the browsed directory
 /// changes). Only the local file browser watches — remote (SFTP / session)
-/// browsers use their own transports and never call this.
+/// browsers use their own transports and never call this. Registering the
+/// watch resolves the path and opens the folder, so it runs off the main
+/// thread (#7306).
 #[tauri::command]
-pub fn watch_local_dir(
+pub async fn watch_local_dir(
     watch_id: String,
     path: String,
-    manager: State<'_, crate::files::watcher::FileWatchManager>,
     app_handle: tauri::AppHandle,
 ) -> Result<(), TerminalError> {
-    manager.watch_dir(app_handle, watch_id, path)
+    off_main::run("watch the folder", move || {
+        let manager = app_handle.state::<crate::files::watcher::FileWatchManager>();
+        manager.watch_dir(app_handle.clone(), watch_id, path)
+    })
+    .await
 }
 
 /// Stop watching a local directory previously registered with

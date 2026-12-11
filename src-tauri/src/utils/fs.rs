@@ -16,6 +16,16 @@ pub fn write_atomic(path: &Path, contents: impl AsRef<[u8]>) -> Result<()> {
     Ok(termihub_core::util::persist::write_atomic(path, contents)?)
 }
 
+/// [`write_atomic`] for a file the **user** owns — an external connection file
+/// (#7319): the file's permissions are kept, and its owner and group where the
+/// process may set them, so a shared file stays shared. A thin adapter over
+/// [`termihub_core::util::persist::write_atomic_keeping_mode`].
+pub fn write_atomic_keeping_mode(path: &Path, contents: impl AsRef<[u8]>) -> Result<()> {
+    Ok(termihub_core::util::persist::write_atomic_keeping_mode(
+        path, contents,
+    )?)
+}
+
 /// Returns `true` if `path` is a regular file with a non-zero length.
 ///
 /// Used to decide whether a cached or extracted artifact on disk is usable — a

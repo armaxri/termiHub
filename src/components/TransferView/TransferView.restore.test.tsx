@@ -185,6 +185,76 @@ describe("TransferView restored pairing (#7071)", () => {
   });
 });
 
+describe("TransferView with no remote open (#7328)", () => {
+  const unpaired = { ...view, transferViewMeta: { remoteTabId: null } };
+  const shell: SavedConnection = {
+    id: "local-1",
+    name: "Shell",
+    folderId: null,
+    config: { type: "local", config: {} },
+  };
+
+  beforeEach(() => {
+    useAppStore.setState({ tabContent: { tv: unpaired } });
+  });
+
+  it("offers the saved connections it can browse, not this computer's shells", async () => {
+    seedConnectionsRegion({ connections: [shell, prod] });
+    await render();
+    expect(q("transfer-view-no-remote")?.textContent).toBe(
+      "Connect a saved connection to browse it here."
+    );
+    const connect = q("transfer-view-connect-ssh-1") as HTMLButtonElement;
+    expect(connect.textContent).toContain("Prod");
+    expect(connect.getAttribute("aria-label")).toBe("Connect and browse Prod");
+    expect(q("transfer-view-connect-local-1")).toBeNull();
+  });
+
+  it("connects the chosen connection through the guarded connect", async () => {
+    await render();
+    await act(async () => {
+      (q("transfer-view-connect-ssh-1") as HTMLButtonElement).click();
+    });
+    expect(connectSavedConnection).toHaveBeenCalledWith(prod);
+  });
+
+  it("waits for the connection it opened and pairs with it once it is up", async () => {
+    vi.mocked(connectSavedConnection).mockResolvedValueOnce({
+      status: "opened",
+      tabId: "fb",
+    } as Awaited<ReturnType<typeof connectSavedConnection>>);
+    await render();
+    await act(async () => {
+      (q("transfer-view-connect-ssh-1") as HTMLButtonElement).click();
+    });
+    await setTabs([unpaired, browser("fb", null)]);
+    expect(q("transfer-view-waiting-remote")?.textContent).toBe("Waiting for Prod to connect.");
+    await setTabs([unpaired, browser("fb", "s-9")]);
+    expect(meta()).toEqual({ remoteTabId: "fb", remoteConnectionId: "ssh-1" });
+    expect(api.sessionListFiles).toHaveBeenCalledWith("s-9", "~");
+  });
+
+  it("keeps offering the connections when the connect opened nothing", async () => {
+    // The mocked connect resolves without an opened tab: the user backed out.
+    await render();
+    await act(async () => {
+      (q("transfer-view-connect-ssh-1") as HTMLButtonElement).click();
+    });
+    await flush();
+    expect(q("transfer-view-waiting-remote")).toBeNull();
+    expect(q("transfer-view-connect-ssh-1")).not.toBeNull();
+  });
+
+  it("says what to open when no saved connection browses files", async () => {
+    seedConnectionsRegion({ connections: [shell] });
+    await render();
+    expect(q("transfer-view-no-remote")?.textContent).toBe(
+      "Open an SSH, SFTP, FTP, Docker or agent connection to browse it here."
+    );
+    expect(q("transfer-view-connect-list")).toBeNull();
+  });
+});
+
 describe("setTransferViewRemote (#7071)", () => {
   it("records the chosen tab and its saved connection, and drops it for an unsaved one", () => {
     useAppStore.setState({

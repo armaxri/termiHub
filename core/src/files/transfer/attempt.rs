@@ -666,6 +666,76 @@ pub(super) async fn open_local_read(
     Ok(f)
 }
 
+/// The local file of a transfer (#7299).
+///
+/// For an **upload** it is the source, read as is. For a **download** it is the
+/// destination, and the attempts never write it: they write a hidden sibling
+/// ([`crate::files::partial::partial_path`], tagged with the transfer id so a
+/// relaunch finds it again) that [`finish`](Self::finish) renames over the
+/// destination once the transfer has completed. Until then the destination
+/// holds whatever was there before — a cancel, a pause or a failure leaves it
+/// untouched — and [`discard`](Self::discard) removes only the partial.
+#[derive(Debug, Clone)]
+pub(super) struct LocalEnd {
+    /// The path the attempts open: the source, or the download's partial.
+    work: String,
+    /// The download's destination; `None` for an upload.
+    replaces: Option<std::path::PathBuf>,
+}
+
+impl LocalEnd {
+    /// The local end of a transfer of `local_path`: the source of an upload,
+    /// or (`download`) the destination that the partial will replace.
+    pub(super) async fn new(download: bool, local_path: &str, transfer_id: &str) -> Self {
+        if !download {
+            return Self {
+                work: local_path.to_string(),
+                replaces: None,
+            };
+        }
+        use crate::files::partial::{partial_path, resolve_destination};
+        let requested = std::path::Path::new(local_path);
+        // A link at the destination keeps pointing at the file that is replaced.
+        let resolved = resolve_destination(requested).await;
+        let dest = match resolved.to_str() {
+            Some(_) => resolved,
+            None => requested.to_path_buf(),
+        };
+        let part = partial_path(&dest, transfer_id);
+        Self {
+            work: part.to_string_lossy().into_owned(),
+            replaces: Some(dest),
+        }
+    }
+
+    /// The path an attempt reads (upload) or writes (download).
+    pub(super) fn path(&self) -> &str {
+        &self.work
+    }
+
+    /// Settle a download attempt: when it `Completed`, move the partial over
+    /// the destination. An upload, or an attempt that stopped short, passes
+    /// through. A failed move fails the attempt, so it is retried from the
+    /// partial, which is still complete.
+    pub(super) async fn finish(&self, outcome: AttemptOutcome) -> std::io::Result<AttemptOutcome> {
+        if let (Some(dest), AttemptOutcome::Completed { .. }) = (&self.replaces, outcome) {
+            crate::files::partial::promote(std::path::Path::new(&self.work), dest).await?;
+        }
+        Ok(outcome)
+    }
+
+    /// Best-effort removal of a cancelled download's partial. The destination
+    /// is never touched, and neither is an upload's source.
+    pub(super) async fn discard(&self) {
+        if self.replaces.is_none() {
+            return;
+        }
+        if let Err(e) = crate::files::partial::discard(std::path::Path::new(&self.work)).await {
+            debug!(error = %e, "could not remove a partial download (best-effort)");
+        }
+    }
+}
+
 /// How long an attempt may go without moving a single byte before it is
 /// abandoned as stalled and retried (PARITY-004, #3567).
 ///

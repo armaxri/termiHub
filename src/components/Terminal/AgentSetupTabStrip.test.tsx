@@ -25,6 +25,12 @@ vi.mock("@/hooks/useConnectAgent", () => ({
   revealAgentRow,
 }));
 
+// The setup dialog itself has its own tests; the strip only opens it.
+vi.mock("@/components/Sidebar/AgentSetupDialog", () => ({
+  AgentSetupDialog: ({ open, agent }: { open: boolean; agent: { id: string } }) =>
+    open ? <div data-testid="setup-dialog-stub" data-agent={agent.id} /> : null,
+}));
+
 const agents = vi.hoisted(() => ({
   remoteAgents: [] as { id: string; name: string; connectionState: string }[],
 }));
@@ -265,6 +271,17 @@ describe("AgentSetupTabStrip (#5865)", () => {
     }
   );
 
+  it.each([
+    ["connecting", '"build-box": Connecting.'],
+    ["reconnecting", '"build-box": Reconnecting.'],
+  ])("an agent already %s says so, not 'ready to connect' (#7326)", (state, line) => {
+    agents.remoteAgents = [{ id: "agent-1", name: "build-box", connectionState: state }];
+    const strip = render(exit(0));
+    expect(strip.textContent).toContain(line);
+    expect(strip.textContent).not.toContain("ready to connect");
+    expect(strip.textContent).toContain("Scrollback is kept.");
+  });
+
   it("an agent removed meanwhile offers no Connect (#7249)", () => {
     agents.remoteAgents = [];
     render(exit(0));
@@ -274,7 +291,60 @@ describe("AgentSetupTabStrip (#5865)", () => {
   it("only an installed agent offers Connect (#7249)", () => {
     render(exit(1));
     expect(q("agent-setup-tab-connect-btn")).toBeNull();
-    expect(q("agent-setup-tab-close-btn")?.classList).toContain("ui-btn--primary");
+  });
+
+  describe("Set up again (#7326)", () => {
+    const ended: [string, AgentSetupTab["progress"]][] = [
+      ["failed", { kind: "failed", message: "Download failed" }],
+      ["cancelled", { kind: "cancelled" }],
+      ["unknown", { kind: "unknown", message: "Checking timed out." }],
+    ];
+    const renderEnded = (progress: AgentSetupTab["progress"]) => {
+      useAgentSetupStatus.setState({ phases: {}, tabs: { [TAB]: setupTab({ progress }) } });
+      return render(exit(1));
+    };
+
+    it.each(ended)("a %s setup offers Set up again first, Close tab second", (_kind, progress) => {
+      renderEnded(progress);
+      const again = q("agent-setup-tab-again-btn");
+      expect(again?.textContent).toBe("Set up again");
+      expect(again?.classList).toContain("ui-btn--primary");
+      expect(q("agent-setup-tab-close-btn")?.classList).toContain("ui-btn--secondary");
+      // The retry is where focus lands once the shell is gone.
+      expect(document.activeElement).toBe(again);
+    });
+
+    it.each(ended)("on a %s setup it opens the agent's setup dialog", (_kind, progress) => {
+      renderEnded(progress);
+      expect(document.querySelector("[data-testid='setup-dialog-stub']")).toBeNull();
+      act(() => q("agent-setup-tab-again-btn")!.click());
+      const dialog = document.querySelector<HTMLElement>("[data-testid='setup-dialog-stub']");
+      expect(dialog?.dataset.agent).toBe("agent-1");
+      // The output that explains the failure stays: the tab is not closed.
+      expect(closeTab).not.toHaveBeenCalled();
+    });
+
+    it("is not offered for an installed agent", () => {
+      render(exit(0));
+      expect(q("agent-setup-tab-again-btn")).toBeNull();
+    });
+
+    it("is not offered once the agent was removed: Close tab is the primary", () => {
+      agents.remoteAgents = [];
+      renderEnded({ kind: "cancelled" });
+      expect(q("agent-setup-tab-again-btn")).toBeNull();
+      expect(q("agent-setup-tab-close-btn")?.classList).toContain("ui-btn--primary");
+    });
+
+    it("is not offered while another setup of the agent runs", () => {
+      useAgentSetupStatus.setState({
+        phases: { "agent-1": "installing" },
+        tabs: { [TAB]: setupTab({ progress: { kind: "cancelled" } }) },
+      });
+      render(exit(1));
+      expect(q("agent-setup-tab-again-btn")).toBeNull();
+      expect(q("agent-setup-tab-close-btn")?.classList).toContain("ui-btn--primary");
+    });
   });
 
   it("only the strip is a toast keep-clear zone", () => {
@@ -290,6 +360,7 @@ describe("AgentSetupTabStrip (#5865)", () => {
   });
 
   it("moves focus to Close tab when there is nothing to connect", () => {
+    agents.remoteAgents = [];
     render(exit(1));
     expect(document.activeElement).toBe(q("agent-setup-tab-close-btn"));
   });

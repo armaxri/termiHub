@@ -57,6 +57,8 @@ import { useAppStore } from "@/store/appStore";
 import { CloseWindowDecisionDialog } from "@/components/Terminal/CloseWindowDecisionDialog";
 import {
   APP_QUIT_REQUESTED_EVENT,
+  QUIT_FLUSH_ACK_AFTER_MS,
+  QUIT_FLUSH_GIVE_UP_AFTER_MS,
   handleAppQuitCancelled,
   handleAppQuitRequested,
   useAppQuitRequests,
@@ -106,6 +108,51 @@ describe("app quit request (#4296)", () => {
     expect(write.mock.invocationCallOrder[0]).toBeLessThan(
       quitWindowReady.mock.invocationCallOrder[0]
     );
+  });
+
+  describe("slow pre-quit writes (#7304)", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it("acknowledges the quit while a write is slow, then answers", async () => {
+      let finishWrite!: () => void;
+      debounceWrite(
+        "slow-write",
+        60_000,
+        () => new Promise<void>((resolve) => (finishWrite = resolve))
+      );
+      const answered = handleAppQuitRequested();
+
+      // Still writing after the backend's patience would start to run out:
+      // the window says it is on it, and has not answered yet.
+      await vi.advanceTimersByTimeAsync(QUIT_FLUSH_ACK_AFTER_MS);
+      expect(quitWindowPrompting).toHaveBeenCalledTimes(1);
+      expect(quitWindowReady).not.toHaveBeenCalled();
+
+      // Well past the backend's 5 s: the window is still being waited for.
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(quitWindowReady).not.toHaveBeenCalled();
+
+      finishWrite();
+      await answered;
+      expect(quitWindowReady).toHaveBeenCalledTimes(1);
+    });
+
+    it("still asks the user when a write fails", async () => {
+      debounceWrite("failing-write", 60_000, () => Promise.reject(new Error("disk full")));
+      seedLiveTab("s1");
+      await handleAppQuitRequested();
+      expect(quitWindowPrompting).toHaveBeenCalledTimes(1);
+      expect(useAppStore.getState().pendingWindowClose?.mode).toBe("quit");
+    });
+
+    it("gives up on a write that never ends, so the quit cannot hang", async () => {
+      debounceWrite("stuck-write", 60_000, () => new Promise<void>(() => {}));
+      const answered = handleAppQuitRequested();
+      await vi.advanceTimersByTimeAsync(QUIT_FLUSH_GIVE_UP_AFTER_MS);
+      await answered;
+      expect(quitWindowReady).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("confirms the quit at once when nothing would be lost", async () => {

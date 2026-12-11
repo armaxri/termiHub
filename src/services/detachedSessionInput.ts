@@ -15,8 +15,15 @@
  * only traced at DEBUG: the session's exit / disconnect path owns telling the
  * user. Any other failure is a genuine error on a live session and is surfaced
  * through {@link frontendError}.
+ *
+ * One failure is also shown to the user (#7317): `timeout`, which the backend
+ * answers when a live session did not take the input in time — a serial device
+ * holding the line off, a container program that stopped reading its stdin, an
+ * SSH host taking input slower than it is sent. The session is alive and the
+ * tab stays green, so without a word the user would believe the input arrived.
  */
 
+import { toast } from "@/components/ui";
 import { sendInput } from "@/services/api";
 import type { SessionId } from "@/types/terminal";
 import { isSessionEndedError, parseBackendError } from "@/utils/backendErrorCode";
@@ -50,6 +57,15 @@ export async function sendInputDetached(
         "terminal",
         `${reason} to session ${sessionId} failed: ${code ? `${code}: ` : ""}${message}`
       );
+      if (code === "timeout") {
+        // One toast per session: a burst of keystrokes that all time out
+        // replaces it instead of stacking.
+        toast.failure({
+          title: "Input wasn't sent",
+          reason: message,
+          id: `input-not-sent-${sessionId}`,
+        });
+      }
     }
     return false;
   }
