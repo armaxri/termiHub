@@ -17,6 +17,11 @@
 //!   `PROMPT_COMMAND` / `PS1` untouched, and still follows `cd`.
 //! - **Exit status (#5796)** — `exit 3` in a session ends it, and the backend
 //!   reports `3` (what `wsl.exe` returns for the Linux shell) as its exit code.
+//! - **Staged upload (#7375)** — [`WslFileBrowser`]'s `replace_plan` /
+//!   `replace_file` (what an agent-hosted WSL session's daemon answers):
+//!   a plain file is staged, a cancel keeps it byte for byte, the swap moves
+//!   the partial over it and keeps its mode, and a symbolic link or a file
+//!   with a second hard link is written in place.
 //! - **Queued folder copy (#3567, PARITY-004)** — a folder with a file above the
 //!   direct-copy threshold round-trips Windows → WSL → Windows through the
 //!   local transfer queue, using the `//wsl$/<distro>/…` paths the frontend
@@ -241,6 +246,65 @@ async fn live_wsl_list_dir_reports_symlinks_and_targets() {
         dangling.is_symlink,
         "dangling symlink not flagged: {dangling:?}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// #7375 — staged uploads into an agent-hosted WSL session
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn live_wsl_staged_upload_keeps_the_original_on_cancel_and_swaps_on_completion() {
+    use crate::files::{RangedFileAccess, ReplacePlan};
+    let Some(distro) = live_distro() else {
+        return;
+    };
+    let _alive = KeepAlive::start(&distro);
+    let dir = Scratch::new(&distro);
+    wsl_ok(
+        &distro,
+        "cd \"$1\" && printf original > a.txt && chmod 640 a.txt \
+         && printf x > b.txt && ln b.txt b2.txt && ln -s a.txt link.txt",
+        &[&dir.path],
+    );
+    let browser = WslFileBrowser::new(distro.clone());
+    let dest = format!("{}/a.txt", dir.path);
+    let partial = format!("{}/.a.txt.t7375.termihub-part", dir.path);
+
+    // Staged: the partial is created, the destination untouched.
+    let plan = browser.replace_plan(&dest, &partial).await.expect("plan");
+    assert_eq!(plan, ReplacePlan::Staged);
+    browser
+        .write_range(&partial, 0, b"half")
+        .await
+        .expect("write the partial over the share");
+    // Cancel: only the partial goes.
+    browser.delete(&partial).await.expect("remove the partial");
+    assert_eq!(wsl_ok(&distro, "cat \"$1\"", &[&dest]), b"original");
+
+    // Completed: the partial is swapped into place and keeps the mode.
+    let plan = browser.replace_plan(&dest, &partial).await.expect("plan");
+    assert_eq!(plan, ReplacePlan::Staged);
+    browser
+        .write_range(&partial, 0, b"the new contents")
+        .await
+        .expect("write the partial over the share");
+    browser.replace_file(&partial, &dest).await.expect("swap");
+    assert_eq!(wsl_ok(&distro, "cat \"$1\"", &[&dest]), b"the new contents");
+    assert_eq!(
+        wsl_ok(&distro, "stat -c %a \"$1\"", &[&dest]),
+        b"640\n",
+        "the swap keeps the replaced file's mode"
+    );
+    let left = wsl_sh(&distro, "test -e \"$1\"", &[&partial]);
+    assert!(!left.status.success(), "the partial is gone after the swap");
+
+    // A second hard link and a symbolic link keep the in-place write.
+    for name in ["b.txt", "link.txt"] {
+        let dest = format!("{}/{name}", dir.path);
+        let partial = format!("{}/.{name}.t7375.termihub-part", dir.path);
+        let plan = browser.replace_plan(&dest, &partial).await.expect("plan");
+        assert_eq!(plan, ReplacePlan::InPlace { existed: true }, "{name}");
+    }
 }
 
 // ---------------------------------------------------------------------------
