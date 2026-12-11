@@ -52,6 +52,7 @@ use termihub_core::backends::ftp::Ftp;
 use termihub_core::backends::ftp::FtpDirection;
 use termihub_core::config::FtpConfig;
 use termihub_core::connection::ConnectionType;
+use termihub_core::files::partial::partial_path;
 use termihub_core::files::transfer::ftp::run_ftp_transfer;
 use termihub_core::files::transfer::{
     ProgressSink, TransferDirection, TransferHandle, TransferPhase, TransferProgress,
@@ -379,7 +380,11 @@ async fn ftp_fault_02_container_down_exhausts_retries_then_manual_retry_resumes(
         .map(|e| e.attempt)
         .collect();
     assert_eq!(attempts, vec![1, 2, 3], "failed 1/3, 2/3, then 3/3");
-    let partial = std::fs::metadata(&local).map(|m| m.len()).unwrap_or(0);
+    // The bytes wait in the download's partial, not under the real name (#7299).
+    assert!(!local.exists(), "nothing lands at the destination yet");
+    let partial = std::fs::metadata(partial_path(&local, &download.id()))
+        .map(|m| m.len())
+        .unwrap_or(0);
     assert!(
         partial > 0 && partial < PAYLOAD_LEN as u64,
         "the partial download is kept for a retry ({partial} bytes)"
@@ -429,7 +434,8 @@ async fn ftp_fault_03_cancel_removes_partial_download() {
 
     let download = Download::start("fault-03", &remote, &local);
     download.wait_for_bytes(MID_FLIGHT).await;
-    assert!(local.exists(), "the partial exists while downloading");
+    let part = partial_path(&local, &download.id());
+    assert!(part.exists(), "the partial exists while downloading");
     assert!(download.registry.cancel(&download.id()), "cancel accepted");
     let (handle, events) = download.finish().await;
     remove_remote(&remote).await;
@@ -440,7 +446,8 @@ async fn ftp_fault_03_cancel_removes_partial_download() {
         Some(TransferPhase::Cancelled),
         "the row ends Cancelled"
     );
-    assert!(!local.exists(), "cancel removed the partial download");
+    assert!(!part.exists(), "cancel removed the partial download");
+    assert!(!local.exists(), "nothing landed at the destination");
 }
 
 // ── FTP-FAULT-04: user pause mid-download, then resume ───────────────────────

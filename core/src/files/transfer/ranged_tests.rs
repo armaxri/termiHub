@@ -169,6 +169,11 @@ impl RangedTransferTarget for MemTarget {
     }
 }
 
+/// Where the download `id` to `local` keeps its bytes until it is done (#7299).
+fn part_of(local: &Path, id: &str) -> std::path::PathBuf {
+    crate::files::partial::partial_path(local, id)
+}
+
 /// A sink recording every emitted phase.
 fn recording_sink() -> (ProgressSink, Arc<Mutex<Vec<TransferPhase>>>) {
     let phases = Arc::new(Mutex::new(Vec::new()));
@@ -463,7 +468,8 @@ async fn cancelling_a_download_removes_the_local_partial() {
     let target = MemTarget::with_file(content(CHUNK_SIZE * 2));
     let dir = tempfile::tempdir().unwrap();
     let local = dir.path().join("out.bin");
-    std::fs::write(&local, b"partial").unwrap();
+    let part = part_of(&local, "cancel-dl");
+    std::fs::write(&part, b"partial").unwrap();
     let reg = TransferRegistry::new();
     let handle = enqueue(&reg, "cancel-dl", TransferDirection::Download);
 
@@ -482,7 +488,8 @@ async fn cancelling_a_download_removes_the_local_partial() {
     task.await.unwrap();
 
     assert_eq!(handle.state().tag(), TransferStateTag::Cancelled);
-    assert!(!local.exists(), "local partial removed on cancel");
+    assert!(!part.exists(), "local partial removed on cancel");
+    assert!(!local.exists(), "nothing lands under the destination name");
 }
 
 // ── a cancel while a probe is parked settles promptly (#4672) ───────────────
@@ -661,7 +668,7 @@ async fn a_relaunched_download_trims_the_local_partial_and_resumes() {
     let target = MemTarget::with_file(data.clone());
     let dir = tempfile::tempdir().unwrap();
     let local = dir.path().join("out.bin");
-    std::fs::write(&local, &data[..CHUNK_SIZE * 2 - 7]).unwrap();
+    std::fs::write(part_of(&local, "dl-relaunch"), &data[..CHUNK_SIZE * 2 - 7]).unwrap();
     let reg = TransferRegistry::new();
     let handle = reg.enqueue(
         "dl-relaunch",

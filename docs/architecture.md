@@ -3167,6 +3167,16 @@ STREAM` and `MDTM` are supported, and `SIZE` + `MDTM` fingerprint the remote
   either, so such an upload restarts from zero and the row says why ("remote
   partial is past the last checkpoint and cannot be trimmed"); a failed trim
   restarts the same way with the error.
+  A **download** never writes the file it replaces (#7299): every executor
+  (SFTP, FTP, Docker, ranged, and the local copy) writes a hidden sibling,
+  `.<name>.<transfer id>.termihub-part` (`core/src/files/partial.rs`), and
+  renames it over the destination only after the last byte and a sync. Until
+  then the destination holds what the user had: a cancel removes only the
+  partial, and a pause or a failure keeps it for the resume or retry (the
+  relaunch finds it again through the transfer id). The rename keeps the
+  replaced file's permission bits, and a symlink at the destination keeps
+  pointing at the file that is replaced. An **upload** still writes the remote
+  file in place.
   A remote-to-remote copy does the same for its destination end (#5737): the
   per-attempt probe trims the destination partial through that end's truncate
   (SFTP `setstat`, the container's `truncate`/`dd`,
