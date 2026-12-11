@@ -389,7 +389,33 @@ async fn docker_to_docker_cancel_removes_the_partial() {
         run.cancel_after(MIB).await;
         let events = run.finish().await;
         assert_eq!(last_phase(&events), TransferPhase::Cancelled, "{events:?}");
-        assert_eq!(c[1].size("/tmp/dst.bin").await, None, "partial removed");
+        assert_eq!(c[1].size("/tmp/dst.bin").await, None, "nothing created");
+        assert_eq!(c[1].size(&staged_partial()).await, None, "partial removed");
+    })
+    .await;
+}
+
+/// Replace, then cancel (#7299, #7360): a container end stages the copy in a
+/// partial beside the destination, so a cancel leaves the file that was
+/// there exactly as it was and removes only the partial.
+#[tokio::test]
+async fn docker_to_docker_cancel_keeps_an_existing_destination() {
+    with_containers("d2d-cancel-keep", 2, |c| async move {
+        c[0].random_file("/tmp/src.bin", 64).await;
+        c[1].random_file("/tmp/dst.bin", 1).await;
+        let before = c[1].sha("/tmp/dst.bin").await;
+        let run = Run::fresh(docker(&c[0]), docker(&c[1]), "/tmp/src.bin", "/tmp/dst.bin");
+        run.cancel_after(MIB).await;
+        assert!(!run.handle.snapshot().in_place, "staged, not in place");
+        let events = run.finish().await;
+        assert_eq!(last_phase(&events), TransferPhase::Cancelled, "{events:?}");
+        assert_eq!(c[1].size("/tmp/dst.bin").await, Some(MIB));
+        assert_eq!(
+            c[1].sha("/tmp/dst.bin").await,
+            before,
+            "the existing destination is untouched"
+        );
+        assert_eq!(c[1].size(&staged_partial()).await, None, "partial removed");
     })
     .await;
 }

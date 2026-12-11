@@ -495,6 +495,27 @@ async fn cancelled_download_removes_the_local_partial() {
     .await;
 }
 
+/// Replace, then cancel (#7299, #7360): an upload over a file that was
+/// already in the container writes a staged partial beside it, so a cancel
+/// leaves that file exactly as it was and removes only the partial.
+#[tokio::test]
+async fn cancelled_upload_keeps_an_existing_container_file() {
+    with_container("ul-cancel-keep", |fx| async move {
+        fx.sh("echo original > /tmp/dst.bin").await;
+        let local = fx.local("src.bin");
+        make_local(&local, 96);
+        let run = Run::start(&fx, TransferDirection::Upload, "/tmp/dst.bin", &local);
+        run.pause_mid_flight().await;
+        assert!(!run.handle.snapshot().in_place, "staged, not in place");
+        assert!(run.registry.cancel("t"));
+        let events = run.finish().await;
+        assert_eq!(last_phase(&events), TransferPhase::Cancelled);
+        assert_eq!(fx.sh("cat /tmp/dst.bin").await, "original\n");
+        assert_eq!(partials(&fx).await, "", "the partial is removed");
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn cancelled_upload_removes_the_container_partial() {
     with_container("ul-cancel", |fx| async move {
@@ -520,24 +541,6 @@ async fn partials(fx: &Fixture) -> String {
         .await
         .trim()
         .to_string()
-}
-
-#[tokio::test]
-async fn cancelled_upload_over_an_existing_file_keeps_it() {
-    with_container("ul-replace-cancel", |fx| async move {
-        fx.sh("printf original > /tmp/dst.bin").await;
-        let local = fx.local("src.bin");
-        make_local(&local, 96);
-        let run = Run::start(&fx, TransferDirection::Upload, "/tmp/dst.bin", &local);
-        run.pause_mid_flight().await;
-        assert!(!run.handle.snapshot().in_place, "staged, not in place");
-        assert!(run.registry.cancel("t"));
-        let events = run.finish().await;
-        assert_eq!(last_phase(&events), TransferPhase::Cancelled);
-        assert_eq!(fx.sh("cat /tmp/dst.bin").await, "original");
-        assert_eq!(partials(&fx).await, "", "the partial is removed");
-    })
-    .await;
 }
 
 #[tokio::test]

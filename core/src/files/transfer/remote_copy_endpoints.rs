@@ -6,7 +6,8 @@ use std::io;
 
 use async_trait::async_trait;
 
-use super::{CopyEndpoint, CopyReader, CopyWriter, EndpointLink, OpenError, RemoteDest};
+use super::RemoteDest;
+use super::{CopyEndpoint, CopyReader, CopyWriter, EndpointLink, OpenError};
 use crate::errors::FileError;
 use crate::files::transfer::SourceFingerprint;
 
@@ -251,7 +252,9 @@ mod docker {
         }
 
         /// Staged where the container can move a partial over the
-        /// destination (#7360), in place otherwise.
+        /// destination (#7360), in place otherwise. In place, only a
+        /// destination the copy created may be removed; one whose presence
+        /// cannot be checked counts as there (#7299).
         async fn plan_write(&self, path: &str, transfer_id: &str) -> RemoteDest {
             use crate::backends::docker::UploadPlan;
             let staged = RemoteDest::staged(path, transfer_id);
