@@ -3,7 +3,8 @@
 use super::*;
 
 /// The vectors shared with the frontend mirror (`src/utils/remoteEntryName.ts`).
-const VECTORS: &str = include_str!("../../../src/test/fixtures/entry-names/entry-name-vectors.json");
+const VECTORS: &str =
+    include_str!("../../../src/test/fixtures/entry-names/entry-name-vectors.json");
 
 #[derive(serde::Deserialize)]
 struct Vector {
@@ -108,7 +109,12 @@ fn retain_listable_drops_forged_rows() {
         ..FileEntry::default()
     };
     let kept = retain_listable(
-        vec![entry("ok.txt"), entry("../../.zshrc"), entry(".."), entry("a\\b")],
+        vec![
+            entry("ok.txt"),
+            entry("../../.zshrc"),
+            entry(".."),
+            entry("a\\b"),
+        ],
         "test",
     );
     let names: Vec<&str> = kept.iter().map(|e| e.name.as_str()).collect();

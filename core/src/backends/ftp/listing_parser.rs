@@ -909,7 +909,10 @@ mod tests {
         .iter()
         .map(|l| l.to_string())
         .collect();
-        let names: Vec<String> = parse_list(&lines, DIR).into_iter().map(|e| e.name).collect();
+        let names: Vec<String> = parse_list(&lines, DIR)
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
         assert_eq!(names, ["ok.txt", "..\\x.bat"]);
     }
 
@@ -923,7 +926,10 @@ mod tests {
         .iter()
         .map(|l| l.to_string())
         .collect();
-        let names: Vec<String> = parse_mlsd(&lines, DIR).into_iter().map(|e| e.name).collect();
+        let names: Vec<String> = parse_mlsd(&lines, DIR)
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
         assert_eq!(names, [".zshrc", "ok.txt"]);
     }
 }
