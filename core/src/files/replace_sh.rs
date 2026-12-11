@@ -14,6 +14,7 @@
 //! always referenced quoted, so no path byte is ever parsed as shell syntax.
 
 use super::ReplacePlan;
+use crate::errors::FileError;
 
 /// Decide how an upload writes the file `$1` (#7360), before any byte is
 /// written, and print one token:
@@ -42,18 +43,38 @@ if [ -L "$2" ] || { [ -e "$2" ] && [ ! -f "$2" ]; }; then echo "inplace-$e"; exi
 if ( : >> "$2" ) 2>/dev/null; then echo staged; else echo "inplace-$e"; fi
 exit 0"#;
 
-/// Move the finished partial `$1` over `$2` in one step (#7360). The partial
-/// first takes the permission bits and, where allowed, the owner of the plain
-/// file it replaces (a file written in place would have kept them); both are
+/// Move the finished partial `$1` over `$2` in one step (#7360). The checks
+/// of the plan are made again first (#7375): a `$2` that has since become a
+/// symbolic link, a directory, a special file or a file with another hard
+/// link prints `refused` and nothing is moved ([`parse_replace_outcome`]). A
+/// partial that is not a plain file fails. Otherwise the partial takes the
+/// permission bits and, where allowed, the owner of the plain file it
+/// replaces (a file written in place would have kept them); both are
 /// best-effort. `mv` within one folder is a `rename`, so `$2` holds either the
 /// old file or the new one, never a mix.
-pub(crate) const REPLACE_SCRIPT: &str = r#"if [ -f "$2" ] && [ ! -L "$2" ]; then
+pub(crate) const REPLACE_SCRIPT: &str = r#"if [ -L "$1" ] || [ ! -f "$1" ]; then echo 'partial is not a regular file' >&2; exit 1; fi
+if [ -L "$2" ] || { [ -e "$2" ] && [ ! -f "$2" ]; }; then echo refused; exit 0; fi
+if [ -f "$2" ]; then
+  n=$(stat -c %h -- "$2" 2>/dev/null || stat -f %l -- "$2" 2>/dev/null)
+  case $n in ''|*[!0-9]*) ;; *) [ "$n" -gt 1 ] && { echo refused; exit 0; } ;; esac
   m=$(stat -c %a -- "$2" 2>/dev/null || stat -f %Lp -- "$2" 2>/dev/null)
   case $m in ''|*[!0-7]*) ;; *) chmod "$m" "$1" 2>/dev/null ;; esac
   o=$(stat -c %u:%g -- "$2" 2>/dev/null || stat -f %u:%g -- "$2" 2>/dev/null)
   case $o in ''|*[!0-9:]*) ;; *) chown "$o" "$1" 2>/dev/null ;; esac
 fi
 exec mv -f "$1" "$2""#;
+
+/// Read the output of a [`REPLACE_SCRIPT`] that exited cleanly: `refused`
+/// means the destination can no longer be replaced by a rename and nothing
+/// was moved ([`FileError::NotSupported`], as `fs_replace_file` answers).
+/// Pure.
+pub(crate) fn parse_replace_outcome(output: &str) -> Result<(), FileError> {
+    if output.trim() == "refused" {
+        Err(FileError::NotSupported)
+    } else {
+        Ok(())
+    }
+}
 
 /// Parse [`PLAN_UPLOAD_SCRIPT`] output. Anything unexpected writes in place
 /// over a file taken to exist, so nothing is ever moved over it or removed.
@@ -170,6 +191,52 @@ mod tests {
         );
     }
 
+    /// The swap refuses a destination the plan would not have staged, and
+    /// moves nothing (#7375).
+    #[cfg(unix)]
+    #[test]
+    fn the_swap_refuses_a_link_and_a_second_name_and_moves_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("a.txt");
+        let partial = dir.path().join(".a.txt.t.termihub-part");
+        std::fs::write(&dest, b"old").unwrap();
+        std::fs::write(&partial, b"new").unwrap();
+
+        let other = dir.path().join("b.txt");
+        std::fs::hard_link(&dest, &other).unwrap();
+        let out = run(REPLACE_SCRIPT, &partial, &dest);
+        assert!(out.status.success(), "{out:?}");
+        let refused = parse_replace_outcome(&String::from_utf8_lossy(&out.stdout));
+        assert!(matches!(refused, Err(FileError::NotSupported)), "{out:?}");
+        assert_eq!(std::fs::read(&dest).unwrap(), b"old");
+        assert_eq!(std::fs::read(&partial).unwrap(), b"new");
+        std::fs::remove_file(&other).unwrap();
+
+        let link = dir.path().join("link.txt");
+        std::os::unix::fs::symlink(&dest, &link).unwrap();
+        let out = run(REPLACE_SCRIPT, &partial, &link);
+        let refused = parse_replace_outcome(&String::from_utf8_lossy(&out.stdout));
+        assert!(matches!(refused, Err(FileError::NotSupported)), "{out:?}");
+        assert!(link.is_symlink());
+        assert!(partial.is_file());
+
+        // A partial that is not a plain file is never moved.
+        let not_a_file = dir.path().join(".dir.termihub-part");
+        std::fs::create_dir(&not_a_file).unwrap();
+        let out = run(REPLACE_SCRIPT, &not_a_file, &dest);
+        assert!(!out.status.success(), "{out:?}");
+        assert_eq!(std::fs::read(&dest).unwrap(), b"old");
+    }
+
+    #[test]
+    fn only_refused_is_read_as_a_refused_swap() {
+        assert!(matches!(
+            parse_replace_outcome("refused\n"),
+            Err(FileError::NotSupported)
+        ));
+        assert!(parse_replace_outcome("").is_ok());
+    }
+
     /// The swap keeps the mode of the file it replaces and moves the partial
     /// over it whole.
     #[cfg(unix)]
@@ -186,6 +253,7 @@ mod tests {
 
         let out = run(REPLACE_SCRIPT, &partial, &dest);
         assert!(out.status.success(), "{out:?}");
+        assert!(parse_replace_outcome(&String::from_utf8_lossy(&out.stdout)).is_ok());
         assert_eq!(std::fs::read(&dest).unwrap(), b"the new contents");
         assert!(!partial.exists());
         let mode = std::fs::metadata(&dest).unwrap().permissions().mode() & 0o777;

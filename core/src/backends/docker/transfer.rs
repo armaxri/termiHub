@@ -36,7 +36,9 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf};
 
 use super::file_browser::{check_exec_exit_code, exec_command, with_c_locale, DockerFileBrowser};
 use crate::errors::FileError;
-use crate::files::replace_sh::{parse_replace_plan, PLAN_UPLOAD_SCRIPT, REPLACE_SCRIPT};
+use crate::files::replace_sh::{
+    parse_replace_outcome, parse_replace_plan, PLAN_UPLOAD_SCRIPT, REPLACE_SCRIPT,
+};
 use crate::files::transfer::SourceFingerprint;
 use crate::files::FileBrowser;
 
@@ -722,12 +724,15 @@ impl DockerTransferTarget {
 
     /// Move the finished `partial` over `dest` in one step (#7360), giving it
     /// the mode (and, where allowed, the owner) of the file it replaces
-    /// first. On any error `dest` is unchanged and `partial` is still there.
+    /// first. A `dest` that has since become a symbolic link, a directory, a
+    /// special file or a file with another hard link is refused with
+    /// [`FileError::NotSupported`] (#7375). On any error `dest` is unchanged
+    /// and `partial` is still there.
     pub async fn replace_with(&self, partial: &str, dest: &str) -> Result<(), FileError> {
         self.exec
             .run(&["sh", "-c", REPLACE_SCRIPT, "sh", partial, dest])
             .await
-            .map(|_| ())
+            .and_then(|out| parse_replace_outcome(&out))
     }
 
     /// Start streaming `path` from byte `offset` (needs
