@@ -15,10 +15,11 @@ use std::time::Duration;
 
 use tokio::sync::mpsc::UnboundedSender;
 
+use crate::backends::ssh::drained_channel::{relay, DrainedChannel};
 use crate::backends::ssh::handler::{ForwardedChannelRegistry, IncomingChannel, SshSession};
 
 use super::config::{RemoteForwardConfig, TunnelStats};
-use super::local_forward::ForwarderStats;
+use super::local_forward::{ActiveConnection, ForwarderStats};
 use super::MAX_CONCURRENT_FORWARDED_CONNECTIONS;
 
 /// Lock the forwarded-channel registry, recovering the guard if the mutex was
@@ -157,8 +158,9 @@ impl RemoteForwarder {
         self.death.take()
     }
 
-    /// Stop the forwarder: abort the forward loop, deregister from the channel
-    /// registry, and ask the server to close its listener.
+    /// Stop the forwarder: abort the forward loop and with it every relay it
+    /// started (#7297, REL-20), deregister from the channel registry, and ask
+    /// the server to close its listener.
     ///
     /// The server-side listener belongs to the SSH connection, so aborting the
     /// local loop alone left it accepting until the session ended (#5169). The
@@ -202,7 +204,15 @@ impl RemoteForwarder {
         let limiter = Arc::new(tokio::sync::Semaphore::new(
             MAX_CONCURRENT_FORWARDED_CONNECTIONS,
         ));
-        while let Some(incoming) = rx.recv().await {
+        // Owns the relays: a stop aborts this loop, and dropping the set aborts
+        // every relay in it (#7297, REL-20).
+        let mut relays = tokio::task::JoinSet::new();
+        loop {
+            let incoming = tokio::select! {
+                incoming = rx.recv() => incoming,
+                Some(_) = relays.join_next(), if !relays.is_empty() => continue,
+            };
+            let Some(incoming) = incoming else { break };
             // At capacity: drop (close) the excess incoming channel instead of
             // spawning an unbounded task. `try_acquire_owned` never blocks the
             // forward loop.
@@ -218,13 +228,17 @@ impl RemoteForwarder {
                     continue;
                 }
             };
-            stats.increment_active();
+            let active = ActiveConnection::new(&stats);
             let local_addr = format!("{}:{}", local_host, local_port);
             let stats = Arc::clone(&stats);
-            tokio::spawn(async move {
+            relays.spawn(async move {
                 let _permit = permit;
-                relay_to_local(incoming.channel.into_stream(), &local_addr, &stats).await;
-                stats.decrement_active();
+                let _active = active;
+                // Always read, so a local target that stops reading stalls
+                // only this channel (#7297).
+                let channel = DrainedChannel::new(incoming.channel);
+                let severed = channel.severed();
+                relay_to_local(channel, &local_addr, &stats, Some(severed)).await;
             });
         }
     }
@@ -240,9 +254,13 @@ impl Drop for RemoteForwarder {
 ///
 /// Generic over the channel byte stream so the relay/stats-accounting logic is
 /// unit-testable with an in-memory stream — the production caller passes the
-/// russh `ChannelStream` from `incoming.channel.into_stream()` (#2044).
-async fn relay_to_local<S>(mut channel_stream: S, local_addr: &str, stats: &ForwarderStats)
-where
+/// incoming channel as a [`DrainedChannel`] (#2044, #7297).
+async fn relay_to_local<S>(
+    mut channel_stream: S,
+    local_addr: &str,
+    stats: &ForwarderStats,
+    severed: Option<tokio_util::sync::CancellationToken>,
+) where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     let mut tcp = match tokio::net::TcpStream::connect(local_addr).await {
@@ -259,8 +277,7 @@ where
         }
     };
 
-    if let Ok((sent, received)) = tokio::io::copy_bidirectional(&mut tcp, &mut channel_stream).await
-    {
+    if let Ok((sent, received)) = relay(&mut tcp, &mut channel_stream, severed).await {
         stats.add_bytes_sent(sent);
         stats.add_bytes_received(received);
     }
@@ -323,7 +340,7 @@ mod tests {
         let stats_clone = Arc::clone(&stats);
         let addr_clone = addr.clone();
         let relay = tokio::spawn(async move {
-            relay_to_local(channel_stream, &addr_clone, &stats_clone).await;
+            relay_to_local(channel_stream, &addr_clone, &stats_clone, None).await;
         });
 
         peer.write_all(b"hello").await.expect("write to channel");
@@ -360,7 +377,7 @@ mod tests {
         // Should return promptly without panicking and without recording bytes.
         tokio::time::timeout(
             Duration::from_secs(3),
-            relay_to_local(channel_stream, UNREACHABLE_LOCAL_ADDR, &stats),
+            relay_to_local(channel_stream, UNREACHABLE_LOCAL_ADDR, &stats, None),
         )
         .await
         .expect("relay returns on connect failure");

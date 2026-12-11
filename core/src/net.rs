@@ -14,15 +14,57 @@
 //! different transports need different mechanisms — but the shared surface and
 //! defaults live here so the policy is consistent and discoverable:
 //!
-//! - **Telnet** and **SSH** (raw TCP stream transports): OS-level TCP keepalive
-//!   via [`TcpKeepalivePolicy`] / [`enable_tcp_keepalive`]. A dead peer is torn
-//!   down by the kernel and surfaces as a read error.
+//! - **Telnet** (raw TCP stream): OS-level TCP keepalive via
+//!   [`TcpKeepalivePolicy`] / [`enable_tcp_keepalive`]. An idle half-open
+//!   connection fails within [`TcpKeepalivePolicy::dead_peer_bound`] (45 s) and
+//!   surfaces as a read error.
+//! - **SSH**: the same TCP keepalive on the connected socket **plus** the
+//!   SSH-level keepalive the user configures per connection
+//!   (`keepaliveIntervalSecs` / `keepaliveMaxCount`, default 30 s × 3). The TCP
+//!   probes only run while the socket is idle with nothing unacknowledged; once
+//!   russh has sent an SSH keepalive that the dead peer never acknowledges, the
+//!   kernel is in retransmission instead and the SSH-level count decides
+//!   (about 90–120 s with the defaults). So the user's SSH setting stays the
+//!   authority for SSH, and the TCP layer only adds an earlier verdict when the
+//!   user's SSH interval is longer than the TCP bound.
+//! - **VNC** (direct or through an outbound proxy) and **RDP** (the sidecar's
+//!   dial): the same TCP keepalive on the RFB / RDP socket (#7302). Neither
+//!   protocol has a heartbeat — an idle VNC server legitimately answers nothing
+//!   to an outstanding incremental update request — so without it a dropped
+//!   network left a frozen desktop that stayed "Active". The failed socket ends
+//!   the session as an ordinary transport drop, which the graphical supervisor
+//!   turns into `Reconnecting`. A VNC session through an SSH tunnel inherits the
+//!   tunnel's SSH-level liveness instead.
 //! - **FTP**: an application-level periodic `NOOP` on the control connection
 //!   (`FtpConfig::keep_alive_secs`, default 60 s) rather than TCP keepalive —
 //!   idle FTP control connections are commonly dropped by servers, so a
 //!   protocol-level probe is required.
 //! - **Serial / local shell / Docker / WSL**: no network liveness probe applies
 //!   (no remote TCP peer to detect).
+//!
+//! # Why 15 s idle, 5 s interval, 6 probes (#7302)
+//!
+//! The policy was idle 2 s / interval 2 s / 1 probe (#1123), so one lost probe
+//! about 4 s into a quiet period reset an idle SSH or telnet session — a Wi-Fi
+//! roam, a VPN rekey or a brief LTE gap was enough, and the job running in the
+//! shell was gone. Plain OpenSSH survives the same blip. The values now:
+//!
+//! - tolerate up to 30 s of consecutive probe loss (6 × 5 s) after the first
+//!   probe, which covers ordinary roams, rekeys and short outages. Sleep/wake
+//!   needs no special case: no probe goes out while the machine sleeps, and
+//!   after wake a peer that is still reachable answers the next probe;
+//! - still tear down a truly dead peer in a bounded time: at most
+//!   [`TcpKeepalivePolicy::dead_peer_bound`] = 15 + 6 × 5 = **45 s** of silence.
+//!
+//! # Platforms
+//!
+//! [`socket2`] maps the policy to each OS's options: `TCP_KEEPIDLE` (Linux) or
+//! `TCP_KEEPALIVE` (macOS) for the idle time, `TCP_KEEPINTVL` and `TCP_KEEPCNT`
+//! on both. On Windows it uses `SIO_KEEPALIVE_VALS`, which sets idle time and
+//! interval but not the probe count (fixed at 10 there), so
+//! [`enable_tcp_keepalive`] also sets `TCP_KEEPCNT` itself (Windows 10 1703 and
+//! later). On an older Windows that option is refused, and the bound becomes
+//! 15 + 10 × 5 = 65 s.
 
 use std::io;
 use std::net::{TcpStream, ToSocketAddrs};
@@ -35,32 +77,40 @@ use crate::errors::{ConnectFailureKind, SessionError};
 /// Shared TCP keepalive/liveness policy for raw-TCP stream backends.
 ///
 /// The single source of truth for the socket-level keepalive tuning applied by
-/// every backend that owns a raw TCP stream — currently the **telnet** and
-/// **SSH** transports, which both call [`enable_tcp_keepalive`] on their
-/// connected socket. Probe after a short idle period, retry a couple of times,
-/// then give up so a half-open connection is torn down promptly rather than
-/// hanging. See the module docs for the per-backend mechanism map.
+/// every backend that owns a raw TCP stream — the **telnet** and **SSH**
+/// transports, the direct **VNC** socket and the **RDP** sidecar's dial, which
+/// all call [`enable_tcp_keepalive`] on their connected socket. Probe after
+/// 15 s of silence, then every 5 s, and give up after 6 unanswered probes: a
+/// half-open connection is torn down within [`Self::dead_peer_bound`] (45 s),
+/// while a few seconds of packet loss never are. See the module docs for the
+/// reasoning and the per-backend mechanism map.
 pub struct TcpKeepalivePolicy;
 
 impl TcpKeepalivePolicy {
     /// Idle time before the first keepalive probe is sent.
-    pub const IDLE: Duration = Duration::from_secs(2);
+    pub const IDLE: Duration = Duration::from_secs(15);
 
     /// Interval between keepalive probes once probing has started.
-    pub const INTERVAL: Duration = Duration::from_secs(2);
+    pub const INTERVAL: Duration = Duration::from_secs(5);
 
     /// Number of unanswered probes before the connection is considered dead.
     ///
-    /// Not configurable on Windows (the platform derives the retry count from
-    /// the registry), so the `.with_retries` call is gated accordingly.
-    #[cfg(not(target_os = "windows"))]
-    pub const RETRIES: u32 = 1;
+    /// Applied through [`socket2`] on Unix and with an explicit `TCP_KEEPCNT`
+    /// on Windows, whose `SIO_KEEPALIVE_VALS` has no field for it.
+    pub const RETRIES: u32 = 6;
+
+    /// The longest a silent peer keeps an idle connection open: the idle time
+    /// plus every probe interval (`IDLE + INTERVAL × RETRIES`, 45 s).
+    pub const fn dead_peer_bound() -> Duration {
+        Duration::from_secs(Self::IDLE.as_secs() + Self::INTERVAL.as_secs() * Self::RETRIES as u64)
+    }
 
     /// Build the [`socket2::TcpKeepalive`] configuration for this policy.
     fn to_socket2() -> TcpKeepalive {
         let base = TcpKeepalive::new()
             .with_time(Self::IDLE)
             .with_interval(Self::INTERVAL);
+        // socket2 0.5 has no probe count on Windows; see `set_keepalive_retries`.
         #[cfg(not(target_os = "windows"))]
         let base = base.with_retries(Self::RETRIES);
         base
@@ -79,10 +129,46 @@ pub fn enable_tcp_keepalive<'s, S>(stream: &'s S)
 where
     socket2::SockRef<'s>: From<&'s S>,
 {
-    let ka = TcpKeepalivePolicy::to_socket2();
-    if let Err(e) = socket2::SockRef::from(stream).set_tcp_keepalive(&ka) {
-        tracing::warn!("TCP keepalive setup failed: {e}");
+    let sock = socket2::SockRef::from(stream);
+    match sock.set_tcp_keepalive(&TcpKeepalivePolicy::to_socket2()) {
+        Err(e) => tracing::warn!("TCP keepalive setup failed: {e}"),
+        Ok(()) => {
+            #[cfg(windows)]
+            if let Err(e) = set_keepalive_retries(&sock, TcpKeepalivePolicy::RETRIES) {
+                // Windows before 10 1703 has no TCP_KEEPCNT: its fixed 10
+                // probes apply.
+                tracing::debug!("TCP keepalive probe count not set, OS default applies: {e}");
+            }
+        }
     }
+}
+
+/// Set `TCP_KEEPCNT` on Windows, which socket2 0.5's `SIO_KEEPALIVE_VALS`
+/// path cannot express (Windows 10 1703 and later accept it).
+#[cfg(windows)]
+fn set_keepalive_retries(sock: &socket2::SockRef<'_>, retries: u32) -> io::Result<()> {
+    use std::os::windows::io::AsRawSocket;
+    use windows_sys::Win32::Networking::WinSock::{
+        setsockopt, WSAGetLastError, IPPROTO_TCP, SOCKET, SOCKET_ERROR, TCP_KEEPCNT,
+    };
+
+    let value = i32::try_from(retries).unwrap_or(i32::MAX);
+    // SAFETY: the socket handle is valid for the borrow of `sock`, and `optval`
+    // points at a live `i32` whose size is passed as `optlen`.
+    let rc = unsafe {
+        setsockopt(
+            sock.as_raw_socket() as SOCKET,
+            IPPROTO_TCP,
+            TCP_KEEPCNT,
+            (&value as *const i32).cast::<u8>(),
+            std::mem::size_of::<i32>() as i32,
+        )
+    };
+    if rc == SOCKET_ERROR {
+        // SAFETY: reads the calling thread's last Winsock error; no arguments.
+        return Err(io::Error::from_raw_os_error(unsafe { WSAGetLastError() }));
+    }
+    Ok(())
 }
 
 /// Resolve `host:port` via DNS and open a blocking TCP connection, applying
@@ -261,22 +347,50 @@ mod tests {
     use super::*;
     use std::net::TcpListener;
 
-    /// The shared policy exposes the documented liveness defaults (PARITY-012).
+    /// The shared policy exposes the documented liveness defaults (PARITY-012,
+    /// relaxed by #7302 so one lost probe no longer kills an idle session).
     #[test]
     fn tcp_keepalive_policy_has_expected_defaults() {
-        assert_eq!(TcpKeepalivePolicy::IDLE, Duration::from_secs(2));
-        assert_eq!(TcpKeepalivePolicy::INTERVAL, Duration::from_secs(2));
-        #[cfg(not(target_os = "windows"))]
-        assert_eq!(TcpKeepalivePolicy::RETRIES, 1);
+        assert_eq!(TcpKeepalivePolicy::IDLE, Duration::from_secs(15));
+        assert_eq!(TcpKeepalivePolicy::INTERVAL, Duration::from_secs(5));
+        assert_eq!(TcpKeepalivePolicy::RETRIES, 6);
+        assert_eq!(
+            TcpKeepalivePolicy::dead_peer_bound(),
+            Duration::from_secs(45)
+        );
+    }
+
+    /// The policy survives ordinary blips yet still detects a dead peer in a
+    /// bounded time (#7302): several probes, at least 20 s of tolerated probe
+    /// loss, and a verdict between 30 s and 60 s of silence.
+    #[test]
+    fn tcp_keepalive_policy_tolerates_blips_and_bounds_detection() {
+        const {
+            assert!(
+                TcpKeepalivePolicy::RETRIES >= 3,
+                "one lost probe must not kill"
+            )
+        };
+        let loss = TcpKeepalivePolicy::INTERVAL * TcpKeepalivePolicy::RETRIES;
+        assert!(loss >= Duration::from_secs(20), "tolerated loss {loss:?}");
+        let bound = TcpKeepalivePolicy::dead_peer_bound();
+        assert!(bound >= Duration::from_secs(30), "bound {bound:?}");
+        assert!(bound <= Duration::from_secs(60), "bound {bound:?}");
+    }
+
+    /// A connected loopback pair; the server half is returned to keep it open.
+    fn connected_pair() -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("local_addr");
+        let stream = TcpStream::connect(addr).expect("connect");
+        let (peer, _) = listener.accept().expect("accept");
+        (stream, peer)
     }
 
     /// A connected socket has keepalive enabled after calling the helper.
     #[test]
     fn enable_tcp_keepalive_turns_keepalive_on() {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-        let addr = listener.local_addr().expect("local_addr");
-        let stream = TcpStream::connect(addr).expect("connect");
-        let _peer = listener.accept().expect("accept");
+        let (stream, _peer) = connected_pair();
 
         // Sanity: a freshly connected socket has keepalive off by default.
         let before = socket2::SockRef::from(&stream)
@@ -290,6 +404,59 @@ mod tests {
             .keepalive()
             .expect("read keepalive");
         assert!(after, "expected keepalive on after enabling");
+    }
+
+    /// On Unix the kernel holds exactly the policy's idle time, interval and
+    /// probe count (`TCP_KEEPIDLE`/`TCP_KEEPALIVE`, `TCP_KEEPINTVL`,
+    /// `TCP_KEEPCNT`), read back from the socket.
+    #[cfg(unix)]
+    #[test]
+    fn enable_tcp_keepalive_applies_the_policy_options() {
+        let (stream, _peer) = connected_pair();
+        enable_tcp_keepalive(&stream);
+
+        let sock = socket2::SockRef::from(&stream);
+        assert_eq!(
+            sock.keepalive_time().expect("idle"),
+            TcpKeepalivePolicy::IDLE
+        );
+        assert_eq!(
+            sock.keepalive_interval().expect("interval"),
+            TcpKeepalivePolicy::INTERVAL
+        );
+        assert_eq!(
+            sock.keepalive_retries().expect("retries"),
+            TcpKeepalivePolicy::RETRIES
+        );
+    }
+
+    /// On Windows the explicit `TCP_KEEPCNT` lands on the socket (socket2's
+    /// `SIO_KEEPALIVE_VALS` cannot set it), read back with `getsockopt`.
+    #[cfg(windows)]
+    #[test]
+    fn enable_tcp_keepalive_sets_the_probe_count_on_windows() {
+        use std::os::windows::io::AsRawSocket;
+        use windows_sys::Win32::Networking::WinSock::{
+            getsockopt, IPPROTO_TCP, SOCKET, SOCKET_ERROR, TCP_KEEPCNT,
+        };
+
+        let (stream, _peer) = connected_pair();
+        enable_tcp_keepalive(&stream);
+
+        let mut value: i32 = 0;
+        let mut len = std::mem::size_of::<i32>() as i32;
+        // SAFETY: valid socket for the call; `optval`/`optlen` describe `value`.
+        let rc = unsafe {
+            getsockopt(
+                stream.as_raw_socket() as SOCKET,
+                IPPROTO_TCP,
+                TCP_KEEPCNT,
+                (&mut value as *mut i32).cast::<u8>(),
+                &mut len,
+            )
+        };
+        assert_ne!(rc, SOCKET_ERROR, "getsockopt(TCP_KEEPCNT) failed");
+        assert_eq!(value as u32, TcpKeepalivePolicy::RETRIES);
     }
 
     /// Connecting by **hostname** succeeds — the helper resolves `localhost`

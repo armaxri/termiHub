@@ -18,8 +18,10 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+use crate::backends::ssh::drained_channel::relay;
 use crate::backends::ssh::handler::SshSession;
 
+use super::accept::{accept_loop, Acceptor};
 use super::channel::{ChannelOpener, SshChannelOpener};
 use super::config::{DynamicForwardConfig, TunnelStats};
 use super::local_forward::ForwarderStats;
@@ -138,57 +140,34 @@ impl DynamicForwarder {
         self.death.take()
     }
 
-    /// Stop the forwarder by aborting the accept task.
+    /// Stop the forwarder: abort the accept task, and with it every relay it
+    /// started, so established connections close too (#7297, REL-20).
     pub fn stop(&mut self) {
         if let Some(handle) = self.task_handle.take() {
             handle.abort();
         }
     }
 
-    async fn accept_loop<O: ChannelOpener>(
-        listener: tokio::net::TcpListener,
+    async fn accept_loop<A: Acceptor, O: ChannelOpener>(
+        listener: A,
         opener: Arc<O>,
         stats: Arc<ForwarderStats>,
     ) {
-        // Bound the number of concurrently-relayed connections (CORE-027). A
-        // permit is acquired before spawning the relay and held inside the task
-        // via an owned permit, so it frees automatically when the relay ends.
-        let limiter = Arc::new(tokio::sync::Semaphore::new(
+        let relay_stats = Arc::clone(&stats);
+        accept_loop(
+            listener,
+            "SOCKS forward",
             MAX_CONCURRENT_FORWARDED_CONNECTIONS,
-        ));
-        loop {
-            match listener.accept().await {
-                Ok((stream, _addr)) => {
-                    // At capacity: drop (close) the excess connection instead of
-                    // spawning an unbounded task. `try_acquire_owned` never
-                    // blocks the accept loop.
-                    let permit = match Arc::clone(&limiter).try_acquire_owned() {
-                        Ok(permit) => permit,
-                        Err(_) => {
-                            tracing::warn!(
-                                "SOCKS5 forward at capacity ({} concurrent connections); \
-                                 dropping incoming connection",
-                                MAX_CONCURRENT_FORWARDED_CONNECTIONS
-                            );
-                            drop(stream);
-                            continue;
-                        }
-                    };
-                    stats.increment_active();
-                    let opener = Arc::clone(&opener);
-                    let stats = Arc::clone(&stats);
-                    tokio::spawn(async move {
-                        let _permit = permit;
-                        Self::handle_socks(stream, opener, &stats, SOCKS_HANDSHAKE_TIMEOUT).await;
-                        stats.decrement_active();
-                    });
+            stats,
+            |stream| {
+                let opener = Arc::clone(&opener);
+                let stats = Arc::clone(&relay_stats);
+                async move {
+                    Self::handle_socks(stream, opener, &stats, SOCKS_HANDSHAKE_TIMEOUT).await;
                 }
-                Err(e) => {
-                    tracing::error!("SOCKS5 accept error: {}", e);
-                    break;
-                }
-            }
-        }
+            },
+        )
+        .await;
     }
 
     async fn handle_socks<O: ChannelOpener>(
@@ -224,9 +203,8 @@ impl DynamicForwarder {
             }
         };
 
-        if let Ok((sent, received)) =
-            tokio::io::copy_bidirectional(&mut stream, &mut channel_stream).await
-        {
+        let severed = O::severed(&channel_stream);
+        if let Ok((sent, received)) = relay(&mut stream, &mut channel_stream, severed).await {
             stats.add_bytes_sent(sent);
             stats.add_bytes_received(received);
         }

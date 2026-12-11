@@ -909,6 +909,35 @@ the connection's type id:
   The FTP backend renames the key before parsing, so a settings object that has both keys
   still parses. Otherwise serde would reject it as a duplicate field.
 
+### Dead-Peer Detection (TCP keepalive, #7302)
+
+A peer that vanishes without a FIN or RST (cable pull, NAT timeout, VPN drop, sleep/wake)
+leaves a socket that never reads an error. One shared policy, `TcpKeepalivePolicy` in
+`core/src/net.rs`, decides when the OS gives up on such a peer: **15 s idle, then a probe
+every 5 s, dead after 6 unanswered probes**. An idle connection to a silent peer therefore
+fails within **45 s** (`dead_peer_bound`).
+
+- **Why these values.** The policy used to be 2 s / 2 s / 1 probe, so one lost probe about
+  4 s into a quiet period reset an idle SSH or telnet session (a Wi-Fi roam or a VPN rekey
+  was enough), and the job running in the shell was gone. Now up to 30 s of consecutive
+  probe loss is tolerated, and a truly dead peer is still detected in a bounded time.
+- **Who uses it.** Telnet, SSH, the direct (or proxied) VNC socket and the RDP sidecar's
+  dial. VNC and RDP have no heartbeat of their own, so before #7302 a dropped network left a
+  frozen desktop that stayed "Active". Now the failed socket ends the session as an ordinary
+  transport drop, which the graphical supervisor turns into `Reconnecting` (see
+  [Reconnect Policy](#reconnect-policy-sm-020)). A VNC session through an SSH tunnel relies
+  on the tunnel's SSH keepalive instead.
+- **SSH.** The per-connection SSH keepalive (`keepaliveIntervalSecs`, default 30 s, and
+  `keepaliveMaxCount`, default 3) stays the user's setting and the authority. TCP probes run
+  only while nothing is unacknowledged. Once an SSH keepalive goes unanswered the kernel is
+  retransmitting, and the SSH count decides (about 90–120 s with the defaults). The TCP
+  layer only gives an earlier verdict when the SSH interval is longer than 45 s.
+- **Platforms.** Linux and macOS set idle time, interval and probe count through `socket2`
+  (`TCP_KEEPIDLE` / `TCP_KEEPALIVE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT`). Windows sets idle time
+  and interval with `SIO_KEEPALIVE_VALS` and the probe count with an explicit `TCP_KEEPCNT`
+  (Windows 10 1703 and later). On an older Windows the OS default of 10 probes applies, so
+  the bound becomes 65 s.
+
 ### Reconnect Policy (SM-020)
 
 Every automatic reconnect loop follows **one** retry policy, `RECONNECT_POLICY` in

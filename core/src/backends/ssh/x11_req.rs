@@ -20,6 +20,7 @@
 //! Win32-OpenSSH) gets the older `tcpip-forward` path in `x11.rs` instead, with
 //! its typed `DISPLAY` / `xauth` setup.
 
+use super::drained_channel::DrainedChannel;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -402,9 +403,14 @@ impl X11ReqForwarder {
                 let cookies = cookies.clone();
                 let stop = task_stop.clone();
                 tokio::spawn(async move {
-                    let stream = incoming.channel.into_stream();
+                    // Always read, so an X server that stops reading
+                    // stalls only this channel; a channel that overflows
+                    // ends its relay (#7297).
+                    let stream = DrainedChannel::new(incoming.channel);
+                    let severed = stream.severed();
                     tokio::select! {
                         _ = stop.cancelled() => {}
+                        _ = severed.cancelled() => {}
                         _ = serve_x11_connection(stream, &cookies, &local) => {}
                     }
                 });

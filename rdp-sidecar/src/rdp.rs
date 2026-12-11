@@ -597,6 +597,12 @@ where
 /// [`failure::TcpDialFailed`] on failure (#5380): a resolver error is a DNS
 /// failure, and a connect error keeps its refused / unreachable / timeout
 /// category, so the desktop shows the same heading a terminal tab does.
+///
+/// The connected socket gets core's shared TCP keepalive (#7302). RDP's
+/// active loop has no idle timer, so without it a server that vanished
+/// (sleep/wake, VPN drop, NAT timeout) left a frozen desktop that stayed
+/// "Active"; now the kernel fails the read within the policy's bound and the
+/// session ends as an ordinary transport drop that the desktop reconnects.
 async fn dial_tcp(
     address: &str,
     port: u16,
@@ -611,9 +617,11 @@ async fn dial_tcp(
             format!("host '{address}' resolved to no addresses"),
         )));
     }
-    TcpStream::connect(addrs.as_slice())
+    let tcp = TcpStream::connect(addrs.as_slice())
         .await
-        .map_err(failure::TcpDialFailed::connect)
+        .map_err(failure::TcpDialFailed::connect)?;
+    termihub_core::net::enable_tcp_keepalive(&tcp);
+    Ok(tcp)
 }
 
 /// Run one connect step against `deadline`, failing with the typed

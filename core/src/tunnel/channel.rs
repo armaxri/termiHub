@@ -20,6 +20,9 @@ use std::sync::Arc;
 
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use tokio_util::sync::CancellationToken;
+
+use crate::backends::ssh::drained_channel::DrainedChannel;
 use crate::backends::ssh::handler::SshSession;
 
 /// Opens a bidirectional byte-stream channel to a remote `host:port`.
@@ -37,13 +40,21 @@ pub trait ChannelOpener: Send + Sync + 'static {
         host: String,
         port: u16,
     ) -> impl std::future::Future<Output = std::io::Result<Self::Stream>> + Send;
+
+    /// Fires once `stream` was closed because its reader fell too far behind
+    /// (#7297), so its relay ends even while the local side is not reading.
+    /// `None` for a stream that never overflows.
+    fn severed(_stream: &Self::Stream) -> Option<CancellationToken> {
+        None
+    }
 }
 
 /// Production [`ChannelOpener`] backed by a shared SSH session.
 ///
 /// Opens a russh `channel_open_direct_tcpip` channel (originator
 /// `localhost:0`, matching the previous inline calls) and hands back its byte
-/// stream via `into_stream()`.
+/// stream as a [`DrainedChannel`], which never leaves russh waiting on a
+/// local client that stopped reading (#7297).
 pub struct SshChannelOpener {
     session: Arc<SshSession>,
 }
@@ -56,7 +67,7 @@ impl SshChannelOpener {
 }
 
 impl ChannelOpener for SshChannelOpener {
-    type Stream = russh::ChannelStream<russh::client::Msg>;
+    type Stream = DrainedChannel;
 
     async fn open_direct_tcpip(&self, host: String, port: u16) -> std::io::Result<Self::Stream> {
         let channel = self
@@ -64,7 +75,11 @@ impl ChannelOpener for SshChannelOpener {
             .channel_open_direct_tcpip(host, port as u32, "localhost", 0)
             .await
             .map_err(open_error_to_io)?;
-        Ok(channel.into_stream())
+        Ok(DrainedChannel::new(channel))
+    }
+
+    fn severed(stream: &Self::Stream) -> Option<CancellationToken> {
+        Some(stream.severed())
     }
 }
 
