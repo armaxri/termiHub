@@ -54,6 +54,7 @@ import {
   uploadLocalFile,
   type PaneRemote,
 } from "@/services/paneTransfer";
+import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import { seedTransferQueueRow } from "./transferFeedback";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 
@@ -244,14 +245,24 @@ function isSameSession(t: PasteTransport): boolean {
  * symlink alias on FTP or an agent) would otherwise list its own new copy and
  * copy it again, without end.
  */
-async function snapshotSource(t: PasteTransport, dir: string): Promise<SourceNode[]> {
+async function snapshotSource(
+  t: PasteTransport,
+  dir: string,
+  nameGuard: RemoteNameGuard
+): Promise<SourceNode[]> {
   const entries =
     t.sourceMode === "local"
       ? await localListDir(dir)
       : await sessionListFiles(t.srcSession ?? t.destSession, dir);
   const nodes: SourceNode[] = [];
   for (const entry of entries) {
-    nodes.push({ entry, children: entry.isDirectory ? await snapshotSource(t, entry.path) : [] });
+    // A session's names are remote: one that is not a safe path component is
+    // skipped (and reported) rather than joined onto the destination (#7293).
+    if (t.sourceMode === "session" && !nameGuard.accept(entry)) continue;
+    nodes.push({
+      entry,
+      children: entry.isDirectory ? await snapshotSource(t, entry.path, nameGuard) : [],
+    });
   }
   return nodes;
 }
@@ -265,21 +276,23 @@ async function copySnapshot(
   t: PasteTransport,
   srcDir: string,
   nodes: SourceNode[],
-  destPath: string
+  destPath: string,
+  sourceKept: boolean
 ): Promise<boolean> {
   const existing = await prepareDestFolder(t, destPath);
   let tracked = false;
   for (const { entry: child, children } of nodes) {
     const childDest = `${destPath}/${child.name}`;
     if (child.isDirectory) {
-      tracked = (await copySnapshot(t, child.path, children, childDest)) || tracked;
+      tracked = (await copySnapshot(t, child.path, children, childDest, sourceKept)) || tracked;
     } else if (!(t.continueExisting && alreadyCopied(child, existing))) {
       tracked = (await pasteFileLeg(t, child.path, childDest, false)) || tracked;
     }
   }
   // Cross-session / byte-based cut: remove the copied source subtree once the
-  // whole tree has landed (a local source is never mutated by a paste).
-  if (t.operation === "cut" && t.sourceMode === "session") {
+  // whole tree has landed (a local source is never mutated by a paste). A
+  // source with skipped entries is kept whole (#7293).
+  if (t.operation === "cut" && t.sourceMode === "session" && !sourceKept) {
     await sessionDeleteFile(t.srcSession ?? t.destSession, srcDir);
   }
   return tracked;
@@ -314,8 +327,14 @@ export async function pasteFolderTree(
   // Cross-session, byte-based, or local→session: recreate the directory on the
   // destination, then copy each child — recursing into subdirectories.
   await checkSessionPaste(t, srcDir, destPath);
-  const nodes = await snapshotSource(t, srcDir);
-  return copySnapshot(t, srcDir, nodes, destPath);
+  const nameGuard = RemoteNameGuard.forRemoteDestination();
+  const nodes = await snapshotSource(t, srcDir, nameGuard);
+  const sourceKept = t.operation === "cut" && nameGuard.rejected.length > 0;
+  try {
+    return await copySnapshot(t, srcDir, nodes, destPath, sourceKept);
+  } finally {
+    nameGuard.report(sourceKept);
+  }
 }
 
 /** Describe a session endpoint from the tab that owns it (for the manifest). */
@@ -411,12 +430,22 @@ export async function pasteRemoteFolderToLocal(
 ): Promise<boolean> {
   const source = sessionEndpoint(remote.sessionId, srcDir);
   return recordFolderPaste(operation, source, localEndpoint(destPath), async (pasteId) => {
-    const tracked = await copyPaneFolder("remote", srcDir, destPath, remote, {
-      continueExisting,
-      onRegistered: (transferId) => linkToFolderPaste(pasteId, transferId),
-    });
-    if (operation === "cut") await sessionDeleteFile(remote.sessionId, srcDir);
-    return tracked;
+    // Entries with unsafe names are skipped (#7293); a move then keeps its
+    // source, so nothing that was not copied is deleted.
+    const nameGuard = RemoteNameGuard.forLocalDestination();
+    let sourceKept = false;
+    try {
+      const tracked = await copyPaneFolder("remote", srcDir, destPath, remote, {
+        continueExisting,
+        onRegistered: (transferId) => linkToFolderPaste(pasteId, transferId),
+        nameGuard,
+      });
+      sourceKept = operation === "cut" && nameGuard.rejected.length > 0;
+      if (operation === "cut" && !sourceKept) await sessionDeleteFile(remote.sessionId, srcDir);
+      return tracked;
+    } finally {
+      nameGuard.report(sourceKept);
+    }
   });
 }
 

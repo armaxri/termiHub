@@ -42,6 +42,12 @@ const feedback = vi.hoisted(() => ({
 }));
 vi.mock("@/hooks/transferFeedback", () => feedback);
 
+const platform = vi.hoisted(() => ({ windows: false }));
+vi.mock("@/utils/platform", () => ({ isWindows: () => platform.windows }));
+
+const ui = vi.hoisted(() => ({ toast: { failure: vi.fn() } }));
+vi.mock("@/components/ui", () => ui);
+
 import {
   copyBetweenPanes,
   copyPaneEntry,
@@ -267,5 +273,88 @@ describe("shared per-leg helpers (#3563)", () => {
     expect(entries.map((e) => e.message)).toContain(
       "Failed to probe transfer-queue support of session s9: gone"
     );
+  });
+});
+
+/** A listing row named `name` (any string) inside `parent`. */
+function named(parent: string, name: string, isDirectory = false): FileEntry {
+  return { name, path: `${parent}/${name}`, isDirectory, size: 1, modified: "" } as FileEntry;
+}
+
+describe("remote names that are not one safe path component (#7293)", () => {
+  beforeEach(() => {
+    platform.windows = false;
+  });
+
+  it("skips and reports hostile names in a copied folder, writing only safe ones", async () => {
+    api.sessionListFiles.mockImplementation(async (_s: string, path: string) =>
+      path === "/r/proj"
+        ? [
+            named(path, "../../.zshrc"),
+            named(path, "..\\..\\AppData\\Startup\\x.bat"),
+            named(path, "a/b"),
+            named(path, ".."),
+            named(path, "evil/..", true),
+            named(path, "line\nbreak"),
+            named(path, "ok.txt"),
+          ]
+        : []
+    );
+    const ok = await copyBetweenPanes({
+      from: "remote",
+      entries: [dir("/r/proj")],
+      destDir: "/l",
+      remote: queued,
+    });
+    expect(ok).toBe(true);
+    expect(api.localMkdir.mock.calls.map((c) => c[0])).toEqual(["/l/proj"]);
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual(["/l/proj/ok.txt"]);
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    const report = ui.toast.failure.mock.calls[0][0];
+    expect(report.title).toBe("Couldn't copy 6 items");
+    expect(report.details).toHaveLength(6);
+    expect(report.details[0]).toBe("/r/proj/../../.zshrc: the name contains a path separator");
+  });
+
+  it("refuses a hostile top-level entry instead of writing it", async () => {
+    const ok = await copyBetweenPanes({
+      from: "remote",
+      entries: [named("/r", "..\\evil.bat")],
+      destDir: "/l",
+      remote: byteBased,
+    });
+    expect(ok).toBe(false);
+    expect(api.sessionDownloadToLocalFile).not.toHaveBeenCalled();
+    expect(api.sessionDownload).not.toHaveBeenCalled();
+  });
+
+  it("applies the Windows rules only on a Windows client", async () => {
+    const listing = async (_s: string, path: string) =>
+      path === "/r/w" ? [named(path, "CON"), named(path, "report."), named(path, "x.txt")] : [];
+    api.sessionListFiles.mockImplementation(listing);
+    await copyPaneEntry("remote", dir("/r/w"), "/l", queued);
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual([
+      "/l/w/CON",
+      "/l/w/report.",
+      "/l/w/x.txt",
+    ]);
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    platform.windows = true;
+    api.sessionListFiles.mockImplementation(listing);
+    await copyPaneEntry("remote", dir("/r/w"), "C:/l", queued);
+    expect(api.sessionDownload.mock.calls.map((c) => c[2])).toEqual(["C:/l/w/x.txt"]);
+    expect(ui.toast.failure.mock.calls[0][0].details).toEqual([
+      "/r/w/CON: the name is reserved on Windows",
+      "/r/w/report.: the name ends with a dot or a space",
+    ]);
+  });
+
+  it("never checks local names on an upload", async () => {
+    api.localListDir.mockResolvedValue([named("/l/up", "back\\slash")]);
+    await copyPaneEntry("local", dir("/l/up"), "/r", queued);
+    expect(api.sessionUpload.mock.calls.map((c) => c[2])).toEqual(["/r/up/back\\slash"]);
+    expect(ui.toast.failure).not.toHaveBeenCalled();
   });
 });

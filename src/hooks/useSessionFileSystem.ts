@@ -44,6 +44,7 @@ import {
   type PasteTransport,
 } from "./sessionFolderPaste";
 import { downloadToLocal, uploadLocalFile } from "@/services/paneTransfer";
+import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import { getBasename, joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
 import { clock } from "@/utils/clock";
 
@@ -584,6 +585,11 @@ export function useSessionFileSystem() {
 
       // Resolves to whether the leg drove the dedicated (event-emitting) channel.
       const pasteOne = async (clipEntry: FileEntry): Promise<boolean> => {
+        // A session's name is remote: refuse an unsafe one before it is
+        // joined onto the destination (#7293).
+        if (transport.sourceMode === "session") {
+          RemoteNameGuard.forRemoteDestination().require(clipEntry);
+        }
         const destPath = joinPath(destDir, clipEntry.name);
         // A folder copied file by file is recorded while it runs, so an
         // interrupted paste is reported after a restart (#3630).
