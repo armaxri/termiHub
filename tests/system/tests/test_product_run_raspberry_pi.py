@@ -268,13 +268,18 @@ class TestProductRunRaspberryPi(
             entry = self.shell_output(tab, "ls -1 ~ | head -1").strip()
             self.switch_to_tab(tab)
             self.switch_to_files_sidebar()
-            path = self.wait_for_path_contains(home.rstrip("/").rsplit("/", 1)[-1], timeout=60.0)
-            self.evidence(f"Pi home {home!r}; browser path {path!r}; first entry {entry!r}")
-            local = os.path.expanduser("~")
-            assert not path.startswith(local), f"the browser shows this machine's {path!r}"
-            if entry:
-                self.wait_for_file_row(entry, timeout=30.0)
-                self.clear_entry_filter()
+            try:
+                path = self.wait_for_path_contains(home.rstrip("/").rsplit("/", 1)[-1], timeout=60.0)
+                self.evidence(f"Pi home {home!r}; browser path {path!r}; first entry {entry!r}")
+                local = os.path.expanduser("~")
+                assert not path.startswith(local), f"the browser shows this machine's {path!r}"
+                if entry:
+                    self.wait_for_file_row(entry, timeout=30.0)
+                    self.clear_entry_filter()
+                self.shot()
+            finally:
+                # The later steps open the agent row's menu, which lives in Connections.
+                self.switch_to_connections_sidebar()
 
     # ── 4. monitoring ────────────────────────────────────────────────────────
     def test_30_monitoring(self):
@@ -351,6 +356,7 @@ class TestProductRunRaspberryPi(
             expect="the background session's tab on the Pi showing the marker line",
         ):
             self.require("pi.agent.connect")
+            self.switch_to_connections_sidebar()
             agent_id = self.require_agent(self.name)["id"]
             name = unique_name("pr-pi-persist")
             definition = self.create_agent_definition(self.name, name, persistent=True)
@@ -414,6 +420,7 @@ class TestProductRunRaspberryPi(
         ):
             self.require("pi.agent.connect")
             device = self._device()
+            self.switch_to_connections_sidebar()
             name = unique_name("pr-pi-serial")
             self.open_serial_definition_editor(self.name, name)
             self.driver.type(PORT_FIELD, device)
