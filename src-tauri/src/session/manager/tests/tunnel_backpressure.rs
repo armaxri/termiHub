@@ -38,7 +38,9 @@ fn script() -> Script {
 /// An in-process SSH server: an echoing shell plus a `direct-tcpip` relay.
 async fn server() -> TcpServer {
     trust_all_host_keys();
-    serve_tcp(script()).await.expect("start the in-process SSH server")
+    serve_tcp(script())
+        .await
+        .expect("start the in-process SSH server")
 }
 
 /// The config of a session to `server`, through `jump` when given.
@@ -194,14 +196,18 @@ async fn a_paused_tab_behind_a_jump_host_does_not_stall_its_sibling() {
         match tokio::time::timeout(left, sibling_output.recv()).await {
             Ok(Some(chunk)) => seen.extend(chunk),
             Ok(None) => panic!("the sibling session ended"),
-            Err(_) => panic!("the sibling's echo never came back: the paused tab froze the gateway"),
+            Err(_) => {
+                panic!("the sibling's echo never came back: the paused tab froze the gateway")
+            }
         }
     }
 
     // Resumed, the paused tab's echo all comes through.
     let received = drain(paused_output);
-    wait_for(PASTE_CEILING, "the resumed tab's echo never came back", || {
-        received.load(Ordering::SeqCst) >= big.len()
-    })
+    wait_for(
+        PASTE_CEILING,
+        "the resumed tab's echo never came back",
+        || received.load(Ordering::SeqCst) >= big.len(),
+    )
     .await;
 }
