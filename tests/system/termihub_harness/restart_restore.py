@@ -17,6 +17,7 @@ corner and the inner size). The bridge's ``resizeWindow`` verb takes
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
@@ -261,6 +262,25 @@ def _frame(current: WindowGeometry) -> tuple[int, int]:
     )
 
 
+def invisible_border(current: WindowGeometry, platform: str = sys.platform) -> int:
+    """The invisible resize border the outer rect counts, in physical pixels.
+
+    Windows only (#7329): the outer rect of a decorated window is wider than
+    the visible frame by a border on the left, right and bottom, so a window
+    flush with the left screen edge reports ``x = -8`` at 100 %. It is half of
+    what the outer rect is wider than the inner one, as ``window_frame`` in
+    ``geometry.rs`` measures it. macOS and Linux have none.
+    """
+    if not platform.startswith("win"):
+        return 0
+    return _frame(current)[0] // 2
+
+
+def _grow_by_border(area: Rect, border: int) -> Rect:
+    """``area`` grown by ``border`` on the left, right and bottom (``grow_by_border``)."""
+    return Rect(area.x - border, area.y, area.width + 2 * border, area.height + border)
+
+
 def _fit_offset(start: int, offset: int, room: int) -> int:
     """``start + offset``, pulled back so a window ``room`` short of the edge still fits."""
     return start + max(0, min(offset, room))
@@ -329,7 +349,9 @@ def pick_target_geometry(current: WindowGeometry) -> GeometryTarget:
     return GeometryTarget(x, y, width, height)
 
 
-def clamp_problems(saved: SavedGeometry, current: WindowGeometry) -> list[str]:
+def clamp_problems(
+    saved: SavedGeometry, current: WindowGeometry, *, platform: str = sys.platform
+) -> list[str]:
     """Whether the restore's clamp would move ``saved`` (empty: it keeps it).
 
     The restore fits the window's whole outer frame, title bar included, into
@@ -338,13 +360,18 @@ def clamp_problems(saved: SavedGeometry, current: WindowGeometry) -> list[str]:
     window's frame, is clamped, and loses the frame again. A placed window
     that the clamp would move cannot come back to the pixel, whatever the app
     does right, so the check says so before the restart, not after it.
+
+    On Windows the invisible resize border may stick out of the work area on
+    the left, right and bottom (#7329, :func:`invisible_border`), so a snapped
+    window is one the restore keeps.
     """
     frame_w, frame_h = _frame(current)
     outer = Rect(saved.x, saved.y, saved.width + frame_w, saved.height + frame_h)
     monitor = monitor_for_point(current.monitors, outer.center)
     if monitor is None:
         return ["no monitor to restore the window onto"]
-    clamped = clamp_rect_into(outer, monitor.work_area)
+    area = _grow_by_border(monitor.work_area, invisible_border(current, platform))
+    clamped = clamp_rect_into(outer, area)
     if clamped == outer:
         return []
     rect = Rect(saved.x, saved.y, saved.width, saved.height)
