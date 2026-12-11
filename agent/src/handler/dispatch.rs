@@ -302,7 +302,15 @@ use termihub_core::monitoring::{
 /// response, and a session whose daemon is lost ends with a
 /// `connection.exit` (`io_error`). Per session the order is unchanged, so a
 /// desktop of any version reads either order.
-const AGENT_PROTOCOL_VERSION: &str = "0.55.0";
+/// Bumped to 0.56.0 for a behaviour change with no new message (#7343,
+/// #7344): independent requests run side by side, so responses are written
+/// in completion order, and every notification no request in flight
+/// concerns is written while requests wait — forward data, monitoring data,
+/// tool events and a session's exit, not only its output. Requests that
+/// name one session, forward stream, monitored host or tool run stay in
+/// order, and so do each resource's notifications. A desktop of any version
+/// matches responses by id.
+const AGENT_PROTOCOL_VERSION: &str = "0.56.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -4377,11 +4385,12 @@ mod tests {
     /// and 0.51.0 the serial `setBaudRate` action and `state.baudRate` (#6931),
     /// and 0.52.0 the optional `details` of `serial.list_ports` (#6932),
     /// 0.53.0 the optional `waiting_for_device` of `connection.reconnect` (#7111),
-    /// 0.54.0 `agent.cancel_deferred_update` (#7126), and 0.55.0 session
-    /// output written while a request is in flight (#7301).
+    /// 0.54.0 `agent.cancel_deferred_update` (#7126), 0.55.0 session
+    /// output written while a request is in flight (#7301), and 0.56.0
+    /// requests served side by side (#7343, #7344).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.55.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.56.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
