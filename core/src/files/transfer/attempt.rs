@@ -750,8 +750,11 @@ impl LocalEnd {
 /// partial, or a destination that was not there when it started — never a
 /// file the user already had.
 #[cfg_attr(
-    not(any(feature = "ssh", feature = "docker", feature = "ftp")),
-    allow(dead_code, reason = "only the remote executors write a remote file")
+    not(any(feature = "ssh", feature = "ftp")),
+    allow(
+        dead_code,
+        reason = "only the SFTP and FTP executors stage a remote file"
+    )
 )]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RemoteDest {
@@ -763,8 +766,11 @@ pub(crate) enum RemoteDest {
 }
 
 #[cfg_attr(
-    not(any(feature = "ssh", feature = "docker", feature = "ftp")),
-    allow(dead_code, reason = "only the remote executors write a remote file")
+    not(any(feature = "ssh", feature = "ftp")),
+    allow(
+        dead_code,
+        reason = "only the SFTP and FTP executors stage a remote file"
+    )
 )]
 impl RemoteDest {
     /// A staged write to `dest` for the transfer `transfer_id`.
