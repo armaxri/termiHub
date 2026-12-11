@@ -64,6 +64,21 @@ pin() {
         "$PIN_FILE" "$1"
 }
 
+# extract_zip ARCHIVE MEMBER DEST_DIR
+#
+# macOS and Linux have unzip. The windows-latest runner's Git Bash has none, and
+# its `tar` is GNU tar, which cannot read a zip; Windows itself ships bsdtar as
+# System32\tar.exe, which can. The archive's SHA-256 was checked before this.
+extract_zip() {
+    if command -v unzip >/dev/null 2>&1; then
+        unzip -q "$1" "$2" -d "$3"
+        return
+    fi
+    local bsdtar="${SYSTEMROOT:-${WINDIR:-}}/System32/tar.exe"
+    [ -x "$bsdtar" ] || die "cannot extract $1: no unzip, and no bsdtar at $bsdtar"
+    "$bsdtar" -xf "$1" -C "$3" "$2"
+}
+
 host_key() {
     local os arch
     os="$(uname -s)"
@@ -114,7 +129,7 @@ cmd_install_signer() {
     mkdir "$work/x"
     case "$name" in
     *.tgz | *.tar.gz) tar -xzf "$work/$name" -C "$work/x" "$binary" ;;
-    *.zip) unzip -q "$work/$name" "$binary" -d "$work/x" ;;
+    *.zip) extract_zip "$work/$name" "$binary" "$work/x" ;;
     *) die "unknown archive type: $name" ;;
     esac
     [ -f "$work/x/$binary" ] || die "$name holds no $binary"
@@ -185,17 +200,20 @@ cmd_sign() {
         --dir "$dir" --config "$config" ${platform_args[@]+"${platform_args[@]}"}
 }
 
-case "${1:-}" in
-install-signer)
-    shift
-    cmd_install_signer "$@"
-    ;;
-sign)
-    shift
-    cmd_sign "$@"
-    ;;
---help | -h)
-    sed -n '3,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
-    ;;
-*) usage_error "command must be install-signer or sign" ;;
-esac
+# Sourced (updater-signing.test.mjs): define the functions, run nothing.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    case "${1:-}" in
+    install-signer)
+        shift
+        cmd_install_signer "$@"
+        ;;
+    sign)
+        shift
+        cmd_sign "$@"
+        ;;
+    --help | -h)
+        sed -n '3,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        ;;
+    *) usage_error "command must be install-signer or sign" ;;
+    esac
+fi
