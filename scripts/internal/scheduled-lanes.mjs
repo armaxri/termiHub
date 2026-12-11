@@ -32,6 +32,13 @@
 //              branch is develop; a `schedule` source matches any scheduled
 //              run, because scheduled runs are recorded on `main` even when
 //              they check out develop.
+//   dispatchPaths
+//              optional globs (`*` within a path segment, `**` across them).
+//              A develop push dispatches the lane when a file matching one of
+//              them changed since the head of its newest develop run (#7308), so
+//              a lane without a path trigger of its own still grades the change
+//              that could break it. At most one such run is in flight: while
+//              the newest run is unfinished, nothing more is dispatched.
 //   gateSteps  optional { "<step name>": "<verdict>" }: a failure in only these
 //              steps is a gate verdict (e.g. "ratchet drop"), which the heartbeat
 //              reports apart from "lane broken" (#5159). Step names must exist
@@ -201,7 +208,82 @@ export const LANES = [
     ownSchedule: false,
     sources: [DEVELOP_DISPATCH, DEVELOP_PUSH],
   },
+  {
+    // The in-app update rehearsal (#6275, #7308): the only end-to-end proof
+    // that a tampered update is refused and a signed one installs in place
+    // (MSI, .app, AppImage). Its own path-filtered develop push runs the same
+    // jobs, so they count; the weekly dispatch catches a regression from
+    // outside those paths. No schedule of its own.
+    file: "update-rehearsal.yml",
+    cadence: "weekly",
+    cron: "11 6 * * 6",
+    dispatch: true,
+    ownSchedule: false,
+    sources: [DEVELOP_DISPATCH, DEVELOP_PUSH],
+  },
+  {
+    // The release dry run (#4746, #7308): builds and checks every release
+    // artifact and runs the install smokes in artifact mode (#6271), the only
+    // place they run outside a tag. A dispatch is always a dry run and
+    // publishes nothing. Weekly, and on a develop push that touches the
+    // release workflows, the Tauri bundle configs or the release scripts.
+    // Tag pushes are releases, not develop runs, so they do not count.
+    file: "release.yml",
+    cadence: "weekly",
+    cron: "11 8 * * 6",
+    dispatch: true,
+    ownSchedule: false,
+    inputs: { dry_run: "true" },
+    sources: [DEVELOP_DISPATCH],
+    dispatchPaths: [
+      ".github/workflows/release*.yml",
+      "src-tauri/tauri*.conf.json",
+      "scripts/internal/release-*",
+    ],
+  },
 ];
+
+/**
+ * A `dispatchPaths` glob as an anchored RegExp: `**` matches across path
+ * segments (also none), `*` and `?` stay inside one segment.
+ *
+ * @param {string} glob
+ * @returns {RegExp}
+ */
+export function globToRegExp(glob) {
+  let re = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*" && glob[i + 1] === "*") {
+      i++;
+      if (glob[i + 1] === "/") {
+        i++;
+        re += "(?:.*/)?";
+      } else {
+        re += ".*";
+      }
+    } else if (c === "*") {
+      re += "[^/]*";
+    } else if (c === "?") {
+      re += "[^/]";
+    } else {
+      re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  return new RegExp(`^${re}$`);
+}
+
+/**
+ * The files among `files` that match one of `globs`.
+ *
+ * @param {string[]} globs
+ * @param {string[]} files repo-relative paths
+ * @returns {string[]}
+ */
+export function matchingPaths(globs, files) {
+  const res = globs.map(globToRegExp);
+  return files.filter((f) => res.some((re) => re.test(f)));
+}
 
 /** The dispatcher workflow itself: scheduled, but not a lane. */
 export const DISPATCHER_FILE = "scheduled-dispatch.yml";

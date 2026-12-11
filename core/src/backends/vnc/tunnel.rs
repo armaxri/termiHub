@@ -2,6 +2,13 @@
 //! group's outbound SOCKS/HTTP proxy (#4897) — or one through the shared SSH
 //! local forward ([`crate::backends::ssh_tunnel`]) when the connection editor's
 //! **SSH Tunnel** group is enabled.
+//!
+//! RFB has no heartbeat, so a direct or proxied socket gets the shared TCP
+//! keepalive ([`crate::net::enable_tcp_keepalive`], #7302): a peer that
+//! vanishes fails the socket within the policy's bound and the session ends
+//! as an ordinary, retryable transport drop instead of a frozen "Active"
+//! desktop. Through an SSH tunnel, the tunnel's SSH-level keepalive watches
+//! the remote leg and the local loopback leg needs none.
 
 use tokio::net::TcpStream;
 
@@ -33,12 +40,14 @@ pub async fn connect_transport(
         // The proxy opens the tunnel to the VNC server; the RFB handshake (and
         // any VeNCrypt TLS) then runs end to end over it (#4897).
         let stream = crate::backends::proxy_dial::connect_tcp(&host, port, Some(proxy)).await?;
+        crate::net::enable_tcp_keepalive(&stream);
         Ok((stream, None))
     } else {
         // The shared direct dial, so a refused / unreachable / unresolvable /
         // timed-out host carries its typed connect category (#5380) like every
         // other backend.
         let stream = crate::backends::proxy_dial::connect_tcp(&host, port, None).await?;
+        crate::net::enable_tcp_keepalive(&stream);
         Ok((stream, None))
     }
 }
@@ -168,7 +177,38 @@ mod tests {
         let (mut stream, _) = connect_transport(&cfg).await.expect("proxied connect");
         // Not a byte of the greeting is lost to the proxy handshake.
         assert_eq!(read_vec(&mut stream, RFB_VERSION.len()).await, RFB_VERSION);
+        // A proxied RFB socket is watched for a dead peer too (#7302).
+        assert!(keepalive_on(&stream));
         mock.await.unwrap();
+    }
+
+    fn keepalive_on(stream: &TcpStream) -> bool {
+        socket2::SockRef::from(stream)
+            .keepalive()
+            .expect("read SO_KEEPALIVE")
+    }
+
+    /// A direct RFB socket carries the shared TCP keepalive (#7302), so a
+    /// server that vanishes ends the session instead of freezing it "Active".
+    #[tokio::test]
+    async fn direct_transport_enables_tcp_keepalive() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let accept = tokio::spawn(async move { listener.accept().await.unwrap() });
+        let cfg = VncConfig {
+            host: "127.0.0.1".to_string(),
+            port,
+            ..VncConfig::default()
+        };
+        let (stream, tunnel) = connect_transport(&cfg).await.expect("direct connect");
+        assert!(tunnel.is_none());
+        assert!(keepalive_on(&stream));
+        #[cfg(unix)]
+        assert_eq!(
+            socket2::SockRef::from(&stream).keepalive_time().unwrap(),
+            crate::net::TcpKeepalivePolicy::IDLE
+        );
+        let _server = accept.await.unwrap();
     }
 
     #[tokio::test]

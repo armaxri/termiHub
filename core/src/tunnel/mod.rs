@@ -13,6 +13,7 @@
 //! sites are unchanged; the agent uses them to forward on the agent (#2198
 //! completed the trilogy with `-D`).
 
+mod accept;
 pub mod active_forwarder;
 pub mod channel;
 pub mod config;
@@ -21,6 +22,9 @@ pub mod local_forward;
 mod relay_end;
 pub mod remote_forward;
 pub(crate) mod socks4;
+
+#[cfg(test)]
+mod forwarder_lifecycle_tests;
 
 pub use active_forwarder::ActiveForwarder;
 pub use channel::{ChannelOpener, SshChannelOpener};

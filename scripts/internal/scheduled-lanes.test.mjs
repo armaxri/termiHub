@@ -8,7 +8,9 @@ import {
   LANES,
   cronsOf,
   extractOnBlock,
+  globToRegExp,
   hasDefaultBranchOnlyTrigger,
+  matchingPaths,
   normalizedBody,
   normalizedOnBlock,
   triggersOf,
@@ -178,6 +180,89 @@ describe("LANES", () => {
     for (const cadence of Object.keys(HEARTBEAT_HOURS)) {
       expect(CATCH_UP_HOURS[cadence]).toBeLessThan(HEARTBEAT_HOURS[cadence]);
     }
+  });
+});
+
+describe("globToRegExp / matchingPaths (#7308)", () => {
+  it("keeps * and ? inside one path segment", () => {
+    const re = globToRegExp(".github/workflows/release*.yml");
+    expect(re.test(".github/workflows/release.yml")).toBe(true);
+    expect(re.test(".github/workflows/release-macos-smoke.yml")).toBe(true);
+    expect(re.test(".github/workflows/release/x.yml")).toBe(false);
+    expect(re.test(".github/workflows/prerelease.yml")).toBe(false);
+    expect(globToRegExp("a?.json").test("ab.json")).toBe(true);
+    expect(globToRegExp("a?.json").test("a/.json")).toBe(false);
+  });
+
+  it("lets ** cross segments, including none", () => {
+    const re = globToRegExp("src/**/x.ts");
+    expect(re.test("src/x.ts")).toBe(true);
+    expect(re.test("src/a/b/x.ts")).toBe(true);
+    expect(globToRegExp("docs/**").test("docs/a/b.md")).toBe(true);
+  });
+
+  it("matches dots literally", () => {
+    expect(globToRegExp("tauri.conf.json").test("tauriXconfXjson")).toBe(false);
+  });
+
+  it("lists the changed files that match any glob", () => {
+    expect(
+      matchingPaths(
+        ["src-tauri/tauri*.conf.json", "scripts/internal/release-*"],
+        [
+          "src-tauri/tauri.conf.json",
+          "src-tauri/tauri.windows.conf.json",
+          "src-tauri/src/lib.rs",
+          "scripts/internal/release-check.sh",
+          "scripts/internal/update-rehearsal.sh",
+        ]
+      )
+    ).toEqual([
+      "src-tauri/tauri.conf.json",
+      "src-tauri/tauri.windows.conf.json",
+      "scripts/internal/release-check.sh",
+    ]);
+  });
+});
+
+// The updater rehearsal and the release dry run were dark lanes: nothing
+// scheduled them and nothing watched them (#7308).
+describe("update rehearsal + release dry run lanes (#7308)", () => {
+  const rehearsal = LANES.find((l) => l.file === "update-rehearsal.yml");
+  const release = LANES.find((l) => l.file === "release.yml");
+
+  it("watches both weekly (Free-plan CI budget) and dispatches them on develop", () => {
+    for (const lane of [rehearsal, release]) {
+      expect(lane, "registered").toBeDefined();
+      expect(lane.cadence).toBe("weekly");
+      expect(lane.dispatch).toBe(true);
+      expect(lane.cron).toMatch(/^\d+ \d+ \* \* \d$/);
+    }
+  });
+
+  it("counts the rehearsal's own path-filtered develop pushes", () => {
+    expect(rehearsal.sources).toEqual([
+      { event: "workflow_dispatch", branch: "develop" },
+      { event: "push", branch: "develop" },
+    ]);
+  });
+
+  it("dispatches the release workflow only as a dry run, never counting a tag", () => {
+    expect(release.inputs).toEqual({ dry_run: "true" });
+    expect(release.sources).toEqual([{ event: "workflow_dispatch", branch: "develop" }]);
+  });
+
+  it("re-runs the dry run when the release path changes", () => {
+    expect(
+      matchingPaths(release.dispatchPaths, [
+        ".github/workflows/release.yml",
+        ".github/workflows/release-windows-smoke.yml",
+        "src-tauri/tauri.conf.json",
+        "src-tauri/tauri.updater.conf.json",
+        "scripts/internal/release-assets.mjs",
+        "src/App.tsx",
+      ])
+    ).toHaveLength(5);
   });
 });
 

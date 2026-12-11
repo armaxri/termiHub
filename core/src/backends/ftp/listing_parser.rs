@@ -264,9 +264,11 @@ fn posix_mode_column(line: &str) -> Option<&str> {
     valid.then_some(chars)
 }
 
-/// Names that are never surfaced as listing entries.
+/// Names that are never surfaced as listing entries: `.`, `..`, and any name
+/// that is not a single POSIX path component (`../../x`, `a/b`, NUL), which a
+/// hostile or broken server could otherwise hand to a copy as a path (#7293).
 fn is_ignored_name(name: &str) -> bool {
-    name.is_empty() || name == "." || name == ".."
+    !crate::files::entry_name::is_listable_name(name)
 }
 
 /// Build the 9-character `rwxrwxrwx` POSIX permission string for `file`.
@@ -891,5 +893,43 @@ mod tests {
         ];
         let names: Vec<String> = parse_mlsd(&mlsd, DIR).into_iter().map(|e| e.name).collect();
         assert_eq!(names, vec!["sub".to_string(), "b.bin".to_string()]);
+    }
+
+    /// A hostile server can name a `LIST` row `../../.zshrc`; such a row names
+    /// no real entry and must never reach a copy as a path (#7293).
+    #[test]
+    fn list_drops_rows_whose_name_is_not_one_component() {
+        let lines: Vec<String> = [
+            "-rw-r--r--    1 0        0              10 Jan 15  2024 ../../.zshrc",
+            "-rw-r--r--    1 0        0              10 Jan 15  2024 a/b",
+            "-rw-r--r--    1 0        0              10 Jan 15  2024 ok.txt",
+            // Legal on a Linux server: listed, refused only where a copy lands.
+            "-rw-r--r--    1 0        0              10 Jan 15  2024 ..\\x.bat",
+        ]
+        .iter()
+        .map(|l| l.to_string())
+        .collect();
+        let names: Vec<String> = parse_list(&lines, DIR)
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(names, ["ok.txt", "..\\x.bat"]);
+    }
+
+    #[test]
+    fn mlsd_drops_dot_rows_and_reduces_paths_to_a_leaf() {
+        let lines: Vec<String> = [
+            "type=file;size=1; ..",
+            "type=file;size=1; ../../.zshrc",
+            "type=file;size=1; ok.txt",
+        ]
+        .iter()
+        .map(|l| l.to_string())
+        .collect();
+        let names: Vec<String> = parse_mlsd(&lines, DIR)
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(names, [".zshrc", "ok.txt"]);
     }
 }

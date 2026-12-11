@@ -26,7 +26,7 @@ pub(super) const PASSWORD: &str = "exit-status-pass";
 
 /// The throwaway test server's host key is unknown; trust it (process-wide,
 /// first registration wins, same as the other src-tauri SSH tests).
-fn trust_all_host_keys() {
+pub(super) fn trust_all_host_keys() {
     struct TrustAll;
     #[async_trait::async_trait]
     impl HostKeyVerifier for TrustAll {

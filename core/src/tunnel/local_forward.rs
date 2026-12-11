@@ -10,8 +10,10 @@
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
+use crate::backends::ssh::drained_channel::relay;
 use crate::backends::ssh::handler::SshSession;
 
+use super::accept::{accept_loop, Acceptor};
 use super::channel::{ChannelOpener, SshChannelOpener};
 use super::config::{LocalForwardConfig, TunnelStats};
 use super::relay_end::{refused_by_target, EndWatch};
@@ -102,6 +104,23 @@ impl ForwarderStats {
     }
 }
 
+/// Counts one relayed connection as active until dropped, also when its task
+/// is aborted by a stop.
+pub(crate) struct ActiveConnection(Arc<ForwarderStats>);
+
+impl ActiveConnection {
+    pub(crate) fn new(stats: &Arc<ForwarderStats>) -> Self {
+        stats.increment_active();
+        Self(Arc::clone(stats))
+    }
+}
+
+impl Drop for ActiveConnection {
+    fn drop(&mut self) {
+        self.0.decrement_active();
+    }
+}
+
 impl Default for ForwarderStats {
     fn default() -> Self {
         Self::new()
@@ -149,7 +168,24 @@ impl LocalForwarder {
         std_listener.set_nonblocking(true)?;
         let listener = tokio::net::TcpListener::from_std(std_listener)?;
         let local_addr = listener.local_addr()?;
+        Ok(Self::start_on(
+            listener,
+            local_addr,
+            config,
+            opener,
+            max_concurrent,
+        ))
+    }
 
+    /// Start the forwarder on connections taken from `acceptor`, which
+    /// listens on `local_addr`. Tests inject an acceptor that fails.
+    pub(crate) fn start_on<A: Acceptor, O: ChannelOpener>(
+        listener: A,
+        local_addr: std::net::SocketAddr,
+        config: &LocalForwardConfig,
+        opener: O,
+        max_concurrent: usize,
+    ) -> Self {
         let stats = Arc::new(ForwarderStats::new());
         let stats_clone = Arc::clone(&stats);
         let opener = Arc::new(opener);
@@ -177,12 +213,12 @@ impl LocalForwarder {
             .await;
         });
 
-        Ok(Self {
+        Self {
             task_handle: Some(task_handle),
             stats,
             local_addr,
             death: Some(death_rx),
-        })
+        }
     }
 
     /// The address the listener actually bound.
@@ -204,60 +240,32 @@ impl LocalForwarder {
         self.stats.to_tunnel_stats()
     }
 
-    /// Stop the forwarder by aborting the accept task.
+    /// Stop the forwarder: abort the accept task, and with it every relay it
+    /// started, so established connections close too (#7297, REL-20).
     pub fn stop(&mut self) {
         if let Some(handle) = self.task_handle.take() {
             handle.abort();
         }
     }
 
-    async fn accept_loop<O: ChannelOpener>(
-        listener: tokio::net::TcpListener,
+    async fn accept_loop<A: Acceptor, O: ChannelOpener>(
+        listener: A,
         opener: Arc<O>,
         remote_host: String,
         remote_port: u16,
         stats: Arc<ForwarderStats>,
         max_concurrent: usize,
     ) {
-        // Bound the number of concurrently-relayed connections (CORE-027). A
-        // permit is acquired before spawning the relay and held inside the task
-        // via an owned permit, so it frees automatically when the relay ends.
-        let limiter = Arc::new(tokio::sync::Semaphore::new(max_concurrent));
-        loop {
-            match listener.accept().await {
-                Ok((stream, _addr)) => {
-                    // At capacity: drop (close) the excess connection instead of
-                    // spawning an unbounded task. `try_acquire_owned` never
-                    // blocks the accept loop.
-                    let permit = match Arc::clone(&limiter).try_acquire_owned() {
-                        Ok(permit) => permit,
-                        Err(_) => {
-                            tracing::warn!(
-                                "Local forward at capacity ({} concurrent connections); \
-                                 dropping incoming connection",
-                                max_concurrent
-                            );
-                            drop(stream);
-                            continue;
-                        }
-                    };
-                    stats.increment_active();
-                    let opener = Arc::clone(&opener);
-                    let remote_host = remote_host.clone();
-                    let stats = Arc::clone(&stats);
-                    tokio::spawn(async move {
-                        let _permit = permit;
-                        Self::relay_connection(stream, opener, remote_host, remote_port, &stats)
-                            .await;
-                        stats.decrement_active();
-                    });
-                }
-                Err(e) => {
-                    tracing::error!("Local forward accept error: {}", e);
-                    break;
-                }
+        let relay_stats = Arc::clone(&stats);
+        accept_loop(listener, "Local forward", max_concurrent, stats, |stream| {
+            let opener = Arc::clone(&opener);
+            let remote_host = remote_host.clone();
+            let stats = Arc::clone(&relay_stats);
+            async move {
+                Self::relay_connection(stream, opener, remote_host, remote_port, &stats).await;
             }
-        }
+        })
+        .await;
     }
 
     async fn relay_connection<O: ChannelOpener>(
@@ -276,10 +284,11 @@ impl LocalForwarder {
             }
         };
         let opened = std::time::Instant::now();
+        let severed = O::severed(&channel_stream);
         let (mut client, client_ended) = EndWatch::new(stream);
         let (mut channel, channel_ended) = EndWatch::new(channel_stream);
 
-        let received = match tokio::io::copy_bidirectional(&mut client, &mut channel).await {
+        let received = match relay(&mut client, &mut channel, severed).await {
             Ok((sent, received)) => {
                 stats.add_bytes_sent(sent);
                 stats.add_bytes_received(received);

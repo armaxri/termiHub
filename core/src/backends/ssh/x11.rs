@@ -4,6 +4,7 @@
 //! connections, then routes incoming channels through the [`ForwardedChannelRegistry`]
 //! to async proxy tasks that bridge to the local X server.
 
+use super::drained_channel::{relay, DrainedChannel};
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -349,15 +350,16 @@ async fn proxy_x11_channel(
     channel: russh::Channel<russh::client::Msg>,
     local_x: &LocalXServerInfo,
 ) {
-    let mut channel_stream = channel.into_stream();
+    // Always read, so an X server that stops reading stalls only this channel
+    // (#7297).
+    let mut channel_stream = DrainedChannel::new(channel);
+    let severed = channel_stream.severed();
 
     match &local_x.connection {
         #[cfg(unix)]
         LocalXConnection::UnixSocket(path) => match tokio::net::UnixStream::connect(path).await {
             Ok(mut unix_stream) => {
-                if let Err(e) =
-                    tokio::io::copy_bidirectional(&mut unix_stream, &mut channel_stream).await
-                {
+                if let Err(e) = relay(&mut unix_stream, &mut channel_stream, Some(severed)).await {
                     debug!("X11 proxy: Unix-socket forwarding stream ended with error: {e}");
                 }
             }
@@ -368,8 +370,7 @@ async fn proxy_x11_channel(
         LocalXConnection::Tcp(host, port) => {
             match tokio::net::TcpStream::connect((host.as_str(), *port)).await {
                 Ok(mut tcp_stream) => {
-                    if let Err(e) =
-                        tokio::io::copy_bidirectional(&mut tcp_stream, &mut channel_stream).await
+                    if let Err(e) = relay(&mut tcp_stream, &mut channel_stream, Some(severed)).await
                     {
                         debug!("X11 proxy: TCP forwarding stream ended with error: {e}");
                     }

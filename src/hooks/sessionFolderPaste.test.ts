@@ -30,6 +30,10 @@ vi.mock("./transferFeedback", () => ({
   seedTransferQueueRow: vi.fn(),
 }));
 
+const ui = vi.hoisted(() => ({ toast: { failure: vi.fn() } }));
+vi.mock("@/components/ui", () => ui);
+vi.mock("@/utils/platform", () => ({ isWindows: () => false }));
+
 import {
   folderPasteBegin,
   folderPasteEnd,
@@ -59,6 +63,7 @@ import {
   pasteFileLeg,
   pasteFolderRecorded,
   pasteFolderTree,
+  pasteRemoteFolderToLocal,
   probeRemoteCopy,
   resolveLiveSession,
   retryInterruptedFolderPaste,
@@ -610,5 +615,71 @@ describe("pasteFolderTree — a same-session paste into itself (#5330)", () => {
 
     expect(vi.mocked(sessionMkdir).mock.calls).toEqual([["agent-dst", "/link/copy"]]);
     expect(vi.mocked(sessionWriteFile).mock.calls.map((c) => c[1])).toEqual(["/link/copy/a.txt"]);
+  });
+});
+
+describe("remote names that are not one safe path component (#7293)", () => {
+  /** A listing of `/src/proj` with hostile names beside one real file. */
+  function hostileListing() {
+    vi.mocked(sessionListFiles).mockImplementation(async (_s, path) =>
+      path === "/src/proj"
+        ? [
+            entry("../../.ssh/authorized_keys", "/src/proj/../../.ssh/authorized_keys", 1),
+            entry("..\\..\\x.bat", "/src/proj/..\\..\\x.bat", 1),
+            entry("..", "/src/proj/..", 0, true),
+            entry("nul\u0000byte", "/src/proj/nul\u0000byte", 1),
+            entry("ok.txt", "/src/proj/ok.txt", 1),
+          ]
+        : []
+    );
+  }
+
+  it("a session → session folder paste skips and reports them, writing only safe names", async () => {
+    hostileListing();
+    await pasteFolderTree(byteTransport, "/src/proj", "/dst/proj");
+
+    expect(vi.mocked(sessionMkdir).mock.calls.map((c) => c[1])).toEqual(["/dst/proj"]);
+    expect(vi.mocked(sessionWriteFile).mock.calls.map((c) => c[1])).toEqual(["/dst/proj/ok.txt"]);
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    expect(ui.toast.failure.mock.calls[0][0].title).toBe("Couldn't copy 4 items");
+  });
+
+  it("a session → session move keeps its source when an entry was skipped", async () => {
+    hostileListing();
+    await pasteFolderTree({ ...byteTransport, operation: "cut" }, "/src/proj", "/dst/proj");
+
+    expect(vi.mocked(sessionDeleteFile)).not.toHaveBeenCalled();
+    expect(ui.toast.failure.mock.calls[0][0].next).toBe("The source folder was kept.");
+  });
+
+  it("a session → local folder paste skips them and a move keeps its source", async () => {
+    hostileListing();
+    vi.mocked(sessionSupportsTransferQueue).mockResolvedValue(true);
+    await pasteRemoteFolderToLocal(
+      "cut",
+      { sessionId: "web", queueCapable: true },
+      "/src/proj",
+      "/home/u/proj"
+    );
+
+    expect(vi.mocked(localMkdir).mock.calls.map((c) => c[0])).toEqual(["/home/u/proj"]);
+    expect(vi.mocked(sessionDownload).mock.calls.map((c) => c[2])).toEqual(["/home/u/proj/ok.txt"]);
+    expect(vi.mocked(sessionDeleteFile)).not.toHaveBeenCalled();
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    expect(ui.toast.failure.mock.calls[0][0].details).toHaveLength(4);
+  });
+
+  it("a clean session → local move still removes its source", async () => {
+    vi.mocked(sessionListFiles).mockImplementation(async (_s, path) =>
+      path === "/src/proj" ? [entry("ok.txt", "/src/proj/ok.txt", 1)] : []
+    );
+    await pasteRemoteFolderToLocal(
+      "cut",
+      { sessionId: "web", queueCapable: true },
+      "/src/proj",
+      "/home/u/proj"
+    );
+    expect(vi.mocked(sessionDeleteFile)).toHaveBeenCalledWith("web", "/src/proj");
+    expect(ui.toast.failure).not.toHaveBeenCalled();
   });
 });

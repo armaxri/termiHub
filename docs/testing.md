@@ -2367,8 +2367,10 @@ run them on a Windows machine with two distributions:
 ### In-app update rehearsal (#6275)
 
 [`update-rehearsal.yml`](../.github/workflows/update-rehearsal.yml) proves the in-place update
-path end to end without a release and without the real updater key. It runs on dispatch and
-after `develop` pushes that touch the updater path; never per PR.
+path end to end without a release and without the real updater key. It runs after `develop`
+pushes that touch the updater path and weekly as a scheduled lane (Saturdays, dispatched by
+`scheduled-dispatch.yml`; the heartbeat fails when it has no green `develop` run for 8
+days, see #7308); never per PR.
 
 | Step | What runs                                                                                                                                                                                                                                                                                                                |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -2398,6 +2400,11 @@ bridge port on its command line.
 ```bash
 gh workflow run update-rehearsal.yml --ref develop
 ```
+
+The suite binds to what the app does, not to its wording (#7308): the refusal is the
+`update-install-error` notice with `data-kind="signature"` (an `AppUpdateErrorKind`), never a
+toast text. The app offers no second download of a version whose signature it refused (#6898),
+so the signed install starts after a restart of `N`.
 
 The staging half runs locally and per PR in `check-script-headless.sh` on dummy bundles, for
 both the AppImage and the `.app` target. The MSI staging needs the Windows Installer, so it runs

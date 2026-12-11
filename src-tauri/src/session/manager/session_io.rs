@@ -25,11 +25,14 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use termihub_core::connection::ConnectionType;
 use termihub_core::session::pump::OutputFlowGate;
 use tokio::sync::{watch, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 use tracing::{info, warn};
+
+use crate::utils::errors::TerminalError;
 
 /// A session's I/O coordination state, held on its entry.
 #[derive(Default)]
@@ -155,6 +158,54 @@ pub(super) async fn disconnect_removed(
                 let gate = io.gate.clone().write_owned().await;
                 disconnect_exclusive(&session_id, connection, gate).await;
             });
+        }
+    }
+}
+
+/// How long a write waits for room in a backend's full input queue (#7294)
+/// before it fails, reported as a timeout, never as "session ended".
+const INPUT_QUEUE_WAIT: Duration = Duration::from_secs(30);
+
+/// Write `data` through `handle` on the blocking pool. While the backend's
+/// input queue is full (an SSH host taking input slower than it is pasted,
+/// #7294) wait and retry, in order, so the caller is held back rather than
+/// its input dropped; past [`INPUT_QUEUE_WAIT`] fail with
+/// [`TerminalError::Timeout`], which says so.
+pub(super) async fn write_waiting_for_room(
+    mut handle: IoHandle,
+    mut data: Vec<u8>,
+) -> Result<(), TerminalError> {
+    let deadline = Instant::now() + INPUT_QUEUE_WAIT;
+    let mut pause = Duration::from_millis(5);
+    loop {
+        let (back, sent, result) = tokio::task::spawn_blocking(move || {
+            let result = handle.connection.write(&data);
+            (handle, data, result)
+        })
+        .await
+        .map_err(|e| TerminalError::WriteFailed(e.to_string()))?;
+        handle = back;
+        data = sent;
+        match result {
+            Ok(()) => return Ok(()),
+            Err(e) if !e.is_input_queue_full() => {
+                return Err(TerminalError::WriteFailed(e.to_string()))
+            }
+            Err(e) if Instant::now() >= deadline => {
+                return Err(TerminalError::Timeout(format!(
+                    "input not sent after {} s: {e}",
+                    INPUT_QUEUE_WAIT.as_secs()
+                )))
+            }
+            Err(_) => {
+                if !handle.connection.is_connected() {
+                    return Err(TerminalError::WriteFailed(
+                        "session disconnected".to_string(),
+                    ));
+                }
+                tokio::time::sleep(pause).await;
+                pause = (pause * 2).min(Duration::from_millis(200));
+            }
         }
     }
 }

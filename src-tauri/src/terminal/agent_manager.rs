@@ -3912,6 +3912,9 @@ mod virtual_backoff_clock;
 // Output flow control + lossless output delivery for agent sessions (#4416).
 #[cfg(test)]
 mod output_flow_tests;
+// A large echoed paste never hangs the agent connection (#7294).
+#[cfg(test)]
+mod echoed_input_tests;
 // Capability refresh across an in-place reconnect (#4440).
 #[cfg(test)]
 mod capability_refresh_tests;

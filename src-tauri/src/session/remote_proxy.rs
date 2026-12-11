@@ -1125,6 +1125,16 @@ mod files_params {
     }
 }
 
+/// Parse an agent's `connection.files.list` reply into the shared
+/// `FilesListResult` DTO (DUP-001), dropping the rows whose name is not one path
+/// component: the agent host is remote, so its names are as untrusted as an SFTP
+/// server's (#7293).
+fn parse_files_list_reply(result: serde_json::Value) -> Result<Vec<FileEntry>, FileError> {
+    serde_json::from_value::<FilesListResult>(result)
+        .map(|r| termihub_core::files::entry_name::retain_listable(r.entries, "agent"))
+        .map_err(|e| FileError::OperationFailed(e.to_string()))
+}
+
 #[async_trait::async_trait]
 impl FileBrowser for RemoteFileBrowserProxy {
     async fn list_dir(&self, path: &str) -> Result<Vec<FileEntry>, FileError> {
@@ -1135,10 +1145,7 @@ impl FileBrowser for RemoteFileBrowserProxy {
             )
             .await?;
 
-        // Parse the reply into the shared `FilesListResult` DTO (DUP-001).
-        serde_json::from_value::<FilesListResult>(result)
-            .map(|r| r.entries)
-            .map_err(|e| FileError::OperationFailed(e.to_string()))
+        parse_files_list_reply(result)
     }
 
     async fn read_file(&self, path: &str) -> Result<Vec<u8>, FileError> {
@@ -3894,5 +3901,24 @@ mod tests {
             map_process_rpc_error(TerminalError::RemoteError(text.into()), Some(7)),
             ProcessError::KillFailed { pid: 7, .. }
         ));
+    }
+
+    /// A hostile agent host lists names that are not one path component
+    /// (#7293); they never reach the copy engines as paths.
+    #[test]
+    fn files_list_reply_drops_names_that_are_not_one_component() {
+        let row = |name: &str| {
+            json!({ "name": name, "path": format!("/d/{name}"), "isDirectory": false,
+                    "size": 1, "modified": "", "permissions": null, "writable": null })
+        };
+        let reply = json!({ "entries": [
+            row("ok.txt"), row("../../.zshrc"), row("a/b"), row(".."), row("..\\x.bat"),
+        ]});
+        let names: Vec<String> = parse_files_list_reply(reply)
+            .expect("parse")
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(names, ["ok.txt", "..\\x.bat"]);
     }
 }

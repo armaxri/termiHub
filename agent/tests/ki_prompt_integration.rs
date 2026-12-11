@@ -50,7 +50,7 @@ use termihub_core::protocol::methods as pm;
 
 mod common;
 
-use common::daemon_reaper::{session_endpoint, DaemonGuard};
+use common::daemon_reaper::{session_endpoint_in, DaemonGuard};
 use common::parent_death::GuardedSpawn;
 
 /// The saved password the connection carries (auto-answered, never relayed).
@@ -383,7 +383,8 @@ fn create_session(agent: &mut StdioAgent, fixture: &Fixture) -> String {
         .as_str()
         .unwrap_or_else(|| panic!("create failed: {resp}"))
         .to_string();
-    if let Some(guard) = DaemonGuard::discover(&session_endpoint(&session_id)) {
+    if let Some(guard) = DaemonGuard::discover(&session_endpoint_in(agent.home.path(), &session_id))
+    {
         agent.daemons.push(guard);
     }
     session_id

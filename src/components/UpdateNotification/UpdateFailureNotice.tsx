@@ -12,6 +12,11 @@ export interface UpdateFailureNoticeProps {
   details?: string | null;
   /** `data-testid` of the notice; its parts get `-summary`, `-details`. */
   testId: string;
+  /**
+   * The failure's kind (e.g. an `AppUpdateErrorKind`), exposed as `data-kind`
+   * so tests bind to what failed rather than to its wording (#7308).
+   */
+  kind?: string;
 }
 
 /**
@@ -25,9 +30,10 @@ export function UpdateFailureNotice({
   nextStep,
   details,
   testId,
+  kind,
 }: UpdateFailureNoticeProps) {
   return (
-    <div className="update-failure" role="alert" data-testid={testId}>
+    <div className="update-failure" role="alert" data-testid={testId} data-kind={kind}>
       <XCircle size={ICON_SIZE.xs} className="update-failure__icon" aria-hidden="true" />
       <div className="update-failure__body">
         <p className="update-failure__text" data-testid={`${testId}-summary`}>

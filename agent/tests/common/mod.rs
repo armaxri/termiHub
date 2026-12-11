@@ -261,8 +261,15 @@ pub fn isolated_registry_endpoint(config_home: &Path) -> String {
     dead_code,
     reason = "shared test helper; not every test binary uses it"
 )]
-pub fn isolated_registry_env(config_home: &Path) -> [(&'static str, std::ffi::OsString); 3] {
-    [
+pub fn isolated_registry_env(config_home: &Path) -> Vec<(&'static str, std::ffi::OsString)> {
+    vec![
+        // Bind session sockets in a scratch runtime dir, never the developer's
+        // real `~/.termihub` (#7298).
+        #[cfg(unix)]
+        (
+            "TERMIHUB_RUNTIME_DIR",
+            isolated_runtime_dir(config_home).into_os_string(),
+        ),
         (
             "TERMIHUB_REGISTRY_ENDPOINT",
             isolated_registry_endpoint(config_home).into(),
@@ -276,6 +283,29 @@ pub fn isolated_registry_env(config_home: &Path) -> [(&'static str, std::ffi::Os
             TEST_DAEMON_DETACHED_SECS.into(),
         ),
     ]
+}
+
+/// The scratch runtime dir [`isolated_registry_env`] points an agent spawned
+/// with `config_home` at (#7298): `<tmp>/thr-<hash of config_home>`. Short (a
+/// `TempDir` path is too long for `sun_path` on macOS) and deterministic, so a
+/// test can find the agent's session sockets again via
+/// [`daemon_reaper::session_endpoint_in`].
+#[cfg(unix)]
+#[allow(
+    dead_code,
+    reason = "shared test helper; not every test binary uses it"
+)]
+pub fn isolated_runtime_dir(config_home: &Path) -> std::path::PathBuf {
+    use std::os::unix::ffi::OsStrExt;
+    let hash = config_home
+        .as_os_str()
+        .as_bytes()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+        });
+    let tmp = std::fs::canonicalize("/tmp").unwrap_or_else(|_| "/tmp".into());
+    tmp.join(format!("thr-{:012x}", hash & 0xffff_ffff_ffff))
 }
 
 /// Pull `image` with the `docker` CLI, retrying a rate-limited (429) or

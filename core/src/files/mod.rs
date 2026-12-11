@@ -2,6 +2,7 @@ pub mod browser;
 pub mod copy;
 pub mod copy_guard;
 pub mod drives;
+pub mod entry_name;
 pub mod local;
 pub mod paste_guard;
 pub mod ranged;

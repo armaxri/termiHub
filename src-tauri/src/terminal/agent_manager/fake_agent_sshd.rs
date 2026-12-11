@@ -23,6 +23,9 @@
 //! `fake.output_flood`: `params.chunks` `connection.output` notifications of
 //! `params.size` bytes for `params.session_id`, followed by the answer.
 //!
+//! It echoes `connection.write` input back as `connection.output`, in
+//! messages of a few hundred bytes, like an echoing shell (#7294).
+//!
 //! For the reconnect give-up test (#4404) it answers `connection.create`,
 //! `connection.attach` and `connection.types`, so `SessionManager` can open an
 //! agent-hosted session over it.
@@ -90,6 +93,9 @@ pub(super) type ReceivedRequest = (String, serde_json::Value);
 
 /// The non-ASCII agent version [`InitBehavior::AnswerInOneByteChunks`] reports.
 pub(super) const SPLIT_AGENT_VERSION: &str = "0.0.0-Übersicht-€-😀";
+
+/// Bytes of typed input per `connection.output` echo message (#7294).
+const ECHO_PIECE: usize = 256;
 
 /// Bytes per data message `fake.flood` writes.
 const FLOOD_CHUNK: usize = 32 * 1024;
@@ -465,6 +471,25 @@ impl russh::server::Handler for FakeAgentHandler {
                         "jsonrpc": "2.0", "id": id, "result": { "types": [] },
                     });
                     let _ = session.data(channel, ndjson_line(&reply).into_bytes());
+                }
+                // An echoing shell (#7294): typed input comes back as
+                // `connection.output`, in many small messages, the way a PTY
+                // echoes a paste.
+                Some("connection.write") => {
+                    let b64 = base64::engine::general_purpose::STANDARD;
+                    let sid = params["session_id"].as_str().unwrap_or_default();
+                    let typed = params["data"]
+                        .as_str()
+                        .and_then(|d| b64.decode(d).ok())
+                        .unwrap_or_default();
+                    for piece in typed.chunks(ECHO_PIECE) {
+                        let note = serde_json::json!({
+                            "jsonrpc": "2.0",
+                            "method": "connection.output",
+                            "params": { "session_id": sid, "data": b64.encode(piece) },
+                        });
+                        let _ = session.data(channel, ndjson_line(&note).into_bytes());
+                    }
                 }
                 Some("fake.output_flood") => {
                     let handle = session.handle();
