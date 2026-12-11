@@ -3217,12 +3217,18 @@ STREAM` and `MDTM` are supported, and `SIZE` + `MDTM` fingerprint the remote
   `connection.files.rename` with `replace` (protocol 0.57.0, capability
   `fileReplace`); on its own host the agent answers from
   `core/src/files/replace.rs`, a `rename(2)` within the destination's folder
-  that keeps the replaced file's mode.
+  that keeps the replaced file's mode. For an SSH session the agent itself
+  opens to another machine (#7370) the agent forwards both calls to the
+  session daemon (`replace_plan` / `replace` in
+  `agent/src/daemon/files_rpc.rs`, advertised by the daemon's
+  `CAP2_FILE_REPLACE` bit), where the session's SFTP browser answers them
+  with the same posix-rename plan as a direct SFTP upload.
   Where that is not possible — no posix-rename, a symlinked or hard-linked
   destination, a file that is not writable on an agent host, a folder that
   refuses the partial, an FTP server that will not rename over a file, a
-  Docker end, an agent without `fileReplace`, or a session the agent itself
-  opens to another machine — the transfer writes in place as before, its row is
+  Docker end, an agent without `fileReplace`, a Docker, WSL or FTP session
+  the agent itself opens to another machine, or a session daemon started by an
+  agent from before #7370 — the transfer writes in place as before, its row is
   flagged `inPlace`, and its Cancel control says the remote file may be left
   partly written. Either way a cancel removes only what the transfer created
   (the partial, or a destination that was not there), never the user's file.

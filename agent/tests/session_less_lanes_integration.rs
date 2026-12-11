@@ -73,6 +73,8 @@ impl StdioAgent {
             .env("XDG_DATA_HOME", home.path().join(".local/share"))
             .env("XDG_STATE_HOME", home.path().join(".local/state"))
             .env("HISTFILE", home.path().join(".history"))
+            // `initialize` must not start a `docker info` child.
+            .env("TERMIHUB_AGENT_SKIP_DOCKER_PROBE", "1")
             .envs(common::isolated_registry_env(home.path()))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

@@ -322,7 +322,10 @@ use termihub_core::monitoring::{
 /// that work on the same thing — one connection's files or processes, one
 /// tunnel, one service instance, the saved connections — and read-only
 /// listings run beside anything. No request passes an earlier one of its
-/// own lane, and responses were already matched by id.
+/// own lane, and responses were already matched by id. The same version
+/// forwards the `replace` / `plan` of `connection.files.rename` to session
+/// daemons (#7370), so an SSH session the agent hosts stages uploads; the
+/// request is 0.57.0's.
 const AGENT_PROTOCOL_VERSION: &str = "0.58.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system

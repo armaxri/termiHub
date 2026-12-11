@@ -28,12 +28,20 @@
 //! connection that currently holds the session (single-attach), and replies go
 //! only to it.
 //!
+//! The replacing rename of a staged upload (#7370) rides the same requests:
+//! `replace_plan` asks the backend whether a finished partial can be moved
+//! over its destination in one step, `replace` does it. Both are sent only to
+//! a daemon that advertised [`CAP2_FILE_REPLACE`]; for a daemon started by an
+//! older agent the worker answers "not supported" itself, and the upload
+//! writes in place.
+//!
 //! On the worker, [`DaemonFileBrowser`] turns this back into an ordinary
 //! [`FileBrowser`], so `connection.files.*` serve it exactly like any other
 //! backend.
 //!
 //! [`MSG_CAPABILITIES`]: super::protocol::MSG_CAPABILITIES
 //! [`CAP_FILES`]: super::protocol::CAP_FILES
+//! [`CAP2_FILE_REPLACE`]: super::protocol::CAP2_FILE_REPLACE
 //! [`MSG_FILE_RESPONSE`]: super::protocol::MSG_FILE_RESPONSE
 //! [`MSG_FILE_READ_DATA`]: super::protocol::MSG_FILE_READ_DATA
 
