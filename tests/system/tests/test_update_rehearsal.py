@@ -19,9 +19,12 @@ This suite serves that feed on the fixed port and the GitHub release that
 announces ``N+1`` through ``TERMIHUB_TEST_HTTP_BASE``, then drives the real UI:
 Settings > Updates > Check Now > Download and install > Restart to update.
 
-1. The tampered manifest is refused: an error toast, no restart offered, the
-   installed bundle byte-for-byte unchanged and the app still on ``N``.
-2. The signed manifest installs in place: the app restarts itself on ``N+1``
+1. The tampered manifest is refused: the in-place failure notice says the
+   signature was refused (its ``data-kind``, never its wording), no restart and
+   no second download offered, the installed bundle byte-for-byte unchanged and
+   the app still on ``N``.
+2. After a restart (the refusal holds for the rest of that session, #6898), the
+   signed manifest installs in place: the app restarts itself on ``N+1``
    from the same path, with the same profile. On macOS the updater swaps the
    whole ``.app`` (the path the harness launched now holds N+1's executable,
    the bundle's Info.plist says N+1 and nothing quarantined it). On Windows the
@@ -52,6 +55,10 @@ pytestmark = [pytest.mark.update_rehearsal, pytest.mark.integration]
 STABLE_PATH = "/api.github.com/repos/armaxri/termiHub/releases/latest"
 GOOD_MANIFEST = "latest.json"
 TAMPERED_MANIFEST = "latest-tampered.json"
+#: The ``AppUpdateErrorKind`` of a refused signature
+#: (``src/components/UpdateNotification/appUpdateError.ts``), read from the
+#: ``data-kind`` of Settings > Updates' ``update-install-error`` notice.
+REFUSED_SIGNATURE = "signature"
 #: Downloading and verifying a debug AppImage on a busy runner.
 DOWNLOAD_TIMEOUT = 180.0
 #: The restart replaces the file, then the AppImage runtime unpacks the new one;
@@ -204,6 +211,12 @@ class TestInAppUpdateRehearsal(SettingsUi, SystemTest):
             what="'Download and install' (this install must update in place)",
         )
 
+    def _install_failure_kind(self) -> str | None:
+        """The ``AppUpdateErrorKind`` of the in-place install failure, else ``None``."""
+        if not self.driver.exists("update-install-error"):
+            return None
+        return self.driver.get_attribute("update-install-error", "data-kind")
+
     def _toasts(self) -> str:
         return self.driver.get_text("toast-region") if self.driver.exists("toast-region") else ""
 
@@ -217,13 +230,24 @@ class TestInAppUpdateRehearsal(SettingsUi, SystemTest):
         self.feed.manifest = TAMPERED_MANIFEST
         self._check_now_offers_the_update()
         self.driver.click("update-install-download")
+        # Bound to the failure's kind, not its wording (#7308): the notice
+        # Settings keeps in place says *why* it failed, and only "signature"
+        # is a refusal of the tampered file (a dropped download is "network").
         self.wait(
-            lambda: "Could not download the update" in self._toasts(),
+            lambda: self._install_failure_kind() is not None,
             timeout=DOWNLOAD_TIMEOUT,
-            what="the refusal of the tampered manifest",
+            what="the refusal of the tampered manifest (update-install-error)",
+        )
+        kind = self._install_failure_kind()
+        assert kind == REFUSED_SIGNATURE, (
+            f"the tampered manifest failed as {kind!r}, not as a refused signature"
         )
         assert "/latest.json" in self.feed.paths, f"the app never read the feed: {self.feed.paths}"
         assert not self.driver.exists("update-install-restart"), "a tampered update was offered"
+        # The refused file is never offered again for this version (#6898).
+        assert not self.driver.exists("update-install-download"), (
+            "'Download and install' is still offered for the refused version"
+        )
         assert self.app.is_running(), "the app went away after refusing the update"
         assert _sha256(installed) == before, f"{installed} changed"
         assert self._current_version() == start
@@ -233,6 +257,13 @@ class TestInAppUpdateRehearsal(SettingsUi, SystemTest):
         to = self.cfg["TERMIHUB_UPDATE_REHEARSAL_TO"]
         profile_before = sorted(p.name for p in self.config_dir.iterdir())
         assert self.persisted_settings()["updates"]["autoCheck"] is False
+
+        # Test 1 refused this very version, and the app then never offers
+        # "Download and install" for it again in that session (#6898). A
+        # restart is the user's way back to a fresh attempt, still on N.
+        self.restart_app()
+        assert self._current_version() == f"v{self.cfg['TERMIHUB_UPDATE_REHEARSAL_FROM']}"
+        assert not self.driver.exists("update-install-error"), "the refusal outlived the restart"
 
         self.feed.manifest = GOOD_MANIFEST
         self._check_now_offers_the_update()
