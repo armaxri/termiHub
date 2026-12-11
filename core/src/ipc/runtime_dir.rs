@@ -10,12 +10,13 @@
 //! The directory now has **no shared parent that we create**. It is resolved, in
 //! order, to the first base that is usable:
 //!
-//! 1. `$HOME/.cache/termihub/<host>` — when `$HOME` is an absolute, real
+//! 1. `$HOME/.termihub/<host-tag>` — when `$HOME` is an absolute, real
 //!    (not symlinked) directory owned by the current user that no other user can
 //!    write to, and the resulting socket paths fit the `sun_path` limit. Nobody
-//!    else can pre-create or hijack anything below it. The short host name keeps
-//!    two machines that share an NFS home from probing — and reclaiming — each
-//!    other's live sockets.
+//!    else can pre-create or hijack anything below it. The host tag (8 hex
+//!    digits of a stable hash of the host name) keeps two machines that share an
+//!    NFS home from probing — and reclaiming — each other's live sockets, while
+//!    keeping the path short.
 //! 2. `<tmp>/termihub-<uid>` directly under the sticky system `/tmp`, created
 //!    `0o700` and verified. A squatter can still make it unusable (fail closed),
 //!    but only for a user that has no usable home.
@@ -47,12 +48,10 @@ const DIR_NAME: &str = "termihub";
 /// Linux 108; the smaller bound keeps one layout valid everywhere.
 const SUN_PATH_MAX: usize = 104;
 
-/// Longest file name bound inside the runtime directory, with headroom:
-/// `session-<36-char uuid>-agent.sock` is 55 bytes.
-const MAX_ENDPOINT_NAME_LEN: usize = 56;
-
-/// Longest host-name component used in the home-based path.
-const MAX_HOST_LEN: usize = 16;
+/// Longest file name bound inside the runtime directory. Production names
+/// are at most 55 bytes (`session-<36-char uuid>-agent.sock`); the headroom
+/// covers the longer synthetic session ids the agent's own tests bind.
+const MAX_ENDPOINT_NAME_LEN: usize = 68;
 
 /// The process facts the runtime directory is resolved from.
 ///
@@ -65,7 +64,7 @@ pub struct RuntimeDirEnv {
     pub uid: u32,
     /// `$HOME`, if set.
     pub home: Option<PathBuf>,
-    /// The machine's host name (sanitised before use).
+    /// The machine's host name (hashed into the home-based path).
     pub hostname: String,
     /// The system temp base, normally the canonical `/tmp`.
     pub tmp_dir: PathBuf,
@@ -81,9 +80,7 @@ impl RuntimeDirEnv {
         let home = std::env::var_os("HOME")
             .filter(|h| !h.is_empty())
             .map(PathBuf::from);
-        let hostname = gethostname::gethostname()
-            .to_string_lossy()
-            .into_owned();
+        let hostname = gethostname::gethostname().to_string_lossy().into_owned();
         let tmp_dir = std::fs::canonicalize("/tmp").unwrap_or_else(|_| PathBuf::from("/tmp"));
         Self {
             uid: effective_uid(),
@@ -97,7 +94,7 @@ impl RuntimeDirEnv {
 /// Which base [`runtime_dir_for`] chose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeDirSource {
-    /// `$HOME/.cache/termihub/<host>`.
+    /// `$HOME/.termihub/<host-tag>`.
     Home,
     /// `<tmp>/termihub-<uid>`.
     Tmp,
@@ -151,7 +148,10 @@ pub fn verify_private_dir(dir: &Path, uid: u32) -> io::Result<()> {
     if meta.uid() != uid {
         return Err(refuse(
             dir,
-            format!("owned by uid {} not the current user (uid {uid})", meta.uid()),
+            format!(
+                "owned by uid {} not the current user (uid {uid})",
+                meta.uid()
+            ),
         ));
     }
     let mode = meta.mode() & 0o7777;
@@ -170,7 +170,7 @@ pub fn legacy_runtime_dir(uid: u32) -> PathBuf {
     PathBuf::from("/tmp/termihub").join(format!("uid-{uid}"))
 }
 
-/// `$HOME/.cache/termihub/<host>`, when the home directory is a safe base and
+/// `$HOME/.termihub/<host-tag>`, when the home directory is a safe base and
 /// the socket paths below it fit `sun_path`.
 fn home_candidate(env: &RuntimeDirEnv) -> Option<PathBuf> {
     let home = env.home.as_deref()?;
@@ -178,15 +178,14 @@ fn home_candidate(env: &RuntimeDirEnv) -> Option<PathBuf> {
         return None;
     }
     let dir = home
-        .join(".cache")
-        .join(DIR_NAME)
-        .join(short_host(&env.hostname));
+        .join(format!(".{DIR_NAME}"))
+        .join(host_tag(&env.hostname));
     fits_sun_path(&dir).then_some(dir)
 }
 
 /// A home directory is a safe base when it is a real directory (not a symlink)
 /// owned by `uid` that neither group nor others can write to — otherwise
-/// another user could plant `.cache/termihub` in it.
+/// another user could plant `.termihub` in it.
 fn home_is_safe_base(home: &Path, uid: u32) -> bool {
     match std::fs::symlink_metadata(home) {
         Ok(meta) => meta.file_type().is_dir() && meta.uid() == uid && meta.mode() & 0o022 == 0,
@@ -200,20 +199,14 @@ fn fits_sun_path(dir: &Path) -> bool {
     dir.as_os_str().as_bytes().len() + 1 + MAX_ENDPOINT_NAME_LEN < SUN_PATH_MAX
 }
 
-/// The first label of the host name, restricted to `[A-Za-z0-9_-]` and capped
-/// at [`MAX_HOST_LEN`] bytes; `localhost` when nothing usable remains.
-fn short_host(hostname: &str) -> String {
-    let label = hostname.split('.').next().unwrap_or_default();
-    let cleaned: String = label
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-        .take(MAX_HOST_LEN)
-        .collect();
-    if cleaned.is_empty() {
-        "localhost".to_string()
-    } else {
-        cleaned
-    }
+/// A short, stable tag for `hostname`: the 32-bit FNV-1a hash as 8 hex
+/// digits. FNV-1a is fixed by definition, so every agent version on the host
+/// derives the same tag (unlike `std`'s hasher, whose output may change).
+fn host_tag(hostname: &str) -> String {
+    let hash = hostname.bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    format!("{hash:08x}")
 }
 
 fn refuse(dir: &Path, reason: String) -> io::Error {

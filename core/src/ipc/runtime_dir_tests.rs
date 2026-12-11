@@ -8,12 +8,13 @@ use super::*;
 use std::os::unix::fs::{symlink, PermissionsExt};
 
 /// A short-pathed temp dir (so home-based socket paths fit `sun_path` on macOS,
-/// whose default temp dir is long) set to `mode`.
+/// whose default temp dir is long) set to `mode`. Created via the literal
+/// `/tmp`: only the final component is ever `lstat`ed, so the macOS
+/// `/tmp -> /private/tmp` link does not matter and the path stays short.
 fn short_tempdir(mode: u32) -> tempfile::TempDir {
-    let base = std::fs::canonicalize("/tmp").expect("canonical /tmp");
     let dir = tempfile::Builder::new()
         .prefix("t")
-        .tempdir_in(base)
+        .tempdir_in("/tmp")
         .expect("tempdir");
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(mode)).expect("chmod");
     dir
@@ -50,7 +51,12 @@ fn happy_path_creates_a_private_dir_under_home() {
 
     let (expected, source) = runtime_dir_for(&e);
     assert_eq!(source, RuntimeDirSource::Home);
-    assert_eq!(expected, home.path().join(".cache/termihub/box"));
+    assert_eq!(
+        expected,
+        home.path()
+            .join(".termihub")
+            .join(host_tag("box.example.org"))
+    );
 
     let dir = ensure_runtime_dir(&e).expect("own fresh dir is accepted");
     assert_eq!(dir, expected);
@@ -169,7 +175,7 @@ fn verify_requires_mode_exactly_0700() {
 fn unsafe_or_unusable_home_falls_back_to_tmp() {
     let tmp = short_tempdir(0o1777);
 
-    // Group-writable home: another user could plant `.cache/termihub`.
+    // Group-writable home: another user could plant `.termihub`.
     let open_home = short_tempdir(0o770);
     let e = env(me(), Some(open_home.path()), tmp.path());
     assert_eq!(runtime_dir_for(&e).1, RuntimeDirSource::Tmp);
@@ -207,13 +213,27 @@ fn home_too_long_for_sun_path_falls_back_to_tmp() {
 }
 
 #[test]
-fn host_component_is_a_sanitised_short_label() {
-    assert_eq!(short_host("box.example.org"), "box");
-    assert_eq!(short_host("my_host-01"), "my_host-01");
-    assert_eq!(short_host("a/b\\c d"), "abcd");
-    assert_eq!(short_host("../evil"), "localhost");
-    assert_eq!(short_host(""), "localhost");
-    assert_eq!(short_host(&"x".repeat(64)).len(), MAX_HOST_LEN);
+fn host_tag_is_short_stable_and_distinguishes_hosts() {
+    // FNV-1a 32 reference values: the tag must never change between versions.
+    assert_eq!(host_tag(""), "811c9dc5");
+    assert_eq!(host_tag("a"), "e40c292c");
+    assert_eq!(host_tag("box.example.org").len(), 8);
+    assert_ne!(host_tag("server01"), host_tag("server02"));
+    // Path separators in a hostile host name never reach the path.
+    assert!(host_tag("../../etc").chars().all(|c| c.is_ascii_hexdigit()));
+}
+
+/// Two machines sharing one (NFS) home get different directories, so neither
+/// probes or reclaims the other's live sockets.
+#[test]
+fn hosts_sharing_a_home_get_different_dirs() {
+    let home = short_tempdir(0o700);
+    let tmp = short_tempdir(0o1777);
+    let mut a = env(me(), Some(home.path()), tmp.path());
+    let mut b = a.clone();
+    a.hostname = "alpha".to_string();
+    b.hostname = "beta".to_string();
+    assert_ne!(runtime_dir_for(&a).0, runtime_dir_for(&b).0);
 }
 
 #[test]
