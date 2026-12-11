@@ -67,21 +67,30 @@ impl Drop for DaemonGuard {
     }
 }
 
-/// The default endpoint of session `session_id`'s daemon — mirrors the agent's
-/// `daemon::transport::session_endpoint` (the agent is a binary crate, so the
-/// suites cannot call it). Resolved through the same core `ipc::runtime_dir`
-/// the agent uses (#7298), for an agent that inherited this test's `HOME`.
+/// The endpoint of session `session_id`'s daemon for an agent spawned with
+/// [`isolated_registry_env`](super::isolated_registry_env)`(config_home)`: its
+/// sockets live in [`super::isolated_runtime_dir`] (#7298).
 #[cfg(unix)]
-pub fn session_endpoint(session_id: &str) -> String {
-    endpoint_in(RuntimeDirEnv::from_process(), session_id)
+pub fn session_endpoint_in(config_home: &std::path::Path, session_id: &str) -> String {
+    let mut env = RuntimeDirEnv::from_process();
+    env.override_dir = Some(super::isolated_runtime_dir(config_home));
+    endpoint_in(env, session_id)
 }
 
-/// [`session_endpoint`] for an agent spawned with `HOME=home` (a scratch home):
-/// its socket dir follows its own home, not the test process's.
+/// Windows pipe names do not depend on any directory.
+#[cfg(windows)]
+pub fn session_endpoint_in(_config_home: &std::path::Path, session_id: &str) -> String {
+    session_endpoint(session_id)
+}
+
+/// [`session_endpoint_in`] for an agent spawned with `HOME=home` (a scratch
+/// home) and *without* the isolated runtime dir: its socket dir follows its own
+/// home, not the test process's.
 #[cfg(unix)]
 pub fn session_endpoint_for_home(home: &std::path::Path, session_id: &str) -> String {
     let mut env = RuntimeDirEnv::from_process();
     env.home = Some(home.to_path_buf());
+    env.override_dir = None;
     endpoint_in(env, session_id)
 }
 
@@ -91,11 +100,20 @@ pub fn session_endpoint_for_home(_home: &std::path::Path, session_id: &str) -> S
     session_endpoint(session_id)
 }
 
+/// Resolve the endpoint, refusing (guard, #7298) any path under the test
+/// process's real `HOME`: a test agent must never bind there.
 #[cfg(unix)]
 fn endpoint_in(env: RuntimeDirEnv, session_id: &str) -> String {
-    runtime_dir_for(&env)
-        .0
-        .join(format!("session-{session_id}.sock"))
+    let dir = runtime_dir_for(&env).0;
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+        assert!(
+            !dir.starts_with(&home),
+            "test agent runtime dir {} is under the real HOME — spawn it with \
+             isolated_registry_env or a scratch HOME",
+            dir.display()
+        );
+    }
+    dir.join(format!("session-{session_id}.sock"))
         .to_string_lossy()
         .into_owned()
 }

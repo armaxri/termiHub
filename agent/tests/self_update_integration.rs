@@ -1242,6 +1242,12 @@ impl Host {
             .unwrap_or(Value::Null)
     }
 
+    /// Session `session_id`'s daemon endpoint: the workers bind in the
+    /// isolated runtime dir of [`common::isolated_registry_env`] (#7298).
+    fn session_endpoint(&self, session_id: &str) -> String {
+        common::daemon_reaper::session_endpoint_in(self.home.path(), session_id)
+    }
+
     /// The host-wide registry endpoint the workers share (see
     /// [`common::isolated_registry_env`]).
     fn registry_endpoint(&self) -> String {
@@ -1355,9 +1361,14 @@ impl DaemonReapers {
 
 /// Open a persistent shell session as `desktop` and prove it runs, returning
 /// its id. Shell sessions are daemon-backed (persistent) on unix.
-fn open_persistent_shell(desktop: &mut Client, reapers: &mut DaemonReapers, tag: &str) -> String {
+fn open_persistent_shell(
+    host: &Host,
+    desktop: &mut Client,
+    reapers: &mut DaemonReapers,
+    tag: &str,
+) -> String {
     let session_id = desktop.create_session("shell", json!({}));
-    reapers.watch(&common::daemon_reaper::session_endpoint(&session_id));
+    reapers.watch(&host.session_endpoint(&session_id));
     assert!(
         desktop.run_marker(&session_id, "before", tag),
         "the shell session never ran a command.\n--- output ---\n{}",
@@ -1392,13 +1403,13 @@ fn reattach_and_prove_alive(worker: &Worker, name: &str, session_id: &str, tag: 
 }
 
 /// Close `session_id` and wait until its daemon is gone.
-fn close_and_reap(desktop: &mut Client, session_id: &str) {
+fn close_and_reap(host: &Host, desktop: &mut Client, session_id: &str) {
     let closed = desktop.close_session(session_id);
     assert!(
         closed.get("result").is_some(),
         "closing {session_id} failed: {closed}"
     );
-    let endpoint = common::daemon_reaper::session_endpoint(session_id);
+    let endpoint = host.session_endpoint(session_id);
     assert!(
         wait_until(Duration::from_secs(15), || {
             std::os::unix::net::UnixStream::connect(&endpoint).is_err()
@@ -1430,7 +1441,7 @@ async fn idle_auto_apply_keeps_the_hosts_persistent_sessions() {
     let mut worker_b = host.spawn_worker(&[], &[]);
     reapers.watch(&host.registry_endpoint());
     let mut desktop_b = worker_b.connect("desktop-b");
-    let session_id = open_persistent_shell(&mut desktop_b, &mut reapers, "1401");
+    let session_id = open_persistent_shell(&host, &mut desktop_b, &mut reapers, "1401");
 
     // Desktop A: a worker with self-update on, deferred strategy. It holds no
     // session, so its first poll stages the release and applies it at once.
@@ -1493,7 +1504,7 @@ async fn idle_auto_apply_keeps_the_hosts_persistent_sessions() {
     // B's connection drops and comes back: the session re-attaches.
     drop(desktop_b);
     let mut desktop_b = reattach_and_prove_alive(&worker_b, "desktop-b", &session_id, "1401");
-    close_and_reap(&mut desktop_b, &session_id);
+    close_and_reap(&host, &mut desktop_b, &session_id);
 }
 
 /// #1349 at the agent level: desktop A updates the host while desktop B is
@@ -1515,7 +1526,7 @@ fn forced_update_notifies_the_other_desktop_which_reconnects_to_the_new_binary()
     let worker_b = host.spawn_worker(&[], &[]);
     reapers.watch(&host.registry_endpoint());
     let mut desktop_b = worker_b.connect("desktop-b");
-    let session_id = open_persistent_shell(&mut desktop_b, &mut reapers, "1349");
+    let session_id = open_persistent_shell(&host, &mut desktop_b, &mut reapers, "1349");
 
     let worker_a = host.spawn_worker(&[], &[]);
     let desktop_a = worker_a.connect("desktop-a");
@@ -1627,7 +1638,7 @@ fn forced_update_notifies_the_other_desktop_which_reconnects_to_the_new_binary()
         "B's new worker must start from the swapped-in binary"
     );
     let mut desktop_b = reattach_and_prove_alive(&worker_b2, "desktop-b", &session_id, "1349");
-    close_and_reap(&mut desktop_b, &session_id);
+    close_and_reap(&host, &mut desktop_b, &session_id);
     drop(worker_a);
 }
 
@@ -1654,7 +1665,7 @@ fn coordinated_push_notifies_every_peer_and_applies_after_the_window() {
     let worker_b = host.spawn_worker(&[], &[]);
     reapers.watch(&host.registry_endpoint());
     let mut desktop_b = worker_b.connect("desktop-b");
-    let session_id = open_persistent_shell(&mut desktop_b, &mut reapers, "1616");
+    let session_id = open_persistent_shell(&host, &mut desktop_b, &mut reapers, "1616");
 
     let worker_c = host.spawn_worker(&[], &[]);
     let mut desktop_c = worker_c.connect("desktop-c");
@@ -1772,6 +1783,6 @@ fn coordinated_push_notifies_every_peer_and_applies_after_the_window() {
     );
     let mut desktop_b = reattach_and_prove_alive(&worker_b2, "desktop-b", &session_id, "1616");
     assert!(!desktop_b.agent_version().is_empty());
-    close_and_reap(&mut desktop_b, &session_id);
+    close_and_reap(&host, &mut desktop_b, &session_id);
     drop(worker_a);
 }

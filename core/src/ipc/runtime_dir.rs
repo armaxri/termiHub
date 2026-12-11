@@ -41,6 +41,15 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+/// Env var naming an explicit runtime directory, overriding the resolution.
+///
+/// Mirrors the agent's existing `TERMIHUB_SOCKET_PATH` /
+/// `TERMIHUB_REGISTRY_ENDPOINT` overrides: tests (and side-by-side development
+/// checkouts) point an agent at a scratch directory so it never writes into
+/// the developer's real home. Only an absolute path is honoured. The directory
+/// is still created `0o700` and verified (owner, mode, not a symlink) on bind.
+pub const RUNTIME_DIR_ENV: &str = "TERMIHUB_RUNTIME_DIR";
+
 /// Directory name used under the chosen base.
 const DIR_NAME: &str = "termihub";
 
@@ -68,6 +77,9 @@ pub struct RuntimeDirEnv {
     pub hostname: String,
     /// The system temp base, normally the canonical `/tmp`.
     pub tmp_dir: PathBuf,
+    /// An explicit directory from [`RUNTIME_DIR_ENV`], used as is (it is still
+    /// verified like any other before anything is bound in it).
+    pub override_dir: Option<PathBuf>,
 }
 
 impl RuntimeDirEnv {
@@ -82,11 +94,15 @@ impl RuntimeDirEnv {
             .map(PathBuf::from);
         let hostname = gethostname::gethostname().to_string_lossy().into_owned();
         let tmp_dir = std::fs::canonicalize("/tmp").unwrap_or_else(|_| PathBuf::from("/tmp"));
+        let override_dir = std::env::var_os(RUNTIME_DIR_ENV)
+            .map(PathBuf::from)
+            .filter(|d| d.is_absolute());
         Self {
             uid: effective_uid(),
             home,
             hostname,
             tmp_dir,
+            override_dir,
         }
     }
 }
@@ -94,6 +110,8 @@ impl RuntimeDirEnv {
 /// Which base [`runtime_dir_for`] chose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeDirSource {
+    /// An explicit [`RUNTIME_DIR_ENV`] directory.
+    Override,
     /// `$HOME/.termihub/<host-tag>`.
     Home,
     /// `<tmp>/termihub-<uid>`.
@@ -113,6 +131,9 @@ pub fn effective_uid() -> u32 {
 /// Only the *bases* are inspected here; the directory itself is created and
 /// verified by [`ensure_runtime_dir`] (or by a `CurrentUserOnly` bind).
 pub fn runtime_dir_for(env: &RuntimeDirEnv) -> (PathBuf, RuntimeDirSource) {
+    if let Some(dir) = &env.override_dir {
+        return (dir.clone(), RuntimeDirSource::Override);
+    }
     if let Some(dir) = home_candidate(env) {
         return (dir, RuntimeDirSource::Home);
     }

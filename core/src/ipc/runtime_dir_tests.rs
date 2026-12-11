@@ -25,12 +25,31 @@ fn mode_of(path: &Path) -> u32 {
 }
 
 /// The environment of a user whose home is `home` and whose `/tmp` is `tmp`.
+///
+/// Guard: a test must never resolve — let alone create — anything under the
+/// developer's real home (#7298 review), so every test env goes through here
+/// and is checked.
 fn env(uid: u32, home: Option<&Path>, tmp: &Path) -> RuntimeDirEnv {
-    RuntimeDirEnv {
+    let e = RuntimeDirEnv {
         uid,
         home: home.map(Path::to_path_buf),
         hostname: "box.example.org".to_string(),
         tmp_dir: tmp.to_path_buf(),
+        override_dir: None,
+    };
+    assert_not_under_real_home(&runtime_dir_for(&e).0);
+    e
+}
+
+/// Fail if `path` lies under the real `$HOME` of the test process.
+fn assert_not_under_real_home(path: &Path) {
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+        assert!(
+            !path.starts_with(&home),
+            "test resolved {} under the real HOME {}",
+            path.display(),
+            Path::new(&home).display()
+        );
     }
 }
 
@@ -234,16 +253,46 @@ fn hosts_sharing_a_home_get_different_dirs() {
     a.hostname = "alpha".to_string();
     b.hostname = "beta".to_string();
     assert_ne!(runtime_dir_for(&a).0, runtime_dir_for(&b).0);
+    assert!(runtime_dir_for(&a).0.starts_with(home.path()));
+}
+
+/// `from_process` reads the real uid and a sane tmp base; the home is swapped
+/// for a scratch one before anything is resolved, so this never looks at a
+/// path under the developer's real home.
+#[test]
+fn process_env_with_scratch_home_resolves_an_absolute_per_user_dir() {
+    let home = short_tempdir(0o700);
+    let mut e = RuntimeDirEnv::from_process();
+    assert_eq!(e.uid, me());
+    assert!(e.tmp_dir.is_absolute());
+    e.home = Some(home.path().to_path_buf());
+    e.override_dir = None;
+    let (dir, source) = runtime_dir_for(&e);
+    assert_eq!(source, RuntimeDirSource::Home);
+    assert!(dir.starts_with(home.path()));
+    assert!(fits_sun_path(&dir), "{} too long", dir.display());
+    assert_ne!(dir.parent(), legacy_runtime_dir(me()).parent());
+    assert_not_under_real_home(&dir);
 }
 
 #[test]
-fn process_env_resolves_an_absolute_per_user_dir() {
-    let e = RuntimeDirEnv::from_process();
-    assert_eq!(e.uid, me());
-    let (dir, _) = runtime_dir_for(&e);
-    assert!(dir.is_absolute());
-    assert!(fits_sun_path(&dir), "{} too long", dir.display());
-    assert_ne!(dir.parent(), legacy_runtime_dir(me()).parent());
+fn override_dir_wins_and_is_still_verified() {
+    let base = short_tempdir(0o700);
+    let home = short_tempdir(0o700);
+    let tmp = short_tempdir(0o1777);
+    let mut e = env(me(), Some(home.path()), tmp.path());
+    e.override_dir = Some(base.path().join("run"));
+    assert_eq!(
+        runtime_dir_for(&e),
+        (base.path().join("run"), RuntimeDirSource::Override)
+    );
+    let dir = ensure_runtime_dir(&e).expect("own override dir");
+    assert_eq!(mode_of(&dir), 0o700);
+
+    // A foreign-owned override is refused like any other directory.
+    let mut foreign = e.clone();
+    foreign.uid = other_uid();
+    assert!(ensure_runtime_dir(&foreign).is_err());
 }
 
 #[test]

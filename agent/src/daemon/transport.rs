@@ -303,10 +303,33 @@ mod unix_impl {
     /// session daemons — inherits the same `HOME` and so resolves the same
     /// directory.
     pub fn socket_dir() -> PathBuf {
-        use termihub_core::ipc::runtime_dir::{runtime_dir_for, RuntimeDirEnv};
         static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-        DIR.get_or_init(|| runtime_dir_for(&RuntimeDirEnv::from_process()).0)
+        DIR.get_or_init(|| termihub_core::ipc::runtime_dir::runtime_dir_for(&runtime_env()).0)
             .clone()
+    }
+
+    /// The environment the socket dir is resolved from: the process's own
+    /// (`HOME`, uid, host name, and the
+    /// [`RUNTIME_DIR_ENV`](termihub_core::ipc::runtime_dir::RUNTIME_DIR_ENV)
+    /// override).
+    #[cfg(not(test))]
+    fn runtime_env() -> termihub_core::ipc::runtime_dir::RuntimeDirEnv {
+        termihub_core::ipc::runtime_dir::RuntimeDirEnv::from_process()
+    }
+
+    /// Under test, the socket dir is a per-process scratch directory in the
+    /// system tmp: unit tests must never bind into the developer's real home
+    /// (#7298), and the path stays short enough for `sun_path`. The same
+    /// pattern as the manager's test-only `default_state_path`.
+    #[cfg(test)]
+    fn runtime_env() -> termihub_core::ipc::runtime_dir::RuntimeDirEnv {
+        let mut env = termihub_core::ipc::runtime_dir::RuntimeDirEnv::from_process();
+        env.override_dir = Some(env.tmp_dir.join(format!(
+            "termihub-test-{}-{}",
+            env.uid,
+            std::process::id()
+        )));
+        env
     }
 
     /// Ensure the per-user socket directory exists (mode `0700`, owned by us) so
@@ -445,33 +468,28 @@ mod tests {
         assert!(endpoint.ends_with("session-xyz.sock"), "got {endpoint}");
     }
 
-    /// #7298 / SEC-02: the socket dir must not sit under the shared
-    /// `/tmp/termihub` parent the first user's agent used to create and own,
-    /// which locked every other user on the host out.
+    /// Guard (#7298): unit tests bind into a per-process scratch dir, never
+    /// the developer's real home or the legacy shared `/tmp/termihub`.
     #[cfg(unix)]
     #[test]
-    fn socket_dir_has_no_shared_termihub_parent() {
+    fn socket_dir_under_test_is_a_scratch_dir_outside_the_real_home() {
         let dir = socket_dir();
-        assert!(
-            !dir.starts_with("/tmp/termihub"),
-            "socket dir must not live under the shared /tmp/termihub, got {}",
-            dir.display()
-        );
-        assert!(
-            !dir.starts_with("/private/tmp/termihub/"),
-            "got {}",
-            dir.display()
-        );
-        let uid = termihub_core::ipc::runtime_dir::effective_uid();
-        let tmp_fallback = format!("termihub-{uid}");
+        if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+            assert!(
+                !dir.starts_with(&home),
+                "unit tests must not use the real HOME, got {}",
+                dir.display()
+            );
+        }
+        assert!(!dir.starts_with("/tmp/termihub"), "got {}", dir.display());
         let name = dir.file_name().map(|n| n.to_string_lossy().into_owned());
-        assert!(
-            std::env::var_os("HOME")
-                .filter(|h| !h.is_empty())
-                .is_some_and(|h| dir.starts_with(h))
-                || name.as_deref() == Some(tmp_fallback.as_str()),
-            "socket dir must be under HOME or /tmp/termihub-<uid>, got {}",
-            dir.display()
+        assert_eq!(
+            name,
+            Some(format!(
+                "termihub-test-{}-{}",
+                termihub_core::ipc::runtime_dir::effective_uid(),
+                std::process::id()
+            ))
         );
     }
 
