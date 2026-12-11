@@ -5,6 +5,7 @@
 #
 # Usage: scripts/internal/release-cut.sh <prepare|gate|watch|backmerge> <X.Y.Z>
 #                                        [--dry-run] [--pr <N>]
+#                                        [--override "<reason>"]
 #
 #   prepare <X.Y.Z>  On a clean develop that equals origin/develop, check that
 #                    origin/main is an ancestor (#6273), that no docs/changes
@@ -54,6 +55,17 @@
 #   --dry-run        Run every read-only check and print each change instead of
 #                    making it. Never waits: gate and watch report one pass.
 #   --pr <N>         gate: use PR <N> instead of looking up chore/release-X.Y.Z.
+#   --override "<reason>"
+#                    prepare only, for an emergency (maintainer decision
+#                    2026-12-11): cut even though entry conditions of
+#                    release-cut-readiness.mjs fail (the release dry run, the
+#                    develop nightly, the Update Rehearsal). Each overridden
+#                    condition is printed, and the PR body gets an "Override"
+#                    section with the reason and the list, so the merge review
+#                    sees it. The reason must not be empty. It never overrides
+#                    the clean tree, develop == origin/develop, main ancestry, the
+#                    fragments, the version sources, the CHANGELOG section, an
+#                    unreadable readiness check or the pre-push hook.
 #   -h, --help       Show this help and exit.
 #
 # It NEVER tags, merges a PR, creates or edits a release, or changes repository
@@ -72,7 +84,7 @@ POLL="${RELEASE_CUT_POLL:-60}"
 TIMEOUT="${RELEASE_CUT_TIMEOUT:-21600}"
 
 usage() {
-  sed -n '3,63p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,75p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 die() {
@@ -261,16 +273,46 @@ cmd_prepare() {
 
   # Entry conditions (#7311): a fresh green release dry run, a green nightly
   # System Integration and a green Update Rehearsal on develop. Read-only.
-  local readiness=0
-  node scripts/internal/release-cut-readiness.mjs || readiness=$?
+  # Only these can be overridden (--override, maintainer decision 2026-12-11);
+  # every check above protects correctness and always refuses.
+  local readiness=0 readiness_err failed_conditions=""
+  readiness_err="$(mktemp)"
+  node scripts/internal/release-cut-readiness.mjs 2>"$readiness_err" || readiness=$?
+  cat "$readiness_err" >&2
+  failed_conditions="$(sed -n 's/^  FAIL: //p' "$readiness_err")"
+  rm -f "$readiness_err"
   case "$readiness" in
     0) ;;
-    1) PREFLIGHT_FAILED=1 ;;
+    1)
+      if [ -n "$OVERRIDE_REASON" ]; then
+        [ -n "$failed_conditions" ] || die "the entry conditions failed without naming one" \
+          "(release-cut-readiness.mjs); refusing to override an unknown condition"
+        OVERRIDDEN="$failed_conditions"
+      else
+        PREFLIGHT_FAILED=1
+      fi
+      ;;
     *) die "could not read the release dry run and the develop lanes (see above)" ;;
   esac
 
+  if [ "$PREFLIGHT_FAILED" -ne 0 ] && [ -n "$OVERRIDDEN" ]; then
+    die "preflight failed; nothing was changed. --override covers only the entry conditions" \
+      "(release dry run, nightly, Update Rehearsal), never the other failures above"
+  fi
   [ "$PREFLIGHT_FAILED" -eq 0 ] || die "preflight failed; nothing was changed"
-  info "preflight passed"
+  if [ -n "$OVERRIDDEN" ]; then
+    local condition
+    echo "release-cut: WARNING: --override: cutting despite failed entry conditions." >&2
+    echo "release-cut: WARNING: reason: ${OVERRIDE_REASON}" >&2
+    while IFS= read -r condition; do
+      echo "release-cut: OVERRIDE: ${condition}" >&2
+    done <<<"$OVERRIDDEN"
+    info "preflight passed with overridden entry conditions (recorded in the PR body)"
+  else
+    [ -z "$OVERRIDE_REASON" ] \
+      || info "--override given, but every entry condition holds; nothing is overridden"
+    info "preflight passed"
+  fi
   report_channel
 
   # An existing PR makes the phase a no-op.
@@ -291,6 +333,11 @@ cmd_prepare() {
   fi
   if [ -n "$open_pr" ]; then
     info "the release PR #${open_pr% *} is already open: ${open_pr#* }"
+    if [ -n "$OVERRIDDEN" ]; then
+      echo "release-cut: WARNING: its body was not changed; add this Override section to it" \
+        "by hand (gh pr edit ${open_pr% *}):" >&2
+      print_override_section >&2
+    fi
     print_prepare_next
     return 0
   fi
@@ -355,6 +402,12 @@ Before merging, the maintainer ticks:
 
 Opened by \`scripts/internal/release-cut.sh prepare ${VERSION}\`.
 EOF
+  if [ -n "$OVERRIDDEN" ]; then
+    {
+      echo ""
+      print_override_section
+    } >>"$body"
+  fi
   if [ "$DRY_RUN" = true ]; then
     echo "[dry-run] would run: gh pr create --base main --head ${branch} --title \"${title}\""
     sed 's/^/[dry-run]   | /' "$body"
@@ -363,6 +416,26 @@ EOF
   fi
   rm -f "$body"
   print_prepare_next
+}
+
+# The "Override" section of the release PR body: the reason and every entry
+# condition the cut overrode, so the merge review sees both.
+print_override_section() {
+  local condition
+  echo "## Override"
+  echo ""
+  echo "This cut was prepared with \`--override\` (emergency override, maintainer decision"
+  echo "2026-12-11): the entry conditions below failed and were overridden."
+  echo ""
+  echo "Reason: ${OVERRIDE_REASON}"
+  echo ""
+  echo "Overridden entry conditions:"
+  echo ""
+  while IFS= read -r condition; do
+    echo "- ${condition}"
+  done <<<"$OVERRIDDEN"
+  echo ""
+  echo "- [ ] Reviewer: the reason justifies releasing without these conditions."
 }
 
 print_prepare_next() {
@@ -657,6 +730,8 @@ summarise_release() {
 
 DRY_RUN=false
 PR=""
+OVERRIDE_REASON=""
+OVERRIDDEN=""
 SUBCOMMAND=""
 VERSION=""
 while [ "$#" -gt 0 ]; do
@@ -673,6 +748,22 @@ while [ "$#" -gt 0 ]; do
       [ -n "${2:-}" ] || die "--pr needs a PR number"
       PR="$2"
       shift 2
+      ;;
+    --override | --override=*)
+      if [ "$1" = --override ]; then
+        [ "$#" -ge 2 ] && [ "${2#-}" = "$2" ] \
+          || die "--override needs a reason: --override \"<why this cut cannot wait>\""
+        OVERRIDE_REASON="$2"
+        shift 2
+      else
+        OVERRIDE_REASON="${1#--override=}"
+        shift
+      fi
+      # One line in the PR body; blank and whitespace-only reasons are refused.
+      OVERRIDE_REASON="$(printf '%s' "$OVERRIDE_REASON" | tr '\r\n\t' '   ' \
+        | sed 's/^ *//; s/ *$//')"
+      [ -n "$OVERRIDE_REASON" ] \
+        || die "--override needs a non-empty reason: --override \"<why this cut cannot wait>\""
       ;;
     prepare | gate | watch | backmerge)
       [ -z "$SUBCOMMAND" ] || die "only one subcommand at a time"
@@ -697,6 +788,8 @@ fi
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
   || die "'${VERSION}' is not a version like 0.1.0"
 [ -z "$PR" ] || [ "$SUBCOMMAND" = gate ] || die "--pr only applies to gate"
+[ -z "$OVERRIDE_REASON" ] || [ "$SUBCOMMAND" = prepare ] \
+  || die "--override only applies to prepare (gate grades the merged commit itself)"
 [ "$DRY_RUN" = false ] || info "dry run: nothing will be changed"
 
 SHA=""
