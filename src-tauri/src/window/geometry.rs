@@ -9,7 +9,8 @@
 //! or place a window near that point while keeping it fully on one monitor.
 //! Session restore (#7057) puts a window back at its saved rect, clamped onto
 //! a monitor that is still connected with its whole frame, title bar included
-//! (#7287).
+//! (#7287). Only the invisible resize border Windows counts into the outer
+//! rect may stick out of the work area (#7329).
 
 /// A point in physical screen coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,11 +190,20 @@ fn sane_scale(scale: f64) -> f64 {
 /// restore needs the frame to know how much room the whole window takes
 /// (#7287). The scale it was measured at lets it be resized for a monitor with
 /// a different scale factor.
+///
+/// On Windows the outer rect also counts an **invisible** resize border on the
+/// left, right and bottom (about 8 px at 100 %): a window whose visible frame
+/// is flush with the left screen edge reports `x = -8`. `border` is that
+/// border's width, so the restore can let exactly it overhang the work area
+/// (#7329). It is 0 where the platform has none.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WindowFrame {
     pub width: u32,
     pub height: u32,
-    /// The scale factor `width` and `height` were measured at.
+    /// The invisible resize border on the left, right and bottom, which
+    /// `width` and `height` include. 0 on macOS and Linux.
+    pub border: u32,
+    /// The scale factor `width`, `height` and `border` were measured at.
     pub scale: f64,
 }
 
@@ -202,17 +212,32 @@ impl WindowFrame {
     pub const NONE: WindowFrame = WindowFrame {
         width: 0,
         height: 0,
+        border: 0,
         scale: 1.0,
     };
 
-    /// The frame in physical pixels on a monitor at `scale`.
-    pub fn at_scale(self, scale: f64) -> (u32, u32) {
+    /// `value`, measured at this frame's scale, in physical pixels at `scale`.
+    fn rescale(self, value: u32, scale: f64) -> u32 {
         let (from, to) = (sane_scale(self.scale), sane_scale(scale));
         if (from - to).abs() < f64::EPSILON {
-            return (self.width, self.height);
+            return value;
         }
-        let px = |v: u32| (f64::from(v) * to / from).round().min(f64::from(u32::MAX)) as u32;
-        (px(self.width), px(self.height))
+        (f64::from(value) * to / from)
+            .round()
+            .min(f64::from(u32::MAX)) as u32
+    }
+
+    /// The frame in physical pixels on a monitor at `scale`.
+    pub fn at_scale(self, scale: f64) -> (u32, u32) {
+        (
+            self.rescale(self.width, scale),
+            self.rescale(self.height, scale),
+        )
+    }
+
+    /// The invisible resize border in physical pixels on a monitor at `scale`.
+    pub fn border_at_scale(self, scale: f64) -> u32 {
+        self.rescale(self.border, scale)
     }
 }
 
@@ -220,25 +245,28 @@ impl WindowFrame {
 /// (`scale` 1): the fallback when the live window reports none (#7287).
 ///
 /// - macOS: the 28 pt title bar; the window has no side or bottom border.
-/// - Windows: the 31 px caption plus the resize borders `outer_size` counts
-///   (about 8 px left, right and bottom).
+/// - Windows: the 31 px caption plus the invisible resize borders
+///   `outer_size` counts (8 px left, right and bottom; `border`).
 /// - Linux: a typical server-side or GTK title bar.
 #[cfg(target_os = "macos")]
 pub const FALLBACK_FRAME: WindowFrame = WindowFrame {
     width: 0,
     height: 28,
+    border: 0,
     scale: 1.0,
 };
 #[cfg(target_os = "windows")]
 pub const FALLBACK_FRAME: WindowFrame = WindowFrame {
     width: 16,
     height: 39,
+    border: 8,
     scale: 1.0,
 };
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub const FALLBACK_FRAME: WindowFrame = WindowFrame {
     width: 0,
     height: 37,
+    border: 0,
     scale: 1.0,
 };
 
@@ -251,6 +279,10 @@ const _: () = assert!(FALLBACK_FRAME.height > 0);
 /// An undecorated window has no frame. A decorated window whose sizes cannot
 /// be read, or that reports no title bar at all (some Linux window managers,
 /// or a window not mapped yet), gets `fallback` sized for `scale` instead.
+///
+/// `fallback` also says whether the platform has an invisible resize border
+/// (`fallback.border > 0`, Windows): the measured frame's border is then half
+/// of what the outer rect is wider than the inner one (#7329).
 pub fn window_frame(
     outer: Option<(u32, u32)>,
     inner: Option<(u32, u32)>,
@@ -266,26 +298,46 @@ pub fn window_frame(
         };
     }
     match (outer, inner) {
-        (Some((ow, oh)), Some((iw, ih))) if oh > ih => WindowFrame {
-            width: ow.saturating_sub(iw),
-            height: oh - ih,
-            scale,
-        },
+        (Some((ow, oh)), Some((iw, ih))) if oh > ih => {
+            let width = ow.saturating_sub(iw);
+            WindowFrame {
+                width,
+                height: oh - ih,
+                border: if fallback.border > 0 { width / 2 } else { 0 },
+                scale,
+            }
+        }
         _ => {
             let (width, height) = fallback.at_scale(scale);
             WindowFrame {
                 width,
                 height,
+                border: fallback.border_at_scale(scale),
                 scale,
             }
         }
     }
 }
 
+/// `area` grown by `border` on the left, right and bottom: where a window's
+/// outer rect may lie when its invisible resize border is allowed to overhang
+/// (#7329). The top is left alone: the title bar has no such border.
+fn grow_by_border(area: ScreenRect, border: u32) -> ScreenRect {
+    ScreenRect {
+        x: area.x.saturating_sub_unsigned(border),
+        y: area.y,
+        width: area.width.saturating_add(border.saturating_mul(2)),
+        height: area.height.saturating_add(border),
+    }
+}
+
 /// Put a window back at its saved `rect` (#7057): on the monitor that holds
 /// the window's centre, or the nearest one when that monitor is gone, shrunk
 /// and shifted so its **whole outer frame** (title bar included, #7287) lies
-/// in that monitor's work area.
+/// in that monitor's work area. Only the frame's invisible resize border
+/// (Windows, [`WindowFrame::border`]) may stick out on the left, right and
+/// bottom, so a window snapped to a screen half or sitting on the taskbar comes
+/// back to the pixel instead of 8 px inwards and shorter (#7329).
 ///
 /// `rect` is the saved form: the outer top-left corner plus the inner size,
 /// and so is the result. The frame is added to the inner size, the outer rect
@@ -313,7 +365,11 @@ pub fn place_saved_rect(
     };
     let monitor = monitor_for_point(monitors, centre)?;
     let (fw, fh) = frame.at_scale(monitor.scale_factor);
-    let outer = clamp_rect_into(outer_of((fw, fh)), monitor.work_area);
+    let area = grow_by_border(
+        monitor.work_area,
+        frame.border_at_scale(monitor.scale_factor),
+    );
+    let outer = clamp_rect_into(outer_of((fw, fh)), area);
     Some((
         ScreenRect {
             width: outer.width.saturating_sub(fw).max(1),

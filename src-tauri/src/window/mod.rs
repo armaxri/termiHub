@@ -42,6 +42,8 @@ pub mod events;
 pub mod geometry;
 #[cfg(target_os = "macos")]
 pub mod macos_terminate;
+/// The rect each window had before it was maximized (#7329).
+pub mod normal_rect;
 pub mod quit;
 /// Notice, log and recover a window whose web content process died (#4861, #6373).
 pub mod web_content;

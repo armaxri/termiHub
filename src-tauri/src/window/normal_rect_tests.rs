@@ -74,7 +74,12 @@ fn the_frames_of_the_maximize_animation_are_not_the_earlier_rect() {
     rects.observe("main", geometry(90, 60, 1100, 700), NORMAL, later(t, 0));
     rects.observe("main", geometry(40, 40, 1500, 900), NORMAL, later(t, 80));
     rects.observe("main", geometry(0, 25, 1800, 1000), NORMAL, later(t, 160));
-    rects.observe("main", geometry(0, 25, 1920, 1055), MAXIMIZED, later(t, 240));
+    rects.observe(
+        "main",
+        geometry(0, 25, 1920, 1055),
+        MAXIMIZED,
+        later(t, 240),
+    );
     assert_eq!(rects.last_normal("main", later(t, 60_000)), Some(before));
 }
 
@@ -85,11 +90,21 @@ fn a_rect_the_window_rested_at_becomes_the_earlier_rect() {
     rects.observe("main", geometry(0, 0, 800, 600), NORMAL, t);
     // Dragged: many moves, then it rests.
     for i in 0..10 {
-        rects.observe("main", geometry(i * 10, 0, 800, 600), NORMAL, later(t, 1_000 + i as u64 * 16));
+        rects.observe(
+            "main",
+            geometry(i * 10, 0, 800, 600),
+            NORMAL,
+            later(t, 1_000 + i as u64 * 16),
+        );
     }
     let rested = geometry(90, 0, 800, 600);
     // Maximized well after the drag ended.
-    rects.observe("main", geometry(0, 0, 1920, 1040), MAXIMIZED, later(t, 9_000));
+    rects.observe(
+        "main",
+        geometry(0, 0, 1920, 1040),
+        MAXIMIZED,
+        later(t, 9_000),
+    );
     assert_eq!(rects.last_normal("main", later(t, 9_001)), Some(rested));
 }
 
@@ -101,14 +116,14 @@ fn a_rect_that_rested_is_known_even_before_another_event() {
     rects.observe("main", geometry(0, 0, 800, 600), NORMAL, t);
     let moved = geometry(300, 200, 800, 600);
     rects.observe("main", moved, NORMAL, later(t, 5_000));
-    assert_eq!(
-        rects.last_normal("main", later(t, 5_000) + SETTLE),
-        Some(moved)
-    );
     // Too fresh to trust yet: the rect before it.
     assert_eq!(
         rects.last_normal("main", later(t, 5_001)),
         Some(geometry(0, 0, 800, 600))
+    );
+    assert_eq!(
+        rects.last_normal("main", later(t, 5_000) + SETTLE),
+        Some(moved)
     );
 }
 
@@ -140,7 +155,12 @@ fn a_fullscreen_window_does_not_overwrite_the_earlier_rect() {
     let t = Instant::now();
     let before = geometry(120, 80, 900, 600);
     rects.observe("main", before, NORMAL, t);
-    rects.observe("main", geometry(0, 0, 1920, 1080), Observed::Fullscreen, later(t, 3_000));
+    rects.observe(
+        "main",
+        geometry(0, 0, 1920, 1080),
+        Observed::Fullscreen,
+        later(t, 3_000),
+    );
     assert_eq!(rects.last_normal("main", later(t, 3_001)), Some(before));
 }
 
@@ -150,7 +170,10 @@ fn windows_are_tracked_apart_and_forgotten_when_closed() {
     let t = Instant::now();
     rects.observe("main", geometry(1, 1, 800, 600), NORMAL, t);
     rects.observe("window-2", geometry(2, 2, 700, 500), NORMAL, t);
-    assert_eq!(rects.last_normal("window-2", t), Some(geometry(2, 2, 700, 500)));
+    assert_eq!(
+        rects.last_normal("window-2", t),
+        Some(geometry(2, 2, 700, 500))
+    );
     rects.forget("window-2");
     assert_eq!(rects.last_normal("window-2", t), None);
     assert_eq!(rects.last_normal("main", t), Some(geometry(1, 1, 800, 600)));
