@@ -24,76 +24,30 @@ not "Up to date". The feed stand-in itself is graded without an app.
 from __future__ import annotations
 
 import json
-import threading
 import time
 import urllib.error
 import urllib.request
-from http.server import BaseHTTPRequestHandler
-from typing import Any, Mapping, Optional
+from typing import Any
 
 import pytest
 
-from termihub_harness import LocalThreadingHTTPServer, SettingsUi, SystemTest
+from termihub_harness import SettingsUi, SystemTest
+from termihub_harness.release_feed import (
+    DEVELOP_PATH,
+    FEED_COMMIT,
+    FEED_VERSION,
+    HTTP_BASE_ENV,
+    NO_STABLE_RELEASES,
+    STABLE_PATH,
+    ReleaseFeed,
+)
 
-STABLE_PATH = "/api.github.com/repos/armaxri/termiHub/releases/latest"
-DEVELOP_PATH = "/api.github.com/repos/armaxri/termiHub/releases/tags/dev-develop-latest"
-FEED_VERSION = "99.0.0"
-FEED_COMMIT = "f" * 40
 #: Past the frontend's 5 s startup check, with margin for a slow runner.
 STARTUP_QUIET_SECONDS = 9.0
-
-_RELEASES = {
-    STABLE_PATH: {
-        "tag_name": f"v{FEED_VERSION}",
-        "prerelease": False,
-        "body": "Hermetic feed release (#5388)",
-        "html_url": f"https://github.com/armaxri/termiHub/releases/tag/v{FEED_VERSION}",
-    },
-    DEVELOP_PATH: {
-        "html_url": "https://github.com/armaxri/termiHub/releases/tag/dev-develop-latest",
-        "target_commitish": FEED_COMMIT,
-        "published_at": "2099-01-01T00:00:00Z",
-    },
-}
-
-
-#: The feed while no stable release is published: only the develop pre-release.
-_NO_STABLE_RELEASES = {DEVELOP_PATH: _RELEASES[DEVELOP_PATH]}
 
 #: What the "Latest version" row reads while no check has finished
 #: (``UpdateSettings.tsx``; the "not checked" wording is #5615's).
 _NO_RESULT_YET = ("", "—", "Checking…", "Not checked yet", "Not checked since launch")
-
-
-class _Feed:
-    """A loopback GitHub-releases stand-in that records every request path."""
-
-    def __init__(self, releases: Optional[Mapping[str, Any]] = None) -> None:
-        self.paths: list[str] = []
-        self.releases = _RELEASES if releases is None else releases
-        feed = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:  # noqa: N802 - http.server API
-                feed.paths.append(self.path)
-                release = feed.releases.get(self.path)
-                body = json.dumps(release or {"message": "Not Found"}).encode()
-                self.send_response(200 if release else 404)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, *args) -> None:
-                pass
-
-        self._server = LocalThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.base = f"http://127.0.0.1:{self._server.server_address[1]}"
-        threading.Thread(target=self._server.serve_forever, daemon=True).start()
-
-    def close(self) -> None:
-        self._server.shutdown()
-        self._server.server_close()
 
 
 def _get(url: str) -> tuple[int, Any]:
@@ -106,7 +60,7 @@ def _get(url: str) -> tuple[int, Any]:
 
 # ── app-free: the feed stand-in ───────────────────────────────────────────
 def test_the_feed_serves_both_channels_and_records_each_request():
-    feed = _Feed()
+    feed = ReleaseFeed()
     try:
         status, body = _get(feed.base + STABLE_PATH)
         assert status == 200 and body["tag_name"] == f"v{FEED_VERSION}"
@@ -118,7 +72,7 @@ def test_the_feed_serves_both_channels_and_records_each_request():
 
 
 def test_a_feed_without_a_stable_release_answers_404_as_github_does():
-    feed = _Feed(_NO_STABLE_RELEASES)
+    feed = ReleaseFeed(NO_STABLE_RELEASES)
     try:
         status, body = _get(feed.base + STABLE_PATH)
         assert status == 404 and body == {"message": "Not Found"}
@@ -137,13 +91,13 @@ def test_the_no_result_wordings_do_not_hide_a_finished_check():
 
 @pytest.mark.integration
 class TestUpdateCheckAgainstALoopbackFeed(SettingsUi, SystemTest):
-    feed: _Feed
+    feed: ReleaseFeed
 
     @classmethod
     def extra_app_env(cls, request: pytest.FixtureRequest) -> dict[str, str]:
-        cls.feed = _Feed()
+        cls.feed = ReleaseFeed()
         request.addfinalizer(cls.feed.close)
-        return {"TERMIHUB_TEST_HTTP_BASE": cls.feed.base}
+        return {HTTP_BASE_ENV: cls.feed.base}
 
     _NO_RESULT_YET = _NO_RESULT_YET
 
@@ -193,13 +147,13 @@ class TestUpdateCheckAgainstALoopbackFeed(SettingsUi, SystemTest):
 class TestUpdateCheckWhenNoStableReleaseExists(SettingsUi, SystemTest):
     """#7233 in the real app: a 404 from the stable feed is a state, not a failure."""
 
-    feed: _Feed
+    feed: ReleaseFeed
 
     @classmethod
     def extra_app_env(cls, request: pytest.FixtureRequest) -> dict[str, str]:
-        cls.feed = _Feed(_NO_STABLE_RELEASES)
+        cls.feed = ReleaseFeed(NO_STABLE_RELEASES)
         request.addfinalizer(cls.feed.close)
-        return {"TERMIHUB_TEST_HTTP_BASE": cls.feed.base}
+        return {HTTP_BASE_ENV: cls.feed.base}
 
     def _latest_version_text(self) -> str:
         if not self.driver.exists("update-latest-version"):
