@@ -364,7 +364,10 @@ fn a_request_is_routed_by_the_first_resource_it_names() {
         write_a,
         route("agent.forward.data", json!({"stream_id": "a"}))
     );
-    assert!(matches!(write_a, Route::Resource(_)));
+    assert!(matches!(
+        write_a,
+        Route::Ordered(Lane::Resource(_), Access::Exclusive)
+    ));
 
     // The stream, not the target host, orders a forward connect.
     assert_eq!(
@@ -374,17 +377,220 @@ fn a_request_is_routed_by_the_first_resource_it_names() {
         ),
         route("agent.forward.data", json!({"stream_id": "s"}))
     );
-    assert_eq!(route("connections.list", json!({})), Route::General);
     assert_eq!(
-        route(
-            "connection.files.list",
-            json!({"connection_id": "c", "path": "/"})
-        ),
-        Route::General
+        route("agent.settingsUpdate", json!({})),
+        Route::Ordered(Lane::General, Access::Exclusive)
     );
     assert_eq!(route("connection.create", json!({})), Route::Independent);
     assert_eq!(
         route("tool.run", json!({"toolId": "ping"})),
         Route::Independent
+    );
+}
+
+fn route_of(method: &str, params: serde_json::Value) -> Route {
+    RequestScope::of(&request(method, params)).route().clone()
+}
+
+/// File requests are ordered by the connection they reach (#7365): one
+/// connection's requests keep their order, the agent host's readers run side
+/// by side, and a slow one delays no other connection.
+#[test]
+fn a_file_request_is_ordered_with_its_connection_only() {
+    let list_c = route_of(
+        "connection.files.list",
+        json!({"connection_id": "c", "path": "/"}),
+    );
+    assert_eq!(
+        list_c,
+        Route::Ordered(Lane::Files(Some("c".into())), Access::Exclusive),
+        "a session daemon serves one request at a time"
+    );
+    assert_eq!(
+        list_c,
+        route_of(
+            "connection.files.write_range",
+            json!({"connection_id": "c", "path": "/f", "offset": 0, "data": ""})
+        )
+    );
+    assert_ne!(
+        list_c,
+        route_of(
+            "connection.files.list",
+            json!({"connection_id": "d", "path": "/"})
+        )
+    );
+
+    let host = Lane::Files(None);
+    for (method, access) in [
+        ("connection.files.list", Access::Shared),
+        ("connection.files.read", Access::Shared),
+        ("connection.files.read_range", Access::Shared),
+        ("connection.files.stat", Access::Shared),
+        ("connection.files.realpath", Access::Shared),
+        ("connection.files.write", Access::Exclusive),
+        ("connection.files.write_range", Access::Exclusive),
+        ("connection.files.truncate", Access::Exclusive),
+        ("connection.files.delete", Access::Exclusive),
+        ("connection.files.rename", Access::Exclusive),
+        ("connection.files.mkdir", Access::Exclusive),
+        ("connection.files.set_permissions", Access::Exclusive),
+        ("connection.files.set_owner", Access::Exclusive),
+        ("connection.files.create_symlink", Access::Exclusive),
+        ("connection.files.copy", Access::Exclusive),
+    ] {
+        assert_eq!(
+            route_of(method, json!({"path": "/"})),
+            Route::Ordered(host.clone(), access),
+            "{method}"
+        );
+        assert_eq!(
+            route_of(method, json!({"connection_id": null, "path": "/"})),
+            Route::Ordered(host.clone(), access),
+            "{method} with a null connection"
+        );
+    }
+
+    assert_eq!(
+        route_of("connection.processes.list", json!({})),
+        Route::Ordered(Lane::Processes(None), Access::Shared)
+    );
+    assert_eq!(
+        route_of(
+            "connection.processes.kill",
+            json!({"connection_id": "c", "pid": 1, "signal": "term"})
+        ),
+        Route::Ordered(Lane::Processes(Some("c".into())), Access::Exclusive)
+    );
+}
+
+/// Tunnels and services have a lane each, the saved connections share one,
+/// and a listing that reads what no session-less request changes runs beside
+/// anything (#7365).
+#[test]
+fn tunnels_services_and_the_store_have_lanes_of_their_own() {
+    let tunnel = |id: &str| Lane::Tunnel(id.to_owned());
+    assert_eq!(
+        route_of("tunnel.start", json!({"tunnelId": "t", "forward": {}})),
+        Route::Ordered(tunnel("t"), Access::Exclusive)
+    );
+    assert_eq!(
+        route_of("tunnel.stop", json!({"tunnelId": "t"})),
+        Route::Ordered(tunnel("t"), Access::Exclusive)
+    );
+    assert_eq!(
+        route_of("tunnel.status", json!({"tunnelId": "u"})),
+        Route::Ordered(tunnel("u"), Access::Shared)
+    );
+
+    let service = |id: &str| Lane::Service(id.to_owned());
+    for method in [
+        "service.start",
+        "service.stop",
+        "service.pause",
+        "service.resume",
+    ] {
+        assert_eq!(
+            route_of(method, json!({"instanceId": "i"})),
+            Route::Ordered(service("i"), Access::Exclusive),
+            "{method}"
+        );
+    }
+    assert_eq!(
+        route_of("service.status", json!({"instanceId": "i"})),
+        Route::Ordered(service("i"), Access::Shared)
+    );
+    // The activity log of a hosted server belongs to its instance.
+    assert_eq!(
+        route_of("embedded_server.activity", json!({"serverId": "i"})),
+        Route::Ordered(service("i"), Access::Shared)
+    );
+    assert_eq!(
+        route_of("embedded_server.clear_activity", json!({"serverId": "i"})),
+        Route::Ordered(service("i"), Access::Exclusive)
+    );
+
+    assert_eq!(
+        route_of("connections.list", json!({})),
+        Route::Ordered(Lane::Store, Access::Shared)
+    );
+    for method in [
+        "connections.create",
+        "connections.update",
+        "connections.delete",
+        "connections.folders.create",
+        "connections.folders.update",
+        "connections.folders.delete",
+    ] {
+        assert_eq!(
+            route_of(method, json!({"id": "x"})),
+            Route::Ordered(Lane::Store, Access::Exclusive),
+            "{method}"
+        );
+    }
+
+    for method in [
+        "health.check",
+        "connection.list",
+        "connection.list_host_sessions",
+        "connection.types",
+        "agent.list_connections",
+        "agent.crash_reports.list",
+        "agent.crash_reports.read",
+        "agent.logs.list",
+        "agent.logs.read",
+        "tool.list",
+        "service.list",
+        "docker.list_containers",
+        "serial.list_ports",
+        "host.addresses",
+    ] {
+        assert_eq!(route_of(method, json!({})), Route::Independent, "{method}");
+    }
+}
+
+/// What is not known to be independent stays on the general lane, one at a
+/// time: settings, updates, a method this agent does not know, and a request
+/// whose lane id is missing or not a string.
+#[test]
+fn what_cannot_be_sorted_stays_on_the_general_lane() {
+    let general = Route::Ordered(Lane::General, Access::Exclusive);
+    for (method, params) in [
+        ("agent.settingsUpdate", json!({"settings": {}})),
+        ("agent.request_update", json!({})),
+        ("agent.request_deferred_update", json!({})),
+        ("agent.cancel_deferred_update", json!({})),
+        ("some.future.method", json!({"connection_id": "c"})),
+        ("connection.files.list", json!({"connection_id": 7})),
+        ("connection.files.list", json!({"connection_id": ["c"]})),
+        ("tunnel.start", json!({})),
+        ("tunnel.stop", json!({"tunnelId": {"id": "t"}})),
+        ("service.start", json!({"serviceId": "http_server"})),
+        ("service.stop", json!({"instanceId": 1})),
+    ] {
+        assert_eq!(
+            route_of(method, params.clone()),
+            general,
+            "{method} {params}"
+        );
+    }
+    // No params at all: the agent host.
+    let line = json!({"jsonrpc": "2.0", "id": 1, "method": "connection.files.list"}).to_string();
+    assert_eq!(
+        RequestScope::of(&line).route(),
+        &Route::Ordered(Lane::Files(None), Access::Shared)
+    );
+}
+
+/// A request that names a session is ordered with that session, whatever
+/// else it names: the lanes of #7365 sort only what names no resource.
+#[test]
+fn a_resource_wins_over_a_session_less_lane() {
+    assert_eq!(
+        route_of(
+            "connection.files.list",
+            json!({"connection_id": "c", "session_id": "a", "path": "/"})
+        ),
+        route_of("connection.write", json!({"session_id": "a"}))
     );
 }

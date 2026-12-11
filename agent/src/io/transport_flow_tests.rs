@@ -19,10 +19,13 @@ use tokio_util::sync::CancellationToken;
 use super::*;
 use crate::io::request_lanes::MAX_IN_FLIGHT;
 use crate::protocol::methods::{
-    AGENT_FORWARD_CLOSE, AGENT_FORWARD_CONNECT, AGENT_FORWARD_DATA, AGENT_SHUTDOWN,
-    CONNECTIONS_LIST, CONNECTION_ATTACH, CONNECTION_CREATE, CONNECTION_EXIT, CONNECTION_LIST,
+    AGENT_FORWARD_CLOSE, AGENT_FORWARD_CONNECT, AGENT_FORWARD_DATA, AGENT_REQUEST_UPDATE,
+    AGENT_SETTINGS_UPDATE, AGENT_SHUTDOWN, CONNECTIONS_CREATE, CONNECTIONS_LIST, CONNECTION_ATTACH,
+    CONNECTION_CREATE, CONNECTION_EXIT, CONNECTION_FILES_LIST, CONNECTION_FILES_READ,
+    CONNECTION_FILES_RENAME, CONNECTION_FILES_STAT, CONNECTION_FILES_WRITE_RANGE, CONNECTION_LIST,
     CONNECTION_MONITORING_DATA, CONNECTION_MONITORING_SUBSCRIBE, CONNECTION_OUTPUT,
-    CONNECTION_WRITE, TOOL_EVENT, TOOL_START,
+    CONNECTION_WRITE, HEALTH_CHECK, SERVICE_START, SERVICE_STATUS, SERVICE_STOP, TOOL_EVENT,
+    TOOL_START, TUNNEL_START, TUNNEL_STATUS, TUNNEL_STOP,
 };
 
 /// How long anything may take. Only a failing run waits this long.
@@ -478,26 +481,208 @@ async fn two_creates_run_side_by_side_and_each_holds_its_own_session() {
     assert_eq!(next_labels(&mut wire, 2).await, ["response:2", "out:two:0"]);
 }
 
-/// Requests that name no resource keep their order among themselves, and do
-/// not keep a session's input waiting.
+/// Requests that name no resource and have no lane of their own (settings,
+/// updates) keep their order among themselves, and do not keep a session's
+/// input waiting.
 #[tokio::test]
-async fn requests_without_a_resource_stay_serial_beside_session_input() {
+async fn requests_without_a_lane_stay_serial_beside_session_input() {
     let mut wire = Wire::start(&["a"]);
-    wire.request_in_flight(1, CONNECTION_LIST, json!({"wait": true}))
+    wire.request_in_flight(1, AGENT_SETTINGS_UPDATE, json!({"wait": true}))
         .await;
-    wire.send(2, CONNECTIONS_LIST, json!({})).await;
+    wire.send(2, AGENT_REQUEST_UPDATE, json!({})).await;
     wire.send(3, CONNECTION_WRITE, json!({"session_id": "a"}))
         .await;
 
     assert_eq!(label(&wire.next().await), "response:3");
-    wire.expect_quiet("the second listing waits for the first")
-        .await;
+    wire.expect_quiet("the update waits for the settings").await;
 
     wire.release();
     assert_eq!(
         next_labels(&mut wire, 2).await,
         ["response:1", "response:2"]
     );
+}
+
+/// A large file read on one connection delays nothing but that connection
+/// (#7365): a listing in another file-browser pane, the saved connections,
+/// the session list, a health check, a tunnel and a service are answered
+/// while it runs. The read's own connection keeps its order.
+#[tokio::test]
+async fn a_slow_file_read_delays_only_its_own_connection() {
+    let mut wire = Wire::start(&[]);
+    wire.request_in_flight(
+        1,
+        CONNECTION_FILES_READ,
+        json!({"connection_id": "c", "path": "/big", "wait": true}),
+    )
+    .await;
+    wire.send(
+        2,
+        CONNECTION_FILES_LIST,
+        json!({"connection_id": "c", "path": "/"}),
+    )
+    .await;
+    wire.send(
+        3,
+        CONNECTION_FILES_LIST,
+        json!({"connection_id": "d", "path": "/"}),
+    )
+    .await;
+    wire.send(4, CONNECTION_FILES_LIST, json!({"path": "/"}))
+        .await;
+    wire.send(5, CONNECTIONS_LIST, json!({})).await;
+    wire.send(6, CONNECTION_LIST, json!({})).await;
+    wire.send(7, HEALTH_CHECK, json!({})).await;
+    wire.send(8, TUNNEL_STATUS, json!({"tunnelId": "t"})).await;
+    wire.send(9, SERVICE_STATUS, json!({"instanceId": "i"}))
+        .await;
+
+    let mut answered = next_labels(&mut wire, 7).await;
+    answered.sort();
+    assert_eq!(
+        answered,
+        [
+            "response:3",
+            "response:4",
+            "response:5",
+            "response:6",
+            "response:7",
+            "response:8",
+            "response:9"
+        ]
+    );
+    wire.expect_quiet("the listing of the read's own connection waits for it")
+        .await;
+    assert!(!wire.started().contains(&2));
+
+    wire.release();
+    assert_eq!(
+        next_labels(&mut wire, 2).await,
+        ["response:1", "response:2"]
+    );
+}
+
+/// On the agent host a slow listing does not delay other reads, but a write
+/// waits for it and every later request of the host waits for the write: the
+/// chunks of an upload and the rename that ends it are applied in order.
+#[tokio::test]
+async fn a_host_write_waits_for_the_reads_before_it_and_holds_those_after() {
+    let mut wire = Wire::start(&[]);
+    wire.request_in_flight(
+        1,
+        CONNECTION_FILES_LIST,
+        json!({"path": "/huge", "wait": "listing"}),
+    )
+    .await;
+    wire.send(2, CONNECTION_FILES_STAT, json!({"path": "/f"}))
+        .await;
+    assert_eq!(
+        label(&wire.next().await),
+        "response:2",
+        "a read runs beside the slow listing"
+    );
+
+    wire.send(
+        3,
+        CONNECTION_FILES_WRITE_RANGE,
+        json!({"path": "/f", "offset": 0, "data": "", "wait": "write"}),
+    )
+    .await;
+    wire.send(
+        4,
+        CONNECTION_FILES_RENAME,
+        json!({"old_path": "/f", "new_path": "/g"}),
+    )
+    .await;
+    wire.send(5, CONNECTION_FILES_STAT, json!({"path": "/g"}))
+        .await;
+    wire.expect_quiet("the write waits for the listing").await;
+    assert_eq!(wire.started(), [1, 2]);
+
+    wire.open("listing");
+    assert_eq!(label(&wire.next().await), "response:1");
+    wire.expect_quiet("the rename and the stat wait for the write")
+        .await;
+    assert_eq!(wire.started(), [1, 2, 3]);
+
+    wire.open("write");
+    assert_eq!(
+        next_labels(&mut wire, 3).await,
+        ["response:3", "response:4", "response:5"]
+    );
+    assert_eq!(wire.started(), [1, 2, 3, 4, 5]);
+}
+
+/// A slow `tunnel.start` or `service.start` delays the later requests of
+/// that tunnel or service only, and a change to the saved connections is
+/// seen by the listing sent after it.
+#[tokio::test]
+async fn a_slow_start_delays_only_its_own_tunnel_or_service() {
+    let mut wire = Wire::start(&[]);
+    wire.request_in_flight(1, TUNNEL_START, json!({"tunnelId": "t", "wait": "tunnel"}))
+        .await;
+    wire.request_in_flight(
+        2,
+        SERVICE_START,
+        json!({"instanceId": "i", "wait": "service"}),
+    )
+    .await;
+    wire.request_in_flight(3, CONNECTIONS_CREATE, json!({"name": "n", "wait": "store"}))
+        .await;
+    wire.send(4, TUNNEL_STOP, json!({"tunnelId": "t"})).await;
+    wire.send(5, SERVICE_STOP, json!({"instanceId": "i"})).await;
+    wire.send(6, CONNECTIONS_LIST, json!({})).await;
+    wire.send(7, TUNNEL_STATUS, json!({"tunnelId": "u"})).await;
+    wire.send(8, SERVICE_STATUS, json!({"instanceId": "j"}))
+        .await;
+
+    let mut answered = next_labels(&mut wire, 2).await;
+    answered.sort();
+    assert_eq!(answered, ["response:7", "response:8"]);
+    wire.expect_quiet("each stop and the listing wait for their own lane")
+        .await;
+
+    wire.open("store");
+    assert_eq!(
+        next_labels(&mut wire, 2).await,
+        ["response:3", "response:6"]
+    );
+    wire.open("service");
+    assert_eq!(
+        next_labels(&mut wire, 2).await,
+        ["response:2", "response:5"]
+    );
+    wire.open("tunnel");
+    assert_eq!(
+        next_labels(&mut wire, 2).await,
+        ["response:1", "response:4"]
+    );
+}
+
+/// The lanes keep the loop's bounds: with more readers of one lane than may
+/// run, at most the bound is in flight, the loop stops reading past what it
+/// may hold, and every request is answered.
+#[tokio::test]
+async fn readers_of_one_lane_keep_the_bounds() {
+    let mut wire = Wire::start(&[]);
+    let total = 400;
+    for id in 0..total {
+        wire.send(
+            id,
+            CONNECTION_FILES_LIST,
+            json!({"path": "/", "wait": true}),
+        )
+        .await;
+    }
+    tokio::time::sleep(QUIET).await;
+    assert_eq!(wire.started().len(), MAX_IN_FLIGHT);
+
+    wire.release();
+    let mut answered = HashSet::new();
+    for _ in 0..total {
+        answered.insert(wire.next().await["id"].as_u64().expect("a response"));
+    }
+    assert_eq!(answered.len() as u64, total, "every request is answered");
 }
 
 /// A request that concerns the whole agent runs alone: after everything read
