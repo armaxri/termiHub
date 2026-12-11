@@ -23,11 +23,12 @@
 //!   write with [`ConnectionType::interrupt_io`] if it has to.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::Duration;
 
 use termihub_core::connection::ConnectionType;
-use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
 use tracing::{debug, warn};
 
 /// Input bytes that may wait for the backend before readers wait for room.
@@ -109,7 +110,9 @@ impl InputSender {
 pub struct InputWriter {
     sender: InputSender,
     stop: Arc<AtomicBool>,
-    done: Option<oneshot::Receiver<()>>,
+    /// Reports (by a message or by hanging up) that the thread has let go of
+    /// the connection.
+    done: Option<Receiver<()>>,
 }
 
 impl InputWriter {
@@ -123,7 +126,7 @@ impl InputWriter {
         let capacity = capacity.clamp(1, Semaphore::MAX_PERMITS);
         let (tx, rx) = mpsc::unbounded_channel();
         let stop = Arc::new(AtomicBool::new(false));
-        let (done_tx, done_rx) = oneshot::channel();
+        let (done_tx, done_rx) = std::sync::mpsc::sync_channel(1);
         let span = tracing::Span::current();
         let thread_stop = stop.clone();
         let spawned = std::thread::Builder::new()
@@ -163,15 +166,17 @@ impl InputWriter {
     /// disconnect. Returns whether the writer finished within the bounds.
     pub async fn shutdown(&mut self, connection: &dyn ConnectionType) -> bool {
         self.signal_stop();
-        let Some(mut done) = self.done.take() else {
+        let Some(done) = self.done.take() else {
             return true;
         };
-        if tokio::time::timeout(STOP_GRACE, &mut done).await.is_ok() {
-            return true;
-        }
+        let done = match wait_for_thread(done, STOP_GRACE).await {
+            Waited::Finished => return true,
+            Waited::Failed => return false,
+            Waited::Running(done) => done,
+        };
         debug!("Input write still in progress; interrupting the backend's I/O");
         connection.interrupt_io();
-        tokio::time::timeout(STOP_BOUND, done).await.is_ok()
+        matches!(wait_for_thread(done, STOP_BOUND).await, Waited::Finished)
     }
 
     /// Tell the thread to stop, refuse new input and wake an idle thread.
@@ -189,6 +194,38 @@ impl Drop for InputWriter {
     fn drop(&mut self) {
         self.signal_stop();
     }
+}
+
+/// How a wait for the writer thread ended.
+enum Waited {
+    /// The thread let go of the connection.
+    Finished,
+    /// The bound passed first; the thread can still be waited on.
+    Running(Receiver<()>),
+    /// The wait itself could not run.
+    Failed,
+}
+
+/// Wait up to `bound` of wall-clock time for the writer thread to let go of
+/// the connection.
+///
+/// The thread runs in real time, so its bounds are measured in real time, on
+/// the blocking pool. A `tokio::time::timeout` here elapsed at once under a
+/// paused test clock: the runtime saw nothing to do while the thread was
+/// still waking, auto-advanced past the grace and the bound, and the kill
+/// looked hung. Tokio does not auto-advance while a blocking task runs.
+async fn wait_for_thread(done: Receiver<()>, bound: Duration) -> Waited {
+    let waited = tokio::task::spawn_blocking(move || match done.recv_timeout(bound) {
+        // A thread that hung up without a message (it panicked, or never
+        // started) holds no connection either.
+        Ok(()) | Err(RecvTimeoutError::Disconnected) => Waited::Finished,
+        Err(RecvTimeoutError::Timeout) => Waited::Running(done),
+    })
+    .await;
+    waited.unwrap_or_else(|e| {
+        warn!("Waiting for the input writer thread failed: {e}");
+        Waited::Failed
+    })
 }
 
 /// The writer thread: write each queued slice in order until stopped or the
