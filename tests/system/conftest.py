@@ -835,8 +835,8 @@ def ssh_x11_fixtures():
 @pytest.fixture(scope="session")
 @tool_preflight.fixture_needs("docker")
 def ssh_banner_fixtures():
-    """Pre-auth-banner / MOTD SSH container (port 2206), or on the macOS
-    native target the fixture's ``banner`` host (#5423)."""
+    """Pre-auth-banner / MOTD SSH container (port 2206), or on the macOS and
+    Windows native target the fixture's ``banner`` host (#5423, #7324)."""
     native = _native_system_hosts("ssh_banner_fixtures")
     if native is not None:
         return native
@@ -844,12 +844,13 @@ def ssh_banner_fixtures():
 
 
 def _native_system_hosts(fixture):
-    """The native target's hosts for ``fixture`` on macOS (#5423), else None.
+    """The native target's hosts for ``fixture`` where it serves them (macOS,
+    #5423; the banner and SFTP-only hosts on Windows too, #7324), else None.
 
     Off CI a host that cannot come up (no root ``--password-login`` fixture)
     skips the suite; on CI it errors, like the container fixtures.
     """
-    if NATIVE_SSH_TARGET is None or not native_ssh.serves_hosts():
+    if NATIVE_SSH_TARGET is None or not native_ssh.serves_host(fixture):
         return None
     try:
         return native_system_hosts(NATIVE_SSH_TARGET, fixture)
@@ -926,7 +927,8 @@ def ssh_permission_fixtures():
 @tool_preflight.fixture_needs("docker")
 def ssh_sftp_only_fixtures():
     """The SFTP-only SSH container (2215, ``ForceCommand internal-sftp``), or
-    on the macOS native target the fixture's ``sftponly`` host (#5423)."""
+    on the macOS and Windows native target the fixture's ``sftponly`` host
+    (#5423, #7324)."""
     native = _native_system_hosts("ssh_sftp_only_fixtures")
     if native is not None:
         return native
