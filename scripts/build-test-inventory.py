@@ -137,7 +137,7 @@ FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     "embedded servers": ("embedded_services", "transfer", "ftp_insecure"),
     "network tools": ("network_tools",),
     "workspace / automation": ("workflow", "workspace", "automation", "schedule"),
-    "remote agent": ("agent",),
+    "remote agent": ("agent", "product_run_raspberry_pi"),
     "connection editor": (
         "connection_editor",
         "connection_crud",
@@ -255,6 +255,7 @@ MACHINERY_CATEGORIES = frozenset(
         "product_run_capture_guard",
         "product_run_machinery",
         "product_run_phase3_machinery",
+        "product_run_raspberry_pi_helpers",
         "product_run_review",
         "product_run_review_loop",
         "product_run_settle",
