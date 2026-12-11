@@ -429,6 +429,17 @@ How the lanes that grade `develop` fire anyway:
 - Its **heartbeat** (`scripts/internal/scheduled-lanes-heartbeat.mjs`) fails the
   run when a lane has no successful `develop` run within 36 h (daily) or 8 days
   (weekly). A red "Scheduled Lanes" run means a nightly gate is dark or failing.
+  Its report lists what is **newly red** (the lane's run before was green) apart
+  from what is **still red**, each with the commit range since the lane's last
+  green run.
+- The **red tracker** (`scripts/internal/develop-red-tracker.mjs`) keeps one
+  issue labelled `ci-red` per failing job on `develop`. It opens the issue when
+  the job turns red, keeps its description current while the job stays red
+  (failed step, newest red run, commits since the last green run), comments when
+  the failing step changes, and closes it when the job is green again. It only
+  reports; it never merges, reverts or re-runs anything. Code Quality's last job
+  runs it for its own jobs; the dispatcher runs it for the other lanes. If a job
+  is removed or renamed, close its issue by hand.
 - The **drift guard** (`scripts/internal/check-scheduled-lane-drift.mjs`)
   annotates every scheduled workflow that is missing from `main` or whose `on:`
   block differs there (`on-differs`), and a lane whose own schedule grades

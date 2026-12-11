@@ -49,6 +49,7 @@ export const GATE_EXCLUDED = {
   "frontend-coverage": "post-merge only (CI strategy 2026-12-08); never runs on a PR",
   "visual-checks": "post-merge only (lean PR lane, 2026-12-09); never runs on a PR",
   "cmd-scripts-windows": "post-merge only (lean PR lane, 2026-12-09); never runs on a PR",
+  "develop-red-tracker": "reports develop's red jobs as issues (#7309); never runs on a PR",
 };
 
 /** Job results that count as a pass. */

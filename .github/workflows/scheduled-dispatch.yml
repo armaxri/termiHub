@@ -71,7 +71,8 @@ concurrency:
   cancel-in-progress: false
 
 # Least privilege (CI-010): dispatching needs actions: write; the heartbeat only
-# reads runs. Checkout only for the scripts.
+# reads runs. Checkout only for the scripts. The red-tracker job sets its own
+# token: it may write issues and may not dispatch.
 permissions:
   contents: read
   actions: write
@@ -120,3 +121,48 @@ jobs:
           fi
           node scripts/internal/scheduled-lanes-heartbeat.mjs "${mode[@]}" --check \
             --repo "$GITHUB_REPOSITORY" --summary "$GITHUB_STEP_SUMMARY"
+
+  # One tracking issue per red job of the lanes (#7309): opened when a job turns
+  # red, kept current while it stays red, closed when it is green again. It
+  # reports only. code-quality.yml is left out: its own last job reports its
+  # jobs the moment a develop run ends. Runs after the heartbeat, whatever its
+  # verdict (a red heartbeat is exactly when this matters).
+  red-tracker:
+    name: Develop Red Tracker (lanes)
+    needs: dispatch
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One sync at a time, so a push run and a cron run cannot open the same
+    # issue twice. A newer waiting sync replaces an older waiting one.
+    concurrency:
+      group: develop-red-tracker-lanes
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      # The same ref as the dispatch job: develop's lane list.
+      - name: Checkout develop
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') && github.ref || 'develop' }}
+          sparse-checkout: |
+            scripts/internal/develop-red-tracker.mjs
+            scripts/internal/is-main-module.mjs
+            scripts/internal/scheduled-lanes.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+
+      - name: Sync the tracking issues of the lanes' jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          node scripts/internal/develop-red-tracker.mjs --lanes --except code-quality.yml
+          --repo "$GITHUB_REPOSITORY" --summary "$GITHUB_STEP_SUMMARY"

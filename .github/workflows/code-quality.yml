@@ -33,7 +33,8 @@ concurrency:
 
 # Least-privilege token (CI-010). Every job here only checks out, builds, tests,
 # and lints the tree — none comment on the PR, publish check runs, push, or
-# upload SARIF — so a read-only token is all that is needed.
+# upload SARIF — so a read-only token is all that is needed. The one exception
+# is develop-red-tracker, whose own token may also write issues.
 permissions:
   contents: read
 
@@ -2295,6 +2296,69 @@ jobs:
         run: |
           BASE=$(git merge-base HEAD origin/${{ github.base_ref }})
           pnpm exec commitlint --from "$BASE" --to ${{ github.sha }} --verbose
+
+  # One tracking issue per red develop job (#7309). Develop is graded after the
+  # merge, so a red run is the alarm; with several jobs red for different
+  # reasons a new failure adds no signal. This last job of a develop run (push
+  # or dispatch, never a PR) keeps one `ci-red` issue per failing job: opened
+  # when the job turns red, its description kept current while it stays red,
+  # closed when it is green again. It reports only: nothing is merged, reverted
+  # or re-run. It needs every job it reports on (develop-red-tracker.test.mjs
+  # enforces the list) and reads their results from the jobs API. It never fails
+  # the run because a job is red; only a failed API call fails it.
+  # scheduled-dispatch.yml runs the same script for the other lanes.
+  develop-red-tracker:
+    name: Develop Red Tracker
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs:
+      - changes
+      - rust-quality
+      - rust-quality-windows
+      - rdp-sidecar-quality
+      - frontend-quality
+      - visual-checks
+      - terminal-glyph-checks
+      - bundle-size
+      - plugin-fuzz-check
+      - shellcheck
+      - actionlint
+      - cmd-scripts-windows
+      - tests
+      - frontend-tests
+      - frontend-coverage
+      - agent-live-windows
+      - system-test-machinery
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/develop'
+    # One sync at a time, so two runs ending together cannot open the same issue
+    # twice. A newer waiting sync replaces an older waiting one; it reads the
+    # newest runs, so nothing is lost.
+    concurrency:
+      group: develop-red-tracker-code-quality
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+
+    steps:
+      - name: Checkout the tracker script
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # Keep this list in sync with develop-red-tracker.mjs's local imports.
+          sparse-checkout: |
+            scripts/internal/develop-red-tracker.mjs
+            scripts/internal/is-main-module.mjs
+            scripts/internal/scheduled-lanes.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Sync the tracking issues of this workflow's jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          node scripts/internal/develop-red-tracker.mjs --workflow code-quality.yml
+          --run "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --summary "$GITHUB_STEP_SUMMARY"
 
   # Aggregate gate (#3678): the ONE check branch protection requires for the
   # per-PR test legs. Matrix legs depend on the changed areas, so no leg name can
