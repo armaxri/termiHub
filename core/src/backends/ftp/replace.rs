@@ -34,13 +34,16 @@ pub enum FtpUploadPlan {
     InPlace { existed: bool },
 }
 
-/// Which servers let `RNTO` replace an existing file, by (host, port, user).
-fn overwrite_memo() -> &'static Mutex<HashMap<(String, u16, String), bool>> {
-    static MEMO: OnceLock<Mutex<HashMap<(String, u16, String), bool>>> = OnceLock::new();
+/// A server: host, port, user.
+type ServerKey = (String, u16, String);
+
+/// Which servers let `RNTO` replace an existing file.
+fn overwrite_memo() -> &'static Mutex<HashMap<ServerKey, bool>> {
+    static MEMO: OnceLock<Mutex<HashMap<ServerKey, bool>>> = OnceLock::new();
     MEMO.get_or_init(Mutex::default)
 }
 
-fn server_key(config: &FtpConfig) -> (String, u16, String) {
+fn server_key(config: &FtpConfig) -> ServerKey {
     (config.host.clone(), config.port, config.username.clone())
 }
 
