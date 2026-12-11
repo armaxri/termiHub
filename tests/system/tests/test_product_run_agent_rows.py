@@ -18,7 +18,7 @@ The grade, against the run's native sshd:
 3. connecting an agent whose host has no agent yet: the dialog names the host,
    shows an info icon and Enter runs Set up agent; the row stays neutral
    ("Agent not installed", Set up agent), its reason line names the host and
-   says it once, with one Set up agent (#7262);
+   says it once, with one Set up agent and no empty line under it (#7262);
 4. a connected agent with nothing saved: "+" and one "…" menu (New folder,
    Disconnect, Shutdown in it), and "No connections yet. New connection".
 
@@ -47,6 +47,7 @@ from termihub_harness import (
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.agent_deploy import AgentDeployUi, reap_agents_under
 from termihub_harness.product_run.agent_rows import (
+    ExpandedState,
     expand_agent_row,
     expanded_row_ready,
     expanded_row_wait_label,
@@ -293,12 +294,15 @@ class TestProductRunAgentRows(
             key_path=str(native.client_key), **kw,
         )
 
-    def _expand(self, agent_id: str) -> None:
-        """Expand the (content-free) agent until its empty line shows."""
-        empty = f"agent-empty-{agent_id}"
-        if not self.driver.exists(empty):
-            self.driver.click(f"agent-name-{agent_id}")  # the row's toggle
-        self.wait(lambda: self.driver.exists(empty), what="the agent's empty line")
+    def _expand(self, agent_id: str, *, state: ExpandedState = "empty") -> None:
+        """Expand the (content-free) agent until it shows what ``state`` puts under it.
+
+        Its empty line; for a not-installed agent its reason line, which has
+        no empty line under it (#7262).
+        """
+        expand_agent_row(self.driver, agent_id)
+        self.wait(lambda: expanded_row_ready(self.driver, agent_id, state=state),
+                  what=expanded_row_wait_label(state))
 
     def test_10_name_gets_the_width(self):
         with self.step(
@@ -396,7 +400,7 @@ class TestProductRunAgentRows(
             if auto_opened:
                 problems.append("the error dialog opened by itself after the connect (#6184)")
 
-            self._expand(agent["id"])
+            self._expand(agent["id"], state="not-installed")
             row = read_agent_row(self.driver, agent["id"])
             self.evidence(f"row dot {row['dot_class']!r} {row['dot_label']!r}; "
                           f"reason {row['reason_text']!r}; empty {row['empty_text']!r}; "
@@ -406,6 +410,7 @@ class TestProductRunAgentRows(
             # #7262: the reason line says it once, naming the host; no second
             # "not installed … yet" line with its own Set up agent under it.
             problems += not_installed_once_problems(row)
+            problems += not_installed_empty_line_problems(row)
             if SSH_HOST not in (row["reason_text"] or ""):
                 problems.append(f"the reason line does not name the host {SSH_HOST!r}")
             assert not problems, "; ".join(problems)
