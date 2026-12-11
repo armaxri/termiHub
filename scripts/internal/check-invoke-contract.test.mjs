@@ -21,6 +21,8 @@ import {
   isProductionTsFile,
   parseTsSource,
   checkRepo,
+  findMainThreadFileCommands,
+  SYNC_FILE_COMMAND_ALLOWLIST,
 } from "./check-invoke-contract.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -146,6 +148,75 @@ describe("parseRustCommands", () => {
 
   it("handles generics, extra attributes, `mut` bindings and nested types", () => {
     expect(byName.generic_cmd.params.map((p) => p.key)).toEqual(["bufferSize", "map", "onEvent"]);
+  });
+});
+
+describe("findMainThreadFileCommands (#7306)", () => {
+  const FILES_RS = `
+/// Lists a folder: one call that can wait on a dead network drive.
+#[tauri::command]
+pub fn local_list_dir(path: String) -> Result<Vec<FileEntry>, TerminalError> {
+    crate::files::local::list_dir(&path)
+}
+
+#[tauri::command]
+pub async fn local_stat(path: String) -> Result<FileEntry, TerminalError> {
+    todo!()
+}
+
+// An async word in a comment does not count.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn local_delete(path: String, is_directory: bool) -> Result<(), TerminalError> {
+    todo!()
+}
+
+#[tauri::command(async)]
+pub fn local_mkdir(path: String) -> Result<(), TerminalError> {
+    todo!()
+}
+
+#[tauri::command]
+pub fn get_home_dir() -> Result<String, TerminalError> {
+    todo!()
+}
+`;
+
+  it("records whether a command is async", () => {
+    const byName = Object.fromEntries(parseRustCommands(FILES_RS).map((c) => [c.name, c.isAsync]));
+    expect(byName).toEqual({
+      local_list_dir: false,
+      local_stat: true,
+      local_delete: false,
+      local_mkdir: true,
+      get_home_dir: false,
+    });
+  });
+
+  it("reports the synchronous commands of a guarded file, allowlist aside", () => {
+    const problems = findMainThreadFileCommands({ "commands/files.rs": FILES_RS });
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toContain("command 'local_delete' in commands/files.rs is synchronous");
+    expect(problems[1]).toContain("command 'local_list_dir' in commands/files.rs is synchronous");
+  });
+
+  it("matches the file by its path on Windows too, and leaves other files alone", () => {
+    expect(findMainThreadFileCommands({ "commands\\files.rs": FILES_RS })).toHaveLength(2);
+    expect(findMainThreadFileCommands({ "commands/plugin.rs": FILES_RS })).toEqual([]);
+  });
+
+  it("honours a caller's allowlist and keeps the built-in one short", () => {
+    const allow = new Map([
+      ["local_delete", "test"],
+      ["local_list_dir", "test"],
+      ["get_home_dir", "test"],
+    ]);
+    expect(findMainThreadFileCommands({ "commands/files.rs": FILES_RS }, allow)).toEqual([]);
+    // No local filesystem command may hide in the allowlist.
+    for (const name of SYNC_FILE_COMMAND_ALLOWLIST.keys()) {
+      expect(name.startsWith("local_")).toBe(false);
+      expect(name.startsWith("watch_")).toBe(false);
+    }
   });
 });
 
