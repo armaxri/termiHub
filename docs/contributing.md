@@ -295,7 +295,12 @@ jobs pass the gate. The job summary of `Detect Changed Areas` shows
 
 **So a green PR proves:** formatting, Clippy (Linux) and lint are clean; the
 PR's Rust tests pass on Linux; the vitest suite and its coverage floors pass
-(on Linux); TypeScript type-checks (tsc) and Clippy passes on Linux.
+(on Linux); TypeScript type-checks (tsc) and Clippy passes on Linux. The
+Windows-only Rust of `termihub-core` and `termihub-agent` also compiles and
+passes Clippy: Rust Code Quality lints both crates for `x86_64-pc-windows-gnu`
+on its Linux runner (`scripts/internal/windows-target-clippy.sh`, #7321). Run
+the same script locally with the `x86_64-pc-windows-gnu` target and a mingw-w64
+compiler installed.
 
 **It does NOT prove** (these run only post-merge): the Linux release compile
 and Vite production bundle (Build on ubuntu-latest); the rendered visual checks
@@ -304,7 +309,8 @@ and the `release-check.cmd` gates; plugin package-then-load and the sandbox
 escape probe on any OS (Plugin Packaging) and the example plugin packaging step
 of Rust Code Quality; the RDP sidecar's RUSTSEC advisory check for PRs that do
 not touch its lockfile; the per-feature rustdoc builds; Rust tests and vitest on
-**macOS** and **Windows**; Windows clippy (Rust Code Quality (Windows)) and the
+**macOS** and **Windows**; Windows clippy of the desktop crate and of MSVC-only
+code (Rust Code Quality (Windows)) and the
 Windows live-agent TCP tests (Agent Live Tests (Windows, serial)), #5465;
 release compiles/installers on macOS, Windows
 and Linux arm64 (Dev Build); the Windows and macOS agent builds; the workspace

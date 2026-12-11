@@ -170,10 +170,14 @@ jobs:
         uses: ./.github/actions/setup-rust
         with:
           components: rustfmt, clippy
+          # For the Windows-target clippy below (#7321).
+          targets: x86_64-pc-windows-gnu
 
       - name: Make apt retry downloads
         uses: ./.github/actions/apt-retries
 
+      # gcc-mingw-w64-x86-64: the C cross compiler of the Windows-target clippy
+      # below (#7321); aws-lc-sys and ring compile C for the target.
       - name: Install system dependencies
         run: |
           sudo apt-get update
@@ -183,7 +187,8 @@ jobs:
             wget \
             libgtk-3-dev \
             libayatana-appindicator3-dev \
-            librsvg2-dev
+            librsvg2-dev \
+            gcc-mingw-w64-x86-64
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
@@ -204,6 +209,19 @@ jobs:
       - name: Run Clippy (linter)
         if: env.AREA_RUST_LINT == 'true'
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+
+      # Windows-only Rust, compiled and linted before the merge (#7321). No
+      # Windows runner is on the PR lane (#5465), so `cfg(windows)` code was
+      # first compiled on develop: a function dead on Windows only kept develop
+      # red for five runs and hid the other Windows results. This lints
+      # termihub-core and termihub-agent for x86_64-pc-windows-gnu on this Linux
+      # runner (mingw-w64 for the C dependencies). The script says why -gnu and
+      # not -msvc, and why src-tauri is left out; Rust Code Quality (Windows)
+      # still lints the whole workspace on MSVC after the merge. A check-only
+      # build of two crates: about 1.5 min cold, seconds from the cache.
+      - name: Clippy for the Windows target (core + agent, hosted on Linux)
+        if: env.AREA_RUST_LINT == 'true'
+        run: scripts/internal/windows-target-clippy.sh
 
       # Guards #868 + #1499: builds termihub-core with individual opt-in features
       # *in isolation*, which the --all-features jobs above cannot do because
