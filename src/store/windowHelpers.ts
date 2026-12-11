@@ -24,7 +24,7 @@ import {
   collectWindowLayouts,
   restoreWindowGeometry,
 } from "@/services/api";
-import { assembleWindowedGroups } from "@/utils/windowPersistence";
+import { assembleWindowedGroups, promoteSaverToMain } from "@/utils/windowPersistence";
 import type { CapturedWindowLayout, WindowRestorePlanEntry } from "@/utils/windowPersistence";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
 import type { AppState } from "./appStore";
@@ -61,7 +61,8 @@ export async function captureAllWindows(
   ownGroups: WorkspaceTabGroupDef[],
   activeGroupIndex: number
 ): Promise<{ tabGroups: WorkspaceTabGroupDef[]; windows?: WorkspaceWindowDef[] }> {
-  let layouts: CapturedWindowLayout[] = [{ windowId: currentWindowLabel(), tabGroups: ownGroups }];
+  const ownLabel = currentWindowLabel();
+  let layouts: CapturedWindowLayout[] = [{ windowId: ownLabel, tabGroups: ownGroups }];
   try {
     await reportWindowLayout(ownGroups, activeGroupIndex);
     const reports = await collectWindowLayouts();
@@ -78,7 +79,8 @@ export async function captureAllWindows(
       `window layout aggregation unavailable, saving own window only: ${errorMessage(err)}`
     );
   }
-  return assembleWindowedGroups(layouts);
+  // With no `main` window open, this (saving) window takes its place (#7303).
+  return assembleWindowedGroups(promoteSaverToMain(layouts, ownLabel));
 }
 
 /**

@@ -235,15 +235,45 @@ fn only_a_changed_secondary_layout_nudges() {
     let sink = RecordingSink::new(&wm);
     let groups = json!([{"tabs": []}]);
 
-    // The main window never nudges itself (no re-save loop).
-    report_window_layout_for(&wm, &sink, "main", groups.clone(), 0).unwrap();
+    // The saving window never nudges itself (no re-save loop).
+    report_window_layout_for(&wm, &sink, "main", Some("main"), groups.clone(), 0).unwrap();
     assert!(sink.names().is_empty());
 
-    report_window_layout_for(&wm, &sink, "win-1", groups.clone(), 0).unwrap();
+    report_window_layout_for(&wm, &sink, "win-1", Some("main"), groups.clone(), 0).unwrap();
     assert_eq!(sink.names(), vec!["window-layout-changed"]);
 
     // An unchanged report is quiet.
-    report_window_layout_for(&wm, &sink, "win-1", groups, 0).unwrap();
+    report_window_layout_for(&wm, &sink, "win-1", Some("main"), groups, 0).unwrap();
+    assert_eq!(sink.names(), vec!["window-layout-changed"]);
+}
+
+#[test]
+fn the_elected_saver_does_not_nudge_itself_once_main_is_gone() {
+    // #7303: with `main` closed, `win-1` saves. Its own reports are quiet and
+    // every other window's change reaches it.
+    let wm = WindowManager::new();
+    let sink = RecordingSink::new(&wm);
+
+    report_window_layout_for(
+        &wm,
+        &sink,
+        "win-1",
+        Some("win-1"),
+        json!([{"tabs": [1]}]),
+        0,
+    )
+    .unwrap();
+    assert!(sink.names().is_empty());
+
+    report_window_layout_for(
+        &wm,
+        &sink,
+        "win-2",
+        Some("win-1"),
+        json!([{"tabs": [2]}]),
+        0,
+    )
+    .unwrap();
     assert_eq!(sink.names(), vec!["window-layout-changed"]);
 }
 

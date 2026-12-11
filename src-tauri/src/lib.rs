@@ -914,6 +914,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::window::report_window_tab_count,
             commands::window::report_window_layout,
             commands::window::collect_window_layouts,
+            commands::window::is_session_saver,
             commands::window::take_pending_window_restore,
             commands::window::take_pending_handoffs,
             commands::window::send_handoff_to_window,
@@ -1303,6 +1304,12 @@ pub fn run() -> anyhow::Result<()> {
                         use crate::window::events::WindowEventSink;
                         if let Err(e) = handle.windows_changed() {
                             tracing::warn!("Failed to emit windows-changed on destroy: {e}");
+                        }
+                        // The session no longer holds the destroyed window:
+                        // the saving window re-persists it now (#7303), rather
+                        // than at some later layout change.
+                        if let Err(e) = handle.window_layout_changed() {
+                            tracing::debug!("Failed to emit window-layout-changed on destroy: {e}");
                         }
                         // The destroyed window's sessions were just released
                         // (release_all_for_window above), so push the ownership

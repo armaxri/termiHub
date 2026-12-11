@@ -145,6 +145,31 @@ export function hasWindowDimension(
 }
 
 /**
+ * Give the saving window the main role in the saved document when no `main`
+ * window is open (#7303).
+ *
+ * The persisted `windowId` is a logical key and a restore always reuses the
+ * primary window for the `main` entry. Once the window labelled `main` is gone
+ * (closed while others stayed open, or replaced by a macOS Dock reopen), saving
+ * the runtime labels as they are would leave the document without a main entry:
+ * the next start would show an empty primary window and spawn every saved
+ * window beside it. So the saving window (`ownWindowId`) is recorded as main
+ * and listed first. With a `main` slice present the layouts are returned as is.
+ */
+export function promoteSaverToMain(
+  layouts: CapturedWindowLayout[],
+  ownWindowId: string
+): CapturedWindowLayout[] {
+  if (layouts.some((l) => l.windowId === MAIN_WINDOW_LABEL)) return layouts;
+  const own = layouts.find((l) => l.windowId === ownWindowId);
+  if (!own) return layouts;
+  return [
+    { ...own, windowId: MAIN_WINDOW_LABEL },
+    ...layouts.filter((l) => l.windowId !== ownWindowId),
+  ];
+}
+
+/**
  * Assemble every open window's captured layout slice into the single windowed
  * document persisted to a workspace / last session (#1925).
  *
