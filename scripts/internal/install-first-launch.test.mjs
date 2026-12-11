@@ -1,10 +1,13 @@
 // Guards the Windows/Linux install steps and the system requirements against drift
 // between the release body, README.md and CHANGELOG.md (#7212).
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import {
+  DEV_BUILD_VERSION,
   LINUX_GLIBC_FLOOR,
   REQUIREMENTS_README_BEGIN,
   REQUIREMENTS_README_END,
@@ -13,6 +16,7 @@ import {
   WINDOWS_README_BEGIN,
   WINDOWS_README_END,
   linuxInstallSteps,
+  renderDevBuildNote,
   renderForArgs,
   renderReadmeBlocks,
   renderReleaseBody,
@@ -23,6 +27,7 @@ const repoFile = (rel) => readFileSync(path.join(ROOT, rel), "utf8");
 
 const readme = repoFile("README.md");
 const releaseYml = repoFile(".github/workflows/release.yml");
+const devBuildYml = repoFile(".github/workflows/dev-build.yml");
 const changelog = repoFile("CHANGELOG.md");
 
 /** Strip per-line indentation so a block nested in a Markdown list compares equal. */
@@ -106,6 +111,111 @@ describe("release body (release.yml)", () => {
   });
 });
 
+/**
+ * The `run: |` script of a workflow step, found by its `- name:` line and
+ * dedented. A small text scan (no YAML dependency): the script is every line
+ * after `run: |` that is blank or indented deeper than the `run:` key.
+ */
+function stepRunScript(workflow, stepName) {
+  const lines = workflow.split("\n");
+  const start = lines.findIndex((line) => line.trim() === `- name: ${stepName}`);
+  expect(start, `step "${stepName}" not found`).toBeGreaterThan(-1);
+  const runAt = lines.findIndex((line, i) => i > start && /^\s+run: \|\s*$/.test(line));
+  expect(runAt, `step "${stepName}" has no run: | block`).toBeGreaterThan(start);
+  const keyIndent = lines[runAt].search(/\S/);
+  const body = [];
+  for (const line of lines.slice(runAt + 1)) {
+    if (line.trim() !== "" && line.search(/\S/) <= keyIndent) break;
+    body.push(line);
+  }
+  const indent = Math.min(
+    ...body.filter((line) => line.trim() !== "").map((line) => line.search(/\S/))
+  );
+  return body.map((line) => line.slice(indent)).join("\n");
+}
+
+describe("Dev Build release body (dev-build.yml, #7327)", () => {
+  const script = stepRunScript(devBuildYml, "Write release notes");
+
+  it("takes the Windows and Linux steps from the single-source script", () => {
+    expect(script).toContain("node scripts/internal/install-first-launch.mjs --dev-build");
+    // Never a second, hand-written copy of the steps in the workflow.
+    expect(devBuildYml).not.toContain("Run anyway");
+    expect(devBuildYml).not.toContain("libfuse2");
+  });
+
+  it("follows the macOS note", () => {
+    const macos = script.indexOf("node scripts/internal/macos-first-launch.mjs --dev-build");
+    const rest = script.indexOf("node scripts/internal/install-first-launch.mjs --dev-build");
+    expect(macos).toBeGreaterThan(-1);
+    expect(rest).toBeGreaterThan(macos);
+  });
+
+  it("keeps the Dev Build framing around the canonical steps", () => {
+    const note = renderDevBuildNote();
+    expect(note).toMatch(/^> \*\*Windows — the browser and Windows warn once\.\*\*/);
+    expect(note).toContain("> **Linux — installing.**");
+    expect(
+      note
+        .trimEnd()
+        .split("\n")
+        .every((line) => line.startsWith(">"))
+    ).toBe(true);
+    const unquoted = note.replace(/^> ?/gm, "");
+    expect(unquoted).toContain(WINDOWS_FIRST_LAUNCH_STEPS);
+    expect(unquoted).toContain(linuxInstallSteps(DEV_BUILD_VERSION));
+    expect(unquoted).toContain(`glibc ${LINUX_GLIBC_FLOOR} or newer`);
+    expect(note.endsWith("\n")).toBe(true);
+  });
+
+  it("names the files the Dev Build publishes", () => {
+    const note = renderDevBuildNote();
+    for (const file of [
+      "termiHub-dev-linux-x64.deb",
+      "termiHub-dev-linux-arm64.deb",
+      "termiHub-dev-linux-x64.rpm",
+      "termiHub-dev-linux-arm64.rpm",
+      "termiHub-dev-linux-x64.AppImage",
+    ]) {
+      expect(note, file).toContain(file);
+      // The same name the installer table in the release body lists.
+      expect(script, file).toContain(file);
+    }
+    expect(note).toContain("`sudo apt install ./termiHub-dev-linux-x64.deb`");
+    expect(note).not.toMatch(/sudo dpkg -i/);
+  });
+
+  // Runs the step's real shell against the script, with the workflow
+  // expressions filled in, as the publish-release job would (ubuntu, bash).
+  it.skipIf(process.platform === "win32")("renders the note when the step runs", () => {
+    const sha = "0123456789abcdef0123456789abcdef01234567";
+    const filled = script
+      .replaceAll("${{ needs.prepare-release.outputs.branch }}", "develop")
+      .replaceAll("${{ github.repository }}", "armaxri/termiHub")
+      .replaceAll("${{ github.sha }}", sha);
+    expect(filled).not.toContain("${{");
+    const dir = mkdtempSync(path.join(os.tmpdir(), "dev-build-notes-"));
+    try {
+      symlinkSync(path.join(ROOT, "scripts"), path.join(dir, "scripts"));
+      execFileSync("bash", ["-e", "-c", filled], {
+        cwd: dir,
+        env: { ...process.env, GITHUB_SHA: sha },
+        stdio: ["ignore", "inherit", "inherit"],
+      });
+      const notes = readFileSync(path.join(dir, "release_notes.md"), "utf8");
+      const noteAt = notes.indexOf(renderDevBuildNote());
+      expect(noteAt).toBeGreaterThan(-1);
+      // After the macOS note, before the agent table, separated by blank lines.
+      expect(notes.indexOf("**macOS — one-time security confirmation")).toBeLessThan(noteAt);
+      expect(notes.indexOf("### Agent Binaries")).toBeGreaterThan(noteAt);
+      expect(notes.slice(noteAt - 2, noteAt)).toBe("\n\n");
+      expect(notes).toContain(renderDevBuildNote() + "\n### Agent Binaries");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("README.md", () => {
   it("embeds exactly the canonical Windows steps", () => {
     expect(dedent(readmeBlock(WINDOWS_README_BEGIN, WINDOWS_README_END))).toBe(
@@ -148,6 +258,7 @@ describe("CLI", () => {
     expect(renderForArgs(["--version", "0.1.0"])).toBe(renderReleaseBody("0.1.0"));
     expect(renderForArgs(["--readme"])).toBe(renderReadmeBlocks());
     expect(() => renderForArgs(["--version"])).toThrow(/unexpected argument/);
+    expect(renderForArgs(["--dev-build"])).toBe(renderDevBuildNote());
     expect(() => renderForArgs(["--dev"])).toThrow(/unexpected argument/);
   });
 
