@@ -37,6 +37,20 @@ pub fn partial_path(dest: &Path, tag: &str) -> PathBuf {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
+    dest.with_file_name(partial_name(&name, tag))
+}
+
+/// [`partial_path`] for a path on a remote host (an SFTP or FTP server), which
+/// always separates folders with `/` whatever the local OS. Pure.
+pub fn remote_partial_path(dest: &str, tag: &str) -> String {
+    match dest.rfind('/') {
+        Some(at) => format!("{}{}", &dest[..=at], partial_name(&dest[at + 1..], tag)),
+        None => partial_name(dest, tag),
+    }
+}
+
+/// The file name of a partial for a file named `name`.
+fn partial_name(name: &str, tag: &str) -> String {
     let tag: String = tag
         .chars()
         .filter(char::is_ascii_alphanumeric)
@@ -48,7 +62,7 @@ pub fn partial_path(dest: &Path, tag: &str) -> PathBuf {
     while !name.is_char_boundary(keep) {
         keep -= 1;
     }
-    dest.with_file_name(format!(".{}.{tag}.{PARTIAL_SUFFIX}", &name[..keep]))
+    format!(".{}.{tag}.{PARTIAL_SUFFIX}", &name[..keep])
 }
 
 /// The file a write to `dest` really replaces: `dest` itself, or the file it
@@ -163,6 +177,22 @@ mod tests {
     fn partial_path_is_a_hidden_tagged_sibling() {
         let p = partial_path(Path::new("/data/out/big.iso"), "3f2a-9b1c-77de-0000");
         assert_eq!(p, Path::new("/data/out/.big.iso.3f2a9b1c.termihub-part"));
+    }
+
+    #[test]
+    fn remote_partial_path_is_a_hidden_sibling_on_any_host_os() {
+        assert_eq!(
+            remote_partial_path("/srv/up/data.bin", "3f2a-9b1c"),
+            "/srv/up/.data.bin.3f2a9b1c.termihub-part"
+        );
+        assert_eq!(
+            remote_partial_path("data.bin", "t1"),
+            ".data.bin.t1.termihub-part"
+        );
+        assert_eq!(
+            remote_partial_path("/a.txt", "t1"),
+            "/.a.txt.t1.termihub-part"
+        );
     }
 
     #[test]

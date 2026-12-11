@@ -736,6 +736,81 @@ impl LocalEnd {
     }
 }
 
+/// The remote file an upload or a remote→remote copy writes (#7299).
+///
+/// Where the server can replace a file in one step, the attempts write a
+/// hidden sibling ([`crate::files::partial::remote_partial_path`], tagged with
+/// the transfer id so a relaunch finds it again), which is moved over the
+/// destination once the transfer has completed: until then the destination
+/// holds whatever was there before. Otherwise the attempts write the
+/// destination itself, as every upload did before, and a stopped transfer may
+/// leave it partly written.
+///
+/// Either way a cancel removes only what the transfer itself created — the
+/// partial, or a destination that was not there when it started — never a
+/// file the user already had.
+#[cfg_attr(
+    not(any(feature = "ssh", feature = "docker", feature = "ftp")),
+    allow(dead_code, reason = "only the remote executors write a remote file")
+)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RemoteDest {
+    /// Write `work`, then move it over `dest`.
+    Staged { work: String, dest: String },
+    /// Write `dest` itself. `existed`: a file was there when the transfer
+    /// was planned, so a cancel leaves it as it is.
+    InPlace { dest: String, existed: bool },
+}
+
+#[cfg_attr(
+    not(any(feature = "ssh", feature = "docker", feature = "ftp")),
+    allow(dead_code, reason = "only the remote executors write a remote file")
+)]
+impl RemoteDest {
+    /// A staged write to `dest` for the transfer `transfer_id`.
+    pub(crate) fn staged(dest: &str, transfer_id: &str) -> Self {
+        RemoteDest::Staged {
+            work: crate::files::partial::remote_partial_path(dest, transfer_id),
+            dest: dest.to_string(),
+        }
+    }
+
+    /// The path the attempts write.
+    pub(crate) fn path(&self) -> &str {
+        match self {
+            RemoteDest::Staged { work, .. } => work,
+            RemoteDest::InPlace { dest, .. } => dest,
+        }
+    }
+
+    /// Whether the attempts write the destination itself (so a stopped
+    /// transfer may leave it partly written).
+    pub(crate) fn in_place(&self) -> bool {
+        matches!(self, RemoteDest::InPlace { .. })
+    }
+
+    /// The `(partial, destination)` a completed transfer moves, if staged.
+    pub(crate) fn rename(&self) -> Option<(&str, &str)> {
+        match self {
+            RemoteDest::Staged { work, dest } => Some((work, dest)),
+            RemoteDest::InPlace { .. } => None,
+        }
+    }
+
+    /// The file a cancel may remove: the partial, or a destination the
+    /// transfer created. `None` when that would remove the user's file.
+    pub(crate) fn removable(&self) -> Option<&str> {
+        match self {
+            RemoteDest::Staged { work, .. } => Some(work),
+            RemoteDest::InPlace {
+                dest,
+                existed: false,
+            } => Some(dest),
+            RemoteDest::InPlace { existed: true, .. } => None,
+        }
+    }
+}
+
 /// How long an attempt may go without moving a single byte before it is
 /// abandoned as stalled and retried (PARITY-004, #3567).
 ///
