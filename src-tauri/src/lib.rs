@@ -1148,6 +1148,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::portable::import_config_from_portable,
             // About screen: bundled third-party license notices (PKG-009)
             commands::about::get_third_party_notices,
+            commands::open_external::open_external_url,
             // Update checker
             commands::update::get_app_info,
             commands::update::check_for_updates,
@@ -1304,10 +1305,16 @@ pub fn run() -> anyhow::Result<()> {
             // main window persists on `window-layout-changed`, debounced, and
             // reads every window's live geometry then.
             if let RunEvent::WindowEvent {
+                label,
                 event: WindowEvent::Moved(_) | WindowEvent::Resized(_),
                 ..
             } = &event
             {
+                // Before the save below reads it: where the window is now,
+                // for the rect it had before a maximize (#7329).
+                if let Some(moved) = app_handle.get_webview_window(label) {
+                    commands::window_geometry::track_window_geometry(&moved);
+                }
                 use crate::window::events::WindowEventSink;
                 if let Err(e) = app_handle.window_layout_changed() {
                     tracing::debug!("Failed to emit window-layout-changed on move/resize: {e}");
@@ -1320,6 +1327,7 @@ pub fn run() -> anyhow::Result<()> {
                 ..
             } = &event
             {
+                commands::window_geometry::forget_window_geometry(label);
                 // Release any session ownership held by the destroyed window so the
                 // `session_id → window` map never points at a window that no longer
                 // exists (#1900). Cheap, synchronous, safe on the event-loop thread.

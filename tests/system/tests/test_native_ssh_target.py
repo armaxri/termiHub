@@ -13,6 +13,7 @@ import os
 import shlex
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -443,11 +444,23 @@ def test_ssh_server_control_picks_the_native_twin(monkeypatch):
     assert isinstance(
         fixtures.ssh_server_control(fixtures.SSH_KEYS_SERVICE), native_ssh.NativeSshServerControl
     )
-    # Where the native target serves no fixture-specific hosts (Windows), the
-    # sudo and SFTP-only hosts stay Docker; on macOS they are native (#5423).
-    monkeypatch.setattr(native_ssh, "HOST_PLATFORMS", ())
-    assert isinstance(fixtures.ssh_server_control("ssh-sudo"), fixtures.SshServerControl)
-    monkeypatch.setattr(native_ssh, "HOST_PLATFORMS", (sys.platform,))
+    # Where the native target serves no fixture-specific host, the sudo and
+    # SFTP-only hosts stay Docker; where it serves one, that one is native
+    # (#5423: both on macOS; #7324: the SFTP-only host on Windows).
+    here = (sys.platform,)
+    hosts = {"ssh_permission_fixtures": (), "ssh_sftp_only_fixtures": ()}
+    monkeypatch.setattr(native_ssh, "HOST_FIXTURE_PLATFORMS", hosts)
+    for service in (fixtures.SSH_SUDO_SERVICE, fixtures.SSH_SFTP_ONLY_SERVICE):
+        assert isinstance(fixtures.ssh_server_control(service), fixtures.SshServerControl)
+    hosts["ssh_sftp_only_fixtures"] = here
+    assert isinstance(
+        fixtures.ssh_server_control(fixtures.SSH_SFTP_ONLY_SERVICE),
+        native_ssh.NativeSshServerControl,
+    )
+    assert isinstance(
+        fixtures.ssh_server_control(fixtures.SSH_SUDO_SERVICE), fixtures.SshServerControl
+    )
+    hosts["ssh_permission_fixtures"] = here
     for service in (fixtures.SSH_SUDO_SERVICE, fixtures.SSH_SFTP_ONLY_SERVICE):
         assert isinstance(fixtures.ssh_server_control(service), native_ssh.NativeSshServerControl)
     # The no-sudo host's files are another user's: no control of it is offered.
@@ -867,15 +880,15 @@ def test_ed25519_reads_the_committed_test_only_key():
 
 
 # ── Fixture-specific hosts (#5423) ────────────────────────────────────────────
-def test_fixture_specific_hosts_are_served_on_macos_only():
+def test_fixture_specific_hosts_are_served_on_macos():
     hosts = set(native_ssh.HOST_FIXTURES)
     assert hosts == {"ssh_permission_fixtures", "ssh_banner_fixtures", "ssh_sftp_only_fixtures"}
+    assert set(native_ssh.HOST_FIXTURE_PLATFORMS) == hosts
     assert native_ssh.served_fixtures("darwin") >= hosts
-    assert not native_ssh.served_fixtures("win32") & hosts
+    assert not native_ssh.served_host_fixtures("linux")
     containers = hosts | {"vnc_fixtures"}
     for name in hosts:
-        # Unmarked: not ported on macOS; marked: runs; Windows keeps the
-        # container fixture's own skip reason.
+        # Unmarked: not ported on macOS; marked: runs.
         assert (
             skip_reason([name], None, target=TARGET, platform="darwin", container_fixtures=containers)
             == NOT_PORTED_REASON
@@ -884,10 +897,116 @@ def test_fixture_specific_hosts_are_served_on_macos_only():
             skip_reason([name], ("darwin",), target=TARGET, platform="darwin", container_fixtures=containers)
             is None
         )
-        assert (
-            skip_reason([name], None, target=TARGET, platform="win32", container_fixtures=containers)
-            is None
+
+
+def test_windows_serves_the_banner_and_sftp_only_hosts_only():
+    """#7324: the Windows fixture has the hosts that are sshd config alone; the
+    sudo hosts keep the container fixture's own skip reason there."""
+    served = {"ssh_banner_fixtures", "ssh_sftp_only_fixtures"}
+    assert native_ssh.served_host_fixtures("win32") == served
+    assert not native_ssh.serves_host("ssh_permission_fixtures", "win32")
+    assert not native_ssh.serves_host("ssh_fixtures", "win32"), "not a host fixture"
+    containers = set(native_ssh.HOST_FIXTURES) | {"vnc_fixtures"}
+
+    def reason(name, platforms):
+        return skip_reason(
+            [name], platforms, target=TARGET, platform="win32", container_fixtures=containers
         )
+
+    for name in served:
+        # Marked for Windows: runs. Marked for macOS only, or unmarked: not ported.
+        assert reason(name, ("darwin", "win32")) is None
+        assert reason(name, ("darwin",)) == NOT_PORTED_REASON
+        assert reason(name, None) == NOT_PORTED_REASON
+    for platforms in (None, ("darwin",), ("darwin", "win32")):
+        assert reason("ssh_permission_fixtures", platforms) is None
+
+
+def test_the_ported_host_suites_are_marked_for_windows():
+    """The seven tests #7324 moves off the bulk-windows skip budget."""
+    import ast
+
+    tests_dir = Path(__file__).resolve().parent
+    counts = {}
+    for module, fixture in (
+        ("test_ssh_banner.py", "ssh_banner_fixtures"),
+        ("test_sftp_only_host_live.py", "ssh_sftp_only_fixtures"),
+        ("test_editor_permissions_live.py", "ssh_permission_fixtures"),
+    ):
+        tree = ast.parse((tests_dir / module).read_text(encoding="utf-8"))
+        for cls in (node for node in tree.body if isinstance(node, ast.ClassDef)):
+            decorators = [ast.unparse(d) for d in cls.decorator_list]
+            if not any(f"usefixtures('{fixture}')" in d for d in decorators):
+                continue
+            marker = next(d for d in decorators if "native_sshd" in d)
+            tests = [
+                n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")
+            ]
+            counts[fixture] = (len(tests), "'win32'" in marker)
+    assert counts["ssh_banner_fixtures"] == (2, True)
+    assert counts["ssh_sftp_only_fixtures"] == (5, True)
+    # The sudo hosts stay off Windows: their three tests keep skipping there.
+    assert counts["ssh_permission_fixtures"] == (3, False)
+
+
+def test_variant_argv_translates_the_host_flags_for_the_powershell_twin(tmp_path):
+    posix = native_ssh.variant_argv(
+        "variant-up", str(tmp_path), "--variant", "banner", "--port", "1015", "--banner",
+        platform="darwin",
+    )
+    assert posix[0] == "bash" and posix[2:] == [
+        "variant-up", "--variant", "banner", "--port", "1015", "--banner", "--dir", str(tmp_path),
+    ]
+    win = native_ssh.variant_argv(
+        "variant-up", str(tmp_path), "--variant", "sftponly", "--port", "1016", "--sftp-only",
+        platform="win32",
+    )
+    assert win[0] == "pwsh" and win[-1] == "-SftpOnly"
+    tail = win[win.index("-Action") :]
+    assert tail == [
+        "-Action", "variant-up", "-Dir", str(tmp_path),
+        "-Variant", "sftponly", "-Port", "1016", "-SftpOnly",
+    ]
+    assert native_ssh.variant_argv(
+        "variant-log", str(tmp_path), "--variant", "banner", platform="win32"
+    )[-2:] == ["-Variant", "banner"]
+    # A flag the Windows fixture does not have must not be dropped silently.
+    for flag in ("--sudoer", "--second-user", "--elevated-target", "--kbdint", "--setenv"):
+        with pytest.raises(ValueError, match="Windows native sshd fixture has no"):
+            native_ssh.variant_argv("variant-up", str(tmp_path), flag, platform="win32")
+
+
+def test_windows_variant_up_calls_the_powershell_twin_and_returns_the_home(monkeypatch, tmp_path):
+    target = NativeSshTarget(port=1000, username="u", password="p", state_dir=str(tmp_path))
+    calls = []
+
+    class _Done:
+        returncode = 0
+        stdout = "/C:/Users/termihubssh\n"
+        stderr = "native-sshd: variant banner sshd listening"
+
+    def fake_run(cmd, **_kw):
+        calls.append(cmd)
+        return _Done()
+
+    monkeypatch.setattr(native_ssh.subprocess, "run", fake_run)
+    variant = native_ssh.NativeAgentVariant(target, "banner", platform="win32")
+    home = variant.up(flags=native_ssh.HOST_VARIANT_FLAGS["banner"])
+    assert home == "/C:/Users/termihubssh"
+    (cmd,) = calls
+    assert cmd[0] == "pwsh"
+    assert cmd[cmd.index("-Action") + 1] == "variant-up"
+    assert cmd[-5:] == ["-Variant", "banner", "-Port", "1015", "-Banner"]
+    # No per-variant env or keyboard-interactive host on Windows: refused
+    # before the fixture is called, as an error and not a quiet plain host.
+    for kwargs in ({"env": {"A": "1"}}, {"kbdint": True}):
+        with pytest.raises(native_ssh.NativeSshExecError, match="Windows native sshd fixture"):
+            variant.up(**kwargs)
+    with pytest.raises(native_ssh.NativeSshExecError, match="has no --sudoer"):
+        native_ssh.NativeAgentVariant(target, "sudo", platform="win32").up(
+            flags=native_ssh.HOST_VARIANT_FLAGS["sudo"]
+        )
+    assert len(calls) == 1
 
 
 def test_every_host_is_a_variant_with_flags_and_its_own_port():

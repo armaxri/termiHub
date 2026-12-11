@@ -144,7 +144,11 @@ relay-opened control and data connections work. Run the fork's own tests with
 `cargo test --lib` inside this directory (99 tests at 0.27.0).
 
 The delta is small and upstream-compatible (additive API, no behaviour change
-for existing callers). The peer filter proposal and its patch against 0.27.0
+for existing callers). **Upstream status:** the peer filter is submitted as pull
+request [libunftp#662](https://github.com/Cloudinvoke/libunftp/pull/662) ("Add a
+peer filter for PROXY protocol mode", opened 2026-12-11, closes libunftp#581),
+open and not merged yet. The fork can be retired on the first libunftp release
+that carries the peer filter. The proposal and its patch against 0.27.0
 (#4100), the history of the merged #4099 fix and of `listen_with_listener`, and
 the retirement steps are in [`UPSTREAM.md`](UPSTREAM.md).
 

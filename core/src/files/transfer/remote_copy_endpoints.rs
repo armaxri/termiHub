@@ -6,7 +6,6 @@ use std::io;
 
 use async_trait::async_trait;
 
-#[cfg(any(feature = "ssh", feature = "local-transfer"))]
 use super::RemoteDest;
 use super::{CopyEndpoint, CopyReader, CopyWriter, EndpointLink, OpenError};
 use crate::errors::FileError;
@@ -244,6 +243,16 @@ mod docker {
                 target: self.target.clone(),
                 caps,
             }))
+        }
+
+        /// In place: a container has no rename the copy may rely on yet
+        /// (#7299). Only a destination the copy created may be removed; one
+        /// whose presence cannot be checked counts as there.
+        async fn plan_write(&self, path: &str, _transfer_id: &str) -> RemoteDest {
+            RemoteDest::InPlace {
+                dest: path.to_string(),
+                existed: self.target.exists(path).await != Some(false),
+            }
         }
 
         async fn remove_partial(&self, path: &str) {

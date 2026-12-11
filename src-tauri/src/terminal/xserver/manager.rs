@@ -570,18 +570,45 @@ impl PortProbe for TcpPortProbe {
 }
 
 /// A live OS process wrapping [`std::process::Child`].
-pub struct ChildProcess(pub std::process::Child);
+///
+/// On Windows the process also sits in a kill-on-close job object (#7335):
+/// the orderly path is still [`ManagedProcess::terminate`], but when termiHub
+/// crashes or is killed, and no teardown runs, Windows ends the server with
+/// the job instead of leaving it behind.
+pub struct ChildProcess {
+    child: std::process::Child,
+    /// Held for the child's lifetime; dropped (closed) after `child`.
+    #[cfg(windows)]
+    _job: Option<crate::utils::child_job::ChildJob>,
+}
+
+impl ChildProcess {
+    /// Supervise `child`, on Windows inside a kill-on-close job. A refused
+    /// job is logged and the server runs without one, as it did before.
+    pub fn new(child: std::process::Child) -> Self {
+        #[cfg(windows)]
+        let job = {
+            use std::os::windows::io::AsRawHandle;
+            crate::utils::child_job::ChildJob::for_child(child.as_raw_handle(), "X server")
+        };
+        Self {
+            child,
+            #[cfg(windows)]
+            _job: job,
+        }
+    }
+}
 
 impl ManagedProcess for ChildProcess {
     fn is_alive(&mut self) -> bool {
         // `try_wait` returns `Ok(None)` while the process is still running.
-        matches!(self.0.try_wait(), Ok(None))
+        matches!(self.child.try_wait(), Ok(None))
     }
 
     fn terminate(&mut self) {
         // Best-effort: the process may already have exited.
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
@@ -611,7 +638,7 @@ impl XServerLauncher for CommandLauncher {
         let child = command
             .spawn()
             .with_context(|| format!("failed to spawn X server: {}", exe.display()))?;
-        Ok(Box::new(ChildProcess(child)))
+        Ok(Box::new(ChildProcess::new(child)))
     }
 }
 

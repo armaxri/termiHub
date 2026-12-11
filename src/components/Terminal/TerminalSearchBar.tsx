@@ -10,13 +10,7 @@ import "./TerminalSearchBar.css";
 import { isImeComposing } from "@/utils/imeComposition";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-
-/**
- * The last query typed per tab, so closing and reopening the bar (or the bar
- * remounting when its panel moves) keeps the query instead of making the user
- * retype it (#6527).
- */
-const lastQueryByTab = new Map<string, string>();
+import { rememberSearchQuery, rememberedSearchQuery } from "./terminalSearchQueries";
 
 /** Shown in the count slot while a regex pattern does not compile. */
 const INVALID_PATTERN_TEXT = "Invalid pattern";
@@ -47,7 +41,7 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
     getTerminalSelection,
   } = useTerminalRegistry();
 
-  const [query, setQuery] = useState(() => lastQueryByTab.get(tabId) ?? "");
+  const [query, setQuery] = useState(() => rememberedSearchQuery(tabId));
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [useRegex, setUseRegex] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
@@ -65,7 +59,7 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
   const invalid = query !== "" && !isValidSearchPattern(query, { regex: useRegex, caseSensitive });
 
   useEffect(() => {
-    lastQueryByTab.set(tabId, query);
+    rememberSearchQuery(tabId, query);
   }, [tabId, query]);
 
   // On open: pre-fill a single-line terminal selection (escaped in regex mode),

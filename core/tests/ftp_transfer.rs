@@ -569,13 +569,16 @@ async fn ftp_transfer_07_upload_relaunch_resumes_via_rest() {
     let offset = 512 * 1024;
     let tmp = tempfile::tempdir().expect("tempdir");
 
-    // The previous run uploaded a prefix before the app quit.
+    // The previous run uploaded a prefix before the app quit. ProFTPD lets
+    // RNTO replace a file (`AllowOverwrite on`), so the upload is staged and
+    // the prefix sits in its hidden partial (#7299).
+    let part = termihub_core::files::partial::remote_partial_path(&remote, "ftp-relaunch");
     let prefix = tmp.path().join("prefix.bin");
     std::fs::write(&prefix, &data[..offset]).expect("write prefix");
     run_attempt(
         &cfg,
         FtpDirection::Upload,
-        &remote,
+        &part,
         prefix.to_str().expect("utf8"),
         0,
         no_progress,
@@ -641,6 +644,11 @@ async fn ftp_transfer_07_upload_relaunch_resumes_via_rest() {
     assert!(
         std::fs::read(&back).expect("read back") == data,
         "the resumed upload is byte-exact"
+    );
+    assert_eq!(
+        probe_remote_size(&cfg, &part).await,
+        None,
+        "the partial was moved into place"
     );
     cleanup_remote(&remote).await;
 }

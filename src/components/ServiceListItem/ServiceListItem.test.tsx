@@ -15,7 +15,7 @@ const { writeText, openUrl, toastError, toastSuccess } = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
+vi.mock("@/services/openExternalUrl", () => ({ openExternalUrl: openUrl }));
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
   return {

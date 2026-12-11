@@ -34,6 +34,11 @@ moves it up; a folder dropped on its own row is marked refused and stays put;
 and an Alt-held drag copies instead. All asserted on the real filesystem, not
 just the listing (the SFTP twin is ``test_file_browser_drag_sftp_live.py``).
 
+**Back / Forward (#7325).** The header's Back and Forward buttons and their
+shortcut walk the folders the browser showed (#7101); they shipped on unit
+tests only (audit 2026-12, T-04). Graded here on the displayed path, with the
+buttons' enabled state at each end of the history.
+
 Not ported (kept as manual tests in docs/testing.md): three-dots row-menu vs
 context-menu styling parity and other pure-visual checks; the rename inline-input
 flow (covered indirectly — delete exercises the same context-menu refresh path).
@@ -183,6 +188,54 @@ class TestFileBrowserLocal(
         self.navigate_up()
         restored = self.enter_directory(basename)
         assert restored == start
+        self.switch_to_connections_sidebar()
+
+    # ── #7101: Back / Forward through the folders the browser showed ─────────
+    def _two_levels(self) -> tuple[str, str, str]:
+        """Temp dir → ``outer`` → ``inner``; returns (start path, outer, inner)."""
+        start = self._fresh_temp_browser()
+        outer, inner = f"e2e_fb_{unique_name('outer')}", f"e2e_fb_{unique_name('inner')}"
+        (Path(self._workspace) / outer / inner).mkdir(parents=True)
+        (Path(self._workspace) / outer / inner / "leaf.txt").touch()
+        return start, outer, inner
+
+    def test_back_and_forward_buttons_walk_the_visited_folders(self):
+        start, outer, inner = self._two_levels()
+        assert not self.history_step_available("back"), "Back is offered before any step"
+        assert not self.history_step_available("forward")
+        in_outer = self.enter_directory(outer)
+        in_inner = self.enter_directory(inner)
+        assert not self.history_step_available("forward")
+
+        assert self.history_step("back") == in_outer
+        assert self.history_step("back") == start
+        assert not self.history_step_available("back"), "Back is offered at the oldest folder"
+        assert self.history_step("forward") == in_outer
+        assert self.history_step("forward") == in_inner
+        assert not self.history_step_available("forward")
+        self.wait_for_file_row("leaf.txt")
+        self.switch_to_connections_sidebar()
+
+    def test_a_new_folder_after_back_drops_the_forward_history(self):
+        start, outer, _ = self._two_levels()
+        other = f"e2e_fb_{unique_name('other')}"
+        (Path(self._workspace) / other).mkdir()
+        self.enter_directory(outer)
+        assert self.history_step("back") == start
+        assert self.history_step_available("forward")
+        self.enter_directory(other)
+        assert not self.history_step_available("forward"), (
+            "Forward still leads to the folder that was left before a new one was opened"
+        )
+        assert self.history_step("back") == start
+        self.switch_to_connections_sidebar()
+
+    def test_the_back_and_forward_shortcut_steps_from_a_focused_row(self):
+        start, outer, inner = self._two_levels()
+        in_outer = self.enter_directory(outer)
+        # The shortcut acts anywhere in the browser: here on a row, not a button.
+        assert self.history_step_by_key("back", inner) == start
+        assert self.history_step_by_key("forward", outer) == in_outer
         self.switch_to_connections_sidebar()
 
     # ── CWD-aware browsing (PR #39) — exercises shell cwd-following ──────────

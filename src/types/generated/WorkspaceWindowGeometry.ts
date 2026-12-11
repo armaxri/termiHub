@@ -24,6 +24,7 @@ width: number,
 height: number, 
 /**
  * The window was maximized; it is maximized again on the monitor that
- * holds the saved rect.
+ * holds the saved rect. The rect is then the one the window had before it
+ * was maximized (#7329), so un-maximizing gives that size back.
  */
 maximized?: boolean, };

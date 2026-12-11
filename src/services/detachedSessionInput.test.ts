@@ -8,6 +8,10 @@ const toastFailure = vi.fn();
 vi.mock("@/components/ui", () => ({
   toast: { failure: (...args: unknown[]) => toastFailure(...args) },
 }));
+vi.mock("@/services/events", () => ({
+  onTerminalInputRefused: vi.fn(),
+  terminalDispatcher: { showsSession: () => true },
+}));
 vi.mock("@/utils/frontendLog", () => ({
   frontendLog: vi.fn(),
   frontendError: vi.fn(),

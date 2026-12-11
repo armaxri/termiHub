@@ -24,7 +24,7 @@
 //! The spawn/stream/bound core lives in [`execute_local_process`] with no Tauri
 //! dependency so the guardrails can be unit-tested directly.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -42,6 +42,7 @@ use super::local_process_policy::{self, LocalProcessCheck, Program, SearchEnv};
 use crate::automations::manager::AutomationManager;
 use crate::automations::trust::{ConfirmedCommand, Standing};
 use crate::connection::settings::{AppSettings, SettingsStorage};
+use crate::utils::child_job::{end_tree_with, TreeKill};
 use crate::utils::errors::TerminalError;
 
 /// Tauri event carrying one streamed line of a local process's output, keyed by
@@ -105,51 +106,58 @@ pub struct LocalProcessRegistry {
     running: RunningChildren,
 }
 
-/// The process ids of the children that are running right now (#7304).
+/// What ends a child's whole tree besides its process id: its Windows job
+/// object (#7335). Always `None` on Unix, where the process group does it.
+type ChildTree = Option<Arc<dyn TreeKill>>;
+
+/// The process ids of the children that are running right now (#7304), each
+/// with its job object where it has one (#7335).
 ///
 /// A run's cancel token is honoured by its own task, which then kills the
 /// child — too late when the app is exiting, because the task dies with the
-/// process and `kill_on_drop` never runs. The app teardown instead kills by
-/// pid, synchronously, through [`RunningChildren::kill_all`].
+/// process and `kill_on_drop` never runs. The app teardown instead kills
+/// synchronously, through [`RunningChildren::kill_all`].
 #[derive(Default, Clone)]
 pub(crate) struct RunningChildren {
-    pids: Arc<Mutex<HashSet<u32>>>,
+    pids: Arc<Mutex<HashMap<u32, ChildTree>>>,
 }
 
 impl RunningChildren {
-    /// Record a spawned child until the returned guard is dropped.
-    fn track(&self, pid: u32) -> RunningChild {
+    /// Record a spawned child, and the job it was put into, until the returned
+    /// guard is dropped.
+    fn track(&self, pid: u32, tree: ChildTree) -> RunningChild {
         self.pids
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(pid);
+            .insert(pid, tree);
         RunningChild {
             pid,
             children: self.clone(),
         }
     }
 
-    /// Kill every recorded child (and, on Unix, its whole process group) now.
-    /// Returns how many were signalled.
+    /// Kill every recorded child and what it started now: through its job
+    /// object on Windows, its process group on Unix. Returns how many were
+    /// signalled.
     pub(crate) fn kill_all(&self) -> usize {
-        let pids: Vec<u32> = self
+        let children: Vec<(u32, ChildTree)> = self
             .pids
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .drain()
             .collect();
-        for pid in &pids {
-            kill_process_tree(*pid);
+        for (pid, tree) in &children {
+            end_tree_with(tree.as_deref(), || kill_process_tree(*pid));
         }
-        pids.len()
+        children.len()
     }
 
-    #[cfg(all(test, unix))]
+    #[cfg(test)]
     fn pids(&self) -> Vec<u32> {
         self.pids
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .iter()
+            .keys()
             .copied()
             .collect()
     }
@@ -193,8 +201,9 @@ fn kill_process_tree(pid: u32) {
     }
 }
 
-/// Kill the child `pid`. Programs it started itself are not reached on
-/// Windows, where that needs a job object.
+/// Kill the child `pid` alone: the fallback for a child that could not be
+/// put into a job object. Programs it started are reached through the job
+/// ([`contain_child`], #7335), not from here.
 #[cfg(windows)]
 fn kill_process_tree(pid: u32) {
     use windows_sys::Win32::Foundation::CloseHandle;
@@ -536,8 +545,12 @@ async fn execute_local_process_tracked(
         TerminalError::AutomationError(format!("failed to spawn local process '{shown}': {e}"))
     })?;
 
+    // Windows: a kill-on-close job, so a kill reaches what the child starts,
+    // and the tree does not outlive a crashed app (#7335).
+    let tree = contain_child(&child);
+
     // Known to the app teardown until the child was reaped below.
-    let tracked = child.id().map(|pid| running.track(pid));
+    let tracked = child.id().map(|pid| running.track(pid, tree.clone()));
 
     let stdout_task = spawn_reader(child.stdout.take(), "stdout", output_tx.clone());
     let stderr_task = spawn_reader(child.stderr.take(), "stderr", output_tx);
@@ -565,18 +578,25 @@ async fn execute_local_process_tracked(
     };
 
     let outcome = match ending {
-        Ending::Exited(status) => LocalProcessOutcome {
-            exit_code: status.code(),
-            timed_out: false,
-            cancelled: false,
-        },
+        Ending::Exited(status) => {
+            // It ended by itself: what it started on purpose (an editor, a
+            // browser) stays, as on Unix, when the job is closed below.
+            if let Some(tree) = &tree {
+                tree.let_go();
+            }
+            LocalProcessOutcome {
+                exit_code: status.code(),
+                timed_out: false,
+                cancelled: false,
+            }
+        }
         Ending::WaitErr(e) => {
             return Err(TerminalError::AutomationError(format!(
                 "failed while waiting for local process '{shown}': {e}"
             )));
         }
         Ending::Cancelled => {
-            kill_child_tree(&mut child);
+            kill_child_tree(&mut child, tree.as_deref());
             let _ = child.wait().await;
             LocalProcessOutcome {
                 exit_code: None,
@@ -585,7 +605,7 @@ async fn execute_local_process_tracked(
             }
         }
         Ending::TimedOut => {
-            kill_child_tree(&mut child);
+            kill_child_tree(&mut child, tree.as_deref());
             let _ = child.wait().await;
             LocalProcessOutcome {
                 exit_code: None,
@@ -605,13 +625,31 @@ async fn execute_local_process_tracked(
     Ok(outcome)
 }
 
-/// Kill `child` and, on Unix, the rest of its process group. A child that
-/// already exited has no id and nothing left to kill.
-fn kill_child_tree(child: &mut tokio::process::Child) {
+/// Kill `child` and what it started: the rest of its process group on Unix,
+/// its job object (`tree`) on Windows. A child that already exited has no id
+/// and nothing left to kill.
+fn kill_child_tree(child: &mut tokio::process::Child, tree: Option<&dyn TreeKill>) {
     if let Some(pid) = child.id() {
-        kill_process_tree(pid);
+        end_tree_with(tree, || kill_process_tree(pid));
     }
     let _ = child.start_kill();
+}
+
+/// Put a spawned child into a kill-on-close job object (#7335): a kill then
+/// ends the programs it started too, and Windows ends the whole tree when
+/// termiHub itself dies without its teardown. `None` when Windows refuses;
+/// the child is then ended by its id alone, as before.
+#[cfg(windows)]
+fn contain_child(child: &tokio::process::Child) -> ChildTree {
+    let job =
+        crate::utils::child_job::ChildJob::for_child(child.raw_handle()?, "run-local-process")?;
+    Some(Arc::new(job))
+}
+
+/// Unix needs no job: the child leads its own process group.
+#[cfg(not(windows))]
+fn contain_child(_child: &tokio::process::Child) -> ChildTree {
+    None
 }
 
 /// Spawn a guarded local process for a `run-local-process` workflow step.
@@ -1354,6 +1392,175 @@ mod tests {
         .expect("ping should spawn");
         assert!(outcome.timed_out, "expected timeout: {outcome:?}");
         assert_eq!(outcome.exit_code, None);
+    }
+
+    /// A job that counts its kills and says it ended the tree.
+    #[derive(Default)]
+    struct CountingJob {
+        kills: std::sync::atomic::AtomicUsize,
+    }
+
+    impl TreeKill for CountingJob {
+        fn kill_tree(&self) -> bool {
+            self.kills.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            true
+        }
+
+        fn let_go(&self) {}
+    }
+
+    /// #7335: the teardown ends a child that has a job through that job (which
+    /// reaches what the child started), and forgets it; a child whose run
+    /// already ended is not touched.
+    #[test]
+    fn teardown_ends_a_tracked_child_through_its_job() {
+        let running = RunningChildren::default();
+        let job = Arc::new(CountingJob::default());
+        let finished = Arc::new(CountingJob::default());
+        // Ids no process has: nothing real is ever signalled by this test.
+        let guard = running.track(u32::MAX, Some(job.clone()));
+        drop(running.track(u32::MAX - 1, Some(finished.clone())));
+        assert_eq!(running.pids(), vec![u32::MAX]);
+
+        assert_eq!(running.kill_all(), 1);
+
+        let kills = |job: &CountingJob| job.kills.load(std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(kills(&job), 1);
+        assert_eq!(kills(&finished), 0);
+        assert!(running.pids().is_empty());
+        assert_eq!(running.kill_all(), 0, "nothing left for a second teardown");
+        drop(guard);
+    }
+
+    /// A shell whose second `ping` (the grandchild) is started a second after
+    /// the shell, so after the shell was put into its job, and prints to the
+    /// run's output for a minute.
+    #[cfg(windows)]
+    fn shell_with_a_grandchild() -> (Program, Vec<String>) {
+        let script = "ping -n 2 127.0.0.1 >NUL & ping -n 60 127.0.0.1";
+        (program("cmd"), vec!["/c".to_string(), script.to_string()])
+    }
+
+    /// Whether the run's output ends within ten seconds: the pipe closes only
+    /// once every process holding it has ended.
+    #[cfg(windows)]
+    async fn output_ends(rx: &mut mpsc::Receiver<(&'static str, String)>) -> bool {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while rx.recv().await.is_some() {}
+        })
+        .await
+        .is_ok()
+    }
+
+    /// #7335: on Windows a cancelled run ends the programs its child started
+    /// too (the job object), not only the child. Left alone, the grandchild
+    /// would hold the output open for a minute.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn cancel_ends_what_the_child_started_windows() {
+        let (tx, mut rx) = mpsc::channel(LOCAL_PROCESS_OUTPUT_QUEUE_CAP);
+        let token = CancellationToken::new();
+        let cancel = token.clone();
+        let (cmd, args) = shell_with_a_grandchild();
+        let run = tokio::spawn(async move {
+            execute_local_process(&cmd, &args, Duration::from_secs(120), &token, tx).await
+        });
+        let first = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await;
+        assert!(matches!(first, Ok(Some(_))), "the grandchild prints");
+
+        cancel.cancel();
+
+        assert!(
+            output_ends(&mut rx).await,
+            "the grandchild outlived the cancel"
+        );
+        let outcome = tokio::time::timeout(Duration::from_secs(10), run)
+            .await
+            .expect("the cancelled run returns")
+            .unwrap()
+            .unwrap();
+        assert!(outcome.cancelled);
+    }
+
+    /// #7335: the app teardown ends the child's whole tree on Windows as well.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn teardown_ends_what_the_child_started_windows() {
+        let registry = LocalProcessRegistry::default();
+        let running = registry.running.clone();
+        let (tx, mut rx) = mpsc::channel(LOCAL_PROCESS_OUTPUT_QUEUE_CAP);
+        let (cmd, args) = shell_with_a_grandchild();
+        let run = tokio::spawn(async move {
+            // A token nobody cancels: only the teardown may end this run.
+            let never = CancellationToken::new();
+            execute_local_process_tracked(
+                &cmd,
+                &args,
+                Duration::from_secs(120),
+                &never,
+                tx,
+                &running,
+            )
+            .await
+        });
+        let first = tokio::time::timeout(Duration::from_secs(15), rx.recv()).await;
+        assert!(matches!(first, Ok(Some(_))), "the grandchild prints");
+        assert_eq!(registry.running.pids().len(), 1);
+
+        assert_eq!(registry.cancel_all(), 1);
+
+        assert!(
+            output_ends(&mut rx).await,
+            "the grandchild outlived the teardown"
+        );
+        let outcome = tokio::time::timeout(Duration::from_secs(10), run)
+            .await
+            .expect("the killed run returns")
+            .unwrap()
+            .unwrap();
+        assert_eq!(outcome.exit_code, Some(1), "ended through the job");
+        assert!(registry.running.pids().is_empty());
+    }
+
+    /// #7335: a child that ends by itself leaves what it started running: the
+    /// job is released, not closed over its processes. PowerShell's
+    /// `Start-Process` starts the second shell without handing it the run's
+    /// output pipes, so the run returns (and its job is closed) while that
+    /// shell still waits; it can only write the marker if it survived that.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_finished_child_leaves_what_it_started_running_windows() {
+        let (tx, _rx) = mpsc::channel(LOCAL_PROCESS_OUTPUT_QUEUE_CAP);
+        let token = CancellationToken::new();
+        let marker = std::env::temp_dir().join(format!("termihub-7335-{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&marker);
+        let script = format!(
+            "Start-Process -WindowStyle Hidden -FilePath cmd.exe -ArgumentList \
+             '/c ping -n 4 127.0.0.1 >NUL & echo done > {}'",
+            marker.display()
+        );
+        let args = ["-NoProfile", "-NonInteractive", "-Command", script.as_str()].map(String::from);
+        let outcome = execute_local_process(
+            &program("powershell"),
+            &args,
+            Duration::from_secs(60),
+            &token,
+            tx,
+        )
+        .await
+        .expect("powershell should run");
+        assert_eq!(outcome.exit_code, Some(0));
+
+        let mut written = false;
+        for _ in 0..150 {
+            if marker.exists() {
+                written = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let _ = std::fs::remove_file(&marker);
+        assert!(written, "what the child started was ended with the run");
     }
 
     #[test]

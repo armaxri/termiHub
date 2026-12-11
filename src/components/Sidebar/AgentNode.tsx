@@ -114,6 +114,12 @@ import { ConnectionErrorDialog } from "./ConnectionErrorDialog";
 import { AgentMoreMenu } from "./AgentMoreMenu";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { AgentDefFileMenuItems } from "./AgentDefFileMenuItems";
+import {
+  AgentChangesBlockedContext,
+  AgentReconnectingMenuNote,
+  useAgentChangesBlocked,
+} from "./AgentReconnectingMenuNote";
+import { refuseAgentChangeWhileReconnecting } from "@/utils/agentReconnectingGate";
 import { ConfirmStopSessionDialog } from "./ConfirmStopSessionDialog";
 import {
   ConfirmAgentShutdownDialog,
@@ -543,6 +549,10 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
     },
   });
 
+  // The agent is reconnecting (#7346): it refuses changes to its saved
+  // connections, so Edit, Duplicate, Move and Delete are disabled and say why.
+  const changesBlocked = useAgentChangesBlocked();
+
   const rowRef = getRowRef(rowIndex);
   // Merge the draggable ref with the roving-nav row ref so the definition button
   // is both draggable and a focusable roving-tabindex row.
@@ -589,8 +599,11 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
             onKeyDown={(e) => {
               // Row-action keys (#5181): Shift+F10 menu, F2 edit, Delete confirm.
               const handled = handleTreeRowActionKey(e, {
-                onRename: () => onEdit(definition),
+                onRename: () => {
+                  if (!refuseAgentChangeWhileReconnecting(changesBlocked)) onEdit(definition);
+                },
                 onDelete: (row) => {
+                  if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
                   deleteFocusRef.current = captureNeighborFocus(
                     row,
                     undefined,
@@ -720,6 +733,7 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent>
+        <AgentReconnectingMenuNote blocked={changesBlocked} />
         {definition.persistent && (!runState || runState === "stopped" || runState === "error") && (
           <>
             <MenuItem
@@ -782,6 +796,7 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
         )}
         <AgentDefFileMenuItems agentId={agentId} definition={definition} onOpen={onOpen} />
         <MenuItem
+          disabled={changesBlocked}
           onSelect={() => onEdit(definition)}
           shortcut={localKeyShortcut("treeRow", "rename")}
           data-testid="context-agent-def-edit"
@@ -797,6 +812,7 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
           {favoriteToggleLabel(starred)}
         </MenuItem>
         <MenuItem
+          disabled={changesBlocked}
           onSelect={() => onDuplicate(definition)}
           data-testid="context-agent-def-duplicate"
         >
@@ -808,10 +824,12 @@ const AgentConnectionItem = memo(function AgentConnectionItem({
           definition={definition}
           folderTargets={folderTargets}
           onMoveToFolder={onMoveToFolder}
+          disabled={changesBlocked}
         />
         <MenuSeparator />
         <MenuItem
           danger
+          disabled={changesBlocked}
           onSelect={() => setConfirmingDelete(true)}
           shortcut={localKeyShortcut("treeRow", "delete")}
           data-testid="context-agent-def-delete"
@@ -849,16 +867,19 @@ function AgentDefMoveToFolder({
   definition,
   folderTargets,
   onMoveToFolder,
+  disabled = false,
 }: {
   definition: AgentDefinitionInfo;
   folderTargets: FolderMoveTarget[];
   onMoveToFolder: (defId: string, folderId: string | null) => void;
+  /** The agent is reconnecting and refuses the move (#7346). */
+  disabled?: boolean;
 }) {
   const currentFolderId = definition.folderId ?? null;
   const atRoot = currentFolderId === null;
   return (
     <MenuSub>
-      <MenuSubTrigger data-testid="context-agent-def-move-folder">
+      <MenuSubTrigger disabled={disabled} data-testid="context-agent-def-move-folder">
         <FolderInput size={ICON_SIZE.sm} /> Move to folder
       </MenuSubTrigger>
       <MenuSubContent data-testid="context-agent-def-move-folder-submenu">
@@ -1012,10 +1033,14 @@ const AgentFolderNode = memo(function AgentFolderNode({
   // Plain drag values, not dnd-kit's per-pointer-move context (#6585).
   const drag = useTreeDragSource();
 
+  // The agent is reconnecting (#7346): it refuses changes to its folders and
+  // saved connections, so the folder's change actions are disabled and say why.
+  const changesBlocked = useAgentChangesBlocked();
   const startRename = useCallback(() => {
+    if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
     renamingRef.current = true;
     setRenaming(true);
-  }, []);
+  }, [changesBlocked]);
   const endRename = useCallback((refocusRow: boolean) => {
     if (!renamingRef.current) return false;
     renamingRef.current = false;
@@ -1083,6 +1108,7 @@ const AgentFolderNode = memo(function AgentFolderNode({
                 const handled = handleTreeRowActionKey(e, {
                   onRename: startRename,
                   onDelete: (row) => {
+                    if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
                     deleteFocusRef.current = captureNeighborFocus(
                       row,
                       undefined,
@@ -1098,11 +1124,18 @@ const AgentFolderNode = memo(function AgentFolderNode({
             />
           </ContextMenuTrigger>
           <ContextMenuContent onCloseAutoFocus={subfolderMenu.onCloseAutoFocus}>
-            <MenuItem onSelect={() => onNewConnection(folder.id)}>
+            <AgentReconnectingMenuNote blocked={changesBlocked} />
+            <MenuItem
+              disabled={changesBlocked}
+              onSelect={() => onNewConnection(folder.id)}
+              data-testid="context-agent-folder-new-connection"
+            >
               <Plus size={ICON_SIZE.sm} />
               New connection
             </MenuItem>
             <MenuItem
+              disabled={changesBlocked}
+              data-testid="context-agent-folder-new-subfolder"
               onSelect={() => {
                 subfolderMenu.request();
                 // The input renders inside the children, so open the folder.
@@ -1113,6 +1146,7 @@ const AgentFolderNode = memo(function AgentFolderNode({
               New subfolder
             </MenuItem>
             <MenuItem
+              disabled={changesBlocked}
               onSelect={startRename}
               shortcut={localKeyShortcut("treeRow", "rename")}
               data-testid="context-agent-folder-rename"
@@ -1123,6 +1157,7 @@ const AgentFolderNode = memo(function AgentFolderNode({
             <MenuSeparator />
             <MenuItem
               danger
+              disabled={changesBlocked}
               onSelect={() => setConfirmingDelete(true)}
               shortcut={localKeyShortcut("treeRow", "delete")}
               data-testid="context-agent-folder-delete"
@@ -2675,265 +2710,268 @@ export function AgentNode({
       />
 
       {agent.isExpanded && (
-        <AgentRootDropZone
-          agentId={agent.id}
-          onAreaClick={handleTreeAreaClick}
-          ariaLabel={`${agent.name} connections`}
-        >
-          {isConnected || isReconnecting ? (
-            <>
-              {/* Reconnecting banner */}
-              {isReconnecting && (
-                <div
-                  className="agent-node__hint agent-node__hint--reconnecting"
-                  style={{ paddingLeft: 24 }}
-                >
-                  <RefreshCw size={ICON_SIZE.xs} />
-                  <span data-testid={`agent-reconnecting-line-${agent.id}`}>
-                    {agentReconnectingLine(reconnectCause)}
-                  </span>
-                </div>
-              )}
-
-              {/* Active sessions section */}
-              {agentSessions.length > 0 && (
-                <>
-                  <div className="agent-node__section-label" style={{ paddingLeft: 24 }}>
-                    <Zap size={ICON_SIZE.xs} />
-                    Active sessions
-                  </div>
-                  {agentSessions.map((session) => {
-                    const rowIndex = getNodeIndex(session.sessionId);
-                    const label = sessionLabels.get(session.sessionId) ?? session.title;
-                    return (
-                      <ContextMenuRoot key={session.sessionId}>
-                        <ContextMenuTrigger asChild>
-                          <TreeItemRow
-                            testId={`agent-session-${session.sessionId}`}
-                            buttonRef={getRowRef(rowIndex)}
-                            indentPx={32}
-                            ariaLevel={1}
-                            tabIndex={rowIndex === activeIndex ? 0 : -1}
-                            title={`${sessionLabels.get(session.sessionId) ?? session.title} (${session.status})`}
-                            onClick={
-                              openSessionTabs.has(session.sessionId)
-                                ? () => handleAttachSession(session)
-                                : undefined
-                            }
-                            onDoubleClick={() => handleAttachSession(session)}
-                            onKeyDown={(e) => handleTreeKeyDown(e, session.sessionId)}
-                            onFocus={() => handleRowFocus(rowIndex)}
-                          >
-                            <SessionTypeIcon type={session.type} />
-                            <TreeLabel
-                              testId={`agent-session-label-${session.sessionId}`}
-                              siblings={sessionNames}
-                            >
-                              {sessionLabels.get(session.sessionId) ?? session.title}
-                            </TreeLabel>
-                            {/* The session an open tab shows (#5960): an icon,
-                            so the row keeps its name only. */}
-                            {openSessionTabs.has(session.sessionId) && (
-                              <span
-                                className="agent-node__open-marker"
-                                role="img"
-                                aria-label="Open in a tab"
-                                title="Open in a tab"
-                                data-testid={`agent-session-open-${session.sessionId}`}
-                              >
-                                <AppWindow size={ICON_SIZE.xs} aria-hidden="true" />
-                              </span>
-                            )}
-                            {/* Names, not settings (#5770): a running session is
-                            routine; only an exited one gets a marker. */}
-                            {session.status !== "running" && (
-                              <span
-                                className="connection-tree__type"
-                                data-testid={`agent-session-status-${session.sessionId}`}
-                              >
-                                {agentSessionStatusLabel(session.status)}
-                              </span>
-                            )}
-                          </TreeItemRow>
-                        </ContextMenuTrigger>
-                        <ContextMenuContent>
-                          <MenuItem
-                            onSelect={() => handleAttachSession(session)}
-                            icon={<AppWindow size={ICON_SIZE.sm} />}
-                            data-testid={`context-agent-session-open-${session.sessionId}`}
-                          >
-                            {t("agent.session.open")}
-                          </MenuItem>
-                          <MenuSeparator />
-                          <MenuItem
-                            danger
-                            onSelect={() => handleStopActiveSession(session, label)}
-                            icon={<Square size={ICON_SIZE.sm} />}
-                            data-testid={`context-agent-session-stop-${session.sessionId}`}
-                          >
-                            {t("agent.session.stop")}
-                          </MenuItem>
-                        </ContextMenuContent>
-                      </ContextMenuRoot>
-                    );
-                  })}
-                </>
-              )}
-
-              {/* Saved connections section label (only when sessions also exist) */}
-              {agentSessions.length > 0 &&
-                (agentDefinitions.length > 0 || agentFolders.length > 0) && (
-                  <div className="agent-node__section-label" style={{ paddingLeft: 24 }}>
-                    Saved connections
+        // The rows read whether the agent refuses changes right now (#7346).
+        <AgentChangesBlockedContext.Provider value={isReconnecting}>
+          <AgentRootDropZone
+            agentId={agent.id}
+            onAreaClick={handleTreeAreaClick}
+            ariaLabel={`${agent.name} connections`}
+          >
+            {isConnected || isReconnecting ? (
+              <>
+                {/* Reconnecting banner */}
+                {isReconnecting && (
+                  <div
+                    className="agent-node__hint agent-node__hint--reconnecting"
+                    style={{ paddingLeft: 24 }}
+                  >
+                    <RefreshCw size={ICON_SIZE.xs} />
+                    <span data-testid={`agent-reconnecting-line-${agent.id}`}>
+                      {agentReconnectingLine(reconnectCause)}
+                    </span>
                   </div>
                 )}
 
-              {/* Inline folder creation at root */}
-              {creatingFolder && (
-                <InlineFolderInput
-                  depth={1}
-                  onConfirm={(name) => {
-                    createAgentFolder(agent.id, name, null);
-                    setCreatingFolder(false);
-                  }}
-                  onCancel={() => setCreatingFolder(false)}
-                />
-              )}
+                {/* Active sessions section */}
+                {agentSessions.length > 0 && (
+                  <>
+                    <div className="agent-node__section-label" style={{ paddingLeft: 24 }}>
+                      <Zap size={ICON_SIZE.xs} />
+                      Active sessions
+                    </div>
+                    {agentSessions.map((session) => {
+                      const rowIndex = getNodeIndex(session.sessionId);
+                      const label = sessionLabels.get(session.sessionId) ?? session.title;
+                      return (
+                        <ContextMenuRoot key={session.sessionId}>
+                          <ContextMenuTrigger asChild>
+                            <TreeItemRow
+                              testId={`agent-session-${session.sessionId}`}
+                              buttonRef={getRowRef(rowIndex)}
+                              indentPx={32}
+                              ariaLevel={1}
+                              tabIndex={rowIndex === activeIndex ? 0 : -1}
+                              title={`${sessionLabels.get(session.sessionId) ?? session.title} (${session.status})`}
+                              onClick={
+                                openSessionTabs.has(session.sessionId)
+                                  ? () => handleAttachSession(session)
+                                  : undefined
+                              }
+                              onDoubleClick={() => handleAttachSession(session)}
+                              onKeyDown={(e) => handleTreeKeyDown(e, session.sessionId)}
+                              onFocus={() => handleRowFocus(rowIndex)}
+                            >
+                              <SessionTypeIcon type={session.type} />
+                              <TreeLabel
+                                testId={`agent-session-label-${session.sessionId}`}
+                                siblings={sessionNames}
+                              >
+                                {sessionLabels.get(session.sessionId) ?? session.title}
+                              </TreeLabel>
+                              {/* The session an open tab shows (#5960): an icon,
+                            so the row keeps its name only. */}
+                              {openSessionTabs.has(session.sessionId) && (
+                                <span
+                                  className="agent-node__open-marker"
+                                  role="img"
+                                  aria-label="Open in a tab"
+                                  title="Open in a tab"
+                                  data-testid={`agent-session-open-${session.sessionId}`}
+                                >
+                                  <AppWindow size={ICON_SIZE.xs} aria-hidden="true" />
+                                </span>
+                              )}
+                              {/* Names, not settings (#5770): a running session is
+                            routine; only an exited one gets a marker. */}
+                              {session.status !== "running" && (
+                                <span
+                                  className="connection-tree__type"
+                                  data-testid={`agent-session-status-${session.sessionId}`}
+                                >
+                                  {agentSessionStatusLabel(session.status)}
+                                </span>
+                              )}
+                            </TreeItemRow>
+                          </ContextMenuTrigger>
+                          <ContextMenuContent>
+                            <MenuItem
+                              onSelect={() => handleAttachSession(session)}
+                              icon={<AppWindow size={ICON_SIZE.sm} />}
+                              data-testid={`context-agent-session-open-${session.sessionId}`}
+                            >
+                              {t("agent.session.open")}
+                            </MenuItem>
+                            <MenuSeparator />
+                            <MenuItem
+                              danger
+                              onSelect={() => handleStopActiveSession(session, label)}
+                              icon={<Square size={ICON_SIZE.sm} />}
+                              data-testid={`context-agent-session-stop-${session.sessionId}`}
+                            >
+                              {t("agent.session.stop")}
+                            </MenuItem>
+                          </ContextMenuContent>
+                        </ContextMenuRoot>
+                      );
+                    })}
+                  </>
+                )}
 
-              {/* Root folders */}
-              {visibleRootFolders.map((folder) => (
-                <AgentFolderNode
-                  key={folder.id}
-                  agentId={agent.id}
-                  folder={folder}
-                  buckets={treeBuckets}
-                  siblingNames={rootNames}
-                  depth={1}
-                  selectedDefIds={selectedDefIds}
-                  dragSelection={dragSelection}
-                  onOpenDefinition={stableOpenDefinition}
-                  onNewConnection={stableNewConnection}
-                  onEditDefinition={stableEditDefinition}
-                  onDuplicateDefinition={stableDuplicateDefinition}
-                  onNetworkTool={stableNetworkTool}
-                  onDefinitionClick={stableDefClick}
-                  onStartPersistent={stableStartPersistent}
-                  onAttachPersistent={stableAttachPersistent}
-                  onStopPersistent={stableStopPersistent}
-                  folderTargets={agentFolderTargets}
-                  onMoveDefinitionToFolder={stableMoveDefinitionToFolder}
-                  {...treeNav}
-                />
-              ))}
+                {/* Saved connections section label (only when sessions also exist) */}
+                {agentSessions.length > 0 &&
+                  (agentDefinitions.length > 0 || agentFolders.length > 0) && (
+                    <div className="agent-node__section-label" style={{ paddingLeft: 24 }}>
+                      Saved connections
+                    </div>
+                  )}
 
-              {/* Root connections (no folder) */}
-              {visibleRootDefinitions.map((def) => {
-                const defIndex = getNodeIndex(def.id);
-                return (
-                  <AgentConnectionItem
-                    key={def.id}
-                    agentId={agent.id}
-                    definition={def}
+                {/* Inline folder creation at root */}
+                {creatingFolder && (
+                  <InlineFolderInput
                     depth={1}
+                    onConfirm={(name) => {
+                      createAgentFolder(agent.id, name, null);
+                      setCreatingFolder(false);
+                    }}
+                    onCancel={() => setCreatingFolder(false)}
+                  />
+                )}
+
+                {/* Root folders */}
+                {visibleRootFolders.map((folder) => (
+                  <AgentFolderNode
+                    key={folder.id}
+                    agentId={agent.id}
+                    folder={folder}
+                    buckets={treeBuckets}
                     siblingNames={rootNames}
-                    highlightQuery={highlightQuery}
-                    isSelected={selectedDefIds.has(def.id)}
+                    depth={1}
+                    selectedDefIds={selectedDefIds}
                     dragSelection={dragSelection}
-                    onOpen={stableOpenDefinition}
-                    onEdit={stableEditDefinition}
-                    onDuplicate={stableDuplicateDefinition}
+                    onOpenDefinition={stableOpenDefinition}
+                    onNewConnection={stableNewConnection}
+                    onEditDefinition={stableEditDefinition}
+                    onDuplicateDefinition={stableDuplicateDefinition}
                     onNetworkTool={stableNetworkTool}
-                    onConnectionClick={stableDefClick}
+                    onDefinitionClick={stableDefClick}
                     onStartPersistent={stableStartPersistent}
                     onAttachPersistent={stableAttachPersistent}
                     onStopPersistent={stableStopPersistent}
                     folderTargets={agentFolderTargets}
-                    onMoveToFolder={stableMoveDefinitionToFolder}
-                    rowIndex={defIndex}
-                    tabStop={defIndex === activeIndex}
-                    getRowRef={getRowRef}
-                    onTreeKeyDown={stableTreeKeyDown}
-                    onRowFocus={handleRowFocus}
+                    onMoveDefinitionToFolder={stableMoveDefinitionToFolder}
+                    {...treeNav}
                   />
-                );
-              })}
+                ))}
 
-              {/* No-match state while filtering */}
-              {filter && !hasFilterMatches && agentSessions.length === 0 && (
-                <p className="agent-node__hint" role="status" style={{ paddingLeft: 32 }}>
-                  No connections match “{filter.query}”.
-                </p>
-              )}
+                {/* Root connections (no folder) */}
+                {visibleRootDefinitions.map((def) => {
+                  const defIndex = getNodeIndex(def.id);
+                  return (
+                    <AgentConnectionItem
+                      key={def.id}
+                      agentId={agent.id}
+                      definition={def}
+                      depth={1}
+                      siblingNames={rootNames}
+                      highlightQuery={highlightQuery}
+                      isSelected={selectedDefIds.has(def.id)}
+                      dragSelection={dragSelection}
+                      onOpen={stableOpenDefinition}
+                      onEdit={stableEditDefinition}
+                      onDuplicate={stableDuplicateDefinition}
+                      onNetworkTool={stableNetworkTool}
+                      onConnectionClick={stableDefClick}
+                      onStartPersistent={stableStartPersistent}
+                      onAttachPersistent={stableAttachPersistent}
+                      onStopPersistent={stableStopPersistent}
+                      folderTargets={agentFolderTargets}
+                      onMoveToFolder={stableMoveDefinitionToFolder}
+                      rowIndex={defIndex}
+                      tabStop={defIndex === activeIndex}
+                      getRowRef={getRowRef}
+                      onTreeKeyDown={stableTreeKeyDown}
+                      onRowFocus={handleRowFocus}
+                    />
+                  );
+                })}
 
-              {/* Empty state: the action as a link, not a right-click hint (R-013, #5851).
+                {/* No-match state while filtering */}
+                {filter && !hasFilterMatches && agentSessions.length === 0 && (
+                  <p className="agent-node__hint" role="status" style={{ paddingLeft: 32 }}>
+                    No connections match “{filter.query}”.
+                  </p>
+                )}
+
+                {/* Empty state: the action as a link, not a right-click hint (R-013, #5851).
                   A reconnecting agent cannot take a new connection yet, so it
                   offers none (#7127). */}
-              {!hasContent && !filter && (
-                <p
-                  className="agent-node__hint"
-                  style={{ paddingLeft: 32 }}
-                  data-testid={`agent-empty-${agent.id}`}
-                >
-                  No connections yet.
-                  {!isReconnecting && (
-                    <>
-                      {" "}
-                      <button
-                        type="button"
-                        className="agent-node__link"
-                        onClick={() => handleNewConnection(null)}
-                        data-testid={`agent-empty-new-connection-${agent.id}`}
-                      >
-                        New connection
-                      </button>
-                    </>
-                  )}
-                </p>
-              )}
-            </>
-          ) : rowPresentation.action === "installing" ? (
-            <p
-              className="agent-node__hint"
-              style={{ paddingLeft: 32 }}
-              data-testid={`agent-empty-${agent.id}`}
-            >
-              Installing the agent on {agent.config.host}…
-            </p>
-          ) : rowPresentation.action === "setup" ? (
-            // No agent on the host yet (#5851): name the host and the next step.
-            // The reason line above already says it with its own Set up agent
-            // (#6721), so say it once: this line only stands in without one
-            // (#7262).
-            reasonOffersSetup ? null : (
+                {!hasContent && !filter && (
+                  <p
+                    className="agent-node__hint"
+                    style={{ paddingLeft: 32 }}
+                    data-testid={`agent-empty-${agent.id}`}
+                  >
+                    No connections yet.
+                    {!isReconnecting && (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          className="agent-node__link"
+                          onClick={() => handleNewConnection(null)}
+                          data-testid={`agent-empty-new-connection-${agent.id}`}
+                        >
+                          New connection
+                        </button>
+                      </>
+                    )}
+                  </p>
+                )}
+              </>
+            ) : rowPresentation.action === "installing" ? (
               <p
                 className="agent-node__hint"
                 style={{ paddingLeft: 32 }}
                 data-testid={`agent-empty-${agent.id}`}
               >
-                The agent is not installed on {agent.config.host} yet.{" "}
-                <button
-                  type="button"
-                  className="agent-node__link"
-                  onClick={() => openSetupDialog()}
-                  data-testid={`agent-empty-setup-${agent.id}`}
-                >
-                  Set up agent
-                </button>
+                Installing the agent on {agent.config.host}…
               </p>
-            )
-          ) : (
-            // One connect affordance (#5980): the row's own Connect action.
-            // A second "Connect" link here made the expanded row differ from
-            // the collapsed one for the same state.
-            <p
-              className="agent-node__hint"
-              style={{ paddingLeft: 32 }}
-              data-testid={`agent-empty-${agent.id}`}
-            >
-              {`${connectionStateWord("notConnected")}.`}
-            </p>
-          )}
-        </AgentRootDropZone>
+            ) : rowPresentation.action === "setup" ? (
+              // No agent on the host yet (#5851): name the host and the next step.
+              // The reason line above already says it with its own Set up agent
+              // (#6721), so say it once: this line only stands in without one
+              // (#7262).
+              reasonOffersSetup ? null : (
+                <p
+                  className="agent-node__hint"
+                  style={{ paddingLeft: 32 }}
+                  data-testid={`agent-empty-${agent.id}`}
+                >
+                  The agent is not installed on {agent.config.host} yet.{" "}
+                  <button
+                    type="button"
+                    className="agent-node__link"
+                    onClick={() => openSetupDialog()}
+                    data-testid={`agent-empty-setup-${agent.id}`}
+                  >
+                    Set up agent
+                  </button>
+                </p>
+              )
+            ) : (
+              // One connect affordance (#5980): the row's own Connect action.
+              // A second "Connect" link here made the expanded row differ from
+              // the collapsed one for the same state.
+              <p
+                className="agent-node__hint"
+                style={{ paddingLeft: 32 }}
+                data-testid={`agent-empty-${agent.id}`}
+              >
+                {`${connectionStateWord("notConnected")}.`}
+              </p>
+            )}
+          </AgentRootDropZone>
+        </AgentChangesBlockedContext.Provider>
       )}
     </div>
   );

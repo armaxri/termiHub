@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl as openUrl } from "@/services/openExternalUrl";
 import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { localOpenFolder, redactDiagnosticText } from "@/services/api";
 import { withTooltip } from "@/test/tooltip";

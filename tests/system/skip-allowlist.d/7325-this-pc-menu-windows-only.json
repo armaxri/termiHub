@@ -1,0 +1,4 @@
+{
+  "why": "#7325: test_windows_shells.py grew test_this_pc_menu_lists_the_drives_and_opens_one, the first real-app test of the Windows-only \"This PC\" drive menu (#7185). Off Windows it skips with the existing windows-shells-off-windows reason, one more skip on each lane that collects the module",
+  "max_skips": { "bulk-linux": 1, "bulk-linux-arm64": 1, "bulk-macos": 1 }
+}

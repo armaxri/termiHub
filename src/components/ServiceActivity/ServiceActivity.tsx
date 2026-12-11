@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { MiddleEllipsis } from "@/components/ServiceListItem/MiddleEllipsis";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openExternalUrl } from "@/services/openExternalUrl";
 import { ActionIcon } from "@/components/ServiceListItem";
 import { Button, ConfirmDialog, StatusDot } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
@@ -67,7 +67,7 @@ function ServiceActivity({
     if (id === "copyAddress") return address?.copy ? writeClipboard(address.copy) : undefined;
     if (id === "openInBrowser") {
       const url = address?.copy;
-      if (url) fireAndForget(openUrl(url), `open ${url} in browser`);
+      if (url) fireAndForget(openExternalUrl(url), `open ${url} in browser`);
       return;
     }
     return onAction(id);

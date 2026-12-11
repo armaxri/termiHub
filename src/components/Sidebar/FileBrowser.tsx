@@ -127,6 +127,18 @@ import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { errorMessage } from "@/utils/errorMessage";
 import { describeFileOpFailure, hasSeparateDetail } from "@/utils/fileOpError";
+import {
+  agentChangesUnavailableReason,
+  agentIdOfTab,
+  isBlockedFileAction,
+  refuseAgentChangeWhileReconnecting,
+  useAgentReconnecting,
+} from "@/utils/agentReconnectingGate";
+import {
+  AgentChangesBlockedContext,
+  AgentReconnectingMenuNote,
+  useAgentChangesBlocked,
+} from "./AgentReconnectingMenuNote";
 import { parentDir } from "@/utils/paths";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
 
@@ -213,10 +225,14 @@ export function FileMenuItems({
   onShareVia?: (path: string, protocol: "http" | "ftp" | "tftp") => void;
   testIdPrefix: string;
 }) {
+  // While the session's agent reconnects, the actions it refuses are disabled
+  // and the menu's first line says why (#7346).
+  const changesBlocked = useAgentChangesBlocked();
   // "Share via …" switches to the Services sidebar, which is always available
   // since Services graduated from the experimental switch (#5858).
   return (
     <>
+      <AgentReconnectingMenuNote blocked={changesBlocked} />
       {entry.isDirectory && (
         <MenuItem onSelect={() => onNavigate(entry)} data-testid={`${testIdPrefix}-open`}>
           <FolderOpen size={ICON_SIZE.sm} /> Open
@@ -298,6 +314,7 @@ export function FileMenuItems({
         <Copy size={ICON_SIZE.sm} /> Copy
       </MenuItem>
       <MenuItem
+        disabled={changesBlocked}
         onSelect={() => onContextAction(entry, "cut")}
         shortcut={fileListShortcut("cut")}
         data-testid={`${testIdPrefix}-cut`}
@@ -305,7 +322,7 @@ export function FileMenuItems({
         <Scissors size={ICON_SIZE.sm} /> Cut
       </MenuItem>
       <MenuItem
-        disabled={!hasClipboard}
+        disabled={!hasClipboard || changesBlocked}
         onSelect={onPaste}
         shortcut={fileListShortcut("paste")}
         data-testid={`${testIdPrefix}-paste`}
@@ -313,12 +330,14 @@ export function FileMenuItems({
         <ClipboardPaste size={ICON_SIZE.sm} /> Paste
       </MenuItem>
       <MenuItem
+        disabled={changesBlocked}
         onSelect={() => onContextAction(entry, "moveTo")}
         data-testid={`${testIdPrefix}-move-to`}
       >
         <FolderInput size={ICON_SIZE.sm} /> Move to…
       </MenuItem>
       <MenuItem
+        disabled={changesBlocked}
         onSelect={() => onContextAction(entry, "copyTo")}
         data-testid={`${testIdPrefix}-copy-to`}
       >
@@ -338,6 +357,7 @@ export function FileMenuItems({
       </MenuItem>
       <MenuSeparator />
       <MenuItem
+        disabled={changesBlocked}
         onSelect={() => onContextAction(entry, "rename")}
         data-testid={`${testIdPrefix}-rename`}
       >
@@ -345,6 +365,7 @@ export function FileMenuItems({
       </MenuItem>
       {canChangePermissions && (
         <MenuItem
+          disabled={changesBlocked}
           onSelect={() => onContextAction(entry, "permissions")}
           data-testid={`${testIdPrefix}-permissions`}
         >
@@ -353,6 +374,7 @@ export function FileMenuItems({
       )}
       {canChangeOwner && (
         <MenuItem
+          disabled={changesBlocked}
           onSelect={() => onContextAction(entry, "owner")}
           data-testid={`${testIdPrefix}-owner`}
         >
@@ -361,6 +383,7 @@ export function FileMenuItems({
       )}
       {canCreateSymlink && (
         <MenuItem
+          disabled={changesBlocked}
           onSelect={() => onContextAction(entry, "symlink")}
           data-testid={`${testIdPrefix}-symlink`}
         >
@@ -369,6 +392,7 @@ export function FileMenuItems({
       )}
       <MenuItem
         danger
+        disabled={changesBlocked}
         onSelect={() => onContextAction(entry, "delete")}
         shortcut={fileListShortcut("delete")}
         data-testid={`${testIdPrefix}-delete`}
@@ -393,8 +417,10 @@ export function MultiSelectMenuItems({
   onPaste: () => void;
   hasClipboard: boolean;
 }) {
+  const changesBlocked = useAgentChangesBlocked();
   return (
     <>
+      <AgentReconnectingMenuNote blocked={changesBlocked} />
       <MenuItem
         onSelect={() => onAction("copy")}
         shortcut={fileListShortcut("copy")}
@@ -403,6 +429,7 @@ export function MultiSelectMenuItems({
         <Copy size={ICON_SIZE.sm} /> Copy ({count} items)
       </MenuItem>
       <MenuItem
+        disabled={changesBlocked}
         onSelect={() => onAction("cut")}
         shortcut={fileListShortcut("cut")}
         data-testid="multi-select-cut"
@@ -410,17 +437,25 @@ export function MultiSelectMenuItems({
         <Scissors size={ICON_SIZE.sm} /> Cut ({count} items)
       </MenuItem>
       <MenuItem
-        disabled={!hasClipboard}
+        disabled={!hasClipboard || changesBlocked}
         onSelect={onPaste}
         shortcut={fileListShortcut("paste")}
         data-testid="multi-select-paste"
       >
         <ClipboardPaste size={ICON_SIZE.sm} /> Paste
       </MenuItem>
-      <MenuItem onSelect={() => onAction("moveTo")} data-testid="multi-select-move-to">
+      <MenuItem
+        disabled={changesBlocked}
+        onSelect={() => onAction("moveTo")}
+        data-testid="multi-select-move-to"
+      >
         <FolderInput size={ICON_SIZE.sm} /> Move to… ({count} items)
       </MenuItem>
-      <MenuItem onSelect={() => onAction("copyTo")} data-testid="multi-select-copy-to">
+      <MenuItem
+        disabled={changesBlocked}
+        onSelect={() => onAction("copyTo")}
+        data-testid="multi-select-copy-to"
+      >
         <CopyPlus size={ICON_SIZE.sm} /> Copy to… ({count} items)
       </MenuItem>
       <MenuSeparator />
@@ -430,6 +465,7 @@ export function MultiSelectMenuItems({
       <MenuSeparator />
       <MenuItem
         danger
+        disabled={changesBlocked}
         onSelect={() => onAction("delete")}
         shortcut={fileListShortcut("delete")}
         data-testid="multi-select-delete"
@@ -1377,6 +1413,9 @@ export function FileBrowser() {
   const bookmarkScope = useFileBookmarkScope(mode, sessionFileBrowserId);
   const ownerTab = useFileBrowserOwnerTab(mode, sessionFileBrowserId);
   const host = useMemo(() => fileBrowserHost(mode, ownerTab), [mode, ownerTab]);
+  // The session's agent is reconnecting (#7346): the changes it refuses are
+  // disabled, say why, and are stopped on every other path to them.
+  const changesBlocked = useAgentReconnecting(mode === "session" ? agentIdOfTab(ownerTab) : null);
   // Copy path hands a local Windows path over in its native form (`C:\Users`,
   // `\\wsl$\Ubuntu`), which cmd.exe and Windows dialogs accept (#7186). A
   // session's (remote) paths are copied verbatim.
@@ -1495,6 +1534,7 @@ export function FileBrowser() {
 
   const handleContextAction = useCallback(
     (entry: FileEntry, action: string) => {
+      if (isBlockedFileAction(action) && refuseAgentChangeWhileReconnecting(changesBlocked)) return;
       switch (action) {
         case "edit":
           if (mode === "local") {
@@ -1615,6 +1655,7 @@ export function FileBrowser() {
       showFileOpFailure,
       host,
       clipboardPath,
+      changesBlocked,
     ]
   );
 
@@ -1722,10 +1763,11 @@ export function FileBrowser() {
   );
 
   const handlePaste = useCallback(() => {
+    if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
     // Same guards, conflict prompt and success/error feedback as drag-to-move and
     // Move to… (#3458); requestPaste never rejects.
     void requestPaste(currentPath);
-  }, [requestPaste, currentPath]);
+  }, [requestPaste, currentPath, changesBlocked]);
 
   // Local-only: open the OS-native file manager at the currently-browsed folder.
   const handleOpenInExplorer = useCallback(() => {
@@ -1801,7 +1843,7 @@ export function FileBrowser() {
           else handleContextAction(entry, "edit");
         },
         onNavigateUp: handleNavigateUp,
-        onRename: (entry) => setRenamingPath(entry.path),
+        onRename: (entry) => handleContextAction(entry, "rename"),
         onSelectAll: () => {
           setSelectedPaths(new Set(displayEntries.map((fe) => fe.path)));
           if (displayEntries.length > 0) {
@@ -1833,6 +1875,7 @@ export function FileBrowser() {
   // rather than filtering on every render.
   const handleMultiAction = useCallback(
     (action: string) => {
+      if (isBlockedFileAction(action) && refuseAgentChangeWhileReconnecting(changesBlocked)) return;
       const entries = displayEntries.filter((e) => selectedPaths.has(e.path));
       switch (action) {
         case "copy":
@@ -1888,7 +1931,16 @@ export function FileBrowser() {
         }
       }
     },
-    [displayEntries, selectedPaths, copyEntry, cutEntry, deleteEntry, downloadFile, host]
+    [
+      displayEntries,
+      selectedPaths,
+      copyEntry,
+      cutEntry,
+      deleteEntry,
+      downloadFile,
+      host,
+      changesBlocked,
+    ]
   );
 
   // Delete and Ctrl/Cmd+C, X, V on the list run the same actions as the row
@@ -1950,6 +2002,16 @@ export function FileBrowser() {
     }
   }, [newFileName, createFile, requestWrite, currentPath, showFileOpFailure]);
 
+  // A move or copy inside the agent's host, by drag or from Move to… / Copy
+  // to…: refused while the agent reconnects (#7346).
+  const guardedTransfer = useCallback(
+    (...args: Parameters<typeof requestTransfer>): ReturnType<typeof requestTransfer> => {
+      if (refuseAgentChangeWhileReconnecting(changesBlocked)) return Promise.resolve();
+      return requestTransfer(...args);
+    },
+    [requestTransfer, changesBlocked]
+  );
+
   const copyCurrentPath = useCallback(() => {
     writeClipboard(clipboardPath(currentPath))
       // toast-policy: no-in-place-surface — the path is on the clipboard
@@ -1998,7 +2060,10 @@ export function FileBrowser() {
     onUpload: handleUploadClick,
     onPaste: handlePaste,
     onNewFile: () => setNewFileName(""),
-    onNewFolder: () => setNewDirName(""),
+    onNewFolder: () => {
+      if (!refuseAgentChangeWhileReconnecting(changesBlocked)) setNewDirName("");
+    },
+    changesUnavailable: changesBlocked ? agentChangesUnavailableReason() : null,
     onCopyPath: copyCurrentPath,
     sort,
     sortInMenu: sortNeedsMenu({ width: browserWidth, columns, sortKey: sort.key }),
@@ -2060,260 +2125,276 @@ export function FileBrowser() {
       onKeyDown={handleBrowserKeyDown}
       onMouseUp={handleBrowserMouseUp}
     >
-      <FileBrowserDndProvider onDrop={requestTransfer} onDragOut={handleDragOut}>
-        {isDragOver && (
-          <div className="file-browser__drag-overlay" data-testid="file-browser-drag-overlay">
-            <Upload size={ICON_SIZE.xl} />
-            <span>{mode === "local" ? "Drop to copy here" : "Drop to upload"}</span>
-          </div>
-        )}
-        {mode === "session" && <RemoteDesktopBrowseRoute sessionId={sessionFileBrowserId} />}
-        <div className="file-browser__toolbar">
-          <FileBrowserHostLabel host={host} />
-          <FileBrowserPathBar
-            ref={pathBarRef}
-            currentPath={currentPath}
-            onNavigate={handleNavigatePath}
-            onCopyPath={copyCurrentPath}
-            localPlatform={mode === "local" ? getPlatform() : undefined}
-          />
-          <FileBrowserActions actions={headerActions} folder={currentPath} />
-        </div>
-        <FileBookmarksManageDialog
-          scope={bookmarkScope}
-          open={bookmarksManageOpen}
-          onOpenChange={setBookmarksManageOpen}
-          onNavigate={handleNavigatePath}
-        />
-
-        <div className="file-browser__subbar">
-          <SearchInput
-            size="sm"
-            value={filterQuery}
-            onValueChange={setFilterQuery}
-            placeholder="Filter"
-            aria-label="Filter files"
-            data-testid="file-browser-filter"
-            clearLabel="Clear filter"
-            clearTestId="file-browser-filter-clear"
-          />
-          <div className="file-browser__columns">
-            <SortHeader
-              label="Name"
-              col="name"
-              activeKey={sort.key}
-              direction={sort.dir}
-              onToggle={toggleSort}
-            >
-              {sort.key !== "name" && (
-                <SortedByHint sortKey={sort.key} direction={sort.dir} always={!columns[sort.key]} />
-              )}
-            </SortHeader>
-            {columns.modified && (
-              <SortHeader
-                label="Modified"
-                col="modified"
-                activeKey={sort.key}
-                direction={sort.dir}
-                onToggle={toggleSort}
-              />
-            )}
-            {columns.size && (
-              <SortHeader
-                label="Size"
-                col="size"
-                activeKey={sort.key}
-                direction={sort.dir}
-                onToggle={toggleSort}
-              />
-            )}
-          </div>
-        </div>
-
-        {error && (
-          <div className="file-browser__error">
-            <div className="file-browser__error-message">
-              <AlertCircle size={ICON_SIZE.sm} />
-              <span>{error}</span>
+      <AgentChangesBlockedContext.Provider value={changesBlocked}>
+        <FileBrowserDndProvider onDrop={guardedTransfer} onDragOut={handleDragOut}>
+          {isDragOver && (
+            <div className="file-browser__drag-overlay" data-testid="file-browser-drag-overlay">
+              <Upload size={ICON_SIZE.xl} />
+              <span>{mode === "local" ? "Drop to copy here" : "Drop to upload"}</span>
             </div>
-            <FileBrowserErrorActions
-              onRetry={refresh}
-              onDismiss={dismissError}
-              testIdPrefix="file-browser-error"
+          )}
+          {mode === "session" && <RemoteDesktopBrowseRoute sessionId={sessionFileBrowserId} />}
+          <div className="file-browser__toolbar">
+            <FileBrowserHostLabel host={host} />
+            <FileBrowserPathBar
+              ref={pathBarRef}
+              currentPath={currentPath}
+              onNavigate={handleNavigatePath}
+              onCopyPath={copyCurrentPath}
+              localPlatform={mode === "local" ? getPlatform() : undefined}
             />
+            <FileBrowserActions actions={headerActions} folder={currentPath} />
           </div>
-        )}
+          <FileBookmarksManageDialog
+            scope={bookmarkScope}
+            open={bookmarksManageOpen}
+            onOpenChange={setBookmarksManageOpen}
+            onNavigate={handleNavigatePath}
+          />
 
-        {newFileName !== null && (
-          <div className="file-browser__new-dir">
-            <Input
+          <div className="file-browser__subbar">
+            <SearchInput
               size="sm"
-              placeholder="File name"
-              value={newFileName}
-              onChange={(e) => setNewFileName(e.target.value)}
-              onKeyDown={(e) => {
-                if (isImeComposing(e)) return;
-                if (e.key === "Enter") handleCreateFile();
-                if (e.key === "Escape") setNewFileName(null);
-              }}
-              autoFocus
-              data-testid="file-browser-new-file-input"
+              value={filterQuery}
+              onValueChange={setFilterQuery}
+              placeholder="Filter"
+              aria-label="Filter files"
+              data-testid="file-browser-filter"
+              clearLabel="Clear filter"
+              clearTestId="file-browser-filter-clear"
             />
-            <Tooltip content="Create" side="top">
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<FilePlus size={ICON_SIZE.sm} />}
-                onClick={handleCreateFile}
-                aria-label="Create file"
-                data-testid="file-browser-new-file-confirm"
-              />
-            </Tooltip>
-          </div>
-        )}
-
-        {newDirName !== null && (
-          <div className="file-browser__new-dir">
-            <Input
-              size="sm"
-              placeholder="Folder name"
-              value={newDirName}
-              onChange={(e) => setNewDirName(e.target.value)}
-              onKeyDown={(e) => {
-                if (isImeComposing(e)) return;
-                if (e.key === "Enter") handleCreateDir();
-                if (e.key === "Escape") setNewDirName(null);
-              }}
-              autoFocus
-              data-testid="file-browser-new-folder-input"
-            />
-            <Tooltip content="Create" side="top">
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<FolderPlus size={ICON_SIZE.sm} />}
-                onClick={handleCreateDir}
-                aria-label="Create folder"
-                data-testid="file-browser-new-folder-confirm"
-              />
-            </Tooltip>
-          </div>
-        )}
-
-        <ContextMenuRoot>
-          <ContextMenuTrigger asChild>
-            {isLoading && fileEntries.length === 0 ? (
-              <div className="file-browser__loading">
-                <Spinner size="md" label={null} />
-                <span>Loading…</span>
-              </div>
-            ) : (
-              <div
-                ref={listRef}
-                className="file-browser__list"
-                data-testid="file-browser-list"
-                // Not a control: the listbox inside is. This catches its rows' keys
-                // and a click on empty space (Escape clears the selection too).
-                role="presentation"
-                onKeyDown={handleListKeyDown}
-                onClick={(e) => {
-                  // Clicking empty space (the list itself or the virtual spacer,
-                  // never a row) clears the selection.
-                  const target = e.target as HTMLElement;
-                  if (
-                    target === e.currentTarget ||
-                    target.classList.contains("file-browser__list-inner")
-                  ) {
-                    clearSelection();
-                  }
-                }}
+            <div className="file-browser__columns">
+              <SortHeader
+                label="Name"
+                col="name"
+                activeKey={sort.key}
+                direction={sort.dir}
+                onToggle={toggleSort}
               >
-                {displayEntries.length === 0 ? (
-                  <EmptyState
-                    title={filterQuery ? "No files match the filter" : "This folder is empty"}
-                  />
-                ) : (
-                  <div
-                    className="file-browser__list-inner"
-                    // A named, multi-selectable listbox of file rows (#4349,
-                    // #4559); each row button is an option with aria-selected.
-                    role="listbox"
-                    aria-multiselectable="true"
-                    aria-label={`Files in ${currentPath || "/"}`}
-                    style={{ height: rowVirtualizer.getTotalSize() }}
-                  >
-                    {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-                      const index = virtualRow.index;
-                      const entry = displayEntries[index];
-                      // The row being renamed is drawn by RenameRow, outside the
-                      // listbox (#4637); its slot stays reserved by the spacer.
-                      if (!entry || entry.path === renamingPath) return null;
-                      return (
-                        <div
-                          key={virtualRow.key}
-                          className="file-browser__virtual-row"
-                          role="presentation"
-                          style={{ transform: `translateY(${virtualRow.start}px)` }}
-                        >
-                          <FileRow
-                            entry={entry}
-                            vscodeAvailable={vscodeAvailable}
-                            canChangePermissions={supportsPermissions && !!entry.permissions}
-                            canChangeOwner={supportsOwner && !!entry.permissions}
-                            canCreateSymlink={supportsSymlink}
-                            onNavigate={handleNavigate}
-                            onContextAction={handleContextAction}
-                            onPaste={handlePaste}
-                            hasClipboard={fileClipboard !== null}
-                            isSelected={selectedPaths.has(entry.path)}
-                            onRowClick={handleRowClick}
-                            selectedCount={selectedPaths.size}
-                            onMultiContextAction={handleMultiAction}
-                            onShareVia={mode === "local" ? handleShareVia : undefined}
-                            tabIndex={index === activeIndex ? 0 : -1}
-                            rowRef={getRowRef(index)}
-                            columns={columns}
-                            dragEntries={
-                              selectedPaths.has(entry.path) && selectedEntries.length > 1
-                                ? selectedEntries
-                                : [entry]
-                            }
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-                {renamingSlot && (
-                  <RenameRow
-                    entry={renamingSlot.entry}
-                    top={renamingSlot.top}
-                    onSubmit={handleRenameSubmit}
-                    onCancel={handleRenameCancel}
+                {sort.key !== "name" && (
+                  <SortedByHint
+                    sortKey={sort.key}
+                    direction={sort.dir}
+                    always={!columns[sort.key]}
                   />
                 )}
-              </div>
-            )}
-          </ContextMenuTrigger>
-          <ContextMenuContent>
-            <MenuItem
-              disabled={!fileClipboard}
-              onSelect={handlePaste}
-              shortcut={fileListShortcut("paste")}
-              data-testid="context-bg-paste"
+              </SortHeader>
+              {columns.modified && (
+                <SortHeader
+                  label="Modified"
+                  col="modified"
+                  activeKey={sort.key}
+                  direction={sort.dir}
+                  onToggle={toggleSort}
+                />
+              )}
+              {columns.size && (
+                <SortHeader
+                  label="Size"
+                  col="size"
+                  activeKey={sort.key}
+                  direction={sort.dir}
+                  onToggle={toggleSort}
+                />
+              )}
+            </div>
+          </div>
+
+          {changesBlocked && (
+            <p
+              className="file-browser__agent-reconnecting"
+              role="status"
+              data-testid="file-browser-agent-reconnecting"
             >
-              <ClipboardPaste size={ICON_SIZE.sm} /> Paste
-            </MenuItem>
-            <MenuSeparator />
-            <MenuItem onSelect={() => setNewFileName("")} data-testid="context-bg-new-file">
-              <FilePlus size={ICON_SIZE.sm} /> New file
-            </MenuItem>
-            <MenuItem onSelect={() => setNewDirName("")} data-testid="context-bg-new-folder">
-              <FolderPlus size={ICON_SIZE.sm} /> New folder
-            </MenuItem>
-          </ContextMenuContent>
-        </ContextMenuRoot>
-      </FileBrowserDndProvider>
+              {agentChangesUnavailableReason()}
+            </p>
+          )}
+
+          {error && (
+            <div className="file-browser__error">
+              <div className="file-browser__error-message">
+                <AlertCircle size={ICON_SIZE.sm} />
+                <span>{error}</span>
+              </div>
+              <FileBrowserErrorActions
+                onRetry={refresh}
+                onDismiss={dismissError}
+                testIdPrefix="file-browser-error"
+              />
+            </div>
+          )}
+
+          {newFileName !== null && (
+            <div className="file-browser__new-dir">
+              <Input
+                size="sm"
+                placeholder="File name"
+                value={newFileName}
+                onChange={(e) => setNewFileName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (isImeComposing(e)) return;
+                  if (e.key === "Enter") handleCreateFile();
+                  if (e.key === "Escape") setNewFileName(null);
+                }}
+                autoFocus
+                data-testid="file-browser-new-file-input"
+              />
+              <Tooltip content="Create" side="top">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<FilePlus size={ICON_SIZE.sm} />}
+                  onClick={handleCreateFile}
+                  aria-label="Create file"
+                  data-testid="file-browser-new-file-confirm"
+                />
+              </Tooltip>
+            </div>
+          )}
+
+          {newDirName !== null && (
+            <div className="file-browser__new-dir">
+              <Input
+                size="sm"
+                placeholder="Folder name"
+                value={newDirName}
+                onChange={(e) => setNewDirName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (isImeComposing(e)) return;
+                  if (e.key === "Enter") handleCreateDir();
+                  if (e.key === "Escape") setNewDirName(null);
+                }}
+                autoFocus
+                data-testid="file-browser-new-folder-input"
+              />
+              <Tooltip content="Create" side="top">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<FolderPlus size={ICON_SIZE.sm} />}
+                  onClick={handleCreateDir}
+                  aria-label="Create folder"
+                  data-testid="file-browser-new-folder-confirm"
+                />
+              </Tooltip>
+            </div>
+          )}
+
+          <ContextMenuRoot>
+            <ContextMenuTrigger asChild>
+              {isLoading && fileEntries.length === 0 ? (
+                <div className="file-browser__loading">
+                  <Spinner size="md" label={null} />
+                  <span>Loading…</span>
+                </div>
+              ) : (
+                <div
+                  ref={listRef}
+                  className="file-browser__list"
+                  data-testid="file-browser-list"
+                  // Not a control: the listbox inside is. This catches its rows' keys
+                  // and a click on empty space (Escape clears the selection too).
+                  role="presentation"
+                  onKeyDown={handleListKeyDown}
+                  onClick={(e) => {
+                    // Clicking empty space (the list itself or the virtual spacer,
+                    // never a row) clears the selection.
+                    const target = e.target as HTMLElement;
+                    if (
+                      target === e.currentTarget ||
+                      target.classList.contains("file-browser__list-inner")
+                    ) {
+                      clearSelection();
+                    }
+                  }}
+                >
+                  {displayEntries.length === 0 ? (
+                    <EmptyState
+                      title={filterQuery ? "No files match the filter" : "This folder is empty"}
+                    />
+                  ) : (
+                    <div
+                      className="file-browser__list-inner"
+                      // A named, multi-selectable listbox of file rows (#4349,
+                      // #4559); each row button is an option with aria-selected.
+                      role="listbox"
+                      aria-multiselectable="true"
+                      aria-label={`Files in ${currentPath || "/"}`}
+                      style={{ height: rowVirtualizer.getTotalSize() }}
+                    >
+                      {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                        const index = virtualRow.index;
+                        const entry = displayEntries[index];
+                        // The row being renamed is drawn by RenameRow, outside the
+                        // listbox (#4637); its slot stays reserved by the spacer.
+                        if (!entry || entry.path === renamingPath) return null;
+                        return (
+                          <div
+                            key={virtualRow.key}
+                            className="file-browser__virtual-row"
+                            role="presentation"
+                            style={{ transform: `translateY(${virtualRow.start}px)` }}
+                          >
+                            <FileRow
+                              entry={entry}
+                              vscodeAvailable={vscodeAvailable}
+                              canChangePermissions={supportsPermissions && !!entry.permissions}
+                              canChangeOwner={supportsOwner && !!entry.permissions}
+                              canCreateSymlink={supportsSymlink}
+                              onNavigate={handleNavigate}
+                              onContextAction={handleContextAction}
+                              onPaste={handlePaste}
+                              hasClipboard={fileClipboard !== null}
+                              isSelected={selectedPaths.has(entry.path)}
+                              onRowClick={handleRowClick}
+                              selectedCount={selectedPaths.size}
+                              onMultiContextAction={handleMultiAction}
+                              onShareVia={mode === "local" ? handleShareVia : undefined}
+                              tabIndex={index === activeIndex ? 0 : -1}
+                              rowRef={getRowRef(index)}
+                              columns={columns}
+                              dragEntries={
+                                selectedPaths.has(entry.path) && selectedEntries.length > 1
+                                  ? selectedEntries
+                                  : [entry]
+                              }
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {renamingSlot && (
+                    <RenameRow
+                      entry={renamingSlot.entry}
+                      top={renamingSlot.top}
+                      onSubmit={handleRenameSubmit}
+                      onCancel={handleRenameCancel}
+                    />
+                  )}
+                </div>
+              )}
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+              <MenuItem
+                disabled={!fileClipboard}
+                onSelect={handlePaste}
+                shortcut={fileListShortcut("paste")}
+                data-testid="context-bg-paste"
+              >
+                <ClipboardPaste size={ICON_SIZE.sm} /> Paste
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem onSelect={() => setNewFileName("")} data-testid="context-bg-new-file">
+                <FilePlus size={ICON_SIZE.sm} /> New file
+              </MenuItem>
+              <MenuItem onSelect={() => setNewDirName("")} data-testid="context-bg-new-folder">
+                <FolderPlus size={ICON_SIZE.sm} /> New folder
+              </MenuItem>
+            </ContextMenuContent>
+          </ContextMenuRoot>
+        </FileBrowserDndProvider>
+      </AgentChangesBlockedContext.Provider>
       {/* The drop target announces itself only during a drag, via the drag
           overlay, in both modes (#5624) — no permanent "Drop files here". */}
       {selectedPaths.size > 0 && (
@@ -2351,7 +2432,7 @@ export function FileBrowser() {
       <MoveToDialog
         request={moveToRequest}
         currentPath={currentPath}
-        onSubmit={(req, destDir) => requestTransfer(req.entries, destDir, req.operation)}
+        onSubmit={(req, destDir) => guardedTransfer(req.entries, destDir, req.operation)}
         onClose={() => setMoveToRequest(null)}
       />
       <FileMoveConflictDialog

@@ -278,6 +278,10 @@ windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_System_DataExchange",
+    # Kill-on-close job objects for vcxsrv and run-local-process children
+    # (#7335). CreateJobObjectW takes SECURITY_ATTRIBUTES: Win32_Security.
+    "Win32_Security",
+    "Win32_System_JobObjects",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
     # OpenProcess / WaitForSingleObject: a relaunch waits for its parent (#5647).

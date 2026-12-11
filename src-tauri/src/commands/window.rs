@@ -10,7 +10,9 @@ use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowB
 
 use crate::commands::remote_desktop::release_on_takeover;
 use crate::commands::window_drop::{placement_for_drop, ClientPoint, WindowPlacement};
-use crate::commands::window_geometry::{placement_for_saved, read_window_geometry};
+use crate::commands::window_geometry::{
+    placement_for_saved, read_window_geometry, seed_restored_geometry,
+};
 use crate::session::graphical_manager::GraphicalSessionManager;
 use crate::session::manager::SessionManager;
 use crate::utils::errors::TerminalError;
@@ -102,6 +104,11 @@ pub async fn open_window(
             return Err(format!("Failed to create window {label}: {e}"));
         }
     };
+    // The rect a restored window opens at is the one it returns to when it is
+    // un-maximized (#7329), also when it is maximized right below.
+    if let (None, Some(saved)) = (drop_point, geometry.as_ref()) {
+        seed_restored_geometry(&label, &window, saved);
+    }
     // A restored window that was maximized opens maximized again (#7057).
     if geometry.is_some_and(|g| g.maximized) {
         if let Err(e) = built.maximize() {

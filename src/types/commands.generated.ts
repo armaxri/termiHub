@@ -702,6 +702,7 @@ export interface Commands {
   network_wol_device_save: { args: { device: WolDevice }; result: unknown };
   network_wol_devices_list: { args: undefined; result: Array<WolDevice> };
   network_wol_send: { args: { mac: string; broadcast: string; port: number }; result: unknown };
+  open_external_url: { args: { url: string }; result: unknown };
   open_window: {
     args: {
       handoff: null | TabHandoffRecord;

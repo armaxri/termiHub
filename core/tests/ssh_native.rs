@@ -1631,8 +1631,11 @@ async fn native_06b_sftp_upload_relaunch_trims_the_remote_partial() {
     let crashed_at = 350_000usize;
     let mut partial = vec![0xEE_u8; checkpoint];
     partial.extend_from_slice(&data[checkpoint..crashed_at]);
+    // OpenSSH offers posix-rename, so the upload writes the hidden partial and
+    // renames it over the destination (#7299): the crash left it there.
+    let part = termihub_core::files::partial::remote_partial_path(&remote, "native-ul-relaunch");
     browser
-        .write_file(&remote, &partial)
+        .write_file(&part, &partial)
         .await
         .expect("seed the remote partial");
 
@@ -1686,6 +1689,10 @@ async fn native_06b_sftp_upload_relaunch_trims_the_remote_partial() {
     );
     let landed = browser.read_file(&remote).await.expect("read the upload");
     browser.delete(&remote).await.expect("delete the upload");
+    assert!(
+        browser.stat(&part).await.is_err(),
+        "the partial was moved into place"
+    );
     assert_eq!(landed.len(), data.len(), "trimmed, then completed");
     assert!(
         landed[..checkpoint].iter().all(|&b| b == 0xEE),
@@ -1751,8 +1758,11 @@ async fn native_06c_sftp_to_sftp_copy_relaunch_trims_the_destination_partial() {
         .write_file(&src_path, &data)
         .await
         .expect("seed the source");
+    // The SFTP destination is staged (#7299): the crash left the hidden
+    // partial, which the relaunch finds through the transfer id.
+    let part = termihub_core::files::partial::remote_partial_path(&dst_path, "native-r2r-relaunch");
     dst_browser
-        .write_file(&dst_path, &partial)
+        .write_file(&part, &partial)
         .await
         .expect("seed the destination partial");
     let mtime = src_browser
@@ -1806,6 +1816,10 @@ async fn native_06c_sftp_to_sftp_copy_relaunch_trims_the_destination_partial() {
         .delete(&src_path)
         .await
         .expect("delete the source");
+    assert!(
+        dst_browser.stat(&part).await.is_err(),
+        "the partial was moved into place"
+    );
     assert_eq!(handle.state().tag(), TransferStateTag::Completed);
     assert_eq!(landed.len(), data.len(), "trimmed, then completed");
     assert!(

@@ -33,10 +33,8 @@ import type { FileEntry } from "@/types/connection";
 import { seedLayoutState } from "@/test/layoutState";
 import { findFileBrowserAction } from "@/test/fileBrowserMenu";
 
-const openPath = vi.fn().mockResolvedValue(undefined);
-vi.mock("@tauri-apps/plugin-opener", () => ({
-  openPath: (...args: unknown[]) => openPath(...args),
-  openUrl: vi.fn().mockResolvedValue(undefined),
+vi.mock("@/services/openExternalUrl", () => ({
+  openExternalUrl: vi.fn().mockResolvedValue(undefined),
 }));
 
 /** The `local_open_folder` invocations so far. */
@@ -171,8 +169,6 @@ describe("FileBrowser — local OS-integration toolbar actions (#2656)", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
-    openPath.mockClear();
-    openPath.mockResolvedValue(undefined);
     toastSuccess.mockClear();
     toastError.mockClear();
     installBackend({
@@ -214,8 +210,6 @@ describe("FileBrowser — local OS-integration toolbar actions (#2656)", () => {
     });
     await flushAsync();
     expect(openFolderCalls()).toEqual([{ path: "/home" }]);
-    // Never the opener plugin: its open-path permission is not granted (#3115).
-    expect(openPath).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
   });
 
