@@ -111,7 +111,7 @@ class TestEmbeddedServices(
         assert self.driver.exists(f"server-item-{server['id']}")
         # The protocol is in the row's tooltip, not on the row (#5770).
         tip = self.driver.get_attribute(f"server-item-{server['id']}", "aria-description") or ""
-        assert tip.startswith("HTTP · http://"), tip
+        assert tip.startswith("HTTP · http://"), tip  # unbound: the protocol label joined with the server's own address
 
     # ── SVC-03: start / stop HTTP + it actually responds ─────────────────────
     def test_start_and_stop_http_server(self):

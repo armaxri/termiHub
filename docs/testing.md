@@ -1073,6 +1073,41 @@ list that issue in
 with one sentence on why the skip stays. `--list` prints the citations without
 asking GitHub.
 
+### Harness binding guard: test ids, UI copy and store keys
+
+The harness names three kinds of thing in the app by literal. A static per-PR
+check, `python3 scripts/check-testid-drift.py` (Frontend Code Quality; no app
+build, no Docker), binds all three, so a deliberate app change fails in its own
+PR and not in a later nightly:
+
+- **Test ids** (TIN-012): every `data-testid` a selector call uses exists in
+  `src/**`.
+- **UI copy** (#7310): every string literal the harness compares with rendered
+  text — `driver.get_text(...)`, `get_attribute` for a copy attribute
+  (`aria-label`, `title`, `placeholder`, `aria-description`, `alt`), a helper
+  that returns one of
+  them, or a local assigned from one — can be rendered by the app. It is bound
+  when it occurs in a non-test source (`src/**`, or the Rust of `src-tauri`,
+  `core` and `agent`, whose messages the UI shows), matches a message template
+  (`"To save: {list}."`), is counted copy (`"3 items"` where the source reads
+  `{count} items`), or is built from phrases that each occur there. Comments do
+  not count, and single common words bind nothing.
+- **Store keys** (#7310): the first segment of every `driver.get_state("<path>")`
+  is a member of `AppState` (its slices included) or of the composed layout the
+  test bridge adds.
+
+Text the app does not own — a name the test typed, a server's own message — is
+marked on the line of the literal, or on the line that defines the constant it
+is compared through:
+
+```python
+assert "refused" in self.driver.get_text(ERR)  # unbound: sshd's own message
+```
+
+The marker needs a reason, and a marker that exempts nothing fails the check.
+The rules live in [`scripts/harness_binding.py`](../scripts/harness_binding.py);
+its tests are `tests/system/tests/test_harness_binding.py`.
+
 ### Runner-tool preflight (#5340)
 
 A lane missing a runner tool used to show it as one setup error per test that

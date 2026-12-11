@@ -237,7 +237,7 @@ class TestProductRunSsh(
             title = self.driver.get_attribute("status-bar-ssh", "title") or ""
             self.evidence(f"SSH chip: {chip!r}; tooltip {title!r}")
             assert f":{port}" in chip, f"no SSH host:port chip on a key-auth tab: {chip!r}"
-            assert "Auth: key" in title, title
+            assert "Auth: key" in title, title  # unbound: the chip joins "Auth:" with the method label
         with self.step(
             "ssh.hostkey.remembered",
             "The remembered key is in termiHub's trust store; a second connect does not ask again",
@@ -394,7 +394,7 @@ class TestProductRunSsh(
             self.evidence(self.echo_round_trip(tab_id, "PR_SSH_AGENT_OK"))
             title = self.driver.get_attribute("status-bar-ssh", "title") or ""
             self.evidence(f"SSH chip tooltip: {title!r}")
-            assert "Auth: SSH agent" in title, f"no SSH chip on an agent-auth tab: {title!r}"
+            assert "Auth: SSH agent" in title, f"no SSH chip on an agent-auth tab: {title!r}"  # unbound: the chip joins "Auth:" with the method label
         self.close_all_tabs()
 
     def test_05_password(self):

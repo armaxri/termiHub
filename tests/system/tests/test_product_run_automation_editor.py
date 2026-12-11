@@ -415,7 +415,7 @@ class TestProductRunAutomationEditor(
             self.evidence(f"linked {text!r}")
             self.shot(label="linked")
             assert self.editor_open(), "saving the schedule closed the automation editor"
-            assert f"Editor schedule {t}" in text, text
+            assert f"Editor schedule {t}" in text, text  # unbound: the name this step gave its schedule
             self.cancel_clean_editor()
 
     def test_60_unsaved_guard(self):

@@ -215,7 +215,7 @@ class TestScheduledRuns(
         assert self._schedule(schedule_id)["lastResult"] == history[0]
         last = f"schedule-last-{schedule_id}"
         self.wait(lambda: self.driver.exists(last), what="the last run on the row")
-        assert self.driver.get_text(last).startswith("Last run completed (today "), (
+        assert self.driver.get_text(last).startswith("Last run completed (today "), (  # unbound: the start of the catalog's "Last run completed ({when})"
             self.driver.get_text(last)
         )
 

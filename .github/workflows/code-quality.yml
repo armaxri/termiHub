@@ -584,7 +584,8 @@ jobs:
         needs.changes.outputs.rust != 'false' }}
       TESTID_DRIFT: >-
         ${{ needs.changes.outputs.frontend != 'false' ||
-        needs.changes.outputs.harness != 'false' }}
+        needs.changes.outputs.harness != 'false' ||
+        needs.changes.outputs.rust != 'false' }}
 
     steps:
       - name: Checkout code
@@ -715,7 +716,12 @@ jobs:
       # See scripts/check-testid-drift.py. Runs when either side of the contract
       # changes: src/** (frontend) or the harness. `!cancelled()` so it reports
       # even when a lint step above failed, as it did as a separate job.
-      - name: Check harness testid references against src/**
+      # The same script binds two more kinds of harness literal (#7310): UI copy
+      # the harness compares with rendered text must be renderable by the app
+      # (src/** or a backend message, hence the Rust trigger), and every
+      # get_state() path must name a field of the app store. See
+      # scripts/harness_binding.py.
+      - name: Check harness testid, UI-copy and store-key references against the app
         if: ${{ !cancelled() && env.TESTID_DRIFT == 'true' }}
         run: python3 scripts/check-testid-drift.py
 
