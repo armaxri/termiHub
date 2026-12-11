@@ -10,6 +10,8 @@ import {
   pathCompareBase,
   pathHits,
   planDispatch,
+  redStreak,
+  renderRedSections,
   renderTable,
   runCounts,
   runQueries,
@@ -48,13 +50,122 @@ describe("runCounts", () => {
 });
 
 describe("runQueries", () => {
-  it("lists develop runs and scheduled runs as needed", () => {
+  const base = "repos/o/r/actions/workflows/nightly.yml/runs";
+
+  it("asks for each source by its event", () => {
     expect(runQueries("o/r", daily())).toEqual([
-      "repos/o/r/actions/workflows/nightly.yml/runs?branch=develop&per_page=50",
-      "repos/o/r/actions/workflows/nightly.yml/runs?event=schedule&per_page=20",
+      `${base}?event=schedule&per_page=20`,
+      `${base}?branch=develop&event=workflow_dispatch&per_page=50`,
     ]);
+  });
+
+  it("filters a dispatch-only lane by event, so push runs cannot crowd it out (T-10)", () => {
     const dispatchOnly = daily({ sources: [{ event: "workflow_dispatch", branch: "develop" }] });
-    expect(runQueries("o/r", dispatchOnly)).toHaveLength(1);
+    expect(runQueries("o/r", dispatchOnly)).toEqual([
+      `${base}?branch=develop&event=workflow_dispatch&per_page=50`,
+    ]);
+  });
+
+  it("lists pushes and dispatches apart for a lane that counts both", () => {
+    const both = daily({
+      sources: [
+        { event: "workflow_dispatch", branch: "develop" },
+        { event: "push", branch: "develop" },
+      ],
+    });
+    expect(runQueries("o/r", both)).toEqual([
+      `${base}?branch=develop&event=workflow_dispatch&per_page=50`,
+      `${base}?branch=develop&event=push&per_page=50`,
+    ]);
+  });
+});
+
+describe("fetchLaneRuns with 50 newer push runs (T-10)", () => {
+  it("still sees the green dispatch behind them", () => {
+    const lane = daily({ sources: [{ event: "workflow_dispatch", branch: "develop" }] });
+    const pushes = Array.from({ length: 50 }, (_, i) => run("push", "develop", i * 0.5));
+    const dispatch = run("workflow_dispatch", "develop", 30);
+    // What GitHub answers: the newest 50 runs matching the query's filters.
+    const api = (q) => {
+      const all = [...pushes, dispatch];
+      const event = /[?&]event=([a-z_]+)/.exec(q)?.[1];
+      return { workflow_runs: all.filter((r) => !event || r.event === event).slice(0, 50) };
+    };
+    const { runs } = fetchLaneRuns("o/r", lane, api);
+    expect(runs.map((r) => r.id)).toEqual([dispatch.id]);
+    expect(laneStatus(lane, runs, NOW).heartbeatStale).toBe(false);
+  });
+});
+
+describe("redStreak / renderRedSections (#7309)", () => {
+  const withSha = (r, sha) => ({ ...r, head_sha: sha });
+  const d = (h, conclusion, sha) =>
+    withSha(run("workflow_dispatch", "develop", h, conclusion), sha);
+
+  it("is null for a green or undecided lane", () => {
+    expect(redStreak([])).toBeNull();
+    expect(redStreak([d(1, "success", "a")])).toBeNull();
+    expect(redStreak([d(1, null, "b"), d(2, "success", "a")])).toBeNull();
+  });
+
+  it("calls a failure after a green run newly red", () => {
+    const red = redStreak([d(1, "failure", "bbb"), d(25, "success", "aaa")]);
+    expect(red).toMatchObject({ kind: "new", streak: 1 });
+    expect(red.lastGreen.head_sha).toBe("aaa");
+    expect(red.firstRed.head_sha).toBe("bbb");
+  });
+
+  it("calls a longer streak still red, from its first red run", () => {
+    const runs = [
+      d(1, null, "eee"),
+      d(2, "failure", "ddd"),
+      d(20, "cancelled", "xxx"),
+      d(26, "failure", "ccc"),
+      d(50, "success", "aaa"),
+      d(74, "failure", "000"),
+    ];
+    const red = redStreak(runs);
+    expect(red).toMatchObject({ kind: "still", streak: 2 });
+    expect(red.firstRed.head_sha).toBe("ccc");
+    expect(red.lastGreen.head_sha).toBe("aaa");
+  });
+
+  it("is still red, with no range, when no listed run was green", () => {
+    expect(redStreak([d(1, "failure", "b")])).toMatchObject({ kind: "still", lastGreen: null });
+  });
+
+  it("renders the two sections apart, each with its commit range", () => {
+    const fresh = {
+      lane: daily({ file: "fresh.yml" }),
+      runs: [d(1, "failure", "bbbbbbbbbbbb"), d(25, "success", "aaaaaaaaaaaa")],
+      failure: { kind: "broken", label: "lane broken", detail: "Job / Step" },
+    };
+    const old = {
+      lane: daily({ file: "old.yml" }),
+      runs: [d(1, "failure", "d"), d(25, "failure", "c")],
+      failure: null,
+    };
+    const green = { lane: daily({ file: "green.yml" }), runs: [d(1, "success", "a")] };
+    const text = renderRedSections("o/r", [fresh, old, green]).join("\n");
+    const [newly, still] = text.split("### Still red");
+    expect(newly).toContain("### Newly red");
+    expect(newly).toContain("`fresh.yml` — lane broken at Job / Step");
+    expect(newly).toContain("https://github.com/o/r/compare/aaaaaaaaaaaa...bbbbbbbbbbbb");
+    expect(newly).not.toContain("old.yml");
+    expect(still).toContain("`old.yml`, 2 red run(s) in a row since");
+    expect(still).toContain("no green run among its listed runs");
+    expect(text).not.toContain("green.yml");
+  });
+
+  it("says when the lane went red on the very commit that was green", () => {
+    const row = { lane: daily(), runs: [d(1, "failure", "aaa"), d(25, "success", "aaa")] };
+    expect(renderRedSections("o/r", [row]).join("\n")).toContain("not a code change");
+  });
+
+  it("says so when one of the sections is empty, and nothing when no lane is red", () => {
+    const old = { lane: daily({ file: "old.yml" }), runs: [d(1, "failure", "d")] };
+    expect(renderRedSections("o/r", [old]).join("\n")).toContain("Nothing turned red.");
+    expect(renderRedSections("o/r", [{ lane: daily(), runs: [] }])).toEqual([]);
   });
 });
 

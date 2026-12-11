@@ -28,6 +28,10 @@
 // regressed — while a failure anywhere else is "lane broken" at the named
 // job/step. Both still fail the heartbeat; they need different fixes.
 //
+// The report also separates what is NEWLY red (the lane's run before was green)
+// from what is STILL red, each with the commit range since the lane's last
+// green run (#7309), so one new failure is not lost among the standing ones.
+//
 // Either dispatch mode skips a lane whose own `schedule:` is live, meaning
 // its workflow file is on main with a schedule trigger and `ownSchedule` is not
 // false. Every registered lane is `ownSchedule: false` (#4449, #4847), so the
@@ -73,8 +77,13 @@ export function runCounts(lane, run) {
 }
 
 /**
- * The API paths that cover a lane's sources: one branch=develop listing and/or
- * one event=schedule listing.
+ * The API paths that cover a lane's sources: one listing per source, filtered
+ * by that source's event (and branch).
+ *
+ * The event filter matters (#7309, audit T-10): `code-quality.yml` gets about
+ * 50 develop push runs in 31 hours, so an unfiltered `branch=develop` page held
+ * no dispatched run at all and the heartbeat printed "newest success: never"
+ * for a lane whose nightly grade had been green.
  *
  * @param {string} repo owner/name
  * @param {{ file: string, sources: { event: string, branch?: string }[] }} lane
@@ -82,14 +91,12 @@ export function runCounts(lane, run) {
  */
 export function runQueries(repo, lane) {
   const base = `repos/${repo}/actions/workflows/${lane.file}/runs`;
-  const queries = [];
-  if (lane.sources.some((s) => s.branch === "develop")) {
-    queries.push(`${base}?branch=develop&per_page=50`);
-  }
-  if (lane.sources.some((s) => s.event === "schedule")) {
-    queries.push(`${base}?event=schedule&per_page=20`);
-  }
-  return queries;
+  const queries = lane.sources.map((s) =>
+    s.branch === undefined
+      ? `${base}?event=${s.event}&per_page=20`
+      : `${base}?branch=${s.branch}&event=${s.event}&per_page=50`
+  );
+  return [...new Set(queries)];
 }
 
 /**
@@ -136,6 +143,81 @@ export function laneStatus(lane, runs, now) {
     heartbeatStale: successAge === null || successAge > HEARTBEAT_HOURS[lane.cadence],
     catchUpDue: newestAge === null || newestAge > CATCH_UP_HOURS[lane.cadence],
   };
+}
+
+/**
+ * How long a lane has been red, read from its counted runs (#7309).
+ *
+ * `null` when the newest completed run did not fail. Otherwise `kind` is
+ * `"new"` when the completed run before it was green (this failure is news) or
+ * `"still"` when the lane was already red, with the oldest red run of the
+ * streak, the newest green run before it (or null when none is in the listed
+ * runs) and the number of red runs in a row. Cancelled and skipped runs neither
+ * end nor extend a streak.
+ *
+ * @param {object[]} runs counted runs, newest first
+ * @returns {{ kind: "new" | "still", streak: number, firstRed: object,
+ *   lastGreen: object | null } | null}
+ */
+export function redStreak(runs) {
+  const decided = runs.filter(
+    (r) => r.status === "completed" && ["success", "failure", "timed_out"].includes(r.conclusion)
+  );
+  if (decided.length === 0 || decided[0].conclusion === "success") return null;
+  const greenAt = decided.findIndex((r) => r.conclusion === "success");
+  const streak = greenAt === -1 ? decided.length : greenAt;
+  return {
+    kind: streak === 1 && greenAt !== -1 ? "new" : "still",
+    streak,
+    firstRed: decided[streak - 1],
+    lastGreen: greenAt === -1 ? null : decided[greenAt],
+  };
+}
+
+/**
+ * The "Newly red" and "Still red" sections of the report: what turned red since
+ * each lane's previous run, apart from what was red already, each with the
+ * commit range since the lane's last green run.
+ *
+ * @param {string} repo owner/name
+ * @param {{ lane: object, status: { newest: object | null }, runs?: object[],
+ *   failure?: ReturnType<typeof classifyFailure> | null }[]} rows
+ * @returns {string[]} Markdown lines; empty when no lane is red
+ */
+export function renderRedSections(repo, rows) {
+  const short = (sha) => (sha ?? "").slice(0, 9) || "?";
+  const entries = [];
+  for (const row of rows) {
+    const red = redStreak(row.runs ?? []);
+    if (!red) continue;
+    const cause = row.failure ? ` — ${describeFailure(row.failure)}` : "";
+    const sameCommit = red.lastGreen?.head_sha === red.firstRed.head_sha;
+    const since = !red.lastGreen
+      ? "no green run among its listed runs"
+      : sameCommit
+        ? `red on the commit of its last green run (\`${short(red.firstRed.head_sha)}\`): ` +
+          "not a code change"
+        : `commits since its last green run: [\`${short(red.lastGreen.head_sha)}...` +
+          `${short(red.firstRed.head_sha)}\`](https://github.com/${repo}/compare/` +
+          `${red.lastGreen.head_sha}...${red.firstRed.head_sha})`;
+    const streak =
+      red.kind === "new"
+        ? ""
+        : `, ${red.streak} red run(s) in a row since ${red.firstRed.created_at.slice(0, 10)}`;
+    entries.push({
+      kind: red.kind,
+      line: `- \`${row.lane.file}\`${cause}${streak}; ${since}`,
+    });
+  }
+  const out = [];
+  const section = (kind, title, empty) => {
+    const lines = entries.filter((e) => e.kind === kind).map((e) => e.line);
+    if (entries.length === 0) return;
+    out.push("", `### ${title}`, "", ...(lines.length ? lines : [empty]));
+  };
+  section("new", "Newly red (green on the run before)", "Nothing turned red.");
+  section("still", "Still red", "Nothing else is red.");
+  return out;
 }
 
 /**
@@ -379,6 +461,7 @@ function main() {
       return {
         lane,
         registered,
+        runs,
         status: laneStatus(lane, runs, now),
         ownLive: ownScheduleLive(lane, readMain),
         failure: null,
@@ -451,6 +534,7 @@ function main() {
     "",
     renderTable(rows, dispatched),
   ];
+  out.push(...renderRedSections(args.repo, rows));
   if (log.length) out.push("", ...log);
   const stale = rows.filter((r) => r.status.heartbeatStale);
   if (args.check && stale.length) {
