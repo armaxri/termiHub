@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import { fileURLToPath } from "url";
 import path from "path";
 import {
+  ACTION_SCRIPTS,
   aptCalls,
+  checkActionScripts,
   checkDockerfile,
   checkMirrorFallback,
   checkShell,
@@ -151,8 +153,29 @@ describe("checkMirrorFallback", () => {
 
   it("is applied to the apt-retries action by findProblems", () => {
     const problems = findProblems({ ".github/actions/apt-retries/action.yml": "runs: {}\n" });
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toMatch(/mirror-fallback\.sh/);
+    expect(problems.some((p) => /mirror-fallback\.sh/.test(p))).toBe(true);
+  });
+});
+
+describe("checkActionScripts", () => {
+  const step = (script) => `    - run: sudo bash "$GITHUB_ACTION_PATH/${script}"\n`;
+  const all = ACTION_SCRIPTS.map((s) => s.script);
+
+  it("passes when the action runs every script in order", () => {
+    expect(checkActionScripts("runs:\n  steps:\n" + all.map(step).join(""))).toEqual([]);
+  });
+
+  it("names each missing script", () => {
+    const problems = checkActionScripts("runs:\n  steps: []\n");
+    expect(problems).toHaveLength(all.length);
+    for (const script of all) expect(problems.some((p) => p.includes(script))).toBe(true);
+  });
+
+  it("fails when the third-party sources are disabled after apt already downloaded", () => {
+    const late = [...all.slice(1), all[0]];
+    const problems = checkActionScripts("runs:\n  steps:\n" + late.map(step).join(""));
+    expect(problems.length).toBeGreaterThan(0);
+    for (const problem of problems) expect(problem).toMatch(/too early/);
   });
 });
 

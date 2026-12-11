@@ -912,6 +912,19 @@ jobs:
           COMPOSE_PROJECT_NAME: termihub
         run: docker compose -f tests/docker/docker-compose.yml --profile all logs --tail=200
 
+      # The bulk lane's rerun report alone (a few kB). The repeat-offender rule
+      # (scripts/internal/rerun-repeat-offenders.mjs, test-hygiene.yml, #7322)
+      # reads it from the last five develop nightlies without downloading their
+      # failure artifacts.
+      - name: Upload the rerun report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rerun-report-${{ matrix.os }}-${{ matrix.branch }}
+          path: tests/system/artifacts/reruns/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Upload failure artifacts
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

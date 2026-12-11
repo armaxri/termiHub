@@ -56,10 +56,6 @@ NEW_TERMINAL = "terminal-view-new-terminal"
 GROUP_ADD = "tab-group-add"
 LAST_SESSION_FILE = "last-session.json"
 WORKSPACES_FILE = "workspaces.json"
-#: Logged once per app launch; anchors a log read to the current launch.
-LAUNCH_MARKER = "termiHub starting"
-#: The debug-build panic of #3780.
-PERF_006_PANIC = "PERF-006: incremental session delta diverged"
 
 WORKSPACES_VIEW = "activity-bar-workspaces"
 SAVE_CURRENT = "workspace-save-current-btn"
@@ -361,23 +357,10 @@ class TestWorkspaceRestoreUi(
         # are left out: only what the user sees has to be live right away.)
         terminals = [leaf["tabs"][index] for leaf, index in zip(leaves, shown)]
         assert all(t.get("contentType") == "terminal" for t in terminals)
-        try:
-            self.wait(
-                lambda: all(self.driver.read_terminal(t["id"]).strip() for t in terminals),
-                what="the restored terminals to reach a shell prompt",
-            )
-        except AssertionError:
-            # Known debug-build bug #3780: several tabs connecting at once can trip
-            # the PERF-006 cross-check, whose panic drops a session-lifecycle frame.
-            # Only that case is an expected failure; anything else still fails.
-            if PERF_006_PANIC in self._current_launch_log():
-                pytest.xfail("#3780: PERF-006 debug panic dropped a session frame")
-            raise
-
-    def _current_launch_log(self) -> str:
-        """The app log since the most recent launch (the log spans restarts)."""
-        log = self.app.read_log()
-        return log[log.rfind(LAUNCH_MARKER):] if LAUNCH_MARKER in log else log
+        self.wait(
+            lambda: all(self.driver.read_terminal(t["id"]).strip() for t in terminals),
+            what="the restored terminals to reach a shell prompt",
+        )
 
     # ── Workspace sidebar ────────────────────────────────────────────────────
     def _save_workspace(self, name: str) -> str:

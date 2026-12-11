@@ -312,7 +312,7 @@ class TestProductRunAutomations(
             )
             shown = self.driver.get_text("automation-history-list")
             self.evidence(f"whole history text: {shown[:200]!r}")
-            assert "Deploy smoke" in shown and "Answer on match" in shown, shown
+            assert "Deploy smoke" in shown and "Answer on match" in shown, shown  # unbound: the names this step gave its automations
             self.shot(label="all")
 
     def test_45_workflow_rows(self):
@@ -354,7 +354,7 @@ class TestProductRunAutomations(
             assert manual_tip.startswith("Manual"), f"manual workflow tooltip: {manual_tip!r}"
             assert not self.driver.exists(f"automation-armed-{manual}"), "a manual workflow is marked armed"
             assert armed_tip.startswith("On output match"), f"trigger missing: {armed_tip!r}"
-            assert f"pr-auto-local-{t}" in armed_tip, f"watched connection missing: {armed_tip!r}"
+            assert f"pr-auto-local-{t}" in armed_tip, f"watched connection missing: {armed_tip!r}"  # unbound: the name this step gave its connection
             assert "step" not in armed_tip.lower(), f"step count in the tooltip: {armed_tip!r}"
             fresh = sorted(self.automation_runs(manual), key=lambda r: r["startedAt"])[-2:]
             targets = []

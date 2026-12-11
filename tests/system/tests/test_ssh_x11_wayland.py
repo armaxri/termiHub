@@ -233,7 +233,7 @@ class TestWaylandOnlyX11Hint(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptUi
         toast = self.driver.get_text(CONNECT_FAILED_TOAST)
         assert XWAYLAND_MESSAGE in toast, f"toast lacks the XWayland gap: {toast!r}"
         assert XWAYLAND_HINT in toast, f"toast lacks the install hint: {toast!r}"
-        assert "Install XWayland" in toast, f"toast lacks the install action: {toast!r}"
+        assert "Install XWayland" in toast, f"toast lacks the install action: {toast!r}"  # unbound: "Install" joined with the dependency name the backend reports
         assert not self.driver.exists("x-server-connect-consent-dialog"), (
             "the connect-time hint must not open a dialog by itself"
         )
@@ -262,7 +262,7 @@ class TestWaylandOnlyX11Hint(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptUi
         dialog = self.driver.get_text("x-server-setup-dialog")
         assert XWAYLAND_MESSAGE in message, f"not the XWayland gap: {message!r}"
         assert XWAYLAND_HINT in dialog, f"no XWayland install hint: {dialog!r}"
-        assert "Install XWayland" in self.driver.get_text("x-server-setup-install-dep")
+        assert "Install XWayland" in self.driver.get_text("x-server-setup-install-dep")  # unbound: "Install" joined with the dependency name the backend reports
         self.driver.click("x-server-setup-close")
         # Closing the setup returns to the Open connections dialog that
         # launched it; close that too, or its scrim covers the tab bar (#6277).

@@ -37,6 +37,12 @@ struct GateState {
     interrupted: bool,
     written: Vec<u8>,
     parked: bool,
+    /// The backend's own input queue is full: writes are refused with
+    /// `input_queue_full`, like a serial or Docker backend under load.
+    queue_full: bool,
+    /// How often a write was refused for a full queue.
+    refused: usize,
+    disconnected: bool,
 }
 
 impl GatedConnection {
@@ -57,6 +63,25 @@ impl GatedConnection {
 
     fn parked(&self) -> bool {
         self.state.lock().expect("state").parked
+    }
+
+    /// A backend whose input queue is full until [`Self::make_room`].
+    fn queue_full() -> Arc<Self> {
+        let conn = Self::default();
+        conn.state.lock().expect("state").queue_full = true;
+        Arc::new(conn)
+    }
+
+    fn make_room(&self) {
+        self.state.lock().expect("state").queue_full = false;
+    }
+
+    fn refused(&self) -> usize {
+        self.state.lock().expect("state").refused
+    }
+
+    fn drop_link(&self) {
+        self.state.lock().expect("state").disconnected = true;
     }
 }
 
@@ -89,7 +114,7 @@ impl ConnectionType for GatedConnection {
         Ok(())
     }
     fn is_connected(&self) -> bool {
-        true
+        !self.state.lock().expect("state").disconnected
     }
     fn interrupt_io(&self) {
         self.state.lock().expect("state").interrupted = true;
@@ -97,6 +122,10 @@ impl ConnectionType for GatedConnection {
     }
     fn write(&self, data: &[u8]) -> Result<(), SessionError> {
         let mut state = self.state.lock().expect("state");
+        if state.queue_full {
+            state.refused += 1;
+            return Err(SessionError::input_queue_full());
+        }
         state.parked = true;
         while state.closed && !state.interrupted {
             state = self.changed.wait(state).expect("state");
@@ -254,4 +283,68 @@ async fn shutdown_of_an_idle_writer_needs_no_interrupt() {
         !conn.state.lock().expect("state").interrupted,
         "an idle writer must not interrupt the backend"
     );
+}
+
+/// A backend that refuses input because its own queue is full (an
+/// agent-hosted serial or Docker session under a paste) gets the same slice
+/// again once it has room: nothing is dropped and the order holds. Before,
+/// the refused slice was logged and lost.
+#[tokio::test]
+async fn a_full_backend_queue_is_retried_and_never_drops() {
+    let conn = GatedConnection::queue_full();
+    let writer = InputWriter::spawn_with_capacity(conn.clone(), 64);
+    let sender = writer.sender();
+    sender.send(b"first ".to_vec()).await.expect("queued");
+    sender.send(b"second".to_vec()).await.expect("queued");
+
+    eventually("the backend refuses more than once", || conn.refused() >= 2).await;
+    assert!(conn.written().is_empty(), "nothing is written while full");
+
+    conn.make_room();
+    eventually("both slices arrive in order", || {
+        conn.written() == b"first second"
+    })
+    .await;
+}
+
+/// The wait for room ends with the session: a shutdown is not held up by a
+/// backend whose queue never drains.
+#[tokio::test]
+async fn shutdown_ends_the_wait_for_a_full_backend_queue() {
+    let conn = GatedConnection::queue_full();
+    let mut writer = InputWriter::spawn_with_capacity(conn.clone(), 8);
+    writer
+        .sender()
+        .send(b"stuck".to_vec())
+        .await
+        .expect("queued");
+    eventually("the backend refuses the slice", || conn.refused() >= 1).await;
+
+    assert!(
+        tokio::time::timeout(BOUND, writer.shutdown(conn.as_ref()))
+            .await
+            .expect("shutdown is bounded"),
+        "the waiting writer must finish"
+    );
+}
+
+/// A backend that went away while its queue was full ends the wait: the
+/// writer moves on instead of spinning on a dead link.
+#[tokio::test]
+async fn a_disconnected_backend_ends_the_wait_for_room() {
+    let conn = GatedConnection::queue_full();
+    let writer = InputWriter::spawn_with_capacity(conn.clone(), 64);
+    let sender = writer.sender();
+    sender.send(b"lost".to_vec()).await.expect("queued");
+    eventually("the backend refuses the slice", || conn.refused() >= 1).await;
+
+    conn.drop_link();
+    conn.make_room();
+    let refused = conn.refused();
+    sender.send(b"next".to_vec()).await.expect("queued");
+    eventually("the writer moved on to the next slice", || {
+        conn.written().ends_with(b"next")
+    })
+    .await;
+    assert!(conn.refused() <= refused + 1);
 }

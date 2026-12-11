@@ -173,3 +173,51 @@ async fn an_output_flood_is_delivered_complete_and_in_order() {
     }
     manager.disconnect_agent(AGENT).expect("disconnect");
 }
+
+/// The desktop works with either order of a response and another session's
+/// output (#7301). An agent before protocol 0.55.0 holds every notification
+/// while a request is in flight, so that output follows the response; a newer
+/// agent writes it while the request still waits, so it comes first. Both
+/// ways the request is answered and the output arrives complete, in order.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn session_output_is_delivered_whether_the_agent_holds_it_during_a_request_or_not() {
+    const CHUNKS: u64 = 200;
+    const SIZE: u64 = 256;
+    let (_server, _app, manager) = connected(InitBehavior::Answer).await;
+
+    for (session, reply) in [("remote-held", "first"), ("remote-flowing", "last")] {
+        let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+        manager
+            .register_session_output(AGENT, session, tx.into())
+            .expect("route registered");
+
+        request(
+            &manager,
+            "fake.output_flood",
+            json!({ "session_id": session, "chunks": CHUNKS, "size": SIZE, "reply": reply }),
+        )
+        .await;
+
+        // With the reply first, the output is still arriving behind it.
+        let mut chunks: Vec<Vec<u8>> = Vec::new();
+        let deadline = std::time::Instant::now() + STEP;
+        while (chunks.len() as u64) < CHUNKS {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{session}: {} of {CHUNKS} chunks arrived",
+                chunks.len()
+            );
+            chunks.extend(rx.try_iter());
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(chunks.len() as u64, CHUNKS, "{session}: extra chunks");
+        for (i, chunk) in chunks.iter().enumerate() {
+            assert!(
+                chunk.len() as u64 == SIZE && chunk.iter().all(|b| *b == (i % 251) as u8),
+                "{session}: chunk {i} out of order or truncated"
+            );
+        }
+    }
+    assert!(manager.is_connected(AGENT), "the connection stays healthy");
+    manager.disconnect_agent(AGENT).expect("disconnect");
+}

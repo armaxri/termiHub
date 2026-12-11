@@ -50,7 +50,7 @@ on:
     - cron: "0 4 * * *" # windows-ssh-host, security-audit
     - cron: "5 5 * * *" # system-integration (develop's YAML, #4449)
     - cron: "35 5 * * *" # plugin-sandbox-nightly (after system-integration's 05:05)
-    - cron: "23 7 * * *" # coverage (after the fixtures + system-integration lcov)
+    - cron: "23 7 * * *" # coverage (after the fixtures + system-integration lcov), test-hygiene (#7322)
     - cron: "17 6 * * 1" # vendored-forks drift, branch-protection drift, dependency report (Mondays)
     - cron: "11 6 * * 6" # update-rehearsal (in-app updater end to end, Saturdays, #7308)
     - cron: "11 8 * * 6" # release dry run + install smokes (Saturdays, after the rehearsal, #7308)
@@ -71,7 +71,9 @@ concurrency:
   cancel-in-progress: false
 
 # Least privilege (CI-010): dispatching needs actions: write; the heartbeat only
-# reads runs. Checkout only for the scripts.
+# reads runs. Checkout only for the scripts. The red-tracker job sets its own
+# token: it may not dispatch, and it may write issues, which it does only when
+# the repository variable CI_RED_TRACKER_ISSUES is `true` (off by default).
 permissions:
   contents: read
   actions: write
@@ -120,3 +122,53 @@ jobs:
           fi
           node scripts/internal/scheduled-lanes-heartbeat.mjs "${mode[@]}" --check \
             --repo "$GITHUB_REPOSITORY" --summary "$GITHUB_STEP_SUMMARY"
+
+  # What is red in the lanes, job by job (#7309): newly red, still red and
+  # recovered jobs in this run's summary, next to the heartbeat table.
+  # REPORT ONLY: tracking issues are off until the maintainer decides (no
+  # bot-filed issues), behind the repository variable CI_RED_TRACKER_ISSUES;
+  # see the develop-red-tracker job of code-quality.yml. code-quality.yml is
+  # left out here: its own last job reports its jobs the moment a develop run
+  # ends. Runs after the heartbeat, whatever its verdict (a red heartbeat is
+  # exactly when this matters).
+  red-tracker:
+    name: Develop Red Tracker (lanes)
+    needs: dispatch
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One at a time, so with the issues on a push run and a cron run cannot
+    # open the same issue twice. A newer waiting run replaces an older one.
+    concurrency:
+      group: develop-red-tracker-lanes
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      # The same ref as the dispatch job: develop's lane list.
+      - name: Checkout develop
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main') && github.ref || 'develop' }}
+          sparse-checkout: |
+            scripts/internal/develop-red-tracker.mjs
+            scripts/internal/is-main-module.mjs
+            scripts/internal/scheduled-lanes.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+
+      - name: Report the lanes' red jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Unset by default = report only.
+          CI_RED_TRACKER_ISSUES: ${{ vars.CI_RED_TRACKER_ISSUES }}
+        run: >-
+          node scripts/internal/develop-red-tracker.mjs --lanes --except code-quality.yml
+          --repo "$GITHUB_REPOSITORY" --summary "$GITHUB_STEP_SUMMARY"

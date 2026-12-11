@@ -7,6 +7,7 @@ import {
   TerminalOutputDispatcher,
   onCredentialStoreLocked,
   onCredentialStoreUnlocked,
+  onRecoveryWarningsAvailable,
   onCredentialStoreStatusChanged,
   base64ToBytes,
   bytesToBase64,
@@ -927,6 +928,28 @@ describe("events service", () => {
       capturedHandler!({ payload: null });
 
       expect(callback).toHaveBeenCalledWith(false);
+    });
+  });
+
+  describe("onRecoveryWarningsAvailable (#7336)", () => {
+    it("listens on recovery-warnings-available and calls back with no arguments", async () => {
+      let capturedHandler: ((event: unknown) => void) | undefined;
+      const unlisten = vi.fn();
+      mockedListen.mockImplementation((_event, handler) => {
+        capturedHandler = handler as (event: unknown) => void;
+        return Promise.resolve(unlisten);
+      });
+
+      const callback = vi.fn();
+      const result = await onRecoveryWarningsAvailable(callback);
+      capturedHandler!({ payload: null });
+
+      expect(mockedListen).toHaveBeenCalledWith(
+        "recovery-warnings-available",
+        expect.any(Function)
+      );
+      expect(callback).toHaveBeenCalledWith();
+      expect(result).toBe(unlisten);
     });
   });
 

@@ -26,9 +26,10 @@ the fragments that name it; a lane no fragment names allows no absorbed rerun
 fragments are ``<lane>.json``. A PR that knowingly adds a flaky test adds its
 own ``<issue>-<slug>.json`` and never edits a shared number.
 
-Tests that rerun on two consecutive nights get a tracking issue, filed by the
-coordinator from the JSON artifact or the step summary. Nothing here files an
-issue (maintainer decision 2026-10-26: no bot-filed issues).
+The budget has no memory across nights. ``scripts/internal/rerun-repeat-offenders.mjs``
+(the Test Hygiene lane, #7322) reads the ``reruns/<lane>.json`` reports of the
+last five develop nightlies and fails when a test absorbed in the newest one was
+absorbed in an earlier one too. Nothing here files an issue.
 
 The decision logic is pure (:func:`evaluate`) and unit-tested in
 ``tests/test_rerun_budget.py``; ``conftest.py`` only feeds it the run's reports.

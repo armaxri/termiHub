@@ -38,7 +38,7 @@ from termihub_harness import (
     unique_name,
 )
 from termihub_harness.product_run import ProductRunUi
-from termihub_harness.product_run.vnc_server import QUADRANTS, ScriptedVncServer
+from termihub_harness.vnc_server import QUADRANTS, ScriptedVncServer
 from termihub_harness.product_run.grades import (
     REMOTE_DESKTOP_TOOLBAR_ACTIONS,
     REMOTE_DESKTOP_WAITING_ABORT,

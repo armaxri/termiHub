@@ -144,6 +144,15 @@ def test_each_seed_fragment_is_named_after_the_one_lane_it_budgets():
             assert lanes == [path.stem], path.name
 
 
+def test_no_lane_budgets_more_than_three_absorbed_reruns():
+    """#7322 (audit T-11): the lanes absorb 0-2 a night; the 2026-11 seed of 8
+    let a race recur nightly for a week. A PR that knowingly adds a flaky test
+    adds its own fragment, and this bound then needs a deliberate edit."""
+    budget = rb.load_budget()
+    for lane in sorted(budget.lanes):
+        assert budget.for_lane(lane) <= 3, f"{lane}: {budget.describe(lane)}"
+
+
 # ── Recorder ──────────────────────────────────────────────────────────────────
 
 _THEME = "tests/test_theme_layout.py::TestThemeLayout::test_switching_theme"

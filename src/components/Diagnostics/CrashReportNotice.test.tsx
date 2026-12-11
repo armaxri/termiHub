@@ -1,8 +1,4 @@
-import {
-  setupSettingsRegion,
-  seedSettings,
-  settingsHarnessTransport,
-} from "@/test/settingsRegionTestHarness";
+import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -151,8 +147,8 @@ describe("CrashReportNotice", () => {
     await render();
     await click("crash-report-notice-never");
     expect(byTestId("crash-report-notice")).toBeNull();
-    const intents = settingsHarnessTransport().dispatched;
-    const persisted = JSON.stringify(intents.map((i) => i.payload));
-    expect(persisted).toContain('"showCrashReportNotice":false');
+    expect(mockedApi.saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ showCrashReportNotice: false })
+    );
   });
 });

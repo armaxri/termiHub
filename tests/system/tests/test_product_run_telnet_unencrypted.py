@@ -149,7 +149,7 @@ class TestProductRunTelnetUnencrypted(
             chip = self.text_of(CHIP)
             badge = self.text_of(CHIP_BADGE)
             self.evidence(f"chip: {chip!r}; badge {badge!r}")
-            assert f"Telnet: 127.0.0.1:{srv.port}" in chip, f"telnet chip reads {chip!r}"
+            assert f"Telnet: 127.0.0.1:{srv.port}" in chip, f"telnet chip reads {chip!r}"  # unbound: the protocol label joined with this step's server address
             assert badge == BADGE_TEXT, f"the chip badge reads {badge!r}"
 
     def test_10_ssh_has_no_badge(self):

@@ -177,9 +177,14 @@ pub struct ConnectionManager {
     store: Mutex<FlatConnectionStore>,
     storage: ConnectionStorage,
     settings: Mutex<AppSettings>,
+    /// Counts the settings documents this manager persisted (#7337); see
+    /// [`Self::settings_revision`].
+    settings_revision: std::sync::atomic::AtomicU64,
     settings_storage: SettingsStorage,
     credential_store: Arc<dyn CredentialStore>,
     recovery_warnings: Mutex<Vec<RecoveryWarning>>,
+    /// Told when a reload from disk added recovery warnings (#7336).
+    recovery_listener: Mutex<Option<RecoveryListener>>,
     /// Told about every persisted connection id change (#3569).
     id_change_listener: Mutex<Option<ConnectionIdChangeListener>>,
     /// External files' credential scopes on this machine (#3591).
@@ -199,6 +204,10 @@ pub struct ConnectionManager {
     /// were given the flag (#6963), so later calls skip the scan.
     save_flags_migrated: std::sync::atomic::AtomicBool,
 }
+
+/// Called when a reload from disk recovered a store and left warnings to
+/// fetch with [`ConnectionManager::take_recovery_warnings`] (#7336).
+pub type RecoveryListener = Arc<dyn Fn() + Send + Sync>;
 
 /// Why [`ConnectionManager::update_settings`] saved nothing.
 #[derive(Debug)]
@@ -239,9 +248,11 @@ impl ConnectionManager {
             store: Mutex::new(flat),
             storage,
             settings: Mutex::new(settings_result.data),
+            settings_revision: std::sync::atomic::AtomicU64::new(0),
             settings_storage,
             credential_store,
             recovery_warnings: Mutex::new(warnings),
+            recovery_listener: Mutex::new(None),
             id_change_listener: Mutex::new(None),
             file_scopes,
             scope_migration: Mutex::new(()),
@@ -267,9 +278,11 @@ impl ConnectionManager {
             store: Mutex::new(conn_result.data),
             storage,
             settings: Mutex::new(settings_result.data),
+            settings_revision: std::sync::atomic::AtomicU64::new(0),
             settings_storage,
             credential_store,
             recovery_warnings: Mutex::new(Vec::new()),
+            recovery_listener: Mutex::new(None),
             id_change_listener: Mutex::new(None),
             file_scopes: FileScopes::load(dir.join(STATE_FILE_NAME)),
             scope_migration: Mutex::new(()),
@@ -286,6 +299,21 @@ impl ConnectionManager {
     pub fn set_id_change_listener(&self, listener: ConnectionIdChangeListener) {
         *self
             .id_change_listener
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(listener);
+    }
+
+    /// Register the listener told when a reload from disk recovered a corrupt
+    /// store after startup (#7336), so the warnings can be shown right away
+    /// instead of at the next unrelated fetch. Replaces any previous one.
+    ///
+    /// The listener runs inside the reload, with the store locked: it must not
+    /// call back into this manager's connection accessors. Announcing that
+    /// warnings wait (an event) is what it is for;
+    /// [`Self::take_recovery_warnings`] is safe to call later.
+    pub fn set_recovery_listener(&self, listener: RecoveryListener) {
+        *self
+            .recovery_listener
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = Some(listener);
     }
@@ -615,6 +643,17 @@ impl ConnectionManager {
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
                         .extend(result.warnings);
+                    // Say so now (#7336): the frontend otherwise asks only at
+                    // startup and after an unlock, and until then connections
+                    // are gone from the list with nothing on screen.
+                    let listener = self
+                        .recovery_listener
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .clone();
+                    if let Some(listener) = listener {
+                        listener();
+                    }
                 }
                 *store = result.data;
             }
@@ -1181,7 +1220,27 @@ impl ConnectionManager {
             .save(&new_settings)
             .context("Failed to persist settings")?;
         *current = new_settings;
+        self.note_settings_persisted();
         Ok(())
+    }
+
+    /// A number that changes every time this manager persists the settings
+    /// document — a whole-document [`Self::save_settings`] or an
+    /// [`Self::update_settings`] that was not rejected (#7337).
+    ///
+    /// For a caller that runs an operation which *may* write the settings as a
+    /// side effect (a connection rename re-pointing the broadcast groups) and
+    /// must reflect the document into the `settings` region when it did.
+    pub fn settings_revision(&self) -> u64 {
+        self.settings_revision
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Record that a settings document was persisted. Call it with the
+    /// settings lock held, so the revision and the document move together.
+    fn note_settings_persisted(&self) {
+        self.settings_revision
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Change the settings in one atomic read-modify-write step (#7320).
@@ -1215,6 +1274,7 @@ impl ConnectionManager {
             .context("Failed to persist settings")
             .map_err(SettingsUpdateError::Persist)?;
         *current = next;
+        self.note_settings_persisted();
         Ok(out)
     }
 
@@ -3047,6 +3107,33 @@ mod tests {
         assert!(dir.path().join("connections.json.bak").exists());
         // Drained: reported once.
         assert!(manager.take_recovery_warnings().is_empty());
+    }
+
+    /// #7336: the recovery is announced when it happens, once per recovery,
+    /// and a reload that recovers nothing announces nothing.
+    #[test]
+    fn a_store_recovered_during_a_reload_tells_the_listener() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let dir = tempfile::tempdir().unwrap();
+        let manager =
+            ConnectionManager::new_for_test(dir.path(), Arc::new(MockStore::new())).unwrap();
+        let told = Arc::new(AtomicUsize::new(0));
+        let counter = told.clone();
+        manager.set_recovery_listener(Arc::new(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+        }));
+
+        manager.reorder_connections(&[]).unwrap();
+        assert_eq!(told.load(Ordering::SeqCst), 0, "a clean reload is silent");
+
+        std::fs::write(dir.path().join("connections.json"), "not json {{{").unwrap();
+        manager.reorder_connections(&[]).unwrap();
+        assert_eq!(told.load(Ordering::SeqCst), 1, "the recovery is announced");
+        assert_eq!(manager.take_recovery_warnings().len(), 1);
+
+        manager.reorder_connections(&[]).unwrap();
+        assert_eq!(told.load(Ordering::SeqCst), 1, "and only once");
     }
 
     #[test]

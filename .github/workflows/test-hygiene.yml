@@ -1,0 +1,96 @@
+name: Test Hygiene
+
+# Daily checks on the tests themselves that need GitHub's state, so they
+# cannot run per PR (#7322, audit 2026-12 T-09 and T-11). Each job takes
+# seconds: nothing is built.
+#
+#   * skip-trackers — fails when a skip, an xfail or an #[ignore] reason still
+#     cites an issue that is closed. A skip that waits for a fix must go when
+#     the fix lands: a Windows skip cited #4110 for two months after it was
+#     closed as fixed. Permanent skips list their (closed) issue in
+#     tests/system/skip-trackers-settled.json with the reason.
+#   * rerun-repeat-offenders — fails when a test that passed only on a retry in
+#     the newest develop nightly did so in an earlier one of the last five. The
+#     per-lane rerun budget has no memory across nights; this is the memory.
+#
+# Both report only: a red run is the report. Nothing is changed.
+
+on:
+  # No schedule of its own (#4847): scheduled-dispatch.yml dispatches it on
+  # develop daily at 07:23 UTC, after the 05:05 nightly whose rerun reports it
+  # reads. A cron here would fire from main and run MAIN's copy of this YAML.
+  # Registry: scripts/internal/scheduled-lanes.mjs.
+  workflow_dispatch:
+  # A change to these checks runs them once on develop. That first run also
+  # registers the workflow with GitHub, which a dispatch needs (#4277).
+  push:
+    branches: [develop]
+    paths:
+      - ".github/workflows/test-hygiene.yml"
+      - "scripts/internal/check-skip-trackers.mjs"
+      - "scripts/internal/rerun-repeat-offenders.mjs"
+      - "tests/system/skip-trackers-settled.json"
+      - "tests/system/skip-allowlist.d/**"
+
+concurrency:
+  group: test-hygiene-${{ github.ref }}
+  cancel-in-progress: true
+
+# Report only: read the repository, write nothing.
+permissions:
+  contents: read
+
+jobs:
+  skip-trackers:
+    name: Skip Trackers
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Reading issue states of a public repository needs no extra permission.
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+
+      # Dependency-free script: no pnpm install needed.
+      - name: Check that every cited tracker is open or settled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          node scripts/internal/check-skip-trackers.mjs --repo "$GITHUB_REPOSITORY"
+          --summary "$GITHUB_STEP_SUMMARY"
+
+  rerun-repeat-offenders:
+    name: Rerun Repeat Offenders
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Lists and downloads the nightlies' rerun-report artifacts.
+      actions: read
+    steps:
+      - name: Checkout the script
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            scripts/internal/rerun-repeat-offenders.mjs
+            scripts/internal/is-main-module.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+
+      - name: Compare the newest nightly's absorbed reruns with the four before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          node scripts/internal/rerun-repeat-offenders.mjs --repo "$GITHUB_REPOSITORY"
+          --summary "$GITHUB_STEP_SUMMARY"

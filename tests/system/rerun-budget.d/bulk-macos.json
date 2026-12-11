@@ -1,7 +1,8 @@
 {
-  "why": "seed budget for bulk-macos (#5167): the reruns this lane absorbed on the last five develop nightlies, plus headroom",
+  "why": "budget for bulk-macos (#5167, lowered from the 2026-11 seed of 8 by #7322): the lane now absorbs 0-2 reruns a night, so 3 leaves room for one noisy night and no room for a race that recurs nightly",
   "max_reruns": {
-    "bulk-macos": 8
+    "bulk-macos": 3
   },
-  "_seed": "absorbed reruns per night 2, 2, 2, 5, 2; max 5 + 3 headroom. Counted from the -r aR RERUN lines of scheduled nightlies 42368897634 (11-07), 42477332768 (11-08), 42627985212 (11-09), 42823759467 (11-10), 43021288870 (11-11); a retry of a test that still failed is not counted."
+  "_seed": "absorbed reruns per night 2, 2, 2, 5, 2; max 5 + 3 headroom. Counted from the -r aR RERUN lines of scheduled nightlies 42368897634 (11-07), 42477332768 (11-08), 42627985212 (11-09), 42823759467 (11-10), 43021288870 (11-11); a retry of a test that still failed is not counted.",
+  "_lowered": "2026-12-11 (#7322, audit T-11): develop nightly 48107090020 (12-08) absorbed 2 on Linux and 0 on Windows; 48643369627 (12-10) absorbed 0 on Linux, 0 on macOS and 2 on Windows. A test that passes only on a retry in two nightlies is reported by scripts/internal/rerun-repeat-offenders.mjs (Test Hygiene lane), whatever the budget."
 }

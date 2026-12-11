@@ -7,6 +7,7 @@ vi.mock("@/services/events", () => ({
   onCredentialStoreUnlocked: vi.fn(),
   onCredentialStoreStatusChanged: vi.fn(),
   onCredentialStoreUnlockNeeded: vi.fn(),
+  onRecoveryWarningsAvailable: vi.fn(),
 }));
 
 vi.mock("@/services/storage", () => ({
@@ -49,6 +50,7 @@ import {
   onCredentialStoreUnlocked,
   onCredentialStoreStatusChanged,
   onCredentialStoreUnlockNeeded,
+  onRecoveryWarningsAvailable,
 } from "@/services/events";
 import { getRecoveryWarnings } from "@/services/storage";
 import { useAppStore } from "@/store/appStore";
@@ -61,6 +63,7 @@ const mockOnLocked = vi.mocked(onCredentialStoreLocked);
 const mockOnUnlocked = vi.mocked(onCredentialStoreUnlocked);
 const mockOnStatusChanged = vi.mocked(onCredentialStoreStatusChanged);
 const mockOnUnlockNeeded = vi.mocked(onCredentialStoreUnlockNeeded);
+const mockOnRecoveryWarnings = vi.mocked(onRecoveryWarningsAvailable);
 
 function HookConsumer() {
   useCredentialStoreEvents();
@@ -74,6 +77,7 @@ describe("useCredentialStoreEvents", () => {
   let unlockedHandler: (() => void) | undefined;
   let statusChangedHandler: ((status: unknown) => void) | undefined;
   let unlockNeededHandler: (() => void) | undefined;
+  let recoveryWarningsHandler: (() => void) | undefined;
   const unlistenLocked = vi.fn();
   const unlistenUnlocked = vi.fn();
   const unlistenStatusChanged = vi.fn();
@@ -98,6 +102,10 @@ describe("useCredentialStoreEvents", () => {
     mockOnUnlockNeeded.mockImplementation((cb) => {
       unlockNeededHandler = cb;
       return Promise.resolve(unlistenUnlockNeeded);
+    });
+    mockOnRecoveryWarnings.mockImplementation((cb) => {
+      recoveryWarningsHandler = cb;
+      return Promise.resolve(vi.fn());
     });
 
     container = document.createElement("div");
@@ -208,6 +216,36 @@ describe("useCredentialStoreEvents", () => {
 
     expect(useAppStore.getState().recoveryWarnings).toEqual([warning]);
     expect(useAppStore.getState().recoveryDialogOpen).toBe(true);
+  });
+
+  it("shows a store recovered while the app runs as soon as it is announced (#7336)", async () => {
+    const warning = { fileName: "connections.json", message: "recovered", details: null };
+    useAppStore.setState({ recoveryWarnings: [], recoveryDialogOpen: false });
+    await act(async () => {
+      root.render(createElement(HookConsumer));
+    });
+    // Nothing is fetched until the backend says there is something.
+    expect(getRecoveryWarnings).not.toHaveBeenCalled();
+
+    vi.mocked(getRecoveryWarnings).mockResolvedValueOnce([warning]);
+    await act(async () => {
+      recoveryWarningsHandler?.();
+    });
+
+    expect(useAppStore.getState().recoveryWarnings).toEqual([warning]);
+    expect(useAppStore.getState().recoveryDialogOpen).toBe(true);
+  });
+
+  it("opens no dialog when another window fetched the announced warnings first (#7336)", async () => {
+    useAppStore.setState({ recoveryWarnings: [], recoveryDialogOpen: false });
+    await act(async () => {
+      root.render(createElement(HookConsumer));
+    });
+    await act(async () => {
+      recoveryWarningsHandler?.();
+    });
+    expect(getRecoveryWarnings).toHaveBeenCalledTimes(1);
+    expect(useAppStore.getState().recoveryDialogOpen).toBe(false);
   });
 
   it("resolves requestUnlock() with true when unlocked event fires", async () => {

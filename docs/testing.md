@@ -314,7 +314,7 @@ flowchart LR
 - **Output:** `tests/system/artifacts/product-run/<run id>/` with `index.html` (the page; it also works opened as a file), `status.json`, `results.json` (per step: id, title, status `pass`/`fail`/`not-tested`/`human`, evidence, screenshots), `shots/<step>.png` window captures found by the test app's PID (each taken only once the screen is settled: the `renderSettled` bridge query reports no visible lazy-load spinner or skeleton, the expected form visible, fonts loaded and two idle animation frames; a screen that never settles fails the step instead of capturing a spinner, #5643); a step that declares `expect_testid` must have that element in frame for its main capture, else the step fails as a clearly labelled **harness error (wrong screen)** and its failure capture never reaches a reviewer — a step whose body closes what it shows takes its main capture with `self.shot()` before that cleanup, #5857, and `shots/manifest.json` (step, what the screen should show, theme, window size) for the UI-review agents.
 - **Phases:** the 2026-11-12 checklist (`test_product_run.py`), SSH (`test_product_run_ssh.py`: host-key prompt, remembered and changed keys, key / passphrase / agent / password / keyboard-interactive auth, jump host, server-side drop + Reconnect, bastion drop + auto-reconnect, Raspberry Pi) and the SFTP file browser (`test_product_run_files.py`: list, navigate, create, rename, delete, upload, download, drag, long path, remote → local paste) and the maintainer's UI complaints (`test_product_run_complaints.py`: automations listed by name with no step count, #5519; the file browser's one-line action row with a "…" menu, #5520; long paths that keep the leaf folder visible, #5521; graded from the `measureElement` bridge verb at the normal and the minimum sidebar width). Connection-type icons (`test_product_run_type_icons.py`, #5622): an SSH, a VNC and a local connection show three different sidebar glyphs, read from the `data-icon` attribute of each row's `connection-icon-<id>`; SSH is never a Wi-Fi glyph and VNC never the `>_` glyph. Credential feedback (`test_product_run_credential_feedback.py`, #5629): switching to a master password is confirmed once (the banner, no toast), a wrong master password leaves Unlock the primary button and marks the field invalid, and the OS Keychain switch confirmation names its action and says the vault is kept. Security with no storage (`test_product_run_cred_none_state.py`, #5685): the storage-off lines name the options as their cards do ("OS Keychain or Master password") and no New shared credential or Open backup & restore button is offered. Settings grouping (`test_product_run_settings_grouping.py`, #5860): the nav groups settings by object (Connections with Connection defaults, Serial, Monitoring and External files; Automation with Schedules; Plugins and Open in termiHub under General; Backup & restore and Import & migration under Security and data; only X server and Portable mode folded under Advanced), Settings ▸ Schedules opens the one list in the Automations sidebar instead of showing a second one, Security points to Backup & restore instead of its own password export, and Backup & restore restores an older password export. Restore with no storage (`test_product_run_restore_storage_off.py`, #5631): the restore preview says "Credentials will not be restored.", names the options in the Credentials row, offers "Set up storage…" (the storage chooser, after which Credentials can be restored), and "Restore and restart" is a filled button, never the Preview success state. Restore defaults (`test_product_run_backup_restore_defaults.py`, #5824): the restore preview never defaults to Replace (mergeable sections start ticked on Merge, Settings starts unticked with "stay as they are"), opens with the backup's origin, says restored passwords stay locked with the master password, and ticking Settings brings the replace warning, a red action and selects of one width. Undo restore (`test_product_run_restore_undo.py`, #6819): restoring Connections with Replace and the safety copy on restarts termiHub into a "Backup restored" notice that names the backup and the parts (the connection made after the backup is gone, the copy is in `restore-safety/` and its key in the run's own keychain service); Undo restore asks first, restarts again into "Restore undone" with the replaced connection back, no copy and no key left, and no secret of the run readable in the config dir. The class first asserts the app runs in the run's `product-run-<id>` keychain namespace and scratch profile, and restores nothing otherwise. Backup secrets (`test_product_run_backup_secrets.py`, #5847): Back up asks for one secret per step ("Step 1 of 3 · What to back up" with no password field, then the backup passphrase under "Everything in this file is locked with the backup passphrase.", then the master password on its own last step), the section list never scrolls inside the dialog, the empty kinds are one short line, and the settings page says "Back up…" with a one-line description. Restore scroll (`test_product_run_restore_scroll.py`, #5935): the restore preview's section list never scrolls or clips inside the dialog, kinds the backup holds nothing for are one short line naming them in its tooltip (no row reads "0 in backup"), Credentials follow Connections, and Settings stays unticked. Session end live (`test_product_run_session_end_live.py`, #5966): the run's native sshd drops an SSH session server-side and the status-bar SSH chip is graded live, greyed and named "Not connected." while down and normal again after Enter reconnects it, and Enter in a local terminal whose shell exited restarts it; the key goes through the `terminalKey` bridge verb, which types into xterm's input like a real key.
 - **SSH hosts** (`termihub_harness/product_run/hosts.py`): the run starts the native sshd fixture (`native-sshd-fixture.sh up --jump-host --scratch-home`, unprivileged, key auth only, state under the run dir, `down` at the end) and a private `ssh-agent` with the fixture key, which is the app's only `SSH_AUTH_SOCK`. The Docker password and two-factor hosts are used only when a container runtime already works; the run never starts a VM, so without one those two steps are not tested and the page lists a setup hint at the top saying so.
-- **Credentials, backup, RDP / VNC, monitoring, settings and themes** (#5537): `test_product_run_creds.py` grades the three credential stores (none, master password, OS keychain) with save, resolve on reconnect and after a restart, lock / unlock, a refused wrong master password, removal and migration between stores, then a backup with credentials, a profile wipe and a restore. The keychain is used only under the run's own service `termiHub-dev-product-run-<run id>` and read by attributes only (no prompt). Touch ID and the OS check before exporting keychain secrets are human steps. `test_product_run_desktop.py` connects VNC to a stdlib scripted server (`product_run/vnc_server.py`, direct and over an SSH tunnel through the native sshd) and RDP to the sidecar's scripted server, uses real `rdp` / `vnc` hosts from the input file when given, grades host monitoring on the native sshd (stats update; a variant sshd whose exec sessions find no `sh` shows "not supported on this host"), opens every settings category without a JavaScript error, checks that numeric settings show their value in effect (#5554), and applies every built-in theme with captures of the main surfaces and a text-contrast grade.
+- **Credentials, backup, RDP / VNC, monitoring, settings and themes** (#5537): `test_product_run_creds.py` grades the three credential stores (none, master password, OS keychain) with save, resolve on reconnect and after a restart, lock / unlock, a refused wrong master password, removal and migration between stores, then a backup with credentials, a profile wipe and a restore. The keychain is used only under the run's own service `termiHub-dev-product-run-<run id>` and read by attributes only (no prompt). Touch ID and the OS check before exporting keychain secrets are human steps. `test_product_run_desktop.py` connects VNC to a stdlib scripted server (`termihub_harness/vnc_server.py`, direct and over an SSH tunnel through the native sshd) and RDP to the sidecar's scripted server, uses real `rdp` / `vnc` hosts from the input file when given, grades host monitoring on the native sshd (stats update; a variant sshd whose exec sessions find no `sh` shows "not supported on this host"), opens every settings category without a JavaScript error, checks that numeric settings show their value in effect (#5554), and applies every built-in theme with captures of the main surfaces and a text-contrast grade.
 - **Automations, agent, serial and telnet** (#5536): automations (`test_product_run_automations.py`: a macro created, edited and played on a local shell and over SSH, graded on the `$HOME` it printed; a workflow with a wait and a wait-for-output step run on both terminals at once; an on-output-match trigger; run history; the command palette; a 1-minute schedule; the boot migration to `automations.json` in `test_product_run_automation_migration.py`, #5970: legacy `macros.json` / `workflows.json` with an id collision and `run-macro` references are seeded before launch, converted with the converter's id rules and `migratedFrom` hashes while the legacy files stay byte-unchanged with one `.pre-automations.bak` each, a relaunch changes nothing, and an older build's `macros.json` edits are merged back, a both-sides edit as a `… (from older version)` copy), the one Automation history in `test_product_run_automation_history.py` (#5818, slice 9: a row run, a palette run and a nested `run-automation` run each leave one record with its unified origin label, rows show only the name, a status dot and the time, filtered by automation and cleared per automation after a confirmation), the one Automations sidebar in `test_product_run_automation_sidebar.py` (#5818, slice 6: a typed, a triggered and a scheduled automation in one list of names and states, every row action, run and stop, search, the narrowest sidebar, Run local process not offered without experimental features, the hidden-views migration), the remote agent (`test_product_run_agent.py`: the dev agent deployed to the run's sshd through the real "Set up agent" wizard and checked on disk, connect, a shell and the file browser through the agent, disconnect/reconnect, the update banner, and a fresh agent's row graded for its name shown as typed, a neutral "Not connected" dot with a Connect action and no stray period in the empty state, #5621), serial (`test_product_run_serial_telnet.py`: a `socat` virtual port with a small device that answers `ID?`, unplugged and plugged back in at the same path for auto-reconnect; the physical adapter from `serial.device` with unplug/replug human steps) and telnet against the run's own unprivileged server (`termihub_harness/product_run/telnet_server.py`: NAWS and terminal type, manual and auto-login, server-side drop and Reconnect). The runner builds the dev agent when it is missing.
 - **Local shells** (`test_product_run_local_shells.py`): the new connection editor offers exactly the zsh, bash, fish and PowerShell 7 that are installed at a path the app looks at; each installed one opens a tab with Command Marks on, answers one probe line with its own name, `6*7` worked out by the shell, its version and the run's scratch `HOME` (`termihub_harness/product_run/local_shells.py`), and gets a failure and a success mark for `false` and `true`. A shell that is not installed is not tested, naming the paths looked at. No Docker and no fixture server.
 - **Import & migration** (`test_product_run_imports.py`): every importer on Settings ▸ Import & migration runs against a fixture from `termihub_harness/product_run/imports.py` (invented `example.test` hosts). `~/.ssh/config` is written into the run's scratch `HOME` (never the real one): the dialog lists the three concrete hosts with target and jump host and no pattern block, the import saves user, host, port and jump chain into a folder, and a second import of the same config adds nothing: every host is marked as already in the folder and skipped. A CSV inventory is onboarded from one of those as the template, skipping the host already in the folder and saying so. A connections JSON export is previewed ("Found 2 connections, 1 folder") and imported, and a second export that repeats two reports "Imported 1 connection, skipped 2 that already exist". The committed MobaXterm fixture is picked through the stubbed file dialog: the preview shows type, target and folder per session and the Browser session under "Not imported" with its reason, and the import recreates the folders, resolves the key path into the scratch home and stores no password. Finally every imported connection must have a visible sidebar row.
@@ -1060,6 +1060,54 @@ Docker-daemon boundary is the same one behind the [SSH-tunnel macOS
 carve-out](#per-feature-walkthrough-triage-3695) (the live tunnel UI tests run
 on macOS against the native loopback sshd instead, #4005) and ADR-5.
 
+**A skip that waits for a fix names its tracker, and goes when the tracker
+closes (#7322).** The Test Hygiene lane runs
+`scripts/internal/check-skip-trackers.mjs` daily. It collects the issue numbers
+cited in skip reasons: the `reason` of an allowlist fragment (plus an optional
+`_tracker` key and "tracked in #N" / "until #N" in its `why`), the arguments of
+`pytest.skip`, `pytest.xfail`, `mark.skip`, `mark.skipif` and `mark.xfail` in
+the harness, and Rust `#[ignore = "..."]` reasons. It fails when one of them is
+closed. A permanent skip may keep citing the closed issue that introduced it:
+list that issue in
+[`tests/system/skip-trackers-settled.json`](../tests/system/skip-trackers-settled.json)
+with one sentence on why the skip stays. `--list` prints the citations without
+asking GitHub.
+
+### Harness binding guard: test ids, UI copy and store keys
+
+The harness names three kinds of thing in the app by literal. A static per-PR
+check, `python3 scripts/check-testid-drift.py` (Frontend Code Quality; no app
+build, no Docker), binds all three, so a deliberate app change fails in its own
+PR and not in a later nightly:
+
+- **Test ids** (TIN-012): every `data-testid` a selector call uses exists in
+  `src/**`.
+- **UI copy** (#7310): every string literal the harness compares with rendered
+  text — `driver.get_text(...)`, `get_attribute` for a copy attribute
+  (`aria-label`, `title`, `placeholder`, `aria-description`, `alt`), a helper
+  that returns one of
+  them, or a local assigned from one — can be rendered by the app. It is bound
+  when it occurs in a non-test source (`src/**`, or the Rust of `src-tauri`,
+  `core` and `agent`, whose messages the UI shows), matches a message template
+  (`"To save: {list}."`), is counted copy (`"3 items"` where the source reads
+  `{count} items`), or is built from phrases that each occur there. Comments do
+  not count, and single common words bind nothing.
+- **Store keys** (#7310): the first segment of every `driver.get_state("<path>")`
+  is a member of `AppState` (its slices included) or of the composed layout the
+  test bridge adds.
+
+Text the app does not own — a name the test typed, a server's own message — is
+marked on the line of the literal, or on the line that defines the constant it
+is compared through:
+
+```python
+assert "refused" in self.driver.get_text(ERR)  # unbound: sshd's own message
+```
+
+The marker needs a reason, and a marker that exempts nothing fails the check.
+The rules live in [`scripts/harness_binding.py`](../scripts/harness_binding.py);
+its tests are `tests/system/tests/test_harness_binding.py`.
+
 ### Runner-tool preflight (#5340)
 
 A lane missing a runner tool used to show it as one setup error per test that
@@ -1185,9 +1233,21 @@ counts it came from. To raise a budget, **add** a fragment named
 `<issue>-<slug>.json`; do not edit a seed number. Fixing the race is always the
 better change.
 
-Tests that rerun on two consecutive nights get a tracking issue. The coordinator
-files it from the JSON artifact or the step summary. Nothing in the harness files
-issues. The machinery tests are in `tests/system/tests/test_rerun_budget.py`.
+Each bulk lane's budget is 3 (#7322; the 2026-11 seed was 8, when the lanes
+absorbed 2–5 a night; they now absorb 0–2). A test bounds every lane at 3.
+
+**Repeat offenders (#7322).** The budget has no memory across nights, so a race
+that passes on its retry every night would stay inside it. Each bulk leg uploads
+its report as a small `rerun-report-<os>-<branch>` artifact, and the daily
+**Test Hygiene** lane (`test-hygiene.yml`) runs
+`scripts/internal/rerun-repeat-offenders.mjs` over the last five develop
+nightlies. It fails when a test that passed only on a retry in the newest
+nightly also did so in an earlier one. Only the newest night can trip it, so the
+rule goes quiet as soon as the race is fixed. Find the root cause (#6353); do not
+raise a budget for it.
+
+Nothing in the harness files issues. The machinery tests are in
+`tests/system/tests/test_rerun_budget.py`.
 
 ### Crash guard (#6370)
 
@@ -1761,12 +1821,20 @@ macOS and Windows. Each skip reason has a capped fragment in
 `tests/system/skip-allowlist.d/` (`5176-*.json`), so one more suite skipping for
 that reason fails the lane:
 
-| Suite(s)                                                                                              | Why                                                                                                                                                   |
-| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `test_telnet.py`, `test_ftp_file_browser_live.py`, `test_vnc*.py`                                     | need a telnet daemon, the `ftp-server` container, or Xvfb-backed VNC servers                                                                          |
-| `test_ssh_kbd_interactive.py`, X11 suites                                                             | fixture-specific servers: a two-factor PAM module, X11 forwarding                                                                                     |
-| `test_ssh_banner.py`, `test_editor_permissions_live.py`, `test_sftp_only_host_live.py` (Windows only) | fixture-specific servers: a pre-auth banner, sudo/no-sudo hosts with a root-owned file, a `ForceCommand internal-sftp` host                           |
-| `test_network_tools_agent_live.py`                                                                    | on the native target the agent host is this computer, so "the agent's sockets, not this computer's" cannot be told apart (its own skip reason, #5449) |
+| Suite(s)                                                                                                                            | Why                                                                                                                                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test_telnet.py`, `test_ftp_file_browser_live.py`, `test_vnc_file_transfer.py`, the Tight-JPEG and VeNCrypt suites of `test_vnc.py` | need a telnet daemon, the `ftp-server` container, or Xvfb-backed VNC servers                                                                          |
+| `test_ssh_kbd_interactive.py`, X11 suites                                                                                           | fixture-specific servers: a two-factor PAM module, X11 forwarding                                                                                     |
+| `test_ssh_banner.py`, `test_editor_permissions_live.py`, `test_sftp_only_host_live.py` (Windows only)                               | fixture-specific servers: a pre-auth banner, sudo/no-sudo hosts with a root-owned file, a `ForceCommand internal-sftp` host                           |
+| `test_network_tools_agent_live.py`                                                                                                  | on the native target the agent host is this computer, so "the agent's sockets, not this computer's" cannot be told apart (its own skip reason, #5449) |
+
+The render, status-bar, resize and reconnect suites of `test_vnc.py` do run on
+macOS and Windows (#7323): their `vnc_server_fixtures` fixture starts the
+pure-Python scripted VNC server (`tests/system/termihub_harness/vnc_server.py`)
+where no container runtime exists. It serves the same 1024x768 four-quadrant
+desktop on a free loopback port and can be stopped and restarted on that port,
+so VNC decode, scaling and reconnect are graded in WKWebView and WebView2. On
+Linux the fixture is the container, as before.
 
 ### Agent deploy, probe, update and reattach on the native sshd (#5208)
 

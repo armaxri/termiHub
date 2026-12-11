@@ -17,6 +17,7 @@ pub(crate) mod builder;
 pub(crate) mod connection_id_changes;
 pub(crate) mod early_log;
 pub(crate) mod logging;
+pub(crate) mod recovery_warnings;
 pub(crate) mod sequence;
 pub(crate) mod startup_phases;
 
@@ -1430,6 +1431,8 @@ pub(crate) fn init_secondary_managers_with<R: tauri::Runtime>(
     // Bookmarks and open tabs follow a saved connection's id when it is renamed
     // or moved (#3569, #3579).
     connection_id_changes::follow_connection_id_changes(app.handle());
+    // A store recovered by a later reload from disk is shown at once (#7336).
+    recovery_warnings::announce_late_recovery_warnings(app.handle());
 
     // Initialize the HTTP monitor check-history manager (#3462). On failure the
     // app still starts; monitors run as before, their checks just aren't kept.

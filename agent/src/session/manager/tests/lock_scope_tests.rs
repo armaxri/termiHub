@@ -670,6 +670,88 @@ async fn an_abandoned_in_process_write_still_keeps_its_place() {
     assert_eq!(state.ops(), vec!["stall", "next"]);
 }
 
+/// How long the bounded writes below let an in-process backend hold them.
+const SHORT_WRITE_BOUND: Duration = Duration::from_millis(200);
+
+/// A write the backend does not take gives its caller back after the bound
+/// (#7301): the transport loop serves one request at a time, so before this
+/// one stalled in-process session held every request of the connection for
+/// good. The write itself is not abandoned — it lands once the backend takes
+/// input again, and the caller is told it is still pending.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stuck_in_process_write_gives_its_caller_back_and_still_lands() {
+    let state = Arc::new(StallState::default());
+    let mgr = manager_with(&[], stall_registry(&state));
+    let a = create_stall(&mgr).await;
+
+    let err = promptly(
+        "the bounded write",
+        mgr.write_input_bounded(&a, STALL, SHORT_WRITE_BOUND),
+    )
+    .await
+    .expect_err("a write the backend does not take reports it");
+    assert!(err.contains("still pending"), "{err}");
+    assert_eq!(
+        state.blocked.load(Ordering::SeqCst),
+        1,
+        "the write is still with the backend, not abandoned"
+    );
+
+    state.released.store(true, Ordering::SeqCst);
+    until("the pending write to land", || state.ops() == ["stall"]).await;
+    promptly(
+        "the next write",
+        mgr.write_input_bounded(&a, b"next", SHORT_WRITE_BOUND),
+    )
+    .await
+    .expect("input flows again once the backend takes it");
+    assert_eq!(state.ops(), vec!["stall", "next"]);
+}
+
+/// Input behind a write the backend does not take is refused after the
+/// bound, saying so, instead of holding its caller for good; nothing of it
+/// is written later, out of order or behind the user's back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn input_behind_a_stuck_in_process_write_is_refused_after_the_bound() {
+    let state = Arc::new(StallState::default());
+    let mgr = manager_with(&[], stall_registry(&state));
+    let a = create_stall(&mgr).await;
+    let b = create_stall(&mgr).await;
+
+    let stalled = spawn_write(&mgr, &a, STALL);
+    until("the write to block in the backend", || {
+        state.blocked.load(Ordering::SeqCst) == 1
+    })
+    .await;
+
+    let err = promptly(
+        "the write queued behind it",
+        mgr.write_input_bounded(&a, b"behind", SHORT_WRITE_BOUND),
+    )
+    .await
+    .expect_err("input the session cannot take is refused");
+    assert!(err.contains("was not sent"), "{err}");
+    // The other session is served at once, as the next request would be.
+    promptly(
+        "another session's write",
+        mgr.write_input_bounded(&b, b"hi", SHORT_WRITE_BOUND),
+    )
+    .await
+    .expect("the healthy session takes input");
+
+    state.released.store(true, Ordering::SeqCst);
+    promptly("the stalled write", stalled)
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(
+        state.ops(),
+        vec!["hi", "stall"],
+        "the refused input is never written"
+    );
+}
+
 /// Shutdown detaches daemons concurrently and gives up on a stuck one at its
 /// deadline: the other daemons are still released and the agent exits on time.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
