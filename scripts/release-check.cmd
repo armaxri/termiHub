@@ -391,8 +391,9 @@ REM The unit tests above never touch the bridge integration lane, the Docker
 REM fixture suites or the agent live tests (TOOL-011, #3750), and running them
 REM locally is not reliable (Docker fixtures, a real display, a quiet machine).
 REM So, like the Release workflow, require the newest 'Release Candidate: Full
-REM Integration' run and the post-merge Code Quality, Dev Build and Security
-REM Audit push runs to be green on this exact commit, via the same
+REM Integration' run, the Update Rehearsal and the post-merge Code Quality,
+REM Build, Dev Build and Security Audit push runs to be green on this exact
+REM commit, via the same
 REM release-integration-gate.mjs.
 REM Needs the gh CLI, logged in. Mirrors release-check.sh.
 for /f %%s in ('git rev-parse HEAD') do set "HEAD_SHA=%%s"

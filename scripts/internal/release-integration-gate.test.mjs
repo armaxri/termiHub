@@ -33,6 +33,7 @@ const GREEN = {
   "dev-build.yml": [run({ id: 3, event: "push" })],
   "security-audit.yml": [run({ id: 4, event: "push" })],
   "build.yml": [run({ id: 5, event: "push" })],
+  "update-rehearsal.yml": [run({ id: 6 })],
 };
 
 describe("classifyRuns", () => {
@@ -81,18 +82,35 @@ describe("classifyRuns", () => {
 });
 
 describe("evaluateGate", () => {
-  it("requires the release candidate and the Code Quality, Dev Build, Security Audit and Build push runs", () => {
+  it("requires the candidate, the four post-merge push runs and the update rehearsal", () => {
     expect(REQUIRED_WORKFLOWS.map((w) => [w.file, w.event])).toEqual([
       ["release-candidate.yml", "workflow_dispatch"],
       ["code-quality.yml", "push"],
       ["dev-build.yml", "push"],
       ["security-audit.yml", "push"],
       ["build.yml", "push"],
+      // #7311: the only end-to-end proof of the in-app updater.
+      ["update-rehearsal.yml", "workflow_dispatch"],
     ]);
   });
 
   it("passes only when every required workflow is green", () => {
     expect(evaluateGate({ sha: SHA, runsByWorkflow: GREEN }).ok).toBe(true);
+  });
+
+  // #7311: without a rehearsal on the exact commit the updater ships on unit tests alone.
+  it("fails without a green dispatched update rehearsal on the commit", () => {
+    const state = (runs) =>
+      evaluateGate({
+        sha: SHA,
+        runsByWorkflow: { ...GREEN, "update-rehearsal.yml": runs },
+      }).results.find((r) => r.requirement.file === "update-rehearsal.yml").state;
+    expect(state([])).toBe("missing");
+    expect(state([run({ conclusion: "failure" })])).toBe("failed");
+    expect(state([run({ status: "in_progress", conclusion: null })])).toBe("pending");
+    // A develop push run of the rehearsal is not a run on the release commit's ref.
+    expect(state([run({ event: "push" })])).toBe("missing");
+    expect(state([run({ head_sha: OTHER })])).toBe("missing");
   });
 
   it("fails when any one requirement is missing", () => {
@@ -101,7 +119,7 @@ describe("evaluateGate", () => {
       runsByWorkflow: { ...GREEN, "release-candidate.yml": [] },
     });
     expect(verdict.ok).toBe(false);
-    expect(verdict.results.map((r) => r.state)).toEqual(["missing", "ok", "ok", "ok", "ok"]);
+    expect(verdict.results.map((r) => r.state)).toEqual(["missing", "ok", "ok", "ok", "ok", "ok"]);
   });
 
   it("blocks the release when the full Dev Build on the sha failed or was cancelled", () => {
@@ -221,7 +239,9 @@ describe("formatReport", () => {
       /::error::Build \(post-merge release compile\) \(build\.yml\).*concluded failure/
     );
     expect(text).toContain("gh run rerun <run id> --repo o/r");
+    expect(text).toMatch(/::error::Update Rehearsal.*no workflow_dispatch run on this commit/);
     expect(text).toContain("gh workflow run release-candidate.yml --repo o/r --ref v1.2.3");
+    expect(text).toContain("gh workflow run update-rehearsal.yml --repo o/r --ref v1.2.3");
     expect(text).toContain("gh run rerun 99 --repo o/r --failed");
   });
 
