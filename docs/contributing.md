@@ -452,11 +452,11 @@ Branch protection is kept as code (CI-017, #3675). The source of truth is
 required checks, the "up to date" (`strict`) rule, admin enforcement,
 pull-request, force-push and deletion rules for each long-lived branch.
 
-| Branch                  | Status in the file                                                   | Required checks                                                                                                                                                                                                                             |
-| ----------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main`                  | enforced (mirrors the live settings)                                 | Rust Code Quality, Frontend Code Quality, Lint Commit Messages, Security Audit, Run Tests (ubuntu-latest), Run Tests (macos-latest), Run Tests (windows-latest), Build on ubuntu-latest, Build on macos-latest-arm, Build on windows-latest |
-| `main` (pending, #3677) | **pending** — applied when the next release PR into `main` is opened | Same as `develop`: Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate**                                                                  |
-| `develop`               | **proposed** — the maintainer applies it                             | Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate**                                                                                     |
+| Branch                  | Status in the file                                                               | Required checks                                                                                                                                                                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main`                  | enforced (mirrors the live settings as read on 2026-12-11)                       | Rust Code Quality, Frontend Code Quality, Lint Commit Messages, RDP Sidecar Quality, Shell Script Quality, Windows cmd Script Smoke, System-Test Harness (machinery), Test-ID Drift Guard, **PR Gate**                                             |
+| `main` (pending, #3677) | **pending** — an admin applies it when the next release PR into `main` is opened | Same as `develop` (the live set without Windows cmd Script Smoke and Test-ID Drift Guard): Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate** |
+| `develop`               | **proposed** — the maintainer applies it                                         | Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate**                                                                                            |
 
 **Renaming or removing a required job.** A required name that no job reports
 any more blocks every PR (GitHub waits for it forever). Test-ID Drift Guard and
@@ -506,20 +506,21 @@ Checks and Windows cmd Script Smoke (lean PR lane, 2026-12-09). Those still
 fail the post-merge push run, which the release gate reads. `main` adopts
 `PR Gate` with its pending set (below).
 
-`main`'s current set predates the slim PR lane (#3325) and still names checks the
-current `develop` workflows no longer run on a PR (the macOS/Windows Build legs,
-`Run Tests (macos-latest)`, the path-filtered Security Audit, which now runs
-post-merge and daily per #3326). It matches the workflows on `main` today, so it
-stays live until the slim lane reaches `main`. The replacement is committed
-ahead of time as `branches.main.pending` in the file (#3677): the same
+`main`'s live set requires two checks that a PR from `develop` can never report
+(audit 2026-12 R-04, #7312): **Test-ID Drift Guard** is no longer a job (it became
+a step of Frontend Code Quality on 2026-12-09), so nothing reports that name any
+more, and **Windows cmd Script Smoke** runs post-merge only. The replacement is
+committed ahead of time as `branches.main.pending` in the file (#3677): the same
 always-reporting set as `develop`, with every other `main` rule unchanged.
 
-**When to apply `main`'s pending set.** A PR's checks run from the PR's own
-workflow files, so the release PR `develop` → `main` is the first PR into `main`
-that runs the slim lane, and it never reports the old macOS/Windows names. With
-`enforce_admins` on, not even an admin could merge it. So the maintainer applies
-the pending set **right after opening the release PR into `main`, before it needs
-to go green** (step in [Pre-Release Checklist](#pre-release-checklist)):
+**When to apply `main`'s pending set (admin step, never automated).** A PR's
+checks run from the PR's own workflow files, so the release PR `develop` → `main`
+waits forever on those two names. With `enforce_admins` on, not even an admin
+could merge it. Changing branch protection is a repository setting, so it stays a
+manual action of the maintainer: no script, workflow or agent applies it, and
+`release-cut.sh prepare` only prints the line. The maintainer applies the pending
+set **right after opening the release PR into `main`, before it needs to go
+green** (step in [Pre-Release Checklist](#pre-release-checklist)):
 
 ```bash
 scripts/internal/apply-branch-protection.sh --branch main --target pending          # dry run
@@ -541,12 +542,22 @@ reported as "not applied yet" only. A branch with a `pending` block reports it a
 (promote it) once it is applied; neither fails the run. Run it locally with
 `node scripts/internal/check-branch-protection.mjs` (uses your `gh` login).
 
+The report also names every **dead check**: a required name that no job in
+`.github/workflows/` reports, in the live settings (`DEAD CHECK main (live)`) and in
+the file's own sets. It does not fail the run, because only an admin can fix the
+live settings; the per-PR unit test `check-branch-protection.test.mjs` fails when
+`develop`'s set, or the set `main` is about to get, names a job that does not exist.
+A job that exists but never runs on a PR (post-merge only) is not detected: check
+the job's `if` when you add a name.
+
 Reading branch protection needs repository **admin read**, which the workflow's
 `GITHUB_TOKEN` cannot be granted. Create a fine-grained personal access token
 limited to this repository with **Administration: Read-only** (no other
 permission) and store it as the `BRANCH_PROTECTION_TOKEN` Actions secret.
-Without the secret the workflow skips with a notice; with a secret that cannot
-read, it fails.
+Without the secret nothing is compared: the checker reports each branch as
+`NOT CHECKED` with a warning, never as a match, and a secret that cannot read fails
+the run. The secret is not set today, so the weekly run does not detect drift;
+run the checker locally before a release.
 
 **Applying.** A repository admin applies the file with
 [`scripts/internal/apply-branch-protection.sh`](../scripts/internal/apply-branch-protection.sh).
@@ -1623,12 +1634,21 @@ Before creating a release, run the quality scripts and verify:
 - [ ] `./scripts/release-check.sh` (Windows: `scripts\release-check.cmd`) reports
       **READY** on the exact commit you will tag, on `main` or `release/*` (see
       [What release-check gates on](#what-release-check-gates-on))
-- [ ] **Right after opening the release PR into `main`** (before it has to go green), a
-      repository admin applies `main`'s pending required checks, if
-      `.github/branch-protection.json` still has a `branches.main.pending` block:
+- [ ] **Admin step, right after opening the release PR into `main`** (before it has to go
+      green): the maintainer applies `main`'s pending required checks, if
+      `.github/branch-protection.json` still has a `branches.main.pending` block. Look at the
+      dry run first, then write it:
+      `scripts/internal/apply-branch-protection.sh --branch main --target pending` and
       `scripts/internal/apply-branch-protection.sh --branch main --target pending --apply`.
-      Without it the release PR waits forever on checks the slim lane no longer runs
+      Without it the release PR waits forever: live `main` requires `Test-ID Drift Guard`,
+      which no job reports any more, and `Windows cmd Script Smoke`, which no PR runs.
+      Nothing applies it automatically; then tick its box in the release PR body
       (see [Required checks per branch](#required-checks-per-branch))
+- [ ] **X11 licensing sign-off.** The maintainer runs the
+      [compliance checklist](licensing.md#compliance-checklist-run-before-any-release-that-installsinvokes-an-x-server)
+      and records the sign-off by ticking the `X11 licensing: maintainer sign-off` line in the
+      release PR body before merging (`release-cut.sh prepare` writes the line; exact wording
+      in [Licensing → Maintainer sign-off](licensing.md#maintainer-sign-off))
 - [ ] The [agent update signing key](#agent-update-signing-key) is configured (the release workflow refuses to run otherwise)
 - [ ] The [in-app updater signing key](#updater-signing-key) is set up, or you accept that this
       release ships without `latest.json` (installed copies then keep "Open downloads page";
