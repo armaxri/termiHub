@@ -68,6 +68,8 @@ enum PlanAnswer {
     Plan(ReplacePlan),
     /// The request fails (a dropped link, an agent error).
     Fails,
+    /// The far side creates the partial, and its answer never arrives.
+    CreatesThenParks,
 }
 
 /// A test's hook into [`MemTarget::read_range`].
@@ -209,6 +211,14 @@ impl RangedTransferTarget for MemTarget {
                 Ok(plan)
             }
             PlanAnswer::Fails => Err(FileError::OperationFailed("link dropped".into())),
+            PlanAnswer::CreatesThenParks => {
+                self.files
+                    .lock()
+                    .unwrap()
+                    .entry(partial.into())
+                    .or_default();
+                std::future::pending().await
+            }
         }
     }
 

@@ -121,6 +121,31 @@ async fn cancelling_a_staged_upload_keeps_the_original_untouched() {
     assert!(target.replaces.lock().unwrap().is_empty());
 }
 
+/// A cancel while the agent is still planning: the agent may have created
+/// the partial already, so the cleanup removes it, and nothing else.
+#[tokio::test]
+async fn cancelling_during_the_plan_removes_a_partial_the_agent_created() {
+    let target = target_planning(PlanAnswer::CreatesThenParks, Some(ORIGINAL));
+    let dir = tempfile::tempdir().unwrap();
+    let local = local_source(&dir, &content(CHUNK_SIZE));
+    let reg = TransferRegistry::new();
+    let handle = enqueue(&reg, "cancel-plan", TransferDirection::Upload);
+    let part = remote_part("cancel-plan");
+
+    let task = spawn_upload(&target, &local, &handle, &reg);
+    wait_for(|| remote_file(&target, &part).is_some()).await;
+    assert!(reg.cancel("cancel-plan"));
+    tokio::time::timeout(std::time::Duration::from_secs(5), task)
+        .await
+        .expect("a cancel during the plan settles promptly")
+        .unwrap();
+
+    assert_eq!(handle.state().tag(), TransferStateTag::Cancelled);
+    assert_eq!(target.file().as_deref(), Some(ORIGINAL));
+    assert!(remote_file(&target, &part).is_none(), "partial removed");
+    assert!(target.writes.lock().unwrap().is_empty(), "nothing written");
+}
+
 /// A cancelled upload to a new name leaves nothing behind: neither the
 /// partial nor a file under the real name.
 #[tokio::test]

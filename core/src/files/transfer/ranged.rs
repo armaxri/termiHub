@@ -558,7 +558,11 @@ pub async fn run_ranged_transfer(
             let plan = plan_write(target, &remote_path, &handle.transfer_id);
             match guard_probe(plan, &handle, STALL_TIMEOUT).await {
                 Probed::Done(remote) => remote,
-                Probed::Cancelled | Probed::TimedOut => untouched(),
+                // Cancelled while the far side was planning: it may have
+                // created the partial already. Nothing is written any more,
+                // and the cancel cleanup removes that partial only.
+                Probed::Cancelled => RemoteDest::staged(&remote_path, &handle.transfer_id),
+                Probed::TimedOut => untouched(),
             }
         }
     };

@@ -4400,8 +4400,10 @@ mod tests {
     /// and 0.52.0 the optional `details` of `serial.list_ports` (#6932),
     /// 0.53.0 the optional `waiting_for_device` of `connection.reconnect` (#7111),
     /// 0.54.0 `agent.cancel_deferred_update` (#7126), 0.55.0 session
-    /// output written while a request is in flight (#7301), and 0.56.0
-    /// requests served side by side (#7343, #7344).
+    /// output written while a request is in flight (#7301), 0.56.0
+    /// requests served side by side (#7343, #7344), and 0.57.0 the
+    /// replacing `connection.files.rename` with its `fileReplace`
+    /// capability (#7361).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
         assert_eq!(AGENT_PROTOCOL_VERSION, "0.57.0");
