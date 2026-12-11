@@ -3,11 +3,14 @@ import { readFileSync } from "fs";
 import {
   DEFAULT_FILE,
   buildPutPayload,
+  collectJobNames,
   diffProtection,
   fetchProtection,
+  findDeadChecks,
   normalizeLive,
   parseArgs,
   parseExpected,
+  readJobNames,
   resolveToken,
   run,
   selectProtection,
@@ -109,6 +112,30 @@ describe("parseExpected", () => {
     expect(restPending).toEqual(restCurrent);
   });
 
+  // Audit 2026-12 R-04 (#7312): the file said it mirrored live while live had
+  // moved on, and live required a check name no job reports any more.
+  it("requires only check names a workflow job really reports, in every set it would apply", () => {
+    const { main, develop } = parseExpected(readFileSync(DEFAULT_FILE, "utf8"));
+    const jobs = readJobNames();
+    const dead = (protection) => findDeadChecks(protection.required_status_checks.contexts, jobs);
+    expect(dead(develop.protection)).toEqual([]);
+    expect(dead(main.pending?.protection ?? main.protection)).toEqual([]);
+  });
+
+  it("drops every dead or post-merge-only check of main's live mirror in its pending set", () => {
+    const { main } = parseExpected(readFileSync(DEFAULT_FILE, "utf8"));
+    if (!main.pending) return; // promoted: the test above covers main.protection
+    const current = main.protection.required_status_checks.contexts;
+    const pending = main.pending.protection.required_status_checks.contexts;
+    for (const name of findDeadChecks(current, readJobNames())) {
+      expect(pending).not.toContain(name);
+    }
+    // Post-merge only since the lean PR lane: a PR never reports it.
+    expect(pending).not.toContain("Windows cmd Script Smoke");
+    // The pending set only removes names; it adds none the live set lacks.
+    expect(pending.filter((c) => !current.includes(c))).toEqual([]);
+  });
+
   it("rejects a pending block without a when or with an invalid protection", () => {
     const noWhen = {
       branches: {
@@ -146,6 +173,50 @@ describe("parseExpected", () => {
 
   it("rejects an empty branch map", () => {
     expect(() => parseExpected('{"branches":{}}')).toThrow(/non-empty/);
+  });
+});
+
+describe("collectJobNames / findDeadChecks", () => {
+  const WORKFLOW = [
+    "name: Code Quality",
+    "jobs:",
+    "  rust:",
+    "    name: Rust Code Quality",
+    "    steps:",
+    "      - name: Test-ID Drift Guard",
+    "        run: node check.mjs",
+    "  tests:",
+    "    name: Run Tests (${{ matrix.label }})",
+    "  quoted:",
+    "    name: 'PR Gate'",
+  ].join("\n");
+
+  it("collects job names, not the workflow name or step names", () => {
+    const { exact, patterns } = collectJobNames([WORKFLOW]);
+    expect([...exact].sort()).toEqual(["PR Gate", "Rust Code Quality"]);
+    expect(patterns).toHaveLength(1);
+  });
+
+  it("matches a matrix leg through its pattern and names what no job reports", () => {
+    const jobs = collectJobNames([WORKFLOW]);
+    expect(
+      findDeadChecks(
+        ["Rust Code Quality", "PR Gate", "Run Tests (ubuntu-latest)", "Test-ID Drift Guard"],
+        jobs
+      )
+    ).toEqual(["Test-ID Drift Guard"]);
+    expect(findDeadChecks(["Run Tests ()", "Code Quality"], jobs)).toEqual([
+      "Run Tests ()",
+      "Code Quality",
+    ]);
+    expect(findDeadChecks(null, jobs)).toEqual([]);
+  });
+
+  it("reads the real workflows: Test-ID Drift Guard is a step now, PR Gate is a job", () => {
+    const jobs = readJobNames();
+    expect(findDeadChecks(["PR Gate", "Test-ID Drift Guard"], jobs)).toEqual([
+      "Test-ID Drift Guard",
+    ]);
   });
 });
 
@@ -385,6 +456,58 @@ describe("run", () => {
     expect(exitCode).toBe(0);
     expect(results.map((r) => r.outcome)).toEqual(["skipped", "skipped"]);
     expect(report.join("\n")).toMatch(/BRANCH_PROTECTION_TOKEN/);
+    // #7312: an unread branch must not read as "no drift".
+    expect(report.join("\n")).toContain("NOT CHECKED main: cannot read branch protection");
+    expect(report.join("\n")).toContain("This is not a pass");
+    expect(report.join("\n")).not.toMatch(/^OK /m);
+  });
+
+  it("names a required check no job reports, live and in the file, without failing (#7312)", async () => {
+    const jobNames = collectJobNames(["jobs:\n  a:\n    name: Lint Commit Messages\n"]);
+    const fetchImpl = mockFetch({ main: [200, apiResponse()] });
+    const { exitCode, results, report } = await run({
+      repo: "o/r",
+      branches,
+      only: ["main"],
+      fetchImpl,
+      jobNames,
+    });
+    expect(exitCode).toBe(0);
+    expect(results[0].outcome).toBe("match");
+    expect(results[0].deadChecks).toEqual({
+      live: ["Rust Code Quality"],
+      file: ["Rust Code Quality"],
+    });
+    expect(report).toContain('DEAD CHECK main (live): "Rust Code Quality"');
+    expect(report).toContain('DEAD CHECK main (file): "Rust Code Quality"');
+  });
+
+  it("still names the file's dead checks when the live settings cannot be read", async () => {
+    const jobNames = collectJobNames(["jobs:\n  a:\n    name: Lint Commit Messages\n"]);
+    const fetchImpl = mockFetch({ main: [403, { message: "no" }] });
+    const { results } = await run({ repo: "o/r", branches, only: ["main"], fetchImpl, jobNames });
+    expect(results[0]).toEqual({
+      branch: "main",
+      status: "enforced",
+      outcome: "skipped",
+      deadChecks: { file: ["Rust Code Quality"] },
+    });
+  });
+
+  it("reports no dead check when every required name is a job", async () => {
+    const jobNames = collectJobNames([
+      "jobs:\n  a:\n    name: Lint Commit Messages\n  b:\n    name: Rust Code Quality\n",
+    ]);
+    const fetchImpl = mockFetch({ main: [200, apiResponse()] });
+    const { results, report } = await run({
+      repo: "o/r",
+      branches,
+      only: ["main"],
+      fetchImpl,
+      jobNames,
+    });
+    expect(results[0].deadChecks).toBeUndefined();
+    expect(report.join("\n")).not.toContain("DEAD CHECK");
   });
 
   it("fails when a configured token cannot read protection", async () => {

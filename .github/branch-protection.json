@@ -20,7 +20,7 @@
   "branches": {
     "main": {
       "status": "enforced",
-      "note": "Mirrors the live settings as of 2026-09-27 (no drift on day one). Several contexts predate the slim PR lane (#3325) and are not reported on every PR once it reaches main; 'pending' holds the replacement set (#3677).",
+      "note": "Mirrors the live settings as read on 2026-12-11 (audit 2026-12 R-04, #7312; the ten legacy names recorded here before were no longer live). Two contexts cannot be satisfied by a PR from develop: 'Test-ID Drift Guard' is no longer a job (a step of Frontend Code Quality since the lean PR lane, 2026-12-09), so no run ever reports it, and 'Windows cmd Script Smoke' runs post-merge only. With enforce_admins on, the release PR into main therefore cannot merge until an admin applies 'pending', which drops both (#3677). That is a maintainer admin step at cut time; nothing applies it automatically.",
       "protection": {
         "required_status_checks": {
           "strict": false,
@@ -29,13 +29,12 @@
             "Rust Code Quality",
             "Frontend Code Quality",
             "Lint Commit Messages",
-            "Security Audit",
-            "Run Tests (ubuntu-latest)",
-            "Run Tests (macos-latest)",
-            "Run Tests (windows-latest)",
-            "Build on ubuntu-latest",
-            "Build on macos-latest-arm",
-            "Build on windows-latest"
+            "RDP Sidecar Quality",
+            "Shell Script Quality",
+            "Windows cmd Script Smoke",
+            "System-Test Harness (machinery)",
+            "Test-ID Drift Guard",
+            "PR Gate"
           ]
         },
         "enforce_admins": true,
@@ -56,8 +55,8 @@
         "allow_fork_syncing": false
       },
       "pending": {
-        "when": "On the next develop -> main release merge: right after the release PR into main is opened, before it has to go green (the current set names checks the slim lane no longer reports, so that PR could never merge).",
-        "note": "Same non-matrix set as develop: every context is a code-quality.yml job gated by a job-level `if`, so it reports (success or skipped) on every PR, and 'PR Gate' (#3678) aggregates the Run Tests matrix legs. Dropped: the Run Tests / Build matrix legs (a skipped matrix reports under its bare name; macOS/Windows legs are post-merge only), Rust Code Quality (Windows) and Agent Live Tests (Windows, serial) (post-merge only since #5465, never reported on a PR), Windows cmd Script Smoke (post-merge only since the lean PR lane, 2026-12-09), Test-ID Drift Guard (a step of Frontend Code Quality since the lean PR lane, 2026-12-09) and Security Audit (workflow-level paths filter; post-merge and daily per #3326). The rest of main's rules are unchanged.",
+        "when": "On the next develop -> main release merge: right after the release PR into main is opened, before it has to go green (the current set requires 'Test-ID Drift Guard', which no job reports any more, and 'Windows cmd Script Smoke', which no PR runs, so that PR could never merge). A repository admin runs scripts/internal/apply-branch-protection.sh --branch main --target pending --apply; release-cut.sh prepare prints the line and never runs it.",
+        "note": "Same non-matrix set as develop: every context is a code-quality.yml job gated by a job-level `if`, so it reports (success or skipped) on every PR, and 'PR Gate' (#3678) aggregates the Run Tests matrix legs. Against the live set it drops exactly two contexts: Test-ID Drift Guard (a step of Frontend Code Quality since the lean PR lane, 2026-12-09) and Windows cmd Script Smoke (post-merge only since the lean PR lane). Never required here: the Run Tests / Build matrix legs (a skipped matrix reports under its bare name; macOS/Windows legs are post-merge only), Rust Code Quality (Windows) and Agent Live Tests (Windows, serial) (post-merge only since #5465) and Security Audit (workflow-level paths filter; post-merge and daily per #3326). The rest of main's rules are unchanged.",
         "protection": {
           "required_status_checks": {
             "strict": false,
