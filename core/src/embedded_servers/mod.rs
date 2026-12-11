@@ -15,6 +15,22 @@
 //! service runs on the desktop host or an agent. The desktop
 //! (`EmbeddedServerManager`) and the agent both register these `Service`
 //! factories and bridge the `EventChannel` to their respective transports.
+//!
+//! # One rule for all three servers: never leave the shared folder (#7315)
+//!
+//! A request is served only when the file it names lies inside the shared
+//! folder after every symbolic link has been followed. A link that points
+//! outside is refused (HTTP `403`, TFTP "denied"; FTP refuses it too), whether
+//! it is the file itself or a folder on the way; a link that stays inside
+//! works like its target. FTP gets this from its storage backend
+//! (`unftp-sbe-fs` opens everything through a capability handle on the root),
+//! HTTP and TFTP from the private `confine` module.
+//!
+//! An upload never destroys the file it replaces: the TFTP server writes a
+//! hidden temporary file next to the destination and renames it into place
+//! only after the last block ([`crate::files::partial`], shared with the
+//! transfer queue), so an aborted, timed-out or over-limit upload leaves the
+//! previous file as it was.
 
 pub mod activity;
 pub mod config;
@@ -23,6 +39,7 @@ pub mod shutdown;
 
 mod auth_guard;
 mod client_limits;
+mod confine;
 mod ftp_relay;
 mod ftp_server;
 mod http_server;

@@ -6,7 +6,9 @@
 //! ([`promote`]) only once every byte has arrived. Until then the destination
 //! holds whatever was there before, so a cancel, a failure or a crash can
 //! neither delete nor truncate it; the receiver only ever removes its own
-//! partial ([`discard`]).
+//! partial ([`discard`]). A transfer names its partial after its id
+//! ([`partial_path`]) so a resume finds it again; a writer without an id gets a
+//! fresh one ([`create_unique`]).
 //!
 //! The partial lives in the destination's own folder, so the final rename never
 //! crosses a filesystem and replaces the destination in one step.
@@ -85,6 +87,41 @@ pub fn discard_sync(part: &Path) -> io::Result<()> {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }
+}
+
+/// Create a new, empty partial for a write to `dest` whose writer has no id of
+/// its own (an upload to the embedded TFTP server): the tag is random, and the
+/// file is created exclusively, so it is never an existing file or a link
+/// someone put there. Returns the open file and its path.
+pub fn create_unique_sync(dest: &Path) -> io::Result<(std::fs::File, PathBuf)> {
+    use rand::Rng;
+    const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+    let mut last = None;
+    for _ in 0..8 {
+        let tag: String = {
+            let mut rng = rand::thread_rng();
+            (0..8)
+                .map(|_| char::from(ALPHABET[rng.gen_range(0..ALPHABET.len())]))
+                .collect()
+        };
+        let part = partial_path(dest, &tag);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&part)
+        {
+            Ok(file) => return Ok((file, part)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => last = Some(e),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| io::Error::other("no free partial name")))
+}
+
+/// [`create_unique_sync`] off the async runtime.
+pub async fn create_unique(dest: &Path) -> io::Result<(std::fs::File, PathBuf)> {
+    let dest = dest.to_path_buf();
+    blocking(move || create_unique_sync(&dest)).await
 }
 
 /// Run a blocking filesystem step on the blocking pool.
@@ -204,6 +241,28 @@ mod tests {
         assert_eq!(resolve_destination_sync(&real), real);
         let missing = dir.path().join("missing");
         assert_eq!(resolve_destination_sync(&missing), missing);
+    }
+
+    #[test]
+    fn create_unique_makes_a_new_tagged_partial_each_time() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("up.bin");
+        let (_a, first) = create_unique_sync(&dest).expect("first");
+        let (_b, second) = create_unique_sync(&dest).expect("second");
+        assert_ne!(first, second);
+        for part in [&first, &second] {
+            let name = part
+                .file_name()
+                .expect("name")
+                .to_string_lossy()
+                .into_owned();
+            assert!(
+                name.starts_with(".up.bin.") && name.ends_with(".termihub-part"),
+                "{name}"
+            );
+            assert_eq!(part.parent(), dest.parent());
+        }
+        assert!(!dest.exists(), "the destination is not created");
     }
 
     #[test]

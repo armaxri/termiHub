@@ -3177,6 +3177,10 @@ STREAM` and `MDTM` are supported, and `SIZE` + `MDTM` fingerprint the remote
   replaced file's permission bits, and a symlink at the destination keeps
   pointing at the file that is replaced. An **upload** still writes the remote
   file in place.
+  The embedded TFTP server receives an upload the same way (#7315), and the
+  HTTP and TFTP servers serve a path only when it lies inside the shared folder
+  after every symbolic link is followed (`core/src/embedded_servers/confine.rs`),
+  as the FTP server's storage backend already does.
   A remote-to-remote copy does the same for its destination end (#5737): the
   per-attempt probe trims the destination partial through that end's truncate
   (SFTP `setstat`, the container's `truncate`/`dd`,
