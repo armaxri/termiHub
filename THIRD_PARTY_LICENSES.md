@@ -30,8 +30,9 @@ termiHub's third-party attribution has two parts:
 > termiHub ships no X-server binary of its own (#1318).
 
 See [`docs/licensing.md`](docs/licensing.md) for the process-boundary rationale
-(why bundling these GPL/APSL programs does **not** change termiHub's own MIT
-license) and the compliance checklist.
+(why installing and invoking these GPL/APSL programs, which termiHub does not
+bundle, does **not** change termiHub's own MIT license) and the compliance
+checklist.
 
 ---
 

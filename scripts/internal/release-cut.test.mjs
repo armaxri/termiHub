@@ -326,6 +326,30 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.calls.some((c) => /^(pr merge|api)/.test(c))).toBe(false);
     });
 
+    // #7312 (R-07): the maintainer records the X11 licensing sign-off in the
+    // release PR. The wording is fixed and docs/licensing.md quotes it.
+    it("puts the X11 sign-off and the admin protection step into the release PR body", () => {
+      const r = run(["prepare", "1.2.3", "--dry-run"]);
+      expect(r.status, r.out).toBe(0);
+      const body = r.stdout
+        .split("\n")
+        .filter((l) => l.startsWith("[dry-run]   | "))
+        .map((l) => l.slice("[dry-run]   | ".length));
+      const signoff = body.find((l) => l.startsWith("- [ ] X11 licensing: maintainer sign-off"));
+      expect(signoff).toBeDefined();
+      // Unchecked: only the maintainer ticks it.
+      expect(body.some((l) => /^- \[x\]/i.test(l))).toBe(false);
+      const licensing = readFileSync(path.join(ROOT, "docs/licensing.md"), "utf8");
+      const documented = licensing.match(/```markdown\n(- \[ \] X11 licensing: [^`]+?)\n```/);
+      expect(documented, "docs/licensing.md quotes the sign-off line").not.toBeNull();
+      expect(signoff).toBe(documented[1].replace(/\s*\n\s*/g, " "));
+      expect(licensing).not.toMatch(/counsel/i);
+      expect(body.join("\n")).toContain(
+        "apply-branch-protection.sh --branch main --target pending --apply"
+      );
+      expect(r.stdout).toContain("Record the X11 licensing sign-off");
+    });
+
     it("--dry-run changes nothing and prints what it would do", () => {
       const before = readFileSync(path.join(work, "CHANGELOG.md"), "utf8");
       const r = run(["prepare", "1.2.3", "--dry-run"]);

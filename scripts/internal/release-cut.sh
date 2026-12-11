@@ -19,7 +19,10 @@
 #                    develop, and without a green Update Rehearsal
 #                    (release-cut-readiness.mjs). Then date that heading, cut
 #                    chore/release-X.Y.Z, commit "chore: release vX.Y.Z", push it,
-#                    verify the push with ls-remote and open the PR into main.
+#                    verify the push with ls-remote and open the PR into main. The
+#                    PR body carries two boxes the maintainer ticks before
+#                    merging: the X11 licensing sign-off (docs/licensing.md) and
+#                    the admin branch-protection step.
 #                    The push runs the pre-push hook (ci-local.sh --quick, a few
 #                    minutes) and shows its output; if it fails, prepare switches
 #                    back to develop and deletes the local branch, so fix the
@@ -69,7 +72,7 @@ POLL="${RELEASE_CUT_POLL:-60}"
 TIMEOUT="${RELEASE_CUT_TIMEOUT:-21600}"
 
 usage() {
-  sed -n '3,60p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,63p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 die() {
@@ -129,6 +132,15 @@ report_channel() {
 
 # ---------------------------------------------------------------------------
 # prepare
+
+# The X11 licensing sign-off the maintainer records in the release PR (#7312).
+# Fixed wording: docs/licensing.md -> "Maintainer sign-off" quotes the same line
+# and release-cut.test.mjs fails when the two differ.
+X11_SIGNOFF="X11 licensing: maintainer sign-off (arm's-length stance, docs/licensing.md). I confirm"
+X11_SIGNOFF="${X11_SIGNOFF} that this release does not host, bundle, redistribute or link against"
+X11_SIGNOFF="${X11_SIGNOFF} any X server: VcXsrv (GPL-3.0) and XQuartz (MIT/APSL-2.0) are installed by"
+X11_SIGNOFF="${X11_SIGNOFF} winget, Homebrew or the user and run as separate processes that termiHub"
+X11_SIGNOFF="${X11_SIGNOFF} talks to only over the X11 protocol."
 
 PREFLIGHT_FAILED=0
 preflight_fail() {
@@ -330,6 +342,14 @@ Release v${VERSION}: develop into main.
 
 - Dates the \`## [${VERSION}]\` section of CHANGELOG.md.
 - Merge with a merge commit (\`gh pr merge <PR> --merge\`), never squash or rebase.
+
+Before merging, the maintainer ticks:
+
+- [ ] ${X11_SIGNOFF}
+- [ ] Admin: main's pending required checks are applied
+      (\`scripts/internal/apply-branch-protection.sh --branch main --target pending --apply\`),
+      or \`.github/branch-protection.json\` has no \`branches.main.pending\` block any more.
+
 - After the merge: \`scripts/internal/release-cut.sh gate ${VERSION}\` waits for main's push
   runs, runs the Release Candidate gate and prints the tag commands.
 
@@ -353,6 +373,8 @@ print_prepare_next() {
     echo "  1. (Admin, now) main still has pending required checks; apply them:"
     echo "     scripts/internal/apply-branch-protection.sh --branch main --target pending --apply"
   fi
+  echo "  - (Maintainer) Record the X11 licensing sign-off: tick its line in the PR body"
+  echo "    (docs/licensing.md -> Maintainer sign-off)"
   echo "  - When the PR is green: gh pr merge <PR> --merge"
   echo "    then gh pr view <PR> --json state -q .state must print MERGED"
   echo "  - Then: scripts/internal/release-cut.sh gate ${VERSION}"
