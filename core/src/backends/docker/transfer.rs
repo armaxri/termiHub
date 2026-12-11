@@ -672,8 +672,9 @@ impl DockerTransferTarget {
     }
 
     /// A target whose commands run through `exec` instead of the container
-    /// runtime: the unit tests' seam (#7360).
-    #[cfg(test)]
+    /// runtime: the unit tests' seam (#7360). Only the unix tests use it:
+    /// their fake runs the commands with the host's POSIX `sh`.
+    #[cfg(all(test, unix))]
     pub(crate) fn with_exec(container_id: &str, exec: Arc<dyn ContainerExec>) -> Self {
         Self {
             container_id: container_id.to_string(),
