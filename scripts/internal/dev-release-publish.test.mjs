@@ -21,6 +21,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const WORKFLOW = readFileSync(path.join(ROOT, ".github/workflows/dev-build.yml"), "utf8");
 const SCRIPT = path.join(ROOT, "scripts/internal/dev-release-publish.sh");
 const PUBLISH_JOB = "publish-release";
+/** The jobs that stage the reusable test-bridge build (#7310). */
+const isTestAppJob = (id) => id.startsWith("test-app-");
 
 /** Top-level job ids → their raw body text, in file order. */
 function jobBodies(text) {
@@ -101,10 +103,49 @@ describe("dev-build.yml release mutation boundary (#4471)", () => {
     }
   });
 
-  it("publish-release needs every other job", () => {
+  it("publish-release needs every other job of the release path", () => {
     const needs = needsOf(jobs.get(PUBLISH_JOB));
-    const others = [...jobs.keys()].filter((id) => id !== PUBLISH_JOB);
+    const others = [...jobs.keys()].filter((id) => id !== PUBLISH_JOB && !isTestAppJob(id));
     expect(needs.sort()).toEqual(others.sort());
+  });
+
+  // #7310: the test-bridge build is a workflow artifact for the real-app lanes.
+  it("keeps the test-app jobs out of the release path", () => {
+    const testApp = [...jobs.keys()].filter(isTestAppJob);
+    expect(testApp).toEqual(["test-app-changes", "test-app-build", "test-app-smoke-dispatch"]);
+    const needs = needsOf(jobs.get(PUBLISH_JOB));
+    for (const id of testApp) expect(needs, id).not.toContain(id);
+    // A release-path job never waits for, or reads from, a test-app job.
+    for (const [id, body] of jobs) {
+      if (isTestAppJob(id)) continue;
+      const code = body.replace(/^\s*#.*$/gm, "");
+      expect(code, id).not.toMatch(/test-app/);
+    }
+  });
+
+  it("publish-release downloads only the staged installers and agents", () => {
+    const body = jobs.get(PUBLISH_JOB);
+    const downloads = body.split(/\n {6}- name: /).filter((s) => s.includes("download-artifact@"));
+    expect(downloads.map((s) => s.match(/^ {10}pattern: (.+)$/m)?.[1])).toEqual([
+      "app-*",
+      "agent-*",
+    ]);
+    for (const step of downloads) expect(step).not.toMatch(/^ {10}(name|run-id): /m);
+    // Every artifact a release-path job uploads is covered by one of the two.
+    for (const [id, text] of jobs) {
+      if (isTestAppJob(id)) continue;
+      for (const m of text.matchAll(/^ {10}name: (\S+)$/gm)) {
+        expect(m[1], id).toMatch(/^(app|agent)-/);
+      }
+    }
+  });
+
+  it("the test app is uploaded under a name the publish job cannot match", () => {
+    const names = [...jobs.get("test-app-build").matchAll(/^ {10}name: (\S+)$/gm)].map((m) => m[1]);
+    expect(names).toEqual(["test-app-linux-x64"]);
+    expect(names[0]).not.toMatch(/^(app|agent)-/);
+    // Not copied to a release-like file name either.
+    expect(jobs.get("test-app-build")).not.toMatch(/termiHub-dev-/);
   });
 
   it("publish-release runs only when every needed job succeeded", () => {
@@ -275,6 +316,34 @@ describeUnix("dev-release-publish.sh (executed)", () => {
   it("check-artifacts fails on an empty artifact directory (all builds failed)", () => {
     for (const f of REQUIRED) rmSync(path.join(artifacts, f));
     expect(run(["check-artifacts", artifacts]).status).toBe(1);
+  });
+
+  // #7310: the run also holds the app built with the test bridge.
+  it.each(["test-app-linux-x64.tar.zst", "termihub", "test-app-info.json"])(
+    "check-artifacts and publish refuse the foreign file %s",
+    (name) => {
+      writeFileSync(path.join(artifacts, name), "x");
+      const check = run(["check-artifacts", artifacts]);
+      expect(check.status).toBe(1);
+      expect(check.stdout).toContain(`'${name}' is neither a dev installer`);
+      const publish = run(publishArgs());
+      expect(publish.status).toBe(1);
+      expect(publish.calls).toEqual([]);
+    }
+  );
+
+  it("publish refuses a foreign directory in the artifact directory", () => {
+    mkdirSync(path.join(artifacts, "target"));
+    const r = run(publishArgs());
+    expect(r.status).toBe(1);
+    expect(r.calls).toEqual([]);
+  });
+
+  it("accepts the secondary bundles and agent signatures", () => {
+    for (const f of ["termiHub-dev-linux-x64.rpm", "termihub-agent-linux-x64.sig"]) {
+      writeFileSync(path.join(artifacts, f), "x");
+    }
+    expect(run(["check-artifacts", artifacts]).status).toBe(0);
   });
 
   it("publish stages a draft, verifies it, then swaps it in", () => {

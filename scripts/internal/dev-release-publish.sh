@@ -14,7 +14,11 @@
 #                             installer per desktop platform and every agent
 #                             binary. The best-effort secondary bundles
 #                             (…-setup.exe, linux-x64 .deb, the linux .rpm files)
-#                             are not required.
+#                             are not required. Also fails on any file that
+#                             is not a dev installer (termiHub-dev-*) or an
+#                             agent binary (termihub-agent-*), as `publish`
+#                             does: the run also holds a build with the test
+#                             bridge, which must never be published (#7310).
 #   publish --tag <tag> --sha <sha> --dir <dir> --title <title> --notes <file>
 #                             Replace release <tag> with the files in <dir>.
 #
@@ -39,7 +43,7 @@
 set -euo pipefail
 
 usage() {
-  sed -n '3,38p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,41p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 die() {
@@ -63,10 +67,34 @@ EXPECTED=(
   "termihub-agent-windows-arm64.exe|Agent Windows ARM64"
 )
 
+# Fail unless every file in <dir> is a dev installer or an agent binary (#7310).
+# Dev Build also stages `test-app-linux-x64`, the app built with the test
+# bridge, as a workflow artifact for the real-app lanes. publish-release
+# downloads only `app-*` and `agent-*`; this is the second lock: whatever lands
+# in the directory, only release-named files are ever uploaded.
+refuse_foreign_files() {
+  local dir="$1" f name foreign=0
+  while IFS= read -r -d '' f; do
+    name="$(basename "$f")"
+    case "$name" in
+      termiHub-dev-* | termihub-agent-*) ;;
+      *)
+        echo "::error title=Not a dev release asset::'$name' is neither a dev installer (termiHub-dev-*) nor an agent binary (termihub-agent-*)."
+        foreign=$((foreign + 1))
+        ;;
+    esac
+  done < <(find "$dir" -mindepth 1 -maxdepth 1 -print0 | sort -z)
+  if [ "$foreign" -gt 0 ]; then
+    echo "dev-release-publish: $foreign file(s) that are not dev release assets; refusing to publish." >&2
+    exit 1
+  fi
+}
+
 check_artifacts() {
   [ "$#" -eq 1 ] || die "usage: check-artifacts <dir>"
   local dir="$1" entry f label missing=0
   [ -d "$dir" ] || die "artifact directory '$dir' does not exist"
+  refuse_foreign_files "$dir"
   for entry in "${EXPECTED[@]}"; do
     f="${entry%%|*}"
     label="${entry#*|}"
@@ -103,6 +131,8 @@ publish() {
   [ -n "$tag" ] && [ -n "$sha" ] && [ -n "$dir" ] && [ -n "$title" ] && [ -n "$notes" ] \
     || die "publish needs --tag, --sha, --dir, --title and --notes"
   [ -f "$notes" ] || die "notes file '$notes' does not exist"
+  [ -d "$dir" ] || die "artifact directory '$dir' does not exist"
+  refuse_foreign_files "$dir"
 
   local files=() expected_names actual_names
   while IFS= read -r -d '' f; do
