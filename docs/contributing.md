@@ -2035,6 +2035,15 @@ push replaces concludes `cancelled` too. Re-run a
 cancelled run (`gh run rerun <run id>`) and wait for green. A _failed_ Dev Build is a broken
 full build on the release commit: fix it and re-tag.
 
+On `develop`, Dev Build also builds the app with the test bridge (job **Test App**,
+`test-app-build`) when a push changed app or test code, and stages it as the workflow
+artifact `test-app-linux-x64` for the
+[post-merge smoke](testing.md#post-merge-smoke-7310) and the
+[product run](testing.md#product-run-in-ci-7310) (#7310). It is never a release asset:
+Publish Dev Release does not wait for it, downloads only the `app-*` and `agent-*`
+artifacts, and `dev-release-publish.sh` refuses any file that is not a dev installer or an
+agent binary. A failed Test App job still fails the Dev Build run.
+
 Only Dev Build's last job, **Publish Dev Release**, touches the rolling `dev-latest` /
 `dev-develop-latest` release, and only after every build job succeeded and every required
 artifact is present (#4471). It stages the new assets in a draft release, verifies the
