@@ -523,7 +523,14 @@ fn window_frame_measures_the_invisible_border_where_the_platform_has_one() {
         scale: 1.0,
     };
     // 150 %: outer 24 px wider than inner, 12 px a side.
-    let f = window_frame(Some((1464, 958)), Some((1440, 900)), 1.5, true, false, windows);
+    let f = window_frame(
+        Some((1464, 958)),
+        Some((1440, 900)),
+        1.5,
+        true,
+        false,
+        windows,
+    );
     assert_eq!((f.width, f.height, f.border), (24, 58, 12));
     assert_eq!(f.border_at_scale(1.0), 8);
     // Sizes unreadable: the fallback's border, sized for the scale.
@@ -540,7 +547,14 @@ fn window_frame_measures_the_invisible_border_where_the_platform_has_one() {
     );
     assert_eq!(f.border, 0);
     // An undecorated window has no border either.
-    let f = window_frame(Some((800, 600)), Some((800, 600)), 1.0, false, false, windows);
+    let f = window_frame(
+        Some((800, 600)),
+        Some((800, 600)),
+        1.0,
+        false,
+        false,
+        windows,
+    );
     assert_eq!(f.border, 0);
 }
 
