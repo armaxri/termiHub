@@ -373,6 +373,7 @@ async fn large_upload_to_a_hostile_path_is_byte_exact() {
             local_sha(&local)
         );
         assert!(hash.contains(remote), "exact name preserved: {hash}");
+        assert_eq!(partials(&fx).await, "", "the staged partial was moved");
     })
     .await;
 }
@@ -461,6 +462,11 @@ async fn upload_killed_after_resume_retries_and_resumes_byte_exact() {
 
         assert_eq!(last_phase(&events), TransferPhase::Done, "{events:?}");
         assert_eq!(fx.remote_sha("/tmp/dst.bin").await, local_sha(&local));
+        assert_eq!(
+            partials(&fx).await,
+            "",
+            "a completed upload leaves no partial"
+        );
         let after = &events[paused_at..];
         assert!(
             !messages(after).is_empty(),
@@ -489,9 +495,9 @@ async fn cancelled_download_removes_the_local_partial() {
     .await;
 }
 
-/// Replace, then cancel (#7299): an upload over a file that was already in
-/// the container writes it in place, so a cancel leaves that file there
-/// (the row warns it may be partly written) instead of deleting it.
+/// Replace, then cancel (#7299, #7360): an upload over a file that was
+/// already in the container writes a staged partial beside it, so a cancel
+/// leaves that file exactly as it was and removes only the partial.
 #[tokio::test]
 async fn cancelled_upload_keeps_an_existing_container_file() {
     with_container("ul-cancel-keep", |fx| async move {
@@ -500,14 +506,12 @@ async fn cancelled_upload_keeps_an_existing_container_file() {
         make_local(&local, 96);
         let run = Run::start(&fx, TransferDirection::Upload, "/tmp/dst.bin", &local);
         run.pause_mid_flight().await;
-        assert!(run.handle.snapshot().in_place);
+        assert!(!run.handle.snapshot().in_place, "staged, not in place");
         assert!(run.registry.cancel("t"));
         let events = run.finish().await;
         assert_eq!(last_phase(&events), TransferPhase::Cancelled);
-        assert_eq!(
-            fx.sh("[ -e /tmp/dst.bin ] && echo kept").await.trim(),
-            "kept"
-        );
+        assert_eq!(fx.sh("cat /tmp/dst.bin").await, "original\n");
+        assert_eq!(partials(&fx).await, "", "the partial is removed");
     })
     .await;
 }
@@ -526,6 +530,55 @@ async fn cancelled_upload_removes_the_container_partial() {
             fx.sh("[ -e /tmp/dst.bin ] || echo gone").await.trim(),
             "gone"
         );
+        assert_eq!(partials(&fx).await, "", "the staged partial is removed");
+    })
+    .await;
+}
+
+/// The hidden partials (#7360) left in the container's `/tmp`.
+async fn partials(fx: &Fixture) -> String {
+    fx.sh("ls -a /tmp | grep termihub-part || true")
+        .await
+        .trim()
+        .to_string()
+}
+
+#[tokio::test]
+async fn upload_over_an_existing_file_replaces_it_and_keeps_its_mode() {
+    with_container("ul-replace", |fx| async move {
+        fx.sh("printf original > /tmp/dst.bin && chmod 640 /tmp/dst.bin")
+            .await;
+        let local = fx.local("src.bin");
+        make_local(&local, 8);
+        let events = Run::start(&fx, TransferDirection::Upload, "/tmp/dst.bin", &local)
+            .finish()
+            .await;
+        assert_eq!(last_phase(&events), TransferPhase::Done);
+        assert_eq!(fx.remote_sha("/tmp/dst.bin").await, local_sha(&local));
+        assert_eq!(fx.sh("stat -c %a /tmp/dst.bin").await.trim(), "640");
+        assert_eq!(partials(&fx).await, "");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn upload_onto_a_hard_linked_file_writes_in_place() {
+    with_container("ul-hardlink", |fx| async move {
+        fx.sh("printf original > /tmp/dst.bin && ln /tmp/dst.bin /tmp/other.bin")
+            .await;
+        let local = fx.local("src.bin");
+        make_local(&local, 8);
+        let run = Run::start(&fx, TransferDirection::Upload, "/tmp/dst.bin", &local);
+        let handle = run.handle.clone();
+        let events = run.finish().await;
+        assert_eq!(last_phase(&events), TransferPhase::Done);
+        assert!(
+            handle.snapshot().in_place,
+            "a hard-linked file is written in place"
+        );
+        // Both names still share the new contents.
+        assert_eq!(fx.remote_sha("/tmp/other.bin").await, local_sha(&local));
+        assert_eq!(partials(&fx).await, "");
     })
     .await;
 }

@@ -245,20 +245,33 @@ mod docker {
             }))
         }
 
-        /// In place: a container has no rename the copy may rely on yet
-        /// (#7299). Only a destination the copy created may be removed; one
-        /// whose presence cannot be checked counts as there.
-        async fn plan_write(&self, path: &str, _transfer_id: &str) -> RemoteDest {
-            RemoteDest::InPlace {
-                dest: path.to_string(),
-                existed: self.target.exists(path).await != Some(false),
-            }
-        }
-
         async fn remove_partial(&self, path: &str) {
             if let Err(e) = self.target.remove_file(path).await {
                 tracing::debug!(error = %e, "could not remove partial Docker copy (best-effort)");
             }
+        }
+
+        /// Staged where the container can move a partial over the
+        /// destination (#7360), in place otherwise. In place, only a
+        /// destination the copy created may be removed; one whose presence
+        /// cannot be checked counts as there (#7299).
+        async fn plan_write(&self, path: &str, transfer_id: &str) -> RemoteDest {
+            use crate::backends::docker::UploadPlan;
+            let staged = RemoteDest::staged(path, transfer_id);
+            match self.target.plan_upload(path, staged.path()).await {
+                UploadPlan::Staged => staged,
+                UploadPlan::InPlace { existed } => RemoteDest::InPlace {
+                    dest: path.to_string(),
+                    existed,
+                },
+            }
+        }
+
+        async fn replace(&self, partial: &str, dest: &str) -> Result<(), String> {
+            self.target
+                .replace_with(partial, dest)
+                .await
+                .map_err(|e| e.to_string())
         }
     }
 
