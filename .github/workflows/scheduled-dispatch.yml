@@ -72,7 +72,8 @@ concurrency:
 
 # Least privilege (CI-010): dispatching needs actions: write; the heartbeat only
 # reads runs. Checkout only for the scripts. The red-tracker job sets its own
-# token: it may write issues and may not dispatch.
+# token: it may not dispatch, and it may write issues, which it does only when
+# the repository variable CI_RED_TRACKER_ISSUES is `true` (off by default).
 permissions:
   contents: read
   actions: write
@@ -122,19 +123,22 @@ jobs:
           node scripts/internal/scheduled-lanes-heartbeat.mjs "${mode[@]}" --check \
             --repo "$GITHUB_REPOSITORY" --summary "$GITHUB_STEP_SUMMARY"
 
-  # One tracking issue per red job of the lanes (#7309): opened when a job turns
-  # red, kept current while it stays red, closed when it is green again. It
-  # reports only. code-quality.yml is left out: its own last job reports its
-  # jobs the moment a develop run ends. Runs after the heartbeat, whatever its
-  # verdict (a red heartbeat is exactly when this matters).
+  # What is red in the lanes, job by job (#7309): newly red, still red and
+  # recovered jobs in this run's summary, next to the heartbeat table.
+  # REPORT ONLY: tracking issues are off until the maintainer decides (no
+  # bot-filed issues), behind the repository variable CI_RED_TRACKER_ISSUES;
+  # see the develop-red-tracker job of code-quality.yml. code-quality.yml is
+  # left out here: its own last job reports its jobs the moment a develop run
+  # ends. Runs after the heartbeat, whatever its verdict (a red heartbeat is
+  # exactly when this matters).
   red-tracker:
     name: Develop Red Tracker (lanes)
     needs: dispatch
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # One sync at a time, so a push run and a cron run cannot open the same
-    # issue twice. A newer waiting sync replaces an older waiting one.
+    # One at a time, so with the issues on a push run and a cron run cannot
+    # open the same issue twice. A newer waiting run replaces an older one.
     concurrency:
       group: develop-red-tracker-lanes
       cancel-in-progress: false
@@ -160,9 +164,11 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Sync the tracking issues of the lanes' jobs
+      - name: Report the lanes' red jobs
         env:
           GH_TOKEN: ${{ github.token }}
+          # Unset by default = report only.
+          CI_RED_TRACKER_ISSUES: ${{ vars.CI_RED_TRACKER_ISSUES }}
         run: >-
           node scripts/internal/develop-red-tracker.mjs --lanes --except code-quality.yml
           --repo "$GITHUB_REPOSITORY" --summary "$GITHUB_STEP_SUMMARY"

@@ -438,14 +438,15 @@ How the lanes that grade `develop` fire anyway:
   Its report lists what is **newly red** (the lane's run before was green) apart
   from what is **still red**, each with the commit range since the lane's last
   green run.
-- The **red tracker** (`scripts/internal/develop-red-tracker.mjs`) keeps one
-  issue labelled `ci-red` per failing job on `develop`. It opens the issue when
-  the job turns red, keeps its description current while the job stays red
-  (failed step, newest red run, commits since the last green run), comments when
-  the failing step changes, and closes it when the job is green again. It only
-  reports; it never merges, reverts or re-runs anything. Code Quality's last job
-  runs it for its own jobs; the dispatcher runs it for the other lanes. If a job
-  is removed or renamed, close its issue by hand.
+- The **red tracker** (`scripts/internal/develop-red-tracker.mjs`) reports what
+  is red on `develop` job by job: newly red, still red and recovered jobs, each
+  with the failed step and the commit range since the job's last green run. Code
+  Quality's last job writes it to its summary for its own jobs; the dispatcher
+  does so for the other lanes. It is **report only**. It can also keep one
+  `ci-red` issue per failing job (opened when the job turns red, closed when it
+  is green again), but that is off: no bot files issues without the maintainer's
+  decision. The switch is the repository variable `CI_RED_TRACKER_ISSUES`, unset
+  by default; only the value `true` turns the issues on.
 - The **drift guard** (`scripts/internal/check-scheduled-lane-drift.mjs`)
   annotates every scheduled workflow that is missing from `main` or whose `on:`
   block differs there (`on-differs`), and a lane whose own schedule grades

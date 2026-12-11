@@ -1,6 +1,7 @@
 // Tests for the per-job red tracker of develop (#7309).
 import { describe, it, expect } from "vitest";
 import {
+  ISSUES_SWITCH,
   LABEL,
   MAX_OPENED_PER_SYNC,
   RUN_WINDOW,
@@ -8,14 +9,18 @@ import {
   ghCalls,
   issueBody,
   issueTitle,
+  issuesEnabled,
   jobStates,
   marker,
   parseArgs,
   planSync,
   readWorkflow,
+  renderReport,
   reportedState,
 } from "./develop-red-tracker.mjs";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { GATE_JOB_ID, parseWorkflowJobs } from "./pr-gate.mjs";
@@ -58,6 +63,7 @@ const run = (day, sha, jobs) => {
   };
 };
 const workflow = (runs) => ({ ...WF, states: jobStates(runs) });
+const red0 = run(1, "ddd", { Tests: ["failure", "Run tests"] });
 const issueFor = (number, jobName, state) => ({
   number,
   title: issueTitle(WF.name, jobName),
@@ -107,6 +113,110 @@ describe("jobStates", () => {
 
   it("does not track a job no run decided", () => {
     expect(jobStates([run(1, "aaa", { Tests: "cancelled" })]).size).toBe(0);
+  });
+});
+
+describe("issuesEnabled: tracking issues are off unless the variable says true", () => {
+  it("is off by default and for anything but the exact value", () => {
+    expect(issuesEnabled({})).toBe(false);
+    for (const value of ["", "false", "1", "yes", "TRUE", " true"]) {
+      expect(issuesEnabled({ [ISSUES_SWITCH]: value }), JSON.stringify(value)).toBe(false);
+    }
+    expect(issuesEnabled({ [ISSUES_SWITCH]: "true" })).toBe(true);
+    expect(ISSUES_SWITCH).toBe("CI_RED_TRACKER_ISSUES");
+  });
+
+  it("report-only mode never reads or writes an issue", () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const bin = mkdtempSync(path.join(os.tmpdir(), "red-tracker-"));
+    try {
+      const log = path.join(bin, "calls");
+      const run = { ...red0, name: "Code Quality", event: "push" };
+      // A fake gh: logs its arguments, answers the runs and jobs listings.
+      writeFileSync(
+        path.join(bin, "gh"),
+        [
+          "#!/usr/bin/env bash",
+          `echo "$*" >> "${log}"`,
+          'case "$*" in',
+          `  *"/jobs?"*) echo '${JSON.stringify({ jobs: run.jobs })}' ;;`,
+          `  *"/workflows/"*) echo '${JSON.stringify({ workflow_runs: [{ ...run, jobs: undefined }] })}' ;;`,
+          "  *) echo '[]' ;;",
+          "esac",
+          "",
+        ].join("\n")
+      );
+      chmodSync(path.join(bin, "gh"), 0o755);
+      const exec = (env) =>
+        spawnSync(
+          process.execPath,
+          [
+            path.join(here, "develop-red-tracker.mjs"),
+            "--workflow",
+            "code-quality.yml",
+            "--repo",
+            REPO,
+          ],
+          { encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env } }
+        );
+
+      const off = exec({ [ISSUES_SWITCH]: "" });
+      expect(off.status, off.stderr).toBe(0);
+      expect(off.stdout).toContain("### Still red");
+      expect(off.stdout).toContain("**Tests**");
+      expect(off.stdout).toContain("Report only: no issue is opened, edited or closed");
+      const offCalls = readFileSync(log, "utf8");
+      expect(offCalls).not.toMatch(/issue|label/);
+
+      writeFileSync(log, "");
+      const on = exec({ [ISSUES_SWITCH]: "true" });
+      expect(on.status, on.stderr).toBe(0);
+      const onCalls = readFileSync(log, "utf8");
+      expect(onCalls).toMatch(/issues\?labels=ci-red/);
+      expect(onCalls).toMatch(/^issue create /m);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("renderReport", () => {
+  it("lists newly red, still red and recovered jobs apart", () => {
+    const text = renderReport(REPO, [
+      workflow([
+        run(1, "aaaaaaaaaaaa", {
+          Fresh: "success",
+          Old: "failure",
+          Back: "failure",
+          Fine: "success",
+        }),
+        run(2, "bbbbbbbbbbbb", {
+          Fresh: ["failure", "Run eslint"],
+          Old: ["failure", "Run tests"],
+          Back: "success",
+          Fine: "success",
+        }),
+      ]),
+    ]).join("\n");
+    const [head, rest] = text.split("### Still red");
+    const [still, recovered] = rest.split("### Recovered");
+    expect(head).toContain("### Newly red");
+    expect(head).toContain("`code-quality.yml` / **Fresh**: failed at `Run eslint`");
+    expect(head).toContain("https://github.com/o/r/compare/aaaaaaaaaaaa...bbbbbbbbbbbb");
+    expect(head).not.toContain("**Old**");
+    expect(still).toContain(
+      "**Old**: failed at `Run tests`, 2 red run(s) in a row since 2026-12-01"
+    );
+    expect(still).toContain("no green run among the last");
+    expect(recovered).toContain("**Back**: green again in");
+    expect(text).not.toContain("**Fine**");
+  });
+
+  it("says so when a list is empty", () => {
+    const text = renderReport(REPO, [workflow([run(1, "aaa", { Fine: "success" })])]).join("\n");
+    expect(text).toContain("Nothing turned red.");
+    expect(text).toContain("Nothing else is red.");
+    expect(text).toContain("Nothing recovered.");
   });
 });
 
@@ -340,7 +450,7 @@ describe("the workflows that run the tracker", () => {
     expect(tracker.name).toMatch(/^Develop Red Tracker/);
   });
 
-  it("only the tracker jobs may write issues, and they cannot dispatch", () => {
+  it("only the tracker jobs may write issues, behind the variable, and cannot dispatch", () => {
     for (const [file, id] of [
       ["code-quality.yml", "develop-red-tracker"],
       ["scheduled-dispatch.yml", "red-tracker"],
@@ -355,6 +465,9 @@ describe("the workflows that run the tracker", () => {
       expect(body).toContain("actions: read");
       expect(body).not.toContain("actions: write");
       expect(body).toContain("scripts/internal/develop-red-tracker.mjs");
+      // Issues are off unless the repository variable turns them on.
+      expect(body).toContain("CI_RED_TRACKER_ISSUES: ${{ vars.CI_RED_TRACKER_ISSUES }}");
+      expect(yaml.match(/CI_RED_TRACKER_ISSUES: /g), file).toHaveLength(1);
       expect(body).toMatch(/concurrency:\n\s+group: develop-red-tracker-/);
     }
   });

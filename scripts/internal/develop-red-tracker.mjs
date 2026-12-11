@@ -1,11 +1,22 @@
 #!/usr/bin/env node
-// One tracking issue per red develop job (#7309, audit 2026-12 T-02).
+// What is red on develop, job by job (#7309, audit 2026-12 T-02).
 //
 // Develop is graded after the merge (#5465, CI strategy 2026-12-08), so a red
 // develop run is the alarm. With several jobs red for different reasons a new
 // failure adds no signal: a real Windows SSH hang sat for a day among harness,
-// coverage and advisory reds. This script keeps ONE open issue per failing job
-// of the workflows it is given:
+// coverage and advisory reds.
+//
+// REPORT ONLY BY DEFAULT. Every run writes three lists to the log and the job
+// summary: jobs that are NEWLY RED (green on the run before), jobs that are
+// STILL RED (with the red streak), and jobs that RECOVERED (red on the run
+// before, green now), each with the failed step and the commit range since the
+// job's last green run. It reads runs and jobs and writes nothing.
+//
+// Tracking issues are OFF until the maintainer decides (standing decision
+// 2026-10-26: no bot-filed issues, checks only report). They are behind the
+// repository variable CI_RED_TRACKER_ISSUES: only when the workflows pass it as
+// the environment variable of the same name with the value `true` does this
+// script keep ONE open issue per failing job:
 //
 //   * a job turns red   -> an issue is opened (label `ci-red`), naming the
 //                          failed step, the run and the commit range since the
@@ -16,9 +27,7 @@
 //                          about a new cause and not about every run;
 //   * it turns green    -> the issue is closed with the run that proved it.
 //
-// It reports only. It never merges, reverts, re-runs or dispatches anything
-// (maintainer decision 2026-10-26: checks report, the maintainer decides).
-// vendored-forks.yml keeps its tracking issue the same way.
+// In either mode it never merges, reverts, re-runs or dispatches anything.
 //
 // A job's state is read from the newest develop runs of its workflow (the
 // last RUN_WINDOW completed ones, plus the run named by --run, which is still
@@ -33,6 +42,8 @@
 //        [--workflow <file> ...] [--lanes] [--except <file> ...]
 //        [--run <run id>] [--repo owner/name] [--dry-run] [--summary <md>]
 //
+//   CI_RED_TRACKER_ISSUES=true   also keep the tracking issues (default: off)
+//   --dry-run      with the issues on: print what would be done, do nothing
 //   --workflow F   track the jobs of workflow file F (repeatable)
 //   --lanes        track every lane of scripts/internal/scheduled-lanes.mjs
 //   --except F     leave F out (the workflow has a reporting job of its own)
@@ -42,7 +53,8 @@
 // code-quality.yml's last job (its own jobs, right when a develop run ends) and
 // scheduled-dispatch.yml (every other lane, on each develop push and cron).
 //
-// Needs `gh` authenticated (GH_TOKEN; `issues: write` and `actions: read`).
+// Needs `gh` authenticated (GH_TOKEN with `actions: read`; `issues: write` is
+// used only with CI_RED_TRACKER_ISSUES=true).
 // Exit codes: 0 synced (also when jobs are red: the red run is the alarm, this
 // job only reports), 2 usage or API error (nothing was half-reported as green).
 
@@ -108,6 +120,8 @@ export function jobStates(runs) {
     if (job.conclusion === "success") {
       states.set(name, {
         state: "green",
+        // Red on the decisive run before this one: the job just recovered.
+        recovered: entries.length > 1 && entries[1].job.conclusion !== "success",
         run,
         job,
         step: null,
@@ -133,6 +147,69 @@ export function jobStates(runs) {
     });
   }
   return states;
+}
+
+/** The environment variable (fed from the repository variable) that turns issues on. */
+export const ISSUES_SWITCH = "CI_RED_TRACKER_ISSUES";
+
+/** True only for the exact value `true`: anything else, or nothing, is off. */
+export function issuesEnabled(env = process.env) {
+  return env[ISSUES_SWITCH] === "true";
+}
+
+/**
+ * The report: newly red, still red and recovered jobs. This is the whole output
+ * in report-only mode, and the list of what the tracking issues would cover.
+ *
+ * @param {string} repo owner/name
+ * @param {{ file: string, name: string, states: ReturnType<typeof jobStates> }[]} workflows
+ * @returns {string[]} Markdown lines
+ */
+export function renderReport(repo, workflows) {
+  const lists = { new: [], still: [], recovered: [] };
+  for (const workflow of workflows) {
+    for (const [jobName, state] of workflow.states) {
+      const key = `\`${workflow.file}\` / **${jobName}**`;
+      const url = state.job.html_url ?? state.run.html_url;
+      if (state.state === "green") {
+        if (state.recovered) {
+          lists.recovered.push(
+            `- ${key}: green again in ${url} (\`${short(state.run.head_sha)}\`)`
+          );
+        }
+        continue;
+      }
+      const step = state.step ? `failed at \`${state.step}\`` : "no failed step recorded";
+      const range = !state.lastGreen
+        ? `no green run among the last ${RUN_WINDOW} develop runs`
+        : state.lastGreen.head_sha === state.firstRed.head_sha
+          ? `red on the commit that was green before (\`${short(state.firstRed.head_sha)}\`)`
+          : `commits since its last green run: [\`${short(state.lastGreen.head_sha)}...` +
+            `${short(state.firstRed.head_sha)}\`](https://github.com/${repo}/compare/` +
+            `${state.lastGreen.head_sha}...${state.firstRed.head_sha})`;
+      if (state.streak === 1 && state.lastGreen) {
+        lists.new.push(`- ${key}: ${step}, ${url}; ${range}`);
+      } else {
+        lists.still.push(
+          `- ${key}: ${step}, ${state.streak} red run(s) in a row since ` +
+            `${state.firstRed.created_at.slice(0, 10)}, newest ${url}; ${range}`
+        );
+      }
+    }
+  }
+  const section = (title, lines, empty) => [
+    "",
+    `### ${title}`,
+    "",
+    ...(lines.length ? lines : [empty]),
+  ];
+  return [
+    "## Develop red tracker",
+    ...section("Newly red (green on the run before)", lists.new, "Nothing turned red."),
+    ...section("Still red", lists.still, "Nothing else is red."),
+    ...section("Recovered (red on the run before)", lists.recovered, "Nothing recovered."),
+    "",
+  ];
 }
 
 /** The hidden marker that ties an issue to one job of one workflow. */
@@ -401,73 +478,73 @@ function main() {
     return 2;
   }
   const api = (apiPath) => JSON.parse(gh(["api", apiPath]));
+  const writeIssues = issuesEnabled();
   let workflows;
-  let openIssues;
+  let openIssues = [];
   try {
     workflows = args.workflows.map((file) => readWorkflow(args.repo, file, args.run, api));
-    // The REST listing, not the search-backed `gh issue list`: a just-created
-    // issue can be missing from search, which would open a duplicate.
-    openIssues = JSON.parse(
-      gh([
-        "api",
-        "--paginate",
-        "--slurp",
-        `repos/${args.repo}/issues?labels=${LABEL}&state=open&per_page=100`,
-      ])
-    )
-      .flat()
-      .filter((i) => !i.pull_request);
+    if (writeIssues) {
+      // The REST listing, not the search-backed `gh issue list`: a just-created
+      // issue can be missing from search, which would open a duplicate.
+      openIssues = JSON.parse(
+        gh([
+          "api",
+          "--paginate",
+          "--slurp",
+          `repos/${args.repo}/issues?labels=${LABEL}&state=open&per_page=100`,
+        ])
+      )
+        .flat()
+        .filter((i) => !i.pull_request);
+    }
   } catch (e) {
     // Nothing is reported from a partial read: a failed query never reads as green.
     console.error(`develop-red-tracker: ${String(e.stderr ?? e.message).trim()}`);
     return 2;
   }
 
-  const actions = planSync(args.repo, workflows, openIssues);
-  const red = workflows.flatMap((w) =>
-    [...w.states].filter(([, s]) => s.state === "red").map(([name]) => `${w.file} :: ${name}`)
-  );
-  const out = [
-    "## Develop red tracker",
-    "",
-    red.length
-      ? `${red.length} job(s) red on develop: ${red.map((k) => `\`${k}\``).join(", ")}.`
-      : "No tracked job is red on develop.",
-    "",
-  ];
-  if (actions.some((a) => a.type === "open") && !args.dryRun) {
-    try {
-      gh([
-        "label",
-        "create",
-        LABEL,
-        "--repo",
-        args.repo,
-        "--color",
-        "B60205",
-        "--description",
-        "A develop CI job is red (kept by develop-red-tracker.mjs)",
-      ]);
-    } catch {
-      // The label exists already.
-    }
-  }
+  const out = renderReport(args.repo, workflows);
   let failed = false;
-  for (const action of actions) {
-    const line = describeAction(action);
-    if (args.dryRun) {
-      out.push(`- dry run, not done: ${line}`);
-      continue;
+  if (!writeIssues) {
+    out.push(
+      `Report only: no issue is opened, edited or closed (${ISSUES_SWITCH} is not \`true\`).`
+    );
+  } else {
+    const actions = planSync(args.repo, workflows, openIssues);
+    out.push("### Tracking issues", "");
+    if (actions.some((a) => a.type === "open") && !args.dryRun) {
+      try {
+        gh([
+          "label",
+          "create",
+          LABEL,
+          "--repo",
+          args.repo,
+          "--color",
+          "B60205",
+          "--description",
+          "A develop CI job is red (kept by develop-red-tracker.mjs)",
+        ]);
+      } catch {
+        // The label exists already.
+      }
     }
-    try {
-      for (const call of ghCalls(args.repo, action)) gh(call.argv, call.input);
-      out.push(`- ${line}`);
-    } catch (e) {
-      failed = true;
-      out.push(`- FAILED (${String(e.stderr ?? e.message).trim()}): ${line}`);
+    for (const action of actions) {
+      const line = describeAction(action);
+      if (args.dryRun) {
+        out.push(`- dry run, not done: ${line}`);
+        continue;
+      }
+      try {
+        for (const call of ghCalls(args.repo, action)) gh(call.argv, call.input);
+        out.push(`- ${line}`);
+      } catch (e) {
+        failed = true;
+        out.push(`- FAILED (${String(e.stderr ?? e.message).trim()}): ${line}`);
+      }
     }
+    if (actions.length === 0) out.push("Every tracking issue is current.");
   }
-  if (actions.length === 0) out.push("Every tracking issue is current.");
   console.log(out.join("\n"));
   if (args.summary) appendFileSync(args.summary, out.join("\n") + "\n");
   return failed ? 2 : 0;
