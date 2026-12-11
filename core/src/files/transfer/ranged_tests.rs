@@ -430,11 +430,6 @@ async fn a_failed_upload_chunk_retries_from_the_remote_size() {
 #[tokio::test]
 async fn cancelling_an_upload_removes_the_remote_partial() {
     let target = Arc::new(MemTarget::default());
-    target
-        .files
-        .lock()
-        .unwrap()
-        .insert(REMOTE.into(), b"partial".to_vec());
     let dir = tempfile::tempdir().unwrap();
     let local = dir.path().join("in.bin");
     std::fs::write(&local, content(CHUNK_SIZE * 2)).unwrap();
@@ -461,6 +456,37 @@ async fn cancelling_an_upload_removes_the_remote_partial() {
         phases.lock().unwrap().last(),
         Some(&TransferPhase::Cancelled)
     );
+}
+
+/// Replace, then cancel: an agent-hosted upload writes in place, so the
+/// row says the remote file may be left partial, and the cancel does not
+/// delete the file that was there (#7299).
+#[tokio::test]
+async fn cancelling_a_replacing_upload_keeps_the_remote_file() {
+    let target = MemTarget::with_file(b"the original".to_vec());
+    let dir = tempfile::tempdir().unwrap();
+    let local = dir.path().join("in.bin");
+    std::fs::write(&local, content(CHUNK_SIZE * 2)).unwrap();
+    let reg = TransferRegistry::new();
+    let handle = enqueue(&reg, "replace-ul", TransferDirection::Upload);
+
+    assert!(reg.pause("replace-ul"));
+    let (sink, _phases) = recording_sink();
+    let task = tokio::spawn(run(
+        &target,
+        TransferDirection::Upload,
+        &local,
+        &handle,
+        &reg,
+        sink,
+    ));
+    wait_for(|| handle.state().tag() == TransferStateTag::Paused).await;
+    assert!(handle.snapshot().in_place);
+    assert!(reg.cancel("replace-ul"));
+    task.await.unwrap();
+
+    assert_eq!(handle.state().tag(), TransferStateTag::Cancelled);
+    assert_eq!(target.file().as_deref(), Some(&b"the original"[..]));
 }
 
 #[tokio::test]
