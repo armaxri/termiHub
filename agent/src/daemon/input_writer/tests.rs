@@ -19,6 +19,16 @@ const BOUND: Duration = Duration::from_secs(10);
 struct GatedConnection {
     state: Mutex<GateState>,
     changed: Condvar,
+    /// Real time the last owner spends letting go of the connection, like a
+    /// backend whose teardown (or a busy machine) keeps the writer thread from
+    /// reporting at once.
+    release_delay: Duration,
+}
+
+impl Drop for GatedConnection {
+    fn drop(&mut self) {
+        std::thread::sleep(self.release_delay);
+    }
 }
 
 #[derive(Default)]
@@ -211,6 +221,26 @@ async fn shutdown_interrupts_a_stalled_write_and_releases_the_connection() {
     assert!(
         sender.send(b"late".to_vec()).await.is_err(),
         "input after shutdown is refused, not silently dropped"
+    );
+}
+
+/// The writer thread runs in real time, so shutdown waits for it in real time:
+/// a paused test clock (the daemon loop's tests) must not run out the grace
+/// and the bound while the thread is still letting go. With tokio timers here
+/// a kill in those tests looked hung whenever the thread was slow to report.
+#[tokio::test(start_paused = true)]
+async fn shutdown_waits_in_real_time_for_a_thread_slow_to_let_go() {
+    let mut slow = GatedConnection::default();
+    slow.release_delay = Duration::from_millis(50);
+    let mut writer = InputWriter::spawn_with_capacity(Arc::new(slow), 8);
+    let observer = GatedConnection::default();
+    assert!(
+        writer.shutdown(&observer).await,
+        "a thread that is only slow to let go must be waited for"
+    );
+    assert!(
+        !observer.state.lock().expect("state").interrupted,
+        "a writer with no write in progress must not be interrupted"
     );
 }
 
