@@ -1,14 +1,17 @@
 import { useCallback, useRef, useState } from "react";
 import { Pencil, Play, Star } from "lucide-react";
 import {
+  Button,
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
   MenuItem,
   MenuSeparator,
+  Tooltip,
   toast,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useAppStore } from "@/store/appStore";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { localKeyShortcut } from "@/services/localKeys";
@@ -45,21 +48,25 @@ const FAVORITES_PURPOSE = "Your starred connections, pinned above the tree.";
 
 type AgentFavorite = Extract<FavoriteEntry, { kind: "agent" }>;
 
+/** "Connect agent" as {@link useConnectAgent} gives it: `false` when it did not connect. */
+type ConnectAgent = (agentId: string) => Promise<boolean>;
+
 /**
  * The entry's definition, connecting its agent first when needed (#7237): a
- * favorite listed while its agent is offline has only its kept look. `null`
+ * favorite listed while its agent is offline has only its kept look. The
+ * agent connects the way every "Connect agent" does (#7307): it unlocks the
+ * credential store, asks for the password, and says why it failed. `null`
  * when the agent did not connect, or no longer has the definition (said in a
  * toast; the star is dropped once the agent's definitions arrive).
  */
-async function resolveAgentFavorite(entry: AgentFavorite): Promise<AgentDefinitionInfo | null> {
-  const store = useAppStore.getState();
+async function resolveAgentFavorite(
+  entry: AgentFavorite,
+  connectAgent: ConnectAgent
+): Promise<AgentDefinitionInfo | null> {
   const agentId = entry.agent.id;
-  const connected = () =>
+  const connected =
     currentAgentsView().remoteAgents.find((a) => a.id === agentId)?.connectionState === "connected";
-  if (!connected()) {
-    await store.connectRemoteAgent(agentId);
-    if (!connected()) return null;
-  }
+  if (!connected && !(await connectAgent(agentId))) return null;
   const known =
     entry.definition ??
     currentAgentsView().agentDefinitions[agentId]?.find((d) => d.id === entry.definitionId);
@@ -79,8 +86,8 @@ async function resolveAgentFavorite(entry: AgentFavorite): Promise<AgentDefiniti
 }
 
 /** Open an agent's starred definition, connecting the agent first when needed. */
-async function openAgentFavorite(entry: AgentFavorite) {
-  const definition = await resolveAgentFavorite(entry);
+async function openAgentFavorite(entry: AgentFavorite, connectAgent: ConnectAgent) {
+  const definition = await resolveAgentFavorite(entry, connectAgent);
   if (!definition) return;
   const store = useAppStore.getState();
   if (definition.persistent) {
@@ -91,8 +98,8 @@ async function openAgentFavorite(entry: AgentFavorite) {
 }
 
 /** Open the editor of an agent's starred definition, connecting the agent first. */
-async function editAgentFavorite(entry: AgentFavorite) {
-  const definition = await resolveAgentFavorite(entry);
+async function editAgentFavorite(entry: AgentFavorite, connectAgent: ConnectAgent) {
+  const definition = await resolveAgentFavorite(entry, connectAgent);
   if (!definition) return;
   useAppStore.getState().openAgentDefinitionEditorTab(entry.agent.id, definition.id);
 }
@@ -133,20 +140,21 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
   const [activeIndex, setActiveIndex] = useState(0);
   const rows = useRef<(HTMLButtonElement | null)[]>([]);
   const tabStop = Math.min(activeIndex, entries.length - 1);
+  const connectAgent = useConnectAgent();
 
   const open = useCallback(
     (entry: FavoriteEntry) => {
       if (entry.kind === "saved") onConnect(entry.connection);
-      else void openAgentFavorite(entry);
+      else void openAgentFavorite(entry, connectAgent);
     },
-    [onConnect]
+    [onConnect, connectAgent]
   );
   const edit = useCallback(
     (entry: FavoriteEntry) => {
       if (entry.kind === "saved") onEdit(entry.connection.id);
-      else void editAgentFavorite(entry);
+      else void editAgentFavorite(entry, connectAgent);
     },
-    [onEdit]
+    [onEdit, connectAgent]
   );
 
   const focusRow = (index: number) => {
@@ -260,6 +268,24 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
                       )}
                     </TreeItemRow>
                     {/* Beside the row button, not in it: a button holds no other. */}
+                    {/* The tree row's hover Connect, with the star after it (#7307). */}
+                    <Tooltip content="Connect" side="right">
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        iconOnly
+                        className="connection-tree__connect"
+                        icon={<Play size={ICON_SIZE.sm} />}
+                        aria-label={`Connect to ${name}`}
+                        tabIndex={-1}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          open(entry);
+                        }}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                        data-testid={`favorite-connect-${entry.key}`}
+                      />
+                    </Tooltip>
                     <FavoriteToggleButton
                       starred
                       onToggle={() => unstar(entry)}

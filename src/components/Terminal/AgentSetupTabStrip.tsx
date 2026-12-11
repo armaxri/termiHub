@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useId } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import {
   AlertTriangle,
   Ban,
   CheckCircle2,
   CircleHelp,
   Plug,
+  RotateCcw,
   SquareTerminal,
   X,
   type LucideIcon,
@@ -12,14 +13,15 @@ import {
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { revealAgentRow, useConnectAgent } from "@/hooks/useConnectAgent";
-import { connectionVerb } from "@/utils/connectionStateCopy";
+import { connectionStateWord, connectionVerb } from "@/utils/connectionStateCopy";
+import { AgentSetupDialog } from "@/components/Sidebar/AgentSetupDialog";
 import { getComposedLayout } from "@/store/layoutHelpers";
 import { useAgentSetupStatus, type AgentSetupTab } from "@/store/agentSetupStatus";
 import { findLeafByTab } from "@/utils/panelTree";
 import { Button, ContentOverlay } from "@/components/ui";
 import type { TerminalExitInfo } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { DisconnectStrip, type DisconnectStripTone } from "./DisconnectStrip";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalDisconnectOverlay.css";
@@ -155,19 +157,27 @@ const ICONS: Record<AgentSetupTabNotice["kind"], LucideIcon> = {
 
 const SCROLLBACK_KEPT = t("drop.overlay.scrollbackKept");
 
+/** The agent's connection state, as far as the strip's line tells it apart. */
+type AgentLinkState = "connected" | "connecting" | "reconnecting" | "idle";
+
 /**
  * The strip's line under the heading. An installed agent's next step is the
  * strip's own Connect (#7249), so the line no longer sends the user to the
- * sidebar; an agent already up needs no connect.
+ * sidebar; an agent already up needs no connect, and one on its way up says
+ * so in the shared state word (#7326) instead of "ready to connect".
  */
 function subheadingFor(
   notice: AgentSetupTabNotice,
   agentName: string,
-  agentConnected: boolean
+  link: AgentLinkState
 ): string {
   switch (notice.kind) {
     case "installed":
-      return agentConnected
+      if (link === "connecting" || link === "reconnecting") {
+        const state = connectionStateWord(link);
+        return `${tf("agentSetup.strip.agentState", { agent: agentName, state })} ${SCROLLBACK_KEPT}`;
+      }
+      return link === "connected"
         ? `"${agentName}" is connected. ${SCROLLBACK_KEPT}`
         : `"${agentName}" is ready to connect. ${SCROLLBACK_KEPT}`;
     case "failed":
@@ -194,7 +204,10 @@ interface AgentSetupTabStripProps {
 /**
  * The finished state of an agent setup tab (#5865): the session-end strip of
  * #5908 at the top of the pane, saying whether the agent was installed, the
- * setup failed or was cancelled, with **Close tab**. An installed agent that
+ * setup failed or was cancelled, with **Close tab**. A setup that failed, was
+ * cancelled or has an unknown outcome offers **Set up again** as the primary
+ * action (#7326): it opens the agent's setup dialog on the choices of the last
+ * run, and the tab with the output that says what went wrong stays. An installed agent that
  * is not connected yet offers **Connect** as the primary action (#7249): it
  * connects the agent like its row's Connect, and once it connected closes the
  * setup tab and shows the agent's row. The tab is never closed on its own,
@@ -220,15 +233,27 @@ export function AgentSetupTabStrip({
   const connectAgent = useConnectAgent();
   const { remoteAgents } = useProjectedAgents();
   const agent = agentId ? remoteAgents.find((a) => a.id === agentId) : undefined;
-  const agentConnected = agent?.connectionState === "connected";
+  const link: AgentLinkState =
+    agent?.connectionState === "connected" ||
+    agent?.connectionState === "connecting" ||
+    agent?.connectionState === "reconnecting"
+      ? agent.connectionState
+      : "idle";
+  const setupRunning = useAgentSetupStatus((s) =>
+    agentId ? s.phases[agentId] === "installing" : false
+  );
+  // Mounted from the first Set up again on, so a setup started from it keeps
+  // its dialog's report after the dialog closed.
+  const [setupDialog, setSetupDialog] = useState<"unopened" | "open" | "closed">("unopened");
   // Connect only for an installed agent that still exists and is not up (or
   // coming up) already.
-  const offerConnect =
-    notice.kind === "installed" &&
+  const offerConnect = notice.kind === "installed" && agent !== undefined && link === "idle";
+  // The retry the agent's row has (#7326), for a setup that did not install
+  // (or cannot say). Not while another setup of the agent runs.
+  const offerSetupAgain =
+    (notice.kind === "failed" || notice.kind === "cancelled" || notice.kind === "unknown") &&
     agent !== undefined &&
-    agent.connectionState !== "connected" &&
-    agent.connectionState !== "connecting" &&
-    agent.connectionState !== "reconnecting";
+    !setupRunning;
 
   // A script that failed must not leave the agent row reading as freshly
   // installed: drop its phase (the backend's "ended" does too, #5518).
@@ -257,6 +282,24 @@ export function AgentSetupTabStrip({
     if (exited) dismissTerminalDisconnect(tabId);
   }, [tabId, exited, dismissSetupTab, dismissTerminalDisconnect]);
 
+  // The strip's one next step, ahead of Close tab: Connect for an installed
+  // agent, Set up again for a setup that did not install. Never both.
+  const nextStep = offerConnect
+    ? {
+        label: connectionVerb("connect"),
+        icon: <Plug size={ICON_SIZE.sm} />,
+        onClick: handleConnect,
+        testId: "agent-setup-tab-connect-btn",
+      }
+    : offerSetupAgain
+      ? {
+          label: t("agentSetup.strip.setUpAgain"),
+          icon: <RotateCcw size={ICON_SIZE.sm} />,
+          onClick: () => setSetupDialog("open"),
+          testId: "agent-setup-tab-again-btn",
+        }
+      : null;
+
   const heading = HEADINGS[notice.kind];
   const reason = "reason" in notice ? notice.reason : "";
   const Icon = ICONS[notice.kind];
@@ -280,7 +323,7 @@ export function AgentSetupTabStrip({
           />
         }
         heading={heading}
-        subheading={subheadingFor(notice, agentName, agentConnected)}
+        subheading={subheadingFor(notice, agentName, link)}
         announce={notice.kind === "failed" ? "assertive" : "polite"}
         announcement={reason ? `${heading}. ${reason}` : undefined}
         describedBy={reason ? reasonId : undefined}
@@ -289,20 +332,20 @@ export function AgentSetupTabStrip({
         autoFocusPrimaryAction={isActive && exited}
         actions={
           <>
-            {offerConnect && (
+            {nextStep && (
               <Button
                 variant="primary"
                 size="sm"
-                icon={<Plug size={ICON_SIZE.sm} />}
-                onClick={handleConnect}
+                icon={nextStep.icon}
+                onClick={nextStep.onClick}
                 data-primary-action
-                data-testid="agent-setup-tab-connect-btn"
+                data-testid={nextStep.testId}
               >
-                {connectionVerb("connect")}
+                {nextStep.label}
               </Button>
             )}
             <Button
-              variant={offerConnect ? "secondary" : "primary"}
+              variant={nextStep ? "secondary" : "primary"}
               size="sm"
               icon={<X size={ICON_SIZE.sm} />}
               onClick={handleClose}
@@ -322,6 +365,13 @@ export function AgentSetupTabStrip({
               {reason}
             </span>
           </div>
+        )}
+        {agent && setupDialog !== "unopened" && (
+          <AgentSetupDialog
+            open={setupDialog === "open"}
+            onOpenChange={(open) => setSetupDialog(open ? "open" : "closed")}
+            agent={agent}
+          />
         )}
       </ContentOverlay>
     </DisconnectStrip>

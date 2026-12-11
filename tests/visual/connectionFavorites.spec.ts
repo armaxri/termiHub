@@ -90,6 +90,14 @@ for (const theme of ["dark", "light"] as const) {
 
     await rows.first().hover();
     await expect(page.locator('[data-testid="favorite-unstar-saved:fav-prod-web"]')).toBeVisible();
+    // The tree's hover Connect button, with the star before it (#7307).
+    const connect = page.locator('[data-testid="favorite-connect-saved:fav-prod-web"]');
+    await expect(connect).toBeVisible();
+    const connectBox = await connect.boundingBox();
+    const starBox = await page
+      .locator('[data-testid="favorite-unstar-saved:fav-prod-web"]')
+      .boundingBox();
+    expect(starBox!.x + starBox!.width).toBeLessThanOrEqual(connectBox!.x + 1);
     await shot(page, testInfo, `group-hover-${theme}`, `a favorite's star on hover (${theme})`);
 
     await rows.first().click({ button: "right" });
@@ -122,6 +130,25 @@ for (const theme of ["dark", "light"] as const) {
     await page.locator("[data-testid=context-connection-favorite]").click();
     await expect(group(page).locator('[role="treeitem"]')).toHaveText(["staging-db"]);
     await shot(page, testInfo, `starred-${theme}`, `the starred row in Favorites (${theme})`);
+  });
+}
+
+for (const theme of ["dark", "light"] as const) {
+  test(`a multi-selection stars all of its rows (${theme}) (#7307)`, async ({ page }, testInfo) => {
+    await boot(page, theme, scenario(["build-box"]));
+    await row(page, "fav-prod-web").click();
+    await row(page, "fav-staging-db").click({ modifiers: ["ControlOrMeta"] });
+    await row(page, "fav-prod-web").click({ button: "right" });
+    const item = page.locator("[data-testid=context-connection-favorite]");
+    await expect(item).toContainText("Add 2 to favorites");
+    await shot(page, testInfo, `bulk-menu-${theme}`, `Add 2 to favorites (${theme})`);
+    await item.click();
+    await expect(group(page).locator('[role="treeitem"]')).toHaveText([
+      "prod-web",
+      "staging-db",
+      "build-box",
+    ]);
+    await shot(page, testInfo, `bulk-starred-${theme}`, `the selection, starred (${theme})`);
   });
 }
 
@@ -198,6 +225,18 @@ for (const theme of ["dark", "light"] as const) {
     ).toHaveText("On Edge gateway · Not connected");
     await expect(offline).toHaveClass(/connection-tree__item--unavailable/);
     await shot(page, testInfo, `agent-offline-${theme}`, `an offline agent's favorite (${theme})`);
+
+    // An agent favorite's two-line row has the hover Connect too (#7307).
+    await offline.hover();
+    await expect(
+      page.locator('[data-testid="favorite-connect-agent:agent-edge:def-port"]')
+    ).toBeVisible();
+    await shot(
+      page,
+      testInfo,
+      `agent-offline-hover-${theme}`,
+      `an offline agent's favorite on hover (${theme})`
+    );
   });
 
   test(`Toggle favorite… lists the agents' connections (${theme})`, async ({ page }, testInfo) => {

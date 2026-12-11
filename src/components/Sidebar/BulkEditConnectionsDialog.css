@@ -10,3 +10,8 @@
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
 }
+
+/* #7328: "Back to (mixed)" sits clear of the label it belongs to. */
+.bulk-edit__back-to-mixed {
+  margin-left: var(--spacing-sm);
+}

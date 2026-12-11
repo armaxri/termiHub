@@ -37,6 +37,19 @@ export function favoriteToggleLabel(starred: boolean): string {
   return starred ? REMOVE_FROM_FAVORITES : ADD_TO_FAVORITES;
 }
 
+/**
+ * Whether the favorite item of a multi-selection unstars (#7307): only once
+ * every selected connection is starred; a mixed selection stars the rest.
+ */
+export function bulkFavoriteUnstars(connections: readonly Pick<SavedConnection, "favorite">[]) {
+  return connections.length > 0 && connections.every((c) => c.favorite === true);
+}
+
+/** The favorite item of a multi-selection of `count` connections (#7307). */
+export function bulkFavoriteLabel(count: number, unstars: boolean): string {
+  return unstars ? `Remove ${count} from favorites` : `Add ${count} to favorites`;
+}
+
 /** One row of the Favorites group. */
 export type FavoriteEntry =
   | { kind: "saved"; key: string; connection: SavedConnection }
@@ -167,6 +180,22 @@ export async function toggleConnectionFavorite(connectionId: string): Promise<vo
   const connection = currentConnectionsView().connections.find((c) => c.id === connectionId);
   if (!connection) return;
   await useAppStore.getState().updateConnection({ ...connection, favorite: !connection.favorite });
+}
+
+/**
+ * Star (or unstar) each of `connectionIds` that is not already so (#7307), one
+ * after the other so each save starts from the last. Resolves once all are
+ * saved; a save that fails says so itself and the rest still go on.
+ */
+export async function setConnectionsFavorite(
+  connectionIds: readonly string[],
+  favorite: boolean
+): Promise<void> {
+  for (const id of connectionIds) {
+    const connection = currentConnectionsView().connections.find((c) => c.id === id);
+    if (!connection || (connection.favorite === true) === favorite) continue;
+    await useAppStore.getState().updateConnection({ ...connection, favorite });
+  }
 }
 
 /**
