@@ -59,6 +59,11 @@ def replug_mode(value: Any) -> str:
 
 
 # ── text the steps grade ──────────────────────────────────────────────────────
+def line_shown(text: str, marker: str) -> bool:
+    """Whether ``marker`` is a whole line of ``text`` (output, not a typed command)."""
+    return any(ln.strip() == marker for ln in (text or "").splitlines())
+
+
 def occurrences(text: str, marker: str) -> int:
     """How often ``marker`` appears in ``text`` (soft-wrap joins ignored)."""
     return (text or "").count(marker) if marker else 0
@@ -275,6 +280,54 @@ def sysfs_command(action: str, usb: str) -> str:
     return f"echo {usb} | sudo -n tee /sys/bus/usb/drivers/usb/{action} >/dev/null"
 
 
+#: Process names (``/proc/<pid>/comm``) of the agent's own session daemon.
+_AGENT_COMM = re.compile(r"^termihub")
+
+
+def holders_command(device: str) -> str:
+    """The read-only shell line that lists the processes holding ``device`` open.
+
+    Walks ``/proc/*/fd`` as root (``sudo -n``: the daemon of another user is
+    invisible otherwise) and prints ``holder=<pid> <comm>`` per process, then
+    ``mm=<state>`` for ModemManager, which probes every new USB tty with AT
+    commands and reads what comes back while it does.
+    """
+    if not _TTY_DEVICE.match(device):
+        raise ValueError(f"{device!r} is not a /dev/tty<name><n> device path")
+    return (
+        "sudo -n sh -c 'for f in $(find /proc/[0-9]*/fd -maxdepth 1 "
+        f"-lname {device} 2>/dev/null); do p=${{f#/proc/}}; p=${{p%%/*}}; "
+        "echo \"holder=$p $(cat /proc/$p/comm 2>/dev/null)\"; done'; "
+        'echo "mm=$(systemctl is-active ModemManager 2>/dev/null)"'
+    )
+
+
+def parse_holders(output: str) -> tuple[list[tuple[str, str]], str]:
+    """``(holders, modemmanager_state)`` from :func:`holders_command`'s output.
+
+    Each holder is ``(pid, comm)``, one per process (a process with the port
+    open twice is listed once).
+    """
+    holders: list[tuple[str, str]] = []
+    mm = ""
+    for line in (output or "").splitlines():
+        key, sep, value = line.strip().partition("=")
+        if not sep:
+            continue
+        if key == "holder":
+            pid, _, comm = value.strip().partition(" ")
+            if pid.isdigit() and (pid, comm.strip()) not in holders:
+                holders.append((pid, comm.strip()))
+        elif key == "mm":
+            mm = value.strip()
+    return holders, mm
+
+
+def foreign_holders(holders: Iterable[tuple[str, str]]) -> list[str]:
+    """The holders that are not the agent's session daemon, as ``comm(pid)``."""
+    return [f"{comm or '?'}({pid})" for pid, comm in holders if not _AGENT_COMM.match(comm)]
+
+
 @dataclass
 class PiUsbReplug:
     """Unplug / replug the adapter behind ``device`` on the Pi by sysfs."""
@@ -323,6 +376,15 @@ class PiUsbReplug:
     def replug(self) -> None:
         self._run("bind")
         self.unplugged = False
+
+    def holders(self) -> tuple[list[tuple[str, str]], str]:
+        """Who holds the tty open now, and ModemManager's state (see :func:`holders_command`)."""
+        done = self._ssh(holders_command(self.device))
+        if done.returncode != 0:
+            raise AssertionError(
+                f"cannot list who holds {self.device}: {(done.stderr or done.stdout).strip()[:200]}"
+            )
+        return parse_holders(done.stdout)
 
     def restore(self) -> None:
         """Bind the device again if this object unbound it (best effort, for ``finally``)."""

@@ -16,10 +16,14 @@ import pytest
 from termihub_harness.product_run import parse_inputs
 from termihub_harness.product_run.raspberry_pi import (
     PiUsbReplug,
+    foreign_holders,
     grid_changed,
+    holders_command,
+    line_shown,
     meminfo_total_kb,
     newest_cached_agent,
     occurrences,
+    parse_holders,
     parse_resolve,
     pi_memory_problems,
     replug_mode,
@@ -274,3 +278,41 @@ def test_placement_and_arrival():
     assert len(problems) == 3
     big = Rect(0, 0, 3000, 1500)
     assert placement_on(LG, big) == (3024, 0)  # no room for the margin
+
+
+# ── shell readiness, port holders ─────────────────────────────────────────────
+def test_line_shown_matches_output_lines_only():
+    text = "$ echo PR_PI_RE''ADY_3\nPR_PI_READY_3\n$ "
+    assert line_shown(text, "PR_PI_READY_3")
+    # The typed command (split by '') and a swallowed first key never count.
+    assert not line_shown("$ echo PR_PI_RE''ADY_3\nzsh: command not found: cho", "PR_PI_READY_3")
+    assert not line_shown("", "PR_PI_READY_3")
+
+
+def test_holders_command_reads_proc_only_and_refuses_odd_devices():
+    cmd = holders_command("/dev/ttyUSB0")
+    assert "-lname /dev/ttyUSB0" in cmd and "systemctl is-active ModemManager" in cmd
+    assert "unbind" not in cmd and "tee" not in cmd
+    with pytest.raises(ValueError):
+        holders_command("/dev/ttyUSB0; reboot")
+
+
+def test_parse_holders_and_foreign():
+    out = (
+        "holder=6877 termihub-agent\nholder=6877 termihub-agent\n"
+        "holder=911 ModemManager\nnoise\nmm=active\n"
+    )
+    holders, mm = parse_holders(out)
+    assert holders == [("6877", "termihub-agent"), ("911", "ModemManager")]
+    assert mm == "active"
+    assert foreign_holders(holders) == ["ModemManager(911)"]
+    assert foreign_holders([("6877", "termihub-agent")]) == []
+    assert parse_holders("mm=inactive") == ([], "inactive")
+
+
+def test_pi_usb_replug_lists_holders(monkeypatch):
+    calls: list[list[str]] = []
+    monkeypatch.setattr(subprocess, "run", _fake_run(["holder=7 termihub-agent\nmm=inactive\n"], calls))
+    replug = PiUsbReplug(PI, "/dev/ttyUSB0")
+    assert replug.holders() == ([("7", "termihub-agent")], "inactive")
+    assert calls[-1][-1] == holders_command("/dev/ttyUSB0")

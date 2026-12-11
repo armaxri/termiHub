@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from ..bridge import BridgeError
 from ..real_host import output_between
+from .raspberry_pi import line_shown
 from ..ui.base import HarnessMixin
 
 #: Projection region of the monitoring domain (``SYSTEM_MONITORS_REGION``).
@@ -35,6 +36,9 @@ _MARKERS = itertools.count(1)
 
 class PiPhaseUi(HarnessMixin):
     """Shell, monitoring and editor reads for the Raspberry Pi phase."""
+
+    #: Shell tabs that already answered :meth:`wait_shell_ready` (tab ids are unique).
+    _ready_tabs: set[str] = set()
 
     if TYPE_CHECKING:  # supplied by the other mixins
 
@@ -70,8 +74,43 @@ class PiPhaseUi(HarnessMixin):
         return shown
 
     # ── shell ────────────────────────────────────────────────────────────────
+    def wait_shell_ready(self, tab_id: str, *, timeout: float = 60.0) -> int:
+        """Wait until shell tab ``tab_id`` runs typed commands; return the tries it took.
+
+        A fresh tab takes input only once its session is registered (the bridge
+        answers "no terminal session registered" before that), and the shell's
+        startup may swallow the first keys (oh-my-zsh's "update? [Y/n]" reads
+        one character). So a split ``echo`` (only its output matches as a whole
+        line) is typed every 2 s until its marker shows. It starts with ``e``,
+        which such a prompt reads as "no".
+        """
+        marker = f"PR_PI_READY_{next(_MARKERS)}"
+        head, tail = marker[: len(marker) // 2], marker[len(marker) // 2 :]
+        tries = 0
+
+        def ready() -> bool:
+            nonlocal tries
+            text = self.driver.read_terminal(tab_id, join_full_width_rows=True)
+            if line_shown(text, marker):
+                return True
+            tries += 1
+            try:
+                self.driver.terminal_input(f"echo {head}''{tail}", tab_id=tab_id)
+            except BridgeError:
+                pass  # not registered yet: the next poll types again
+            return False
+
+        self.wait(ready, timeout=timeout, interval=2.0, what=f"the shell in tab {tab_id}")
+        self._ready_tabs.add(tab_id)
+        return tries
+
     def shell_output(self, tab_id: str, command: str, *, timeout: float = 60.0) -> str:
-        """Run ``command`` in shell tab ``tab_id``; return what it printed between fences."""
+        """Run ``command`` in shell tab ``tab_id``; return what it printed between fences.
+
+        The first command in a tab waits for :meth:`wait_shell_ready`.
+        """
+        if tab_id not in self._ready_tabs:
+            self.wait_shell_ready(tab_id, timeout=timeout)
         n = next(_MARKERS)
         begin, end = f"PR_PI_BEGIN_{n}", f"PR_PI_END_{n}"
         self.driver.terminal_input(f"echo {begin}; {command}; echo {end}", tab_id=tab_id)

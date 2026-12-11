@@ -18,8 +18,8 @@ browser** lists the Pi's home; **monitoring** shows the Pi's figures; **top**
 redraws cleanly after two window resizes; a **background session** survives an
 agent disconnect + reconnect (marker and shell PID kept); the **serial port
 list** names the FT232R with its USB identity; the **loopback** echoes once;
-**unplug** shows the waiting strip, **replug** reconnects in place, **Stop
-reconnecting** stays stopped after a replug.
+**unplug** shows the waiting strip, **replug** reconnects in place and keeps
+the scrollback (#7394), **Stop reconnecting** stays stopped after a replug.
 
 Unplug and replug run without hands when the Pi allows it: the adapter's USB
 device is unbound and bound in sysfs over ssh (passwordless ``sudo`` on the Pi,
@@ -52,12 +52,14 @@ from termihub_harness import (
     TerminalUi,
     unique_name,
 )
+from termihub_harness.bridge import BridgeError
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.raspberry_pi import (
     PiUsbReplug,
     grid_changed,
     meminfo_total_kb,
     newest_cached_agent,
+    foreign_holders,
     occurrences,
     pi_memory_problems,
     replug_mode,
@@ -89,6 +91,10 @@ LAN_TIMEOUT = 180.0
 #: stopped tab is watched for a reconnect it must not make.
 REPLUG_TIMEOUT = 30.0
 STOPPED_WATCH = 8.0
+#: How long a replugged adapter may be held by another program (ModemManager
+#: probes a new USB tty for a few seconds), and how long it must then stay ours.
+PORT_QUIET_TIMEOUT = 20.0
+PORT_QUIET_FOR = 1.0
 
 
 def _local_memory_kb() -> Optional[int]:
@@ -451,9 +457,10 @@ class TestProductRunRaspberryPi(
                       what="the serial session to open")
             self.state["serial_tab"] = tab
             self.state["serial_session"] = self.terminal_session_lifecycle(tab).get("sessionId")
-            self._echo_once(tab, "hello")
+            self.state["serial_hello"] = self._echo_once(tab, "hello")
 
-    def _echo_once(self, tab: str, word: str) -> None:
+    def _echo_once(self, tab: str, word: str) -> str:
+        """Type a marker into the loopback; it must show exactly once. Returns it."""
         marker = f"{word}{int(time.time()) % 100000}"
         self.driver.terminal_input(marker, tab_id=tab)
         self.wait_for_output(marker, tab_id=tab, timeout=15.0)
@@ -461,6 +468,21 @@ class TestProductRunRaspberryPi(
         count = occurrences(self.driver.read_terminal(tab), marker)
         self.evidence(f"typed {marker!r}: shown {count}x")
         assert count == 1, f"{marker!r} shows {count} times, expected exactly once"
+        return marker
+
+    def _close_quietly(self, tab: Optional[str]) -> None:
+        """Close ``tab`` so its agent session ends (best effort, for ``finally``).
+
+        An agent session outlives the app, so a tab left open leaves its
+        session daemon on the Pi, and a serial one keeps the port: the next run
+        could not open it.
+        """
+        if not tab or tab not in self.tab_ids():
+            return
+        try:
+            self.close_tab(tab)
+        except (AssertionError, BridgeError) as exc:
+            self.evidence(f"could not close tab {tab}: {exc}")
 
     # ── 9. unplug / replug / stop ────────────────────────────────────────────
     def _replugger(self) -> Optional[PiUsbReplug]:
@@ -493,6 +515,37 @@ class TestProductRunRaspberryPi(
         else:
             self.human_step(f"Plug the same adapter back into the Pi (it returns as {device}).",
                             "the strip goes away by itself")
+
+    def _wait_port_ours(self, replug: Optional[PiUsbReplug], device: str) -> None:
+        """Wait until only the agent holds the replugged tty open.
+
+        ModemManager (active on Raspberry Pi OS) opens every new USB tty and
+        probes it with AT commands for a few seconds; while it reads, it takes
+        the loopback's echo, so a marker typed then never reaches the tab. That
+        is the Pi's setup, not the app: wait it out and record it.
+        """
+        if replug is None:
+            return
+        seen: list[str] = []
+        quiet_since: list[float] = []
+
+        def ours() -> bool:
+            holders, mm = replug.holders()
+            others = foreign_holders(holders)
+            if not seen or seen[-1] != f"{others} mm={mm}":
+                seen.append(f"{others} mm={mm}")
+            if others or not holders:
+                quiet_since.clear()
+                return False
+            if not quiet_since:
+                quiet_since.append(time.monotonic())
+            return time.monotonic() - quiet_since[0] >= PORT_QUIET_FOR
+
+        try:
+            self.wait(ours, timeout=PORT_QUIET_TIMEOUT, interval=0.5,
+                      what=f"only the agent to hold {device}")
+        finally:
+            self.evidence(f"{device} holders besides the agent, in order: {seen}")
 
     def _wait_waiting(self, tab: str, device: str) -> None:
         self.wait(
@@ -534,7 +587,20 @@ class TestProductRunRaspberryPi(
                 same = self.terminal_session_lifecycle(tab).get("sessionId") == self.state["serial_session"]
                 self.evidence(f"reopened in the same agent session: {same}")
                 assert same, "the agent reopened the port in a new session"
+                self._wait_port_ours(replug, device)
                 self._echo_once(tab, "back")
+            with self.step(
+                "pi.serial.replug-scrollback",
+                "After the replug the tab still shows what it showed before the unplug "
+                "(the strip promised 'Scrollback is kept')",
+                expect="the Pi serial tab with the earlier 'hello' marker above the new output",
+            ):
+                self.require("pi.serial.unplug")
+                tab, hello = self.state["serial_tab"], self.state.get("serial_hello")
+                assert hello, "no marker from pi.serial.echo to look for"
+                shown = occurrences(self.driver.read_terminal(tab), hello)
+                self.evidence(f"earlier marker {hello!r} shown {shown}x after the replug")
+                assert shown == 1, f"the tab lost its scrollback across the replug ({hello!r} gone, #7394)"
             with self.step(
                 "pi.serial.stop",
                 "Stop reconnecting ends the wait; replugging afterwards does not reopen the tab",
@@ -557,8 +623,26 @@ class TestProductRunRaspberryPi(
         finally:
             if replug is not None:
                 replug.restore()
+            self._close_quietly(self.state.get("serial_tab"))
         self.not_tested(
             "pi.serial.other-adapter",
             "A different adapter on the same port is not opened",
             "needs a second, different USB-serial adapter (only one exists)",
         )
+
+    # ── leave the Pi as it was ───────────────────────────────────────────────
+    def test_99_cleanup(self):
+        """End the sessions the walk started on the Pi (not a step).
+
+        The background shell is exited (closing its tab would only detach it);
+        the agent shell's tab is closed, which ends its session.
+        """
+        persist = self.state.get("persist")
+        if persist:
+            tab = self.find_tab(persist[1])
+            if tab and self.terminal_session_status(tab["id"]) == "connected":
+                try:
+                    self.driver.terminal_input("exit", tab_id=tab["id"])
+                except BridgeError:
+                    pass
+        self._close_quietly(self.state.get("shell_tab"))
