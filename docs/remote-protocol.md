@@ -4528,6 +4528,15 @@ for `device_gone`, which is never auto-reconnected either); a status reads
 direct shell the user exited. With neither, the desktop keeps its earlier behaviour, and losing
 the agent link still reads "connection lost" (and reconnects a resilient tab).
 
+A session whose daemon is lost without an exit (#7300) — the daemon was killed, crashed, or was
+failed by the heartbeat as wedged — ends with `end_cause: "io_error"`, `exit_code: null` and no
+`exit_status`: the agent's link to the session failed, and no process status is known. The
+desktop reads "— connection lost —" and ends the tab; before, the agent sent nothing and the tab
+stayed "Connected" while its input was dropped. The agent uses the existing `io_error` on
+purpose: a desktop reads a cause it does not know as absent and then keeps the tab open, so a
+new value would not end the tab on an older desktop. It is sent once per session, and never
+for a session the agent closed, detached from, or was evicted from.
+
 For a daemon-hosted session (SSH and the other persistent types) the session daemon passes the
 cause to the agent worker as an optional fifth byte of its `MSG_EXITED` frame (after the 4-byte
 exit code: `0` = none, `1` = `remote_closed`, `2` = `io_error`, `3` = `timeout`, `4` =
