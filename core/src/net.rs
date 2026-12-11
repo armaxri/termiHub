@@ -130,14 +130,16 @@ where
     socket2::SockRef<'s>: From<&'s S>,
 {
     let sock = socket2::SockRef::from(stream);
-    if let Err(e) = sock.set_tcp_keepalive(&TcpKeepalivePolicy::to_socket2()) {
-        tracing::warn!("TCP keepalive setup failed: {e}");
-        return;
-    }
-    #[cfg(windows)]
-    if let Err(e) = set_keepalive_retries(&sock, TcpKeepalivePolicy::RETRIES) {
-        // Windows before 10 1703 has no TCP_KEEPCNT: its fixed 10 probes apply.
-        tracing::debug!("TCP keepalive probe count not set, OS default applies: {e}");
+    match sock.set_tcp_keepalive(&TcpKeepalivePolicy::to_socket2()) {
+        Err(e) => tracing::warn!("TCP keepalive setup failed: {e}"),
+        Ok(()) => {
+            #[cfg(windows)]
+            if let Err(e) = set_keepalive_retries(&sock, TcpKeepalivePolicy::RETRIES) {
+                // Windows before 10 1703 has no TCP_KEEPCNT: its fixed 10
+                // probes apply.
+                tracing::debug!("TCP keepalive probe count not set, OS default applies: {e}");
+            }
+        }
     }
 }
 
@@ -363,10 +365,12 @@ mod tests {
     /// loss, and a verdict between 30 s and 60 s of silence.
     #[test]
     fn tcp_keepalive_policy_tolerates_blips_and_bounds_detection() {
-        assert!(
-            TcpKeepalivePolicy::RETRIES >= 3,
-            "one lost probe must not kill"
-        );
+        const {
+            assert!(
+                TcpKeepalivePolicy::RETRIES >= 3,
+                "one lost probe must not kill"
+            )
+        };
         let loss = TcpKeepalivePolicy::INTERVAL * TcpKeepalivePolicy::RETRIES;
         assert!(loss >= Duration::from_secs(20), "tolerated loss {loss:?}");
         let bound = TcpKeepalivePolicy::dead_peer_bound();

@@ -38,7 +38,9 @@ pub mod files;
 pub mod ipc;
 pub mod layout;
 pub mod monitoring;
-#[cfg(any(feature = "telnet", feature = "ssh"))]
+// The RDP sidecar dials its own TCP socket and shares the keepalive policy
+// (#7302), without the SSH stack.
+#[cfg(any(feature = "telnet", feature = "ssh", feature = "rdp-sidecar"))]
 pub mod net;
 pub mod network;
 pub mod output;
