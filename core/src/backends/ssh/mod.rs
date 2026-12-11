@@ -9,6 +9,7 @@ pub mod auth;
 pub mod channel_send;
 pub mod cmd_hook;
 pub mod connector;
+pub mod drained_channel;
 pub mod exec;
 mod file_browser;
 pub mod handler;

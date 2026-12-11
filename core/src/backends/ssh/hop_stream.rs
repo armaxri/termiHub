@@ -13,19 +13,27 @@
 //! back to reading. Its queue holds what that session has sent and the
 //! gateway has not yet taken, which the session's own channel windows bound:
 //! a channel's data waits for that window before russh writes it.
+//!
+//! Reads come from a [`DrainedChannel`] (#7330): the gateway channel is
+//! always read into a buffer of its own, so a session behind the gateway that
+//! stops reading (a paused tab) cannot park the gateway's connection and with
+//! it every other session on the gateway. Once that session stops reading,
+//! its server can send no more than the session's own channel windows, which
+//! bounds the buffer.
 
 use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use russh::client::Msg;
-use russh::ChannelStream;
-use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf, ReadHalf};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+
+use super::drained_channel::{DrainedChannel, DrainedReader, HOP_BUFFER_LIMIT};
 
 /// A gateway channel as a byte stream whose writes never wait.
 pub(super) struct HopStream {
-    read: ReadHalf<ChannelStream<Msg>>,
+    read: DrainedReader,
     write: Option<UnboundedSender<Vec<u8>>>,
 }
 
@@ -33,7 +41,7 @@ impl HopStream {
     /// Wrap `channel`; its writes go out from a task this spawns, which ends
     /// once the stream is shut down or dropped.
     pub(super) fn new(channel: russh::Channel<Msg>) -> Self {
-        let (read, mut write) = tokio::io::split(channel.into_stream());
+        let (read, mut write) = DrainedChannel::with_limit(channel, HOP_BUFFER_LIMIT).into_parts();
         let (tx, mut rx) = unbounded_channel::<Vec<u8>>();
         tokio::spawn(async move {
             while let Some(data) = rx.recv().await {

@@ -3942,6 +3942,9 @@ mod ssh_input_after_resize;
 /// Heavy echoed input never hangs an SSH session or the backend (#7294).
 mod ssh_backpressure;
 
+/// A stalled forward or paused tab stalls only itself (#7297, #7330).
+mod tunnel_backpressure;
+
 /// #5960: desktop session ids → the agent's session ids.
 mod agent_session_ids;
 
