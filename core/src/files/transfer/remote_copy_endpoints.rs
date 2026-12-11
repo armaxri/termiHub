@@ -6,9 +6,9 @@ use std::io;
 
 use async_trait::async_trait;
 
-use super::{CopyEndpoint, CopyReader, CopyWriter, EndpointLink, OpenError};
 #[cfg(any(feature = "ssh", feature = "local-transfer"))]
 use super::RemoteDest;
+use super::{CopyEndpoint, CopyReader, CopyWriter, EndpointLink, OpenError};
 use crate::errors::FileError;
 use crate::files::transfer::SourceFingerprint;
 
