@@ -177,6 +177,9 @@ pub struct ConnectionManager {
     store: Mutex<FlatConnectionStore>,
     storage: ConnectionStorage,
     settings: Mutex<AppSettings>,
+    /// Counts the settings documents this manager persisted (#7337); see
+    /// [`Self::settings_revision`].
+    settings_revision: std::sync::atomic::AtomicU64,
     settings_storage: SettingsStorage,
     credential_store: Arc<dyn CredentialStore>,
     recovery_warnings: Mutex<Vec<RecoveryWarning>>,
@@ -239,6 +242,7 @@ impl ConnectionManager {
             store: Mutex::new(flat),
             storage,
             settings: Mutex::new(settings_result.data),
+            settings_revision: std::sync::atomic::AtomicU64::new(0),
             settings_storage,
             credential_store,
             recovery_warnings: Mutex::new(warnings),
@@ -267,6 +271,7 @@ impl ConnectionManager {
             store: Mutex::new(conn_result.data),
             storage,
             settings: Mutex::new(settings_result.data),
+            settings_revision: std::sync::atomic::AtomicU64::new(0),
             settings_storage,
             credential_store,
             recovery_warnings: Mutex::new(Vec::new()),
@@ -1181,7 +1186,27 @@ impl ConnectionManager {
             .save(&new_settings)
             .context("Failed to persist settings")?;
         *current = new_settings;
+        self.note_settings_persisted();
         Ok(())
+    }
+
+    /// A number that changes every time this manager persists the settings
+    /// document — a whole-document [`Self::save_settings`] or an
+    /// [`Self::update_settings`] that was not rejected (#7337).
+    ///
+    /// For a caller that runs an operation which *may* write the settings as a
+    /// side effect (a connection rename re-pointing the broadcast groups) and
+    /// must reflect the document into the `settings` region when it did.
+    pub fn settings_revision(&self) -> u64 {
+        self.settings_revision
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Record that a settings document was persisted. Call it with the
+    /// settings lock held, so the revision and the document move together.
+    fn note_settings_persisted(&self) {
+        self.settings_revision
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Change the settings in one atomic read-modify-write step (#7320).
@@ -1215,6 +1240,7 @@ impl ConnectionManager {
             .context("Failed to persist settings")
             .map_err(SettingsUpdateError::Persist)?;
         *current = next;
+        self.note_settings_persisted();
         Ok(out)
     }
 

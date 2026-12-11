@@ -614,7 +614,7 @@ fn every_command_is_classified_and_folds_only_through_commit() {
     for (name, body) in command_bodies(production) {
         if READ_ONLY_COMMANDS.contains(&name.as_str()) {
             assert!(
-                !body.contains("commit(&app"),
+                !body.contains("commit(&app") && !body.contains("commit_id_change(&app"),
                 "{name} is listed read-only but folds"
             );
             continue;
@@ -625,7 +625,7 @@ fn every_command_is_classified_and_folds_only_through_commit() {
              or in `READ_ONLY_COMMANDS`"
         );
         assert!(
-            body.contains("commit(&app"),
+            body.contains("commit(&app") || body.contains("commit_id_change(&app"),
             "{name} mutates the manager but does not go through `commit`"
         );
     }
@@ -662,4 +662,136 @@ fn save_connection_echoes_the_optimistic_id_with_the_saved_row() {
         "one diff carries both the row and its echo"
     );
     assert_eq!(region_view(&h), disk_view(&h), "region == disk");
+}
+
+// ── A connection id change re-points the settings region too (#7337) ───────
+
+/// Save a broadcast group holding the seeded connection through the command,
+/// so disk and the `settings` region both hold it. Returns the connection's id.
+fn seed_broadcast_group(h: &Harness) -> String {
+    let id = connection_id(h);
+    let settings = AppSettings {
+        broadcast_groups: Some(vec![crate::connection::settings::BroadcastGroup {
+            connection_ids: vec![id.clone()],
+            id: "g1".to_string(),
+            name: "Group".to_string(),
+        }]),
+        ..AppSettings::default()
+    };
+    save_settings(settings, h.handle(), h.manager()).expect("settings save");
+    assert_eq!(group_ids_in_region(h), vec![id.clone()], "seeded region");
+    h.sink.regions.lock().unwrap().clear();
+    id
+}
+
+/// The connection ids of the first broadcast group in the `settings` region.
+fn group_ids_in_region(h: &Harness) -> Vec<String> {
+    h.settings.snapshot()["broadcastGroups"][0]["connectionIds"]
+        .as_array()
+        .map(|ids| {
+            ids.iter()
+                .filter_map(|id| id.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The connection ids of the first broadcast group in the persisted settings.
+fn group_ids_on_disk(h: &Harness) -> Vec<String> {
+    h.manager()
+        .get_settings()
+        .broadcast_groups
+        .unwrap_or_default()
+        .first()
+        .map(|g| g.connection_ids.clone())
+        .unwrap_or_default()
+}
+
+/// Renaming a connection re-points the broadcast group on disk; the same
+/// command must publish the new id into the `settings` region. Otherwise the
+/// region keeps the old id, and the frontend's next whole-document save — built
+/// on that view — writes the old id back to disk.
+#[test]
+fn renaming_a_connection_folds_the_repointed_settings() {
+    let h = harness();
+    let old_id = seed_broadcast_group(&h);
+
+    let mut renamed = connection("Renamed", Some("Work"));
+    renamed.id = old_id.clone();
+    let new_id = save_connection(renamed, h.handle(), h.manager()).expect("rename");
+    assert_ne!(new_id, old_id, "the rename changed the id");
+
+    assert_eq!(group_ids_on_disk(&h), vec![new_id.clone()], "disk follows");
+    assert_eq!(
+        group_ids_in_region(&h),
+        vec![new_id],
+        "the settings region holds the new id"
+    );
+    assert!(
+        h.published().iter().any(|r| r == SETTINGS_REGION),
+        "the settings diff was published by the rename"
+    );
+}
+
+/// Moving a folder changes the ids of the connections below it, and so does a
+/// folder rename; each re-points the group and folds the settings region.
+#[test]
+fn folder_id_changes_fold_the_repointed_settings() {
+    type Change = fn(&Harness) -> bool;
+    let cases: [(&str, Change); 3] = [
+        ("move_folder", |h| {
+            h.manager().save_folder(folder("Other")).unwrap();
+            move_folder(
+                "Work".to_string(),
+                Some("Other".to_string()),
+                None,
+                h.handle(),
+                h.manager(),
+            )
+            .is_ok()
+        }),
+        ("delete_folder", |h| {
+            delete_folder("Work".to_string(), h.handle(), h.manager()).is_ok()
+        }),
+        ("save_folder", |h| {
+            let mut renamed = folder("Work");
+            renamed.name = "Job".to_string();
+            save_folder(renamed, h.handle(), h.manager()).is_ok()
+        }),
+    ];
+    for (name, change) in cases {
+        let h = harness();
+        let old_id = seed_broadcast_group(&h);
+        assert!(change(&h), "{name} succeeds");
+
+        let on_disk = group_ids_on_disk(&h);
+        assert_ne!(on_disk, vec![old_id], "{name}: the id changed on disk");
+        assert_eq!(
+            group_ids_in_region(&h),
+            on_disk,
+            "{name}: the settings region equals disk"
+        );
+    }
+}
+
+/// A connection command that re-points nothing leaves the settings region
+/// alone: a fold would replace it with the persisted document and take an
+/// edit the Settings panel shows but has not saved yet off the screen.
+#[test]
+fn a_connection_change_that_repoints_nothing_keeps_the_settings_region() {
+    let h = harness();
+    seed_broadcast_group(&h);
+    h.poison();
+
+    // A new connection and a folder's expand flip change no existing id.
+    save_connection(connection("New", None), h.handle(), h.manager()).expect("save");
+    let mut collapsed = folder("Work");
+    collapsed.is_expanded = false;
+    save_folder(collapsed, h.handle(), h.manager()).expect("toggle");
+
+    assert_eq!(
+        h.folded(),
+        vec![Fold::Connections],
+        "the settings region was not re-folded"
+    );
 }
