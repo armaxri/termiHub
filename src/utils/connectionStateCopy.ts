@@ -171,6 +171,7 @@ export const CONNECTION_STATE_SURFACES = [
   "components/Terminal/TerminalViewModeBanner.tsx",
   "components/Terminal/ConnectFailure.tsx",
   "components/Terminal/AgentErrorTab.tsx",
+  "components/Terminal/AgentSetupTabStrip.tsx",
   "components/Terminal/FileBrowserTab.tsx",
   "components/Terminal/dropCopy.ts",
   "components/ui/ConnectProgress.tsx",

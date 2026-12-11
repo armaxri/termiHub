@@ -560,11 +560,7 @@ pub(crate) fn init_credentials_and_connections_with<R: tauri::Runtime>(
         }
         Err(e) => {
             tracing::error!("Failed to initialize connection manager: {e}");
-            recovery_warnings.push(RecoveryWarning {
-                file_name: "connections.json".to_string(),
-                message: "Could not initialize connection storage. Connections are unavailable until the app is restarted.".to_string(),
-                details: Some(e.to_string()),
-            });
+            recovery_warnings.push(connection_storage_unavailable(&e));
         }
     }
     app.manage(credential_manager.clone());
@@ -576,6 +572,24 @@ pub(crate) fn init_credentials_and_connections_with<R: tauri::Runtime>(
             std::thread::sleep(std::time::Duration::from_millis(500));
             let _ = handle.emit("credential-store-locked", ());
         });
+    }
+}
+
+/// The warning for a connection store that could not be initialized at all
+/// (#7319).
+///
+/// It used to promise "unavailable until the app is restarted". A restart
+/// reads the same files the same way, so whatever failed here fails again:
+/// the message now says what is wrong and where to look instead.
+fn connection_storage_unavailable(error: &anyhow::Error) -> RecoveryWarning {
+    RecoveryWarning {
+        file_name: "connections.json".to_string(),
+        message: "Could not open the connection storage, so connections are unavailable. \
+                  termiHub tries again at every start; if this message returns, the \
+                  connections or settings file (or its folder) cannot be read — see the \
+                  details."
+            .to_string(),
+        details: Some(format!("{error:#}")),
     }
 }
 
@@ -1118,7 +1132,16 @@ fn seed_projection_regions(
             // A VNC side-channel transfer the quit cut off waits for its VNC
             // connection and shows why (#4205).
             let parked = crate::files::transfer::relaunch_graphical::park_interrupted(&pm);
-            seed_rehydrated_transfers(store.as_ref(), pm.load_incomplete_as_paused(), &parked);
+            let rehydrated = pm.load_incomplete_as_paused();
+            // Tear down the Docker containers a previous run left behind
+            // (#7304) — except the ones these transfers can still resume on.
+            if let Some(tasks) = app.handle().try_state::<app_tasks::AppTasks>() {
+                crate::session::container_reaper::spawn_orphan_reaper(
+                    &tasks,
+                    crate::session::container_reaper::transfer_container_ids(&rehydrated),
+                );
+            }
+            seed_rehydrated_transfers(store.as_ref(), rehydrated, &parked);
         }
         projection_state.projector.register_region(
             transfers_projection::projection::TRANSFERS_REGION,

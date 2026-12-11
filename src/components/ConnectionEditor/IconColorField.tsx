@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Ban, Pipette } from "lucide-react";
 import { Field } from "@/components/ui";
 import { ColorPickerDialog } from "@/components/Terminal/ColorPickerDialog";
@@ -18,13 +18,21 @@ export interface IconColorFieldProps {
    * the label says "(mixed)" until the user picks one.
    */
   mixed?: boolean;
+  /** An action beside the label, e.g. putting a (mixed) field back (#7328). */
+  labelAccessory?: ReactNode;
 }
 
 /**
  * The icon color swatches (#5008): the default, the theme-aware palette and a
  * custom color. Each swatch previews the shade the active theme draws.
  */
-export function IconColorField({ iconColor, onChange, hint, mixed = false }: IconColorFieldProps) {
+export function IconColorField({
+  iconColor,
+  onChange,
+  hint,
+  mixed = false,
+  labelAccessory,
+}: IconColorFieldProps) {
   const [customOpen, setCustomOpen] = useState(false);
   const surfaces = useIconSurfaces();
   const color = mixed ? undefined : iconColor;
@@ -35,7 +43,12 @@ export function IconColorField({ iconColor, onChange, hint, mixed = false }: Ico
 
   return (
     <>
-      <Field variant="settings" label={mixed ? "Icon color (mixed)" : "Icon color"} hint={hint}>
+      <Field
+        variant="settings"
+        label={mixed ? "Icon color (mixed)" : "Icon color"}
+        hint={hint}
+        labelAccessory={labelAccessory}
+      >
         <>
           <div
             className="connection-editor__swatches"

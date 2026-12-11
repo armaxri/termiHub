@@ -6,6 +6,7 @@ import {
   hasWindowDimension,
   planWindowRestore,
   assembleWindowedGroups,
+  promoteSaverToMain,
 } from "./windowPersistence";
 import { MAIN_WINDOW_LABEL } from "@/types/window";
 import type { WorkspaceTabGroupDef } from "@/types/workspace";
@@ -251,5 +252,43 @@ describe("window geometry (#7057)", () => {
 
   it("does not treat a main-only geometry as a window dimension", () => {
     expect(hasWindowDimension([group("a")], [{ id: MAIN_WINDOW_LABEL, geometry: g1 }])).toBe(false);
+  });
+});
+
+describe("promoteSaverToMain (#7303)", () => {
+  const group = (name: string): WorkspaceTabGroupDef =>
+    ({ name, layout: { type: "leaf", tabs: [] } }) as unknown as WorkspaceTabGroupDef;
+
+  it("leaves the layouts alone while a main window is open", () => {
+    const layouts = [
+      { windowId: MAIN_WINDOW_LABEL, tabGroups: [group("a")] },
+      { windowId: "win-1", tabGroups: [group("b")] },
+    ];
+    expect(promoteSaverToMain(layouts, "win-1")).toBe(layouts);
+  });
+
+  it("records the saving window as main once the main window is gone", () => {
+    const geometry = { x: 1, y: 2, width: 300, height: 200 };
+    const layouts = [
+      { windowId: "win-1", tabGroups: [group("other")] },
+      { windowId: "win-2", tabGroups: [group("mine")], geometry },
+    ];
+    const promoted = promoteSaverToMain(layouts, "win-2");
+    expect(promoted.map((l) => l.windowId)).toEqual([MAIN_WINDOW_LABEL, "win-1"]);
+    expect(promoted[0].geometry).toEqual(geometry);
+
+    // A lone Dock-reopened window saves the legacy single-window shape, so the
+    // next start restores its tabs into the primary window.
+    const alone = assembleWindowedGroups(
+      promoteSaverToMain([{ windowId: "win-3", tabGroups: [group("solo")] }], "win-3")
+    );
+    expect(alone.tabGroups).toHaveLength(1);
+    expect(alone.tabGroups[0].windowId).toBeUndefined();
+    expect(alone.windows).toBeUndefined();
+  });
+
+  it("changes nothing when the saving window reported no slice", () => {
+    const layouts = [{ windowId: "win-1", tabGroups: [group("a")] }];
+    expect(promoteSaverToMain(layouts, "win-9")).toBe(layouts);
   });
 });

@@ -55,6 +55,7 @@ import {
   type SetupStepView,
 } from "./agentSetupProgress";
 
+import { previousAgentSetupChoices, rememberAgentSetupChoices } from "./agentSetupChoices";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface AgentSetupDialogProps {
   open: boolean;
@@ -275,6 +276,17 @@ export function AgentSetupDialog({
       } else if (archInfo.buildBranch) {
         setBinarySource("branch");
       }
+      // A setup started before in this session: open on what it was started
+      // with (#7326), so "Set up again" is not a form to fill in again.
+      const previous = previousAgentSetupChoices(agent.id);
+      if (previous) {
+        if (previous.binarySource === "local" || isKnownSuffix(archInfo.archSuffix)) {
+          setBinarySource(previous.binarySource);
+        }
+        if (previous.branchName) setBranchName(previous.branchName);
+        setLocalBinaryPath(previous.localBinaryPath);
+        setInstallService(previous.installService && isLinuxOsName(archInfo.os));
+      }
     } catch (err) {
       setPhase({
         kind: "error",
@@ -351,6 +363,12 @@ export function AgentSetupDialog({
 
     setLoading(true);
     setSubmitError(null);
+    rememberAgentSetupChoices(agent.id, {
+      binarySource,
+      branchName: branchName.trim(),
+      localBinaryPath,
+      installService: isLinux && installService,
+    });
 
     const archOption =
       selectedArch === null ? undefined : ARCH_OPTIONS.find((o) => o.suffix === selectedArch);

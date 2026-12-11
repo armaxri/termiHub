@@ -84,7 +84,8 @@ import { CLI_WORKSPACE_REQUESTED_EVENT, launchWorkspaceByName } from "@/utils/cl
 import { resolveRestoreMode } from "@/utils/restoreMode";
 import { destroyWindowSafely } from "@/utils/destroyWindow";
 import { MAIN_WINDOW_LABEL } from "@/types/window";
-import { listWindows } from "@/services/api";
+import { isSessionSaver, listWindows } from "@/services/api";
+import { createSessionSaverRole } from "@/utils/sessionSaverRole";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import "./App.css";
@@ -163,25 +164,61 @@ function App() {
       // Tab colors are saved with the layout (#7057).
       state.tabColors !== prevState.tabColors;
 
-    // Main window: auto-save the open tabs/layout whenever the panel tree
-    // changes, so the session can be restored after a reload or restart.
-    // Attached only after the initial restore so restoring does not immediately
-    // re-save. The save aggregates every open window's slice (#1925).
-    const enableAutoSave = () => {
-      if (disposed) return;
-      unsubscribe = useAppStore.subscribe((state, prevState) => {
-        if (layoutChanged(state, prevState)) state.scheduleLastSessionSave();
-      });
-    };
+    // The window that saves the last session (#7303): the main window while it
+    // exists, otherwise the oldest surviving window — the backend elects it, so
+    // a Dock-reopened window or one outliving the main window still saves.
+    const isMainWindow = getCurrentWindow().label === MAIN_WINDOW_LABEL;
+    const saverRole = createSessionSaverRole({
+      resolve: isSessionSaver,
+      fallback: isMainWindow,
+      onGained: () => {
+        frontendLog("multi_window", "this window now saves the last session (#7303)");
+        // The stored session stays until this window has real tabs to replace
+        // it: taking the role over with an empty layout must not clear it.
+        useAppStore.setState({ lastSessionHeld: true });
+        useAppStore.getState().scheduleLastSessionSave();
+      },
+      onError: (err) =>
+        frontendLog("multi_window", `session saver lookup failed: ${errorMessage(err)}`),
+    });
 
-    // Secondary window: report this window's captured layout slice to the
-    // backend aggregation authority on every layout change (#1925), so the main
-    // window's save spans every window it cannot see across the JS boundary.
-    const enableSecondaryLayoutReport = () => {
+    // Persist the open tabs/layout whenever the panel tree changes, so the
+    // session can be restored after a reload or restart. The saving window
+    // writes the aggregated document of every open window (#1925); any other
+    // window reports its layout slice to the backend aggregation authority,
+    // which nudges the saver. Attached only after the initial restore/hydrate
+    // so restoring does not immediately re-save.
+    const enableLayoutPersistence = () => {
       if (disposed) return;
       unsubscribe = useAppStore.subscribe((state, prevState) => {
-        if (layoutChanged(state, prevState)) state.scheduleWindowLayoutReport();
+        if (!layoutChanged(state, prevState)) return;
+        if (saverRole.isSaver()) state.scheduleLastSessionSave();
+        else state.scheduleWindowLayoutReport();
       });
+      // Multi-window (#1925): another window reporting a layout change (or a
+      // window moving, resizing or closing) nudges the saver here so the
+      // aggregated session is re-persisted with that window's latest slice.
+      const unlistenLayout = subscribeGuarded(
+        () =>
+          listen<void>("window-layout-changed", () => {
+            if (saverRole.isSaver()) useAppStore.getState().scheduleLastSessionSave();
+          }),
+        "app",
+        '"window-layout-changed"'
+      );
+      // The window set changed: the saver may be gone, so ask again (#7303).
+      const unlistenWindows = subscribeGuarded(
+        () =>
+          listen<void>("windows-changed", () => {
+            void saverRole.refresh();
+          }),
+        "app",
+        '"windows-changed" (session saver)'
+      );
+      unlistenLayoutChanged = () => {
+        unlistenLayout();
+        unlistenWindows();
+      };
     };
 
     (async () => {
@@ -192,15 +229,18 @@ function App() {
       // seeded with, then drains any live hand-offs; it reports its layout slice
       // so the main window's save includes it. Live moves to an already-open
       // window arrive via the `window-handoff` listener below.
-      const isMainWindow = getCurrentWindow().label === MAIN_WINDOW_LABEL;
       if (!isMainWindow) {
         await useAppStore.getState().receivePendingWindowRestore();
         await useAppStore.getState().receivePendingHandoffs();
-        enableSecondaryLayoutReport();
+        // A window that boots as the saver (the macOS Dock reopen, #7303) starts
+        // empty: the stored session stays until it has real tabs to replace it.
+        await saverRole.refresh();
+        if (saverRole.isSaver()) useAppStore.setState({ lastSessionHeld: true });
+        enableLayoutPersistence();
         // Report the current slice once now (#1925): the subscription above only
         // fires on a *later* change, so without this the window's initial layout —
         // a restored/handed-off tree, or the empty-window state — would be missing
-        // from the aggregation authority and dropped from the main window's save.
+        // from the aggregation authority and dropped from the saved session.
         void useAppStore.getState().reportOwnWindowLayout();
         return;
       }
@@ -233,20 +273,7 @@ function App() {
 
       // Always observe layout changes; saveLastSession itself honors the current
       // setting, so toggling it at runtime takes effect without a restart.
-      enableAutoSave();
-
-      // Multi-window (#1925): a secondary window reporting a layout change nudges
-      // the main window here so the aggregated session is re-persisted with that
-      // window's latest slice.
-      if (disposed) return;
-      unlistenLayoutChanged = subscribeGuarded(
-        () =>
-          listen<void>("window-layout-changed", () => {
-            useAppStore.getState().scheduleLastSessionSave();
-          }),
-        "app",
-        '"window-layout-changed"'
-      );
+      enableLayoutPersistence();
     })();
 
     return () => {

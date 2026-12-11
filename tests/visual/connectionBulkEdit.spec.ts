@@ -114,6 +114,25 @@ for (const theme of ["dark", "light"] as const) {
     await expect(dialog).not.toContainText("Icon color (mixed)");
     await shot(page, testInfo, `dialog-changed-${theme}`, `a color picked for all (${theme})`);
 
+    // #7328: a touched (mixed) field goes back to untouched, by its own
+    // action or by emptying it.
+    await tid(page, "bulk-edit-username").fill("ops");
+    await expect(dialog).not.toContainText("Username (mixed)");
+    await expect(tid(page, "bulk-edit-reset-username")).toHaveText("Back to (mixed)");
+    await expect(tid(page, "bulk-edit-reset-icon-color")).toBeVisible();
+    await shot(
+      page,
+      testInfo,
+      `dialog-reset-${theme}`,
+      `Back to (mixed) on touched fields (${theme})`
+    );
+    await tid(page, "bulk-edit-username").fill("");
+    await expect(dialog).toContainText("Username (mixed)");
+    await expect(dialog).not.toContainText("Enter a username.");
+    await tid(page, "bulk-edit-reset-icon-color").click();
+    await expect(dialog).toContainText("Icon color (mixed)");
+    await tid(page, "icon-color-swatch-green").click();
+
     await tid(page, "bulk-edit-save").click();
     await expect(dialog).toHaveCount(0);
     const toast = tid(page, "bulk-edit-undo-toast");

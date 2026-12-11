@@ -8,9 +8,12 @@
 //! these rules reaches every store at once.
 //!
 //! * [`write_atomic`] — temp file in the **same directory** (unique name), the
-//!   bytes fsynced, then renamed over the target. A crash leaves either the
-//!   complete old file or the complete new one, and two concurrent writers
-//!   never share a temp file.
+//!   bytes fsynced, then renamed over the target and the directory fsynced. A
+//!   crash leaves either the complete old file or the complete new one, and
+//!   two concurrent writers never share a temp file. A symlink is written
+//!   *through*, never replaced. [`write_atomic_keeping_mode`] is the variant
+//!   for a file the user owns (an external connection file): it keeps the
+//!   file's permissions and, where allowed, its owner and group.
 //! * [`read_version`] / [`check_version`] / [`guard_not_newer`] — the
 //!   downgrade gate: a file written by a newer schema is never overwritten.
 //! * [`backup_corrupt`] / [`backup_corrupt_file`] — copy a corrupt store to the
@@ -60,39 +63,149 @@ pub struct NewerVersionError {
 
 /// Atomically replace `path` with `contents`.
 ///
-/// The bytes go to a uniquely named temporary file in `path`'s directory (so
-/// the rename stays on one filesystem and concurrent writers never share a
+/// The bytes go to a uniquely named temporary file in the target's directory
+/// (so the rename stays on one filesystem and concurrent writers never share a
 /// temp file), are flushed to disk with `sync_all`, and only then is the temp
-/// file renamed over `path`. A crash, power loss or full disk mid-write may
-/// leave a stray temp file but never a truncated `path`. A plain
+/// file renamed over the target; the directory is then synced too, so the
+/// rename itself survives a power loss. A crash, power loss or full disk
+/// mid-write may leave a stray temp file but never a truncated `path`. A plain
 /// [`std::fs::write`] truncates the destination before writing, so an
 /// interrupted write loses the saved data (#2318, #2366).
+///
+/// **A symlink is followed (#7319).** When `path` is a symbolic link the file
+/// it points at is replaced and the link stays. Renaming over the link itself
+/// turned it into a regular file: a store symlinked into a dotfiles repository
+/// silently stopped updating the real file.
+///
+/// **The result is private to the user** (mode `0600` on Unix), whatever the
+/// previous file's mode was: this is the writer of the app's own stores, some
+/// of which hold secrets. For a file the user owns and may share, use
+/// [`write_atomic_keeping_mode`].
 ///
 /// # Errors
 ///
 /// Any I/O failure, with the failing step named in the message. `path` is then
 /// left exactly as it was.
 pub fn write_atomic(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
-    let parent = match path.parent() {
-        Some(p) if !p.as_os_str().is_empty() => p,
-        _ => Path::new("."),
-    };
+    write_atomic_with(path, contents.as_ref(), false)
+}
+
+/// [`write_atomic`] for a file the **user** owns — an external connection file
+/// they chose, possibly shared with a team (#7319).
+///
+/// On top of [`write_atomic`]'s guarantees the existing file's permission bits
+/// are kept, and on Unix its owner and group where the process is allowed to
+/// set them (the group alone when only that is). Before this, loading a shared
+/// `team.json` (mode `0664`) — which rewrites it to strip plaintext passwords —
+/// left it `0600` and owned by whoever loaded it last, locking everyone else
+/// out. A file that does not exist yet is created private (`0600`), as before.
+///
+/// # Errors
+///
+/// As [`write_atomic`]. Failing to read or apply the existing mode is an
+/// error: the file is left as it was rather than replaced with different
+/// permissions. Owner and group are best-effort.
+pub fn write_atomic_keeping_mode(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
+    write_atomic_with(path, contents.as_ref(), true)
+}
+
+fn write_atomic_with(path: &Path, contents: &[u8], keep_mode: bool) -> std::io::Result<()> {
     let step = |what: &str| {
         let what = what.to_owned();
         move |e: std::io::Error| std::io::Error::new(e.kind(), format!("{what}: {e}"))
     };
+    // Write through a symlink: the file it points at is the one to replace.
+    let target =
+        resolve_symlink(path).map_err(step("failed to resolve the symlink at the target"))?;
+    let target = target.as_deref().unwrap_or(path);
+    let parent = match target.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let existing = if keep_mode {
+        match std::fs::metadata(target) {
+            Ok(meta) => Some(meta),
+            Err(e) if e.kind() == ErrorKind::NotFound => None,
+            Err(e) => return Err(step("failed to read the target's permissions")(e)),
+        }
+    } else {
+        None
+    };
     let mut tmp = NamedTempFile::new_in(parent)
         .map_err(step("failed to create temporary file for atomic write"))?;
-    tmp.write_all(contents.as_ref())
+    tmp.write_all(contents)
         .map_err(step("failed to write to temporary file"))?;
+    if let Some(meta) = &existing {
+        keep_ownership(tmp.as_file(), meta);
+        tmp.as_file()
+            .set_permissions(meta.permissions())
+            .map_err(step("failed to keep the target's permissions"))?;
+    }
     tmp.as_file()
         .sync_all()
         .map_err(step("failed to flush temporary file to disk"))?;
-    tmp.persist(path)
+    tmp.persist(target)
         .map_err(|e| e.error)
         .map_err(step("failed to persist temporary file over target"))?;
+    sync_dir(parent);
     Ok(())
 }
+
+/// The file a symlink at `path` finally points at, or `None` when `path` is
+/// not a symlink (or does not exist).
+///
+/// A link whose target does not exist yet still resolves — to the path the
+/// link names — so the first write creates the real file instead of replacing
+/// the link. Chains are followed up to a small bound; a loop is an error.
+fn resolve_symlink(path: &Path) -> std::io::Result<Option<PathBuf>> {
+    const MAX_LINKS: usize = 40;
+    let mut current = path.to_path_buf();
+    let mut followed = false;
+    for _ in 0..MAX_LINKS {
+        match std::fs::symlink_metadata(&current) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                let link = std::fs::read_link(&current)?;
+                current = match current.parent() {
+                    Some(parent) if link.is_relative() => parent.join(link),
+                    _ => link,
+                };
+                followed = true;
+            }
+            _ => return Ok(followed.then_some(current)),
+        }
+    }
+    Err(std::io::Error::other("too many levels of symbolic links"))
+}
+
+/// Give `file` the owner and group of `existing`, as far as this process may
+/// (#7319). Best-effort: an unprivileged process can usually set only a group
+/// it belongs to, so the group is also tried on its own.
+#[cfg(unix)]
+fn keep_ownership(file: &std::fs::File, existing: &std::fs::Metadata) {
+    use std::os::unix::fs::{fchown, MetadataExt};
+    let (uid, gid) = (existing.uid(), existing.gid());
+    if fchown(file, Some(uid), Some(gid)).is_err() {
+        let _ = fchown(file, None, Some(gid));
+    }
+}
+
+#[cfg(not(unix))]
+fn keep_ownership(_file: &std::fs::File, _existing: &std::fs::Metadata) {}
+
+/// Flush `dir`'s entry table to disk, so a rename into it survives a power
+/// loss (#7319): without it the old complete file can reappear after one.
+/// Best-effort — the data is already safely in the new file; not every
+/// filesystem lets a directory be opened or synced, and Windows has no
+/// equivalent through `std`.
+#[cfg(unix)]
+fn sync_dir(dir: &Path) {
+    if let Ok(handle) = std::fs::File::open(dir) {
+        let _ = handle.sync_all();
+    }
+}
+
+#[cfg(not(unix))]
+fn sync_dir(_dir: &Path) {}
 
 /// Read a `version` field as an integer, accepting either a JSON string
 /// (`"2"`) or a JSON number (`2`). Absent or unparseable → `None`.
@@ -319,6 +432,121 @@ mod tests {
     use super::*;
     use serde_json::json;
     use tempfile::TempDir;
+
+    #[cfg(unix)]
+    fn mode_of(path: &Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o7777
+    }
+
+    #[cfg(unix)]
+    fn set_mode(path: &Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    /// #7319: a store symlinked elsewhere (a dotfiles repository) is written
+    /// through the link. Renaming over the link replaced it with a regular
+    /// file and the real file stopped receiving changes.
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_file_is_written_through_the_link() {
+        let config = TempDir::new().unwrap();
+        let dotfiles = TempDir::new().unwrap();
+        let real = dotfiles.path().join("connections.json");
+        std::fs::write(&real, "old").unwrap();
+        let link = config.path().join("connections.json");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        write_atomic(&link, "new").unwrap();
+
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink(),
+            "the link must stay a link"
+        );
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(&link).unwrap(), "new");
+        // The temp file lived next to the real file and is gone.
+        assert_eq!(names_in(dotfiles.path()), vec!["connections.json"]);
+        assert_eq!(names_in(config.path()), vec!["connections.json"]);
+    }
+
+    /// A relative link, a chain of links and a link whose target does not
+    /// exist yet all resolve to the real file.
+    #[cfg(unix)]
+    #[test]
+    fn relative_chained_and_dangling_links_resolve_to_the_real_file() {
+        let dir = TempDir::new().unwrap();
+        std::fs::create_dir(dir.path().join("real")).unwrap();
+        let real = dir.path().join("real").join("store.json");
+        // first -> second -> real/store.json (relative, and not there yet).
+        std::os::unix::fs::symlink("real/store.json", dir.path().join("second")).unwrap();
+        std::os::unix::fs::symlink("second", dir.path().join("first")).unwrap();
+        let first = dir.path().join("first");
+
+        write_atomic(&first, "created").unwrap();
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "created");
+        write_atomic(&first, "updated").unwrap();
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "updated");
+        for link in ["first", "second"] {
+            assert!(std::fs::symlink_metadata(dir.path().join(link))
+                .unwrap()
+                .file_type()
+                .is_symlink());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_loop_is_an_error_and_changes_nothing() {
+        let dir = TempDir::new().unwrap();
+        std::os::unix::fs::symlink("b", dir.path().join("a")).unwrap();
+        std::os::unix::fs::symlink("a", dir.path().join("b")).unwrap();
+        assert!(write_atomic(&dir.path().join("a"), "x").is_err());
+        assert_eq!(names_in(dir.path()), vec!["a", "b"]);
+    }
+
+    /// #7319: a shared external connection file keeps its permissions. It used
+    /// to come back `0600`, locking the rest of the team out.
+    #[cfg(unix)]
+    #[test]
+    fn a_users_file_keeps_its_mode() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("team.json");
+        std::fs::write(&path, "old").unwrap();
+        set_mode(&path, 0o664);
+
+        write_atomic_keeping_mode(&path, "new").unwrap();
+
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        assert_eq!(mode_of(&path), 0o664);
+        // Through a link too: the real file's mode is the one kept.
+        let link = dir.path().join("link.json");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        write_atomic_keeping_mode(&link, "newer").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "newer");
+        assert_eq!(mode_of(&path), 0o664);
+    }
+
+    /// New files, and every app-owned store (which may hold secrets), stay
+    /// private whatever was there before.
+    #[cfg(unix)]
+    #[test]
+    fn app_stores_and_new_files_are_private() {
+        let dir = TempDir::new().unwrap();
+        let created = dir.path().join("created.json");
+        write_atomic_keeping_mode(&created, "x").unwrap();
+        assert_eq!(mode_of(&created), 0o600);
+
+        let store = dir.path().join("credentials.enc");
+        std::fs::write(&store, "old").unwrap();
+        set_mode(&store, 0o644);
+        write_atomic(&store, "new").unwrap();
+        assert_eq!(mode_of(&store), 0o600);
+    }
 
     fn names_in(dir: &Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(dir)

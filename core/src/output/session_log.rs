@@ -15,11 +15,15 @@
 //! closure that returns the timestamp string; the desktop wires in a
 //! `chrono`-based clock, and tests inject a fixed one for deterministic output.
 //!
-//! **Synchronous, line-buffered writes.** Output volume for an interactive
+//! **Synchronous writes, flushed per batch.** Output volume for an interactive
 //! session is modest, and a durable transcript must not lose its tail if the
-//! process dies — so writes go straight through a [`BufWriter`] that is flushed
-//! on close (and on [`Drop`]), rather than through a background channel that a
-//! crash would discard.
+//! process dies — so writes go straight to the file rather than through a
+//! background channel that a crash would discard. The [`BufWriter`] only
+//! gathers the pieces of **one** [`SessionLogger::write`] call (the per-line
+//! timestamp prefixes): every call ends with a flush to the OS (#7304). An app
+//! quit runs no [`Drop`], and a quiet device can stay under the buffer size for
+//! hours, so anything held back across calls was lost on quit or crash and the
+//! file lagged behind the session.
 //!
 //! **Per-line timestamping is opt-in and line-boundary aware.** Raw PTY output
 //! arrives in arbitrary chunks; a single logical line can straddle two writes.
@@ -73,8 +77,8 @@ impl SessionLogConfig {
 /// A per-session output-to-file sink.
 ///
 /// Write raw session output with [`write`](Self::write); the logger handles
-/// optional per-line timestamping, size-based rotation, and flushing. Bytes are
-/// flushed to the OS on [`flush`](Self::flush) and on [`Drop`].
+/// optional per-line timestamping, size-based rotation, and flushing. Every
+/// [`write`](Self::write) hands its bytes to the OS before it returns.
 pub struct SessionLogger {
     writer: BufWriter<File>,
     path: PathBuf,
@@ -86,6 +90,9 @@ pub struct SessionLogger {
     /// Bytes written to the current active file (reset on rotation).
     bytes_written: u64,
     clock: Clock,
+    /// The failure of the latest [`write`](Self::write), cleared by the next
+    /// one that succeeds — what a logging status shows the user (#7304).
+    last_error: Option<String>,
 }
 
 impl SessionLogger {
@@ -121,6 +128,7 @@ impl SessionLogger {
             at_line_start: true,
             bytes_written,
             clock,
+            last_error: None,
         })
     }
 
@@ -139,15 +147,33 @@ impl SessionLogger {
     /// With timestamps disabled the bytes are written verbatim (an exact
     /// transcript). With timestamps enabled, `[<timestamp>] ` is inserted at the
     /// start of every line — correctly, even when a line spans multiple calls.
+    ///
+    /// The bytes are handed to the OS before this returns (#7304), so the
+    /// transcript on disk is complete up to the last call even if the process
+    /// exits without running [`Drop`]. A failure is also kept for
+    /// [`last_error`](Self::last_error) until a later write succeeds.
     pub fn write(&mut self, data: &[u8]) -> io::Result<()> {
         if data.is_empty() {
             return Ok(());
         }
+        let result = self.write_batch(data);
+        self.last_error = result.as_ref().err().map(ToString::to_string);
+        result
+    }
+
+    /// The failure of the latest write, or `None` when it succeeded.
+    pub fn last_error(&self) -> Option<&str> {
+        self.last_error.as_deref()
+    }
+
+    /// One output batch: write, flush to the OS, rotate when over the cap.
+    fn write_batch(&mut self, data: &[u8]) -> io::Result<()> {
         if self.timestamps {
             self.write_timestamped(data)?;
         } else {
             self.write_raw(data)?;
         }
+        self.writer.flush()?;
         if self.bytes_written >= self.max_bytes {
             self.rotate()?;
         }
@@ -409,6 +435,53 @@ mod tests {
             // No explicit flush — Drop must persist it.
         }
         assert_eq!(fs::read(&path).unwrap(), b"buffered-but-not-flushed");
+    }
+
+    #[test]
+    fn each_write_reaches_the_file_without_flush_or_drop() {
+        // #7304: an app quit runs no Drop, so nothing may wait in the buffer.
+        for timestamps in [false, true] {
+            let dir = temp_dir();
+            let path = dir.join("tail.log");
+            let mut logger =
+                SessionLogger::open(SessionLogConfig::new(&path, timestamps), fixed_clock("T"))
+                    .unwrap();
+            logger.write(b"login: ").unwrap();
+            let expected: &[u8] = if timestamps {
+                b"[T] login: "
+            } else {
+                b"login: "
+            };
+            assert_eq!(fs::read(&path).unwrap(), expected);
+            // The process "dies" here: the logger is never flushed nor dropped.
+            std::mem::forget(logger);
+            assert_eq!(fs::read(&path).unwrap(), expected);
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn a_failed_write_is_kept_until_a_write_succeeds() {
+        let dir = temp_dir();
+        let path = dir.join("status.log");
+        let mut logger =
+            SessionLogger::open(SessionLogConfig::new(&path, false), fixed_clock("T")).unwrap();
+        assert_eq!(logger.last_error(), None);
+        logger.write(b"ok").unwrap();
+        assert_eq!(logger.last_error(), None);
+
+        // Swap in a file handle that cannot be written to (opened read-only).
+        let good = std::mem::replace(
+            &mut logger.writer,
+            BufWriter::new(File::open(&path).unwrap()),
+        );
+        assert!(logger.write(b"lost").is_err());
+        assert!(logger.last_error().is_some());
+
+        logger.writer = good;
+        logger.write(b"!").unwrap();
+        assert_eq!(logger.last_error(), None);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

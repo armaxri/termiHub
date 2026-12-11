@@ -67,7 +67,7 @@
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 use super::recover;
@@ -317,6 +317,9 @@ impl QuitState {
 pub struct QuitCoordinator {
     state: Mutex<QuitState>,
     teardown_done: AtomicBool,
+    /// Whether the teardown that was claimed has run to its end, and the
+    /// signal the exit waits on (#7304).
+    teardown_finished: (Mutex<bool>, Condvar),
 }
 
 impl Default for QuitCoordinator {
@@ -337,6 +340,7 @@ impl QuitCoordinator {
                 generation: 0,
             }),
             teardown_done: AtomicBool::new(false),
+            teardown_finished: (Mutex::new(false), Condvar::new()),
         }
     }
 
@@ -468,6 +472,38 @@ impl QuitCoordinator {
     /// reach it.
     pub fn take_teardown(&self) -> bool {
         !self.teardown_done.swap(true, Ordering::SeqCst)
+    }
+
+    /// Whether the app teardown was claimed: the app is going away. From then
+    /// on what the windows still do must not be persisted (#7304) — the
+    /// teardown closes their sessions, and a window reacting to that would
+    /// save a session without the tabs the user quit with.
+    pub fn teardown_started(&self) -> bool {
+        self.teardown_done.load(Ordering::SeqCst)
+    }
+
+    /// The teardown ran to its end; wakes [`Self::wait_teardown_finished`].
+    pub fn mark_teardown_finished(&self) {
+        let (finished, signal) = &self.teardown_finished;
+        *recover(finished.lock()) = true;
+        signal.notify_all();
+    }
+
+    /// Block until the teardown finished or `timeout` passed (#7304). Returns
+    /// whether it finished. The teardown runs on the async runtime; the exit
+    /// path calls this so the process does not end underneath it. Returns
+    /// `true` at once when no teardown was started — there is nothing to wait
+    /// for.
+    pub fn wait_teardown_finished(&self, timeout: Duration) -> bool {
+        if !self.teardown_started() {
+            return true;
+        }
+        let (finished, signal) = &self.teardown_finished;
+        let guard = recover(finished.lock());
+        let (guard, _) = signal
+            .wait_timeout_while(guard, timeout, |done| !*done)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *guard
     }
 }
 
@@ -991,6 +1027,42 @@ mod tests {
         let q = QuitCoordinator::new();
         assert!(q.take_teardown());
         assert!(!q.take_teardown());
+    }
+
+    #[test]
+    fn the_exit_has_nothing_to_wait_for_before_a_teardown_started() {
+        let q = QuitCoordinator::new();
+        assert!(!q.teardown_started());
+        assert!(q.wait_teardown_finished(Duration::from_secs(60)));
+    }
+
+    #[test]
+    fn the_exit_waits_for_a_running_teardown_to_finish() {
+        // #7304: the teardown runs on the async runtime; the exit path must not
+        // let the process end underneath it.
+        let q = std::sync::Arc::new(QuitCoordinator::new());
+        assert!(q.take_teardown());
+        assert!(q.teardown_started());
+        let worker = {
+            let q = q.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(50));
+                q.mark_teardown_finished();
+            })
+        };
+        let started = std::time::Instant::now();
+        assert!(q.wait_teardown_finished(Duration::from_secs(30)));
+        assert!(started.elapsed() >= Duration::from_millis(40));
+        worker.join().unwrap();
+        // Finished stays finished.
+        assert!(q.wait_teardown_finished(Duration::ZERO));
+    }
+
+    #[test]
+    fn a_teardown_that_never_finishes_cannot_hold_the_exit() {
+        let q = QuitCoordinator::new();
+        assert!(q.take_teardown());
+        assert!(!q.wait_teardown_finished(Duration::from_millis(20)));
     }
 
     // ── stock_replacement (#5316) ────────────────────────────────────────

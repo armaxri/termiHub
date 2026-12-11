@@ -13,7 +13,8 @@ use tauri::test::{mock_app, MockRuntime};
 use tauri::{Listener, Manager};
 
 use super::{
-    init_credentials_and_connections_with, resolve_and_manage_config_dir_with, ConfigDirInputs,
+    connection_storage_unavailable, init_credentials_and_connections_with,
+    resolve_and_manage_config_dir_with, ConfigDirInputs,
 };
 use crate::connection::manager::ConnectionManager;
 use crate::connection::recovery::RecoveryWarning;
@@ -287,4 +288,17 @@ fn a_locked_master_password_store_skips_without_a_panic() {
         cm.with_master_password_store(|s| s.is_unlocked()),
         Some(false)
     );
+}
+
+/// #7319: the warning must not promise that a restart helps — a restart reads
+/// the same files the same way — and must carry the whole cause.
+#[test]
+fn the_connection_storage_warning_does_not_promise_a_restart_fixes_it() {
+    let cause = anyhow::anyhow!("permission denied").context("Failed to read settings.json");
+    let warning = connection_storage_unavailable(&cause);
+    assert!(!warning.message.contains("until the app is restarted"));
+    assert!(warning.message.contains("unavailable"));
+    let details = warning.details.expect("details");
+    assert!(details.contains("Failed to read settings.json"));
+    assert!(details.contains("permission denied"));
 }
