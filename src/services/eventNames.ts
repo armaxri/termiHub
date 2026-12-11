@@ -34,6 +34,7 @@ export const TAURI_EVENT = {
   logEntry: "log-entry",
   credentialStoreLocked: "credential-store-locked",
   credentialStoreUnlocked: "credential-store-unlocked",
+  recoveryWarningsAvailable: "recovery-warnings-available",
   credentialStoreStatusChanged: "credential-store-status-changed",
   credentialStoreUnlockNeeded: "credential-store-unlock-needed",
   persistentSessionStateChanged: "persistent-session-state-changed",

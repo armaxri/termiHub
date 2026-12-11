@@ -7,7 +7,7 @@ Hand-triggered only (``scripts/internal/product-run.sh``; deselected without
 
 * **RDP / VNC.** Unattended legs against servers the run starts itself on
   loopback: the scripted VNC server
-  (:mod:`termihub_harness.product_run.vnc_server`; direct and through an SSH
+  (:mod:`termihub_harness.vnc_server`; direct and through an SSH
   tunnel over the run's native sshd, i.e. port forwarding) and the RDP
   sidecar's scripted server (``rdp_test_server``, built next to the sidecar by
   ``build-system-test-app.sh``). Real hosts come from ``product-run.local.json``
@@ -84,7 +84,7 @@ from termihub_harness.product_run.settings_layout import (
     settings_layout_problems,
 )
 from termihub_harness.product_run.ssh_steps import SshPhaseUi
-from termihub_harness.product_run.vnc_server import QUADRANTS, ScriptedVncServer
+from termihub_harness.vnc_server import QUADRANTS, ScriptedVncServer
 from termihub_harness.rdp_test_server import find_rdp_test_server
 from termihub_harness.ui.theme import BUILTIN_THEMES, ThemeUi
 

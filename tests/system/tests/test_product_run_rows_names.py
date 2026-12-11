@@ -177,7 +177,7 @@ class TestProductRunRowsNames(
             left = row_leftover_text(text, [self.ids["conn_name"], "Scratch shell"])
             assert left == "", f"the connection row shows more than its name: {left!r}"
             desc = self.driver.get_text(f"connection-description-{self.ids['conn']}").strip()
-            assert desc == "Scratch shell", f"the connection description reads {desc!r}"
+            assert desc == "Scratch shell", f"the connection description reads {desc!r}"  # unbound: the description this step typed
             self.switch_to_connections_sidebar()
             self.driver.type("connection-filter-input", "scratch")
             self.wait(lambda: self.driver.exists(row), what="the row found by its description")
@@ -329,7 +329,7 @@ class TestProductRunRowsNames(
                 ],
             )
             desc = self.driver.get_text(f"tunnel-description-{tunnel['id']}").strip()
-            assert desc == "Reaches the DB", f"the tunnel description reads {desc!r}"
+            assert desc == "Reaches the DB", f"the tunnel description reads {desc!r}"  # unbound: the description this step typed
             # How many run is said once, not by the counts and the group line
             # (R-030); with one group there are no counts above it (#6320).
             counts = (
@@ -415,7 +415,7 @@ class TestProductRunRowsNames(
                 f"workspace-item-{ws['id']}", [name, "Morning layout", "Active"], ["Opens"]
             )
             desc = self.driver.get_text(f"workspace-description-{ws['id']}").strip()
-            assert desc == "Morning layout", f"the workspace description reads {desc!r}"
+            assert desc == "Morning layout", f"the workspace description reads {desc!r}"  # unbound: the description this step typed
             self.shot(label="workspace")
 
     def test_80_agent_row(self):
@@ -442,7 +442,7 @@ class TestProductRunRowsNames(
             self.evidence(f"agent header {text!r}; tooltip {tip!r}")
             left = row_leftover_text(text, [name, "Connect", "Lab bench"])
             assert left == "", f"the agent row shows settings text: {left!r}"
-            assert "rows@127.0.0.1:22" in tip, f"the address is not in the tooltip {tip!r}"
+            assert "rows@127.0.0.1:22" in tip, f"the address is not in the tooltip {tip!r}"  # unbound: the address of this step's connection
             desc = self.driver.get_text(f"agent-description-{agent['id']}").strip()
             assert desc == "Lab bench", f"the agent description reads {desc!r}"
             self.shot(label="agent")

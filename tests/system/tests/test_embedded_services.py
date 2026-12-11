@@ -36,6 +36,7 @@ from termihub_harness import (
     TerminalUi,
     unique_name,
 )
+from termihub_harness.bridge import BridgeError
 from termihub_harness.external_shims import close_new_browser_windows, window_numbers
 from termihub_harness.ui.embedded_services import served_folder
 from termihub_harness.transfers import (
@@ -72,6 +73,13 @@ class TestEmbeddedServices(
     def _per_test(self):
         self._tmpdirs: list[Path] = []
         yield
+        # A menu a failed step left open makes the page inert, so every click of
+        # the cleanup below reads as covered and the teardown hides the real
+        # failure (nightly 48721981783: "tab-close-… is covered").
+        try:
+            self.driver.close_menus()
+        except BridgeError:
+            pass
         try:
             self.open_services_sidebar()
             self.cleanup_all_servers()
@@ -111,7 +119,7 @@ class TestEmbeddedServices(
         assert self.driver.exists(f"server-item-{server['id']}")
         # The protocol is in the row's tooltip, not on the row (#5770).
         tip = self.driver.get_attribute(f"server-item-{server['id']}", "aria-description") or ""
-        assert tip.startswith("HTTP · http://"), tip
+        assert tip.startswith("HTTP · http://"), tip  # unbound: the protocol label joined with the server's own address
 
     # ── SVC-03: start / stop HTTP + it actually responds ─────────────────────
     def test_start_and_stop_http_server(self):

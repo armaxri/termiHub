@@ -295,7 +295,12 @@ jobs pass the gate. The job summary of `Detect Changed Areas` shows
 
 **So a green PR proves:** formatting, Clippy (Linux) and lint are clean; the
 PR's Rust tests pass on Linux; the vitest suite and its coverage floors pass
-(on Linux); TypeScript type-checks (tsc) and Clippy passes on Linux.
+(on Linux); TypeScript type-checks (tsc) and Clippy passes on Linux. The
+Windows-only Rust of `termihub-core` and `termihub-agent` also compiles and
+passes Clippy: Rust Code Quality lints both crates for `x86_64-pc-windows-gnu`
+on its Linux runner (`scripts/internal/windows-target-clippy.sh`, #7321). Run
+the same script locally with the `x86_64-pc-windows-gnu` target and a mingw-w64
+compiler installed.
 
 **It does NOT prove** (these run only post-merge): the Linux release compile
 and Vite production bundle (Build on ubuntu-latest); the rendered visual checks
@@ -304,7 +309,8 @@ and the `release-check.cmd` gates; plugin package-then-load and the sandbox
 escape probe on any OS (Plugin Packaging) and the example plugin packaging step
 of Rust Code Quality; the RDP sidecar's RUSTSEC advisory check for PRs that do
 not touch its lockfile; the per-feature rustdoc builds; Rust tests and vitest on
-**macOS** and **Windows**; Windows clippy (Rust Code Quality (Windows)) and the
+**macOS** and **Windows**; Windows clippy of the desktop crate and of MSVC-only
+code (Rust Code Quality (Windows)) and the
 Windows live-agent TCP tests (Agent Live Tests (Windows, serial)), #5465;
 release compiles/installers on macOS, Windows
 and Linux arm64 (Dev Build); the Windows and macOS agent builds; the workspace
@@ -429,6 +435,18 @@ How the lanes that grade `develop` fire anyway:
 - Its **heartbeat** (`scripts/internal/scheduled-lanes-heartbeat.mjs`) fails the
   run when a lane has no successful `develop` run within 36 h (daily) or 8 days
   (weekly). A red "Scheduled Lanes" run means a nightly gate is dark or failing.
+  Its report lists what is **newly red** (the lane's run before was green) apart
+  from what is **still red**, each with the commit range since the lane's last
+  green run.
+- The **red tracker** (`scripts/internal/develop-red-tracker.mjs`) reports what
+  is red on `develop` job by job: newly red, still red and recovered jobs, each
+  with the failed step and the commit range since the job's last green run. Code
+  Quality's last job writes it to its summary for its own jobs; the dispatcher
+  does so for the other lanes. It is **report only**. It can also keep one
+  `ci-red` issue per failing job (opened when the job turns red, closed when it
+  is green again), but that is off: no bot files issues without the maintainer's
+  decision. The switch is the repository variable `CI_RED_TRACKER_ISSUES`, unset
+  by default; only the value `true` turns the issues on.
 - The **drift guard** (`scripts/internal/check-scheduled-lane-drift.mjs`)
   annotates every scheduled workflow that is missing from `main` or whose `on:`
   block differs there (`on-differs`), and a lane whose own schedule grades
@@ -452,11 +470,11 @@ Branch protection is kept as code (CI-017, #3675). The source of truth is
 required checks, the "up to date" (`strict`) rule, admin enforcement,
 pull-request, force-push and deletion rules for each long-lived branch.
 
-| Branch                  | Status in the file                                                   | Required checks                                                                                                                                                                                                                             |
-| ----------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main`                  | enforced (mirrors the live settings)                                 | Rust Code Quality, Frontend Code Quality, Lint Commit Messages, Security Audit, Run Tests (ubuntu-latest), Run Tests (macos-latest), Run Tests (windows-latest), Build on ubuntu-latest, Build on macos-latest-arm, Build on windows-latest |
-| `main` (pending, #3677) | **pending** — applied when the next release PR into `main` is opened | Same as `develop`: Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate**                                                                  |
-| `develop`               | **proposed** — the maintainer applies it                             | Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate**                                                                                     |
+| Branch                  | Status in the file                                                               | Required checks                                                                                                                                                                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main`                  | enforced (mirrors the live settings as read on 2026-12-11)                       | Rust Code Quality, Frontend Code Quality, Lint Commit Messages, RDP Sidecar Quality, Shell Script Quality, Windows cmd Script Smoke, System-Test Harness (machinery), Test-ID Drift Guard, **PR Gate**                                             |
+| `main` (pending, #3677) | **pending** — an admin applies it when the next release PR into `main` is opened | Same as `develop` (the live set without Windows cmd Script Smoke and Test-ID Drift Guard): Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate** |
+| `develop`               | **proposed** — the maintainer applies it                                         | Lint Commit Messages, Rust Code Quality, Frontend Code Quality, RDP Sidecar Quality, Shell Script Quality, System-Test Harness (machinery), **PR Gate**                                                                                            |
 
 **Renaming or removing a required job.** A required name that no job reports
 any more blocks every PR (GitHub waits for it forever). Test-ID Drift Guard and
@@ -506,20 +524,21 @@ Checks and Windows cmd Script Smoke (lean PR lane, 2026-12-09). Those still
 fail the post-merge push run, which the release gate reads. `main` adopts
 `PR Gate` with its pending set (below).
 
-`main`'s current set predates the slim PR lane (#3325) and still names checks the
-current `develop` workflows no longer run on a PR (the macOS/Windows Build legs,
-`Run Tests (macos-latest)`, the path-filtered Security Audit, which now runs
-post-merge and daily per #3326). It matches the workflows on `main` today, so it
-stays live until the slim lane reaches `main`. The replacement is committed
-ahead of time as `branches.main.pending` in the file (#3677): the same
+`main`'s live set requires two checks that a PR from `develop` can never report
+(audit 2026-12 R-04, #7312): **Test-ID Drift Guard** is no longer a job (it became
+a step of Frontend Code Quality on 2026-12-09), so nothing reports that name any
+more, and **Windows cmd Script Smoke** runs post-merge only. The replacement is
+committed ahead of time as `branches.main.pending` in the file (#3677): the same
 always-reporting set as `develop`, with every other `main` rule unchanged.
 
-**When to apply `main`'s pending set.** A PR's checks run from the PR's own
-workflow files, so the release PR `develop` → `main` is the first PR into `main`
-that runs the slim lane, and it never reports the old macOS/Windows names. With
-`enforce_admins` on, not even an admin could merge it. So the maintainer applies
-the pending set **right after opening the release PR into `main`, before it needs
-to go green** (step in [Pre-Release Checklist](#pre-release-checklist)):
+**When to apply `main`'s pending set (admin step, never automated).** A PR's
+checks run from the PR's own workflow files, so the release PR `develop` → `main`
+waits forever on those two names. With `enforce_admins` on, not even an admin
+could merge it. Changing branch protection is a repository setting, so it stays a
+manual action of the maintainer: no script, workflow or agent applies it, and
+`release-cut.sh prepare` only prints the line. The maintainer applies the pending
+set **right after opening the release PR into `main`, before it needs to go
+green** (step in [Pre-Release Checklist](#pre-release-checklist)):
 
 ```bash
 scripts/internal/apply-branch-protection.sh --branch main --target pending          # dry run
@@ -541,12 +560,22 @@ reported as "not applied yet" only. A branch with a `pending` block reports it a
 (promote it) once it is applied; neither fails the run. Run it locally with
 `node scripts/internal/check-branch-protection.mjs` (uses your `gh` login).
 
+The report also names every **dead check**: a required name that no job in
+`.github/workflows/` reports, in the live settings (`DEAD CHECK main (live)`) and in
+the file's own sets. It does not fail the run, because only an admin can fix the
+live settings; the per-PR unit test `check-branch-protection.test.mjs` fails when
+`develop`'s set, or the set `main` is about to get, names a job that does not exist.
+A job that exists but never runs on a PR (post-merge only) is not detected: check
+the job's `if` when you add a name.
+
 Reading branch protection needs repository **admin read**, which the workflow's
 `GITHUB_TOKEN` cannot be granted. Create a fine-grained personal access token
 limited to this repository with **Administration: Read-only** (no other
 permission) and store it as the `BRANCH_PROTECTION_TOKEN` Actions secret.
-Without the secret the workflow skips with a notice; with a secret that cannot
-read, it fails.
+Without the secret nothing is compared: the checker reports each branch as
+`NOT CHECKED` with a warning, never as a match, and a secret that cannot read fails
+the run. The secret is not set today, so the weekly run does not detect drift;
+run the checker locally before a release.
 
 **Applying.** A repository admin applies the file with
 [`scripts/internal/apply-branch-protection.sh`](../scripts/internal/apply-branch-protection.sh).
@@ -723,6 +752,13 @@ every install. `mirror-fallback.sh` probes those mirrors and rewrites the list t
 ones, plus fallback mirrors outside `ubuntu.com` that also carry the `-security` pocket. apt still
 verifies the signed `InRelease` files against the Ubuntu keyring. When no mirror answers, the step
 fails with an `APT mirrors unreachable` error annotation.
+
+It also takes the runner image's third-party apt sources out of the way. `third-party-sources.sh`
+moves every source that is not an Ubuntu one (for example `packages.microsoft.com`) to
+`/etc/apt/sources.list.d.ci-disabled/` before anything downloads. One broken external repository
+otherwise fails the package-list refresh of a job that installs nothing from it. A job that needs a
+third-party repository adds it after the action. Last, `update-with-retry.sh` refreshes the package
+lists once, up to three times with a growing pause.
 
 ### Git hooks
 
@@ -1546,9 +1582,10 @@ change instead of making it.
 ```bash
 scripts/internal/release-cut.sh prepare X.Y.Z   # preflight, date CHANGELOG, open the PR into main
 # merge the PR with a merge commit: gh pr merge <PR> --merge
-scripts/internal/release-cut.sh gate X.Y.Z      # push runs + Release Candidate + gate, prints tag commands
+scripts/internal/release-cut.sh gate X.Y.Z      # push runs + rehearsal + Release Candidate + gate, prints tag commands
 # run the two printed tag commands (git tag -a vX.Y.Z <sha> ... / git push origin vX.Y.Z)
 scripts/internal/release-cut.sh watch X.Y.Z     # follow the Release run, summarise its key jobs
+scripts/internal/release-cut.sh backmerge X.Y.Z # after the release: open the PR that merges main back into develop
 ```
 
 - **`prepare`** needs a clean `develop` equal to `origin/develop`. It refuses when
@@ -1556,24 +1593,57 @@ scripts/internal/release-cut.sh watch X.Y.Z     # follow the Release run, summar
   `docs/changes` fragment is left ([Finalize Changelog](#finalize-changelog)), when
   `release-check.sh --versions-only --expect-version X.Y.Z` fails
   ([Version Bump](#version-bump)) or when `CHANGELOG.md` has no `## [X.Y.Z]` section. It
-  reports every failed check at once. Then it dates the `## [X.Y.Z] - Unreleased` heading,
-  commits `chore: release vX.Y.Z` on `chore/release-X.Y.Z`, pushes it, checks the push
-  with `git ls-remote` and opens the PR into `main`. While `.github/branch-protection.json`
-  still has a `pending` block for `main`, it prints the
+  also refuses unless develop is ready to be released (#7311,
+  [`release-cut-readiness.mjs`](../scripts/internal/release-cut-readiness.mjs), read-only):
+
+  | Entry condition                                    | What counts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Fix                                                                                         |
+  | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+  | A fresh, green [release dry run](#release-dry-run) | The newest dry run on develop whose commit contains the last change to `.github/workflows/release*.yml`, `src-tauri/tauri*.conf.json` (the updater public key), `scripts/internal/release-*` (the stable-channel rule) or `scripts/internal/updater-*`. It must have started after the `TAURI_SIGNING_PRIVATE_KEY` secrets and the `TERMIHUB_STABLE_RELEASE` variable last changed, and **Sign Updater Bundles**, **Updater Manifest**, **Check Release Assets** and the five dry-run install smokes must be `success` (a skipped job does not count) | `gh workflow run release.yml --ref develop -f dry_run=true`                                 |
+  | A green nightly System Integration                 | The newest finished dispatched `system-integration.yml` run on develop, at most 48 hours old. The Release Candidate runs the same lanes, so a red nightly means `gate` would stall on a commit that is already on `main`                                                                                                                                                                                                                                                                                                                              | fix it on develop; `gh workflow run system-integration.yml --ref develop -f branch=develop` |
+  | A green [Update Rehearsal](#in-app-updater)        | The newest `update-rehearsal.yml` run on develop (dispatch or push), finished, at most eight days old                                                                                                                                                                                                                                                                                                                                                                                                                                                 | fix it on develop; `gh workflow run update-rehearsal.yml --ref develop`                     |
+
+  Why the dry run must be fresh: the publishing half of `release.yml` (create-release, the
+  uploads, agent signing, verify-release, publish, mark-latest) only ever runs on a real
+  tag, which cannot be taken back. A dry run is the only rehearsal of everything before
+  it, and one that predates the updater key or the channel rule rehearsed a different
+  workflow. The driver's own files (`release-cut*`) and unit tests do not make a dry run
+  stale.
+
+  It reports every failed check at once. Then it dates the `## [X.Y.Z] - Unreleased`
+  heading, commits `chore: release vX.Y.Z` on `chore/release-X.Y.Z`, pushes it, checks the
+  push with `git ls-remote` and opens the PR into `main`. The push runs the pre-push hook
+  (`ci-local.sh --quick`, a few minutes) and shows its output. If the push fails, `prepare`
+  switches back to `develop` and deletes the local release branch, so nothing is left
+  half-done: fix the cause and run `prepare` again. A release branch left behind by an
+  interrupted run is cut again as long as it holds nothing but the release commit. While
+  `.github/branch-protection.json` still has a `pending` block for `main`, it prints the
   `apply-branch-protection.sh --branch main --target pending --apply` line for the admin.
   It never runs that line itself.
-- **`gate`** needs the release PR to be `MERGED` (`--pr <N>` picks a PR by number). It waits
-  for the merge commit's Code Quality, Dev Build and Security Audit push runs, re-running a
-  `cancelled` one once. If no Release Candidate run exists on the commit, it dispatches
-  `release-candidate.yml --ref main` and waits for that run. It refuses to dispatch when
-  `main` has moved past the merge commit. Then it runs the
-  [release integration gate](#release-integration-gate) and prints the tag commands. A
-  red run stops it with the `gh run rerun <id> --failed` line.
+
+- **`gate`** needs the release PR to be `MERGED` (`--pr <N>` picks a PR by number). It
+  waits for all six lanes the [release integration gate](#release-integration-gate)
+  requires on the merge commit: the Code Quality, Build, Dev Build and Security Audit push
+  runs (re-running a `cancelled` one once), the Update Rehearsal and the Release
+  Candidate. The two dispatched lanes have no push trigger on `main`: when no run exists on
+  the commit, it dispatches `update-rehearsal.yml --ref main` at the start (it runs
+  alongside the push runs) and `release-candidate.yml --ref main` once the push runs are
+  green (the candidate installs the commit's Dev Build). It refuses to dispatch when
+  `main` has moved past the merge commit. Then it runs the gate and prints the tag
+  commands. A red run stops it with the `gh run rerun <id> --failed` line.
 - **`watch`** follows the tag's Release run and summarises Verify Integration Lanes,
   Verify Release Assets, Publish Release, the five install smokes and Mark Latest Release.
-  For a failed smoke it prints `gh run rerun <id> --failed`.
+  For a failed smoke it prints `gh run rerun <id> --failed`. After a green run it prints
+  the after-release steps, the back-merge first.
+- **`backmerge`** runs after the release, on a clean `develop` equal to `origin/develop`.
+  The dated changelog commit and the release merge commit exist only on `main`; until they
+  are on `develop`, the next `prepare` refuses on ancestry (this is how #6273 arose). It
+  merges `origin/main` into `chore/back-merge-X.Y.Z` with a merge commit (git's own
+  `Merge …` message), pushes it and opens the PR into `develop`. You merge that PR with
+  `gh pr merge <PR> --merge`. If `main` does not merge cleanly, or the push fails, it
+  aborts, switches back to `develop`, deletes the local branch and prints the manual steps.
+  When `origin/main` is already an ancestor of `develop` it does nothing.
 
-The script **never** tags, merges, creates or edits a release, or changes repository
+The script **never** tags, merges a PR, creates or edits a release, or changes repository
 settings. The sections below are the manual reference for what it automates.
 
 ### Pre-Release Checklist
@@ -1589,12 +1659,21 @@ Before creating a release, run the quality scripts and verify:
 - [ ] `./scripts/release-check.sh` (Windows: `scripts\release-check.cmd`) reports
       **READY** on the exact commit you will tag, on `main` or `release/*` (see
       [What release-check gates on](#what-release-check-gates-on))
-- [ ] **Right after opening the release PR into `main`** (before it has to go green), a
-      repository admin applies `main`'s pending required checks, if
-      `.github/branch-protection.json` still has a `branches.main.pending` block:
+- [ ] **Admin step, right after opening the release PR into `main`** (before it has to go
+      green): the maintainer applies `main`'s pending required checks, if
+      `.github/branch-protection.json` still has a `branches.main.pending` block. Look at the
+      dry run first, then write it:
+      `scripts/internal/apply-branch-protection.sh --branch main --target pending` and
       `scripts/internal/apply-branch-protection.sh --branch main --target pending --apply`.
-      Without it the release PR waits forever on checks the slim lane no longer runs
+      Without it the release PR waits forever: live `main` requires `Test-ID Drift Guard`,
+      which no job reports any more, and `Windows cmd Script Smoke`, which no PR runs.
+      Nothing applies it automatically; then tick its box in the release PR body
       (see [Required checks per branch](#required-checks-per-branch))
+- [ ] **X11 licensing sign-off.** The maintainer runs the
+      [compliance checklist](licensing.md#compliance-checklist-run-before-any-release-that-installsinvokes-an-x-server)
+      and records the sign-off by ticking the `X11 licensing: maintainer sign-off` line in the
+      release PR body before merging (`release-cut.sh prepare` writes the line; exact wording
+      in [Licensing → Maintainer sign-off](licensing.md#maintainer-sign-off))
 - [ ] The [agent update signing key](#agent-update-signing-key) is configured (the release workflow refuses to run otherwise)
 - [ ] The [in-app updater signing key](#updater-signing-key) is set up, or you accept that this
       release ships without `latest.json` (installed copies then keep "Open downloads page";
@@ -1613,10 +1692,16 @@ Before creating a release, run the quality scripts and verify:
       if the UI changed. They are taken in the visual harness from fixture data only
       (`tests/visual/readmeScreenshots.spec.ts`), so no real host, name or key can show up
 - [ ] No known release-blocking issues remain
+- [ ] Before `release-cut.sh prepare`: a green [release dry run](#release-dry-run) newer than
+      the last change to the release workflows, the Tauri bundle configs, the release and
+      updater scripts and the updater signing secrets; a green nightly System Integration on
+      `develop`; and a green Update Rehearsal on `develop`. `prepare` checks all three and
+      refuses otherwise (see [Cutting a release](#cutting-a-release-in-three-commands))
 - [ ] The [release integration gate](#release-integration-gate) is satisfied on the exact
-      commit you will tag: a green **Release Candidate: Full Integration** run and green
-      post-merge **Code Quality** and **Dev Build** push runs (the Release workflow refuses to
-      publish otherwise)
+      commit you will tag: green **Release Candidate: Full Integration** and **Update
+      Rehearsal** runs dispatched on it and green post-merge **Code Quality**, **Build**,
+      **Dev Build** and **Security Audit** push runs (the Release workflow refuses to publish
+      otherwise; `release-cut.sh gate` waits for all six)
 - [ ] Every crate on the [untrusted-input parser watchlist](supply-chain.md#untrusted-input-parser-watchlist)
       is on its latest compatible release, and its advisories and changelog since the last
       release were reviewed (a watchlist advisory outranks any general dependency bump)
@@ -1637,7 +1722,7 @@ a warning:
 | Marketing drafts              | A warning when a `docs/marketing/*.md` draft's "Last verified" commit is behind `HEAD` (commits that touch only `docs/marketing/` do not count): re-verify it before folding it into `README.md` / `CHANGELOG.md`                                                                                                              |
 | Unit tests, coverage, quality | `pnpm test`, `cargo test --workspace`, the [coverage ratchet](testing.md#coverage-ratchet) and `scripts/check.sh`                                                                                                                                                                                                              |
 | Git state                     | A clean tree on `main` or `release/*` that contains `origin/main` (`scripts/internal/release-main-ancestry.mjs`; otherwise the release PR into `main` conflicts, so merge `main` back into `develop` first)                                                                                                                    |
-| Integration / system tests    | The [release integration gate](#release-integration-gate), run locally: green Release Candidate, Code Quality, Dev Build and Security Audit runs on `HEAD`. Needs `gh`, logged in, and `HEAD` pushed. On failure it prints the exact `gh workflow run release-candidate.yml --ref …` command                                   |
+| Integration / system tests    | The [release integration gate](#release-integration-gate), run locally: green Release Candidate, Update Rehearsal, Code Quality, Build, Dev Build and Security Audit runs on `HEAD`. Needs `gh`, logged in, and `HEAD` pushed. On failure it prints the exact `gh workflow run … --ref …` commands                             |
 | TODO/FIXME/HACK markers       | No comment marker in shipped source (`src`, `src-tauri/src`, `core/src`, `agent/src`, `plugin-api/src`, `rdp-sidecar/src`) unless it is listed, with a reason, in [`scripts/release-marker-allowlist.json`](../scripts/release-marker-allowlist.json). An allowlist entry that no longer matches any marker also fails         |
 | Bundle build + smoke test     | `scripts/build.sh` (`build.cmd`) builds the real installer, which must exist, and `scripts/smoke-test.sh` (`smoke-test.cmd`) launches the built app from it. Needs a desktop session (headless Linux uses `xvfb-run` if installed), and no other termiHub instance may be running, because the smoke test refuses to share one |
 
@@ -1938,6 +2023,7 @@ exact commit:
 | [Dev Build](../.github/workflows/dev-build.yml) (post-merge push run on that commit)           | `push`              | the full app build on all five platforms plus all seven agent binaries, incl. Windows x64 and ARM64 (CI-015, #4302)                                                                                                                                                                      |
 | [Security Audit](../.github/workflows/security-audit.yml) (post-merge push run on that commit) | `push`              | cargo audit/deny, the pnpm production and full-tree audits, the pnpm-overrides check and the third-party notices gate (#4282)                                                                                                                                                            |
 | [Build](../.github/workflows/build.yml) (post-merge push run on that commit)                   | `push`              | the Linux release compile and Vite production bundle plus its release-binary guards: plugin-runner digest, no test-bridge code, shell-integration CLI smoke (#7025; post-merge only since the lean PR lane)                                                                              |
+| [Update Rehearsal](../.github/workflows/update-rehearsal.yml)                                  | `workflow_dispatch` | the in-app updater end to end with a throw-away key: a tampered update is refused and a signed one installs in place (AppImage, macOS `.app`, Windows MSI). It has no push trigger on `main`, so it is dispatched on the release ref like the candidate (#7311)                          |
 
 The newest run decides, so a later red re-run outranks an earlier green one. A run that is
 still in progress fails the gate too.
@@ -2108,6 +2194,15 @@ After the workflow completes:
       older copy update itself through **Settings ▸ Updates ▸ Download and install**
 - [ ] Spot-check provenance on the downloaded artifact:
       `gh attestation verify <file> --repo armaxri/termiHub`
+- [ ] **Merge `main` back into `develop`** (#6273): `scripts/internal/release-cut.sh backmerge X.Y.Z`
+      opens the PR; merge it with a merge commit (`gh pr merge <PR> --merge`), never squash
+      or rebase. Without it `develop` keeps `## [X.Y.Z] - Unreleased`, and the next
+      `release-cut.sh prepare` (a security fix, say) refuses on ancestry when speed matters
+- [ ] After the back-merge, `CHANGELOG.md` on `develop` shows `## [X.Y.Z] - YYYY-MM-DD` under an
+      empty `## [Unreleased]` heading: that is the open state of the next cycle. New work
+      keeps going into `docs/changes/` fragments, never into `CHANGELOG.md`
+- [ ] If `main`'s pending required checks were applied for this release, promote them in
+      `.github/branch-protection.json` (see [Required checks per branch](#required-checks-per-branch))
 
 ### Verifying Release Artifacts
 
@@ -2758,6 +2853,11 @@ For urgent bug fixes on a released version:
    `docs/changes/` fragment flow (there is no `develop` integration window to consolidate over)
 5. Merge to `main` via PR
 6. Tag and push (same process as above)
+7. Merge `main` back into `develop` with a merge commit, as after every release:
+   `scripts/internal/release-cut.sh backmerge X.Y.Z+1` opens the PR. The hotfix's
+   `CHANGELOG.md` section then sits below `## [Unreleased]` on `develop`. If the fix
+   conflicts with newer work on `develop`, the script aborts and prints the manual
+   merge; resolve it there, never by rebasing
 
 ---
 

@@ -1,11 +1,12 @@
 // Executes scripts/internal/release-cut.sh (#6274) for real, in a scratch git
 // repository with a bare "origin", against a stub `gh` on PATH. Every refusal
-// path and the happy path of prepare, gate and watch are covered, and every
-// test checks the script never tags.
+// path and the happy path of prepare, gate, watch and backmerge are covered, and
+// every test checks the script never tags.
 //
 // The scratch repo carries a copy of the real script (it resolves the repo root
-// from its own path) plus stubs for scripts/release-check.sh and
-// scripts/internal/release-integration-gate.mjs, so nothing reaches GitHub.
+// from its own path) and of release-cut-readiness.mjs, plus stubs for
+// scripts/release-check.sh and scripts/internal/release-integration-gate.mjs, so
+// nothing reaches GitHub.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -27,11 +28,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCRIPT = path.join(ROOT, "scripts/internal/release-cut.sh");
 const CHANNEL = path.join(ROOT, "scripts/internal/release-channel.sh");
+const READINESS = ["release-cut-readiness.mjs", "is-main-module.mjs"];
 
 /**
  * Stub `gh`. Logs every call to $GH_LOG and answers from files in $GH_STATE:
- * pr-list / pr-view / jobs hold pre-shaped --jq output; runs-<workflow> holds
+ * pr-list (pr-list-develop for --base develop) / pr-view / jobs hold pre-shaped --jq output; runs-<workflow> holds
  * one `gh run list` answer per call (the last line repeats, "none" = no run).
+ * The readiness checks of prepare ask for JSON, so their state (runs-release.yml,
+ * runs-system-integration.yml, runs-update-rehearsal.yml, jobs, secrets) holds
+ * one JSON document per line.
  */
 const STUB_GH = `#!/usr/bin/env bash
 echo "$*" >> "$GH_LOG"
@@ -39,13 +44,20 @@ st="$GH_STATE"
 case "$1 $2" in
   "auth token") echo stub-token ;;
   "repo view") echo owner/repo ;;
-  "pr list") cat "$st/pr-list" 2>/dev/null || true ;;
+  "pr list")
+    case " $* " in
+      *" --base develop "*) cat "$st/pr-list-develop" 2>/dev/null || true ;;
+      *) cat "$st/pr-list" 2>/dev/null || true ;;
+    esac
+    ;;
   "pr view") cat "$st/pr-view" ;;
   "pr create") echo https://github.com/owner/repo/pull/77 ;;
   "workflow run") ;;
   "run rerun") ;;
   "run view") cat "$st/jobs" ;;
   "variable get") [ -f "$st/variable" ] || exit 1; cat "$st/variable" ;;
+  "variable list") echo "[]" ;;
+  "secret list") cat "$st/secrets" 2>/dev/null || echo "[]" ;;
   "run list")
     wf=""
     prev=""
@@ -143,6 +155,12 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
     chmodSync(path.join(work, "scripts/internal/release-cut.sh"), 0o755);
     copyFileSync(CHANNEL, path.join(work, "scripts/internal/release-channel.sh"));
     chmodSync(path.join(work, "scripts/internal/release-channel.sh"), 0o755);
+    for (const file of READINESS) {
+      copyFileSync(
+        path.join(ROOT, "scripts/internal", file),
+        path.join(work, "scripts/internal", file)
+      );
+    }
     git(["add", "-A"]);
     git(["commit", "--quiet", "-m", "chore: initial"]);
     git(["remote", "add", "origin", origin]);
@@ -150,6 +168,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
     git(["switch", "--quiet", "-c", "develop"]);
     git(["commit", "--quiet", "--allow-empty", "-m", "feat: develop work"]);
     git(["push", "--quiet", "-u", "origin", "develop"]);
+    readyToCut();
   });
 
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -185,11 +204,66 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
     return { ...result, out: result.stdout + result.stderr, calls };
   }
 
+  /** The gh calls of a run that are not read-only lookups (prepare's entry conditions). */
+  const changingCalls = (r) =>
+    r.calls.filter((c) => !/^(run list|run view|secret list|variable list) /.test(c));
+
   const remoteHead = (branch) =>
     git(["ls-remote", "--heads", "origin", `refs/heads/${branch}`]).split("\t")[0];
 
   const setRuns = (workflow, ...lines) =>
     writeFileSync(path.join(state, `runs-${workflow}`), lines.join("\n") + "\n");
+
+  // --- prepare's entry conditions (#7311), as `gh ... --json` answers ---------
+
+  const DRY_RUN_JOBS = [
+    "Sign Updater Bundles",
+    "Updater Manifest",
+    "Check Release Assets",
+    "Install smoke - Linux x64 (dry run) / smoke",
+    "Install smoke - Linux arm64 (dry run) / smoke",
+    "Install smoke - macOS (dry run) / smoke (arm64)",
+    "Install smoke - macOS (dry run) / smoke (x64)",
+    "Install smoke - Windows x64 (dry run) / smoke",
+    "Install smoke - Windows arm64 agent (dry run) / smoke",
+  ];
+
+  const ghRun = (overrides = {}) => ({
+    databaseId: 500,
+    status: "completed",
+    conclusion: "success",
+    event: "workflow_dispatch",
+    createdAt: new Date().toISOString(),
+    url: "https://x/500",
+    ...overrides,
+  });
+
+  const setJsonRuns = (workflow, ...runs) => setRuns(workflow, JSON.stringify(runs));
+
+  const setDryRunJobs = (overrides = {}) =>
+    writeFileSync(
+      path.join(state, "jobs"),
+      JSON.stringify(
+        DRY_RUN_JOBS.map((name) => ({ name, conclusion: overrides[name] ?? "success" }))
+      ) + "\n"
+    );
+
+  /** A green release dry run on develop's tip, a green nightly and a green rehearsal. */
+  function readyToCut() {
+    setJsonRuns("release.yml", ghRun({ headSha: git(["rev-parse", "develop"]) }));
+    setJsonRuns("system-integration.yml", ghRun({ databaseId: 501 }));
+    setJsonRuns("update-rehearsal.yml", ghRun({ databaseId: 502, event: "push" }));
+    setDryRunJobs();
+  }
+
+  /** Land a commit on develop (and origin) that changes `rel`. */
+  function landOnDevelop(rel, content = "changed\n") {
+    write(rel, content);
+    git(["add", "-A"]);
+    git(["commit", "--quiet", "-m", `feat: change ${rel}`]);
+    git(["push", "--quiet", "origin", "develop"]);
+    return git(["rev-parse", "HEAD"]);
+  }
 
   /** Merge the release branch into origin/main as the PR would; returns the merge sha. */
   function mergeReleaseIntoMain() {
@@ -208,13 +282,17 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
     setRuns("code-quality.yml", "1 completed success");
     setRuns("dev-build.yml", "2 completed success");
     setRuns("security-audit.yml", "3 completed success");
+    setRuns("build.yml", "4 completed success");
+    setRuns("update-rehearsal.yml", "6 completed success");
   };
 
   describe("arguments", () => {
     it("--help exits 0 and prints the usage", () => {
       const r = run(["--help"]);
       expect(r.status).toBe(0);
-      expect(r.stdout).toContain("Usage: scripts/internal/release-cut.sh <prepare|gate|watch>");
+      expect(r.stdout).toContain(
+        "Usage: scripts/internal/release-cut.sh <prepare|gate|watch|backmerge> <X.Y.Z>"
+      );
       // The whole header comment, through its last line.
       expect(r.stdout).toContain("RELEASE_CUT_DATE (CHANGELOG date, default today).");
     });
@@ -246,6 +324,30 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.stdout).toContain("scripts/internal/release-cut.sh gate 1.2.3");
       // Never merges, never touches settings.
       expect(r.calls.some((c) => /^(pr merge|api)/.test(c))).toBe(false);
+    });
+
+    // #7312 (R-07): the maintainer records the X11 licensing sign-off in the
+    // release PR. The wording is fixed and docs/licensing.md quotes it.
+    it("puts the X11 sign-off and the admin protection step into the release PR body", () => {
+      const r = run(["prepare", "1.2.3", "--dry-run"]);
+      expect(r.status, r.out).toBe(0);
+      const body = r.stdout
+        .split("\n")
+        .filter((l) => l.startsWith("[dry-run]   | "))
+        .map((l) => l.slice("[dry-run]   | ".length));
+      const signoff = body.find((l) => l.startsWith("- [ ] X11 licensing: maintainer sign-off"));
+      expect(signoff).toBeDefined();
+      // Unchecked: only the maintainer ticks it.
+      expect(body.some((l) => /^- \[x\]/i.test(l))).toBe(false);
+      const licensing = readFileSync(path.join(ROOT, "docs/licensing.md"), "utf8");
+      const documented = licensing.match(/```markdown\n(- \[ \] X11 licensing: [^`]+?)\n```/);
+      expect(documented, "docs/licensing.md quotes the sign-off line").not.toBeNull();
+      expect(signoff).toBe(documented[1].replace(/\s*\n\s*/g, " "));
+      expect(licensing).not.toMatch(/counsel/i);
+      expect(body.join("\n")).toContain(
+        "apply-branch-protection.sh --branch main --target pending --apply"
+      );
+      expect(r.stdout).toContain("Record the X11 licensing sign-off");
     });
 
     it("--dry-run changes nothing and prints what it would do", () => {
@@ -329,6 +431,223 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.calls.some((c) => c.startsWith("pr create"))).toBe(true);
     });
 
+    // #7311 / R-01, R-02: the publishing half of release.yml must not meet a new
+    // signing path, a red nightly or an unproven updater on the real tag.
+    describe("entry conditions (#7311)", () => {
+      const refused = (r) => {
+        expect(r.status, r.out).toBe(1);
+        expect(r.stderr).toContain("preflight failed; nothing was changed");
+        expect(remoteHead("chore/release-1.2.3")).toBe("");
+        expect(git(["branch", "--list", "chore/*"])).toBe("");
+        expect(r.calls.some((c) => /^(pr create|workflow run|run rerun)/.test(c))).toBe(false);
+      };
+
+      it("reports the green dry run and lanes it found", () => {
+        const r = run(["prepare", "1.2.3", "--dry-run"]);
+        expect(r.status, r.out).toBe(0);
+        expect(r.stdout).toMatch(/ok: release dry run 500 .* is green and newer than [0-9a-f]{9}/);
+        expect(r.stdout).toContain("ok: nightly System Integration on develop: run 501 is green");
+        expect(r.stdout).toContain("ok: Update Rehearsal on develop: run 502 is green");
+      });
+
+      it("refuses when no release dry run exists", () => {
+        setRuns("release.yml", "[]");
+        const r = run(["prepare", "1.2.3"]);
+        refused(r);
+        expect(r.stderr).toContain("FAIL: no release dry run has ever run on develop");
+        expect(r.stderr).toContain(
+          "fix: gh workflow run release.yml --ref develop -f dry_run=true"
+        );
+      });
+
+      it.each([
+        ["a release workflow", ".github/workflows/release.yml"],
+        ["a release smoke workflow", ".github/workflows/release-linux-smoke.yml"],
+        ["the updater public key", "src-tauri/tauri.updater.conf.json"],
+        ["a Tauri bundle config", "src-tauri/tauri.conf.json"],
+        ["the stable-channel rule", "scripts/internal/release-channel.sh"],
+        ["an updater script", "scripts/internal/updater-signing.sh"],
+      ])("refuses a green dry run that predates a change to %s", (_what, rel) => {
+        const touch = landOnDevelop(rel);
+        const r = run(["prepare", "1.2.3"]);
+        refused(r);
+        expect(r.stderr).toContain(`is older than ${touch.slice(0, 9)}`);
+        // A dry run on the new tip clears it.
+        setJsonRuns("release.yml", ghRun({ headSha: touch }));
+        expect(run(["prepare", "1.2.3", "--dry-run"]).status).toBe(0);
+      });
+
+      it.each([
+        ["the cut driver", "scripts/internal/release-cut.sh"],
+        ["a unit test", "scripts/internal/release-channel.test.mjs"],
+        ["application code", "src/App.tsx"],
+      ])("keeps the dry run fresh after a change to %s", (_what, rel) => {
+        landOnDevelop(rel, "# not graded by the dry run\n");
+        const r = run(["prepare", "1.2.3", "--dry-run"]);
+        expect(r.status, r.out).toBe(0);
+      });
+
+      it("refuses a red or unfinished dry run, even after an earlier green one", () => {
+        const headSha = git(["rev-parse", "develop"]);
+        setJsonRuns(
+          "release.yml",
+          ghRun({ headSha, createdAt: "2026-12-01T00:00:00Z" }),
+          ghRun({ headSha, databaseId: 510, conclusion: "failure" })
+        );
+        let r = run(["prepare", "1.2.3"]);
+        refused(r);
+        expect(r.stderr).toContain("release dry run 510 concluded 'failure'");
+        setJsonRuns("release.yml", ghRun({ headSha, status: "in_progress", conclusion: "" }));
+        r = run(["prepare", "1.2.3"]);
+        refused(r);
+        expect(r.stderr).toContain("release dry run 500 is still in_progress");
+      });
+
+      it("refuses a dry run whose updater signing was skipped or whose smoke is red", () => {
+        setDryRunJobs({
+          "Sign Updater Bundles": "skipped",
+          "Install smoke - macOS (dry run) / smoke (x64)": "failure",
+        });
+        const r = run(["prepare", "1.2.3"]);
+        refused(r);
+        expect(r.stderr).toContain("'Sign Updater Bundles' concluded 'skipped'");
+        expect(r.stderr).toContain(
+          "'Install smoke - macOS (dry run) / smoke (x64)' concluded 'failure'"
+        );
+      });
+
+      it("refuses when the updater signing secret changed after the dry run", () => {
+        writeFileSync(
+          path.join(state, "secrets"),
+          JSON.stringify([{ name: "TAURI_SIGNING_PRIVATE_KEY", updatedAt: "2999-01-01T00:00:00Z" }])
+        );
+        const r = run(["prepare", "1.2.3"]);
+        refused(r);
+        expect(r.stderr).toContain("the secret TAURI_SIGNING_PRIVATE_KEY changed");
+      });
+
+      it("refuses a red nightly System Integration on develop (R-02)", () => {
+        setJsonRuns("system-integration.yml", ghRun({ databaseId: 501, conclusion: "failure" }));
+        const r = run(["prepare", "1.2.3"]);
+        refused(r);
+        expect(r.stderr).toContain(
+          "FAIL: nightly System Integration on develop: run 501 concluded 'failure'"
+        );
+      });
+
+      it("refuses a nightly that is too old to count", () => {
+        setJsonRuns("system-integration.yml", ghRun({ createdAt: "2020-01-01T05:05:00Z" }));
+        const r = run(["prepare", "1.2.3"]);
+        refused(r);
+        expect(r.stderr).toContain("older than 48 h");
+      });
+
+      it("refuses a red, running or missing Update Rehearsal", () => {
+        setJsonRuns("update-rehearsal.yml", ghRun({ databaseId: 502, conclusion: "failure" }));
+        let r = run(["prepare", "1.2.3"]);
+        refused(r);
+        expect(r.stderr).toContain("Update Rehearsal on develop: run 502 concluded 'failure'");
+        setJsonRuns(
+          "update-rehearsal.yml",
+          ghRun({ databaseId: 503, status: "in_progress", conclusion: "", event: "push" }),
+          ghRun({ databaseId: 502, createdAt: "2026-12-01T00:00:00Z" })
+        );
+        r = run(["prepare", "1.2.3"]);
+        refused(r);
+        expect(r.stderr).toContain("run 503 is still in_progress");
+        setRuns("update-rehearsal.yml", "[]");
+        r = run(["prepare", "1.2.3"]);
+        refused(r);
+        expect(r.stderr).toContain("Update Rehearsal on develop: no finished run found");
+      });
+
+      it("reports the entry conditions together with the other preflight failures", () => {
+        write("docs/changes/feature/x.md", "### Added\n");
+        git(["add", "-A"]);
+        git(["commit", "--quiet", "-m", "docs: fragment"]);
+        git(["push", "--quiet", "origin", "develop"]);
+        setRuns("release.yml", "[]");
+        setJsonRuns("system-integration.yml", ghRun({ conclusion: "failure" }));
+        const r = run(["prepare", "1.2.3"]);
+        refused(r);
+        expect(r.stderr).toContain("docs/changes fragment(s) are not consolidated");
+        expect(r.stderr).toContain("no release dry run has ever run");
+        expect(r.stderr).toContain("nightly System Integration on develop");
+      });
+
+      it("stops, without cutting, when gh cannot be read", () => {
+        setRuns("release.yml", "not json");
+        const r = run(["prepare", "1.2.3"]);
+        expect(r.status).toBe(1);
+        expect(r.stderr).toContain("could not read the release dry run and the develop lanes");
+        expect(git(["branch", "--list", "chore/*"])).toBe("");
+      });
+    });
+
+    // R-12: the push runs the pre-push hook; a failure used to leave the release
+    // branch checked out with an unpushed commit that the re-run refused.
+    describe("push failure recovery (R-12)", () => {
+      const hook = () => path.join(work, ".git/hooks/pre-push");
+      function failingPrePush() {
+        mkdirSync(path.dirname(hook()), { recursive: true });
+        writeFileSync(hook(), "#!/bin/sh\necho 'pre-push: clippy said no' >&2\nexit 1\n");
+        chmodSync(hook(), 0o755);
+      }
+
+      it("shows the hook output, returns to develop and leaves nothing behind", () => {
+        failingPrePush();
+        const r = run(["prepare", "1.2.3"]);
+        expect(r.status).toBe(1);
+        // Not --quiet: the hook's own output is the explanation.
+        expect(r.stderr).toContain("pre-push: clippy said no");
+        expect(r.stderr).toContain("git push of chore/release-1.2.3 failed");
+        expect(r.stderr).toContain("Switched back to develop and deleted the local");
+        expect(git(["rev-parse", "--abbrev-ref", "HEAD"])).toBe("develop");
+        expect(git(["status", "--porcelain", "--untracked-files=no"])).toBe("");
+        expect(git(["branch", "--list", "chore/*"])).toBe("");
+        expect(remoteHead("chore/release-1.2.3")).toBe("");
+        expect(readFileSync(path.join(work, "CHANGELOG.md"), "utf8")).toContain(
+          "## [1.2.3] - Unreleased"
+        );
+        expect(r.calls.some((c) => c.startsWith("pr create"))).toBe(false);
+      });
+
+      it("a plain re-run succeeds once the cause is fixed", () => {
+        failingPrePush();
+        expect(run(["prepare", "1.2.3"]).status).toBe(1);
+        rmSync(hook());
+        const r = run(["prepare", "1.2.3"]);
+        expect(r.status, r.out).toBe(0);
+        const head = git(["rev-parse", "chore/release-1.2.3"]);
+        expect(remoteHead("chore/release-1.2.3")).toBe(head);
+        expect(git(["show", `${head}:CHANGELOG.md`])).toContain("## [1.2.3] - 2026-12-24");
+        expect(r.calls.some((c) => c.startsWith("pr create"))).toBe(true);
+      });
+
+      it("cuts again over an unpushed release branch left by an interrupted run", () => {
+        git(["switch", "--quiet", "-c", "chore/release-1.2.3"]);
+        git(["commit", "--quiet", "--allow-empty", "-m", "chore: release v1.2.3"]);
+        git(["switch", "--quiet", "develop"]);
+        const r = run(["prepare", "1.2.3"]);
+        expect(r.status, r.out).toBe(0);
+        expect(r.stdout).toContain("from an interrupted run was never pushed; cutting it again");
+        const head = git(["rev-parse", "chore/release-1.2.3"]);
+        expect(remoteHead("chore/release-1.2.3")).toBe(head);
+        expect(git(["show", `${head}:CHANGELOG.md`])).toContain("## [1.2.3] - 2026-12-24");
+      });
+
+      it("never deletes an unpushed release branch that holds other work", () => {
+        git(["switch", "--quiet", "-c", "chore/release-1.2.3"]);
+        git(["commit", "--quiet", "--allow-empty", "-m", "fix: someone's work"]);
+        const kept = git(["rev-parse", "HEAD"]);
+        git(["switch", "--quiet", "develop"]);
+        const r = run(["prepare", "1.2.3"]);
+        expect(r.status).toBe(1);
+        expect(r.stderr).toContain("holds other commits");
+        expect(git(["rev-parse", "chore/release-1.2.3"])).toBe(kept);
+      });
+    });
+
     it("refuses when not on develop", () => {
       git(["switch", "--quiet", "main"]);
       const r = run(["prepare", "1.2.3"]);
@@ -362,6 +681,8 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       git(["add", "-A"]);
       git(["commit", "--quiet", "-m", "chore: add ancestry guard"]);
       git(["push", "--quiet", "origin", "develop"]);
+      // release-main-ancestry.mjs is a release script: a dry run must grade it.
+      readyToCut();
     }
 
     it("uses release-main-ancestry.mjs when present and passes an up-to-date develop", () => {
@@ -382,7 +703,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.stderr).toContain("origin/main is not an ancestor of develop");
       // The shared guard's own wording and fix hint (not the inline fallback's).
       expect(r.stderr).toContain("so the release PR into main will conflict");
-      expect(r.calls).toEqual([]);
+      expect(changingCalls(r)).toEqual([]);
     });
 
     it("refuses when origin/main is not an ancestor, without the shared guard (#6273)", () => {
@@ -415,7 +736,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.stderr).toContain("docs/changes/README.md is missing on develop (#7216)");
       expect(r.stderr).toContain("git checkout origin/main -- docs/changes/README.md");
       expect(r.stderr).toContain("nothing was changed");
-      expect(r.calls).toEqual([]);
+      expect(changingCalls(r)).toEqual([]);
       expect(remoteHead("chore/release-1.2.3")).toBe("");
     });
 
@@ -475,7 +796,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.status).toBe(1);
       expect(r.stderr).toContain("fragment(s) are not consolidated");
       expect(r.stderr).toContain("version sources are not all");
-      expect(r.calls).toEqual([]);
+      expect(changingCalls(r)).toEqual([]);
       expect(remoteHead("chore/release-1.2.3")).toBe("");
     });
   });
@@ -484,12 +805,19 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
     it("waits for the push runs, dispatches the candidate, gates and prints the tag commands", () => {
       const sha = mergeReleaseIntoMain();
       setRuns("code-quality.yml", "none", "1 in_progress null", "1 completed success");
+      setRuns("build.yml", "none", "4 completed success");
       setRuns("dev-build.yml", "2 completed success");
       setRuns("security-audit.yml", "3 completed success");
+      setRuns("update-rehearsal.yml", "none", "6 in_progress null", "6 completed success");
       setRuns("release-candidate.yml", "none", "9 queued null", "9 completed success");
       const r = run(["gate", "1.2.3"]);
       expect(r.status, r.out).toBe(0);
       expect(r.calls).toContain("workflow run release-candidate.yml --ref main");
+      // #7311: the rehearsal is dispatched on the release commit too, once.
+      expect(
+        r.calls.filter((c) => c === "workflow run update-rehearsal.yml --ref main")
+      ).toHaveLength(1);
+      expect(r.calls.filter((c) => c.startsWith("workflow run"))).toHaveLength(2);
       expect(r.stdout).toContain(`stub gate on ${sha} main`);
       expect(r.stdout).toContain(`git tag -a v1.2.3 ${sha} -m "Release v1.2.3"`);
       expect(r.stdout).toContain("git push origin v1.2.3");
@@ -516,6 +844,52 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       const r = run(["gate", "1.2.3"]);
       expect(r.status, r.out).toBe(0);
       expect(r.calls.some((c) => c.startsWith("workflow run"))).toBe(false);
+    });
+
+    // R-11: the gate requires build.yml; waiting for only four lanes found a red
+    // Build after the hours-long candidate.
+    it("waits for all six lanes the integration gate requires, the candidate last", () => {
+      mergeReleaseIntoMain();
+      greenPushRuns();
+      setRuns("release-candidate.yml", "9 completed success");
+      const r = run(["gate", "1.2.3"]);
+      expect(r.status, r.out).toBe(0);
+      const waited = r.calls
+        .filter((c) => c.startsWith("run list"))
+        .map((c) => c.match(/--workflow (\S+)/)[1]);
+      expect([...new Set(waited)].sort()).toEqual([
+        "build.yml",
+        "code-quality.yml",
+        "dev-build.yml",
+        "release-candidate.yml",
+        "security-audit.yml",
+        "update-rehearsal.yml",
+      ]);
+      expect(waited.at(-1)).toBe("release-candidate.yml");
+    });
+
+    it("stops on a red Build push run before the candidate is dispatched (R-11)", () => {
+      mergeReleaseIntoMain();
+      greenPushRuns();
+      setRuns("build.yml", "4 completed failure");
+      setRuns("release-candidate.yml", "none");
+      const r = run(["gate", "1.2.3"]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("build.yml: run 4 concluded 'failure'");
+      expect(r.stderr).toContain("gh run rerun 4 --failed");
+      expect(r.calls.some((c) => c.startsWith("workflow run release-candidate.yml"))).toBe(false);
+      expect(r.stdout).not.toContain("git tag");
+    });
+
+    it("stops on a red update rehearsal and prints no tag command", () => {
+      mergeReleaseIntoMain();
+      greenPushRuns();
+      setRuns("update-rehearsal.yml", "6 completed failure");
+      setRuns("release-candidate.yml", "9 completed success");
+      const r = run(["gate", "1.2.3"]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("update-rehearsal.yml: run 6 concluded 'failure'");
+      expect(r.stdout).not.toContain("git tag");
     });
 
     it("re-runs a cancelled push run once and continues when it goes green", () => {
@@ -614,6 +988,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.status, r.out).toBe(0);
       expect(r.stdout).toContain("[dry-run] would run: gh run rerun 2");
       expect(r.stdout).toContain("[dry-run] would run: gh workflow run release-candidate.yml");
+      expect(r.stdout).toContain("build.yml: run 4 is green");
       expect(r.stdout).toContain(
         "[dry-run] would run: node scripts/internal/release-integration-gate.mjs"
       );
@@ -682,6 +1057,12 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.stdout).toMatch(/skipped\s+Mark Latest Release/);
       expect(r.stdout).not.toContain("Build app (linux)");
       expect(r.stdout).not.toContain("gh run rerun");
+      // R-06: the back-merge is the first step after a green release.
+      expect(r.stdout).toContain("Next (after the release):");
+      expect(r.stdout).toMatch(
+        /1\. Merge main back into develop[^\n]*\n\s+scripts\/internal\/release-cut\.sh backmerge 1\.2\.3/
+      );
+      expect(r.stdout).toContain("'## [Unreleased]'");
     });
 
     it("fails a red run and prints the re-run line for a failed smoke", () => {
@@ -692,6 +1073,7 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.status).toBe(1);
       expect(r.stdout).toMatch(/failure\s+Install smoke - macOS/);
       expect(r.stdout).toContain("gh run rerun 5 --failed");
+      expect(r.stdout).not.toContain("backmerge");
     });
 
     it("--dry-run reports one pass without waiting", () => {
@@ -702,6 +1084,117 @@ describeUnix("release-cut.sh (executed against a scratch repo and a stub gh)", (
       expect(r.status, r.stdout + r.stderr).toBe(0);
       expect(r.stdout).toContain("[dry-run] would wait for the Release run of v1.2.3");
       expect(r.calls.filter((c) => c.startsWith("run list"))).toHaveLength(1);
+    });
+  });
+
+  // R-06: nothing merged main back into develop after a release, which is how
+  // #6273 arose (seven commits on main missing from develop).
+  describe("backmerge", () => {
+    it("merges origin/main into a branch with a merge commit, pushes it and opens the PR", () => {
+      const mainSha = mergeReleaseIntoMain();
+      const r = run(["backmerge", "1.2.3"]);
+      expect(r.status, r.out).toBe(0);
+      const head = git(["rev-parse", "chore/back-merge-1.2.3"]);
+      expect(remoteHead("chore/back-merge-1.2.3")).toBe(head);
+      // A real merge commit with git's own capitalised message (commitlint skips it).
+      expect(git(["rev-list", "--parents", "-n", "1", head]).split(" ")).toHaveLength(3);
+      expect(git(["log", "-1", "--format=%s", head])).toMatch(
+        /^Merge remote-tracking branch 'origin\/main'/
+      );
+      execFileSync("git", ["merge-base", "--is-ancestor", mainSha, head], {
+        cwd: work,
+        env: gitEnv,
+      });
+      expect(git(["rev-parse", "--abbrev-ref", "HEAD"])).toBe("develop");
+      // develop itself is untouched: the merge lands through the PR.
+      expect(git(["rev-parse", "develop"])).toBe(git(["rev-parse", "origin/develop"]));
+      const create = r.calls.find((c) => c.startsWith("pr create"));
+      expect(create).toContain("--base develop --head chore/back-merge-1.2.3");
+      expect(r.stdout).toContain("gh pr merge <PR> --merge");
+      expect(r.calls.some((c) => /^(pr merge|api)/.test(c))).toBe(false);
+    });
+
+    it("makes the next prepare pass its ancestry check again", () => {
+      mergeReleaseIntoMain();
+      const before = run(["prepare", "1.2.4", "--dry-run"]);
+      expect(before.status).toBe(1);
+      expect(before.stderr).toContain("origin/main is not an ancestor of develop");
+      expect(run(["backmerge", "1.2.3"]).status).toBe(0);
+      // The maintainer merges the PR with a merge commit.
+      git(["merge", "--quiet", "--no-ff", "--no-edit", "chore/back-merge-1.2.3"]);
+      git(["push", "--quiet", "origin", "develop"]);
+      const after = run(["prepare", "1.2.4", "--dry-run"]);
+      expect(after.stderr).not.toContain("origin/main is not an ancestor");
+    });
+
+    it("does nothing when origin/main is already an ancestor of develop", () => {
+      const r = run(["backmerge", "1.2.3"]);
+      expect(r.status, r.out).toBe(0);
+      expect(r.stdout).toContain("nothing to merge back");
+      expect(git(["branch", "--list", "chore/*"])).toBe("");
+      expect(r.calls).toEqual([]);
+    });
+
+    it("a re-run with the PR open does nothing", () => {
+      mergeReleaseIntoMain();
+      writeFileSync(
+        path.join(state, "pr-list-develop"),
+        "88 https://github.com/owner/repo/pull/88\n"
+      );
+      const r = run(["backmerge", "1.2.3"]);
+      expect(r.status, r.out).toBe(0);
+      expect(r.stdout).toContain("back-merge PR #88 is already open");
+      expect(r.stdout).toContain("gh pr merge 88 --merge");
+      expect(git(["branch", "--list", "chore/*"])).toBe("chore/release-1.2.3");
+    });
+
+    it("aborts a conflicting merge cleanly and says how to resolve it", () => {
+      // main and develop change the same line after their common ancestor.
+      git(["switch", "--quiet", "main"]);
+      write("CHANGELOG.md", CHANGELOG.replace("Something.", "Something on main."));
+      git(["commit", "--quiet", "-am", "fix: on main"]);
+      git(["push", "--quiet", "origin", "main"]);
+      git(["switch", "--quiet", "develop"]);
+      write("CHANGELOG.md", CHANGELOG.replace("Something.", "Something on develop."));
+      git(["commit", "--quiet", "-am", "fix: on develop"]);
+      git(["push", "--quiet", "origin", "develop"]);
+      const r = run(["backmerge", "1.2.3"]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("origin/main does not merge cleanly into develop");
+      expect(r.stderr).toContain("Switched back to develop and deleted the local");
+      expect(git(["rev-parse", "--abbrev-ref", "HEAD"])).toBe("develop");
+      expect(git(["status", "--porcelain"])).toBe("");
+      expect(git(["branch", "--list", "chore/*"])).toBe("");
+      expect(remoteHead("chore/back-merge-1.2.3")).toBe("");
+      expect(r.calls.some((c) => c.startsWith("pr create"))).toBe(false);
+    });
+
+    it("refuses off develop, on a dirty tree and on a develop behind origin", () => {
+      mergeReleaseIntoMain();
+      git(["switch", "--quiet", "main"]);
+      expect(run(["backmerge", "1.2.3"]).stderr).toContain("not on develop");
+      git(["switch", "--quiet", "develop"]);
+      appendFileSync(path.join(work, "CHANGELOG.md"), "x\n");
+      expect(run(["backmerge", "1.2.3"]).stderr).toContain("uncommitted changes");
+      git(["checkout", "--quiet", "--", "CHANGELOG.md"]);
+      git(["commit", "--quiet", "--allow-empty", "-m", "feat: local only"]);
+      const r = run(["backmerge", "1.2.3"]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("develop is not equal to origin/develop");
+    });
+
+    it("--dry-run changes nothing and prints what it would do", () => {
+      mergeReleaseIntoMain();
+      const r = run(["backmerge", "1.2.3", "--dry-run"]);
+      expect(r.status, r.out).toBe(0);
+      expect(r.stdout).toContain(
+        "[dry-run] would run: git merge --quiet --no-ff --no-edit origin/main"
+      );
+      expect(r.stdout).toContain("[dry-run] would run: git push -u origin chore/back-merge-1.2.3");
+      expect(r.stdout).toContain("[dry-run] would run: gh pr create --base develop");
+      expect(git(["branch", "--list", "chore/back-merge*"])).toBe("");
+      expect(remoteHead("chore/back-merge-1.2.3")).toBe("");
+      expect(r.calls.some((c) => c.startsWith("pr create"))).toBe(false);
     });
   });
 });

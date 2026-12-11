@@ -1,7 +1,12 @@
 //! Tests for the AppImage host environment (#7305), over a synthetic
 //! environment: nothing here reads or changes the real one.
+//!
+//! The environments are POSIX ones (`:`-separated lists, `/`-rooted paths),
+//! so the tests that expect an AppImage to be found run on unix only. On
+//! Windows the same environments must find none.
 
 use super::*;
+#[cfg(unix)]
 use std::collections::BTreeMap;
 
 const APPDIR: &str = "/tmp/.mount_termiHabc123";
@@ -67,6 +72,7 @@ fn appimage_env() -> Vec<(OsString, OsString)> {
 }
 
 /// The environment a child ends up with: `base` with `host` applied.
+#[cfg(unix)]
 fn child_env(base: &[(OsString, OsString)], host: &HostEnv) -> BTreeMap<String, String> {
     let mut env: BTreeMap<String, String> = base
         .iter()
@@ -87,6 +93,7 @@ fn child_env(base: &[(OsString, OsString)], host: &HostEnv) -> BTreeMap<String, 
     env
 }
 
+#[cfg(unix)]
 #[test]
 fn a_child_of_the_appimage_gets_the_host_environment() {
     let base = appimage_env();
@@ -105,6 +112,7 @@ fn a_child_of_the_appimage_gets_the_host_environment() {
     assert_eq!(env, expected);
 }
 
+#[cfg(unix)]
 #[test]
 fn nothing_of_the_image_is_left_in_any_value() {
     let base = appimage_env();
@@ -148,6 +156,7 @@ fn an_empty_appdir_changes_nothing() {
     assert!(HostEnv::from_vars(base, Path::new("/usr/bin/termihub")).is_unchanged());
 }
 
+#[cfg(unix)]
 #[test]
 fn the_users_own_values_survive_next_to_the_images() {
     let d = APPDIR;
@@ -172,6 +181,7 @@ fn the_users_own_values_survive_next_to_the_images() {
     assert_eq!(env["NOT_A_PATH"], "http://example.com:8080/x");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_folder_that_only_shares_the_images_prefix_is_kept() {
     let d = APPDIR;
@@ -183,6 +193,7 @@ fn a_folder_that_only_shares_the_images_prefix_is_kept() {
     assert_eq!(child_env(&base, &host)["PATH"], format!("{d}-tools/bin"));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_saved_original_is_restored_and_its_copy_removed() {
     let d = APPDIR;
@@ -214,28 +225,26 @@ fn a_saved_original_is_restored_and_its_copy_removed() {
     assert_eq!(env["EDITOR_ORIG"], "nano");
 }
 
+#[cfg(unix)]
 #[test]
 fn an_appdir_named_through_a_symlink_still_counts() {
-    #[cfg(unix)]
-    {
-        let scratch = tempfile::tempdir().expect("scratch dir");
-        let real = scratch
-            .path()
-            .canonicalize()
-            .expect("resolve")
-            .join("image");
-        std::fs::create_dir_all(real.join("usr/bin")).expect("image dir");
-        let link = scratch.path().join("link");
-        std::os::unix::fs::symlink(&real, &link).expect("symlink");
-        let link_text = link.to_string_lossy().into_owned();
+    let scratch = tempfile::tempdir().expect("scratch dir");
+    let real = scratch
+        .path()
+        .canonicalize()
+        .expect("resolve")
+        .join("image");
+    std::fs::create_dir_all(real.join("usr/bin")).expect("image dir");
+    let link = scratch.path().join("link");
+    std::os::unix::fs::symlink(&real, &link).expect("symlink");
+    let link_text = link.to_string_lossy().into_owned();
 
-        let base = vars(&[
-            ("APPDIR", &link_text),
-            ("PYTHONHOME", &format!("{link_text}/usr/")),
-        ]);
-        let host = HostEnv::from_vars(base.clone(), &real.join("usr/bin/termihub"));
-        assert!(!child_env(&base, &host).contains_key("PYTHONHOME"));
-    }
+    let base = vars(&[
+        ("APPDIR", &link_text),
+        ("PYTHONHOME", &format!("{link_text}/usr/")),
+    ]);
+    let host = HostEnv::from_vars(base.clone(), &real.join("usr/bin/termihub"));
+    assert!(!child_env(&base, &host).contains_key("PYTHONHOME"));
 }
 
 /// The real thing: a child started with the changes applied sees none of the
@@ -283,6 +292,7 @@ fn the_test_process_is_no_appimage() {
     assert_eq!(host_command("true").get_envs().count(), 0);
 }
 
+#[cfg(unix)]
 #[test]
 fn the_appimage_file_is_named_only_for_the_images_own_program() {
     let file = Path::new("/home/me/Apps/termiHub.AppImage");
@@ -311,5 +321,21 @@ fn the_appimage_file_is_named_only_for_the_images_own_program() {
 
 #[test]
 fn this_test_process_runs_from_no_appimage() {
+    assert_eq!(appimage_file(), None);
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_finds_no_appimage_even_in_an_appimage_environment() {
+    let host = HostEnv::from_vars(appimage_env(), Path::new(EXE));
+    assert!(host.is_unchanged());
+    assert_eq!(appimage_file_from(appimage_env(), Path::new(EXE)), None);
+}
+
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn off_linux_the_current_process_is_never_an_appimage() {
+    // No environment could change this: the lookup is skipped entirely.
+    assert_eq!(HostEnv::current(), &HostEnv::default());
     assert_eq!(appimage_file(), None);
 }

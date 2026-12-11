@@ -41,6 +41,7 @@
     "network-traceroute-hop",
     "persistent-session-state-changed",
     "plugin-changed",
+    "recovery-warnings-available",
     "remote-agent-update-pending",
     "remote-desktop-cert-prompt",
     "remote-desktop-clipboard",

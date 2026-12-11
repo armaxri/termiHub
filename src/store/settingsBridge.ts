@@ -17,13 +17,15 @@
  * - **subscribes** to the region diffs and fans the projected view out to the
  *   reader hook ({@link import("./useProjectedSettings").useProjectedSettings}),
  *   caching the latest view for synchronous reads ({@link currentSettingsView});
- * - **dispatches** client-originated mutations into the region via the `settings.*`
- *   intents ({@link mirrorSettingsIntent}) — the optimistic write of the
- *   `appStore` settings command wrappers. Since the reducer removal (#2404) the
- *   `appStore` `settings` / `savedSettings` slice is gone, so this is no longer a
- *   "mirror" of a local slice: it **is** the mutation's client-side transition,
+ * - **dispatches** client-originated transitions into the region via the `settings.*`
+ *   intents ({@link mirrorSettingsIntent}) — an optimistic write shown *ahead* of
+ *   a persist command: the Settings panel's live preview of an edit that is not
+ *   saved yet, and the shell-integration field write. Since the reducer removal
+ *   (#2404) the `appStore` `settings` / `savedSettings` slice is gone, so this is
+ *   no longer a "mirror" of a local slice: it **is** the client-side transition,
  *   applied to the authoritative region ahead of the persist command's
- *   server-side fold (#2386 / #2407).
+ *   server-side fold (#2386 / #2407). Nothing is dispatched *after* a save
+ *   (#7337): the save command's fold is the region's only writer for it.
  *
  * # The settings document is opaque
  *
@@ -286,14 +288,13 @@ export function seedSettingsRegion(settings: AppSettings): Promise<void> {
 /**
  * The `settings.*` intent kinds the mutation cut dispatches (twins of the Rust
  * routes on the {@link import("../../src-tauri/src/settings_projection/store").SettingsStore}):
- * `settings.replace` overwrites the whole document (the `updateSettings` /
- * update-refresh whole-document save), `settings.patch` shallow-merges a partial
- * document (the shell-integration field write), and `settings.reset` restores the
- * default baseline. Unlike the connection/agent cuts — where `*.replace` is the
- * whole-slice mirror only — the settings document is opaque and edited by
- * whole-document save, so `settings.replace` is itself the authoritative mutation
- * for `updateSettings`; {@link seedSettingsRegion} uses the same kind for the
- * appStore→region mirror.
+ * `settings.replace` overwrites the whole document (a Settings-panel preview or
+ * revert that removes a field, which a patch cannot express), `settings.patch`
+ * shallow-merges a partial document (a preview of edited fields, the
+ * shell-integration field write), and `settings.reset` restores the default
+ * baseline. A saved document is not sent with any of them (#7337): the
+ * `save_settings` command folds it. {@link seedSettingsRegion} uses
+ * `settings.replace` to seed the region in tests.
  */
 export type SettingsIntentKind = "settings.replace" | "settings.patch" | "settings.reset";
 

@@ -15,7 +15,6 @@ import {
 import { saveShellIntegrationSettings } from "@/services/api";
 import { applyEffectiveTheme } from "@/services/workspaceSettings";
 import { currentSettingsView, mirrorSettingsIntent } from "@/store/settingsBridge";
-import { diffSettings, patchRemovesField } from "@/store/settingsPatch";
 import { frontendLog } from "@/utils/frontendLog";
 import { readConfigBoolean } from "@/utils/connectionConfigFields";
 import { errorMessage } from "@/utils/errorMessage";
@@ -28,8 +27,10 @@ import { t, tf } from "@/i18n/catalog";
  * persisted `AppSettings` document is region-authoritative (#2404) — it lives only
  * in the shared `settings` projection region, read via `useProjectedSettings()` /
  * `currentSettingsView()` — so this slice holds no state: both actions are thin
- * command wrappers that persist through the backend and dispatch the optimistic
- * `settings.*` intent, relying on the server-side fold (#2386 / #2407).
+ * command wrappers that persist through the backend, which folds the saved
+ * document into the region (#2386 / #2407). A whole-document save sends nothing
+ * to the region itself (#7337); only `updateShellIntegration` dispatches an
+ * optimistic `settings.patch` ahead of its command.
  * `updateSettings` also drives the cross-domain side effects of a settings change
  * (theme re-apply, monitoring disconnect, files-view fallback, frontend-plugin
  * reconcile) through the shared `get()` / `set`. Extracted verbatim from the
@@ -146,8 +147,8 @@ function noteSaved(doc: AppSettings): void {
 }
 
 /**
- * Persist a whole settings document, reflect it into the region and run the
- * side effects of the fields it changed. A failure is logged and toasted, with
+ * Persist a whole settings document and run the side effects of the fields it
+ * changed. The backend reflects the save into the region. A failure is logged and toasted, with
  * the setting's name and a Retry when `options` give them (#7135).
  */
 async function saveSettingsDocument(
@@ -161,23 +162,10 @@ async function saveSettingsDocument(
     // previous document from the projection to drive the side-effect diffs.
     const oldSettings = currentSettingsView();
     await persistSettings(newSettings);
-    // Reflect the save into the authoritative region. The persist above folds
-    // `save_settings` into the region server-side (#2386); this dispatch
-    // reflects it client-side instantly, and `useProjectedSettings` renders it
-    // back. There is no `appStore` slice to set any more.
-    //
-    // Only the fields this save changed (#7320). The whole document used to be
-    // sent here: a region-only replace built from this window's copy, which
-    // took a field the backend had just written and folded (the X server
-    // consent, an update-check stamp) back out of the region — and the next
-    // save, built on that view, then removed it from disk. A removed field
-    // still needs the whole document (a patch cannot remove one).
-    const changed = diffSettings(oldSettings, newSettings);
-    if (patchRemovesField(changed)) {
-      mirrorSettingsIntent("settings.replace", { settings: newSettings });
-    } else if (Object.keys(changed).length > 0) {
-      mirrorSettingsIntent("settings.patch", { patch: changed });
-    }
+    // Nothing is sent to the region here (#7337): `save_settings` folds the
+    // persisted document into it on the backend (#2386), and that diff is what
+    // every window renders. A client-side copy of the save would be a second
+    // writer of the region, built from this window's view.
     noteSaved(newSettings);
 
     // Re-apply when the selection changes or when the active custom theme's
@@ -222,9 +210,10 @@ async function saveSettingsDocument(
     // injected plugin scripts: enabling loads active frontend plugins,
     // disabling tears them down. Pass the known-new gate value straight into
     // loadPlugins rather than let it read the eventually-consistent region
-    // (#2630): the `settings.replace` above is fire-and-forget, so a re-read
-    // of `currentSettingsView()` can still return the stale pre-toggle value
-    // and skip the teardown, leaving the widget mounted after a live disable.
+    // (#2630): the save's region diff may not have reached this window yet,
+    // so a re-read of `currentSettingsView()` can still return the stale
+    // pre-toggle value and skip the teardown, leaving the widget mounted
+    // after a live disable.
     const nextGate = newSettings.frontendPluginsEnabled ?? false;
     if ((oldSettings.frontendPluginsEnabled ?? false) !== nextGate) {
       void get().loadPlugins(nextGate);

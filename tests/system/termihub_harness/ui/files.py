@@ -22,6 +22,10 @@ from ..bridge import BridgeError
 from ..systemtest import DEFAULT_WAIT_TIMEOUT
 from .base import HarnessMixin
 
+#: How long an opened "New" menu gets to show its item before the menus are
+#: closed and the action is looked for again.
+NEW_MENU_ITEM_TIMEOUT = 8.0
+
 
 def file_row_testid(name: str) -> str:
     """The ``data-testid`` of the file-browser row for an entry ``name``.
@@ -98,7 +102,21 @@ class FileBrowserPathReads(HarnessMixin):
                         raise
                     self.driver.close_menus()
                     continue
-            self.wait(lambda: self.driver.exists(action), what=f"{action!r} in the 'New' menu")
+            try:
+                self.wait(
+                    lambda: self.driver.exists(action),
+                    timeout=NEW_MENU_ITEM_TIMEOUT,
+                    what=f"{action!r} in the 'New' menu",
+                )
+            except AssertionError:
+                # The row re-measured while a menu was open: "New" moved from
+                # the "…" menu to inline, unmounting its sub-menu, and left "…"
+                # open without it (nightly 48721981783, both attempts). Close
+                # what is open and look again.
+                if attempt == 2:
+                    raise
+                self.driver.close_menus()
+                continue
             try:
                 self.driver.click(action)
                 return

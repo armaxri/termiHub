@@ -28,6 +28,7 @@ vi.mock("@/services/events", () => ({
   onCredentialStoreUnlocked: vi.fn(() => deferredRegistration()),
   onCredentialStoreStatusChanged: vi.fn(() => deferredRegistration()),
   onCredentialStoreUnlockNeeded: vi.fn(() => deferredRegistration()),
+  onRecoveryWarningsAvailable: vi.fn(() => deferredRegistration()),
   onXServerConsentNeeded: vi.fn(() => deferredRegistration()),
   onXServerProgress: vi.fn(() => deferredRegistration()),
   onXServerConnectFailed: vi.fn(() => deferredRegistration()),

@@ -7,6 +7,7 @@ import {
   onCredentialStoreUnlocked,
   onCredentialStoreStatusChanged,
   onCredentialStoreUnlockNeeded,
+  onRecoveryWarningsAvailable,
 } from "@/services/events";
 import { errorMessage } from "@/utils/errorMessage";
 import { useTauriSubscription } from "./useTauriListener";
@@ -14,7 +15,8 @@ import { useTauriSubscription } from "./useTauriListener";
 /**
  * Show warnings the backend produced after startup. Unlocking the store scopes
  * saved passwords per connection file (#3591), which may yield a one-time
- * notice about connections that shared a saved password.
+ * notice about connections that shared a saved password. A store found corrupt
+ * and recovered while the app runs announces its warning itself (#7336).
  */
 function showNewRecoveryWarnings(): void {
   getRecoveryWarnings()
@@ -76,6 +78,10 @@ export function useCredentialStoreEvents(): void {
     setCredentialStoreStatus,
     "credential_store"
   );
+
+  // A store was recovered after startup (#7336): connections may be gone from
+  // the list, so say why now rather than at the next unlock or restart.
+  useTauriSubscription(onRecoveryWarningsAvailable, showNewRecoveryWarnings, "credential_store");
 
   // Open the unlock dialog only when a credential access is attempted
   // while the store is locked (demand-driven unlock).

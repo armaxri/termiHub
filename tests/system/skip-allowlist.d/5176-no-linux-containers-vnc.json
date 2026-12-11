@@ -1,9 +1,9 @@
 {
   "reason": "^VNC container fixtures? unavailable: (no container runtime available|the docker daemon runs windows containers)",
   "lanes": ["bulk-macos", "bulk-windows"],
-  "why": "the VNC suites need Xvfb + x11vnc / TigerVNC servers in a Linux container. The hosted macOS runners ship no container runtime; on Windows the daemon runs only Windows containers or never comes up (#4842). Counted from the skips of the 2026-11-11 develop nightly (dispatch 43006910579) minus the suites #5176 re-points at the native sshd; the cap fails the lane when one more suite skips for this reason. #6483 added the two TestVncLinkedSshFileRoute suites, which need the same VNC container (14 skips per lane in nightly 47660052004).",
+  "why": "the VNC suites need Xvfb + x11vnc / TigerVNC servers in a Linux container. The hosted macOS runners ship no container runtime; on Windows the daemon runs only Windows containers or never comes up (#4842). Counted from the skips of the 2026-11-11 develop nightly (dispatch 43006910579) minus the suites #5176 re-points at the native sshd; the cap fails the lane when one more suite skips for this reason. #6483 added the two TestVncLinkedSshFileRoute suites, which need the same VNC container (14 skips per lane in nightly 47660052004). #7323 runs the render (3), resize (1) and reconnect (2) suites of test_vnc.py against the pure-Python scripted server (termihub_harness/vnc_server.py) on both OSes: 14 - 6 = 8. Left: Tight JPEG (2) and VeNCrypt dynamic resolution (1), which need what only the container servers speak, and the 5 linked-SSH file-route tests.",
   "max_skips": {
-    "bulk-macos": 14,
-    "bulk-windows": 14
+    "bulk-macos": 8,
+    "bulk-windows": 8
   }
 }

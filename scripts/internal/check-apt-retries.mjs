@@ -244,24 +244,63 @@ export function kindOf(file) {
 }
 
 /**
- * The apt-retries action must keep running the mirror fallback (#5385): every
- * host apt call is already required to sit behind the action, so this is what
- * keeps a *.ubuntu.com outage from failing those calls.
+ * The scripts the apt-retries action must keep running, and what each is for.
+ * Every host apt call is already required to sit behind the action, so these
+ * are what keep an outage outside the repo from failing those calls.
+ */
+export const ACTION_SCRIPTS = [
+  {
+    script: "third-party-sources.sh",
+    purpose: "disables the image's third-party apt sources (packages.microsoft.com 403, 2026-12)",
+  },
+  {
+    script: MIRROR_FALLBACK_SCRIPT,
+    purpose: "routes apt around unreachable Ubuntu mirrors (#5385)",
+  },
+  {
+    script: "update-with-retry.sh",
+    purpose: "runs apt-get update with a bounded retry",
+  },
+];
+
+/**
+ * The apt-retries action must keep running each of {@link ACTION_SCRIPTS}, in
+ * that order: third-party sources go before anything downloads, and the
+ * retried update comes last.
+ *
+ * @param {string} text - contents of the apt-retries action.yml.
+ * @returns {string[]}
+ */
+export function checkActionScripts(text) {
+  const lines = logicalLines(text).filter(({ text: logical }) => !logical.trim().startsWith("#"));
+  const problems = [];
+  let last = -1;
+  for (const { script, purpose } of ACTION_SCRIPTS) {
+    const at = lines.findIndex(({ text: logical }) =>
+      logical.includes(`$GITHUB_ACTION_PATH/${script}`)
+    );
+    if (at === -1) {
+      problems.push(`${RETRY_ACTION_FILE}: does not run ${script} — keep the step that ${purpose}`);
+    } else if (at < last) {
+      problems.push(
+        `${RETRY_ACTION_FILE}: runs ${script} too early — the order is ` +
+          ACTION_SCRIPTS.map((s) => s.script).join(", ")
+      );
+    } else {
+      last = at;
+    }
+  }
+  return problems;
+}
+
+/**
+ * The mirror-fallback part of {@link checkActionScripts} (#5385).
  *
  * @param {string} text - contents of the apt-retries action.yml.
  * @returns {string[]}
  */
 export function checkMirrorFallback(text) {
-  const runsScript = logicalLines(text).some(
-    ({ text: logical }) =>
-      !logical.trim().startsWith("#") &&
-      logical.includes(`$GITHUB_ACTION_PATH/${MIRROR_FALLBACK_SCRIPT}`)
-  );
-  if (runsScript) return [];
-  return [
-    `${RETRY_ACTION_FILE}: does not run ${MIRROR_FALLBACK_SCRIPT} — keep the step that routes ` +
-      `apt around unreachable Ubuntu mirrors (#5385)`,
-  ];
+  return checkActionScripts(text).filter((p) => p.includes(MIRROR_FALLBACK_SCRIPT + " —"));
 }
 
 /**
@@ -278,7 +317,7 @@ export function findProblems(files) {
     else if (kind === "action") problems.push(...checkYaml(name, text, false));
     else if (kind === "dockerfile") problems.push(...checkDockerfile(name, text));
     else if (kind === "shell") problems.push(...checkShell(name, text));
-    if (name === RETRY_ACTION_FILE) problems.push(...checkMirrorFallback(text));
+    if (name === RETRY_ACTION_FILE) problems.push(...checkActionScripts(text));
   }
   return problems;
 }

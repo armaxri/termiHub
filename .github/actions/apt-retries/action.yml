@@ -13,6 +13,10 @@ description: >-
   *.ubuntu.com DNS outage (security.ubuntu.com, archive, azure.archive) does not
   fail the job; with no mirror reachable it fails with an
   "APT mirrors unreachable" error annotation (#5385).
+  Before that it disables the image's third-party apt sources (such as
+  packages.microsoft.com), so a broken repository CI installs nothing from cannot
+  fail the package-list refresh; a job that needs one adds it after this action.
+  Last, it refreshes the package lists once with a bounded retry.
 
 runs:
   using: "composite"
@@ -26,7 +30,17 @@ runs:
           | sudo tee /etc/apt/apt.conf.d/80-ci-retries >/dev/null
         cat /etc/apt/apt.conf.d/80-ci-retries
 
+    - name: Disable third-party apt sources
+      if: runner.os == 'Linux'
+      shell: bash
+      run: sudo bash "$GITHUB_ACTION_PATH/third-party-sources.sh"
+
     - name: Route apt around unreachable Ubuntu mirrors
       if: runner.os == 'Linux'
       shell: bash
       run: sudo bash "$GITHUB_ACTION_PATH/mirror-fallback.sh"
+
+    - name: Refresh the package lists (bounded retry)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: sudo bash "$GITHUB_ACTION_PATH/update-with-retry.sh"

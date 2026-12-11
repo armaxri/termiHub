@@ -103,7 +103,7 @@ class TestProductRunRestoreStorageOff(
                 problems.append(f"Restore is not a filled button: {submit!r}")
             if self.driver.exists("backup-restore-replace-warning"):
                 warning = self.driver.get_text("backup-restore-replace-warning")
-                if "current Settings" in warning:
+                if "current Settings" in warning:  # unbound: the wrong capitalisation this check looks for
                     problems.append(f"replace warning not in sentence case: {warning!r}")
             self.shot(label="preview")
             assert not problems, "; ".join(problems)

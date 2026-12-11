@@ -80,6 +80,9 @@ ALLOWLIST=(
   # Its CI-only signing half (#5761): run by release.yml's sign-updater job on
   # Ubuntu (the only job holding the updater key); no Windows caller exists.
   "scripts/internal/updater-signing.sh"  # CI-only install-signer/sign helper
+  # Windows-target clippy hosted on Linux/macOS (#7321): it exists because the
+  # host is not Windows; on Windows the plain `cargo clippy` is the same check.
+  "scripts/internal/windows-target-clippy.sh"  # cross-target clippy, non-Windows hosts
   # In-app update rehearsal (#6275, #6285): CI-only, run by update-rehearsal.yml
   # on Ubuntu (AppImage), macOS (.app) and Windows (MSI, under Git Bash; its
   # msiexec steps are update-rehearsal-msi.ps1, #6298). No .cmd caller exists.

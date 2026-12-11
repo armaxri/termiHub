@@ -173,9 +173,12 @@ vi.mock("@shikijs/monaco", () => ({
 }));
 
 // Mock Tauri core API to prevent import errors when modules load
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-}));
+// `invoke` is a plain `vi.fn()` behind a wrapper that folds a successful
+// `save_settings` into the settings region double, as the backend does (#7337).
+vi.mock("@tauri-apps/api/core", async () => {
+  const { foldingInvoke } = await import("./savedSettingsFold");
+  return { invoke: foldingInvoke(vi.fn()) };
+});
 
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(() => Promise.resolve(() => {})),

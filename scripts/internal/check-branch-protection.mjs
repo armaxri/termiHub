@@ -8,8 +8,16 @@
 // Reading branch protection needs repository ADMIN read ("Administration: read"
 // on a fine-grained token, or a classic token of a repo admin). The workflow's
 // GITHUB_TOKEN cannot be granted that scope, so without the
-// BRANCH_PROTECTION_TOKEN secret the API answers 403/404 and this script SKIPS
-// with a clear notice (exit 0) instead of failing.
+// BRANCH_PROTECTION_TOKEN secret the API answers 401/403/404. The script then
+// reports the branch as NOT CHECKED, with a warning annotation in CI (exit 0):
+// an unread branch must never read as "no drift" (audit 2026-12 R-04, #7312).
+//
+// Dead checks (#7312): a required check name that no workflow job reports blocks
+// every PR forever (GitHub waits for it). The report names every such name in
+// the live settings and in the file's `protection` and `pending` sets, read from
+// the `name:` of each job under .github/workflows/. It does not change the exit
+// code: the file's own sets are held clean by check-branch-protection.test.mjs,
+// and a dead check that is live is fixed by an admin, not by CI.
 //
 // Branch status in the JSON:
 //   enforced — drift is an error (exit 1).
@@ -34,12 +42,13 @@
 //
 // Token: BRANCH_PROTECTION_TOKEN, else GH_TOKEN, else GITHUB_TOKEN, else
 // `gh auth token`. When BRANCH_PROTECTION_TOKEN is set, an unreadable response is
-// an error (exit 2): a configured-but-broken secret must not read as "skipped". Exit codes: 0 no enforced drift (or skipped), 1 enforced
-// drift, 2 usage/network/file error.
+// an error (exit 2): a configured-but-broken secret must not read as "not checked".
+// Exit codes: 0 no enforced drift (or not checked), 1 enforced drift,
+// 2 usage/network/file error.
 // The pure helpers are exported for unit testing (check-branch-protection.test.mjs).
 
 import { execFileSync } from "child_process";
-import { appendFileSync, readFileSync } from "fs";
+import { appendFileSync, readFileSync, readdirSync } from "fs";
 import { fileURLToPath } from "url";
 import path from "path";
 import { isMainModule } from "./is-main-module.mjs";
@@ -50,6 +59,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 export const DEFAULT_FILE = path.join(ROOT, ".github", "branch-protection.json");
 
 export const DEFAULT_REPO = "armaxri/termiHub";
+
+/** The workflows whose job names a required check can come from. */
+export const DEFAULT_WORKFLOWS_DIR = path.join(ROOT, ".github", "workflows");
 
 /** Boolean toggles compared one-to-one (live shape: `{ enabled: bool }`). */
 export const TOGGLES = [
@@ -297,6 +309,52 @@ export function buildPutPayload(p) {
 }
 
 /**
+ * The check names the jobs of some workflow files report: the `name:` of every
+ * job (a job is indented two spaces under `jobs:`, so its name four). A matrix
+ * name such as `Run Tests (${{ matrix.label }})` becomes a pattern.
+ *
+ * @param {string[]} sources workflow file contents
+ * @returns {{ exact: Set<string>, patterns: RegExp[] }}
+ */
+export function collectJobNames(sources) {
+  const exact = new Set();
+  const patterns = [];
+  for (const source of sources) {
+    for (const match of source.matchAll(/^ {4}name:[ \t]*(.+?)[ \t]*$/gm)) {
+      const name = match[1].replace(/^(['"])(.*)\1$/, "$2");
+      if (!name.includes("${{")) {
+        exact.add(name);
+        continue;
+      }
+      const literal = name
+        .split(/\$\{\{.*?\}\}/)
+        .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      patterns.push(new RegExp(`^${literal.join(".+")}$`));
+    }
+  }
+  return { exact, patterns };
+}
+
+/** Read every workflow under `dir` and collect its job names. */
+export function readJobNames(dir = DEFAULT_WORKFLOWS_DIR) {
+  const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
+  return collectJobNames(files.map((f) => readFileSync(path.join(dir, f), "utf8")));
+}
+
+/**
+ * The required check names that no workflow job reports.
+ *
+ * @param {string[] | null | undefined} contexts
+ * @param {{ exact: Set<string>, patterns: RegExp[] }} jobNames
+ * @returns {string[]}
+ */
+export function findDeadChecks(contexts, jobNames) {
+  return (contexts ?? []).filter(
+    (c) => !jobNames.exact.has(c) && !jobNames.patterns.some((re) => re.test(c))
+  );
+}
+
+/**
  * Read one branch's protection.
  *
  * @returns {Promise<{ state: "ok", data: object } | { state: "unprotected" }
@@ -343,14 +401,35 @@ export async function run({
   token,
   fetchImpl = fetch,
   requireReadable = false,
+  jobNames = null,
 }) {
   const names = only.length > 0 ? only : Object.keys(branches);
   const report = [];
   const results = [];
   let enforcedDrift = false;
+  // Name every required check that no job reports, per set. The last result of
+  // the branch carries them as `deadChecks`.
+  const reportDeadChecks = (name, sets) => {
+    if (!jobNames) return;
+    const deadChecks = {};
+    for (const [label, contexts] of sets) {
+      const dead = findDeadChecks(contexts, jobNames);
+      if (dead.length === 0) continue;
+      deadChecks[label] = dead;
+      report.push(
+        `DEAD CHECK ${name} (${label}): ${dead.map((c) => `"${c}"`).join(", ")}`,
+        "  No workflow job reports that name, so a PR waits for it forever."
+      );
+    }
+    if (Object.keys(deadChecks).length > 0) results.at(-1).deadChecks = deadChecks;
+  };
   for (const name of names) {
     const entry = branches[name];
     if (!entry) throw new Error(`branch "${name}" is not in branch-protection.json`);
+    const fileSets = [
+      ["file", entry.protection.required_status_checks?.contexts],
+      ["file, pending", entry.pending?.protection.required_status_checks?.contexts],
+    ];
     const got = await fetchProtection(repo, name, { token, fetchImpl });
     if (got.state === "unreadable" && requireReadable) {
       // A configured token that cannot read is a broken secret, not "no token".
@@ -361,13 +440,16 @@ export async function run({
     if (got.state === "unreadable") {
       results.push({ branch: name, status: entry.status, outcome: "skipped" });
       report.push(
-        `SKIPPED ${name}: cannot read branch protection (${got.message}).`,
+        `NOT CHECKED ${name}: cannot read branch protection (${got.message}).`,
+        "  This is not a pass: the live settings were not compared with the file.",
         "  Reading it needs admin read (fine-grained token: Administration = read-only).",
         "  Set the BRANCH_PROTECTION_TOKEN secret; GITHUB_TOKEN cannot be granted this."
       );
+      reportDeadChecks(name, fileSets);
       continue;
     }
     const live = got.state === "ok" ? normalizeLive(got.data) : null;
+    const allSets = [["live", live?.required_status_checks?.contexts], ...fileSets];
     const drift = diffProtection(entry.protection, live);
     const pending = entry.pending ? diffProtection(entry.pending.protection, live) : null;
     if (drift.length === 0) {
@@ -390,6 +472,7 @@ export async function run({
         );
         for (const line of pending) report.push(`  - ${line}`);
       }
+      reportDeadChecks(name, allSets);
       continue;
     }
     if (pending !== null && pending.length === 0) {
@@ -399,6 +482,7 @@ export async function run({
         `  Promote it in a PR: move branches.${name}.pending.protection to`,
         `  branches.${name}.protection and delete branches.${name}.pending.`
       );
+      reportDeadChecks(name, allSets);
       continue;
     }
     if (entry.status === "enforced") {
@@ -413,6 +497,7 @@ export async function run({
       );
     }
     for (const line of drift) report.push(`  - ${line}`);
+    reportDeadChecks(name, allSets);
   }
   return { exitCode: enforcedDrift ? 1 : 0, report, results };
 }
@@ -483,6 +568,7 @@ async function main() {
       only: opts.only,
       token: resolveToken(),
       requireReadable: Boolean(process.env.BRANCH_PROTECTION_TOKEN),
+      jobNames: readJobNames(),
     });
     console.log(
       `Branch protection for ${opts.repo} vs ${path.relative(ROOT, opts.file) || opts.file}`
@@ -491,9 +577,18 @@ async function main() {
     const inCi = Boolean(process.env.GITHUB_ACTIONS);
     for (const r of results) {
       if (!inCi) break;
+      if (r.deadChecks) {
+        const dead = Object.entries(r.deadChecks).map(
+          ([set, list]) => `${set}: ${list.join(", ")}`
+        );
+        console.log(
+          `::warning title=Required check no job reports::${r.branch}: ${dead.join("; ")}`
+        );
+      }
       if (r.outcome === "skipped") {
         console.log(
-          `::notice title=Branch protection check skipped::${r.branch}: token lacks admin read`
+          `::warning title=Branch protection NOT CHECKED::${r.branch}: no token with admin read, ` +
+            "so the live settings were not compared (set BRANCH_PROTECTION_TOKEN)"
         );
       } else if (r.outcome === "drift") {
         console.log(
@@ -510,9 +605,15 @@ async function main() {
       }
     }
     if (opts.summary) {
+      const unchecked = results.filter((r) => r.outcome === "skipped").map((r) => r.branch);
+      const verdict =
+        unchecked.length > 0
+          ? `**NOT CHECKED: ${unchecked.join(", ")}** (no token with admin read). ` +
+            "This run says nothing about drift on those branches.\n\n"
+          : "";
       appendFileSync(
         opts.summary,
-        `## Branch protection drift\n\n\`\`\`text\n${report.join("\n")}\n\`\`\`\n`
+        `## Branch protection drift\n\n${verdict}\`\`\`text\n${report.join("\n")}\n\`\`\`\n`
       );
     }
     return exitCode;

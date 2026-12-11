@@ -19,11 +19,12 @@ generated from the dependency graph — see
 [Generated third-party notices](#generated-third-party-notices).
 
 > **Legal status:** This document records the project's engineering rationale.
-> It is **not** legal advice. The arm's-length stance below (termiHub invokes a
-> separately installed GPL/APSL X server as a distinct process) **must be
-> confirmed by counsel before a release** (see the checklist). Until that
-> sign-off is recorded, treat the X11 forwarding path as not-yet-cleared for
-> release.
+> It is **not** legal advice, and no lawyer has reviewed it. By maintainer
+> decision (2026-12-11, #7312) the **maintainer confirms** the arm's-length stance
+> below (termiHub invokes a separately installed GPL/APSL X server as a distinct
+> process and redistributes nothing) **for each release, and records that
+> sign-off in the release PR** (see [Maintainer sign-off](#maintainer-sign-off)).
+> A release PR without the recorded sign-off is not merged.
 
 ## Why invoking GPL software does not "infect" termiHub
 
@@ -88,10 +89,38 @@ redistribution obligation. termiHub's own MIT terms are unaffected.
 - [ ] The in-app **About → Third-party licenses** viewer shows the bundled
       `THIRD_PARTY_NOTICES.txt` (it includes this attribution index).
 - [ ] The process-boundary rationale (this document) is current.
-- [ ] **Counsel has confirmed** the arm's-length stance (installing via a package
-      manager and invoking a separate GPL/APSL process, with no redistribution)
-      for the shipped configuration, and the sign-off is recorded in the release
-      PR.
+- [ ] **The maintainer has confirmed** the arm's-length stance (installing via a
+      package manager and invoking a separate GPL/APSL process, with no
+      redistribution) for the shipped configuration, and the sign-off is recorded
+      in the release PR (next section).
+
+### Maintainer sign-off
+
+The maintainer confirms the stance personally; it is the project's accepted
+position, not a legal opinion. The sign-off is recorded in the release PR
+(`develop` → `main`), so every release carries its own. `release-cut.sh prepare`
+puts this unchecked line into the PR body, and the maintainer ticks it before
+merging:
+
+```markdown
+- [ ] X11 licensing: maintainer sign-off (arm's-length stance, docs/licensing.md). I confirm that this release does not host, bundle, redistribute or link against any X server: VcXsrv (GPL-3.0) and XQuartz (MIT/APSL-2.0) are installed by winget, Homebrew or the user and run as separate processes that termiHub talks to only over the X11 protocol.
+```
+
+For a release PR opened by hand (a hotfix), add the same line to the PR body and
+tick it. The wording is fixed: `scripts/internal/release-cut.test.mjs` fails
+when the line in the PR body and the one above differ. Before ticking, run the
+checklist above; the three facts the sentence states are what to verify:
+
+1. No X-server binary is in the installers (`check-release-assets` lists every
+   shipped file; the generated notices list every bundled component).
+2. VcXsrv is installed only by the winget command
+   (`WINGET_INSTALL_VCXSRV_COMMAND`) and XQuartz only by Homebrew, the upstream
+   `.pkg` or the user.
+3. termiHub starts the X server as its own process and links against none of
+   its code.
+
+If any of them stops being true (see the next section), the sign-off no longer
+applies and the stance is decided again before the release.
 
 ## Adding a new installed/invoked component
 
@@ -99,8 +128,9 @@ redistribution obligation. termiHub's own MIT terms are unaffected.
 2. Add an entry to `THIRD_PARTY_LICENSES.md` (component, source link, license,
    and how termiHub installs/uses it). If a future component is ever **bundled
    or redistributed** rather than installed via a package manager, also record
-   its exact pinned version and — for copyleft — a written source offer, and
-   have counsel re-confirm the stance.
+   its exact pinned version and — for copyleft — a written source offer. The
+   maintainer sign-off above does not cover that case: the maintainer decides
+   the stance again, and whether it needs a lawyer's review, before the release.
 3. Update this document's per-platform table if a new platform/obligation is
    introduced.
 4. Re-run the checklist above.
