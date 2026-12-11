@@ -1792,10 +1792,7 @@ impl SessionManager {
                     "session disconnected".to_string(),
                 ));
             }
-            tokio::task::spawn_blocking(move || handle.connection.write(&data))
-                .await
-                .map_err(|e| TerminalError::WriteFailed(e.to_string()))?
-                .map_err(|e| TerminalError::WriteFailed(e.to_string()))
+            write_waiting_for_room(handle, data).await
         })
         .await
         .map_err(|e| TerminalError::WriteFailed(e.to_string()))?
@@ -3126,7 +3123,7 @@ use held_initial_command::{HeldInitialCommands, InitialCommandCue};
 
 /// Backend write / resize / teardown outside the session-map lock (#4300).
 pub(super) mod session_io;
-use session_io::SessionIo;
+use session_io::{write_waiting_for_room, SessionIo};
 
 /// Resume a tab's agent session after the user's agent Disconnect (#5953).
 mod user_ended_resume;
