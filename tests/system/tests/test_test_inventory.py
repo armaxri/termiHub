@@ -323,8 +323,13 @@ def test_live_markdown_has_required_sections():
 # ── ratchet against the committed baseline (#3755, CI-012) ─────────────────
 
 
-def _report(per_pr, total):
-    return {"per_pr_gaps": list(per_pr), "coverage_gaps": list(total)}
+def _report(per_pr, total, unmapped=(), fragments=()):
+    return {
+        "per_pr_gaps": list(per_pr),
+        "coverage_gaps": list(total),
+        "unmapped_categories": list(unmapped),
+        "untested_feature_fragments": list(fragments),
+    }
 
 
 def test_compare_flags_new_gaps_and_closed_ones():
@@ -367,3 +372,129 @@ def test_update_does_not_accept_a_new_gap(tmp_path, monkeypatch):
 def test_committed_baseline_matches_the_live_tree():
     """The live harness must pass its own ratchet (what the CI step runs)."""
     assert mod.run_ratchet(mod.collect(), update=False) == 0
+
+
+# ── the ratchet sees new features (#7325, audit T-04) ──────────────────────
+
+
+def test_the_december_features_are_tracked_areas():
+    for area in (
+        "remote desktop",
+        "updates",
+        "plugins",
+        "favorites",
+        "bulk edit",
+        "transfer view",
+        "window restore",
+    ):
+        assert area in mod.FEATURE_AREAS, f"{area} is not a tracked feature area"
+    report = mod.build_report(mod.collect())
+    for area in ("favorites", "bulk edit", "updates", "transfer view"):
+        counts = report["feature_areas"][area]
+        assert counts["integration"] > 0, f"{area} has no real-app test"
+        assert area not in report["coverage_gaps"]
+
+
+def test_an_area_that_loses_every_test_is_a_coverage_gap():
+    areas = {"favorites": ("favorites",), "ssh": ("ssh",)}
+    assert mod.coverage_gaps([_rec("ssh")], areas) == ["favorites"]
+    assert mod.coverage_gaps([_rec("ssh"), _rec("favorites", "integration")], areas) == []
+
+
+def test_a_new_unmapped_category_fails_the_ratchet(tmp_path, monkeypatch):
+    """A test file for a feature the map does not know is a new gap, not silence."""
+    path = tmp_path / "baseline.json"
+    mod.write_baseline(_report([], [], unmapped=["old_unmapped"]), path)
+    monkeypatch.setattr(
+        mod, "build_report", lambda _r: _report([], [], unmapped=["old_unmapped", "new_feature"])
+    )
+    assert mod.run_ratchet([], update=False, path=path) == 1
+    monkeypatch.setattr(mod, "build_report", lambda _r: _report([], [], unmapped=["old_unmapped"]))
+    assert mod.run_ratchet([], update=False, path=path) == 0
+
+
+def test_a_baseline_without_the_new_lists_is_rejected(tmp_path):
+    import json
+
+    import pytest
+
+    path = tmp_path / "baseline.json"
+    path.write_text(json.dumps({"per_pr_gaps": [], "coverage_gaps": []}), encoding="utf-8")
+    with pytest.raises(ValueError, match="unmapped_categories"):
+        mod.load_baseline(path)
+
+
+def _fragment(tmp_path: Path, name: str, body: str) -> Path:
+    path = tmp_path / "docs" / "changes" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(textwrap.dedent(body), encoding="utf-8")
+    return path
+
+
+def test_a_fragment_without_added_needs_no_system_test(tmp_path):
+    assert mod.fragment_problem("### Fixed\n\n- Serial: a fix (#1).\n", tmp_path) is None
+    assert mod.fragment_problem("", tmp_path) is None
+
+
+def test_a_feature_fragment_must_name_a_system_test_or_a_gap(tmp_path):
+    added = "### Added\n\n- Favorites: star a connection (#7230).\n"
+    assert "names no system test" in mod.fragment_problem(added, tmp_path)
+
+    suite = tmp_path / "tests" / "system" / "tests" / "test_favorites.py"
+    suite.parent.mkdir(parents=True)
+    suite.write_text("", encoding="utf-8")
+    named = added + "\n<!-- system-test: tests/system/tests/test_favorites.py -->\n"
+    assert mod.fragment_problem(named, tmp_path) is None
+    one_test = added + (
+        "\n<!-- system-test: tests/system/tests/test_favorites.py::TestFavorites::test_10 -->\n"
+    )
+    assert mod.fragment_problem(one_test, tmp_path) is None
+
+
+def test_a_named_system_test_must_exist_under_the_harness(tmp_path):
+    added = "### Added\n\n- X (#1).\n"
+    missing = added + "<!-- system-test: tests/system/tests/test_nope.py -->"
+    assert "does not exist" in mod.fragment_problem(missing, tmp_path)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "x.test.ts").write_text("", encoding="utf-8")
+    outside = added + "<!-- system-test: src/x.test.ts -->"
+    assert "outside tests/system/tests" in mod.fragment_problem(outside, tmp_path)
+    assert "names no file" in mod.fragment_problem(added + "<!-- system-test:  -->", tmp_path)
+
+
+def test_an_accepted_gap_needs_an_issue_and_a_reason(tmp_path):
+    added = "### Added\n\n- X (#1).\n"
+    ok = added + "<!-- system-test-gap: #7400 needs a second physical display -->"
+    assert mod.fragment_problem(ok, tmp_path) is None
+    no_issue = added + "<!-- system-test-gap: needs a second physical display -->"
+    assert "names no issue" in mod.fragment_problem(no_issue, tmp_path)
+    no_reason = added + "<!-- system-test-gap: #7400 later -->"
+    assert "gives no reason" in mod.fragment_problem(no_reason, tmp_path)
+
+
+def test_untested_feature_fragments_lists_paths_and_skips_the_readme(tmp_path):
+    changes = tmp_path / "docs" / "changes"
+    _fragment(tmp_path, "README.md", "### Added\n\n- an example in the docs\n")
+    _fragment(tmp_path, "dev1/feature/1-new.md", "### Added\n\n- New thing (#1).\n")
+    _fragment(tmp_path, "dev2/fix/2-fix.md", "### Fixed\n\n- A fix (#2).\n")
+    _fragment(
+        tmp_path,
+        "dev3/feature/3-gap.md",
+        "### Added\n\n- Thing (#3).\n\n<!-- system-test-gap: #9 needs real hardware here -->\n",
+    )
+    assert mod.untested_feature_fragments(changes, tmp_path) == [
+        "docs/changes/dev1/feature/1-new.md"
+    ]
+    assert mod.untested_feature_fragments(tmp_path / "missing", tmp_path) == []
+
+
+def test_a_new_feature_fragment_without_a_test_fails_the_ratchet(tmp_path, monkeypatch):
+    path = tmp_path / "baseline.json"
+    old, new = "docs/changes/a/old.md", "docs/changes/a/new.md"
+    mod.write_baseline(_report([], [], fragments=[old]), path)
+    monkeypatch.setattr(mod, "build_report", lambda _r: _report([], [], fragments=[old, new]))
+    assert mod.run_ratchet([], update=False, path=path) == 1
+    # A consolidated (deleted) fragment leaves the baseline with --update-baseline.
+    monkeypatch.setattr(mod, "build_report", lambda _r: _report([], [], fragments=[]))
+    assert mod.run_ratchet([], update=True, path=path) == 0
+    assert mod.load_baseline(path)["untested_feature_fragments"] == []
