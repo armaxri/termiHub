@@ -3529,7 +3529,8 @@ flowchart LR
   process holds never surfaces. Pre-binding 16k ports per server was not viable on a desktop.
   The libunftp-side range leaves out the public control port, because libunftp tells control
   from data connections by the PROXY destination port.
-- **EPSV.** libunftp answers `EPSV` with `502` in proxy mode. So the relay sends libunftp `PASV`
+- **EPSV.** The relay reads the reserved port from libunftp's `227` reply (and libunftp before
+  0.27.1 answered `EPSV` with `502` in proxy mode). So the relay sends libunftp `PASV`
   for a bare `EPSV` (or `EPSV 1`/`EPSV 2`) and turns the resulting `227` into a `229`. IPv6 clients
   need EPSV, as RFC 2428 requires. `EPSV ALL` is passed through unchanged. PROXY v1 headers
   carry only `TCP4` in libunftp, so an IPv6 client's header carries `0.0.0.0`.
@@ -3543,8 +3544,8 @@ flowchart LR
   relay binds each session's loopback listener itself and hands it to libunftp
   (`Server::listen_with_listener`, upstream since libunftp 0.26.0), so no other process can take
   the port between picking and binding it. And libunftp only serves connections whose peer
-  address the relay recorded (`ServerBuilder::proxy_protocol_peer_filter`, the vendored fork's
-  only delta since the 0.27.0 re-base, #7282). The relay's `BackendDialer`
+  address the relay recorded (`ServerBuilder::proxy_protocol_peer_filter`, upstream since libunftp
+  0.27.1, which retired the vendored fork, #7442). The relay's `BackendDialer`
   binds each outbound socket (control and data) to an ephemeral loopback port, records that
   address, and only then connects. The filter allows each recorded address once. Any other
   connection is closed before libunftp reads a byte, and is logged (`CONTROL` / `rejected`,
@@ -3572,9 +3573,9 @@ fresh TLS) to libunftp on loopback. Passing TLS through to libunftp would lose t
   could in principle bind the same address in the microseconds between the relay's bind and its
   connect. It would also have to connect first, and it needs code execution on the host (as the
   same user, under Windows' default socket security). Each recorded address is allowed once.
-- libunftp 0.23.1's PROXY header reader spun on a connection that closes before a newline. The
-  vendored fork ended it at EOF (#4099), and upstream released the same fix in 0.24.0, which
-  the fork is now based on (#5119). Since #4100, only relay-opened connections reach the header
+- libunftp 0.23.1's PROXY header reader spun on a connection that closes before a newline. A
+  since-retired vendored fork ended it at EOF (#4099), and upstream released the same fix in
+  0.24.0 (#5119). Since #4100, only relay-opened connections reach the header
   reader at all.
 
 ---

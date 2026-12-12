@@ -13,7 +13,6 @@ function ctx(): TerminalKeyRoutingContext {
     isViewMode: false,
     passthroughEnabled: true,
     hasCommandMarks: vi.fn(() => false),
-    showReconnectPrompt: vi.fn(),
     copySelection: vi.fn(),
     paste: vi.fn(),
     selectAll: vi.fn(),

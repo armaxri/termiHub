@@ -214,8 +214,6 @@ export interface TerminalSessionStateSlice {
   terminalViewMode: Record<string, boolean>;
   /** True while cached scrollback is being fetched and written after a persistent session reattach. */
   terminalReattaching: Record<string, boolean>;
-  /** True when the "reconnect?" prompt should appear (triggered by Enter in view mode). */
-  terminalReconnectPrompt: Record<string, boolean>;
   /**
    * Mark a tab's session as exited. Pass `info` to record the exit code and
    * cause so the overlay can branch its wording; a `killed` reason additionally
@@ -293,8 +291,6 @@ export interface TerminalSessionStateSlice {
    */
   disconnectTerminal: (tabId: string) => void;
   reconnectTerminal: (tabId: string) => void;
-  showTerminalReconnectPrompt: (tabId: string) => void;
-  dismissTerminalReconnectPrompt: (tabId: string) => void;
 
   /**
    * Stop (give up) the resilient-reconnect loop for a tab (#1962 / #2205 PR-B) —
@@ -572,7 +568,6 @@ export const createTerminalSessionStateSlice: StateCreator<
   intentionallyKilledSessions: {},
   terminalViewMode: {},
   terminalReattaching: {},
-  terminalReconnectPrompt: {},
   setTerminalExited: (tabId, info, endCause) => {
     // A user-initiated kill goes straight to view mode: the session is dead
     // and scrollback is preserved, but no "unexpected disconnect" overlay is
@@ -785,7 +780,6 @@ export const createTerminalSessionStateSlice: StateCreator<
       return {
         terminalViewMode: omitKey(state.terminalViewMode, tabId),
         terminalAgentDisconnected: omitKey(state.terminalAgentDisconnected, tabId),
-        terminalReconnectPrompt: omitKey(state.terminalReconnectPrompt, tabId),
         terminalAutoRetryCount: omitKey(state.terminalAutoRetryCount, tabId),
         terminalAutoRetryNextAt: omitKey(state.terminalAutoRetryNextAt, tabId),
         terminalWaitingForAgent: omitKey(state.terminalWaitingForAgent, tabId),
@@ -812,12 +806,6 @@ export const createTerminalSessionStateSlice: StateCreator<
         },
       };
     }),
-  showTerminalReconnectPrompt: (tabId) =>
-    set((state) => ({
-      terminalReconnectPrompt: { ...state.terminalReconnectPrompt, [tabId]: true },
-    })),
-  dismissTerminalReconnectPrompt: (tabId) =>
-    set((state) => ({ terminalReconnectPrompt: omitKey(state.terminalReconnectPrompt, tabId) })),
 
   retryAutoReconnectNow: (tabId) => {
     if (currentSessionView()[tabId]?.status !== "reconnecting") return;

@@ -94,7 +94,6 @@ import {
 } from "@/components/Terminal/TerminalEvictedOverlay";
 import { useWindowEviction } from "@/hooks/useWindowEviction";
 import { TerminalViewModeBanner } from "@/components/Terminal/TerminalViewModeBanner";
-import { TerminalReconnectPrompt } from "@/components/Terminal/TerminalReconnectPrompt";
 import { ImportedCommandBanner } from "@/components/Terminal/ImportedCommandBanner";
 import { InitialCommandHeldNotice } from "@/components/Terminal/InitialCommandHeldNotice";
 import { DirectoryFallbackStrip } from "@/components/Terminal/DirectoryFallbackStrip";
@@ -1255,7 +1254,6 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
   const windowEviction = useWindowEviction(tabId);
   const windowEvictedSessionId = useAppStore((s) => s.tabContent[tabId]?.sessionId ?? null);
   const isEvicted = isDesktopEvicted || windowEviction !== null;
-  const isReconnectPromptVisible = useAppStore((s) => s.terminalReconnectPrompt[tabId] ?? false);
   // Agentless resilient reconnect (#1962): the backoff countdown overlay must
   // show even after the first attempt cleared the exited flag mid-loop.
   const isAutoReconnectWaiting = useSessionAutoReconnect(tabId)?.phase === "waiting";
@@ -1445,14 +1443,12 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
       {!overlayOwnsFocus && <LatestOutputPill tabId={tabId} />}
       {/* #5509: the shell never announced its prompt — offer Send now. */}
       {!isEvicted && <InitialCommandHeldNotice tabId={tabId} />}
+      {/* Enter in the dead terminal runs the banner's action directly (#7439). */}
       {isExited && isViewMode && (
-        <>
-          <TerminalViewModeBanner
-            tabId={tabId}
-            notice={sessionEndNoticeForTab(tabId, lifecycle.exitInfo, lifecycle.endCause)}
-          />
-          {isReconnectPromptVisible && <TerminalReconnectPrompt tabId={tabId} />}
-        </>
+        <TerminalViewModeBanner
+          tabId={tabId}
+          notice={sessionEndNoticeForTab(tabId, lifecycle.exitInfo, lifecycle.endCause)}
+        />
       )}
     </div>
   );
