@@ -569,25 +569,45 @@ impl TransferStore {
     /// seed the finished row never offers "Open in File Manager" (#7310).
     pub fn seed(&self, seed: &TransferSeed, now: u64) {
         let mut inner = self.lock();
-        if let Some(existing) = inner.queue.get_mut(&seed.id) {
-            let mut changed = false;
-            if existing.local_path.is_none() && seed.local_path.is_some() {
-                existing.local_path = seed.local_path.clone();
-                changed = true;
-            }
-            if existing.path.is_none() && seed.path.is_some() {
-                existing.path = seed.path.clone();
-                changed = true;
-            }
-            if changed {
-                inner.dirty_queue.insert(seed.id.clone());
-            }
+        if Self::enrich_row(&mut inner, seed) {
             return;
         }
         inner.dirty_queue.insert(seed.id.clone());
         inner
             .queue
             .insert(seed.id.clone(), TransferEntry::from_seed(seed, now));
+    }
+
+    /// The part of `transfer.seed` that is safe for a transfer the engine no
+    /// longer runs: fill in what only the seed knows (a download's local
+    /// destination, the remote path) on a row the events already made, and
+    /// never insert a row. A small download can finish before its seed lands,
+    /// and the late seed must still give the finished row its "Open in File
+    /// Manager" target (#7310) without resurrecting a removed row (#4387).
+    pub fn enrich(&self, seed: &TransferSeed) {
+        let mut inner = self.lock();
+        Self::enrich_row(&mut inner, seed);
+    }
+
+    /// Fill the empty seed-only fields of the existing row `seed.id`. Returns
+    /// whether the row exists.
+    fn enrich_row(inner: &mut Inner, seed: &TransferSeed) -> bool {
+        let Some(existing) = inner.queue.get_mut(&seed.id) else {
+            return false;
+        };
+        let mut changed = false;
+        if existing.local_path.is_none() && seed.local_path.is_some() {
+            existing.local_path = seed.local_path.clone();
+            changed = true;
+        }
+        if existing.path.is_none() && seed.path.is_some() {
+            existing.path = seed.path.clone();
+            changed = true;
+        }
+        if changed {
+            inner.dirty_queue.insert(seed.id.clone());
+        }
+        true
     }
 
     /// `transfer.progress` — fold a `transfer-progress` event into the queue,
