@@ -21,6 +21,7 @@ use crate::files::FileBrowser;
 use crate::monitoring::MonitoringProvider;
 use crate::session::serial::{open_serial_port, parse_serial_config};
 use crate::session::serial_lock::SerialPortLock;
+use crate::session::serial_trace::{SerialTrace, TracePoint};
 
 use crate::output::early::EarlyOutput;
 use tokio_util::sync::CancellationToken;
@@ -312,11 +313,14 @@ impl SerialByteReader for serial2_tokio::SerialPort {
 /// errors are ignored so a merely quiet port is not mistaken for a lost one.
 ///
 /// [#1824]: https://github.com/armaxri/termiHub/issues/1824
+///
+/// `trace` logs the first bytes read from the port (#7440, [`SerialTrace`]).
 async fn run_serial_reader<R: SerialByteReader>(
     port_reader: Arc<R>,
     output_tx: Arc<Mutex<Option<OutputSender>>>,
     alive: Arc<AtomicBool>,
     end_cause: EndCauseSlot,
+    trace: Option<Arc<SerialTrace>>,
 ) {
     let mut buf = [0u8; 1024];
     loop {
@@ -326,6 +330,9 @@ async fn run_serial_reader<R: SerialByteReader>(
                 break;
             }
             Ok(n) => {
+                if let Some(trace) = &trace {
+                    trace.record(TracePoint::PortRead, &buf[..n]);
+                }
                 let data = buf[..n].to_vec();
                 // Clone the sender out before any await — MutexGuard is not Send.
                 let sender = {
@@ -402,6 +409,8 @@ impl SerialByteWriter for serial2_tokio::SerialPort {
 /// backend's `alive`-flag convention. The same teardown runs when the write
 /// channel closes (the session is being dropped), which is harmless.
 ///
+/// `trace` logs the first bytes written to the port (#7440, [`SerialTrace`]).
+///
 /// [CORE-018]: silent serial write-error swallowing.
 async fn run_serial_writer<W: SerialByteWriter>(
     port_writer: Arc<W>,
@@ -409,12 +418,16 @@ async fn run_serial_writer<W: SerialByteWriter>(
     output_tx: Arc<Mutex<Option<OutputSender>>>,
     alive: Arc<AtomicBool>,
     end_cause: EndCauseSlot,
+    trace: Option<Arc<SerialTrace>>,
 ) {
     while let Some(data) = write_rx.recv().await {
         if let Err(e) = port_writer.write_all_bytes(&data).await {
             warn!(error = %e, "serial write failed; marking session disconnected");
             end_cause.record(SessionEndCause::DeviceGone);
             break;
+        }
+        if let Some(trace) = &trace {
+            trace.record(TracePoint::PortWrite, &data);
         }
     }
 
@@ -659,6 +672,9 @@ impl ConnectionType for Serial {
             )),
         );
         let (port_handle, port_lock) = open_serial_port(&parsed)?;
+        // The first bytes each way, timed from here (#7440); `None` unless the
+        // `serial_trace` target is asked for by name.
+        let trace = SerialTrace::begin(parsed.port.clone());
         connect_progress::report(ConnectStage::Session, None);
         let port = Arc::new(port_handle);
         let line_control = Arc::new(
@@ -684,6 +700,7 @@ impl ConnectionType for Serial {
             self.output_tx.clone(),
             alive.clone(),
             end_cause.clone(),
+            trace.clone(),
         ));
 
         // Writer task: drains the write channel and sends to the serial port. On
@@ -698,6 +715,7 @@ impl ConnectionType for Serial {
             self.output_tx.clone(),
             alive.clone(),
             end_cause.clone(),
+            trace,
         ));
 
         self.state = Some(ConnectedState {
@@ -1547,6 +1565,7 @@ mod tests {
             output_tx.clone(),
             alive.clone(),
             EndCauseSlot::new(),
+            None,
         )
         .await;
 
@@ -1587,6 +1606,7 @@ mod tests {
             output_tx.clone(),
             alive.clone(),
             EndCauseSlot::new(),
+            None,
         )
         .await;
 
@@ -1609,7 +1629,7 @@ mod tests {
             let alive = Arc::new(AtomicBool::new(true));
             let cause = EndCauseSlot::new();
             let reader = Arc::new(MockSerialReader::new(vec![last]));
-            run_serial_reader(reader, output_tx, alive, cause.clone()).await;
+            run_serial_reader(reader, output_tx, alive, cause.clone(), None).await;
             assert_eq!(cause.get(), Some(SessionEndCause::DeviceGone));
         }
     }
@@ -1622,7 +1642,7 @@ mod tests {
         let alive = Arc::new(AtomicBool::new(true));
         let cause = EndCauseSlot::new();
         let reader = Arc::new(MockSerialReader::new(vec![Ok(b"x".to_vec())]));
-        run_serial_reader(reader, output_tx, alive, cause.clone()).await;
+        run_serial_reader(reader, output_tx, alive, cause.clone(), None).await;
         assert_eq!(cause.get(), None);
     }
 
@@ -1697,6 +1717,7 @@ mod tests {
             output_tx.clone(),
             alive.clone(),
             EndCauseSlot::new(),
+            None,
         )
         .await;
 
@@ -1729,7 +1750,15 @@ mod tests {
             drop(write_tx);
             let cause = EndCauseSlot::new();
             let alive = Arc::new(AtomicBool::new(true));
-            run_serial_writer(Arc::new(writer), write_rx, output_tx, alive, cause.clone()).await;
+            run_serial_writer(
+                Arc::new(writer),
+                write_rx,
+                output_tx,
+                alive,
+                cause.clone(),
+                None,
+            )
+            .await;
             assert_eq!(cause.get(), expected);
         }
     }
@@ -1753,6 +1782,7 @@ mod tests {
             output_tx.clone(),
             alive.clone(),
             EndCauseSlot::new(),
+            None,
         )
         .await;
 
