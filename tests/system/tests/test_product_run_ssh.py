@@ -445,6 +445,10 @@ class TestProductRunSsh(
             self.wait_connected(tab_id)
             self.evidence(self.echo_round_trip(tab_id, "PR_SSH_MFA_OK"))
             self.shot(label="connected")
+        # The status-bar monitor opens its own connection to the 2FA host and
+        # asks for a code again (#7310, filed as a product issue). Left open,
+        # that dialog covers the tab bar for every later test in the class.
+        self.dismiss_modals()
         self.close_all_tabs()
 
     # ── jump host + drops ────────────────────────────────────────────────────
