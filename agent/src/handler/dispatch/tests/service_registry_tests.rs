@@ -213,3 +213,80 @@ async fn a_slow_start_does_not_block_other_service_calls() {
     assert_eq!(probe.stops(), 1, "the cancelled start is torn down");
     assert_eq!(services.active_count().await, 0);
 }
+
+/// #7429 over the wire: the transport loop orders a `service.stop` after the
+/// `service.start` of its instance (one lane), so without help the stop would
+/// wait the slow start out. Reading the stop cancels the start; the start then
+/// answers an error and the stop reports the instance stopped, while a start
+/// of another instance went ahead meanwhile.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn over_the_wire_a_stop_cancels_the_start_its_lane_waits_for() {
+    use crate::io::transport::run_transport_loop;
+    use crate::service::test_support::{gated_registry, GATED_SERVICE_ID};
+    use std::time::Duration;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    let (registry, probe) = gated_registry();
+    let services = Arc::new(registry);
+    let handler = connection_handler(&services);
+    init_handler(&handler).await;
+
+    let (notif_tx, mut notif_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (client, server) = tokio::io::duplex(64 * 1024);
+    let (server_rd, mut server_wr) = tokio::io::split(server);
+    let (client_rd, mut writer) = tokio::io::split(client);
+    let shutdown = CancellationToken::new();
+    let loop_shutdown = shutdown.clone();
+    tokio::spawn(async move {
+        let _keep = notif_tx;
+        let mut reader = BufReader::new(server_rd);
+        let _ = run_transport_loop(
+            &mut reader,
+            &mut server_wr,
+            &handler,
+            &mut notif_rx,
+            loop_shutdown,
+        )
+        .await;
+    });
+    let mut lines = BufReader::new(client_rd).lines();
+    let send = |id: u64, method: &str, params: Value| {
+        let line = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        format!("{line}\n")
+    };
+
+    let slow = json!({ "instanceId": "slow-1", "serviceId": GATED_SERVICE_ID, "config": {} });
+    writer
+        .write_all(send(1, "service.start", slow).as_bytes())
+        .await
+        .expect("send");
+    probe.wait_entered().await;
+    for line in [
+        send(2, "service.start", server_start_params()),
+        send(3, "service.stop", json!({ "instanceId": "slow-1" })),
+    ] {
+        writer.write_all(line.as_bytes()).await.expect("send");
+    }
+
+    let mut replies = std::collections::HashMap::new();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while replies.len() < 3 {
+            let line = lines.next_line().await.expect("read").expect("open");
+            let reply: Value = serde_json::from_str(&line).expect("json");
+            replies.insert(reply["id"].as_u64().expect("id"), reply);
+        }
+    })
+    .await
+    .expect("every request is answered without waiting for the slow start");
+
+    assert_eq!(
+        replies[&2]["result"]["status"]["state"], "running",
+        "{replies:?}"
+    );
+    assert!(replies[&1]["error"].is_object(), "{replies:?}");
+    assert_eq!(replies[&3]["result"]["stopped"], true, "{replies:?}");
+    assert_eq!(probe.stops(), 1, "the cancelled start is torn down");
+    assert!(services.status("slow-1").await.is_none());
+    services.stop_all().await;
+    shutdown.cancel();
+}

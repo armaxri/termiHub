@@ -212,3 +212,24 @@ async fn a_dropped_caller_does_not_leave_the_instance_stuck_starting() {
     assert_eq!(status, Some(ServiceStatus::Running));
     assert!(reg.stop("slow-1").await);
 }
+
+/// The transport loop cancels a start as soon as it reads a stop that its lane
+/// makes wait for that start. The start fails, and the stop that runs after it
+/// still reports the instance stopped.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancel_start_lets_the_following_stop_report_stopped() {
+    let (reg, probe) = gated_registry();
+    let reg = std::sync::Arc::new(reg);
+    let slow = {
+        let reg = reg.clone();
+        tokio::spawn(async move { reg.start("slow-1", GATED_SERVICE_ID, json!({})).await })
+    };
+    probe.wait_entered().await;
+
+    assert!(promptly("cancel_start", reg.cancel_start("slow-1")).await);
+    assert!(promptly("start", slow).await.expect("join").is_err());
+    assert_eq!(probe.stops(), 1, "the cancelled start is torn down");
+    assert!(reg.stop("slow-1").await, "the stop that follows reports it");
+    assert!(!reg.stop("slow-1").await, "only once");
+    assert!(!reg.cancel_start("slow-1").await, "nothing is starting");
+}
