@@ -54,7 +54,6 @@ describe("TerminalDisconnectOverlay — default (disconnected) state", () => {
     useAppStore.setState({
       terminalRetryCounters: {},
       terminalViewMode: {},
-      terminalReconnectPrompt: {},
     });
   });
 
@@ -141,7 +140,6 @@ describe("TerminalDisconnectOverlay — exit-cause branching (#1121)", () => {
     useAppStore.setState({
       terminalRetryCounters: {},
       terminalViewMode: {},
-      terminalReconnectPrompt: {},
     });
   });
 
@@ -231,7 +229,6 @@ describe("TerminalDisconnectOverlay — reconnecting state", () => {
     useAppStore.setState({
       terminalRetryCounters: {},
       terminalViewMode: {},
-      terminalReconnectPrompt: {},
     });
   });
 
@@ -328,7 +325,6 @@ describe("TerminalDisconnectOverlay — error (reconnect failed) state", () => {
     useAppStore.setState({
       terminalRetryCounters: {},
       terminalViewMode: {},
-      terminalReconnectPrompt: {},
     });
   });
 
@@ -400,7 +396,6 @@ describe("appStore disconnect actions", () => {
       intentionallyKilledSessions: {},
       terminalRetryCounters: {},
       terminalViewMode: {},
-      terminalReconnectPrompt: {},
     });
   });
 
@@ -483,13 +478,11 @@ describe("appStore disconnect actions", () => {
   it("reconnectTerminal clears view mode and increments retry counter", () => {
     useAppStore.setState({
       terminalViewMode: { "tab-42": true },
-      terminalReconnectPrompt: { "tab-42": true },
     });
     useAppStore.getState().reconnectTerminal("tab-42");
 
     const state = useAppStore.getState();
     expect(state.terminalViewMode["tab-42"]).toBeUndefined();
-    expect(state.terminalReconnectPrompt["tab-42"]).toBeUndefined();
     expect(state.terminalRetryCounters["tab-42"]).toBe(1);
   });
 
@@ -499,16 +492,5 @@ describe("appStore disconnect actions", () => {
     });
     useAppStore.getState().reconnectTerminal("tab-42");
     expect(useAppStore.getState().terminalRetryCounters["tab-42"]).toBe(4);
-  });
-
-  it("showTerminalReconnectPrompt sets the prompt flag", () => {
-    useAppStore.getState().showTerminalReconnectPrompt("tab-42");
-    expect(useAppStore.getState().terminalReconnectPrompt["tab-42"]).toBe(true);
-  });
-
-  it("dismissTerminalReconnectPrompt clears the prompt flag", () => {
-    useAppStore.setState({ terminalReconnectPrompt: { "tab-42": true } });
-    useAppStore.getState().dismissTerminalReconnectPrompt("tab-42");
-    expect(useAppStore.getState().terminalReconnectPrompt["tab-42"]).toBeUndefined();
   });
 });

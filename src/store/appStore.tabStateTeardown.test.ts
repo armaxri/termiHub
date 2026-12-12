@@ -102,7 +102,6 @@ const PER_TAB_MAPS = [
   "terminalViewMode",
   "terminalAgentDisconnected",
   "terminalReattaching",
-  "terminalReconnectPrompt",
   "terminalAutoRetryCount",
   "terminalWaitingForAgent",
   "terminalForceFreshReconnect",

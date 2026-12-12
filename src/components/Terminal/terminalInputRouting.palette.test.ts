@@ -18,7 +18,6 @@ function context(): TerminalKeyRoutingContext {
     isViewMode: false,
     passthroughEnabled: true,
     hasCommandMarks: () => false,
-    showReconnectPrompt: vi.fn(),
     copySelection: vi.fn(),
     paste: vi.fn(),
     selectAll: vi.fn(),

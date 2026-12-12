@@ -145,6 +145,7 @@ import { SyntaxHighlightingEngine } from "@/services/syntaxHighlighting";
 import { resolveHighlightingConfig, resolveActiveRules } from "@/services/syntaxHighlightingConfig";
 import {
   currentSessionView,
+  effectiveExited,
   isTabEvicted,
   onSessionView,
   sessionEndStripUp,
@@ -1974,7 +1975,7 @@ export function Terminal({
     xtermTextarea?.addEventListener("paste", suppressNativePaste, true);
 
     // Tag xterm's hidden input so the system-test bridge can key this terminal
-    // directly — e.g. Enter in view mode raising the reconnect prompt (MT-SSH-25);
+    // directly — e.g. Enter in view mode reconnecting the tab (MT-SSH-25, #7439);
     // xterm only handles keydown on this textarea. Rendered per tab as
     // data-testid={`terminal-input-${tabId}`} so split panes stay addressable.
     xtermTextarea?.setAttribute("data-testid", `terminal-input-${tabId}`);
@@ -2123,7 +2124,7 @@ export function Terminal({
         isViewMode: isViewModeRef.current,
         passthroughEnabled: currentSettingsView().terminalKeyPassthrough !== false,
         hasCommandMarks: () => commandMarks.hasMarks(),
-        showReconnectPrompt: () => useAppStore.getState().showTerminalReconnectPrompt(tabId),
+        isViewModeBannerUp: () => effectiveExited(currentSessionView()[tabId]),
         isSessionEndStripUp: () => sessionEndStripUp(currentSessionView()[tabId]),
         runSessionEndAction: () => {
           markTerminalRefocusPending(tabId);
