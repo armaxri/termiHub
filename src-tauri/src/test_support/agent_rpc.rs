@@ -536,6 +536,7 @@ impl AgentRpcClient for FakeAgent {
             serial_port_rescan: false,
             file_truncate: false,
             file_replace: false,
+            request_cancel: false,
             host_addresses: false,
             agent_version: "0.8.1".to_string(),
         })

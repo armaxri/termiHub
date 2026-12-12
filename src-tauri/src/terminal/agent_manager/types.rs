@@ -156,6 +156,14 @@ pub struct AgentCapabilities {
     #[serde(default)]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub file_replace: bool,
+    /// Whether the agent cancels a `connection.create` in flight on
+    /// `request.cancel` and on `agent.shutdown` (protocol 0.59.0, #7397), so
+    /// closing a tab that waits for a one-time code tears its half-made
+    /// connection down. `false` for older agents, whose open prompts are
+    /// answered with a cancel instead.
+    #[serde(default)]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub request_cancel: bool,
     /// Whether the agent lists its host's network addresses (`host.addresses`,
     /// protocol 0.46.0, #6086), which the file server editor offers to choose
     /// from. `false` for older agents, for which the address is typed.

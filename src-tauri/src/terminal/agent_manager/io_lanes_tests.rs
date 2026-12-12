@@ -45,6 +45,7 @@ fn request() -> (AgentIoCommand, ResponseRx) {
             method: "connection.close".to_string(),
             params: serde_json::json!({}),
             response_tx,
+            sent_id: None,
         },
         response_rx,
     )
@@ -645,6 +646,7 @@ fn connection(
             serial_port_rescan: false,
             file_truncate: false,
             file_replace: false,
+            request_cancel: false,
             host_addresses: false,
             agent_version: String::new(),
         }

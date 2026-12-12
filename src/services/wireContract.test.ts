@@ -304,6 +304,7 @@ describe("wire contract: agent connect / definitions", () => {
     expect(result.capabilities.serialPortRescan).toBe(true);
     expect(result.capabilities.fileTruncate).toBe(true);
     expect(result.capabilities.fileReplace).toBe(true);
+    expect(result.capabilities.requestCancel).toBe(true);
     expect(result.capabilities.hostAddresses).toBe(true);
     expect(result.capabilities.connectionTypes[0]).toMatchObject({
       typeId: "local",
@@ -335,6 +336,7 @@ describe("wire contract: agent connect / definitions", () => {
       "maxSessions",
       "monitoringSupported",
       "outputFlow",
+      "requestCancel",
       "serialPortRescan",
       "sessionFiles",
       "sessionMonitoring",
@@ -357,6 +359,8 @@ describe("wire contract: agent connect / definitions", () => {
     expect(result.capabilities.fileTruncate).toBe(false);
     // #7361: an older agent's uploads write the destination in place.
     expect(result.capabilities.fileReplace).toBe(false);
+    // #7397: an older agent's connects are not cancelled on it.
+    expect(result.capabilities.requestCancel).toBe(false);
     // #6086: an older agent's file server address is typed.
     expect(result.capabilities.hostAddresses).toBe(false);
   });
