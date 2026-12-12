@@ -15,7 +15,11 @@
 //!
 //! Each round is attributed to the **owner** (the desktop `connect_id`) of the
 //! `connection.create` it belongs to (#3437, see
-//! [`AgentPromptActivity::begin_owned_create`]) and shown under that owner, so
+//! [`AgentPromptActivity::begin_owned_create`]): the create the round names by
+//! its JSON-RPC id (`createId`, #7409) — creates run side by side on the agent,
+//! so with two connects waiting the round shows on the tab whose connect asked
+//! — or, from an agent that names none, the earliest create in flight. It is
+//! shown under that owner, so
 //! closing the connecting tab cancels it through
 //! [`SshKeyboardInteractivePrompter::cancel_owned_by`](crate::session::ssh_keyboard_interactive::SshKeyboardInteractivePrompter::cancel_owned_by)
 //! — which answers the agent with `responses: null` and the agent aborts the
@@ -131,13 +135,31 @@ impl AgentPromptActivity {
             .collect()
     }
 
-    /// The owner of the round the agent is raising now: the **earliest**
-    /// in-flight owned create (#3437). The agent's transport loop runs one
-    /// request at a time (only `ssh.keyboard_interactive.respond` is let past
-    /// an in-flight request), so the create it is executing — the one whose
-    /// SSH connect asks for a code — is the oldest one still awaiting its
-    /// response. `None` when no owned create is in flight (the round is left
-    /// unowned, never mis-attributed to a tab).
+    /// The owner of a round that names the `connection.create` it belongs to
+    /// by its JSON-RPC id (#7409): the in-flight owned create sent with that
+    /// id. `None` when no owned create went out with it — an unowned create
+    /// (a probe) or one already answered — so the round is left unowned,
+    /// never attributed to another tab.
+    pub(crate) fn owner_of_create(&self, create_id: &Value) -> Option<RoundOwner> {
+        let id = create_id.as_u64().filter(|id| *id != 0)?;
+        self.owned_creates
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|c| c.sent_id.load(Ordering::SeqCst) == id)
+            .map(|c| RoundOwner {
+                owner: c.owner.clone(),
+                cancelled: c.cancelled,
+            })
+    }
+
+    /// The owner of the round an agent that does not name the create raises
+    /// (before protocol 0.59.0): the **earliest** in-flight owned create
+    /// (#3437). Exact for an agent that runs one request at a time, where the
+    /// create it executes is the oldest one still awaiting its response; a
+    /// best guess for one that runs creates side by side, which is why newer
+    /// agents name the create ([`owner_of_create`](Self::owner_of_create)).
+    /// `None` when no owned create is in flight (the round is left unowned).
     pub(crate) fn current_owner(&self) -> Option<RoundOwner> {
         self.owned_creates
             .lock()
@@ -345,7 +367,11 @@ impl AgentKiPromptRelay {
         );
         // Attribute the round to the connect it belongs to (#3437) so closing
         // that tab cancels it; the prompter records it via the task-local scope.
-        let owner = self.activity.current_owner();
+        // A round naming its create goes to that create's tab (#7409).
+        let owner = match &n.create_id {
+            Some(create_id) => self.activity.owner_of_create(create_id),
+            None => self.activity.current_owner(),
+        };
         if owner.as_ref().is_some_and(|o| o.cancelled) {
             debug!(host = %request.host, "agent-relayed prompt of a cancelled connect; cancelling");
             (self.respond)(request_id, None);
