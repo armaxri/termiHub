@@ -115,6 +115,46 @@ fn seed_is_idempotent_and_never_overwrites_an_advanced_row() {
 }
 
 #[test]
+fn a_late_seed_gives_a_finished_download_its_local_destination() {
+    // A small download can finish before the frontend's seed arrives (#7310):
+    // the events made the row, and only the seed knows where the file went.
+    let store = TransferStore::new();
+    store.progress(&progress("t1", TransferQueueState::Completed, 1000), 1_000);
+    assert_eq!(store.get("t1").unwrap().local_path, None);
+
+    let mut s = seed("t1");
+    s.local_path = Some("/home/me/Downloads/data.csv".to_string());
+    store.seed(&s, 2_000);
+
+    let entry = store.get("t1").unwrap();
+    assert_eq!(entry.state, TransferQueueState::Completed);
+    assert_eq!(entry.transferred, 1000);
+    assert_eq!(
+        entry.local_path.as_deref(),
+        Some("/home/me/Downloads/data.csv")
+    );
+    assert_eq!(
+        store.snapshot()["queue"]["t1"]["localPath"],
+        json!("/home/me/Downloads/data.csv")
+    );
+}
+
+#[test]
+fn a_late_seed_never_replaces_a_known_local_destination() {
+    let store = TransferStore::new();
+    let mut first = seed("t1");
+    first.local_path = Some("/a/data.csv".to_string());
+    store.seed(&first, 1_000);
+    let mut second = seed("t1");
+    second.local_path = Some("/b/data.csv".to_string());
+    store.seed(&second, 2_000);
+    assert_eq!(
+        store.get("t1").unwrap().local_path.as_deref(),
+        Some("/a/data.csv")
+    );
+}
+
+#[test]
 fn progress_upserts_and_derives_percent() {
     let store = TransferStore::new();
     store.progress(&progress("t1", TransferQueueState::Active, 250), 1_000);
