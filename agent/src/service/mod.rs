@@ -364,6 +364,11 @@ impl AgentServiceRegistry {
 }
 
 #[cfg(test)]
+mod start_reservation_tests;
+#[cfg(test)]
+pub(crate) mod test_support;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use termihub_core::embedded_servers::build_service_registry;

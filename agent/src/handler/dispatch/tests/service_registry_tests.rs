@@ -151,3 +151,65 @@ async fn monitor_idles_only_when_the_last_attached_client_leaves() {
     );
     services.stop_all().await;
 }
+
+/// #7429: a slow `service.start` must not hold up `service.list`,
+/// `service.start`, `service.status` or `service.stop` for other services,
+/// and a `service.stop` on the starting instance cancels its start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_slow_start_does_not_block_other_service_calls() {
+    use crate::service::test_support::{gated_registry, GATED_SERVICE_ID};
+    use std::time::Duration;
+
+    let (registry, probe) = gated_registry();
+    let services = Arc::new(registry);
+    let handler = connection_handler(&services);
+    init_handler(&handler).await;
+    let slow_params =
+        json!({ "instanceId": "slow-1", "serviceId": GATED_SERVICE_ID, "config": {} });
+
+    let others = async {
+        probe.wait_entered().await;
+        let prompt = Duration::from_secs(5);
+        let calls = async {
+            let list = dispatch(&handler, "service.list", json!({}), 11).await;
+            assert!(list["result"]["services"].is_array(), "{list}");
+            let start = dispatch(&handler, "service.start", server_start_params(), 12).await;
+            assert_eq!(start["result"]["status"]["state"], "running", "{start}");
+            let status = dispatch(
+                &handler,
+                "service.status",
+                json!({ "instanceId": "srv-1" }),
+                13,
+            )
+            .await;
+            assert_eq!(status["result"]["running"], true, "{status}");
+            let stop = dispatch(
+                &handler,
+                "service.stop",
+                json!({ "instanceId": "srv-1" }),
+                14,
+            )
+            .await;
+            assert_eq!(stop["result"]["stopped"], true, "{stop}");
+            // Stop on the starting instance cancels its start.
+            let stop = dispatch(
+                &handler,
+                "service.stop",
+                json!({ "instanceId": "slow-1" }),
+                15,
+            )
+            .await;
+            assert_eq!(stop["result"]["stopped"], true, "{stop}");
+        };
+        tokio::time::timeout(prompt, calls)
+            .await
+            .expect("service calls waited on another service's slow start");
+    };
+    let (slow, ()) = tokio::join!(dispatch(&handler, "service.start", slow_params, 10), others);
+    assert!(
+        slow["error"].is_object(),
+        "the cancelled start answers with an error: {slow}"
+    );
+    assert_eq!(probe.stops(), 1, "the cancelled start is torn down");
+    assert_eq!(services.active_count().await, 0);
+}
