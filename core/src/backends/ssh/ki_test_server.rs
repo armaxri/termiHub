@@ -16,6 +16,11 @@
 //! OpenSSH's order), [`SHELL_HANGUP`] is a shell killed by `SIGHUP`, and
 //! [`SHELL_DROP_LINK`] drops the whole connection without a word.
 //!
+//! Like a real `sshd`, a [`serve_tcp`] server never stops reading the client
+//! while its own output waits to be sent (see `reading_client`), and its
+//! socket buffers are pinned near Windows' loopback ones, so every platform
+//! runs the buffering Windows does.
+//!
 //! Compiled for this crate's tests and, behind the `ssh-test-support` feature,
 //! for other crates' tests. Never part of a shipping build.
 
@@ -30,11 +35,51 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use russh::server::{Auth, Msg, Response, Session};
 use russh::{Channel, ChannelId, MethodKind, MethodSet};
+use tokio::io::{AsyncRead, AsyncWrite};
 use zeroize::Zeroizing;
 
 use super::keyboard_interactive::{
     KbdInteractiveAnswer, KbdInteractiveRequest, KeyboardInteractivePrompter,
 };
+
+/// A [`serve_tcp`] server's loopback socket buffers, each way: about what
+/// Windows' loopback gives, so a transport stall shows up on every platform.
+/// Not smaller: Linux slows a loopback connection to a crawl once a buffer is
+/// below its 64 KiB segment, which would test the link, not the client.
+pub const SOCKET_BUFFER: usize = 64 * 1024;
+
+/// What `reading_client` holds of the client's bytes that the server's
+/// session has not read yet: more than the 2 MiB SSH window plus packet
+/// framing, so the pump never stops reading a client that keeps to its
+/// windows.
+pub const RELAY_BUFFER: usize = 4 * 1024 * 1024;
+
+/// Serve `stream` the way a real `sshd` does: reading the client the whole
+/// time the server's own output waits to be sent (#7294, #7422).
+///
+/// russh's session loop does not read while it writes a batch out. With russh
+/// on both ends of one connection, a paste one way and its echo the other
+/// fill both directions' socket buffers, each end waits in its write for the
+/// other to read, and the transport deadlocks before the client's own I/O is
+/// ever tested. Windows' loopback buffers hit that; a real server is OpenSSH,
+/// whose poll loop keeps reading. A pump reads the client into a buffer of
+/// [`RELAY_BUFFER`] that the session reads from, so the client's writes never
+/// wait on the session's. The session writes to the socket directly: its
+/// output queues in russh, not in a buffer of its own, so one channel's
+/// flood never holds up another channel's output behind it.
+fn reading_client(stream: tokio::net::TcpStream) -> impl AsyncRead + AsyncWrite + Unpin + Send {
+    use tokio::io::AsyncWriteExt;
+    let sock = socket2::SockRef::from(&stream);
+    let _ = sock.set_send_buffer_size(SOCKET_BUFFER);
+    let _ = sock.set_recv_buffer_size(SOCKET_BUFFER);
+    let (mut from_client, to_client) = stream.into_split();
+    let (unread, mut pump) = tokio::io::simplex(RELAY_BUFFER);
+    tokio::spawn(async move {
+        let _ = tokio::io::copy(&mut from_client, &mut pump).await;
+        let _ = pump.shutdown().await;
+    });
+    tokio::io::join(unread, to_client)
+}
 
 /// What a shell opened on the test server prints first, so a client can tell
 /// its session reached the shell.
@@ -138,8 +183,10 @@ struct KiServer {
     /// Echo each typed line as its own message, the way a PTY echoes a paste
     /// in many small pieces (#7294), instead of one message per packet.
     line_echo: bool,
-    /// Jump-host channels: relayed, never echoed by the shell's `data`.
-    relays: std::collections::HashSet<ChannelId>,
+    /// Channels that are not the shell: jump-host relays, and exec channels
+    /// (a session's cwd reads, #5009, feed a script on stdin). Their data is
+    /// never the shell's input: not echoed, not counted.
+    not_shells: std::collections::HashSet<ChannelId>,
 }
 
 fn partial(round: &Round) -> Auth {
@@ -258,7 +305,7 @@ impl russh::server::Handler for KiServer {
         let Ok(target) = tokio::net::TcpStream::connect((host_to_connect, port)).await else {
             return Ok(());
         };
-        self.relays.insert(channel.id());
+        self.not_shells.insert(channel.id());
         reply.accept().await;
         let (mut from_client, to_client) = channel.split();
         let (mut from_target, mut to_target) = target.into_split();
@@ -298,6 +345,18 @@ impl russh::server::Handler for KiServer {
             }
             let _ = to_client.eof().await;
         });
+        Ok(())
+    }
+
+    /// An exec channel is no shell: its stdin is not typed input (#7422).
+    /// Left unanswered, as russh's default does.
+    async fn exec_request(
+        &mut self,
+        channel: ChannelId,
+        _data: &[u8],
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        self.not_shells.insert(channel);
         Ok(())
     }
 
@@ -352,8 +411,9 @@ impl russh::server::Handler for KiServer {
         data: &[u8],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        if self.relays.contains(&channel) {
-            // Russh hands a relayed channel's data here too; the relay has it.
+        if self.not_shells.contains(&channel) {
+            // Russh hands a relayed channel's data here too (the relay has it),
+            // and an exec channel's stdin is no typed input (#7422).
             return Ok(());
         }
         self.observed
@@ -413,7 +473,7 @@ pub fn serve(script: Script) -> (tokio::io::DuplexStream, Arc<Mutex<Observed>>) 
         observed: observed.clone(),
         round: 0,
         line_echo: false,
-        relays: Default::default(),
+        not_shells: Default::default(),
     };
     let (client_io, server_io) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move {
@@ -525,9 +585,10 @@ async fn serve_tcp_with(
                 observed: task_observed.clone(),
                 round: 0,
                 line_echo,
-                relays: Default::default(),
+                not_shells: Default::default(),
             };
             let config = server_config.clone();
+            let stream = reading_client(stream);
             tokio::spawn(async move {
                 if let Ok(running) = russh::server::run_stream(config, stream, handler).await {
                     let _ = running.await;
