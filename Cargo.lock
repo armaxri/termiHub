@@ -3839,7 +3839,9 @@ dependencies = [
 
 [[package]]
 name = "libunftp"
-version = "0.27.0"
+version = "0.27.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "16c5a28a8a1294cb9002d8aa258e7d7e19788ea1360c8856ceb8ecd1510ebc32"
 dependencies = [
  "async-trait",
  "bitflags 2.13.2",
