@@ -21,6 +21,13 @@ operator), ``sysfs`` (fail the step when it is not) or ``manual`` (always ask).
 The ssh calls are read-only towards this Mac: key auth with ``BatchMode``, the
 known-hosts file only read (``StrictHostKeyChecking=yes``, no updates), never
 an agent or a password.
+
+**Serial first-bytes trace (#7440).** Before the agent is set up, the run
+writes ``info,serial_trace=debug`` to the agent's ``log-filter`` on the Pi
+(unless the Pi has one of its own) and removes it at the end, so the agent's
+worker and session daemons log the first bytes of the serial session. On a
+failed serial step the run copies the Pi's recent agent logs and the app's own
+log into ``<run dir>/pi-logs/<step>/`` and records the trace lines as evidence.
 """
 
 from __future__ import annotations
@@ -393,3 +400,99 @@ class PiUsbReplug:
                 self.replug()
             except (AssertionError, OSError, subprocess.TimeoutExpired):
                 pass
+
+
+# ── serial first-bytes trace + the Pi's agent logs (#7440) ───────────────────
+#: The agent log filter that turns the serial first-bytes trace on. The agent
+#: reads it from ``log-filter`` in its config directory at every process start
+#: (the desktop starts it over ssh exec with no environment); the app gets the
+#: same directive as ``TERMIHUB_FILE_LOG``.
+SERIAL_TRACE_FILTER = "info,serial_trace=debug"
+#: First line of a ``log-filter`` this run wrote; only such a file is removed.
+TRACE_FILTER_MARK = "# written by the termiHub product run (#7440)"
+#: The agent's config directory on the Pi, as a shell word.
+_AGENT_CONFIG = '"${XDG_CONFIG_HOME:-$HOME/.config}/termihub-agent"'
+#: How far back the collected agent logs reach.
+AGENT_LOG_MINUTES = 180
+#: Most trace lines a failure records as evidence.
+TRACE_EVIDENCE_LINES = 40
+
+
+def trace_filter_command() -> str:
+    """The shell line that writes the agent's ``log-filter`` unless one exists.
+
+    Prints ``written`` or ``kept`` (a filter of the Pi's own stays as it is).
+    """
+    return (
+        f'd={_AGENT_CONFIG}; f="$d/log-filter"; '
+        'if [ -e "$f" ]; then echo kept; else mkdir -p "$d" && '
+        f"printf '%s\\n%s\\n' '{TRACE_FILTER_MARK}' '{SERIAL_TRACE_FILTER}' > \"$f\" "
+        "&& echo written; fi"
+    )
+
+
+def trace_filter_removal_command() -> str:
+    """The shell line that removes ``log-filter`` only if this run wrote it.
+
+    Prints ``removed`` or ``left``.
+    """
+    return (
+        f'f={_AGENT_CONFIG}/log-filter; '
+        f'if [ "$(head -n 1 "$f" 2>/dev/null)" = \'{TRACE_FILTER_MARK}\' ]; '
+        'then rm -f "$f" && echo removed; else echo left; fi'
+    )
+
+
+def agent_logs_command(minutes: int = AGENT_LOG_MINUTES) -> str:
+    """The shell line that writes a tar.gz of the agent's recent log files to stdout.
+
+    The worker (``termihub-agent-stdio-<pid>.log``), each session daemon
+    (``termihub-agent-daemon-<pid>.log``) and their stderr captures, written in
+    the last ``minutes``; the agent caps the directory at 20 MiB.
+    """
+    return (
+        f"cd {_AGENT_CONFIG}/logs 2>/dev/null || exit 3; "
+        f"find . -maxdepth 1 -name 'termihub-agent-*.log' -mmin -{int(minutes)} "
+        "| tar czf - -T -"
+    )
+
+
+def save_agent_logs(archive: bytes, dest: Path) -> list[Path]:
+    """Unpack :func:`agent_logs_command`'s archive into ``dest``; the files saved.
+
+    Only plain ``termihub-agent-*.log`` members are written, under their base
+    name, so a member path can never leave ``dest``.
+    """
+    import io
+    import tarfile
+
+    dest.mkdir(parents=True, exist_ok=True)
+    saved: list[Path] = []
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+        for member in tar.getmembers():
+            name = Path(member.name).name
+            if not (member.isfile() and name.startswith("termihub-agent-") and name.endswith(".log")):
+                continue
+            data = tar.extractfile(member)
+            if data is None:
+                continue
+            target = dest / name
+            target.write_bytes(data.read())
+            saved.append(target)
+    return saved
+
+
+def serial_trace_lines(text: str) -> list[str]:
+    """The serial first-bytes trace records in a log's text."""
+    return [line.strip() for line in text.splitlines() if "serial_trace" in line and "point=" in line]
+
+
+def pi_ssh(pi: Mapping[str, Any], command: str, *, binary: bool = False) -> subprocess.CompletedProcess:
+    """Run ``command`` on the Pi (see :func:`ssh_argv`); stdout as bytes when ``binary``."""
+    return subprocess.run(
+        ssh_argv(pi, command),
+        capture_output=True,
+        text=not binary,
+        timeout=SSH_TIMEOUT,
+        check=False,
+    )

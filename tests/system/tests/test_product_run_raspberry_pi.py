@@ -34,9 +34,12 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import subprocess
 import sys
+import tarfile
 import time
+from pathlib import Path
 from typing import Any, Optional
 
 import pytest
@@ -56,17 +59,25 @@ from termihub_harness import (
 from termihub_harness.bridge import BridgeError
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.raspberry_pi import (
+    SERIAL_TRACE_FILTER,
+    TRACE_EVIDENCE_LINES,
     PiUsbReplug,
+    agent_logs_command,
     grid_changed,
     meminfo_total_kb,
     newest_cached_agent,
     foreign_holders,
     occurrences,
     pi_memory_problems,
+    pi_ssh,
     replug_mode,
+    save_agent_logs,
     serial_identity_problems,
+    serial_trace_lines,
     sha256_of_line,
     top_screen_problems,
+    trace_filter_command,
+    trace_filter_removal_command,
 )
 from termihub_harness.product_run.raspberry_pi_ui import STOP_RECONNECTING, PORT_FIELD, PiPhaseUi
 from termihub_harness.real_host import (
@@ -132,6 +143,12 @@ class TestProductRunRaspberryPi(
     name = unique_name("pr-pi-agent")
     state: dict[str, Any] = {}
 
+    @classmethod
+    def extra_app_env(cls, request: pytest.FixtureRequest) -> dict[str, str]:
+        # The app's half of the serial first-bytes trace (#7440): its
+        # `termihub.log` gets the desktop hop's records.
+        return {**super().extra_app_env(request), "TERMIHUB_FILE_LOG": SERIAL_TRACE_FILTER}
+
     # ── inputs ───────────────────────────────────────────────────────────────
     def _pi(self) -> dict[str, Any]:
         """The Pi input, or skip the step (not tested) saying what is missing."""
@@ -161,6 +178,7 @@ class TestProductRunRaspberryPi(
             expect="the agent's setup tab with the 'Agent installed' strip",
         ):
             pi = self._pi()
+            self._enable_serial_trace(pi)
             self.create_remote_agent(
                 self.name, host=str(pi["host"]), port=int(pi.get("port") or 22),
                 username=str(pi["user"]), auth_method="key", key_path=str(pi["key_path"]),
@@ -507,6 +525,8 @@ class TestProductRunRaspberryPi(
             self.state["serial_tab"] = tab
             self.state["serial_session"] = self.terminal_session_lifecycle(tab).get("sessionId")
             self.state["serial_hello"] = self._echo_once(tab, "hello")
+        if self._failed_steps and not self.state.get("pi_logs_collected"):
+            self._collect_pi_logs("serial-steps")
 
     def _echo_once(self, tab: str, word: str) -> str:
         """Type a marker into the loopback; it must show exactly once. Returns it."""
@@ -549,6 +569,68 @@ class TestProductRunRaspberryPi(
             self.evidence(f"echo lost: a second marker {again!r} did show")
         except (AssertionError, BridgeError):
             self.evidence(f"echo lost: a second marker {again!r} did not show either")
+        self._collect_pi_logs(f"echo-{word}")
+
+    # ── serial first-bytes trace (#7440) ─────────────────────────────────────
+    def _disable_serial_trace(self) -> None:
+        """Remove the agent ``log-filter`` if this run wrote it (best effort)."""
+        pi = self.inputs.get("raspberry_pi")
+        if not pi or not str(pi.get("key_path") or "").strip():
+            return
+        try:
+            done = pi_ssh(dict(pi), trace_filter_removal_command())
+            print(f"[pi cleanup] agent log-filter: {(done.stdout or done.stderr).strip()[:200]}")
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            print(f"[pi cleanup] agent log-filter not removed ({exc})")
+
+    def _enable_serial_trace(self, pi: dict[str, Any]) -> None:
+        """Have the agent trace the serial session's first bytes (evidence only).
+
+        Written before the setup starts the agent: each agent process reads
+        its ``log-filter`` once, when it starts.
+        """
+        try:
+            done = pi_ssh(pi, trace_filter_command())
+            said = (done.stdout or done.stderr).strip()[:200]
+            self.evidence(f"agent log-filter {SERIAL_TRACE_FILTER!r}: {said}")
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            self.evidence(f"agent log-filter not written ({exc}); no Pi-side serial trace")
+
+    def _collect_pi_logs(self, label: str) -> None:
+        """Copy the Pi's agent logs and the app's log into the run (evidence only).
+
+        Into ``<run dir>/pi-logs/<label>/``: the agent worker's and session
+        daemons' log files from the Pi, and the app's ``termihub*.log`` under
+        ``desktop/``; the serial first-bytes trace lines of all of them go to
+        ``serial-trace.txt`` and, the first few, to the evidence.
+        """
+        collected = self.state.setdefault("pi_logs_collected", set())
+        if label in collected:
+            return
+        collected.add(label)
+        dest = self.recorder.run_dir / "pi-logs" / label
+        files: list[Path] = []
+        try:
+            done = pi_ssh(self._pi(), agent_logs_command(), binary=True)
+            if done.returncode == 0:
+                files += save_agent_logs(done.stdout, dest)
+            else:
+                self.evidence(f"Pi agent logs not collected: exit {done.returncode} "
+                              f"{done.stderr.decode(errors='replace').strip()[:200]}")
+        except (OSError, ValueError, subprocess.TimeoutExpired, tarfile.TarError) as exc:
+            self.evidence(f"Pi agent logs not collected ({exc})")
+        desktop = dest / "desktop"
+        for log in sorted(Path(self.app.log_dir).glob("termihub*.log")):
+            desktop.mkdir(parents=True, exist_ok=True)
+            files.append(Path(shutil.copy2(log, desktop / log.name)))
+        trace = [f"{f.relative_to(dest)}: {line}" for f in files
+                 for line in serial_trace_lines(f.read_text(errors="replace"))]
+        if files:
+            dest.mkdir(parents=True, exist_ok=True)
+            (dest / "serial-trace.txt").write_text("\n".join(trace) + "\n")
+        self.evidence(f"logs saved to {dest} ({len(files)} files, {len(trace)} serial trace lines)")
+        for line in trace[:TRACE_EVIDENCE_LINES]:
+            self.evidence(f"trace: {line[:400]}")
 
     def _close_quietly(self, tab: Optional[str]) -> None:
         """Close ``tab`` so its agent session ends (best effort, for ``finally``).
@@ -710,6 +792,8 @@ class TestProductRunRaspberryPi(
         finally:
             if replug is not None:
                 replug.restore()
+            if self._failed_steps:
+                self._collect_pi_logs("serial-unplug")
             self._close_quietly(self.state.get("serial_tab"))
         self.not_tested(
             "pi.serial.other-adapter",
@@ -732,7 +816,10 @@ class TestProductRunRaspberryPi(
         A background session whose tab never re-attached after an agent
         reconnect survives its first Stop (#7407): the stop is repeated each
         round until the agent no longer lists the session.
+
+        Also removes the agent ``log-filter`` the walk wrote (#7440).
         """
+        self._disable_serial_trace()
         if "sessions_before" not in self.state:
             pytest.skip("the walk never connected the agent")
         agent = self.find_agent(self.name)

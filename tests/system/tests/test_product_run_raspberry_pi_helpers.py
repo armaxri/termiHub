@@ -15,7 +15,10 @@ import pytest
 
 from termihub_harness.product_run import parse_inputs
 from termihub_harness.product_run.raspberry_pi import (
+    SERIAL_TRACE_FILTER,
+    TRACE_FILTER_MARK,
     PiUsbReplug,
+    agent_logs_command,
     foreign_holders,
     grid_changed,
     holders_command,
@@ -29,11 +32,15 @@ from termihub_harness.product_run.raspberry_pi import (
     replug_mode,
     replug_problem,
     resolve_command,
+    save_agent_logs,
     serial_identity_problems,
+    serial_trace_lines,
     sha256_of_line,
     ssh_argv,
     sysfs_command,
     top_screen_problems,
+    trace_filter_command,
+    trace_filter_removal_command,
 )
 from termihub_harness.product_run.second_display import (
     monitors_by_scale,
@@ -316,3 +323,70 @@ def test_pi_usb_replug_lists_holders(monkeypatch):
     replug = PiUsbReplug(PI, "/dev/ttyUSB0")
     assert replug.holders() == ([("7", "termihub-agent")], "inactive")
     assert calls[-1][-1] == holders_command("/dev/ttyUSB0")
+
+
+# ── serial first-bytes trace + the Pi's agent logs (#7440) ───────────────────
+def _sh(command: str, home: Path) -> subprocess.CompletedProcess:
+    """Run a Pi shell line here, non-interactively, against a scratch HOME."""
+    env = {"HOME": str(home), "XDG_CONFIG_HOME": str(home / "cfg"), "PATH": os.environ["PATH"]}
+    return subprocess.run(["sh", "-c", command], capture_output=True, env=env, timeout=30, check=False)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the Pi's shell lines run under a POSIX sh")
+def test_trace_filter_is_written_once_and_removed_only_when_ours(tmp_path):
+    filt = tmp_path / "cfg" / "termihub-agent" / "log-filter"
+    assert _sh(trace_filter_command(), tmp_path).stdout.decode().strip() == "written"
+    assert filt.read_text().splitlines() == [TRACE_FILTER_MARK, SERIAL_TRACE_FILTER]
+    # A second run keeps the file it finds.
+    assert _sh(trace_filter_command(), tmp_path).stdout.decode().strip() == "kept"
+    assert _sh(trace_filter_removal_command(), tmp_path).stdout.decode().strip() == "removed"
+    assert not filt.exists()
+    # The Pi's own filter is neither replaced nor removed.
+    filt.write_text("debug\n")
+    assert _sh(trace_filter_command(), tmp_path).stdout.decode().strip() == "kept"
+    assert _sh(trace_filter_removal_command(), tmp_path).stdout.decode().strip() == "left"
+    assert filt.read_text() == "debug\n"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the Pi's shell lines run under a POSIX sh")
+def test_agent_logs_are_archived_and_saved_by_base_name(tmp_path):
+    logs = tmp_path / "cfg" / "termihub-agent" / "logs"
+    logs.mkdir(parents=True)
+    (logs / "termihub-agent-daemon-42.log").write_text(
+        'x DEBUG serial_trace: serial first bytes point="daemon.input" bytes=hi\\r\nother\n'
+    )
+    (logs / "termihub-agent-stdio-41.log").write_text("worker\n")
+    (logs / "unrelated.txt").write_text("no\n")
+    done = _sh(agent_logs_command(), tmp_path)
+    assert done.returncode == 0, done.stderr
+    saved = save_agent_logs(done.stdout, tmp_path / "out")
+    assert sorted(p.name for p in saved) == [
+        "termihub-agent-daemon-42.log",
+        "termihub-agent-stdio-41.log",
+    ]
+    text = (tmp_path / "out" / "termihub-agent-daemon-42.log").read_text()
+    assert serial_trace_lines(text) == [
+        'x DEBUG serial_trace: serial first bytes point="daemon.input" bytes=hi\\r'
+    ]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the Pi's shell lines run under a POSIX sh")
+def test_agent_logs_command_fails_without_a_log_dir(tmp_path):
+    assert _sh(agent_logs_command(), tmp_path).returncode == 3
+
+
+def test_saved_agent_logs_never_leave_the_destination(tmp_path):
+    import io
+    import tarfile
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for name in ("../../termihub-agent-evil.log", "./notes.txt", "termihub-agent-ok.log"):
+            data = b"line\n"
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    saved = save_agent_logs(buf.getvalue(), tmp_path / "out")
+    assert sorted(p.name for p in saved) == ["termihub-agent-evil.log", "termihub-agent-ok.log"]
+    assert all(p.parent == tmp_path / "out" for p in saved)
+    assert not (tmp_path / "termihub-agent-evil.log").exists()
