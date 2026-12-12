@@ -44,7 +44,7 @@ async fn next_prompt(
 async fn prompt_round_trip_returns_the_answers() {
     let (hub, mut rx) = attached_hub();
     let asker = hub.clone();
-    let asked = tokio::spawn(async move { asker.ask(&request(), Some("s-1".into())).await });
+    let asked = tokio::spawn(async move { asker.ask(&request(), Some("s-1".into()), None).await });
 
     let prompt = next_prompt(&mut rx).await;
     assert_eq!(prompt.session_id.as_deref(), Some("s-1"));
@@ -73,7 +73,7 @@ async fn prompt_round_trip_returns_the_answers() {
 async fn null_answer_cancels() {
     let (hub, mut rx) = attached_hub();
     let asker = hub.clone();
-    let asked = tokio::spawn(async move { asker.ask(&request(), None).await });
+    let asked = tokio::spawn(async move { asker.ask(&request(), None, None).await });
     let prompt = next_prompt(&mut rx).await;
     assert!(hub.respond(&prompt.request_id, None));
     assert!(matches!(
@@ -88,7 +88,7 @@ async fn null_answer_cancels() {
 async fn timed_out_round_is_closed_and_late_answer_is_stale() {
     let (hub, mut rx) = attached_hub();
     let timed_out =
-        tokio::time::timeout(Duration::from_millis(50), hub.ask(&request(), None)).await;
+        tokio::time::timeout(Duration::from_millis(50), hub.ask(&request(), None, None)).await;
     assert!(timed_out.is_err());
 
     let prompt = next_prompt(&mut rx).await;
@@ -105,7 +105,7 @@ async fn no_desktop_means_unavailable_and_cancelled() {
     assert!(!hub.is_available());
     assert!(!HubPrompter(hub.clone()).is_available());
     assert!(matches!(
-        hub.ask(&request(), None).await,
+        hub.ask(&request(), None, None).await,
         KbdInteractiveAnswer::Cancelled
     ));
 }
@@ -116,7 +116,7 @@ async fn desktop_detaching_mid_prompt_cancels_it() {
     let (tx, mut rx) = unbounded_channel();
     let generation = hub.attach_client(tx);
     let asker = hub.clone();
-    let asked = tokio::spawn(async move { asker.ask(&request(), None).await });
+    let asked = tokio::spawn(async move { asker.ask(&request(), None, None).await });
     next_prompt(&mut rx).await;
 
     hub.detach_client(generation);
@@ -188,4 +188,40 @@ fn secret_bearing_detection_reads_only_the_method() {
         r#"{"jsonrpc":"2.0","method":"connection.create"}"#
     ));
     assert!(!is_secret_bearing_request("{not json"));
+}
+
+/// #7409: an in-process connect asks on its create's task, so its round names
+/// the create the transport loop scoped around it; outside a create it names
+/// none.
+#[tokio::test]
+async fn an_in_process_round_names_the_create_that_asked() {
+    let (hub, mut rx) = attached_hub();
+    let prompter = HubPrompter(hub.clone());
+    let asked = tokio::spawn(async move {
+        with_create_id(serde_json::json!(42), async {
+            assert_eq!(current_create_id(), Some(serde_json::json!(42)));
+            prompter.prompt(&request()).await
+        })
+        .await
+    });
+    let prompt = next_prompt(&mut rx).await;
+    assert_eq!(prompt.create_id, Some(serde_json::json!(42)));
+    assert!(hub.respond(&prompt.request_id, None));
+    asked.await.unwrap();
+
+    let prompter = HubPrompter(hub.clone());
+    let asked = tokio::spawn(async move { prompter.prompt(&request()).await });
+    let prompt = next_prompt(&mut rx).await;
+    assert_eq!(prompt.create_id, None, "a round outside a create names none");
+    assert!(hub.respond(&prompt.request_id, None));
+    asked.await.unwrap();
+}
+
+#[tokio::test]
+async fn the_create_id_scope_is_not_inherited_by_spawned_tasks() {
+    let inner = with_create_id(serde_json::json!(1), async {
+        tokio::spawn(async { current_create_id() }).await.unwrap()
+    })
+    .await;
+    assert_eq!(inner, None);
 }

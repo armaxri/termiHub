@@ -304,6 +304,11 @@ pub struct KiRelaySession {
 
 impl KiRelaySession {
     /// Bind `endpoint` and start relaying rounds for `session_id` to `hub`.
+    ///
+    /// Called by the `connection.create` that launches the daemon, so its
+    /// JSON-RPC id ([`current_create_id`](super::current_create_id)) is
+    /// captured here and every round relayed names that create (#7409) — the
+    /// exchanges run on spawned tasks, which do not see the scope.
     pub async fn start(
         hub: Arc<KiPromptHub>,
         session_id: &str,
@@ -313,6 +318,7 @@ impl KiRelaySession {
         let activity = PromptActivity::new();
         let failure = Arc::new(Mutex::new(None));
         let stop = tokio_util::sync::CancellationToken::new();
+        let create_id = super::current_create_id();
         let task = {
             let activity = activity.clone();
             let failure = failure.clone();
@@ -343,6 +349,7 @@ impl KiRelaySession {
                         writer,
                         hub.clone(),
                         session_id.clone(),
+                        create_id.clone(),
                         activity.clone(),
                         failure.clone(),
                     ));
@@ -420,6 +427,7 @@ async fn serve_connection(
     mut writer: BoxedWriter,
     hub: Arc<KiPromptHub>,
     session_id: String,
+    create_id: Option<serde_json::Value>,
     activity: Arc<PromptActivity>,
     failure: Arc<Mutex<Option<RelayFailure>>>,
 ) {
@@ -437,7 +445,7 @@ async fn serve_connection(
             let request = prompt.into_request();
             let _outstanding = activity.begin();
             let answer = tokio::select! {
-                answer = hub.ask(&request, Some(session_id.clone())) => answer,
+                answer = hub.ask(&request, Some(session_id.clone()), create_id) => answer,
                 // The daemon gave up (prompt timeout / connect aborted) and
                 // closed the connection: drop the round, which closes the
                 // desktop dialog.

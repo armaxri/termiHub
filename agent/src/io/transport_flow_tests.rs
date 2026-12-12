@@ -7,6 +7,9 @@
 //! `"wait": "<gate>"` (or, positionally, `["wait"]`) stays in flight until the
 //! test opens that gate, the way a `connection.create` waits for the user's
 //! one-time code. `"creates": "<id>"` makes the response name a new session.
+//! `"asks": true` makes the request ask a keyboard-interactive round through
+//! the agent's prompt hub first, on its own task, as an in-process SSH connect
+//! does (#7409).
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -28,6 +31,7 @@ use crate::protocol::methods::{
     TOOL_EVENT, TOOL_START, TUNNEL_START, TUNNEL_STATUS, TUNNEL_STOP,
 };
 use termihub_core::protocol::errors::REQUEST_CANCELLED;
+use termihub_core::protocol::methods::SSH_KEYBOARD_INTERACTIVE_PROMPT;
 
 /// How long anything may take. Only a failing run waits this long.
 const BOUND: Duration = Duration::from_secs(10);
@@ -41,6 +45,8 @@ const GATE: &str = "";
 /// A handler whose `"wait"` requests stay in flight until their gate opens.
 struct ScriptedHandler {
     sessions: Vec<String>,
+    /// The prompt hub `"asks"` requests ask through.
+    hub: Arc<crate::ki_prompt::KiPromptHub>,
     /// The ids of the requests that reached the handler, in order.
     started: Arc<Mutex<Vec<u64>>>,
     open: tokio::sync::watch::Receiver<HashSet<String>>,
@@ -53,6 +59,27 @@ impl RequestHandler for ScriptedHandler {
             self.started.lock().expect("started").push(id);
         }
         let params = &request["params"];
+        if params["asks"] == true {
+            use termihub_core::backends::ssh::keyboard_interactive::{
+                KbdInteractivePrompt, KbdInteractiveRequest, KeyboardInteractivePrompter,
+            };
+            let round = KbdInteractiveRequest {
+                host: "otp.example".into(),
+                port: 22,
+                username: "alice".into(),
+                name: String::new(),
+                instructions: String::new(),
+                prompts: vec![KbdInteractivePrompt {
+                    prompt: "Verification code: ".into(),
+                    echo: false,
+                }],
+                round: 1,
+                via: None,
+            };
+            crate::ki_prompt::HubPrompter(self.hub.clone())
+                .prompt(&round)
+                .await;
+        }
         let gate = match &params["wait"] {
             Value::String(gate) => Some(gate.clone()),
             Value::Bool(true) => Some(GATE.to_owned()),
@@ -94,6 +121,7 @@ struct Wire {
     lines: tokio::io::Lines<BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>>,
     writer: tokio::io::WriteHalf<tokio::io::DuplexStream>,
     notify: NotificationSender,
+    hub: Arc<crate::ki_prompt::KiPromptHub>,
     started: Arc<Mutex<Vec<u64>>>,
     open: tokio::sync::watch::Sender<HashSet<String>>,
     shutdown: CancellationToken,
@@ -105,8 +133,11 @@ impl Wire {
         let (notify, mut notification_rx) = tokio::sync::mpsc::unbounded_channel();
         let (open, open_rx) = tokio::sync::watch::channel(HashSet::new());
         let started = Arc::new(Mutex::new(Vec::new()));
+        let hub = crate::ki_prompt::KiPromptHub::new();
+        hub.attach_client(notify.clone());
         let handler = ScriptedHandler {
             sessions: sessions.iter().map(|s| (*s).to_owned()).collect(),
+            hub: hub.clone(),
             started: started.clone(),
             open: open_rx,
         };
@@ -130,6 +161,7 @@ impl Wire {
             lines: BufReader::new(client_rd).lines(),
             writer,
             notify,
+            hub,
             started,
             open,
             shutdown,
@@ -993,6 +1025,38 @@ async fn request_cancel_ends_only_the_create_it_names() {
     assert_eq!(next_labels(&mut wire, 1).await, ["response:2"]);
     // The cancel requests never reached the handler.
     assert_eq!(wire.started(), [1, 2]);
+}
+
+/// #7409: two creates wait side by side and the **second** one's connect
+/// asks for a one-time code. The round names that create, not the first one
+/// still in flight, so the desktop shows it on the second tab.
+#[tokio::test]
+async fn a_round_names_the_create_that_asks_not_the_earliest() {
+    let mut wire = Wire::start(&[]);
+    wire.request_in_flight(1, CONNECTION_CREATE, waiting_create())
+        .await;
+    wire.request_in_flight(2, CONNECTION_CREATE, json!({"type": "ssh", "asks": true}))
+        .await;
+
+    let prompt = wire.next().await;
+    assert_eq!(prompt["method"], SSH_KEYBOARD_INTERACTIVE_PROMPT);
+    assert_eq!(prompt["params"]["createId"], 2, "{prompt}");
+    let request_id = prompt["params"]["requestId"].as_str().expect("request id");
+    assert!(wire.hub.respond(request_id, None));
+    assert_eq!(next_labels(&mut wire, 1).await, ["response:2"]);
+
+    // A request that is no create never names one.
+    wire.request_in_flight(3, HEALTH_CHECK, json!({"asks": true}))
+        .await;
+    let prompt = wire.next().await;
+    assert_eq!(prompt["method"], SSH_KEYBOARD_INTERACTIVE_PROMPT);
+    assert!(prompt["params"].get("createId").is_none(), "{prompt}");
+    let request_id = prompt["params"]["requestId"].as_str().expect("request id");
+    assert!(wire.hub.respond(request_id, None));
+    assert_eq!(next_labels(&mut wire, 1).await, ["response:3"]);
+
+    wire.release();
+    assert_eq!(next_labels(&mut wire, 1).await, ["response:1"]);
 }
 
 /// A create still waiting to start (past the running bound) that is
