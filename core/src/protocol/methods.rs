@@ -497,7 +497,7 @@ pub struct KbdInteractivePromptNotification {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
     /// The JSON-RPC `id` of the [`CONNECTION_CREATE`] whose connect asks this
-    /// round, exactly as the desktop sent it (protocol 0.59.0, #7409). With
+    /// round, exactly as the desktop sent it (protocol 0.60.0, #7409). With
     /// several creates in flight at once the desktop shows the round on the
     /// tab that sent this one. Absent for a round no create asks (a tunnel,
     /// monitoring) and from older agents, where the desktop falls back to

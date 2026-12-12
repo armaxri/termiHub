@@ -154,7 +154,7 @@ impl AgentPromptActivity {
     }
 
     /// The owner of the round an agent that does not name the create raises
-    /// (before protocol 0.59.0): the **earliest** in-flight owned create
+    /// (before protocol 0.60.0): the **earliest** in-flight owned create
     /// (#3437). Exact for an agent that runs one request at a time, where the
     /// create it executes is the oldest one still awaiting its response; a
     /// best guess for one that runs creates side by side, which is why newer
