@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import subprocess
 import sys
 import time
 from typing import Any, Optional
@@ -422,8 +423,12 @@ class TestProductRunRaspberryPi(
             pass
         self.switch_to_tab(old)
         if self.driver.exists(RECONNECT_BUTTON):
-            self.evidence(f"tab status {self.terminal_session_status(old)!r}; clicked its Reconnect")
-            self.driver.click(RECONNECT_BUTTON)
+            # Every ended tab keeps its own (hidden) banner with the same testid,
+            # so a click may hit another tab's. Enter in this tab's terminal runs
+            # its banner's action ("Press Enter to reconnect") and nothing else.
+            self.evidence(f"tab status {self.terminal_session_status(old)!r}; "
+                          "pressed Enter in it to reconnect")
+            self.driver.terminal_key("Enter", tab_id=old)
             self.wait(lambda: connected(old), timeout=60.0, what="the background tab to reconnect")
             return old
         self.evidence(f"tab status {self.terminal_session_status(old)!r} and no Reconnect; "
@@ -496,12 +501,43 @@ class TestProductRunRaspberryPi(
         """Type a marker into the loopback; it must show exactly once. Returns it."""
         marker = f"{word}{int(time.time()) % 100000}"
         self.driver.terminal_input(marker, tab_id=tab)
-        self.wait_for_output(marker, tab_id=tab, timeout=15.0)
+        try:
+            self.wait_for_output(marker, tab_id=tab, timeout=15.0)
+        except AssertionError:
+            self._echo_diagnostics(tab, word)
+            raise
         time.sleep(1.5)  # a doubled echo would land by now
         count = occurrences(self.driver.read_terminal(tab), marker)
         self.evidence(f"typed {marker!r}: shown {count}x")
         assert count == 1, f"{marker!r} shows {count} times, expected exactly once"
         return marker
+
+    def _echo_diagnostics(self, tab: str, word: str) -> None:
+        """Record what tells a lost echo's causes apart (evidence only).
+
+        Who holds the port on the Pi (another program reading it takes the
+        loopback's bytes), the tab's lifecycle and grid, and whether a second
+        marker typed now shows (lost first bytes vs. no output path at all).
+        """
+        life = self.terminal_session_lifecycle(tab)
+        self.evidence(f"echo lost: lifecycle status {life.get('status')!r}, "
+                      f"session {life.get('sessionId')!r}")
+        try:
+            self.evidence(f"echo lost: terminal grid {self.grid(tab)}")
+        except BridgeError as exc:
+            self.evidence(f"echo lost: terminal not measurable ({exc})")
+        try:
+            holders, mm = PiUsbReplug(self._pi(), self._device()).holders()
+            self.evidence(f"echo lost: port holders {holders}, ModemManager {mm!r}")
+        except (AssertionError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
+            self.evidence(f"echo lost: port holders unknown ({exc})")
+        again = f"{word}again{int(time.time()) % 100000}"
+        try:
+            self.driver.terminal_input(again, tab_id=tab)
+            self.wait_for_output(again, tab_id=tab, timeout=5.0)
+            self.evidence(f"echo lost: a second marker {again!r} did show")
+        except (AssertionError, BridgeError):
+            self.evidence(f"echo lost: a second marker {again!r} did not show either")
 
     def _close_quietly(self, tab: Optional[str]) -> None:
         """Close ``tab`` so its agent session ends (best effort, for ``finally``).
@@ -672,33 +708,37 @@ class TestProductRunRaspberryPi(
         session only detaches when its tab closes. So each session the agent
         lists that was not there before the walk is stopped through its
         "Active sessions" row (Stop session…, confirmed), the user's way to end
-        one; the agent adopts an unattached session to end it.
+        one; the agent adopts an unattached session to end it. Runs whatever
+        failed before: a disconnected agent is connected again first.
+
+        A background session whose tab never re-attached after an agent
+        reconnect survives its first Stop (#7407): the stop is repeated each
+        round until the agent no longer lists the session.
         """
         if "sessions_before" not in self.state:
             pytest.skip("the walk never connected the agent")
         agent = self.find_agent(self.name)
-        if not agent or self.agent_connection_state(self.name) != "connected":
-            pytest.skip("the agent is not connected; its sessions cannot be listed")
+        if not agent:
+            pytest.skip("the walk's agent is gone")
+        if self.agent_connection_state(self.name) != "connected":
+            self.switch_to_connections_sidebar()
+            self.connect_agent(self.name)
+            self.wait_agent_connected(self.name, timeout=LAN_TIMEOUT)
         agent_id = agent["id"]
         before = self.state["sessions_before"]
+        stops: dict[str, int] = {}
 
         def ours() -> list[str]:
             return [str(s.get("sessionId")) for s in self.agent_sessions(agent_id)
                     if s.get("sessionId") and s.get("sessionId") not in before]
 
-        def refreshed() -> list[str]:
-            # The list follows the agent only on a connect or a Refresh.
-            self.agent_menu_action(self.name, AGENT_REFRESH)
-            time.sleep(1.0)
-            return ours()
-
-        self.switch_to_connections_sidebar()
-        for sid in refreshed():
+        def stop(sid: str) -> None:
             row = f"agent-session-{sid}"
+            stops[sid] = stops.get(sid, 0) + 1
             try:
                 self.driver.scroll_into_view(row)
                 self.driver.context_menu(row)
-                self.wait(lambda sid=sid: self.driver.exists(f"context-agent-session-stop-{sid}"),
+                self.wait(lambda: self.driver.exists(f"context-agent-session-stop-{sid}"),
                           timeout=10.0, what=f"the Stop session item of {sid}")
                 self.driver.click(f"context-agent-session-stop-{sid}")
                 self.wait(lambda: self.driver.exists("confirm-stop-session-confirm"),
@@ -706,10 +746,24 @@ class TestProductRunRaspberryPi(
                 self.driver.click("confirm-stop-session-confirm")
             except (AssertionError, BridgeError) as exc:
                 print(f"[pi cleanup] could not stop session {sid}: {exc}")
+
+        def ended() -> bool:
+            # The list follows the agent only on a connect or a Refresh.
+            self.agent_menu_action(self.name, AGENT_REFRESH)
+            time.sleep(2.0)  # let a stop sent last round land first
+            left = ours()
+            for sid in left:
+                stop(sid)
+            return not left
+
+        self.switch_to_connections_sidebar()
         try:
-            self.wait(lambda: not refreshed(), timeout=30.0, interval=2.0,
-                      what="the walk's sessions to end")
+            self.wait(ended, timeout=60.0, interval=2.0, what="the walk's sessions to end")
         except AssertionError:
             raise AssertionError(
                 f"sessions the walk started still run on the Pi: {ours()} (end them by hand)"
             ) from None
+        finally:
+            again = {sid: n for sid, n in stops.items() if n > 1}
+            if again:
+                print(f"[pi cleanup] still listed after a Stop, stopped again (#7407 if it ended only then): {again}")
