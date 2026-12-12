@@ -327,7 +327,7 @@ fn passive_store_list_and_retrieve_work_through_the_relay() {
 
 /// `SIZE` answers `213` with the length for a regular file and `550` for a
 /// directory, instead of the directory's stat length: upstream libunftp
-/// `4bac1621` (RFC 3659 4.2), ported into the fork (#6869).
+/// `4bac1621` (RFC 3659 4.2), released in 0.27.0 (#6869, #7282).
 #[test]
 fn size_reports_regular_files_and_refuses_directories() {
     let dir = tempfile::tempdir().expect("temp dir");

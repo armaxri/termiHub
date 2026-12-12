@@ -33,8 +33,9 @@
 //!   (no `230`/`232` reply from libunftp) within the session's pre-login
 //!   timeout ([`PRELOGIN_TIMEOUT`] by default) gets `421` and is closed, so an
 //!   idle unauthenticated connection cannot keep a session slot (#4398).
-//! * **EPSV.** libunftp answers `EPSV` with `502` in proxy mode, so the relay
-//!   sends libunftp `PASV` instead and turns the `227` into a `229`.
+//! * **EPSV.** The relay sends libunftp `PASV` instead and turns the `227`
+//!   into a `229`: it reads the reserved port from the `227` (libunftp before
+//!   0.27.1 also answered `EPSV` with `502` in proxy mode).
 //! * **Data source check.** The relay itself only forwards a data connection
 //!   whose source IP matches the control connection's, and the PROXY header
 //!   lets libunftp's switchboard check it again.

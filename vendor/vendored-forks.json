@@ -267,38 +267,6 @@
         "osv_ecosystem": "crates.io"
       },
       "acknowledged_advisories": []
-    },
-    {
-      "path": "vendor/libunftp",
-      "crate": "libunftp",
-      "consumed_by": "Cargo.toml [patch.crates-io] (excluded from the workspace)",
-      "parses": "PROXY protocol v1 headers and FTP control/data traffic on the embedded FTP server's per-session loopback listeners (relay-opened connections only, #4100)",
-      "upstream_repo": "https://github.com/Cloudinvoke/libunftp",
-      "upstream_branch": "master",
-      "upstream_path": "",
-      "base_version": "0.27.0",
-      "base_commit": "9284d325e7de3f7b367a5ccb90df45d9b595552a",
-      "base_commit_note": "upstream tag libunftp-0.27.0 (the crates.io release commit, re-based 2026-12-10, #7282)",
-      "reviewed_version": "0.27.0",
-      "reviewed_commit": "a2e96acced45c681b9e18608fb7e5aa3db09c991",
-      "deltas": [
-        {
-          "summary": "ServerBuilder::proxy_protocol_peer_filter (PROXY-mode accept filter on the peer address, applied before the header is read), so termiHub's relay is the only process the loopback listener it binds and hands to upstream's Server::listen_with_listener serves",
-          "upstream_status": "Proposed 2026-10-06 as libunftp#581. Its listen_with_listener half went upstream as 3d259de7 (libunftp 0.26.0) and the fork dropped its copy at the 0.27.0 re-base (#7282). The peer filter is submitted: pull request libunftp#662 (\"Add a peer filter for PROXY protocol mode\", opened 2026-12-11, closes libunftp#581) is open, not merged. Retire the fork on the first libunftp release that carries the peer filter. Upstream d91ddb3ad (PROXY client address to auth) does not overlap it",
-          "refs": [
-            "https://github.com/armaxri/termiHub/issues/4100",
-            "https://github.com/Cloudinvoke/libunftp/issues/581",
-            "https://github.com/Cloudinvoke/libunftp/pull/662",
-            "https://github.com/Cloudinvoke/libunftp/commit/3d259de7a6184b1ceaf4dc2e03d4abc76724c08d",
-            "https://github.com/armaxri/termiHub/issues/7282"
-          ]
-        }
-      ],
-      "watch": {
-        "crates_io": "libunftp",
-        "osv_ecosystem": "crates.io"
-      },
-      "acknowledged_advisories": []
     }
   ]
 }

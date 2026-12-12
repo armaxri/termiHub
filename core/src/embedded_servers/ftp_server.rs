@@ -377,8 +377,8 @@ async fn shutdown_indicator(
 /// Start a libunftp server in PROXY protocol mode on a free loopback port for
 /// one session, and connect the relay to it.
 ///
-/// The relay binds the loopback listener and hands it to libunftp (a fork
-/// delta, #4100), so no other process can take the port in between, and the
+/// The relay binds the loopback listener and hands it to libunftp (#4100,
+/// upstream since libunftp 0.26.0 / 0.27.1), so no other process can take the port in between, and the
 /// relay's first connection waits in the listen backlog until libunftp
 /// accepts it. libunftp serves only connections the [`BackendDialer`] opened.
 pub(super) async fn start_backend(
