@@ -161,7 +161,8 @@ jobs:
             python3-tk \
             python3-gi \
             gir1.2-gtk-3.0 \
-            socat
+            socat \
+            zsh
 
       # WebKitGTK's sandbox needs an unprivileged user namespace, which the
       # image's AppArmor policy blocks; without this the page never loads and
@@ -206,11 +207,28 @@ jobs:
       - name: Give the checkout its dev.local.json
         run: cp default.dev.local.json dev.local.json
 
+      # A session bus with an unlocked throwaway gnome-keyring, as the macOS
+      # run has a keychain: without one the app shows "Keyring unavailable"
+      # and a restore with a safety copy refuses to run (#7310). The keyring's
+      # files live in the runner's temp dir; both daemons outlive this step
+      # and serve the run below through the exported addresses.
+      - name: Start a session bus with a throwaway keyring
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/keyring"
+          chmod 700 "$RUNNER_TEMP/keyring"
+          eval "$(dbus-launch --sh-syntax)"
+          echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" >>"$GITHUB_ENV"
+          printf '%s' "termihub-$RANDOM-$RANDOM" |
+            XDG_DATA_HOME="$RUNNER_TEMP/keyring" \
+              gnome-keyring-daemon --unlock --components=secrets >>"$GITHUB_ENV"
+
       # --unattended: human steps become "not tested" at once. --no-open: no
-      # browser for the progress page. Xvfb and a session bus as in the smoke.
-      # The script exits with pytest's status: a failed step fails the job.
+      # browser for the progress page. Xvfb as in the smoke; the session bus
+      # is the one started above. The script exits with pytest's status: a
+      # failed step fails the job.
       - name: Run the product run
-        run: xvfb-run -a dbus-run-session -- scripts/internal/product-run.sh --unattended --no-open
+        run: xvfb-run -a scripts/internal/product-run.sh --unattended --no-open
 
       - name: Summarise the run
         if: always()
@@ -231,5 +249,17 @@ jobs:
         with:
           name: product-run
           path: tests/system/artifacts/product-run/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # The harness's per-test failure bundles (app log, bridge log, page
+      # state): the product-run upload above does not hold them, and the first
+      # run's reds could not be traced to an app log without them (#7310).
+      - name: Upload the failure bundles
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: product-run-failure-bundles
+          path: tests/system/artifacts/tests_*/
           if-no-files-found: ignore
           retention-days: 14
