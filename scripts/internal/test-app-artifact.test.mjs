@@ -353,7 +353,9 @@ describe("product-run.yml", () => {
     expect(job).toContain("dbus-launch --sh-syntax");
     expect(job).toContain("gnome-keyring-daemon --unlock --components=secrets 2>/dev/null |");
     // GLib debug lines on stdout must not reach GITHUB_ENV: keep only NAME=value lines.
-    expect(job).toContain("grep -E '^[A-Z_][A-Z0-9_]*=' >>\"$GITHUB_ENV\"");
+    expect(job).toContain("{ grep -E '^[A-Z_][A-Z0-9_]*=' || true; } >>\"$GITHUB_ENV\"");
+    // An empty daemon output is fine; the step proves the secrets service is on the bus.
+    expect(job).toContain("string:org.freedesktop.secrets");
     expect(job).toContain('XDG_DATA_HOME="$RUNNER_TEMP/keyring"');
     // zsh backs the startup-question and recent-connections steps.
     expect(job).toMatch(/^ {12}zsh$/m);
