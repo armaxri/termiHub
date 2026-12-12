@@ -75,6 +75,60 @@ pub(crate) fn parse_readlink_targets(stdout: &[u8], count: usize) -> Vec<Option<
     targets
 }
 
+/// Build the `wsl.exe` argument vector that decides, inside `distribution`,
+/// how an upload writes `dest` (#7375): the plan program a container runs
+/// ([`PLAN_UPLOAD_SCRIPT`](crate::files::replace_sh::PLAN_UPLOAD_SCRIPT)), with
+/// `dest` and its hidden sibling `partial` as positionals.
+///
+/// The decision is made in the distribution because the `\\wsl$` share the
+/// browser writes through reports neither a hard-link count nor a Unix mode:
+/// from Windows a file with a second name looks like any other.
+pub(crate) fn plan_upload_args(distribution: &str, dest: &str, partial: &str) -> Vec<String> {
+    distro_sh_args(
+        distribution,
+        crate::files::replace_sh::PLAN_UPLOAD_SCRIPT,
+        &[dest, partial],
+    )
+}
+
+/// Build the `wsl.exe` argument vector that moves the finished `partial`
+/// over `dest` inside `distribution` with `mv -f` (#7375), the swap program
+/// a container runs
+/// ([`REPLACE_SCRIPT`](crate::files::replace_sh::REPLACE_SCRIPT)).
+pub(crate) fn replace_args(distribution: &str, partial: &str, dest: &str) -> Vec<String> {
+    distro_sh_args(
+        distribution,
+        crate::files::replace_sh::REPLACE_SCRIPT,
+        &[partial, dest],
+    )
+}
+
+/// Whether a staged upload can be planned inside the distribution at all:
+/// both paths are absolute Linux paths and a distribution is named.
+pub(crate) fn can_plan_in_distribution(distribution: &str, dest: &str, partial: &str) -> bool {
+    !distribution.is_empty() && dest.starts_with('/') && partial.starts_with('/')
+}
+
+/// The plan of a WSL upload (#7375) from the plan program's output — `None`
+/// when it could not run or did not exit cleanly — and, only then, whether
+/// something is at the destination (`None` = unknown).
+///
+/// The program's answer is taken as it is (anything unexpected already reads
+/// as "in place over a file taken to exist"). Without one the upload writes
+/// in place, and a destination it cannot see as missing counts as existing,
+/// so a cancel never removes it. Pure.
+pub(crate) fn wsl_upload_plan(
+    output: Option<&str>,
+    exists: impl FnOnce() -> Option<bool>,
+) -> crate::files::ReplacePlan {
+    match output {
+        Some(out) => crate::files::replace_sh::parse_replace_plan(out),
+        None => crate::files::ReplacePlan::InPlace {
+            existed: exists() != Some(false),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,6 +184,117 @@ mod tests {
                 "/tmp/x"
             ]
         );
+    }
+
+    #[test]
+    fn staging_args_pass_the_paths_as_positionals() {
+        use crate::files::replace_sh::{PLAN_UPLOAD_SCRIPT, REPLACE_SCRIPT};
+        let hostile = "/tmp/a '$(id)`x`; b";
+        let partial = "/tmp/.a.t.termihub-part";
+        let args = plan_upload_args("Ubuntu", hostile, partial);
+        assert_eq!(
+            args[..6],
+            ["-d", "Ubuntu", "--exec", "sh", "-c", PLAN_UPLOAD_SCRIPT]
+        );
+        assert_eq!(args[6..], ["sh", hostile, partial]);
+        let args = replace_args("Ubuntu", partial, hostile);
+        assert_eq!(args[5], REPLACE_SCRIPT);
+        assert_eq!(args[6..], ["sh", partial, hostile]);
+    }
+
+    #[test]
+    fn only_absolute_paths_in_a_named_distribution_are_planned_there() {
+        assert!(can_plan_in_distribution(
+            "Ubuntu",
+            "/a",
+            "/.a.t.termihub-part"
+        ));
+        assert!(!can_plan_in_distribution("", "/a", "/.a.t.termihub-part"));
+        assert!(!can_plan_in_distribution(
+            "Ubuntu",
+            "a",
+            "/.a.t.termihub-part"
+        ));
+        assert!(!can_plan_in_distribution("Ubuntu", "/a", "~/.a"));
+    }
+
+    /// Unknown counts as existing: without the program's answer only a
+    /// destination seen to be missing is one a cancel may remove (#7375).
+    #[test]
+    fn a_plan_without_the_programs_answer_writes_in_place_over_an_unknown_file() {
+        use crate::files::ReplacePlan;
+        assert_eq!(
+            wsl_upload_plan(Some("staged\n"), || unreachable!()),
+            ReplacePlan::Staged
+        );
+        assert_eq!(
+            wsl_upload_plan(Some("inplace-new\n"), || unreachable!()),
+            ReplacePlan::InPlace { existed: false }
+        );
+        assert_eq!(
+            wsl_upload_plan(Some(""), || unreachable!()),
+            ReplacePlan::InPlace { existed: true }
+        );
+        assert_eq!(
+            wsl_upload_plan(None, || Some(false)),
+            ReplacePlan::InPlace { existed: false }
+        );
+        for exists in [Some(true), None] {
+            assert_eq!(
+                wsl_upload_plan(None, || exists),
+                ReplacePlan::InPlace { existed: true },
+                "{exists:?}"
+            );
+        }
+    }
+
+    /// Run what `wsl.exe --exec` would run inside the distribution, with a
+    /// real `sh` on this host, and answer its stdout (`None` on a failure).
+    #[cfg(unix)]
+    fn run_in_distribution(args: &[String]) -> Option<String> {
+        let exec = args.iter().position(|a| a == "--exec").expect("--exec");
+        let out = std::process::Command::new(&args[exec + 1])
+            .args(&args[exec + 2..])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .expect("run sh");
+        out.status
+            .success()
+            .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+
+    /// A WSL upload end to end through the argv the browser hands `wsl.exe`
+    /// (#7375): planned staged, a cancel (the partial removed) keeps the
+    /// original byte for byte, and a completed upload is swapped into place.
+    #[cfg(unix)]
+    #[test]
+    fn a_staged_wsl_upload_keeps_the_original_on_cancel_and_swaps_on_completion() {
+        use crate::files::ReplacePlan;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("a.txt");
+        let partial = dir.path().join(".a.txt.t7375.termihub-part");
+        std::fs::write(&dest, b"the original").expect("seed");
+        let (d, p) = (dest.to_str().unwrap(), partial.to_str().unwrap());
+
+        let plan = |d: &str, p: &str| {
+            wsl_upload_plan(
+                run_in_distribution(&plan_upload_args("Ubuntu", d, p)).as_deref(),
+                || unreachable!("the program answered"),
+            )
+        };
+        assert_eq!(plan(d, p), ReplacePlan::Staged);
+        std::fs::write(&partial, b"half").expect("partial");
+        // Cancel: only what the transfer created goes.
+        std::fs::remove_file(&partial).expect("cancel");
+        assert_eq!(std::fs::read(&dest).unwrap(), b"the original");
+
+        assert_eq!(plan(d, p), ReplacePlan::Staged);
+        std::fs::write(&partial, b"the new contents").expect("partial");
+        let out = run_in_distribution(&replace_args("Ubuntu", p, d)).expect("swap");
+        assert!(crate::files::replace_sh::parse_replace_outcome(&out).is_ok());
+        assert_eq!(std::fs::read(&dest).unwrap(), b"the new contents");
+        assert!(!partial.exists());
     }
 
     /// Run the argv `wsl.exe --exec` would hand to the distro (everything after

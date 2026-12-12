@@ -17,7 +17,8 @@ use super::cwd_follow_thread::{CwdFollowThread, CwdProbe};
 use super::wsl_cwd::{probe_args, WslShellTracker};
 use super::wsl_distro::{check_distribution, not_found_notice, NotFoundScan};
 use super::wsl_exec::{
-    distro_sh_args, parse_readlink_targets, readlink_targets_args, CREATE_NO_WINDOW, READLINK_BATCH,
+    can_plan_in_distribution, distro_sh_args, parse_readlink_targets, plan_upload_args,
+    readlink_targets_args, replace_args, wsl_upload_plan, CREATE_NO_WINDOW, READLINK_BATCH,
 };
 use super::wsl_exit::{run_exit_watcher, status_code, WslExit};
 use super::wsl_init_script::{
@@ -482,6 +483,78 @@ impl crate::files::RangedFileAccess for WslFileBrowser {
     async fn shorten(&self, path: &str, len: u64) -> Result<u64, FileError> {
         let unc_path = self.to_unc_path(path);
         crate::files::ranged::fs_shorten(unc_path.into(), path.to_string(), len).await
+    }
+
+    /// How an upload into an agent-hosted WSL session writes `dest` (#7375).
+    ///
+    /// Decided **inside the distribution** (`wsl.exe --exec sh`) with the
+    /// plan a container runs: the `\\wsl$` share reports no hard-link count,
+    /// so from Windows a file with a second name cannot be told apart.
+    /// Staged when `dest` is missing or a plain file with one name and its
+    /// folder takes the partial; in place otherwise. Never fails: when the
+    /// distribution cannot answer, the upload writes in place, and a `dest`
+    /// the share does not show as missing counts as existing.
+    async fn replace_plan(
+        &self,
+        dest: &str,
+        partial: &str,
+    ) -> Result<crate::files::ReplacePlan, FileError> {
+        let distribution = self.distribution.clone();
+        let (dest, partial) = (dest.to_string(), partial.to_string());
+        let unc_dest = self.to_unc_path(&dest);
+        let plan = tokio::task::spawn_blocking(move || {
+            let output = can_plan_in_distribution(&distribution, &dest, &partial)
+                .then(|| run_in_distribution(&plan_upload_args(&distribution, &dest, &partial)))
+                .and_then(|out| {
+                    out.inspect_err(|e| debug!("WSL upload not planned in the distribution: {e}"))
+                        .ok()
+                });
+            wsl_upload_plan(output.as_deref(), || {
+                match std::fs::symlink_metadata(&unc_dest) {
+                    Ok(_) => Some(true),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(false),
+                    Err(_) => None,
+                }
+            })
+        })
+        .await;
+        Ok(plan.unwrap_or(crate::files::ReplacePlan::InPlace { existed: true }))
+    }
+
+    /// Move the finished partial over `dest` with `mv -f` inside the
+    /// distribution (#7375), keeping the mode and, where allowed, the owner
+    /// of the file it replaces. A `dest` that has become a symbolic link, a
+    /// directory, a special file or a file with another hard link is refused
+    /// with [`FileError::NotSupported`]. On any error `dest` is unchanged.
+    async fn replace_file(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        if !can_plan_in_distribution(&self.distribution, dest, partial) {
+            return Err(FileError::NotSupported);
+        }
+        let args = replace_args(&self.distribution, partial, dest);
+        let out = tokio::task::spawn_blocking(move || run_in_distribution(&args))
+            .await
+            .map_err(|e| FileError::OperationFailed(e.to_string()))??;
+        crate::files::replace_sh::parse_replace_outcome(&out)
+    }
+}
+
+/// Run a helper `wsl.exe` with `args` (no console window) and answer its
+/// stdout; a spawn failure or an unclean exit is an error carrying stderr.
+/// Blocking.
+fn run_in_distribution(args: &[String]) -> Result<String, FileError> {
+    let out = crate::util::no_window::no_window_command("wsl.exe")
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| FileError::OperationFailed(format!("wsl.exe could not start: {e}")))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(FileError::OperationFailed(format!(
+            "wsl.exe exited with {}: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        )))
     }
 }
 
@@ -2217,6 +2290,40 @@ mod tests {
             browser.to_unc_path("/home/user"),
             r"\\wsl.localhost\Ubuntu\home\user"
         );
+    }
+
+    /// Without a distribution to ask (#7375), a WSL upload writes in place:
+    /// a destination the share shows counts as existing, so a cancel keeps
+    /// it, and the swap is not attempted.
+    #[tokio::test]
+    async fn a_wsl_upload_that_cannot_be_planned_in_the_distribution_writes_in_place() {
+        use crate::files::{RangedFileAccess, ReplacePlan};
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("a.txt"), b"x").expect("seed");
+        let browser =
+            WslFileBrowser::new_with_prefix(String::new(), dir.path().display().to_string());
+        assert_eq!(
+            browser
+                .replace_plan("/a.txt", "/.a.txt.t.termihub-part")
+                .await
+                .expect("the plan never fails"),
+            ReplacePlan::InPlace { existed: true }
+        );
+        assert_eq!(
+            browser
+                .replace_plan("/new.txt", "/.new.txt.t.termihub-part")
+                .await
+                .expect("the plan never fails"),
+            ReplacePlan::InPlace { existed: false }
+        );
+        assert!(!dir.path().join(".new.txt.t.termihub-part").exists());
+        assert!(matches!(
+            browser
+                .replace_file("/.a.txt.t.termihub-part", "/a.txt")
+                .await,
+            Err(FileError::NotSupported)
+        ));
+        assert_eq!(std::fs::read(dir.path().join("a.txt")).expect("read"), b"x");
     }
 
     #[test]

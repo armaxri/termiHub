@@ -117,7 +117,13 @@ class TabsUi(HarnessMixin):
         An unsaved-changes prompt that is already open (an Escape cancelled a
         dirty editor, #6277) is answered with discard first: its overlay would
         cover the close button. Discarding is what closing the tab does anyway.
+
+        A live-session or detach confirm already open belongs to an earlier close
+        whose dialog arrived after that close's fixed settle (a loaded Windows
+        runner, nightly 2026-12-11): it is confirmed first, since its overlay
+        would refuse the next close click as covered.
         """
+        self._confirm_late_close_dialogs()
         if self.driver.exists("unsaved-changes-just-close"):
             self.driver.click("unsaved-changes-just-close")
             self.wait(
@@ -141,6 +147,19 @@ class TabsUi(HarnessMixin):
             self.driver.click("confirm-dialog-confirm")
         if self.driver.exists("confirm-detach-tab-dialog"):
             self.driver.click("confirm-detach-tab-confirm")
+
+    def _confirm_late_close_dialogs(self) -> None:
+        """Confirm a live-session or detach close dialog that is already open."""
+        for dialog, confirm in (
+            ("confirm-session-close-dialog", "confirm-dialog-confirm"),
+            ("confirm-detach-tab-dialog", "confirm-detach-tab-confirm"),
+        ):
+            if self.driver.exists(dialog):
+                self.driver.click(confirm)
+                self.wait(
+                    lambda d=dialog: not self.driver.exists(d),
+                    what=f"the late {dialog} to close",
+                )
 
     def close_all_tabs(self) -> None:
         """Close every open tab (e.g. between reconnect checks).

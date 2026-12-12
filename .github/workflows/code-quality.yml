@@ -2262,6 +2262,15 @@ jobs:
           enable-cache: true
           cache-dependency-glob: tests/system/uv.lock
 
+      # Undefined-name lint (#7396). Most harness tests run only on one nightly
+      # leg, so a missing import (NameError) once surfaced a day after merge.
+      # ruff is pinned in the non-default `lint` group of tests/system/uv.lock;
+      # the rule set (pyflakes F401/F811/F821/F822/F823) lives in
+      # tests/system/pyproject.toml. scripts/check.sh runs the same command.
+      - name: Lint harness for undefined names (ruff)
+        working-directory: tests/system
+        run: uv run --frozen --only-group lint ruff check --no-cache --output-format github
+
       - name: Make apt retry downloads
         uses: ./.github/actions/apt-retries
 
