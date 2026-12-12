@@ -885,14 +885,14 @@ def _vnc_no_runtime_skips(count: int) -> list:
 
 
 @pytest.mark.parametrize("lane", ["bulk-macos", "bulk-windows"])
-def test_the_vnc_container_cap_admits_the_8_skips_left_after_the_scripted_server(lane):
+def test_the_vnc_container_cap_admits_the_6_skips_left_after_the_scripted_server(lane):
     """#6565: #6483's two TestVncLinkedSshFileRoute suites raised the VNC
     no-container skips to 14 on macOS and Windows. #7323 runs the render (3),
-    resize (1) and reconnect (2) suites against the scripted server there, so
-    8 are left; the 9th fails."""
+    resize (1), reconnect (2) and Tight JPEG (2) suites against the scripted
+    server there, so 6 are left; the 7th fails."""
     allowlist = sg.load_allowlist()
-    verdict = sg.evaluate(lane, collected=500, skips=_vnc_no_runtime_skips(8), allowlist=allowlist)
+    verdict = sg.evaluate(lane, collected=500, skips=_vnc_no_runtime_skips(6), allowlist=allowlist)
     assert verdict.ok, verdict.problems
-    verdict = sg.evaluate(lane, collected=500, skips=_vnc_no_runtime_skips(9), allowlist=allowlist)
+    verdict = sg.evaluate(lane, collected=500, skips=_vnc_no_runtime_skips(7), allowlist=allowlist)
     assert not verdict.ok
     assert any("5176-no-linux-containers-vnc.json" in problem for problem in verdict.problems)
