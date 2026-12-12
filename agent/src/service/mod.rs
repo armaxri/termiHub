@@ -35,10 +35,23 @@
 //! instance. Several clients can be attached at once, so "attached" means at
 //! least one.
 //!
+//! # A slow start does not block the registry (#7429)
+//!
+//! A start can take long: a port forward whose target is unreachable waits on
+//! its connect timeout. The registry therefore never holds its lock across a
+//! start. It reserves the instance as [`Hosted::Starting`], releases the lock,
+//! runs the start in its own task, and re-takes the lock only to commit the
+//! running instance. Calls for every other instance go ahead meanwhile; a
+//! `status` of the starting instance reports [`ServiceStatus::Starting`]. A
+//! `stop` of it cancels the start, waits until the half-started service is torn
+//! down, and reports it stopped. The start's caller then gets an error. The
+//! start runs in a spawned task so a caller that goes away does not leave the
+//! reservation stuck: the start still finishes and commits.
+//!
 //! [`ServerState`]: termihub_core::embedded_servers::config::ServerState
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 
 use serde_json::Value;
@@ -50,6 +63,7 @@ use termihub_core::service::{
 };
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 
 /// A running embedded-server instance on the agent.
 struct RunningService {
@@ -79,7 +93,73 @@ impl RunningService {
             let _ = bridge.await;
         }
     }
+
+    /// Stop the service and drop its drain.
+    async fn shut_down(mut self) {
+        let _ = self.service.stop().await;
+        self.drop_bridge().await;
+    }
+
+    /// The service's status and latest streamed payload.
+    fn snapshot(&self) -> ServiceStatusSnapshot {
+        ServiceStatusSnapshot {
+            status: self.service.status(),
+            state: self.latest.lock().ok().and_then(|s| s.clone()),
+        }
+    }
 }
+
+/// An instance whose start is still running (#7429).
+struct Reservation {
+    /// Tells a commit apart from a later reservation of the same instance id.
+    generation: u64,
+    service_id: String,
+    config: Value,
+    /// Fired to cancel the start.
+    cancel: CancellationToken,
+    /// Fired once the start task has ended and cleaned up after itself.
+    finished: CancellationToken,
+}
+
+impl Reservation {
+    /// Cancel the start and wait until the half-started service is torn down.
+    async fn cancel(self) {
+        self.cancel.cancel();
+        self.finished.cancelled().await;
+    }
+}
+
+/// An instance id the registry holds: still starting, or running.
+enum Hosted {
+    Starting(Reservation),
+    Running(RunningService),
+}
+
+impl Hosted {
+    /// Stop a running instance, or cancel a starting one.
+    async fn tear_down(self) {
+        match self {
+            Hosted::Starting(reservation) => reservation.cancel().await,
+            Hosted::Running(rs) => rs.shut_down().await,
+        }
+    }
+
+    fn running(&self) -> Option<&RunningService> {
+        match self {
+            Hosted::Running(rs) => Some(rs),
+            Hosted::Starting(_) => None,
+        }
+    }
+
+    fn running_mut(&mut self) -> Option<&mut RunningService> {
+        match self {
+            Hosted::Running(rs) => Some(rs),
+            Hosted::Starting(_) => None,
+        }
+    }
+}
+
+type HostedMap = Arc<Mutex<HashMap<String, Hosted>>>;
 
 /// Whether service type `service_id` does no work while nothing subscribes to
 /// its events. Only the HTTP monitor: its poll loop is gated on a subscriber
@@ -110,13 +190,95 @@ pub struct ServiceStatusSnapshot {
     pub state: Option<Value>,
 }
 
+/// One start, run outside the registry lock (#7429).
+struct StartJob {
+    hosted: HostedMap,
+    instance_id: String,
+    generation: u64,
+    service: Box<dyn Service>,
+    service_id: String,
+    config: Value,
+    cancel: CancellationToken,
+    finished: CancellationToken,
+}
+
+impl StartJob {
+    /// Start the service, then commit it if its reservation is still there.
+    /// A cancelled start, or one whose reservation a stop or a newer start took
+    /// away, tears the service down again.
+    async fn run(self) -> Result<ServiceStatusSnapshot, ServiceError> {
+        let StartJob {
+            hosted,
+            instance_id,
+            generation,
+            mut service,
+            service_id,
+            config,
+            cancel,
+            finished,
+        } = self;
+        // Whatever happens below, a waiting stop learns the start has ended.
+        let _finished = finished.drop_guard();
+
+        // Subscribe before starting so the bridge cannot miss the first
+        // Starting/Running transitions. A start always comes from a client's
+        // RPC, so that client is attached and the service is observed.
+        let latest = Arc::new(StdMutex::new(None));
+        let bridge = spawn_bridge(service.as_ref(), &latest);
+        let started = tokio::select! {
+            biased;
+            () = cancel.cancelled() => None,
+            result = service.start(config.clone()) => Some(result),
+        };
+        let mut rs = RunningService {
+            idles_when_unobserved: idles_when_unobserved(&service_id),
+            service,
+            service_id,
+            config,
+            latest,
+            bridge: Some(bridge),
+        };
+        match started {
+            Some(Ok(())) => {
+                let mut map = hosted.lock().await;
+                if is_reserved(&map, &instance_id, generation) {
+                    let snapshot = rs.snapshot();
+                    map.insert(instance_id, Hosted::Running(rs));
+                    return Ok(snapshot);
+                }
+            }
+            Some(Err(e)) => {
+                let mut map = hosted.lock().await;
+                if is_reserved(&map, &instance_id, generation) {
+                    map.remove(&instance_id);
+                }
+                drop(map);
+                rs.drop_bridge().await;
+                return Err(e);
+            }
+            None => {}
+        }
+        rs.shut_down().await;
+        Err(ServiceError::StartFailed(format!(
+            "the start of {instance_id} was cancelled"
+        )))
+    }
+}
+
+/// Whether `instance_id` is still reserved by the start of `generation`.
+fn is_reserved(map: &HashMap<String, Hosted>, instance_id: &str, generation: u64) -> bool {
+    matches!(map.get(instance_id), Some(Hosted::Starting(r)) if r.generation == generation)
+}
+
 /// Registry of embedded-server *types* (factories) plus the live instances the
 /// agent is currently hosting.
 pub struct AgentServiceRegistry {
     factories: ServiceRegistry,
-    running: Mutex<HashMap<String, RunningService>>,
+    hosted: HostedMap,
+    /// Source of [`Reservation::generation`].
+    next_generation: AtomicU64,
     /// Clients currently attached (#3896, #3910). Only changed while holding
-    /// `running`, so it always agrees with which drains are live.
+    /// `hosted`, so it always agrees with which drains are live.
     attached_clients: AtomicUsize,
 }
 
@@ -126,7 +288,8 @@ impl AgentServiceRegistry {
     pub fn new(factories: ServiceRegistry) -> Self {
         Self {
             factories,
-            running: Mutex::new(HashMap::new()),
+            hosted: Arc::new(Mutex::new(HashMap::new())),
+            next_generation: AtomicU64::new(0),
             attached_clients: AtomicUsize::new(0),
         }
     }
@@ -148,76 +311,90 @@ impl AgentServiceRegistry {
     ///
     /// If `instance_id` is already hosted and running with the same
     /// `service_id` and `config`, this is idempotent (#3910): the instance keeps
-    /// running (a paused monitor resumes) and its status is returned. Otherwise
-    /// a hosted instance with that id is stopped and replaced. Rejects an
-    /// unknown `service_id`. Returns the service's status once started, plus the
-    /// latest status payload seen so far.
+    /// running (a paused monitor resumes) and its status is returned. The same
+    /// start while one is still in flight waits for that one and then reports
+    /// it. Otherwise a hosted or starting instance with that id is stopped and
+    /// replaced. Rejects an unknown `service_id`. Returns the service's status
+    /// once started, plus the latest status payload seen so far.
+    ///
+    /// The registry lock is not held while the service starts (#7429), so calls
+    /// for other instances are not delayed by a slow start.
     pub async fn start(
         &self,
         instance_id: &str,
         service_id: &str,
         config: Value,
     ) -> Result<ServiceStatusSnapshot, ServiceError> {
-        let mut running = self.running.lock().await;
-        if let Some(rs) = running.get_mut(instance_id) {
-            if rs.service_id == service_id
-                && rs.config == config
-                && rs.service.status() == ServiceStatus::Running
-            {
-                // A start means "running": undo an in-place pause (#2607).
-                rs.service.resume().await?;
-                if rs.bridge.is_none() {
-                    rs.bridge = Some(spawn_bridge(rs.service.as_ref(), &rs.latest));
+        loop {
+            let mut hosted = self.hosted.lock().await;
+            match hosted.get_mut(instance_id) {
+                Some(Hosted::Running(rs))
+                    if rs.service_id == service_id
+                        && rs.config == config
+                        && rs.service.status() == ServiceStatus::Running =>
+                {
+                    // A start means "running": undo an in-place pause (#2607).
+                    rs.service.resume().await?;
+                    if rs.bridge.is_none() {
+                        rs.bridge = Some(spawn_bridge(rs.service.as_ref(), &rs.latest));
+                    }
+                    return Ok(rs.snapshot());
                 }
-                return Ok(ServiceStatusSnapshot {
-                    status: rs.service.status(),
-                    state: rs.latest.lock().ok().and_then(|s| s.clone()),
-                });
+                Some(Hosted::Starting(r)) if r.service_id == service_id && r.config == config => {
+                    // A re-sent start (#3910) joins the one in flight.
+                    let finished = r.finished.clone();
+                    drop(hosted);
+                    finished.cancelled().await;
+                    continue;
+                }
+                _ => {}
             }
-        }
-        if let Some(mut stale) = running.remove(instance_id) {
-            let _ = stale.service.stop().await;
-            stale.drop_bridge().await;
-        }
 
-        let mut service = self.factories.create(service_id)?;
+            let service = self.factories.create(service_id)?;
+            let generation = self.next_generation.fetch_add(1, Ordering::SeqCst);
+            let cancel = CancellationToken::new();
+            let finished = CancellationToken::new();
+            let replaced = hosted.insert(
+                instance_id.to_string(),
+                Hosted::Starting(Reservation {
+                    generation,
+                    service_id: service_id.to_string(),
+                    config: config.clone(),
+                    cancel: cancel.clone(),
+                    finished: finished.clone(),
+                }),
+            );
+            drop(hosted);
+            if let Some(stale) = replaced {
+                stale.tear_down().await;
+            }
 
-        // Subscribe before starting so the bridge cannot miss the first
-        // Starting/Running transitions. A start always comes from a client's
-        // RPC, so that client is attached and the service is observed.
-        let latest = Arc::new(StdMutex::new(None));
-        let bridge = spawn_bridge(service.as_ref(), &latest);
-
-        if let Err(e) = service.start(config.clone()).await {
-            bridge.abort();
-            return Err(e);
-        }
-
-        let status = service.status();
-        let state = latest.lock().ok().and_then(|s| s.clone());
-        running.insert(
-            instance_id.to_string(),
-            RunningService {
+            let job = StartJob {
+                hosted: Arc::clone(&self.hosted),
+                instance_id: instance_id.to_string(),
+                generation,
                 service,
                 service_id: service_id.to_string(),
                 config,
-                latest,
-                bridge: Some(bridge),
-                idles_when_unobserved: idles_when_unobserved(service_id),
-            },
-        );
-        Ok(ServiceStatusSnapshot { status, state })
+                cancel,
+                finished,
+            };
+            return tokio::spawn(job.run())
+                .await
+                .map_err(|e| ServiceError::StartFailed(format!("start task failed: {e}")))?;
+        }
     }
 
-    /// Stop and remove instance `instance_id`. Returns whether it was running.
+    /// Stop and remove instance `instance_id`, cancelling its start if it is
+    /// still starting (#7429). Returns whether it was hosted.
     pub async fn stop(&self, instance_id: &str) -> bool {
-        let mut running = self.running.lock().await;
-        if let Some(mut rs) = running.remove(instance_id) {
-            let _ = rs.service.stop().await;
-            rs.drop_bridge().await;
-            true
-        } else {
-            false
+        let removed = self.hosted.lock().await.remove(instance_id);
+        match removed {
+            Some(hosted) => {
+                hosted.tear_down().await;
+                true
+            }
+            None => false,
         }
     }
 
@@ -229,8 +406,8 @@ impl AgentServiceRegistry {
     /// service with no pause concept (the embedded servers) treats this as a
     /// no-op. Returns whether a running instance with that id was found.
     pub async fn pause(&self, instance_id: &str) -> Result<bool, ServiceError> {
-        let mut running = self.running.lock().await;
-        match running.get_mut(instance_id) {
+        let mut hosted = self.hosted.lock().await;
+        match hosted.get_mut(instance_id).and_then(Hosted::running_mut) {
             Some(rs) => {
                 rs.service.pause().await?;
                 Ok(true)
@@ -242,8 +419,8 @@ impl AgentServiceRegistry {
     /// Resume instance `instance_id` paused with [`pause`](Self::pause), in place
     /// (#2607). Returns whether a running instance with that id was found.
     pub async fn resume(&self, instance_id: &str) -> Result<bool, ServiceError> {
-        let mut running = self.running.lock().await;
-        match running.get_mut(instance_id) {
+        let mut hosted = self.hosted.lock().await;
+        match hosted.get_mut(instance_id).and_then(Hosted::running_mut) {
             Some(rs) => {
                 rs.service.resume().await?;
                 Ok(true)
@@ -252,12 +429,16 @@ impl AgentServiceRegistry {
         }
     }
 
-    /// Current status of instance `instance_id`, or `None` if it is not running.
+    /// Current status of instance `instance_id`, or `None` if it is not hosted.
+    /// An instance still starting reports [`ServiceStatus::Starting`] (#7429).
     pub async fn status(&self, instance_id: &str) -> Option<ServiceStatusSnapshot> {
-        let running = self.running.lock().await;
-        running.get(instance_id).map(|rs| ServiceStatusSnapshot {
-            status: rs.service.status(),
-            state: rs.latest.lock().ok().and_then(|s| s.clone()),
+        let hosted = self.hosted.lock().await;
+        hosted.get(instance_id).map(|h| match h {
+            Hosted::Running(rs) => rs.snapshot(),
+            Hosted::Starting(_) => ServiceStatusSnapshot {
+                status: ServiceStatus::Starting,
+                state: None,
+            },
         })
     }
 
@@ -269,18 +450,20 @@ impl AgentServiceRegistry {
         instance_id: &str,
         since: Option<u64>,
     ) -> Option<ActivitySnapshot> {
-        let running = self.running.lock().await;
-        running
+        let hosted = self.hosted.lock().await;
+        hosted
             .get(instance_id)
+            .and_then(Hosted::running)
             .and_then(|rs| rs.service.access_activity(since))
     }
 
     /// Clear the access log + counters of instance `instance_id` (#3453).
     /// Returns whether a hosted instance that keeps a log was found.
     pub async fn clear_activity(&self, instance_id: &str) -> bool {
-        let running = self.running.lock().await;
-        running
+        let hosted = self.hosted.lock().await;
+        hosted
             .get(instance_id)
+            .and_then(Hosted::running)
             .is_some_and(|rs| rs.service.clear_access_activity())
     }
 
@@ -290,33 +473,36 @@ impl AgentServiceRegistry {
     /// binding and dropping it first (#3533).
     #[cfg(test)]
     pub async fn local_addr(&self, instance_id: &str) -> Option<std::net::SocketAddr> {
-        let running = self.running.lock().await;
-        running
+        let hosted = self.hosted.lock().await;
+        hosted
             .get(instance_id)
+            .and_then(Hosted::running)
             .and_then(|rs| rs.service.local_addr())
     }
 
     /// Whether instance `instance_id`'s events are currently drained (so a
-    /// monitor is observed and checking), or `None` when it is not hosted.
+    /// monitor is observed and checking), or `None` when it is not running.
     #[cfg(test)]
     pub async fn is_observed(&self, instance_id: &str) -> Option<bool> {
-        let running = self.running.lock().await;
-        running.get(instance_id).map(|rs| rs.bridge.is_some())
+        let hosted = self.hosted.lock().await;
+        hosted
+            .get(instance_id)
+            .and_then(Hosted::running)
+            .map(|rs| rs.bridge.is_some())
     }
 
-    /// Number of currently-hosted instances.
+    /// Number of currently-hosted instances, starting ones included.
     #[cfg(test)]
     pub async fn active_count(&self) -> usize {
-        self.running.lock().await.len()
+        self.hosted.lock().await.len()
     }
 
-    /// Stop every hosted instance (called on `agent.shutdown`) so no server
-    /// listener outlives the agent.
+    /// Stop every hosted instance and cancel every start in flight (called on
+    /// `agent.shutdown`) so no server listener outlives the agent.
     pub async fn stop_all(&self) {
-        let mut running = self.running.lock().await;
-        for (_id, mut rs) in running.drain() {
-            let _ = rs.service.stop().await;
-            rs.drop_bridge().await;
+        let drained: Vec<Hosted> = self.hosted.lock().await.drain().map(|(_, h)| h).collect();
+        for hosted in drained {
+            hosted.tear_down().await;
         }
     }
 
@@ -330,7 +516,7 @@ impl AgentServiceRegistry {
     /// [`attach_client`](Self::attach_client); extra calls do not underflow the
     /// count.
     pub async fn detach_client(&self) {
-        let mut running = self.running.lock().await;
+        let mut hosted = self.hosted.lock().await;
         let remaining = self
             .attached_clients
             .load(Ordering::SeqCst)
@@ -339,7 +525,7 @@ impl AgentServiceRegistry {
         if remaining > 0 {
             return;
         }
-        for rs in running.values_mut() {
+        for rs in hosted.values_mut().filter_map(Hosted::running_mut) {
             if rs.idles_when_unobserved {
                 rs.drop_bridge().await;
             }
@@ -353,9 +539,9 @@ impl AgentServiceRegistry {
     /// idled monitor checks again within one interval; until then `status`
     /// reports the last cached result.
     pub async fn attach_client(&self) {
-        let mut running = self.running.lock().await;
+        let mut hosted = self.hosted.lock().await;
         self.attached_clients.fetch_add(1, Ordering::SeqCst);
-        for rs in running.values_mut() {
+        for rs in hosted.values_mut().filter_map(Hosted::running_mut) {
             if rs.bridge.is_none() {
                 rs.bridge = Some(spawn_bridge(rs.service.as_ref(), &rs.latest));
             }
