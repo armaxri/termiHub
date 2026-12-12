@@ -259,7 +259,10 @@
       "deltas": [
         {
           "summary": "macOS/iOS: fall back to a termios speed when the IOSSIOSPEED ioctl is rejected (ENOTTY/ENOTSUP/EOPNOTSUPP) for a standard rate, so pseudo-terminals and drivers without custom-speed support can be opened",
-          "refs": ["https://github.com/armaxri/termiHub/issues/3701"]
+          "refs": [
+            "https://github.com/armaxri/termiHub/issues/3701",
+            "https://github.com/de-vri-es/serial2-rs/pull/72"
+          ]
         }
       ],
       "watch": {

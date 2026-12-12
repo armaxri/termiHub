@@ -45,9 +45,10 @@ passes on macOS; termiHub's `core/src/backends/serial.rs` `macos_pty` tests open
 an `openpty()` slave through the serial backend. Run the fork's own tests with
 `cargo test --features unix` inside this directory.
 
-The delta is small and upstream-compatible; upstreaming it would let the fork be
-retired. The ready-to-submit patch, pull-request text and retirement steps are in
-[`UPSTREAM.md`](UPSTREAM.md) (#3704).
+The delta is small and upstream-compatible; upstreaming it lets the fork be retired.
+It was submitted on 2026-12-12 as
+[de-vri-es/serial2-rs#72](https://github.com/de-vri-es/serial2-rs/pull/72). The patch,
+pull-request text and retirement steps are in [`UPSTREAM.md`](UPSTREAM.md) (#3704).
 
 Re-based from `0.2.38` onto `0.2.40` on 2026-12-10 (#6944), because `serial2-tokio`
 0.1.27, which retired termiHub's `serial2-tokio` fork, requires `serial2` 0.2.40.
