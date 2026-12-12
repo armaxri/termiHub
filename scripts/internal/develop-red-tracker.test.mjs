@@ -152,7 +152,10 @@ describe("issuesEnabled: tracking issues are off unless the variable says true",
     expect(ISSUES_SWITCH).toBe("CI_RED_TRACKER_ISSUES");
   });
 
-  it("report-only mode never reads or writes an issue", () => {
+  // The fake gh is a bash script found through a `:`-joined PATH, which Windows can run
+  // neither way, so the real gh answered there (#7416). The tracker itself only runs on
+  // ubuntu runners; the pure logic above stays covered on every platform.
+  it.skipIf(process.platform === "win32")("report-only mode never reads or writes an issue", () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
     const bin = mkdtempSync(path.join(os.tmpdir(), "red-tracker-"));
     try {

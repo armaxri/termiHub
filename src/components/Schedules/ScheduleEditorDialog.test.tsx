@@ -12,6 +12,9 @@ import type { PreviewNextRun } from "./useNextRun";
 import { flushAsync } from "@/test/flushAsync";
 import { leaveField } from "@/test/leaveField";
 import { installConnectionIdChangesHarness } from "@/test/connectionIdChangesHarness";
+import { freezeDate } from "@/test/frozenDate";
+
+freezeDate();
 
 vi.mock("@/themes", () => ({ applyTheme: vi.fn(), onThemeChange: vi.fn() }));
 

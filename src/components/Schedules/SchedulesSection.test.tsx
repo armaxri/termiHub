@@ -13,6 +13,9 @@ import { seedConnectionsRegion, setupConnectionsRegion } from "@/test/connection
 import { withTooltip } from "@/test/tooltip";
 import type { ScheduleView } from "@/types/schedule";
 import { SchedulesSection, type SchedulesSectionProps } from "./SchedulesSection";
+import { freezeDate } from "@/test/frozenDate";
+
+freezeDate();
 
 const preview = vi.hoisted(() => vi.fn());
 vi.mock("@/services/scheduleApi", async (original) => ({
