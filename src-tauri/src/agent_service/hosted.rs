@@ -12,8 +12,11 @@
 //!   agent does, so a stop pressed while the agent is gone wins when it is back.
 //! - **Waiting**: an automatic start that cannot run yet. Bounded by
 //!   [`WAIT_LIMIT`], ended by a stop, and never run anywhere else meanwhile.
-//! - **Starting**: a start is under way. There is at most one per service, and
-//!   a stop during it is honoured when it ends.
+//! - **Starting**: a start is under way. There is at most one per service. A
+//!   stop during it is sent at once when the start request is out to an agent
+//!   ([`sending`](HostedServices::sending), #7432): the agent cancels the start
+//!   (protocol 0.61.0, #7429), or stops what it started. Before that, or for a
+//!   kind that does not mark its request, it is honoured when the start ends.
 //!
 //! Every transition takes the one lock, so a stop and an answer that race
 //! cannot both win. Nothing here sends while holding it.
@@ -178,7 +181,9 @@ pub enum StopPlan {
     StoppedWaiting,
     /// A start under way; it stops what it started when it ends.
     StartWillStop,
-    /// It must be stopped on this agent; the stop is owed until confirmed.
+    /// It must be stopped on this agent; the stop is owed until confirmed. Also
+    /// for a start whose request is out to that agent (#7432): the stop goes
+    /// now, and the start ends as stopped.
     StopThere(String),
 }
 
@@ -283,6 +288,12 @@ impl Wait {
 struct Starting {
     seq: u64,
     stop: bool,
+    /// The agent the start request is out to, once it is
+    /// ([`sending`](HostedServices::sending)).
+    agent_id: Option<String>,
+    /// The stop this start owes there, pressed while its request was out: it
+    /// is withdrawn when the start ends without running anything.
+    owed_seq: Option<u64>,
 }
 
 /// A service stored to run on an agent that has not been asked since the app
@@ -324,20 +335,28 @@ impl<S> Inner<S> {
         // A start answers the question of what runs there.
         self.expected.remove(id);
         let seq = self.next_seq();
-        self.starting
-            .insert(id.to_string(), Starting { seq, stop: false });
+        self.starting.insert(
+            id.to_string(),
+            Starting {
+                seq,
+                stop: false,
+                agent_id: None,
+                owed_seq: None,
+            },
+        );
         Ok(Ticket {
             id: id.to_string(),
             seq,
         })
     }
 
-    fn owe(&mut self, agent_id: &str, id: &str, settle_at: Option<Instant>) {
+    fn owe(&mut self, agent_id: &str, id: &str, settle_at: Option<Instant>) -> u64 {
         let seq = self.next_seq();
         self.owed.insert(
             (agent_id.to_string(), id.to_string()),
             Owed { seq, settle_at },
         );
+        seq
     }
 }
 
@@ -652,25 +671,59 @@ impl<K: HostedKind> HostedServices<K> {
         inner.begin(id).ok()
     }
 
+    /// The start `ticket` sends its request to agent `agent_id` now (#7432):
+    /// a stop from here on is sent at once rather than when the start ends.
+    /// Returns `false` when a stop was pressed already; the start is then not
+    /// sent, and is finished as [`Outcome::Failed`].
+    pub fn sending(&self, ticket: &Ticket, agent_id: &str) -> bool {
+        let mut inner = self.lock();
+        match inner.starting.get_mut(&ticket.id) {
+            Some(s) if s.seq == ticket.seq && !s.stop => {
+                s.agent_id = Some(agent_id.to_string());
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// End the start `ticket`.
     pub fn finish(&self, ticket: Ticket, outcome: Outcome<K::State>, now: Instant) -> Finished {
         let mut inner = self.lock();
-        let stop = match inner.starting.get(&ticket.id) {
+        let (stop, sent_stop) = match inner.starting.get(&ticket.id) {
             Some(s) if s.seq == ticket.seq => {
-                let stop = s.stop;
+                let stop = (s.stop, s.agent_id.clone().zip(s.owed_seq));
                 inner.starting.remove(&ticket.id);
                 stop
             }
-            _ => true,
+            _ => (true, None),
         };
         let (agent_id, state, unanswered) = match outcome {
-            Outcome::Failed if stop => return Finished::Stopped,
+            Outcome::Failed if stop => {
+                // Nothing runs because of this start: a stop of it that is
+                // still out is not owed any more.
+                let withdrawn = sent_stop.is_some_and(|(agent_id, seq)| {
+                    let key = (agent_id, ticket.id.clone());
+                    let ours = inner.owed.get(&key).is_some_and(|o| o.seq == seq);
+                    if ours {
+                        inner.owed.remove(&key);
+                    }
+                    ours
+                });
+                drop(inner);
+                if withdrawn {
+                    self.save_owed();
+                }
+                return Finished::Stopped;
+            }
             Outcome::Failed => return Finished::Done,
             Outcome::Started { agent_id, state } => (agent_id, state, false),
             Outcome::Unanswered { agent_id, state } => (agent_id, state, true),
         };
         let settle_at = unanswered.then(|| now + UNKNOWN_SETTLE);
         if stop {
+            // Also when a stop went out during the start: the start may have
+            // run on the agent before that stop reached it (an agent before
+            // protocol 0.61.0 does not cancel it). A second stop is harmless.
             inner.owe(&agent_id, &ticket.id, settle_at);
             drop(inner);
             self.save_owed();
@@ -722,7 +775,17 @@ impl<K: HostedKind> HostedServices<K> {
         }
         if let Some(starting) = inner.starting.get_mut(id) {
             starting.stop = true;
-            return StopPlan::StartWillStop;
+            let Some(agent_id) = starting.agent_id.clone() else {
+                return StopPlan::StartWillStop;
+            };
+            // Its request is out: stop it there now (#7432).
+            let seq = inner.owe(&agent_id, id, None);
+            if let Some(starting) = inner.starting.get_mut(id) {
+                starting.owed_seq = Some(seq);
+            }
+            drop(inner);
+            self.save_owed();
+            return StopPlan::StopThere(agent_id);
         }
         if waited {
             StopPlan::StoppedWaiting
@@ -736,8 +799,12 @@ impl<K: HostedKind> HostedServices<K> {
     /// there was one.
     pub fn keep(&self, agent_id: &str, id: &str) -> bool {
         let mut inner = self.lock();
-        // A restart is that stop and a start: there is nothing to keep.
-        if inner.waits.contains_key(id) || inner.live.contains_key(id) {
+        // A restart is that stop and a start: there is nothing to keep. Nor
+        // is there while a start is under way: it ends as the stop says.
+        if inner.waits.contains_key(id)
+            || inner.live.contains_key(id)
+            || inner.starting.contains_key(id)
+        {
             return false;
         }
         let key = (agent_id.to_string(), id.to_string());
