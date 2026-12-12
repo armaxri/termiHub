@@ -33,7 +33,7 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  useAppStore.setState({ terminalViewMode: {}, terminalReconnectPrompt: {} });
+  useAppStore.setState({ terminalViewMode: {} });
 });
 
 afterEach(() => {

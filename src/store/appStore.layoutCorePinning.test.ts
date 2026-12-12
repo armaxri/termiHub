@@ -237,7 +237,6 @@ describe("closeTab cleanup (FES-003, #3791 / #3793)", () => {
     "terminalStartContainerOnConnect",
     "terminalViewMode",
     "terminalReattaching",
-    "terminalReconnectPrompt",
     "terminalAutoRetryCount",
     "terminalWaitingForAgent",
     "terminalForceFreshReconnect",

@@ -57,7 +57,7 @@ beforeEach(() => {
   slot.append(scrollback, host);
   document.body.appendChild(slot);
   root = createRoot(host);
-  useAppStore.setState({ terminalViewMode: {}, terminalReconnectPrompt: {} });
+  useAppStore.setState({ terminalViewMode: {} });
 });
 
 afterEach(() => {
