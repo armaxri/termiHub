@@ -1,0 +1,69 @@
+/**
+ * #7426: at 800x600 with the sidebar open the transfer view is about 490px
+ * wide, and its two panes side by side were 216px each, under the 240px the
+ * product run's `files.transfer-view.narrow` step needs for readable names.
+ * Below the width two readable panes need, the view stacks them: the remote
+ * pane below the local one, each at the view's full width, the copy buttons
+ * in a row between them with their arrows pointing down and up.
+ *
+ * jsdom evaluates no container queries, so the stylesheet's rule is read.
+ */
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const css = readFileSync("src/components/TransferView/TransferView.css", "utf8");
+
+/** The narrowest a pane may get side by side (the product run's MIN_PANE_WIDTH). */
+const MIN_PANE_WIDTH = 240;
+/** The view's padding (2 x --spacing-sm), the panes' gaps (2 x --spacing-xs). */
+const VIEW_CHROME = 2 * 8 + 2 * 4;
+/** The copy buttons' column: an icon-only small button, with room to spare. */
+const ACTIONS_COLUMN = 32;
+
+/** The body of the `@container transfer-view (max-width: …)` block, and its width. */
+function stackRule(): { maxWidth: number; body: string } {
+  const match = css.match(/@container transfer-view \(max-width: (\d+)px\)\s*\{([\s\S]*?)\n\}/);
+  if (!match) throw new Error("no @container transfer-view rule");
+  return { maxWidth: Number(match[1]), body: match[2] };
+}
+
+/** The declarations of `selector` inside `body`. */
+function declarations(body: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = body.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+  if (!match) throw new Error(`no rule for ${selector}`);
+  return match[1];
+}
+
+describe("transfer view in a narrow window (#7426)", () => {
+  it("is a size container its panes' layout can follow", () => {
+    const view = css.match(/\n\.transfer-view \{([^}]*)\}/)?.[1] ?? "";
+    expect(view).toMatch(/container-type:\s*inline-size/);
+    expect(view).toMatch(/container-name:\s*transfer-view/);
+  });
+
+  it("stacks the panes whenever side by side would leave one under 240px", () => {
+    const { maxWidth } = stackRule();
+    // Side by side, the widest view that still stacks must be at least what
+    // two 240px panes need, so no width shows a pane under 240px.
+    const sideBySideNeeds = 2 * MIN_PANE_WIDTH + VIEW_CHROME + ACTIONS_COLUMN;
+    expect(maxWidth + 1).toBeGreaterThanOrEqual(sideBySideNeeds);
+    // The view at 800x600 with the sidebar open (about 490px) stacks.
+    expect(maxWidth).toBeGreaterThanOrEqual(490);
+    // A 1280px window with the sidebar open (about 960px) keeps them side by side.
+    expect(maxWidth).toBeLessThan(960);
+  });
+
+  it("puts the remote pane below the local one and the copy buttons in a row", () => {
+    const { body } = stackRule();
+    expect(declarations(body, ".transfer-view__panes")).toMatch(/flex-direction:\s*column/);
+    expect(declarations(body, ".transfer-view__actions")).toMatch(/flex-direction:\s*row/);
+  });
+
+  it("turns the copy arrows to point down to the remote and up to the local pane", () => {
+    const { body } = stackRule();
+    expect(declarations(body, ".transfer-view__actions svg")).toMatch(
+      /transform:\s*rotate\(90deg\)/
+    );
+  });
+});
