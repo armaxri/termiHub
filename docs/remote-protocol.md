@@ -339,6 +339,7 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 | Desktop Version | Agent Version | Compatible?                                                                                                                              |
 | --------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.59.0        | Yes (the desktop requests 0.24.0; `requestCancel` lets it cancel a connect in flight, see [`request.cancel`](#requestcancel))            |
 | 0.24.0          | 0.58.0        | Yes (the desktop requests 0.24.0; session-less requests wait only for what they work on, see [Ordering](#ordering))                      |
 | 0.24.0          | 0.57.0        | Yes (the desktop requests 0.24.0; `fileReplace` stages an agent-hosted upload, so a cancelled upload keeps the original)                 |
 | 0.24.0          | 0.56.0        | Yes (the desktop requests 0.24.0; independent requests run side by side and are answered in completion order, see [Ordering](#ordering)) |
@@ -441,6 +442,8 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                               |
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                     |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                      |
+
+**0.59.0 (additive, minor)** — the new request [`request.cancel`](#requestcancel) cancels a [`connection.create`](#connectioncreate) still in flight, named by its JSON-RPC `id` (#7397), and the `initialize` result gains `capabilities.requestCancel: true` to advertise it. The agent tears the half-made connection down — it kills and reaps the session daemon, withdraws a one-time-code prompt it relayed (with [`ssh.keyboard_interactive.closed`](#sshkeyboard_interactiveclosed)) and releases the reserved session slot — and answers the create with the new error `-32033` (Request cancelled). **[`agent.shutdown`](#agentshutdown) and the end of the desktop's input now cancel every `connection.create` in flight the same way**, instead of waiting for a connect that may wait for a code nobody will type. An older desktop never sends the request; the desktop sends it only to an agent that advertises `requestCancel`, and with an older agent keeps answering an open prompt with `responses: null` (`-32024`). The desktop still requests `0.24.0`.
 
 **0.58.0 (behaviour, minor)** — no new message. Requests that name no session, forward stream, monitored host or tool run no longer share one lane (#7365). **A session-less request waits only for the earlier requests that work on the same thing:** the files or the processes reached through the same `connection_id` (or the agent host), the same tunnel, the same service instance, or the saved connections. On the agent host and in the saved-connection store, requests that only read run side by side; a request that changes something still runs after every earlier request of its lane and before every later one. Listings that read what no session-less request changes (`health.check`, [`connection.list`](#connectionlist), `tool.list`, …) run beside anything. Before, one slow request — a large [`connection.files.read`](#connectionfilesread), a `tunnel.start` that connects slowly — kept every other file-browser pane, the saved-connections tree, tunnels and services waiting. Settings, updates and methods the agent does not know keep the shared lane. The bounds are unchanged (64 running, 257 held); see [Ordering](#ordering) for the table. There is **no capability flag and nothing to negotiate**: responses were already written in completion order (0.56.0) and matched by `id`, and no request passes an earlier one of its own lane. An older agent serves these requests one at a time, which a desktop reads the same way. **An SSH session the agent hosts stages uploads too (#7370):** [`connection.files.rename`](#connectionfilesrename) with `replace` / `plan` is now forwarded to the session daemon, so an upload into such a session writes a hidden partial and swaps it into place, where it wrote in place and answered `-32013` to the plan in 0.57.0. The request and its fallbacks are those of 0.57.0; a desktop needs no change. The desktop still requests `0.24.0`.
 
@@ -652,6 +655,7 @@ On a successful `initialize`, the agent records the client (`client`, `client_ve
 | `capabilities.connectionDescription`      | `boolean`              | Saved connection definitions store a one-line `description` (0.42.0+; absent = `false`, the desktop hides the Description field)                                                                       |
 | `capabilities.serialPortRescan`           | `boolean`              | [`serial.list_ports`](#seriallist_ports) re-enumerates the host's serial ports on demand (0.34.0+; absent = `false`, the desktop keeps the `availableSerialPorts` snapshot)                            |
 | `capabilities.hostAddresses`              | `boolean`              | [`host.addresses`](#hostaddresses) lists the host's IPv4 addresses (0.46.0+; absent = `false`, the desktop lets the address of a file server be typed)                                                 |
+| `capabilities.requestCancel`              | `boolean`              | [`request.cancel`](#requestcancel) cancels a `connection.create` in flight, and `agent.shutdown` cancels every one (0.59.0+; absent = `false`, never send it)                                          |
 | `capabilities.fileReplace`                | `boolean`              | [`connection.files.rename`](#connectionfilesrename) honors `replace` / `plan`: an upload is staged and swapped into place (0.57.0+; absent = `false`, never send them)                                 |
 | `capabilities.fileTruncate`               | `boolean`              | [`connection.files.truncate`](#connectionfilestruncate) shortens a file so a crashed upload resumes from its checkpoint (0.41.0+; absent = `false`)                                                    |
 | `capabilities.fileCreateNew`              | `boolean`              | [`write_range`](#connectionfileswrite_range) honors `create_new` as an exclusive create on the agent host's own file system (0.30.0+; absent = `false`, never send the flag)                           |
@@ -770,6 +774,7 @@ A local shell whose `startingDirectory` is missing starts in home, and its resul
 - `-32003` Session creation failed. From 0.18.0 the error may carry `data.connect_failure` — the typed connect-failure category (see below)
 - `-32004` Session limit reached
 - `-32005` Invalid configuration
+- `-32033` Request cancelled: the create was cancelled in flight by [`request.cancel`](#requestcancel), [`agent.shutdown`](#agentshutdown) or the end of the desktop's input (0.59.0+). Nothing of it is left on the agent host
 
 **Typed connect failure (0.18.0, #3751):** when the connect failed for a known reason — including inside the session daemon of an agent-hosted SSH or serial session — the `-32003` error adds `data`:
 
@@ -1776,6 +1781,8 @@ with its own redactor before writing it into the bundle.
 ### `agent.shutdown`
 
 Gracefully shut down the agent process. Active sessions are detached (left running in their daemon processes) so they can be recovered by the next agent instance. The agent sends the response before exiting.
+
+From 0.59.0 (#7397) a [`connection.create`](#connectioncreate) still in flight — one waiting for a one-time code, say — is cancelled, as by [`request.cancel`](#requestcancel), and answers `-32033` before the shutdown response. Before, the shutdown waited for it.
 
 **Request:**
 
@@ -4049,7 +4056,34 @@ Answer (or cancel) a round relayed by an [`ssh.keyboard_interactive.prompt`](#ss
 
 **Result:** `{ "accepted": true }` — `false` when no round with that id is waiting (already answered, timed out, or abandoned), which is a stale reply rather than an error.
 
+A desktop that wants to stop the whole connect rather than answer the round sends [`request.cancel`](#requestcancel) for the `connection.create` instead (0.59.0+).
+
 This request is special in two ways: the agent's transport loop **dispatches it immediately even while another request is in flight** (the `connection.create` whose SSH connect is waiting for this very answer), ahead of every other request and outside the per-resource order of [Ordering](#ordering), and it carries secrets, so neither side ever logs it; both keep the answers in zeroizing storage and wipe them once handed on. A malformed request is rejected with `-32602` without echoing its params.
+
+---
+
+### `request.cancel`
+
+Cancel a [`connection.create`](#connectioncreate) still in flight (0.59.0+, #7397). Only an agent whose `initialize` result carries `capabilities.requestCancel: true` offers it. The desktop sends it when the user closes or cancels a tab that is still connecting, typically while the connect waits for a one-time code.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "request.cancel",
+  "params": { "id": 17 },
+  "id": 18
+}
+```
+
+| Param | Type               | Description                                                  |
+| ----- | ------------------ | ------------------------------------------------------------ |
+| `id`  | `number \| string` | The JSON-RPC `id` of the `connection.create`, as it was sent |
+
+**Result:** `{ "cancelled": true }` — `false` when no create with that id is in flight (already answered, never sent, or another method), which is a late cancel rather than an error.
+
+The cancelled create tears its half-made connection down on the agent host: its session daemon is killed and reaped (its endpoint removed), a prompt it relayed is withdrawn with [`ssh.keyboard_interactive.closed`](#sshkeyboard_interactiveclosed), and its reserved session slot is released. No session is left behind, not even one whose connect finished just as the cancel came. The create then answers `-32033` (Request cancelled), which the desktop shows as cancelled, not as failed. A create cancelled before it started (it waited behind the bound of 64 running requests) answers `-32033` as soon as it starts, without connecting.
+
+Like [`ssh.keyboard_interactive.respond`](#sshkeyboard_interactiverespond), the agent's transport loop answers it **at once**, ahead of every other request and outside the order of [Ordering](#ordering). `params` without `id` is rejected with `-32602`. [`agent.shutdown`](#agentshutdown) and the end of the desktop's input cancel every create in flight the same way.
 
 ---
 
@@ -4557,6 +4591,7 @@ The agent runs **independent requests side by side**. A request waits only for t
 | names none of them and has no lane (settings, updates, a method the agent does not know)                     | after the earlier requests that have no lane, in the order they were read                    |
 | is [`connection.create`](#connectioncreate) or [`tool.run`](#toolrun), or only reads (see below)             | at once, beside anything                                                                     |
 | is [`ssh.keyboard_interactive.respond`](#sshkeyboard_interactiverespond)                                     | at once, ahead of everything: it only resolves a waiting prompt                              |
+| is [`request.cancel`](#requestcancel) (0.59.0+)                                                              | at once, ahead of everything: it only cancels a waiting `connection.create`                  |
 | is [`initialize`](#initialize) or [`agent.shutdown`](#agentshutdown), or cannot be read (see below)          | alone: after every request read before it has finished, and before any request read after it |
 
 So the input a desktop sends to one session ([`connection.write`](#connectionwrite), `connection.resize`), and the bytes it sends on one forward stream, are applied in the order they were sent, and a session's input never waits for a request of another session. A `connection.create` that waits minutes for a one-time code delays nothing but itself.
@@ -4583,7 +4618,7 @@ Within a lane:
 - **A file or process request without `connection_id`** (or with `null`) belongs to the agent host's lane. A saved local connection and a local session reach the same file system through a lane of their own: requests in two lanes have no order between them, even when both reach the same file.
 - **A request whose lane id is missing or not a string** (`tunnel.start` without `tunnelId`, a numeric `connection_id`) has no lane and runs on the shared one. The agent answers it with the error it always did.
 
-`agent.shutdown` keeps running alone: it waits for the requests in flight, including a `connection.create` that still waits for a one-time code, and does not cancel them. A desktop that wants to leave sooner closes the connection, which abandons them.
+`agent.shutdown` keeps running alone: it waits for the requests in flight. From 0.59.0 it first cancels every [`connection.create`](#connectioncreate) in flight, including one that still waits for a one-time code, which then answers `-32033` (see [`request.cancel`](#requestcancel)); the end of the desktop's input does the same. Before 0.59.0 it waited for them too.
 
 - **Responses are written in completion order,** not request order. Each carries its request's `id`; a client matches responses by `id` and must not assume the next response belongs to the oldest open request.
 - **Requests of different resources or lanes have no order between them.** A client that needs one request to take effect before another that is not ordered with it — a `service.stop` of one instance before the `service.start` of another on the same port — waits for the first response before sending the second.
@@ -5286,6 +5321,7 @@ For serial sessions:
 | `-32030` | File already exists         | A `write_range` exclusive create (`create_new`) was refused because the path exists; nothing was written (0.30.0+)           |
 | `-32031` | Serial line failed          | A `connection.serialLine` action reached the port and it refused it, or the port is being reopened (0.49.0+)                 |
 | `-32032` | Serial line not supported   | `connection.serialLine` named a session without a serial line: not serial, or started by a pre-0.49.0 session daemon         |
+| `-32033` | Request cancelled           | A `connection.create` was cancelled in flight (`request.cancel`, `agent.shutdown`); nothing of it is left (0.59.0+)          |
 
 #### File failure data
 

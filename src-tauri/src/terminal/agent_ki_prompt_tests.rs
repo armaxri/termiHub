@@ -306,3 +306,22 @@ fn round_owner_is_the_earliest_in_flight_owned_create() {
         "finished create not found"
     );
 }
+
+/// #7397: only the creates of the owner that have gone out — their id is
+/// recorded — are named for `request.cancel`.
+#[test]
+fn sent_ids_of_names_the_owners_sent_creates() {
+    let activity = AgentPromptActivity::new();
+    let sent = activity.begin_owned_create("tab-1:0");
+    let _unsent = activity.begin_owned_create("tab-1:0");
+    let other = activity.begin_owned_create("tab-2:0");
+    sent.sent_id().store(7, Ordering::SeqCst);
+    other.sent_id().store(8, Ordering::SeqCst);
+    assert_eq!(activity.sent_ids_of("tab-1:0"), vec![7]);
+    assert_eq!(activity.sent_ids_of("tab-2:0"), vec![8]);
+    drop(sent);
+    assert!(
+        activity.sent_ids_of("tab-1:0").is_empty(),
+        "a finished create"
+    );
+}

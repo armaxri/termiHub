@@ -44,7 +44,9 @@ use crate::terminal::agent_config_store::{
     decide_reattach, AgentConfigStore, ReattachDecision, RetainedAgentConfig,
 };
 use crate::terminal::agent_deploy::ConnectedHost;
-use crate::terminal::agent_ki_prompt::{recv_excluding_prompts, AgentPromptActivity, KiResponses};
+use crate::terminal::agent_ki_prompt::{
+    recv_excluding_prompts, AgentPromptActivity, KiResponses, SentRequestId,
+};
 use crate::terminal::agent_update_auth::{token_path_from_initialize, UPDATE_TOKEN_READ_TIMEOUT};
 use crate::terminal::backend::{AgentEndReason, OutputSender, RemoteAgentConfig};
 use crate::terminal::jsonrpc;
@@ -352,6 +354,9 @@ impl AgentRpcFailure {
             // (#3375): the same typed outcomes as a direct SSH connection, so the
             // frontend closes quietly / keeps the saved password.
             Some(termihub_core::protocol::errors::AUTH_CANCELLED) => TerminalError::Cancelled,
+            // A create the desktop cancelled in flight (`request.cancel`, or
+            // the agent shut down under it, #7397): cancelled, not failed.
+            Some(termihub_core::protocol::errors::REQUEST_CANCELLED) => TerminalError::Cancelled,
             Some(termihub_core::protocol::errors::SECOND_FACTOR_FAILED) => {
                 TerminalError::SecondFactorFailed
             }
@@ -383,7 +388,15 @@ pub(crate) enum AgentIoCommand {
         method: String,
         params: Value,
         response_tx: oneshot::Sender<Result<Value, AgentRpcFailure>>,
+        /// Set to the JSON-RPC id the request is sent with, so it can be
+        /// cancelled by that id (`request.cancel`, #7397). `None` for the
+        /// requests nobody cancels.
+        sent_id: Option<SentRequestId>,
     },
+    /// Cancel the request sent with JSON-RPC id `id` (`request.cancel`,
+    /// #7397). Fire-and-forget; only sent to an agent that advertises
+    /// [`AgentCapabilities::request_cancel`].
+    CancelRequest { id: u64 },
     /// Send input to a specific session (fire-and-forget).
     SessionInput { session_id: String, data: Vec<u8> },
     /// Resize a specific session (fire-and-forget).
@@ -2431,6 +2444,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
                 method: method.to_string(),
                 params,
                 response_tx: resp_tx,
+                sent_id: None,
             })
             .map_err(|_| {
                 AgentRequestFailure::Local(TerminalError::agent_transport_closed(
@@ -2469,6 +2483,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
         method: &str,
         params: Value,
         timeout: std::time::Duration,
+        sent_id: Option<SentRequestId>,
     ) -> Result<Value, TerminalError> {
         let agents = self
             .agents
@@ -2484,6 +2499,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
                 method: method.to_string(),
                 params,
                 response_tx: resp_tx,
+                sent_id,
             })
             .map_err(|_| TerminalError::agent_transport_closed("Agent I/O task gone"))?;
         drop(agents);
@@ -2514,7 +2530,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
         correlation_id: Option<&str>,
         unattended: bool,
     ) -> Result<AgentSessionInfo, TerminalError> {
-        let _owned = match owner {
+        let owned = match owner {
             Some(owner) => self
                 .ki_activity(agent_id)?
                 .map(|a| a.begin_owned_create(owner)),
@@ -2528,18 +2544,26 @@ impl<R: Runtime> AgentConnectionManager<R> {
             correlation_id,
             unattended,
         )?;
-        self.send_create(agent_id, params)
+        self.send_create_with_id(agent_id, params, owned.as_ref().map(|o| o.sent_id()))
     }
 
     /// Mark the in-flight creates owned by the desktop connect `owner` cancelled
-    /// on every connected agent (#3437).
+    /// on every connected agent (#3437), and cancel them on the agents that
+    /// serve `request.cancel` (#7397): the agent tears each half-made
+    /// connection down — one waiting for a one-time code included — and
+    /// answers it `REQUEST_CANCELLED`.
     pub fn cancel_owned_creates(&self, owner: &str) {
-        let activities: Vec<Arc<AgentPromptActivity>> = match self.agents.lock() {
-            Ok(agents) => agents.values().map(|c| c.ki_activity.clone()).collect(),
-            Err(_) => return,
+        let Ok(agents) = self.agents.lock() else {
+            return;
         };
-        for activity in activities {
-            activity.cancel_owner(owner);
+        for conn in agents.values() {
+            conn.ki_activity.cancel_owner(owner);
+            if !conn.capabilities.get().request_cancel {
+                continue;
+            }
+            for id in conn.ki_activity.sent_ids_of(owner) {
+                let _ = conn.command_tx.send(AgentIoCommand::CancelRequest { id });
+            }
         }
     }
 
@@ -2575,6 +2599,17 @@ impl<R: Runtime> AgentConnectionManager<R> {
         agent_id: &str,
         params: Value,
     ) -> Result<AgentSessionInfo, TerminalError> {
+        self.send_create_with_id(agent_id, params, None)
+    }
+
+    /// [`send_create`](Self::send_create), recording the JSON-RPC id the
+    /// request goes out with in `sent_id` so it can be cancelled (#7397).
+    fn send_create_with_id(
+        &self,
+        agent_id: &str,
+        params: Value,
+        sent_id: Option<SentRequestId>,
+    ) -> Result<AgentSessionInfo, TerminalError> {
         // The agent's SSH connect may wait on the user answering a relayed OTP
         // prompt (#3375): exclude that time from the request timeout.
         let result = self.send_request_excluding_prompts(
@@ -2582,6 +2617,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
             termihub_core::protocol::methods::CONNECTION_CREATE,
             params,
             AGENT_REQUEST_TIMEOUT,
+            sent_id,
         )?;
         serde_json::from_value::<SessionCreateResult>(result)
             .map(AgentSessionInfo::from)
@@ -3933,6 +3969,9 @@ mod refused_input_tests;
 // Capability refresh across an in-place reconnect (#4440).
 #[cfg(test)]
 mod capability_refresh_tests;
+// Closing a connecting tab cancels its agent create (#7397).
+#[cfg(test)]
+mod request_cancel_tests;
 // End-to-end give-up of a never-answering in-task reconnect (#4404); unix-only
 // like the transport sever it drives.
 #[cfg(all(test, unix))]

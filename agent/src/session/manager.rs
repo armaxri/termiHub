@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use tokio::sync::{Mutex, OwnedMutexGuard};
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use crate::io::transport::NotificationSender;
@@ -386,12 +387,32 @@ pub enum SessionCreateError {
     /// `ConnectFailureKind`, #3751) — relayed to the desktop in the error
     /// `data` so it shows the matching hint.
     ConnectFailed(ClassifiedConnectFailure),
+    /// The create was cancelled while it connected (`request.cancel`,
+    /// `agent.shutdown` or the desktop going away, #7397). Nothing of it is
+    /// left on the host.
+    Cancelled,
 }
+
+/// A connect cancelled while in flight (#7397), carried through `anyhow` from
+/// the backend bring-up to [`SessionCreateError::Cancelled`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConnectCancelled;
+
+impl fmt::Display for ConnectCancelled {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Connect cancelled")
+    }
+}
+
+impl std::error::Error for ConnectCancelled {}
 
 impl SessionCreateError {
     /// Classify a backend bring-up failure, keeping the typed prompt outcomes
     /// and connect-failure kinds.
     fn from_backend(e: anyhow::Error) -> Self {
+        if e.downcast_ref::<ConnectCancelled>().is_some() {
+            return Self::Cancelled;
+        }
         if let Some(classified) = e.downcast_ref::<ClassifiedConnectFailure>() {
             return Self::ConnectFailed(classified.clone());
         }
@@ -415,6 +436,7 @@ impl fmt::Display for SessionCreateError {
             Self::BackendFailed(msg) => write!(f, "Backend failed: {msg}"),
             Self::ConnectFailed(failure) => write!(f, "Backend failed: {}", failure.message),
             Self::AuthCancelled(msg) | Self::SecondFactorFailed(msg) => write!(f, "{msg}"),
+            Self::Cancelled => write!(f, "{ConnectCancelled}"),
         }
     }
 }
@@ -547,6 +569,10 @@ pub struct LaunchExtras {
     /// [`UNATTENDED_ENV`](crate::session::unattended::UNATTENDED_ENV), so the
     /// daemon runs its connect in the never-prompt scope.
     pub unattended: bool,
+    /// Fires when the create is cancelled (#7397): the launcher kills and
+    /// reaps the daemon it started and fails with [`ConnectCancelled`]. A
+    /// launcher must not leave the daemon running when this fires.
+    pub cancel: CancellationToken,
 }
 
 /// The keyboard-interactive relay half of [`LaunchExtras`].
@@ -718,27 +744,39 @@ impl DaemonLauncher for SystemDaemonLauncher {
         // attempt that saw prompt activity simply waits again; a daemon that
         // gives up exits, which still fails the wait fast.
         let prompt_activity = extras.ki_prompt.as_ref().map(|k| k.activity.clone());
-        let connected = loop {
-            let attempt_started = std::time::Instant::now();
-            let connect = DaemonClient::connect(
-                session_id.to_string(),
-                endpoint.clone(),
-                notification_tx.clone(),
-            );
-            let result = connect_or_daemon_exit(session_id, connect, || match child.try_wait() {
-                Ok(Some(status)) => Some(status.to_string()),
-                _ => None,
-            })
-            .await;
-            let retry = result.is_err()
-                && prompt_activity
-                    .as_ref()
-                    .is_some_and(|a| a.active_since(attempt_started))
-                && matches!(child.try_wait(), Ok(None));
-            if !retry {
-                break result;
+        let wait_for_daemon = async {
+            loop {
+                let attempt_started = std::time::Instant::now();
+                let connect = DaemonClient::connect(
+                    session_id.to_string(),
+                    endpoint.clone(),
+                    notification_tx.clone(),
+                );
+                let result =
+                    connect_or_daemon_exit(session_id, connect, || match child.try_wait() {
+                        Ok(Some(status)) => Some(status.to_string()),
+                        _ => None,
+                    })
+                    .await;
+                let retry = result.is_err()
+                    && prompt_activity
+                        .as_ref()
+                        .is_some_and(|a| a.active_since(attempt_started))
+                    && matches!(child.try_wait(), Ok(None));
+                if !retry {
+                    break result;
+                }
+                debug!("Daemon for session {session_id} is waiting on a keyboard-interactive prompt; still waiting");
             }
-            debug!("Daemon for session {session_id} is waiting on a keyboard-interactive prompt; still waiting");
+        };
+        // A cancelled create (#7397) stops waiting at once, typically while the
+        // daemon waits for a one-time code; the kill below ends its SSH connect.
+        let connected = tokio::select! {
+            result = wait_for_daemon => result,
+            () = extras.cancel.cancelled() => {
+                info!("Connect of session {session_id} cancelled; stopping its daemon");
+                Err(anyhow::Error::new(ConnectCancelled))
+            }
         };
         let client = match connected {
             Ok(client) => {
@@ -754,6 +792,11 @@ impl DaemonLauncher for SystemDaemonLauncher {
                 // kill it AND reap it so the killed process is not left a zombie.
                 let _ = child.kill();
                 let _ = crate::daemon::spawn::reap_detached_child(child);
+                // A cancelled daemon may already have bound its endpoint; a
+                // killed one never removes it itself (#7397).
+                if e.downcast_ref::<ConnectCancelled>().is_some() {
+                    remove_session_files(session_id);
+                }
                 return Err(e);
             }
         };
@@ -1101,6 +1144,11 @@ impl SessionManager {
     ) -> Result<SessionSnapshot, SessionCreateError> {
         let correlation_id = correlation_id
             .filter(|id| termihub_core::protocol::methods::is_valid_correlation_id(id));
+        // Cancelled while it waited to start (#7397): nothing to tear down.
+        let cancel = crate::session::connect_cancel::current();
+        if cancel.is_cancelled() {
+            return Err(SessionCreateError::Cancelled);
+        }
         // Check the type exists and get capabilities up front — cheap, in-memory,
         // and done before any lock so an invalid type never reserves a slot.
         let capabilities = {
@@ -1138,9 +1186,18 @@ impl SessionManager {
                 capabilities.persistent,
                 correlation_id,
                 unattended,
+                &cancel,
             )
             .await
         {
+            // Cancelled just as the connect finished (#7397): the desktop no
+            // longer waits for this session, so it must not outlive the create.
+            Ok(mut backend) if cancel.is_cancelled() => {
+                close_backend(&mut backend).await;
+                self.agent_forward.stop_listener(&id).await;
+                self.pending_creates.lock().await.remove(&id);
+                return Err(SessionCreateError::Cancelled);
+            }
             Ok(backend) => backend,
             Err(e) => {
                 // Release the reservation so a failed create never leaks a slot
@@ -1205,6 +1262,12 @@ impl SessionManager {
     }
 
     /// Create the appropriate backend for a connection type.
+    ///
+    /// When `cancel` fires (#7397) the bring-up stops and fails with
+    /// [`ConnectCancelled`]: a daemon launch kills and reaps its daemon, an
+    /// in-process connect is dropped mid-handshake. Either way a prompt it
+    /// relayed is withdrawn from the desktop.
+    #[allow(clippy::too_many_arguments)]
     async fn create_backend(
         &self,
         session_id: &str,
@@ -1213,15 +1276,25 @@ impl SessionManager {
         persistent: bool,
         correlation_id: Option<&str>,
         unattended: bool,
+        cancel: &CancellationToken,
     ) -> Result<SessionBackend, anyhow::Error> {
         if persistent {
             return self
-                .spawn_daemon_backend(session_id, type_id, settings, correlation_id, unattended)
+                .spawn_daemon_backend(
+                    session_id,
+                    type_id,
+                    settings,
+                    correlation_id,
+                    unattended,
+                    cancel,
+                )
                 .await;
         }
 
-        self.create_in_process_backend(session_id, type_id, settings, unattended)
-            .await
+        tokio::select! {
+            backend = self.create_in_process_backend(session_id, type_id, settings, unattended) => backend,
+            () = cancel.cancelled() => Err(anyhow::Error::new(ConnectCancelled)),
+        }
     }
 
     /// Spawn a daemon process and connect via the injected [`DaemonLauncher`].
@@ -1232,6 +1305,7 @@ impl SessionManager {
         settings: &serde_json::Value,
         correlation_id: Option<&str>,
         unattended: bool,
+        cancel: &CancellationToken,
     ) -> Result<SessionBackend, anyhow::Error> {
         let buffer_size = self.persistent_buffer_size.load(Ordering::Relaxed);
 
@@ -1271,19 +1345,25 @@ impl SessionManager {
                     correlation_id: correlation_id.map(str::to_string),
                     connect_report_endpoint: ki_relay.as_ref().map(|r| r.endpoint().to_string()),
                     unattended,
+                    cancel: cancel.clone(),
                 },
             )
             .await;
 
         // A cancelled prompt, a rejected one-time code (#3375) or a classified
         // connect failure such as a busy serial port (#3751) must reach the
-        // desktop typed, not as an opaque "daemon exited".
-        if result.is_err() {
+        // desktop typed, not as an opaque "daemon exited". A cancelled create
+        // (#7397) stays cancelled, whatever the dying daemon reported.
+        if result.is_err() && cancel.is_cancelled() {
+            result = Err(anyhow::Error::new(ConnectCancelled));
+        } else if result.is_err() {
             if let Some(typed) = ki_relay.as_ref().and_then(KiRelaySession::failure_error) {
                 result = Err(typed);
             }
         }
-        drop(ki_relay);
+        if let Some(relay) = ki_relay {
+            relay.close().await;
+        }
 
         // Install the natural-exit deferred-update hook on the daemon client so a
         // self-terminating daemon-backed session promptly applies a staged
@@ -5966,6 +6046,9 @@ mod tests {
 
     /// Keyboard-interactive prompt relay through daemon launches (#3375).
     mod ki_prompt_tests;
+
+    /// Cancelling a create in flight tears its connection down (#7397).
+    mod connect_cancel_tests;
 
     /// The desktop's correlation id reaches the daemon launch (#3782).
     mod correlation_tests;

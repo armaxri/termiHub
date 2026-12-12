@@ -347,6 +347,7 @@ fn capabilities_round_trip_serialization() {
         serial_port_rescan: false,
         file_truncate: false,
         file_replace: false,
+        request_cancel: false,
         host_addresses: false,
         agent_version: String::new(),
         available_shells: vec!["/bin/sh".to_string()],
@@ -974,6 +975,7 @@ fn make_agent_connection_with_tx(command_tx: UnboundedSender<AgentIoCommand>) ->
             serial_port_rescan: false,
             file_truncate: false,
             file_replace: false,
+            request_cancel: false,
             host_addresses: false,
             agent_version: String::new(),
         }
@@ -1185,6 +1187,7 @@ pub(super) fn make_wedged_agent_connection() -> (AgentConnection, tokio::task::J
             serial_port_rescan: false,
             file_truncate: false,
             file_replace: false,
+            request_cancel: false,
             host_addresses: false,
             agent_version: String::new(),
         }
@@ -1574,6 +1577,7 @@ async fn send_request_excluding_prompts_times_out_as_agent_timeout() {
                 termihub_core::protocol::methods::CONNECTIONS_LIST,
                 serde_json::json!({}),
                 std::time::Duration::from_millis(200),
+                None,
             )
         })
         .await
@@ -2260,6 +2264,22 @@ fn agent_update_refusals_reach_the_ipc_code() {
     }
 }
 
+/// #7397: a create cancelled in flight is shown as cancelled, not failed.
+#[test]
+fn a_cancelled_request_maps_to_cancelled() {
+    let cancelled = AgentRpcFailure {
+        code: Some(termihub_core::protocol::errors::REQUEST_CANCELLED),
+        message: "Connect cancelled".into(),
+        connect_failure: None,
+        file_failure: None,
+        transport_closed: false,
+    };
+    assert!(matches!(
+        cancelled.into_terminal_error(),
+        TerminalError::Cancelled
+    ));
+}
+
 #[test]
 fn relayed_prompt_outcomes_map_to_typed_errors() {
     use termihub_core::protocol::errors::{AUTH_CANCELLED, SECOND_FACTOR_FAILED};
@@ -2462,6 +2482,7 @@ fn reconnect_backlog_drops_requests_whose_caller_gave_up() {
             method: method.to_string(),
             params: json!({}),
             response_tx,
+            sent_id: None,
         };
         (cmd, response_rx)
     };

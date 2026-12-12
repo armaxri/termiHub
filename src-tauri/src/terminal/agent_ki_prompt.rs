@@ -49,6 +49,11 @@ use crate::session::ssh_keyboard_interactive::with_prompt_owner;
 /// The answer to send back: one response per prompt, or `None` = cancel.
 pub(crate) type KiResponses = Option<Vec<Zeroizing<String>>>;
 
+/// The JSON-RPC id a request went out with, set by the agent I/O task when it
+/// writes the request; `0` until then. Lets the desktop cancel an owned
+/// `connection.create` by its id (`request.cancel`, #7397).
+pub(crate) type SentRequestId = Arc<AtomicU64>;
+
 /// Where the relay sends an answer (the agent I/O task's command channel in
 /// production; a recorder in tests).
 pub(crate) type RespondFn = Arc<dyn Fn(String, KiResponses) + Send + Sync>;
@@ -96,6 +101,7 @@ impl AgentPromptActivity {
     /// before the request is sent, so a round it raises finds its owner.
     pub(crate) fn begin_owned_create(self: &Arc<Self>, owner: &str) -> OwnedCreateGuard {
         let seq = self.next_create.fetch_add(1, Ordering::SeqCst);
+        let sent_id = SentRequestId::default();
         self.owned_creates
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -103,11 +109,26 @@ impl AgentPromptActivity {
                 seq,
                 owner: owner.to_string(),
                 cancelled: false,
+                sent_id: sent_id.clone(),
             });
         OwnedCreateGuard {
             activity: self.clone(),
             seq,
+            sent_id,
         }
+    }
+
+    /// The JSON-RPC ids of the in-flight creates owned by `owner` that have
+    /// gone out to the agent (#7397), for `request.cancel`.
+    pub(crate) fn sent_ids_of(&self, owner: &str) -> Vec<u64> {
+        self.owned_creates
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .filter(|c| c.owner == owner)
+            .map(|c| c.sent_id.load(Ordering::SeqCst))
+            .filter(|id| *id != 0)
+            .collect()
     }
 
     /// The owner of the round the agent is raising now: the **earliest**
@@ -131,7 +152,9 @@ impl AgentPromptActivity {
     /// Mark every in-flight create owned by `owner` cancelled (#3437), so a
     /// round it raises after the tab closed — the prompt notification may still
     /// be on the wire — is answered `null` instead of opening a dialog. Returns
-    /// whether such a create was in flight.
+    /// whether such a create was in flight. An agent that serves
+    /// `request.cancel` is also sent one per [`sent_ids_of`](Self::sent_ids_of)
+    /// (#7397), which ends the connect itself.
     pub(crate) fn cancel_owner(&self, owner: &str) -> bool {
         let mut found = false;
         for c in self
@@ -171,6 +194,8 @@ struct OwnedCreate {
     /// The owning connect was cancelled (its tab closed): any further round
     /// this create raises is answered `null` at once instead of shown.
     cancelled: bool,
+    /// The id the create went out with (#7397).
+    sent_id: SentRequestId,
 }
 
 /// The owner a relayed round is attributed to (#3437).
@@ -186,6 +211,14 @@ pub(crate) struct RoundOwner {
 pub(crate) struct OwnedCreateGuard {
     activity: Arc<AgentPromptActivity>,
     seq: u64,
+    sent_id: SentRequestId,
+}
+
+impl OwnedCreateGuard {
+    /// Where the I/O task records the id this create goes out with (#7397).
+    pub(crate) fn sent_id(&self) -> SentRequestId {
+        self.sent_id.clone()
+    }
 }
 
 impl Drop for OwnedCreateGuard {

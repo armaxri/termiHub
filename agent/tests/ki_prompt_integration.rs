@@ -180,6 +180,8 @@ struct StdioAgent {
     home: TempDir,
     /// Session daemons to reap if a test fails before closing them.
     daemons: Vec<DaemonGuard>,
+    /// The agent session named by the last relayed prompt.
+    last_prompt_session: Option<String>,
 }
 
 impl StdioAgent {
@@ -234,6 +236,7 @@ impl StdioAgent {
             next_id: 1,
             home,
             daemons: Vec::new(),
+            last_prompt_session: None,
         }
     }
 
@@ -290,7 +293,7 @@ impl StdioAgent {
     /// `initialize`, advertising the prompt relay or not (an older desktop).
     /// The agent advertises its own relay support either way; what an older
     /// desktop changes is whether the agent may send it prompts.
-    fn initialize(&mut self, prompt_capable: bool) {
+    fn initialize(&mut self, prompt_capable: bool) -> Value {
         let mut params = json!({
             "protocolVersion": "0.23.0",
             "client": "ki-prompt-e2e",
@@ -304,6 +307,7 @@ impl StdioAgent {
             resp["result"]["capabilities"]["keyboardInteractivePrompts"], true,
             "initialize: {resp}"
         );
+        resp
     }
 
     /// Start an `ssh` create; returns the request id.
@@ -320,6 +324,7 @@ impl StdioAgent {
             m["method"] == pm::SSH_KEYBOARD_INTERACTIVE_PROMPT
         });
         let p = &prompt["params"];
+        self.last_prompt_session = p["sessionId"].as_str().map(str::to_string);
         assert_eq!(p["host"], "127.0.0.1", "{prompt}");
         assert_eq!(p["port"], json!(port), "{prompt}");
         assert_eq!(p["username"], "alice", "{prompt}");
@@ -733,5 +738,134 @@ fn old_desktop_without_the_capability_gets_no_prompt_and_a_clear_error() {
     assert!(!agent.saw_prompt(), "an old desktop was sent a prompt");
     // The saved password was still auto-answered; the OTP round was not.
     assert_eq!(fixture.responses(), vec![vec![PASSWORD.to_string()]]);
+    assert_eq!(fixture.authenticated(), 0);
+}
+
+/// The PIDs of `agent`'s session daemons for `session_id`, read from the
+/// process table by parent PID and argument list (unix only; a daemon is a
+/// direct child of its worker, AGT-018).
+#[cfg(unix)]
+fn session_daemon_pids(agent: &StdioAgent, session_id: &str) -> Vec<u32> {
+    let out = Command::new("ps")
+        .args(["-A", "-o", "pid=,ppid=,command="])
+        .output()
+        .expect("run ps");
+    let parent = agent.child.id();
+    let needle = format!("--daemon {session_id}");
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let pid: u32 = fields.next()?.parse().ok()?;
+            let ppid: u32 = fields.next()?.parse().ok()?;
+            let command = fields.collect::<Vec<_>>().join(" ");
+            (ppid == parent && command.contains(&needle)).then_some(pid)
+        })
+        .collect()
+}
+
+/// Wait for the relayed OTP round; returns `(round id, agent session id)`.
+fn expect_otp_prompt_of_session(agent: &mut StdioAgent, port: u16) -> (String, String) {
+    let request_id = agent.expect_otp_prompt(port);
+    // The daemon's round names the session it connects (`expect_otp_prompt`
+    // consumed the notification; the session id is in the agent's list).
+    let list = agent.rpc(pm::CONNECTION_LIST, json!({}));
+    assert_eq!(
+        list["result"]["sessions"].as_array().map(Vec::len),
+        Some(0),
+        "a connect in flight is not a session yet: {list}"
+    );
+    let session_id = agent
+        .last_prompt_session
+        .clone()
+        .expect("a daemon round names its session");
+    (request_id, session_id)
+}
+
+/// Check that nothing of a cancelled connect is left: the round was
+/// withdrawn, no session is listed and (unix) its daemon is gone.
+fn expect_torn_down(agent: &mut StdioAgent, request_id: &str, session_id: &str) {
+    let closed = agent.wait_for("ssh.keyboard_interactive.closed", |m| {
+        m["method"] == pm::SSH_KEYBOARD_INTERACTIVE_CLOSED
+    });
+    assert_eq!(closed["params"]["requestId"], request_id, "{closed}");
+    #[cfg(unix)]
+    wait_until(
+        "session daemons left for the cancelled connect",
+        Vec::<u32>::new(),
+        || session_daemon_pids(agent, session_id),
+        || format!("agent stderr:\n{}", agent.stderr_log()),
+    );
+    #[cfg(not(unix))]
+    let _ = session_id;
+}
+
+/// #7397: `request.cancel` ends a connect that waits for its one-time code.
+/// The create answers `REQUEST_CANCELLED`, the dialog is withdrawn, the
+/// session daemon is gone and no session is left; the code is never sent.
+#[test]
+fn request_cancel_tears_down_a_create_waiting_for_its_otp() {
+    let fixture = Fixture::start();
+    let mut agent = StdioAgent::spawn(&fixture);
+    let init = agent.initialize(true);
+    assert_eq!(
+        init["result"]["capabilities"]["requestCancel"], true,
+        "{init}"
+    );
+
+    let create = agent.start_create(fixture.ssh_config("password"));
+    let (request_id, session_id) = expect_otp_prompt_of_session(&mut agent, fixture.port());
+    #[cfg(unix)]
+    assert_eq!(
+        session_daemon_pids(&agent, &session_id).len(),
+        1,
+        "the daemon is up and waits for the code"
+    );
+
+    let cancel = agent.rpc(pm::REQUEST_CANCEL, json!({"id": create}));
+    assert_eq!(cancel["result"]["cancelled"], true, "{cancel}");
+    let resp = agent.response(create);
+    assert_eq!(
+        resp["error"]["code"],
+        json!(errors::REQUEST_CANCELLED),
+        "{resp}"
+    );
+    expect_torn_down(&mut agent, &request_id, &session_id);
+
+    let list = agent.rpc(pm::CONNECTION_LIST, json!({}));
+    assert_eq!(list["result"]["sessions"], json!([]), "{list}");
+    assert_eq!(fixture.responses(), vec![vec![PASSWORD.to_string()]]);
+    assert_eq!(fixture.authenticated(), 0);
+
+    // A late cancel is not an error, and the agent keeps serving.
+    let late = agent.rpc(pm::REQUEST_CANCEL, json!({"id": create}));
+    assert_eq!(late["result"]["cancelled"], false, "{late}");
+    let session = create_session(&mut agent, &fixture);
+    let close = agent.rpc(pm::CONNECTION_CLOSE, json!({"session_id": session}));
+    assert!(close.get("error").is_none(), "close failed: {close}");
+}
+
+/// #7397: `agent.shutdown` no longer waits for a connect that waits for its
+/// one-time code: the create is cancelled and torn down, then the agent
+/// answers the shutdown.
+#[test]
+fn shutdown_cancels_a_create_waiting_for_its_otp() {
+    let fixture = Fixture::start();
+    let mut agent = StdioAgent::spawn(&fixture);
+    agent.initialize(true);
+
+    let create = agent.start_create(fixture.ssh_config("password"));
+    let (request_id, session_id) = expect_otp_prompt_of_session(&mut agent, fixture.port());
+
+    let shutdown = agent.send(pm::AGENT_SHUTDOWN, json!({}));
+    let resp = agent.response(create);
+    assert_eq!(
+        resp["error"]["code"],
+        json!(errors::REQUEST_CANCELLED),
+        "{resp}"
+    );
+    let done = agent.response(shutdown);
+    assert!(done["result"].is_object(), "shutdown failed: {done}");
+    expect_torn_down(&mut agent, &request_id, &session_id);
     assert_eq!(fixture.authenticated(), 0);
 }

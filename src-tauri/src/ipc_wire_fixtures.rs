@@ -321,6 +321,8 @@ fn agent_fixture() -> Value {
             "fileTruncate": true,
             // Uploads are staged and swapped into place (#7361).
             "fileReplace": true,
+            // A connect in flight can be cancelled on the agent (#7397).
+            "requestCancel": true,
             // The host's addresses for a file server on it (#6086).
             "hostAddresses": true,
             "agentVersion": "1.4.2"
