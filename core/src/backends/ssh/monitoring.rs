@@ -11,7 +11,7 @@
 //! gap G3). The single sequential collect loop is the in-flight guard — no
 //! overlapping collects.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use tokio_util::sync::CancellationToken;
@@ -27,8 +27,8 @@ use crate::monitoring::{
     DEFAULT_MONITORING_INTERVAL_MS, DEFAULT_STALE_THRESHOLD, HOST_MONITORING_COMMAND,
 };
 
-use super::handler::{ForwardedChannelRegistry, SshSession};
-use super::jump_host::{connect_target, GatewayHold};
+use super::handler::SshSession;
+use super::side_session::{unattended_side_login, LentSession, OwnLogin};
 
 /// Default polling interval for collecting system stats.
 ///
@@ -72,24 +72,26 @@ pub(crate) trait MonitoringTransport: Send + Sync + 'static {
     async fn collect(&self, session: &Self::Session) -> Result<String, CoreError>;
 }
 
-/// Real SSH transport: connects via [`connect_target`] and collects via
-/// [`ssh_exec`].
+/// Real SSH transport (#7424): collects over the tab's own connection when
+/// it is lent one, and only otherwise logs in on its own, never prompting
+/// (see [`side_session`](super::side_session)).
 pub(crate) struct SshTransport {
     config: SshConfig,
     /// The connection name scoped around the connect that built this
     /// transport (#5943): its own later login's host-key prompt names it.
     prompt_connection_name: Option<String>,
+    /// The tab's own authenticated connection, when the shell lent it.
+    lent: Option<LentSession>,
 }
 
-/// A connected SSH monitoring session and the resources that must outlive it.
-///
-/// The pooled `_gateway` hold and forwarded-channel `_registry` are kept alive
-/// for the session's lifetime so a jump-host chain (#939) stays open while the
-/// collect loop runs.
-pub(crate) struct SshConnectedSession {
-    session: SshSession,
-    _registry: ForwardedChannelRegistry,
-    _gateway: Option<GatewayHold>,
+/// A connected SSH monitoring session.
+pub(crate) enum SshConnectedSession {
+    /// The tab's own connection (#7424): each collect opens an exec channel
+    /// on it, so a one-time-code host is not asked for a second code.
+    Lent(LentSession),
+    /// A login of the monitor's own; its pooled gateway hold keeps a
+    /// jump-host chain (#939) open while the collect loop runs.
+    Own(OwnLogin),
 }
 
 #[async_trait::async_trait]
@@ -97,25 +99,35 @@ impl MonitoringTransport for SshTransport {
     type Session = SshConnectedSession;
 
     async fn connect(&self, cancel: CancellationToken) -> Result<Self::Session, CoreError> {
-        // Reach the target directly, or through its pooled jump-host gateway
-        // when a ProxyJump chain is configured (#939).
-        // The login runs on the subscriber's task; its host-key prompt still
-        // names the connection this transport was built for (#5943).
-        let (session, registry, gateway) = super::prompt_owner::with_prompt_connection_name(
+        if let Some(lent) = &self.lent {
+            // Never a second login: a tab whose connection ended has nothing
+            // to monitor, and a re-dial would ask for the code again.
+            lent.get()?;
+            return Ok(SshConnectedSession::Lent(lent.clone()));
+        }
+        // Nothing lent: reach the target directly, or through its pooled
+        // jump-host gateway (#939), without ever prompting. The login runs
+        // on the subscriber's task; a host-key refusal still names the
+        // connection this transport was built for (#5943).
+        let login = unattended_side_login(
+            &self.config,
             self.prompt_connection_name.as_deref(),
-            connect_target(&self.config, Some(&cancel)),
+            Some(&cancel),
         )
         .await?;
-        Ok(SshConnectedSession {
-            session,
-            _registry: registry,
-            _gateway: gateway,
-        })
+        Ok(SshConnectedSession::Own(login))
     }
 
     async fn collect(&self, session: &Self::Session) -> Result<String, CoreError> {
         // The OS-detecting command: SSH remotes may be Linux or macOS (#5471).
-        ssh_exec(&session.session, HOST_MONITORING_COMMAND).await
+        match session {
+            SshConnectedSession::Lent(lent) => {
+                ssh_exec(&*lent.get()?, HOST_MONITORING_COMMAND).await
+            }
+            SshConnectedSession::Own(login) => {
+                ssh_exec(&login.session, HOST_MONITORING_COMMAND).await
+            }
+        }
     }
 }
 
@@ -179,11 +191,13 @@ impl<T: MonitoringTransport> SshMonitoringProviderImpl<T> {
 }
 
 impl SshMonitoringProviderImpl<SshTransport> {
-    /// Construct a provider that monitors the host described by `config`.
-    pub(crate) fn new(config: SshConfig) -> Self {
+    /// Construct a provider that monitors the host described by `config`,
+    /// over `session` — the tab's own connection — when one is lent (#7424).
+    pub(crate) fn new(config: SshConfig, session: Option<Weak<SshSession>>) -> Self {
         let transport = SshTransport {
             config,
             prompt_connection_name: super::prompt_owner::current_prompt_connection_name(),
+            lent: session.map(LentSession::new),
         };
         Self::with_transport(transport, COLLECT_TIMEOUT)
     }
@@ -487,20 +501,37 @@ mod tests {
     use crate::monitoring::{MonitorStatus, MonitorStatusReceiver};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+    /// A monitor lent the tab's connection never logs in on its own (#7424):
+    /// once that connection is gone it fails at once, without dialing — the
+    /// default config's empty host would fail differently if it dialed.
+    #[tokio::test]
+    async fn a_monitor_whose_tab_connection_ended_does_not_log_in_again() {
+        let provider = SshMonitoringProvider::new(SshConfig::default(), Some(Weak::new()));
+        let err = provider
+            .subscribe()
+            .await
+            .err()
+            .expect("nothing to monitor over");
+        assert_eq!(
+            err.to_string(),
+            super::super::side_session::TAB_CONNECTION_ENDED
+        );
+    }
+
     /// A provider built inside a connect's connection-name scope keeps it for
     /// its own later login's host-key prompt (#5943).
     #[tokio::test]
     async fn the_transport_remembers_the_connection_name_it_was_built_under() {
         let named =
             crate::backends::ssh::prompt_owner::with_prompt_connection_name(Some("prod"), async {
-                SshMonitoringProvider::new(SshConfig::default())
+                SshMonitoringProvider::new(SshConfig::default(), None)
             })
             .await;
         assert_eq!(
             named.transport.prompt_connection_name.as_deref(),
             Some("prod")
         );
-        let unnamed = SshMonitoringProvider::new(SshConfig::default());
+        let unnamed = SshMonitoringProvider::new(SshConfig::default(), None);
         assert_eq!(unnamed.transport.prompt_connection_name, None);
     }
 
