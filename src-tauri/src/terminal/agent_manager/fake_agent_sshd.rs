@@ -44,8 +44,8 @@ use std::time::Duration;
 use base64::Engine;
 use russh::server::{Auth, Msg, Session};
 use russh::{Channel, ChannelId};
+use termihub_core::backends::ssh::ki_test_server::full_duplex;
 use termihub_core::ipc::ndjson::LineSplitter;
-use tokio::io::AsyncWriteExt;
 use tokio::sync::{watch, Notify};
 
 use crate::terminal::backend::RemoteAgentConfig;
@@ -115,15 +115,6 @@ pub(super) const SPLIT_AGENT_VERSION: &str = "0.0.0-Übersicht-€-😀";
 /// Bytes of typed input per `connection.output` echo message (#7294).
 const ECHO_PIECE: usize = 256;
 
-/// The fake's loopback socket buffers, each way: as tight as Windows' loopback,
-/// so a transport stall the desktop could cause shows up on every platform.
-const SOCKET_BUFFER: usize = 8 * 1024;
-
-/// What [`full_duplex`] holds for the fake's SSH session, each way: more than
-/// the 2 MiB SSH window plus packet framing, so the pump never stops reading
-/// a peer that keeps to its window.
-const RELAY_BUFFER: usize = 4 * 1024 * 1024;
-
 /// Bytes per data message `fake.flood` writes.
 const FLOOD_CHUNK: usize = 32 * 1024;
 
@@ -144,38 +135,6 @@ impl Drop for FakeAgentSshd {
     fn drop(&mut self) {
         self.accept_task.abort();
     }
-}
-
-/// Serve `stream` the way a real `sshd` does: reading the desktop the whole
-/// time its own output waits to be sent (#7294 on Windows).
-///
-/// russh's session loop does not read while it writes a batch out. With russh
-/// on both ends of one connection, a paste one way and its echo the other
-/// fill both directions' socket buffers, each end waits in its write for the
-/// other to read, and the transport deadlocks before the desktop's own I/O is
-/// ever tested. Windows' small loopback buffers hit that after a few hundred
-/// KiB; a real agent sits behind OpenSSH, whose poll loop keeps reading. Two
-/// pumps between the socket and russh restore that: each reads its side for
-/// as long as the other side's buffer has room, and [`RELAY_BUFFER`] is more
-/// than an end that keeps to its SSH window can have in flight. Whatever the
-/// desktop does to its own channel still reaches russh's flow control
-/// unchanged.
-fn full_duplex(stream: tokio::net::TcpStream) -> tokio::io::DuplexStream {
-    let sock = socket2::SockRef::from(&stream);
-    let _ = sock.set_send_buffer_size(SOCKET_BUFFER);
-    let _ = sock.set_recv_buffer_size(SOCKET_BUFFER);
-    let (session_end, pump_end) = tokio::io::duplex(RELAY_BUFFER);
-    let (mut from_desktop, mut to_desktop) = stream.into_split();
-    let (mut from_session, mut to_session) = tokio::io::split(pump_end);
-    tokio::spawn(async move {
-        let _ = tokio::io::copy(&mut from_desktop, &mut to_session).await;
-        let _ = to_session.shutdown().await;
-    });
-    tokio::spawn(async move {
-        let _ = tokio::io::copy(&mut from_session, &mut to_desktop).await;
-        let _ = to_desktop.shutdown().await;
-    });
-    session_end
 }
 
 impl FakeAgentSshd {

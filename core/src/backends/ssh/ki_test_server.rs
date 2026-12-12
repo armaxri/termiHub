@@ -16,6 +16,11 @@
 //! OpenSSH's order), [`SHELL_HANGUP`] is a shell killed by `SIGHUP`, and
 //! [`SHELL_DROP_LINK`] drops the whole connection without a word.
 //!
+//! Like a real `sshd`, a [`serve_tcp`] server never stops reading the client
+//! while its own output waits to be sent (see [`full_duplex`]), and its socket
+//! buffers are pinned as small as Windows' loopback ones, so every platform
+//! runs the tight buffering Windows does.
+//!
 //! Compiled for this crate's tests and, behind the `ssh-test-support` feature,
 //! for other crates' tests. Never part of a shipping build.
 
@@ -35,6 +40,48 @@ use zeroize::Zeroizing;
 use super::keyboard_interactive::{
     KbdInteractiveAnswer, KbdInteractiveRequest, KeyboardInteractivePrompter,
 };
+
+/// A [`serve_tcp`] server's loopback socket buffers, each way: as tight as
+/// Windows' loopback, so a transport stall shows up on every platform.
+pub const SOCKET_BUFFER: usize = 8 * 1024;
+
+/// What [`full_duplex`] holds for a server's SSH session, each way: more than
+/// the 2 MiB SSH window plus packet framing, so the pump never stops reading
+/// a peer that keeps to its window.
+pub const RELAY_BUFFER: usize = 4 * 1024 * 1024;
+
+/// Serve `stream` the way a real `sshd` does: reading the client the whole
+/// time the server's own output waits to be sent (#7294, #7422 on Windows).
+///
+/// russh's session loop does not read while it writes a batch out. With russh
+/// on both ends of one connection, a paste one way and its echo the other
+/// fill both directions' socket buffers, each end waits in its write for the
+/// other to read, and the transport deadlocks before the client's own I/O is
+/// ever tested. Windows' small loopback buffers hit that after a few hundred
+/// KiB; a real server is OpenSSH, whose poll loop keeps reading. Two pumps
+/// between the socket and russh restore that: each reads its side for as
+/// long as the other side's buffer has room, and [`RELAY_BUFFER`] is more
+/// than an end that keeps to its SSH windows can have in flight. Whatever
+/// the client does to its own channels still reaches russh's flow control
+/// unchanged. The socket's buffers are pinned to [`SOCKET_BUFFER`].
+pub fn full_duplex(stream: tokio::net::TcpStream) -> tokio::io::DuplexStream {
+    use tokio::io::AsyncWriteExt;
+    let sock = socket2::SockRef::from(&stream);
+    let _ = sock.set_send_buffer_size(SOCKET_BUFFER);
+    let _ = sock.set_recv_buffer_size(SOCKET_BUFFER);
+    let (session_end, pump_end) = tokio::io::duplex(RELAY_BUFFER);
+    let (mut from_client, mut to_client) = stream.into_split();
+    let (mut from_session, mut to_session) = tokio::io::split(pump_end);
+    tokio::spawn(async move {
+        let _ = tokio::io::copy(&mut from_client, &mut to_session).await;
+        let _ = to_session.shutdown().await;
+    });
+    tokio::spawn(async move {
+        let _ = tokio::io::copy(&mut from_session, &mut to_client).await;
+        let _ = to_client.shutdown().await;
+    });
+    session_end
+}
 
 /// What a shell opened on the test server prints first, so a client can tell
 /// its session reached the shell.
@@ -528,6 +575,7 @@ async fn serve_tcp_with(
                 relays: Default::default(),
             };
             let config = server_config.clone();
+            let stream = full_duplex(stream);
             tokio::spawn(async move {
                 if let Ok(running) = russh::server::run_stream(config, stream, handler).await {
                     let _ = running.await;
