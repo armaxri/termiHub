@@ -562,9 +562,26 @@ impl TransferStore {
     /// (#1632). Idempotent: never overwrites a row an event already advanced
     /// (mirrors `seedTransferQueue`). The window-ownership `releasedTransferSessions`
     /// bookkeeping is frontend presentation and out of scope here.
+    ///
+    /// A late seed still fills in what only it knows. A small download can
+    /// finish before the frontend's seed arrives: its events create the row,
+    /// and none of them carries the local destination, so without the late
+    /// seed the finished row never offers "Open in File Manager" (#7310).
     pub fn seed(&self, seed: &TransferSeed, now: u64) {
         let mut inner = self.lock();
-        if inner.queue.contains_key(&seed.id) {
+        if let Some(existing) = inner.queue.get_mut(&seed.id) {
+            let mut changed = false;
+            if existing.local_path.is_none() && seed.local_path.is_some() {
+                existing.local_path = seed.local_path.clone();
+                changed = true;
+            }
+            if existing.path.is_none() && seed.path.is_some() {
+                existing.path = seed.path.clone();
+                changed = true;
+            }
+            if changed {
+                inner.dirty_queue.insert(seed.id.clone());
+            }
             return;
         }
         inner.dirty_queue.insert(seed.id.clone());
