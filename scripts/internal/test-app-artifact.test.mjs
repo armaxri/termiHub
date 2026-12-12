@@ -351,7 +351,9 @@ describe("product-run.yml", () => {
   it("gives the run a session bus with an unlocked throwaway keyring (#7310)", () => {
     const job = jobBody(PRODUCT_RUN, "product-run");
     expect(job).toContain("dbus-launch --sh-syntax");
-    expect(job).toContain('gnome-keyring-daemon --unlock --components=secrets >>"$GITHUB_ENV"');
+    expect(job).toContain("gnome-keyring-daemon --unlock --components=secrets 2>/dev/null |");
+    // GLib debug lines on stdout must not reach GITHUB_ENV: keep only NAME=value lines.
+    expect(job).toContain("grep -E '^[A-Z_][A-Z0-9_]*=' >>\"$GITHUB_ENV\"");
     expect(job).toContain('XDG_DATA_HOME="$RUNNER_TEMP/keyring"');
     // zsh backs the startup-question and recent-connections steps.
     expect(job).toMatch(/^ {12}zsh$/m);
