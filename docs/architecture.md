@@ -507,6 +507,39 @@ graph LR
 
 The agent was recently refactored into a **thin proxy** over the core `ConnectionType` registry. All session lifecycle methods now use the `connection.*` JSON-RPC namespace (`connection.create`, `connection.attach`, `connection.detach`, `connection.input`, `connection.resize`, `connection.close`, `connection.list`). The agent's dispatcher routes these generically through the registry — no connection-type-specific dispatch code. See [Remote Protocol](remote-protocol.md) for the full specification and [Agent Concept](concepts/implemented/agent.html) for the design vision.
 
+#### Serial first-bytes trace
+
+To find where the first bytes of an agent-hosted serial session get lost (#7440), each hop can log
+what it saw at the start of the session: `core::session::serial_trace`. It is off unless asked for.
+
+- **What is logged.** Per serial session and trace point: the first 128 bytes, in at most 16
+  records, during the first 3 s after the hop opened the session. Each record is one `debug` event
+  on the target `serial_trace` with `point`, `dir` (`in` towards the port, `out` from it),
+  `session`, `t_ms` (since the hop opened the session), `offset`, `len`, `shown` and `bytes`.
+  Printable ASCII is logged as is; everything else is escaped (`\r`, `\n`, `\xNN`).
+- **Points.** `core.port_write` / `core.port_read` (the port's file descriptor; `session` is the
+  port path). `daemon.input`, `daemon.output` (pushed to the ring buffer), `daemon.live`
+  (forwarded to the attached worker), `daemon.replay`. `worker.input`, `worker.output`,
+  `worker.replay`. `desktop.input`, `desktop.input_dropped` (the agent transport was
+  reconnecting), `desktop.output`, `desktop.output_unrouted` (no route for the session yet),
+  `desktop.pump`. Output in `daemon.output` but not in `daemon.live` came while no worker was
+  attached. The agent and desktop records use the agent's session id.
+- **Passwords.** Serial input can carry passwords (a console login typed right after the port
+  opens). So the trace runs only when a filter names the target at `debug` on top of a quieter
+  default, e.g. `info,serial_trace=debug`. A blanket `debug` (the Settings log level,
+  `TERMIHUB_FILE_LOG=debug`) does not turn it on. Turn it on only for a diagnostic run, and treat
+  those logs as holding up to 128 bytes of what was typed per session.
+- **Switching it on.** Desktop: start the app with `TERMIHUB_FILE_LOG=info,serial_trace=debug`;
+  records land in `termihub.log` in the app's log dir (`$TERMIHUB_LOG_DIR` when set). Agent: the
+  desktop starts it over SSH exec without an environment, so the agent's file sink also reads its
+  filter from `<config-dir>/log-filter` (first line that is not blank or a `#` comment) when
+  `TERMIHUB_AGENT_FILE_LOG` is unset. Write `info,serial_trace=debug` to
+  `~/.config/termihub-agent/log-filter` before the agent connects; the worker and each session
+  daemon started after that log to their own `~/.config/termihub-agent/logs/` files
+  (`termihub-agent-stdio-<pid>.log`, `termihub-agent-daemon-<pid>.log`). Remove the file afterwards.
+- **Cost when off.** No trace is allocated; the per-session registry the worker and the desktop
+  use stays empty and answers from one atomic load.
+
 ### Level 3: ConnectionType Architecture
 
 The core abstraction is the `ConnectionType` trait in `termihub-core`. Every connection backend — local shell, SSH, serial, telnet, Docker, WSL — implements this trait. The desktop and agent both populate a `ConnectionTypeRegistry` at startup with factory functions for each available type. The frontend never hardcodes knowledge of specific backends; it discovers available types via the registry's schemas and renders forms dynamically.
