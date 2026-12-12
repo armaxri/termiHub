@@ -104,6 +104,13 @@ pub struct SshShellHandle {
     /// The remote shell's exit status, when the server reported one (#5801).
     /// Recorded before the reader sees EOF; empty after a transport loss.
     pub exit_status: ShellExitSlot,
+    /// The tab's own authenticated connection (#7424), held weakly: side
+    /// work for the tab (the status-bar monitor) opens its exec channels on
+    /// it instead of logging in a second time, which on a one-time-code host
+    /// would ask for a second code. Weak, so it never keeps the connection
+    /// up after the shell ended. `None` from a connector without a russh
+    /// session (test doubles).
+    pub session: Option<std::sync::Weak<super::handler::SshSession>>,
 }
 
 /// Why an incoming channel message ends the session (#5696): `Eof` / `Close`
@@ -887,6 +894,8 @@ impl SshConnector for RusshSshConnector {
         // few reads the host cannot answer (no exec, no /proc+lsof, no
         // powershell.exe, a PowerShell login shell; #5028).
         let session = Arc::new(session);
+        // Lent to the tab's monitor (#7424), so it needs no second login.
+        let shared_session = Arc::downgrade(&session);
         let mut cwd_follow = CwdFollower::new(REMOTE_CWD_MIN_INTERVAL);
         // A shell known not to be readable this way starts off (#5028).
         let mut cwd_failures = if remote_cwd::follows_without_hook(remote_shell) {
@@ -1187,6 +1196,7 @@ impl SshConnector for RusshSshConnector {
             x11_forwarding_reason: x11_reason,
             agent_forwarding,
             algorithms: liveness.algorithms(),
+            session: Some(shared_session),
         })
     }
 }

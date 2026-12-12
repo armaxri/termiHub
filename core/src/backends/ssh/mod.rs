@@ -49,6 +49,7 @@ mod sftp_mutation;
 #[cfg(any(test, feature = "ssh-test-support"))]
 pub mod sftp_only_test_server;
 pub mod sftp_ops;
+mod side_session;
 mod terminal_reply;
 pub mod unattended;
 pub mod x11;
@@ -995,8 +996,16 @@ impl ConnectionType for Ssh {
         });
 
         // Create monitoring, file browser, and process-manager providers.
-        self.monitoring_provider = Some(Arc::new(SshMonitoringProvider::new(config.clone())));
-        self.process_manager = Some(Arc::new(process::ssh_process_manager(config.clone())));
+        // Monitoring runs on this tab's own connection (#7424): a second login
+        // would ask a one-time-code host for a second code.
+        self.monitoring_provider = Some(Arc::new(SshMonitoringProvider::new(
+            config.clone(),
+            handle.session.clone(),
+        )));
+        self.process_manager = Some(Arc::new(process::ssh_process_manager(
+            config.clone(),
+            handle.session.clone(),
+        )));
         self.file_browser_provider = Some(file_browser);
 
         self.state = Some(ConnectedState {
@@ -1429,6 +1438,7 @@ mod tests {
                     }
                     slot
                 },
+                session: None,
             })
         }
     }
