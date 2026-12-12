@@ -7,6 +7,7 @@ import {
   RUN_WINDOW,
   describeAction,
   ghCalls,
+  heldByClosedIssue,
   issueBody,
   issueTitle,
   issuesEnabled,
@@ -69,6 +70,12 @@ const issueFor = (number, jobName, state) => ({
   title: issueTitle(WF.name, jobName),
   body: issueBody(REPO, WF, jobName, state),
 });
+/** The same issue, closed at `closedAt` (by hand, a fix PR or the tracker). */
+const closedIssueFor = (number, jobName, state, closedAt) => ({
+  ...issueFor(number, jobName, state),
+  state: "closed",
+  closed_at: closedAt,
+});
 
 describe("jobStates", () => {
   it("takes each job's state from the newest run that decided it", () => {
@@ -113,6 +120,25 @@ describe("jobStates", () => {
 
   it("does not track a job no run decided", () => {
     expect(jobStates([run(1, "aaa", { Tests: "cancelled" })]).size).toBe(0);
+  });
+
+  // Run 48438278057: one manual `both` dispatch ran the `main` legs once; no
+  // later run has them, yet they were reported red ever after (#7383-#7390).
+  it("marks a job absent from the newest run as stale, not red", () => {
+    const states = jobStates([
+      run(1, "aaa", { "Tests (develop)": "success", "Tests (main)": ["failure", "Build"] }),
+      run(2, "bbb", { "Tests (develop)": "failure" }),
+      run(3, "ccc", { "Tests (develop)": "cancelled" }),
+    ]);
+    expect(states.get("Tests (main)")).toMatchObject({ state: "stale", was: "red" });
+    // Present in the newest run, even only cancelled: its older result decides.
+    expect(states.get("Tests (develop)")).toMatchObject({ state: "red", streak: 1 });
+  });
+
+  it("takes the newest run that started any job, not a startup failure", () => {
+    const startupFailure = { ...run(2, "bbb", {}), jobs: [] };
+    const states = jobStates([run(1, "aaa", { Tests: "failure" }), startupFailure]);
+    expect(states.get("Tests").state).toBe("red");
   });
 });
 
@@ -172,7 +198,8 @@ describe("issuesEnabled: tracking issues are off unless the variable says true",
       const on = exec({ [ISSUES_SWITCH]: "true" });
       expect(on.status, on.stderr).toBe(0);
       const onCalls = readFileSync(log, "utf8");
-      expect(onCalls).toMatch(/issues\?labels=ci-red/);
+      // Closed issues too, so a hand-closed one is not filed again.
+      expect(onCalls).toMatch(/issues\?labels=ci-red&state=all/);
       expect(onCalls).toMatch(/^issue create /m);
     } finally {
       rmSync(bin, { recursive: true, force: true });
@@ -217,6 +244,20 @@ describe("renderReport", () => {
     expect(text).toContain("Nothing turned red.");
     expect(text).toContain("Nothing else is red.");
     expect(text).toContain("Nothing recovered.");
+    expect(text).not.toContain("Not in the newest run");
+  });
+
+  it("lists a red job missing from the newest run apart, as ignored", () => {
+    const text = renderReport(REPO, [
+      workflow([
+        run(1, "aaa", { Old: "failure", Gone: "success", Tests: "success" }),
+        run(2, "bbb", { Tests: "success" }),
+      ]),
+    ]).join("\n");
+    const [head, stale] = text.split("### Not in the newest run");
+    expect(head).not.toContain("**Old**");
+    expect(stale).toContain("**Old**: red in");
+    expect(stale).not.toContain("**Gone**");
   });
 });
 
@@ -317,6 +358,119 @@ describe("planSync", () => {
     expect(planSync(REPO, [workflow([green, red, fixed])], [])).toEqual([]);
   });
 
+  describe("a job absent from the newest run (bug: stale main legs)", () => {
+    const oneOff = run(1, "aaa", {
+      "Tests (develop)": "success",
+      "Tests (main)": ["failure", "Build"],
+    });
+    const later = run(2, "bbb", { "Tests (develop)": "success" });
+
+    it("opens no issue for it", () => {
+      expect(planSync(REPO, [workflow([oneOff, later])], [])).toEqual([]);
+    });
+
+    it("neither updates nor closes an issue that is already open for it", () => {
+      const before = workflow([oneOff]).states.get("Tests (main)");
+      const open = [issueFor(7, "Tests (main)", before)];
+      expect(planSync(REPO, [workflow([oneOff, later])], open)).toEqual([]);
+    });
+
+    it("is tracked again when a newer run has the job once more", () => {
+      const again = run(3, "ccc", { "Tests (develop)": "success", "Tests (main)": "failure" });
+      const actions = planSync(REPO, [workflow([oneOff, later, again])], []);
+      expect(actions.map((a) => [a.type, a.key])).toEqual([
+        ["open", "code-quality.yml :: Tests (main)"],
+      ]);
+    });
+  });
+
+  describe("an issue closed by hand (bug: re-filed on the next sync)", () => {
+    const wf = workflow([green, red]);
+    const state = wf.states.get("Tests");
+
+    it("is not re-filed for the same newest red run", () => {
+      const closed = [closedIssueFor(7, "Tests", state, "2026-12-01T00:00:00Z")];
+      const actions = planSync(REPO, [wf], closed);
+      expect(actions).toEqual([{ type: "hold", key: "code-quality.yml :: Tests", number: 7 }]);
+      expect(ghCalls(REPO, actions[0])).toEqual([]);
+      expect(describeAction(actions[0])).toContain("left closed: #7");
+    });
+
+    // #7382 -> #7399: a fix PR closed the issue while a nightly that started
+    // before the fix was still running; its red result re-filed the job.
+    it("is not re-filed for a newer red run that started before the close", () => {
+      const slow = run(3, "ccc", { Tests: ["failure", "Other step"], Lint: "success" });
+      const closed = [closedIssueFor(7, "Tests", state, "2026-12-04T00:00:00Z")];
+      expect(planSync(REPO, [workflow([green, red, slow])], closed).map((a) => a.type)).toEqual([
+        "hold",
+      ]);
+    });
+
+    it("is filed again for a red run that started after the close", () => {
+      const closed = [closedIssueFor(7, "Tests", state, "2026-12-02T12:00:00Z")];
+      const newer = run(3, "ccc", { Tests: ["failure", "Run tests"], Lint: "success" });
+      const actions = planSync(REPO, [workflow([green, red, newer])], closed);
+      expect(actions.map((a) => a.type)).toEqual(["open"]);
+      expect(actions[0].body).toContain("Tracked before in #7 (closed).");
+      expect(actions[0].body).toContain(marker(WF.file, "Tests"));
+    });
+
+    it("is filed again for a new red streak after a green run, whenever it started", () => {
+      // The tracker closed #7 on the green run 3; run 4 is red again but was
+      // created before the close was recorded.
+      const fixed = run(3, "ccc", { Tests: "success", Lint: "success" });
+      const redAgain = run(4, "ddd", { Tests: "failure", Lint: "success" });
+      const closed = [closedIssueFor(7, "Tests", state, "2026-12-09T00:00:00Z")];
+      const actions = planSync(REPO, [workflow([green, red, fixed, redAgain])], closed);
+      expect(actions.map((a) => a.type)).toEqual(["open"]);
+    });
+
+    it("looks at the most recently closed issue of the job", () => {
+      const older = closedIssueFor(5, "Tests", state, "2026-11-01T00:00:00Z");
+      const newer = closedIssueFor(7, "Tests", state, "2026-12-03T00:00:00Z");
+      expect(planSync(REPO, [wf], [newer, older])).toEqual([
+        { type: "hold", key: "code-quality.yml :: Tests", number: 7 },
+      ]);
+    });
+
+    it("heldByClosedIssue: without a state line only the close time decides", () => {
+      const byHand = { body: marker(WF.file, "Tests"), closed_at: "2026-12-03T00:00:00Z" };
+      expect(heldByClosedIssue(state, byHand)).toBe(true);
+      expect(heldByClosedIssue(state, { ...byHand, closed_at: "2026-12-01T00:00:00Z" })).toBe(
+        false
+      );
+    });
+  });
+
+  describe("one job, at most one open issue (bug: duplicates)", () => {
+    it("keeps the oldest open issue and closes the others as duplicates", () => {
+      const before = workflow([green, red]);
+      const st = before.states.get("Tests");
+      const again = run(3, "ccc", { Tests: ["failure", "Run tests"], Lint: "success" });
+      const open = [issueFor(12, "Tests", st), issueFor(7, "Tests", st)];
+      const actions = planSync(REPO, [workflow([green, red, again])], open);
+      expect(actions.map((a) => [a.type, a.number])).toEqual([
+        ["duplicate", 12],
+        ["update", 7],
+      ]);
+      expect(actions[0].comment).toContain("Duplicate of #7");
+      expect(ghCalls(REPO, actions[0]).map((c) => c.argv)).toEqual([
+        ["issue", "comment", "12", "--repo", REPO, "-F", "-"],
+        ["issue", "close", "12", "--repo", REPO, "--reason", "not planned"],
+      ]);
+    });
+
+    it("does not open a second issue while one is open, whatever the closed ones say", () => {
+      const wf = workflow([green, red]);
+      const st = wf.states.get("Tests");
+      const issues = [
+        closedIssueFor(3, "Tests", st, "2026-11-01T00:00:00Z"),
+        issueFor(7, "Tests", st),
+      ];
+      expect(planSync(REPO, [wf], issues)).toEqual([]);
+    });
+  });
+
   it("keeps the same job name of two workflows apart", () => {
     const cq = workflow([red]);
     const other = { file: "agent.yml", name: "Agent", states: jobStates([red]) };
@@ -410,6 +564,21 @@ describe("readWorkflow", () => {
   it("ignores a calling run of another workflow", () => {
     const wf = readWorkflow(REPO, "agent.yml", String(current.id), api);
     expect(wf.states.get("Tests").state).toBe("green");
+  });
+
+  it("reads every page of a run's jobs, so no job looks absent from the run", () => {
+    const many = Array.from({ length: 130 }, (_, i) => ({
+      name: `Job ${i}`,
+      conclusion: i === 120 ? "failure" : "success",
+    }));
+    const paged = (apiPath) => {
+      if (apiPath.includes("/workflows/")) return { workflow_runs: [done] };
+      const page = Number(/[?&]page=(\d+)/.exec(apiPath)?.[1] ?? 1);
+      return { total_count: many.length, jobs: many.slice((page - 1) * 100, page * 100) };
+    };
+    const wf = readWorkflow(REPO, "code-quality.yml", null, paged);
+    expect(wf.states.size).toBe(130);
+    expect(wf.states.get("Job 120").state).toBe("red");
   });
 });
 
