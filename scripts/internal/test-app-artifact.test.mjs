@@ -345,6 +345,15 @@ describe("product-run.yml", () => {
   it("runs the product run unattended on a virtual display", () => {
     const job = jobBody(PRODUCT_RUN, "product-run");
     expect(job).toContain("scripts/internal/product-run.sh --unattended --no-open");
-    expect(job).toMatch(/xvfb-run -a dbus-run-session --/);
+    expect(job).toMatch(/xvfb-run -a scripts\/internal\/product-run\.sh/);
+  });
+
+  it("gives the run a session bus with an unlocked throwaway keyring (#7310)", () => {
+    const job = jobBody(PRODUCT_RUN, "product-run");
+    expect(job).toContain("dbus-launch --sh-syntax");
+    expect(job).toContain('gnome-keyring-daemon --unlock --components=secrets >>"$GITHUB_ENV"');
+    expect(job).toContain('XDG_DATA_HOME="$RUNNER_TEMP/keyring"');
+    // zsh backs the startup-question and recent-connections steps.
+    expect(job).toMatch(/^ {12}zsh$/m);
   });
 });

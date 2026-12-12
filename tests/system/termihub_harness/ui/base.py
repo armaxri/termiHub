@@ -46,6 +46,10 @@ COMMON_MODAL_MARKERS: tuple[str, ...] = (
     # App-wide prompts a relaunch or a connect raises (#6256).
     "ssh-hostkey-prompt",
     "session-restore-dialog",
+    # The SSH keyboard-interactive (2FA) dialog: a second connection to the
+    # same host (monitoring) asks again after the tab connected (#7310). Its
+    # Escape answers the round with Cancel.
+    "kbd-interactive-cancel",
     # The Open connections dialog (gear menu ▸ Open connections), which stays
     # open under the X server setup it launches (#6277).
     "open-connections-dialog",

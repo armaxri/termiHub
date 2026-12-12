@@ -19,6 +19,7 @@ functions grade those readings without an app.
 
 from __future__ import annotations
 
+import time
 from typing import Any, Literal, Optional
 
 #: The most action buttons that may sit beside an agent's name.
@@ -80,6 +81,47 @@ def expanded_row_ready(driver: Any, agent_id: str, *, state: ExpandedState = "em
         return False
     ids = _ids(agent_id)
     return driver.exists(ids["reason" if state == "not-installed" else "empty"])
+
+
+class RowExpander:
+    """A wait condition that expands a row and re-expands it if it was lost.
+
+    One click is not enough on a slow runner (#7310): a row whose agent just
+    connected can re-render and come back collapsed, and the wait for its
+    empty line then times out on a collapsed row. Called once per poll, this
+    clicks the toggle when the row is collapsed and its last click is older
+    than ``retry_after`` seconds. It never clicks an expanded row, so it never
+    collapses one. Returns :func:`expanded_row_ready`.
+    """
+
+    def __init__(
+        self,
+        driver: Any,
+        agent_id: str,
+        *,
+        state: ExpandedState = "empty",
+        retry_after: float = 2.0,
+        clock: Any = time.monotonic,
+    ) -> None:
+        self._driver = driver
+        self._agent_id = agent_id
+        self._state: ExpandedState = state
+        self._retry_after = retry_after
+        self._clock = clock
+        self._last_click: Optional[float] = None
+        self.clicks = 0
+
+    def __call__(self) -> bool:
+        if expanded_row_ready(self._driver, self._agent_id, state=self._state):
+            return True
+        if _is_expanded(self._driver, self._agent_id):
+            return False
+        now = self._clock()
+        if self._last_click is None or now - self._last_click >= self._retry_after:
+            self._driver.click(_ids(self._agent_id)["name"])  # the row's toggle
+            self._last_click = now
+            self.clicks += 1
+        return False
 
 
 def expanded_row_wait_label(state: ExpandedState = "empty") -> str:
