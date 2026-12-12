@@ -344,7 +344,24 @@ impl<'a> PersistentController<'a> {
             }
         }
 
-        self.manager.close_session(&record.session_id).await?;
+        // A live entry closes through its proxy. If the agent refuses or never
+        // answers that close, the session may still run on the host: keep the
+        // record so the row stays listed and a retry closes it on the agent
+        // directly (the entry is gone by then), as above (#7410).
+        if let Err(e) = self.manager.close_session(&record.session_id).await {
+            warn!(
+                connection_id,
+                session_id = %record.session_id,
+                "Background session could not be stopped through its desktop entry: {e}"
+            );
+            self.manager
+                .persistent_sessions
+                .lock()
+                .await
+                .entry(connection_id.to_string())
+                .or_insert(record);
+            return Err(e);
+        }
 
         emitter.emit_persistent_state(&PersistentSessionStateEvent {
             connection_id: connection_id.to_string(),

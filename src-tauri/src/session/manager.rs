@@ -2123,6 +2123,7 @@ impl SessionManager {
         // still in flight on this session (#4300): it is deferred until that
         // I/O returns (see `session_io::disconnect_removed`).
         let removed = self.sessions.lock().await.remove(session_id);
+        let mut result = Ok(());
         if let Some(entry) = removed {
             // Deterministically stop the detached output-reader task (CONC-011)
             // instead of relying on `disconnect()` to close the output channel
@@ -2130,12 +2131,19 @@ impl SessionManager {
             // its recv loop, and still runs its end-of-stream cleanup, so the
             // scrollback buffer and any session logger are released as usual.
             entry.reader_cancel.cancel();
-            session_io::disconnect_removed(session_id, entry.connection, entry.io).await;
+            let agent_route = entry
+                .info
+                .agent_id
+                .clone()
+                .zip(entry.remote_session_id.clone());
+            let disconnected =
+                session_io::disconnect_removed(session_id, entry.connection, entry.io).await;
+            result = session_io::close_outcome(session_id, agent_route, disconnected);
             info!(session_id, "Closed session");
         }
         // Whatever its monitor left registered goes with the session (#7329).
         self.monitoring().forget_closed_session(session_id).await;
-        Ok(())
+        result
     }
 
     /// Drop this desktop's view of an agent session **another desktop took over**

@@ -3438,3 +3438,29 @@ fn a_replay_start_is_recorded_where_it_lands_in_the_stream() {
         b"livelive+morelive+more"
     );
 }
+
+/// A `connection.close` for a session the agent no longer has is the session
+/// already ended (#7410); any other failure is reported.
+#[test]
+fn close_reply_treats_only_session_not_found_as_closed() {
+    use termihub_core::protocol::errors;
+
+    let answered = |code: i64| {
+        Err(AgentRequestFailure::Agent(AgentRpcFailure {
+            code: Some(code),
+            message: "Session not found".to_string(),
+            connect_failure: None,
+            file_failure: None,
+            transport_closed: false,
+        }))
+    };
+    assert!(close_reply(Ok(Value::Null)).is_ok());
+    assert!(close_reply(answered(errors::SESSION_NOT_FOUND)).is_ok());
+    assert!(close_reply(answered(errors::INTERNAL_ERROR)).is_err());
+    assert!(
+        close_reply(Err(AgentRequestFailure::Local(TerminalError::Timeout(
+            "no reply".to_string()
+        ))))
+        .is_err()
+    );
+}

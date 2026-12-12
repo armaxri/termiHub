@@ -96,6 +96,7 @@ import { closeTabAfterShellExit } from "@/utils/closeTabOnExit";
 import { connectOverlayIdentity } from "@/utils/connectStages";
 import { createTerminalScrollbar, type TerminalScrollbarController } from "./terminalScrollbar";
 import { applyAgentSpawnFailure } from "./agentStateHandlers";
+import { closeAgentTabSession } from "./agentTabClose";
 import { parseOsc7Cwd, parseOsc9Cwd, routeTerminalKeyEvent } from "./terminalInputRouting";
 import { watchDevicePixelRatio } from "./devicePixelRatioWatch";
 import { fitIfSafe, isFitReady, isGridSettled, isProposedFitSafe, MIN_FIT_PX } from "./safeFit";
@@ -1738,13 +1739,13 @@ export function Terminal({
                   useAppStore.getState().clearMovingSession(sid);
                   return;
                 }
-                fireAndForget(
-                  closeTerminal(sid).then(() => {
-                    // The ended session leaves its agent's list too (#5907).
-                    if (agentId) void useAppStore.getState().refreshAgentSessions(agentId);
-                  }),
-                  `close session ${sid} on teardown`
-                );
+                if (agentId) {
+                  // Tells the user when the agent did not confirm the close
+                  // (#7410) and refreshes its list (#5907).
+                  void closeAgentTabSession(sid, agentId);
+                } else {
+                  fireAndForget(closeTerminal(sid), `close session ${sid} on teardown`);
+                }
               }
             });
           }

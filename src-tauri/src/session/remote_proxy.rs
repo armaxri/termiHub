@@ -374,6 +374,7 @@ impl ConnectionType for RemoteProxy {
 
     async fn disconnect(&mut self) -> Result<(), SessionError> {
         let remote_sid = self.remote_session_id();
+        let mut close_failure: Option<String> = None;
 
         if let Some(sid) = remote_sid {
             // Unregister monitoring channel if monitoring was active.
@@ -392,8 +393,15 @@ impl ConnectionType for RemoteProxy {
             // to keep `oneshot::Receiver::blocking_recv` off a tokio worker.
             let mgr = self.agent_manager.clone();
             let agent_id_owned = self.agent_id.clone();
-            let _ =
-                tokio::task::spawn_blocking(move || mgr.close_session(&agent_id_owned, &sid)).await;
+            let closed =
+                tokio::task::spawn_blocking(move || mgr.close_session(&agent_id_owned, &sid))
+                    .await
+                    .map_err(|e| e.to_string())
+                    .and_then(|r| r.map_err(|e| e.to_string()));
+            // A close the agent refused or never answered leaves the session
+            // running on the host (#7410): report it, after the local state
+            // below is released all the same (this desktop is done with it).
+            close_failure = closed.err();
         }
 
         // Clear local state.
@@ -410,7 +418,10 @@ impl ConnectionType for RemoteProxy {
 
         self.connected.store(false, Ordering::SeqCst);
         debug!(agent_id = self.agent_id(), "Remote proxy disconnected");
-        Ok(())
+        match close_failure {
+            Some(cause) => Err(SessionError::ConnectionFailed(cause)),
+            None => Ok(()),
+        }
     }
 
     fn is_connected(&self) -> bool {
@@ -2375,6 +2386,33 @@ mod tests {
         // is_connected checks both local flag and mock.is_connected()
         // After disconnect the local flag is false.
         assert!(!proxy.is_connected());
+    }
+
+    /// A `connection.close` the agent refuses is reported, not swallowed
+    /// (#7410): the session may still run on the host. The proxy still lets go
+    /// of it locally.
+    #[tokio::test]
+    async fn disconnect_reports_a_refused_close() {
+        let mut proxy = RemoteProxy::new(
+            "agent-1".to_string(),
+            Arc::new(
+                proxy_agent(serde_json::Value::Null)
+                    .on("close_session", Step::fail("close refused")),
+            ),
+        );
+        proxy
+            .connect(json!({ "type": "local", "config": {} }))
+            .await
+            .expect("connect");
+
+        let err = proxy
+            .disconnect()
+            .await
+            .expect_err("a refused close must be reported");
+
+        assert!(err.to_string().contains("close refused"), "{err}");
+        assert!(!proxy.is_connected());
+        assert_eq!(proxy.remote_session_id(), None);
     }
 
     #[tokio::test]

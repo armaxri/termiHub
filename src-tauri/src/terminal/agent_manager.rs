@@ -2677,12 +2677,12 @@ impl<R: Runtime> AgentConnectionManager<R> {
         .map_err(|e| {
             TerminalError::RemoteError(format!("Failed to build connection.close params: {e}"))
         })?;
-        self.send_request(
+        close_reply(self.request_with_timeout(
             agent_id,
             termihub_core::protocol::methods::CONNECTION_CLOSE,
             params,
-        )?;
-        Ok(())
+            AGENT_REQUEST_TIMEOUT,
+        ))
     }
 
     /// List sessions on the agent.
@@ -3853,6 +3853,25 @@ fn build_initialize_params(settings: &AgentSettings, external_files: &[&str]) ->
 
 /// The `{}` params of a request that takes none (the shared [`EmptyParams`]
 /// DTO, DUP-001 #3226).
+/// What a `connection.close` reply means for the caller (#7410).
+///
+/// The agent's `SESSION_NOT_FOUND` answer means the session already ended on
+/// the host — the close achieved its goal, so it is not an error (a shell that
+/// exited a moment before its tab closed must not report "may still be
+/// running"). Every other failure — a refusal, a timeout, a dropped link — is.
+fn close_reply(reply: Result<Value, AgentRequestFailure>) -> Result<(), TerminalError> {
+    match reply {
+        Ok(_) => Ok(()),
+        Err(AgentRequestFailure::Agent(failure))
+            if !failure.transport_closed
+                && failure.code == Some(termihub_core::protocol::errors::SESSION_NOT_FOUND) =>
+        {
+            Ok(())
+        }
+        Err(failure) => Err(failure.into_terminal_error()),
+    }
+}
+
 fn empty_params() -> Value {
     serde_json::to_value(EmptyParams {}).unwrap_or_else(|_| Value::Object(Default::default()))
 }
