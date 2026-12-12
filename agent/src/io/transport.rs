@@ -185,6 +185,11 @@ where
             }
 
             Some(done) = calls.next(), if !calls.is_empty() => {
+                // A prompt the request withdrew on its way out (a cancelled
+                // connect, #7397) is written ahead of its answer.
+                while let Ok(notification) = priority_rx.try_recv() {
+                    write_notification(writer, &notification).await?;
+                }
                 debug!("Sending: {}", done.response);
                 write_line(writer, &done.response).await?;
                 if let Some(key) = &done.cancel_key {

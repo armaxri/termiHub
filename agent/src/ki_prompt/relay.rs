@@ -298,6 +298,8 @@ pub struct KiRelaySession {
     activity: Arc<PromptActivity>,
     failure: Arc<Mutex<Option<RelayFailure>>>,
     task: tokio::task::JoinHandle<()>,
+    /// Stops the accept loop and its exchanges (see [`Self::close`]).
+    stop: tokio_util::sync::CancellationToken,
 }
 
 impl KiRelaySession {
@@ -310,14 +312,26 @@ impl KiRelaySession {
         let mut listener = DaemonListener::bind(&endpoint).await?;
         let activity = PromptActivity::new();
         let failure = Arc::new(Mutex::new(None));
+        let stop = tokio_util::sync::CancellationToken::new();
         let task = {
             let activity = activity.clone();
             let failure = failure.clone();
             let session_id = session_id.to_string();
+            let stop = stop.clone();
             tokio::spawn(async move {
                 let mut connections = tokio::task::JoinSet::new();
                 loop {
-                    let (reader, writer) = match listener.accept().await {
+                    let accepted = tokio::select! {
+                        accepted = listener.accept() => accepted,
+                        () = stop.cancelled() => {
+                            // End every exchange now, so a round still shown
+                            // on the desktop is withdrawn before `close`
+                            // returns (#7397).
+                            connections.shutdown().await;
+                            break;
+                        }
+                    };
+                    let (reader, writer) = match accepted {
                         Ok(halves) => halves,
                         Err(e) => {
                             warn!(session_id, "prompt relay accept failed: {e}");
@@ -343,7 +357,17 @@ impl KiRelaySession {
             activity,
             failure,
             task,
+            stop,
         })
+    }
+
+    /// Stop relaying and wait until every exchange has ended: a round still
+    /// open on the desktop has been withdrawn (`ssh.keyboard_interactive.closed`
+    /// queued) when this returns. Used when a connect is cancelled (#7397), so
+    /// the withdrawal is written before the create's answer.
+    pub async fn close(mut self) {
+        self.stop.cancel();
+        let _ = (&mut self.task).await;
     }
 
     /// The endpoint to export to the daemon.

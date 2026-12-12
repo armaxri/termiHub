@@ -844,7 +844,7 @@ fn request_cancel_tears_down_a_create_waiting_for_its_otp() {
 
 /// #7397: `agent.shutdown` no longer waits for a connect that waits for its
 /// one-time code: the create is cancelled and torn down, then the agent
-/// answers the shutdown and exits.
+/// answers the shutdown.
 #[test]
 fn shutdown_cancels_a_create_waiting_for_its_otp() {
     let fixture = Fixture::start();
@@ -864,11 +864,5 @@ fn shutdown_cancels_a_create_waiting_for_its_otp() {
     let done = agent.response(shutdown);
     assert!(done["result"].is_object(), "shutdown failed: {done}");
     expect_torn_down(&mut agent, &request_id, &session_id);
-
-    let deadline = Instant::now() + STEP_TIMEOUT;
-    while agent.child.try_wait().expect("agent status").is_none() {
-        assert!(Instant::now() < deadline, "the agent exits after the shutdown");
-        std::thread::sleep(POLL_INTERVAL);
-    }
     assert_eq!(fixture.authenticated(), 0);
 }

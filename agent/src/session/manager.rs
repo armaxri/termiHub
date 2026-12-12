@@ -1361,7 +1361,9 @@ impl SessionManager {
                 result = Err(typed);
             }
         }
-        drop(ki_relay);
+        if let Some(relay) = ki_relay {
+            relay.close().await;
+        }
 
         // Install the natural-exit deferred-update hook on the daemon client so a
         // self-terminating daemon-backed session promptly applies a staged
