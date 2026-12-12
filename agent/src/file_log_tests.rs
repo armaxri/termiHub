@@ -193,3 +193,76 @@ fn log_file_path_is_this_processs_own_file_in_the_log_dir() {
     );
     assert_eq!(path.parent().unwrap(), log_dir());
 }
+
+// ── the log-filter file (#7440) ──────────────────────────────────────
+
+#[test]
+fn the_filter_file_gives_its_first_directive_line() {
+    assert_eq!(
+        parse_filter_file("# trace the serial first bytes\n\n  info,serial_trace=debug  \nwarn\n"),
+        Some("info,serial_trace=debug".to_string())
+    );
+    assert_eq!(parse_filter_file("# only a comment\n\n"), None);
+    assert_eq!(parse_filter_file(""), None);
+}
+
+#[test]
+fn the_env_override_wins_over_the_filter_file() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join(FILE_LOG_FILTER_FILE),
+        "info,serial_trace=debug\n",
+    )
+    .unwrap();
+    assert_eq!(
+        file_log_directive(Some("debug".into()), dir.path()),
+        Some("debug".to_string())
+    );
+    // A blank env value counts as unset.
+    assert_eq!(
+        file_log_directive(Some("  ".into()), dir.path()),
+        Some("info,serial_trace=debug".to_string())
+    );
+    assert_eq!(
+        file_log_directive(None, dir.path()),
+        Some("info,serial_trace=debug".to_string())
+    );
+}
+
+#[test]
+fn no_filter_file_means_no_override() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(file_log_directive(None, dir.path()), None);
+}
+
+#[test]
+fn an_oversized_filter_file_is_read_only_up_to_its_cap() {
+    let dir = tempfile::tempdir().unwrap();
+    let big = format!("{}\ninfo\n", "#".repeat(8192));
+    fs::write(dir.path().join(FILE_LOG_FILTER_FILE), big).unwrap();
+    // The directive sits past the cap: only the comment is read.
+    assert_eq!(file_log_directive(None, dir.path()), None);
+}
+
+/// The directive the Pi product run writes turns the serial first-bytes trace
+/// on in a file sink; a blanket debug level does not (#7440).
+#[test]
+fn only_a_named_serial_trace_directive_turns_the_trace_on() {
+    use termihub_core::session::serial_trace::trace_enabled;
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::Layer as _;
+
+    let enabled_with = |directive: &str| {
+        let filter = shared::file_env_filter(Some(directive));
+        let subscriber = tracing_subscriber::registry().with(
+            tracing_subscriber::fmt::layer()
+                .with_writer(std::io::sink)
+                .with_filter(filter),
+        );
+        tracing::subscriber::with_default(subscriber, trace_enabled)
+    };
+    assert!(enabled_with("info,serial_trace=debug"));
+    assert!(!enabled_with("info"));
+    assert!(!enabled_with("debug"));
+    assert!(!enabled_with("debug,russh=warn"));
+}

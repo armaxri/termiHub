@@ -144,3 +144,113 @@ async fn bytes_typed_right_after_the_tab_attached_come_back() {
     output_until(&mut notes, b"hello1\r").await;
     daemon.abort();
 }
+
+/// A writer the trace test's subscriber logs into.
+#[derive(Clone, Default)]
+struct LogBuffer(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl Write for LogBuffer {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("log buffer").extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogBuffer {
+    type Writer = LogBuffer;
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+/// With `serial_trace=debug` asked for, the typed bytes and their echo show up
+/// at the port, in the daemon and in the worker (#7440): the trace a Pi run
+/// reads to find the hop that lost them.
+#[test]
+fn the_first_bytes_are_traced_at_each_agent_hop() {
+    use termihub_core::session::serial_trace::{self, SerialTrace};
+    use tracing_subscriber::layer::SubscriberExt;
+
+    let logs = LogBuffer::default();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::new(
+            "info,serial_trace=debug",
+        ))
+        .with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(logs.clone()),
+        );
+    // One thread: every task the runtime spawns logs through `subscriber`.
+    tracing::subscriber::with_default(subscriber, || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        runtime.block_on(async {
+            let session = format!("test-7440-trace-{}", std::process::id());
+            let pty = open_loopback_pty();
+            let mut connection = termihub_core::backends::serial::Serial::new();
+            connection
+                .connect(serde_json::json!({ "port": pty.path, "baudRate": 115200 }))
+                .await
+                .expect("open the pty");
+            let endpoint = transport::session_endpoint(&session);
+            let mut listener = DaemonListener::bind(&endpoint).await.expect("bind");
+            let output_rx = connection.subscribe_output();
+            let trace = SerialTrace::begin(session.clone());
+            assert!(trace.is_some(), "the trace is on");
+            let daemon_session = session.clone();
+            let daemon = tokio::spawn(async move {
+                let _ = super::super::daemon_loop_traced(
+                    &daemon_session,
+                    Box::new(connection),
+                    output_rx,
+                    &mut listener,
+                    4096,
+                    None,
+                    None,
+                    trace,
+                )
+                .await;
+                listener.cleanup();
+            });
+
+            serial_trace::sessions().begin(&session);
+            let (tx, mut notes) = mpsc::unbounded_channel();
+            let client = DaemonClient::connect(session.clone(), endpoint, tx)
+                .await
+                .expect("attach");
+            DaemonClient::write_via_handle(&client.writer_handle(), b"hello1\r")
+                .await
+                .expect("write");
+            output_until(&mut notes, b"hello1\r").await;
+            daemon.abort();
+        });
+    });
+
+    let text = String::from_utf8_lossy(&logs.0.lock().expect("log buffer")).into_owned();
+    let records = |point: &str| -> Vec<&str> {
+        let tag = format!("point=\"{point}\"");
+        text.lines().filter(|l| l.contains(&tag)).collect()
+    };
+    // Input goes out in one chunk at every hop.
+    for point in ["core.port_write", "daemon.input"] {
+        assert!(
+            records(point).iter().any(|l| l.contains("bytes=hello1\\r")),
+            "no {point} record of the typed bytes in:\n{text}"
+        );
+    }
+    // The echo may come back in several chunks.
+    for point in [
+        "core.port_read",
+        "daemon.output",
+        "daemon.live",
+        "worker.output",
+    ] {
+        assert!(!records(point).is_empty(), "no {point} record in:\n{text}");
+    }
+}

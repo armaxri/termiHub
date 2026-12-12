@@ -40,6 +40,7 @@ use termihub_core::files::{FileBrowser, LocalFileBrowser};
 use termihub_core::monitoring::{LocalProcessManager, MonitoringProvider, ProcessManager};
 use termihub_core::session::pump::{run_output_pump, PumpEnd, PumpOptions};
 use termihub_core::session::registry::{Reservations, Sessions};
+use termihub_core::session::serial_trace::{self, TracePoint};
 
 use crate::daemon::client::{
     evicted_notification, DaemonClient, DaemonWriterHandle, DetachJob, ExitHook, ExitHookFuture,
@@ -744,6 +745,12 @@ impl DaemonLauncher for SystemDaemonLauncher {
         // attempt that saw prompt activity simply waits again; a daemon that
         // gives up exits, which still fails the wait fast.
         let prompt_activity = extras.ki_prompt.as_ref().map(|k| k.activity.clone());
+        // Trace a serial session's first bytes through this worker (#7440),
+        // from before the attach that replays the daemon's buffer. A no-op
+        // unless the `serial_trace` target is asked for by name.
+        if type_id == "serial" {
+            serial_trace::sessions().begin(session_id);
+        }
         let wait_for_daemon = async {
             loop {
                 let attempt_started = std::time::Instant::now();
@@ -3473,6 +3480,7 @@ impl SessionManager {
         if let Some(result) = sync_result {
             return result;
         }
+        serial_trace::sessions().record(session_id, TracePoint::WorkerInput, data);
         if let Some(connection) = in_process {
             let data = data.to_vec();
             let write = run_in_process_io(turn, move || connection.write(&data));

@@ -34,6 +34,7 @@ use crate::protocol::methods::{
 use crate::session::output_budget::OutputBudget;
 use crate::transport::{charged, to_params};
 use termihub_core::connection::{SessionEndCause, SshNegotiatedAlgorithms};
+use termihub_core::session::serial_trace::{self, TracePoint};
 
 /// How long to wait for the Ready frame after connecting.
 ///
@@ -1844,6 +1845,7 @@ pub(crate) fn send_output_notification(
     data: &[u8],
     budget: Option<&OutputBudget>,
 ) {
+    serial_trace::sessions().record(session_id, TracePoint::WorkerOutput, data);
     send_output_chunks(tx, session_id, data, budget, None);
 }
 
@@ -1856,6 +1858,7 @@ fn send_replay_notification(
     replay_id: u64,
     budget: Option<&OutputBudget>,
 ) {
+    serial_trace::sessions().record(session_id, TracePoint::WorkerReplay, data);
     send_output_chunks(tx, session_id, data, budget, Some(replay_id));
 }
 
