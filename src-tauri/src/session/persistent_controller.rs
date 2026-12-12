@@ -292,6 +292,14 @@ impl<'a> PersistentController<'a> {
     ///
     /// Closes the backend session and removes the persistent registry entry.
     /// No-op if the session is not registered as persistent.
+    ///
+    /// An agent-hosted session whose desktop entry is gone — removed by an
+    /// agent disconnect, or never created for an adopted session — is closed
+    /// on the agent directly through the record's `agent_id` and
+    /// `remote_session_id` (#7407); closing only the desktop entry would leave
+    /// the daemon running on the host. When the agent cannot be reached or
+    /// refuses, the record is kept (the session still runs) and the error is
+    /// returned instead of reporting the session stopped.
     pub(super) async fn stop_persistent_session<E: EventEmitter>(
         &self,
         connection_id: &str,
@@ -306,6 +314,36 @@ impl<'a> PersistentController<'a> {
             return Ok(());
         };
 
+        {
+            // An attach re-creating the desktop entry finishes first, so the
+            // entry is either here (closed below, which closes it on the agent)
+            // or gone for good (#6033).
+            let _recreating =
+                Recreating::begin(&self.manager.persistent_recreations, &record.session_id).await;
+            let desktop_alive = self
+                .manager
+                .sessions
+                .lock()
+                .await
+                .contains_key(&record.session_id);
+            if !desktop_alive {
+                if let Err(e) = self.close_on_agent(&record).await {
+                    warn!(
+                        connection_id,
+                        session_id = %record.session_id,
+                        "Background session could not be stopped on its agent: {e}"
+                    );
+                    self.manager
+                        .persistent_sessions
+                        .lock()
+                        .await
+                        .entry(connection_id.to_string())
+                        .or_insert(record);
+                    return Err(e);
+                }
+            }
+        }
+
         self.manager.close_session(&record.session_id).await?;
 
         emitter.emit_persistent_state(&PersistentSessionStateEvent {
@@ -317,6 +355,31 @@ impl<'a> PersistentController<'a> {
         });
 
         info!(connection_id, session_id = %record.session_id, "Persistent session stopped");
+        Ok(())
+    }
+
+    /// Close `record`'s session on its agent (`connection.close`; the agent
+    /// adopts a session left running unattached so it can end it). A record
+    /// that is not agent-hosted has nothing to close remotely.
+    async fn close_on_agent(&self, record: &PersistentRecord) -> Result<(), TerminalError> {
+        let (Some(agent_id), Some(remote_sid)) =
+            (record.agent_id.clone(), record.remote_session_id.clone())
+        else {
+            return Ok(());
+        };
+        let agent_mgr = self.manager.agent_manager.clone();
+        let (aid, sid) = (agent_id.clone(), remote_sid.clone());
+        // The RPC blocks on its reply; keep the tokio worker free (see attach).
+        tokio::task::spawn_blocking(move || agent_mgr.close_session(&aid, &sid))
+            .await
+            .map_err(|e| TerminalError::SpawnFailed(format!("spawn_blocking join: {e}")))?
+            .map_err(|e| {
+                TerminalError::RemoteError(format!(
+                    "Background session {remote_sid} is still running on agent {agent_id}: \
+                     stopping it there failed ({e})"
+                ))
+            })?;
+        info!(agent_id, remote_session_id = %remote_sid, "Closed background session on agent");
         Ok(())
     }
 

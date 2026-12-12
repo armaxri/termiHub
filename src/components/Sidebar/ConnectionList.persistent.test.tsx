@@ -84,7 +84,7 @@ async function render(
   actionOverrides: Partial<{
     startPersistentSession: () => Promise<void>;
     attachPersistentSession: () => Promise<void>;
-    stopPersistentSession: () => Promise<void>;
+    stopPersistentSession: () => Promise<Error | null>;
   }> = {}
 ) {
   const initial = useAppStore.getInitialState();
@@ -173,7 +173,7 @@ describe("ConnectionList — desktop-local persistent controls", () => {
 
   it("shows Attach + Stop when running and calls the matching actions", async () => {
     const attachPersistentSession = vi.fn(() => Promise.resolve());
-    const stopPersistentSession = vi.fn(() => Promise.resolve());
+    const stopPersistentSession = vi.fn(() => Promise.resolve(null));
     await render({ "ssh-1": entry("running") }, { attachPersistentSession, stopPersistentSession });
 
     expect(q("persistent-start-ssh-1")).toBeNull();
@@ -218,7 +218,7 @@ describe("ConnectionList — desktop-local persistent controls", () => {
   );
 
   it("cancelling the Stop confirmation leaves the session running (#5375)", async () => {
-    const stopPersistentSession = vi.fn(() => Promise.resolve());
+    const stopPersistentSession = vi.fn(() => Promise.resolve(null));
     await render({ "ssh-1": entry("running") }, { stopPersistentSession });
 
     act(() => {
