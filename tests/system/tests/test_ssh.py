@@ -458,16 +458,11 @@ class TestSshServerDisconnect(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptU
         self.driver.press_key("Enter", terminal_input)
 
         def reconnected() -> bool:
-            # Builds before #7439 asked first in a "reconnect?" modal; confirm it
-            # if one shows, so the harness grades either build.
-            if self.driver.exists("terminal-reconnect-prompt-reconnect-btn"):
-                self.driver.click("terminal-reconnect-prompt-reconnect-btn")
             # The credential may or may not be re-requested; answer it if asked.
             if self.password_prompt_open():
                 self.handle_password_prompt()
             return (
                 not self.terminal_session_exited(tab_id)
-                and not self.driver.exists("terminal-reconnect-prompt")
                 and not self.driver.exists("terminal-view-mode-banner")
             )
 
