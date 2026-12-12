@@ -72,6 +72,19 @@ node scripts\internal\check-uv-version.mjs
 if errorlevel 1 set FAILED=1
 
 echo.
+echo === System-test harness: undefined names (ruff) ===
+REM Pyflakes checks over tests/system with the ruff pinned in its uv.lock (#7396).
+where uv >nul 2>nul
+if errorlevel 1 (
+    echo SKIP: uv not installed ^(https://docs.astral.sh/uv/^); CI runs this check
+) else (
+    pushd tests\system
+    uv run --frozen --only-group lint ruff check --no-cache
+    if errorlevel 1 set FAILED=1
+    popd
+)
+
+echo.
 echo === cross-rs pin consistency ===
 REM .github/cross-version is the only cross-rs pin; CI installs via setup-cross (#4360).
 node scripts\internal\check-cross-version.mjs
