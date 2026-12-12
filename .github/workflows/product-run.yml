@@ -164,6 +164,39 @@ jobs:
             socat \
             zsh
 
+      # Ubuntu's /etc/zsh/zshrc runs compinit before any .zshrc of the run. On
+      # this image compaudit finds group/world-writable completion directories,
+      # so every interactive zsh first asks "Ignore insecure directories and
+      # continue [y] or abort compinit [n]?" and the zsh steps time out waiting
+      # for their own question or first prompt (#7310). A normal install has
+      # no such directories, so the runner is made like one; the check after
+      # the fix fails the job if compaudit still complains.
+      - name: Secure zsh's completion directories (#7310)
+        run: |
+          set -euo pipefail
+          audit() { zsh -c 'autoload -Uz compaudit && compaudit' 2>/dev/null; }
+          insecure=$(audit) || true
+          if [ -z "$insecure" ]; then
+            echo "compaudit: no insecure directories"
+            exit 0
+          fi
+          echo "compaudit flagged:"
+          printf '%s\n' "$insecure" | while IFS= read -r dir; do
+            [ -n "$dir" ] || continue
+            ls -ld "$dir"
+            sudo chmod g-w,o-w "$dir"
+            owner=$(stat -c %U "$dir")
+            if [ "$owner" != root ] && [ "$owner" != "$(id -un)" ]; then
+              sudo chown root:root "$dir"
+            fi
+          done
+          if left=$(audit); then
+            echo "compaudit: clean after the fix"
+          else
+            echo "::error::compaudit still finds insecure directories: $left"
+            exit 1
+          fi
+
       # WebKitGTK's sandbox needs an unprivileged user namespace, which the
       # image's AppArmor policy blocks; without this the page never loads and
       # every step fails with "no app connected to the bridge" (#2646).
