@@ -185,6 +185,15 @@ pub struct SessionLifecycle {
     /// error and by every lifecycle resolution; `None` otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting_for_device: Option<String>,
+    /// The tab's `Reconnecting` loop runs **on its agent** (#5396, #7394): an
+    /// agent-hosted serial session reopening its port in place, in the same
+    /// session. The desktop has nothing to re-drive: the session, its I/O and
+    /// the tab's terminal stay as they are, so the frontend neither rebuilds
+    /// the terminal nor waits for a scrollback resend. Set by the agent's
+    /// `waiting` / `connecting` steps; cleared when the loop ends (reconnected,
+    /// gave up) and by every path that leaves it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent_reconnect: bool,
     /// The **backend** session id the frontend should currently be attached to
     /// for this tab, when known (#2457). The region is keyed by the frontend
     /// *tab* id (stable across a reconnect); this carries the *backend* session
@@ -245,6 +254,7 @@ impl SessionLifecycle {
             reconnect_error: None,
             last_attempt_error: None,
             waiting_for_device: None,
+            agent_reconnect: false,
             backend_session_id: None,
             exit: None,
             files_only: false,
@@ -276,11 +286,6 @@ struct Inner {
     /// meaningful while the tab is `Failed`; every other route into `Failed`, a
     /// fresh `connect` and `remove` clear it.
     agent_gave_up: HashSet<String>,
-    /// Tabs whose `Reconnecting` loop runs **on the agent** (#5396): an
-    /// agent-hosted serial session reopening its port in place. The region
-    /// mirrors the agent's steps, and the backend timer must not arm a redrive
-    /// for them. See [`agent_reconnect`].
-    agent_reconnecting: HashSet<String>,
     /// The last `connection.reconnect` sequence number applied per tab (#5396),
     /// so a late or replayed step never undoes a newer one.
     agent_reconnect_seq: HashMap<String, u64>,
@@ -343,7 +348,6 @@ impl SessionLifecycleStore {
                 rand: Box::new(system_jitter),
                 dirty: HashSet::new(),
                 agent_gave_up: HashSet::new(),
-                agent_reconnecting: HashSet::new(),
                 agent_reconnect_seq: HashMap::new(),
             }),
         }
@@ -383,7 +387,7 @@ impl SessionLifecycleStore {
             return;
         }
         inner.dirty.insert(session_id.to_string());
-        inner.agent_reconnecting.remove(session_id);
+        agent_reconnect::leave(&mut inner, session_id);
         let current = reconnect_of(&inner, session_id);
         // Only the engine's Connecting sub-phase accepts Success; from a plain
         // initial connect the loop is Idle and the reducer is a no-op.
@@ -397,6 +401,7 @@ impl SessionLifecycleStore {
         // resurrect a phantom one.
         if let Some(entry) = inner.sessions.get_mut(session_id) {
             entry.status = SessionStatus::Connected;
+            entry.agent_reconnect = false;
             entry.reconnect = reconnect;
             entry.end_reason = None;
             entry.error = None;
@@ -430,6 +435,7 @@ impl SessionLifecycleStore {
         inner.dirty.insert(session_id.to_string());
         if let Some(entry) = inner.sessions.get_mut(session_id) {
             entry.status = SessionStatus::AuthFailed;
+            entry.agent_reconnect = false;
             entry.reconnect = INITIAL_RECONNECT_STATE;
             entry.end_reason = Some(EndReason::Error);
             entry.error = error;
@@ -458,6 +464,7 @@ impl SessionLifecycleStore {
             return;
         }
         entry.status = SessionStatus::AuthFailed;
+        entry.agent_reconnect = false;
         entry.reconnect = INITIAL_RECONNECT_STATE;
         entry.end_reason = Some(EndReason::Error);
         entry.error = error;
@@ -498,6 +505,7 @@ impl SessionLifecycleStore {
         let reconnect = inner.reconnect_event(current, ReconnectEvent::Cancel);
         if let Some(entry) = inner.sessions.get_mut(session_id) {
             entry.status = SessionStatus::AuthFailed;
+            entry.agent_reconnect = false;
             entry.reconnect = reconnect;
             entry.end_reason = Some(EndReason::Error);
             entry.error = error;
@@ -559,6 +567,7 @@ impl SessionLifecycleStore {
         // user closed the tab (`remove`) must not resurrect a phantom entry.
         if let Some(entry) = inner.sessions.get_mut(session_id) {
             entry.status = SessionStatus::Disconnected;
+            entry.agent_reconnect = false;
             entry.reconnect = INITIAL_RECONNECT_STATE;
             entry.end_reason = Some(EndReason::Unexpected);
             entry.error = error;
@@ -598,7 +607,7 @@ impl SessionLifecycleStore {
         }
         inner.dirty.insert(session_id.to_string());
         // The desktop's own loop takes over; it is not the agent's (#5396).
-        inner.agent_reconnecting.remove(session_id);
+        agent_reconnect::leave(&mut inner, session_id);
         let current = reconnect_of(&inner, session_id);
         let reconnect = inner.reconnect_event(current, ReconnectEvent::Drop);
         // No-op for an unknown/removed session (SM-006): a reconnect loop only arms
@@ -670,7 +679,7 @@ impl SessionLifecycleStore {
         }
         inner.dirty.insert(session_id.to_string());
         // The transport break supersedes a mirrored agent-side loop (#5396).
-        inner.agent_reconnecting.remove(session_id);
+        agent_reconnect::leave(&mut inner, session_id);
         let entry = inner
             .sessions
             .entry(session_id.to_string())
@@ -781,6 +790,7 @@ impl SessionLifecycleStore {
             entry.reconnect = reconnect;
             if reconnect.phase == ReconnectPhase::Gaveup {
                 entry.status = SessionStatus::Failed;
+                entry.agent_reconnect = false;
                 entry.end_reason = Some(EndReason::Error);
                 entry.error = error;
                 // The give-up message is now the terminal `error`.
@@ -804,11 +814,12 @@ impl SessionLifecycleStore {
     pub fn cancel_reconnect(&self, session_id: &str) {
         let mut inner = self.lock();
         inner.dirty.insert(session_id.to_string());
-        inner.agent_reconnecting.remove(session_id);
+        agent_reconnect::leave(&mut inner, session_id);
         let current = reconnect_of(&inner, session_id);
         let _ = inner.reconnect_event(current, ReconnectEvent::Cancel);
         if let Some(entry) = inner.sessions.get_mut(session_id) {
             entry.status = SessionStatus::Disconnected;
+            entry.agent_reconnect = false;
             entry.reconnect = INITIAL_RECONNECT_STATE;
             entry.end_reason = Some(EndReason::User);
             entry.reconnect_error = None;
@@ -943,6 +954,7 @@ impl SessionLifecycleStore {
             // A clean process exit is a graceful, expected end — fold the terminal
             // status explicitly (#2637). See the byte-identical note above.
             entry.status = SessionStatus::Disconnected;
+            entry.agent_reconnect = false;
             entry.reconnect = INITIAL_RECONNECT_STATE;
             entry.end_reason = Some(EndReason::Normal);
             entry.error = None;
@@ -1074,6 +1086,7 @@ impl SessionLifecycleStore {
         inner.dirty.insert(session_id.to_string());
         if let Some(entry) = inner.sessions.get_mut(session_id) {
             entry.status = SessionStatus::Evicted;
+            entry.agent_reconnect = false;
             entry.reconnect = INITIAL_RECONNECT_STATE;
             entry.end_reason = None;
             entry.error = error;
@@ -1097,6 +1110,7 @@ impl SessionLifecycleStore {
         inner.dirty.insert(session_id.to_string());
         if let Some(entry) = inner.sessions.get_mut(session_id) {
             entry.status = SessionStatus::Connected;
+            entry.agent_reconnect = false;
             entry.reconnect = INITIAL_RECONNECT_STATE;
             entry.end_reason = None;
             entry.error = None;
@@ -1242,12 +1256,13 @@ fn agent_gave_up(inner: &Inner, session_id: &str) -> bool {
 /// [`SessionLifecycleStore::disconnect`]).
 fn apply_disconnect(inner: &mut Inner, session_id: &str) {
     inner.dirty.insert(session_id.to_string());
-    inner.agent_reconnecting.remove(session_id);
+    agent_reconnect::leave(inner, session_id);
     // No-op for an unknown/removed session (SM-006): a user disconnect only
     // fires for a live tab that already folded `connect`, so a late/duplicate
     // `disconnect` for a removed tab must not resurrect a phantom entry.
     if let Some(entry) = inner.sessions.get_mut(session_id) {
         entry.status = SessionStatus::Disconnected;
+        entry.agent_reconnect = false;
         entry.reconnect = INITIAL_RECONNECT_STATE;
         entry.end_reason = Some(EndReason::User);
         entry.error = None;
@@ -1277,7 +1292,7 @@ fn apply_connect_failed(inner: &mut Inner, session_id: &str, error: Option<Strin
         return;
     }
     inner.dirty.insert(session_id.to_string());
-    inner.agent_reconnecting.remove(session_id);
+    agent_reconnect::leave(inner, session_id);
     // A plain connect failure is not an agent give-up (#4713); the agent
     // give-up fold re-marks the tab after this.
     inner.agent_gave_up.remove(session_id);
@@ -1286,6 +1301,7 @@ fn apply_connect_failed(inner: &mut Inner, session_id: &str, error: Option<Strin
     // for a tab the user already closed must not resurrect a phantom entry.
     if let Some(entry) = inner.sessions.get_mut(session_id) {
         entry.status = SessionStatus::Failed;
+        entry.agent_reconnect = false;
         entry.reconnect = INITIAL_RECONNECT_STATE;
         entry.end_reason = Some(EndReason::Error);
         entry.error = error;
@@ -1306,13 +1322,14 @@ fn apply_session_lost(inner: &mut Inner, session_id: &str, error: Option<String>
         return;
     }
     inner.dirty.insert(session_id.to_string());
-    inner.agent_reconnecting.remove(session_id);
+    agent_reconnect::leave(inner, session_id);
     // No-op for an unknown/removed session (SM-006): a late fold arriving after
     // the user closed the tab must not resurrect a phantom entry. The status
     // guard lives in `session_lost_if_reconnecting` (agent recovery) and in the
     // redrive's own `still_connecting` check.
     if let Some(entry) = inner.sessions.get_mut(session_id) {
         entry.status = SessionStatus::SessionLost;
+        entry.agent_reconnect = false;
         entry.reconnect = INITIAL_RECONNECT_STATE;
         entry.end_reason = Some(EndReason::Unexpected);
         entry.error = error;
