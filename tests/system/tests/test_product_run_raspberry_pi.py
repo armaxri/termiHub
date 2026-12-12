@@ -668,6 +668,12 @@ class TestProductRunRaspberryPi(
                 self.evidence(f"reopened in the same agent session: {same}")
                 assert same, "the agent reopened the port in a new session"
                 self._wait_port_ours(replug, device)
+                # The serial tab's line ending is CR and the loopback echoes a bare
+                # CR, so each echo lands on the same row: the next marker overwrites
+                # the earlier one. Count the earlier marker before typing a new one.
+                self.state["serial_hello_after_replug"] = occurrences(
+                    self.driver.read_terminal(tab), self.state.get("serial_hello") or ""
+                )
                 self._echo_once(tab, "back")
             with self.step(
                 "pi.serial.replug-scrollback",
@@ -678,8 +684,9 @@ class TestProductRunRaspberryPi(
                 self.require("pi.serial.unplug")
                 tab, hello = self.state["serial_tab"], self.state.get("serial_hello")
                 assert hello, "no marker from pi.serial.echo to look for"
-                shown = occurrences(self.driver.read_terminal(tab), hello)
-                self.evidence(f"earlier marker {hello!r} shown {shown}x after the replug")
+                shown = self.state.get("serial_hello_after_replug", 0)
+                self.evidence(f"earlier marker {hello!r} shown {shown}x after the replug, "
+                              "before the next echo (a bare-CR echo overwrites its row)")
                 assert shown == 1, f"the tab lost its scrollback across the replug ({hello!r} gone, #7394)"
             with self.step(
                 "pi.serial.stop",
