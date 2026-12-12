@@ -182,6 +182,8 @@ struct StdioAgent {
     daemons: Vec<DaemonGuard>,
     /// The agent session named by the last relayed prompt.
     last_prompt_session: Option<String>,
+    /// The `connection.create` named by the last relayed prompt (#7409).
+    last_prompt_create: Option<Value>,
 }
 
 impl StdioAgent {
@@ -237,6 +239,7 @@ impl StdioAgent {
             home,
             daemons: Vec::new(),
             last_prompt_session: None,
+            last_prompt_create: None,
         }
     }
 
@@ -325,6 +328,7 @@ impl StdioAgent {
         });
         let p = &prompt["params"];
         self.last_prompt_session = p["sessionId"].as_str().map(str::to_string);
+        self.last_prompt_create = p.get("createId").cloned();
         assert_eq!(p["host"], "127.0.0.1", "{prompt}");
         assert_eq!(p["port"], json!(port), "{prompt}");
         assert_eq!(p["username"], "alice", "{prompt}");
@@ -868,4 +872,62 @@ fn shutdown_cancels_a_create_waiting_for_its_otp() {
     assert!(done["result"].is_object(), "shutdown failed: {done}");
     expect_torn_down(&mut agent, &request_id, &session_id);
     assert_eq!(fixture.authenticated(), 0);
+}
+
+/// #7409: two connects to the agent wait side by side and only the **second**
+/// one is asked for a one-time code. Its round names that create's request id
+/// — not the first create's, which is still in flight — so the desktop shows
+/// the dialog on the second tab.
+#[test]
+fn a_round_names_the_create_that_asked_while_another_create_waits() {
+    let fixture = Fixture::start();
+    let mut agent = StdioAgent::spawn(&fixture);
+    agent.initialize(true);
+
+    // The first connect's server accepts TCP and never speaks SSH, so the
+    // create stays in flight without ever prompting.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("bind silent server");
+    let silent_port = silent.local_addr().expect("silent address").port();
+    let first = agent.start_create(json!({
+        "host": "127.0.0.1",
+        "port": silent_port,
+        "username": "alice",
+        "authMethod": "password",
+        "password": PASSWORD,
+        "connectTimeoutSecs": 120,
+        "enableMonitoring": false,
+        "enableFileBrowser": false,
+    }));
+    let second = agent.start_create(fixture.ssh_config("password"));
+    let request_id = agent.expect_otp_prompt(fixture.port());
+    assert_eq!(
+        agent.last_prompt_create,
+        Some(json!(second)),
+        "the round must name the create that asked (first was {first})"
+    );
+    assert!(!answered(&agent, first), "the first create still waits");
+
+    agent.respond(&request_id, Some(GOOD_CODE));
+    let resp = agent.response(second);
+    let session_id = resp["result"]["session_id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("create failed: {resp}"))
+        .to_string();
+    if let Some(guard) = DaemonGuard::discover(&session_endpoint_in(agent.home.path(), &session_id))
+    {
+        agent.daemons.push(guard);
+    }
+
+    // The first connect never prompted; cancel it (#7397).
+    let cancel = agent.rpc(pm::REQUEST_CANCEL, json!({"id": first}));
+    assert_eq!(cancel["result"]["cancelled"], true, "{cancel}");
+    let resp = agent.response(first);
+    assert_eq!(
+        resp["error"]["code"],
+        json!(errors::REQUEST_CANCELLED),
+        "{resp}"
+    );
+    let close = agent.rpc(pm::CONNECTION_CLOSE, json!({"session_id": session_id}));
+    assert!(close.get("error").is_none(), "close failed: {close}");
+    drop(silent);
 }

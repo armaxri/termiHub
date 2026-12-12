@@ -81,6 +81,31 @@ async fn daemon_round_reaches_the_desktop_and_the_answer_comes_back() {
     }
 }
 
+/// #7409: a daemon launch's rounds name the `connection.create` that started
+/// its relay, though they are served on the relay's own tasks.
+#[tokio::test]
+async fn daemon_rounds_name_the_create_that_launched_the_daemon() {
+    let hub = KiPromptHub::new();
+    let (tx, mut rx) = unbounded_channel();
+    hub.attach_client(tx);
+    let session_id = format!("ki-test-{}", uuid::Uuid::new_v4());
+    let endpoint = crate::daemon::transport::ki_prompt_endpoint(&session_id);
+    let relay = crate::ki_prompt::with_create_id(
+        serde_json::json!(9),
+        KiRelaySession::start(hub.clone(), &session_id, endpoint),
+    )
+    .await
+    .expect("relay binds");
+    let prompter = DaemonRelayPrompter::new(relay.endpoint().to_string());
+    let asked = tokio::spawn(async move { prompter.prompt(&request()).await });
+
+    let prompt: KbdInteractivePromptNotification =
+        serde_json::from_value(next(&mut rx).await.params).unwrap();
+    assert_eq!(prompt.create_id, Some(serde_json::json!(9)));
+    assert!(hub.respond(&prompt.request_id, None));
+    asked.await.unwrap();
+}
+
 #[tokio::test]
 async fn desktop_cancel_reaches_the_daemon() {
     let (hub, mut rx, relay) = relay().await;

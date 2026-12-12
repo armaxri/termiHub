@@ -488,7 +488,7 @@ pub struct KbdInteractivePromptItem {
 
 /// `ssh.keyboard_interactive.prompt` params (#3375): one info-request round of
 /// an SSH connection the agent authenticates.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct KbdInteractivePromptNotification {
     /// Correlates the desktop's [`SSH_KEYBOARD_INTERACTIVE_RESPOND`].
@@ -496,6 +496,14 @@ pub struct KbdInteractivePromptNotification {
     /// Agent session being created, when the round belongs to one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    /// The JSON-RPC `id` of the [`CONNECTION_CREATE`] whose connect asks this
+    /// round, exactly as the desktop sent it (protocol 0.60.0, #7409). With
+    /// several creates in flight at once the desktop shows the round on the
+    /// tab that sent this one. Absent for a round no create asks (a tunnel,
+    /// monitoring) and from older agents, where the desktop falls back to
+    /// its earliest create in flight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub create_id: Option<serde_json::Value>,
     /// Host being authenticated to (for a jump-host hop: that hop).
     pub host: String,
     pub port: u16,
@@ -4849,6 +4857,7 @@ mod tests {
         let n = KbdInteractivePromptNotification {
             request_id: "r1".into(),
             session_id: None,
+            create_id: None,
             host: "bastion".into(),
             port: 22,
             username: "alice".into(),
@@ -4863,10 +4872,33 @@ mod tests {
         let v = serde_json::to_value(&n).unwrap();
         assert_eq!(v["requestId"], "r1");
         assert!(v.get("sessionId").is_none(), "absent session id is omitted");
+        assert!(v.get("createId").is_none(), "absent create id is omitted");
         assert_eq!(v["prompts"][0]["prompt"], "Verification code: ");
         assert_eq!(v["prompts"][0]["echo"], false);
         let back: KbdInteractivePromptNotification = serde_json::from_value(v).unwrap();
         assert_eq!(back, n);
+    }
+
+    /// #7409: the create a round belongs to travels as `createId`, the
+    /// request id verbatim; a prompt without one (an older agent) parses.
+    #[test]
+    fn ki_prompt_notification_carries_the_create_id() {
+        let v = json!({
+            "requestId": "r1",
+            "createId": 7,
+            "host": "h",
+            "port": 22,
+            "username": "u",
+            "prompts": [],
+            "round": 1,
+        });
+        let n: KbdInteractivePromptNotification = serde_json::from_value(v.clone()).unwrap();
+        assert_eq!(n.create_id, Some(json!(7)));
+        assert_eq!(serde_json::to_value(&n).unwrap()["createId"], 7);
+        let mut old = v;
+        old.as_object_mut().unwrap().remove("createId");
+        let n: KbdInteractivePromptNotification = serde_json::from_value(old).unwrap();
+        assert_eq!(n.create_id, None);
     }
 
     #[test]

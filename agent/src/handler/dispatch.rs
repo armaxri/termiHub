@@ -333,7 +333,13 @@ use termihub_core::monitoring::{
 /// `REQUEST_CANCELLED`. `agent.shutdown`, and the desktop going away, cancel
 /// every connect in flight instead of waiting for it. An older desktop never
 /// sends the request; an older agent is never sent it.
-const AGENT_PROTOCOL_VERSION: &str = "0.59.0";
+/// Bumped to 0.60.0 for the additive `createId` of
+/// `ssh.keyboard_interactive.prompt` (#7409): a round that a
+/// `connection.create`'s connect asks names that create by its JSON-RPC id, so
+/// with creates running side by side the desktop shows it on the tab that
+/// asked. An older desktop ignores the member; with an older agent the desktop
+/// keeps attributing a round to its earliest create in flight.
+const AGENT_PROTOCOL_VERSION: &str = "0.60.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -4442,11 +4448,12 @@ mod tests {
     /// requests served side by side (#7343, #7344), 0.57.0 the
     /// replacing `connection.files.rename` with its `fileReplace`
     /// capability (#7361), 0.58.0 session-less requests ordered only
-    /// with what they work on (#7365), and 0.59.0 `request.cancel` with its
-    /// `requestCancel` capability (#7397).
+    /// with what they work on (#7365), 0.59.0 `request.cancel` with its
+    /// `requestCancel` capability (#7397), and 0.60.0 the `createId` of a
+    /// relayed prompt round (#7409).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.59.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.60.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and

@@ -21,6 +21,12 @@
 //! - [`relay`] carries rounds from a **session daemon** (a separate process that
 //!   performs the SSH connect for persistent sessions) to this worker's hub over
 //!   a per-session local socket.
+//! - Each round names the `connection.create` whose connect asks it, by that
+//!   request's JSON-RPC id (`createId`, #7409). Creates run side by side, so
+//!   the desktop needs it to show the round on the tab that asked. The
+//!   transport loop runs every create inside [`with_create_id`]; an in-process
+//!   connect asks on that task and reads it with [`current_create_id`], a
+//!   daemon launch captures it when its relay starts.
 //!
 //! ## Secrets
 //!
@@ -53,6 +59,23 @@ use crate::protocol::messages::JsonRpcNotification;
 
 /// The user's answers for one round; `None` = cancelled.
 pub type KiReply = Option<Vec<Zeroizing<String>>>;
+
+tokio::task_local! {
+    /// The JSON-RPC id of the `connection.create` running in this task (#7409).
+    static CREATE_ID: serde_json::Value;
+}
+
+/// Run `future` — one `connection.create` — with its JSON-RPC `id`, so a
+/// keyboard-interactive round its connect asks names the create (#7409).
+pub async fn with_create_id<F: std::future::Future>(id: serde_json::Value, future: F) -> F::Output {
+    CREATE_ID.scope(id, future).await
+}
+
+/// The id scoped by [`with_create_id`] around the current task, if any. Not
+/// inherited by spawned tasks: capture it first.
+pub fn current_create_id() -> Option<serde_json::Value> {
+    CREATE_ID.try_with(Clone::clone).ok()
+}
 
 /// Whether a raw JSON-RPC line is an `ssh.keyboard_interactive.respond`
 /// request — which carries one-time codes / passwords and so must never be
@@ -233,7 +256,8 @@ impl KiPromptHub {
     }
 
     /// Ask the attached desktop to answer `request`, optionally on behalf of
-    /// the agent session `session_id`.
+    /// the agent session `session_id` and of the `connection.create` with
+    /// JSON-RPC id `create_id` (#7409).
     ///
     /// Resolves as [`KbdInteractiveAnswer::Cancelled`] when the user cancels,
     /// when no capable desktop is attached, or when it detaches mid-prompt.
@@ -243,6 +267,7 @@ impl KiPromptHub {
         &self,
         request: &KbdInteractiveRequest,
         session_id: Option<String>,
+        create_id: Option<serde_json::Value>,
     ) -> KbdInteractiveAnswer {
         let request_id = uuid::Uuid::new_v4().to_string();
         let (tx, rx) = oneshot::channel();
@@ -265,6 +290,7 @@ impl KiPromptHub {
         let notification = KbdInteractivePromptNotification {
             request_id: request_id.clone(),
             session_id,
+            create_id,
             host: request.host.clone(),
             port: request.port,
             username: request.username.clone(),
@@ -408,13 +434,15 @@ impl KiBinding {
 }
 
 /// Core prompter backed by a [`KiPromptHub`] — what an in-process SSH connect
-/// on the worker (agent tunnels, monitoring, non-daemon sessions) uses.
+/// on the worker (agent tunnels, monitoring, non-daemon sessions) uses. The
+/// round runs on the connecting task, so a non-daemon session's round names
+/// its create ([`current_create_id`], #7409).
 pub struct HubPrompter(pub Arc<KiPromptHub>);
 
 #[async_trait]
 impl KeyboardInteractivePrompter for HubPrompter {
     async fn prompt(&self, request: &KbdInteractiveRequest) -> KbdInteractiveAnswer {
-        self.0.ask(request, None).await
+        self.0.ask(request, None, current_create_id()).await
     }
 
     fn is_available(&self) -> bool {
