@@ -37,6 +37,19 @@
 // opens nor closes an issue. Reading the newest runs, not only the calling run,
 // also keeps a slow old run from re-opening what a newer run already closed.
 //
+// Only jobs of the workflow's newest run count. A job that is absent from it
+// (a leg of a one-off dispatch, such as the `main` legs of a manual `both`
+// System Integration run, or a renamed or removed job) is listed as not run
+// lately and neither opens, updates nor closes an issue: its old red result is
+// history, not the current state.
+//
+// One job maps to at most one open issue (found by the marker in its body). If
+// two are open, the oldest is kept and the others are closed as duplicates. An
+// issue closed by anyone but the tracker (by hand, or by a fix PR's `Closes`)
+// is not filed again for the same red run, nor for any red run that started
+// before it was closed: only a red run that started after the close, or a new
+// red streak after a green run, files a new issue.
+//
 // Usage:
 //   node scripts/internal/develop-red-tracker.mjs
 //        [--workflow <file> ...] [--lanes] [--except <file> ...]
@@ -98,12 +111,16 @@ export const IGNORED_JOBS = [/^Develop Red Tracker\b/, /^PR Gate$/];
  *   jobs: { name: string, conclusion: string | null, html_url?: string,
  *   steps?: { name: string, conclusion: string | null }[] }[] }[]} runs
  *   the workflow's develop runs with their jobs, in any order
- * @returns {Map<string, { state: "red" | "green", run: object, job: object,
+ * @returns {Map<string, { state: "red" | "green" | "stale", run: object, job: object,
  *   step: string | null, streak: number, firstRed: object | null,
  *   lastGreen: object | null }>} keyed by job name
  */
 export function jobStates(runs) {
   const ordered = [...runs].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  // The jobs of the newest run that has any (a run that never started a job,
+  // such as a startup failure, says nothing about which jobs still exist).
+  const newest = ordered.find((run) => (run.jobs ?? []).length > 0);
+  const current = new Set((newest?.jobs ?? []).map((job) => job.name));
   /** @type {Map<string, { run: object, job: object }[]>} */
   const history = new Map();
   for (const run of ordered) {
@@ -117,6 +134,20 @@ export function jobStates(runs) {
   const states = new Map();
   for (const [name, entries] of history) {
     const [{ run, job }] = entries;
+    if (!current.has(name)) {
+      // Not in the newest run: no longer run (or only by a one-off dispatch).
+      states.set(name, {
+        state: "stale",
+        was: job.conclusion === "success" ? "green" : "red",
+        run,
+        job,
+        step: null,
+        streak: 0,
+        firstRed: null,
+        lastGreen: null,
+      });
+      continue;
+    }
     if (job.conclusion === "success") {
       states.set(name, {
         state: "green",
@@ -166,11 +197,20 @@ export function issuesEnabled(env = process.env) {
  * @returns {string[]} Markdown lines
  */
 export function renderReport(repo, workflows) {
-  const lists = { new: [], still: [], recovered: [] };
+  const lists = { new: [], still: [], recovered: [], stale: [] };
   for (const workflow of workflows) {
     for (const [jobName, state] of workflow.states) {
       const key = `\`${workflow.file}\` / **${jobName}**`;
       const url = state.job.html_url ?? state.run.html_url;
+      if (state.state === "stale") {
+        if (state.was === "red") {
+          lists.stale.push(
+            `- ${key}: red in ${url} (${state.run.created_at.slice(0, 10)}), ` +
+              "absent from the newest run; not tracked"
+          );
+        }
+        continue;
+      }
       if (state.state === "green") {
         if (state.recovered) {
           lists.recovered.push(
@@ -208,6 +248,9 @@ export function renderReport(repo, workflows) {
     ...section("Newly red (green on the run before)", lists.new, "Nothing turned red."),
     ...section("Still red", lists.still, "Nothing else is red."),
     ...section("Recovered (red on the run before)", lists.recovered, "Nothing recovered."),
+    ...(lists.stale.length
+      ? section("Not in the newest run (red when it last ran; ignored)", lists.stale, "")
+      : []),
     "",
   ];
 }
@@ -247,9 +290,10 @@ const short = (sha) => (sha ?? "").slice(0, 9) || "?";
  * @param {{ file: string, name: string }} workflow
  * @param {string} jobName
  * @param {ReturnType<typeof jobStates> extends Map<string, infer S> ? S : never} state
+ * @param {number | null} [previous] the closed issue that tracked this job before
  * @returns {string}
  */
-export function issueBody(repo, workflow, jobName, state) {
+export function issueBody(repo, workflow, jobName, state, previous = null) {
   const jobUrl = state.job.html_url ?? state.run.html_url;
   const range = !state.lastGreen
     ? `No green run of this job among the last ${RUN_WINDOW} develop runs of the workflow.`
@@ -268,6 +312,7 @@ export function issueBody(repo, workflow, jobName, state) {
     `- First red run: ${state.firstRed.html_url} (\`${short(state.firstRed.head_sha)}\`, ` +
       `${state.firstRed.created_at.slice(0, 10)}); ${state.streak} red run(s) in a row`,
     `- ${range}`,
+    ...(previous ? [`- Tracked before in #${previous} (closed).`] : []),
     "",
     "`scripts/internal/develop-red-tracker.mjs` keeps this issue: it updates this " +
       "description while the job stays red, comments when the failing step changes, and " +
@@ -281,22 +326,63 @@ export function issueBody(repo, workflow, jobName, state) {
 }
 
 /**
+ * Whether a closed issue keeps a red job from being filed again.
+ *
+ * An issue closed by anyone (by hand, by a fix PR's `Closes`, or by this
+ * script when the job was green) stays closed for the red results it already
+ * covered: the red run it reported, and every red run that started before it
+ * was closed. A new issue is filed only for a red run that started after the
+ * close, or for a new red streak that began after a green run.
+ *
+ * @param {object} state the job's red state (see jobStates)
+ * @param {{ body?: string, closed_at?: string | null }} closed
+ * @returns {boolean}
+ */
+export function heldByClosedIssue(state, closed) {
+  const reported = reportedState(closed.body);
+  if (reported && reported.run === String(state.run.id)) return true;
+  // Green since the run the issue reported: this is a new red streak.
+  if (reported && state.lastGreen && Number(state.lastGreen.id) > Number(reported.run)) {
+    return false;
+  }
+  if (!closed.closed_at) return false;
+  return Date.parse(state.run.created_at) < Date.parse(closed.closed_at);
+}
+
+/**
  * Decide what to do, without doing it.
  *
  * @param {string} repo owner/name
  * @param {{ file: string, name: string, states: ReturnType<typeof jobStates> }[]} workflows
- * @param {{ number: number, title: string, body: string }[]} openIssues open `ci-red` issues
- * @returns {{ type: "open" | "update" | "comment" | "close" | "defer", key: string,
- *   number?: number, title?: string, body?: string, comment?: string }[]}
+ * @param {{ number: number, title: string, body: string, state?: "open" | "closed",
+ *   closed_at?: string | null }[]} issues the `ci-red` issues, open and closed (an
+ *   issue without `state` counts as open)
+ * @returns {{ type: "open" | "update" | "comment" | "close" | "duplicate" | "hold" | "defer",
+ *   key: string, number?: number, title?: string, body?: string, comment?: string }[]}
  */
-export function planSync(repo, workflows, openIssues) {
+export function planSync(repo, workflows, issues) {
   const actions = [];
   let opened = 0;
   for (const workflow of workflows) {
     for (const [jobName, state] of workflow.states) {
       const mark = marker(workflow.file, jobName);
       const key = `${workflow.file} :: ${jobName}`;
-      const existing = openIssues.find((i) => (i.body ?? "").includes(mark));
+      const mine = issues.filter((i) => (i.body ?? "").includes(mark));
+      const open = mine.filter((i) => i.state !== "closed").sort((a, b) => a.number - b.number);
+      const closed = mine
+        .filter((i) => i.state === "closed")
+        .sort((a, b) => (b.closed_at ?? "").localeCompare(a.closed_at ?? ""));
+      const [existing, ...duplicates] = open;
+      // One job, one open issue: the oldest stays, the others are closed.
+      for (const dup of duplicates) {
+        actions.push({
+          type: "duplicate",
+          key,
+          number: dup.number,
+          comment: `Duplicate of #${existing.number}, which tracks **${jobName}**. Closing.`,
+        });
+      }
+      if (state.state === "stale") continue; // not in the newest run: history only
       if (state.state === "green") {
         if (existing) {
           actions.push({
@@ -311,16 +397,26 @@ export function planSync(repo, workflows, openIssues) {
         }
         continue;
       }
-      const body = issueBody(repo, workflow, jobName, state);
       if (!existing) {
+        const previous = closed[0];
+        if (previous && heldByClosedIssue(state, previous)) {
+          actions.push({ type: "hold", key, number: previous.number });
+          continue;
+        }
         if (opened >= MAX_OPENED_PER_SYNC) {
           actions.push({ type: "defer", key });
           continue;
         }
         opened += 1;
-        actions.push({ type: "open", key, title: issueTitle(workflow.name, jobName), body });
+        actions.push({
+          type: "open",
+          key,
+          title: issueTitle(workflow.name, jobName),
+          body: issueBody(repo, workflow, jobName, state, previous?.number ?? null),
+        });
         continue;
       }
+      const body = issueBody(repo, workflow, jobName, state);
       const reported = reportedState(existing.body);
       if (reported && reported.run === String(state.run.id)) continue; // already current
       actions.push({ type: "update", key, number: existing.number, body });
@@ -351,6 +447,13 @@ export function describeAction(action) {
       return `commented on #${action.number} (${action.key}): the failing step changed`;
     case "close":
       return `closed #${action.number} (${action.key}): green again`;
+    case "duplicate":
+      return `closed #${action.number} (${action.key}): a duplicate of the older open issue`;
+    case "hold":
+      return (
+        `left closed: #${action.number} (${action.key}) was closed and no red run ` +
+        "started since"
+      );
     default:
       return (
         `left for the next sync (${action.key}): one sync opens at most ` +
@@ -394,9 +497,36 @@ export function ghCalls(repo, action) {
         },
         { argv: ["issue", "close", String(action.number), ...r] },
       ];
+    case "duplicate":
+      return [
+        {
+          argv: ["issue", "comment", String(action.number), ...r, "-F", "-"],
+          input: action.comment,
+        },
+        { argv: ["issue", "close", String(action.number), ...r, "--reason", "not planned"] },
+      ];
     default:
       return [];
   }
+}
+
+/** Jobs read per page; a run with more jobs is read page by page. */
+const JOBS_PAGE = 100;
+
+/**
+ * Every job of one run. All pages are read: a job missing from a truncated
+ * listing would look absent from the run, and so no longer tracked.
+ */
+function runJobs(base, runId, api) {
+  const jobs = [];
+  for (let page = 1; ; page++) {
+    const res = api(`${base}/runs/${runId}/jobs?filter=latest&per_page=${JOBS_PAGE}&page=${page}`);
+    const batch = res?.jobs ?? [];
+    jobs.push(...batch);
+    const total = res?.total_count;
+    if (batch.length < JOBS_PAGE || (typeof total === "number" && jobs.length >= total)) break;
+  }
+  return jobs;
 }
 
 /**
@@ -424,10 +554,7 @@ export function readWorkflow(repo, file, currentRun, api) {
       runs.push(current);
     }
   }
-  const withJobs = runs.map((run) => ({
-    ...run,
-    jobs: api(`${base}/runs/${run.id}/jobs?filter=latest&per_page=100`)?.jobs ?? [],
-  }));
+  const withJobs = runs.map((run) => ({ ...run, jobs: runJobs(base, run.id, api) }));
   return { file, name: withJobs[0]?.name ?? file, states: jobStates(withJobs) };
 }
 
@@ -480,18 +607,19 @@ function main() {
   const api = (apiPath) => JSON.parse(gh(["api", apiPath]));
   const writeIssues = issuesEnabled();
   let workflows;
-  let openIssues = [];
+  let issues = [];
   try {
     workflows = args.workflows.map((file) => readWorkflow(args.repo, file, args.run, api));
     if (writeIssues) {
       // The REST listing, not the search-backed `gh issue list`: a just-created
-      // issue can be missing from search, which would open a duplicate.
-      openIssues = JSON.parse(
+      // issue can be missing from search, which would open a duplicate. Closed
+      // issues too: one closed by hand is not filed again for the same red run.
+      issues = JSON.parse(
         gh([
           "api",
           "--paginate",
           "--slurp",
-          `repos/${args.repo}/issues?labels=${LABEL}&state=open&per_page=100`,
+          `repos/${args.repo}/issues?labels=${LABEL}&state=all&per_page=100`,
         ])
       )
         .flat()
@@ -510,7 +638,7 @@ function main() {
       `Report only: no issue is opened, edited or closed (${ISSUES_SWITCH} is not \`true\`).`
     );
   } else {
-    const actions = planSync(args.repo, workflows, openIssues);
+    const actions = planSync(args.repo, workflows, issues);
     out.push("### Tracking issues", "");
     if (actions.some((a) => a.type === "open") && !args.dryRun) {
       try {
@@ -535,6 +663,10 @@ function main() {
         out.push(`- dry run, not done: ${line}`);
         continue;
       }
+      if (action.type === "hold") {
+        out.push(`- ${line}`);
+        continue;
+      }
       try {
         for (const call of ghCalls(args.repo, action)) gh(call.argv, call.input);
         out.push(`- ${line}`);
@@ -543,7 +675,7 @@ function main() {
         out.push(`- FAILED (${String(e.stderr ?? e.message).trim()}): ${line}`);
       }
     }
-    if (actions.length === 0) out.push("Every tracking issue is current.");
+    if (actions.every((a) => a.type === "hold")) out.push("Every tracking issue is current.");
   }
   console.log(out.join("\n"));
   if (args.summary) appendFileSync(args.summary, out.join("\n") + "\n");
