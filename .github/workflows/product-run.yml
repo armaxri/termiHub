@@ -9,17 +9,15 @@ name: Product Run (Linux, unattended)
 # `--unattended`: the steps that need a person (fingerprint, physical devices)
 # and the ones whose setup input is missing are reported as "not tested".
 #
-# DISPATCH-ONLY FOR NOW. The product run has never run on a runner, and a first
-# scheduled run would most likely be red and add to the heartbeat's noise. Run
-# it by hand until it is green:
+# A WEEKLY LANE (Saturdays, after the release dry run) since its first green
+# run (49017163391, 2026-12-12): scheduled-dispatch.yml dispatches it from the
+# product-run.yml entry in scripts/internal/scheduled-lanes.mjs and the
+# heartbeat watches it. Start it by hand any time:
 #
 #   gh workflow run product-run.yml --ref develop
 #
-# Then give it its weekly slot (one change, see docs/testing.md -> "Product run
-# in CI"): add it as a weekly lane to scripts/internal/scheduled-lanes.mjs.
-# scheduled-dispatch.yml then dispatches it and the heartbeat watches it. Do
-# NOT add a `schedule:` here: a cron fires only from main's copy of this file
-# and would run main's YAML (#4847).
+# Do NOT add a `schedule:` here: a cron fires only from main's copy of this
+# file and would run main's YAML (#4847).
 #
 # It builds nothing: the app, the dev agent and the RDP sidecar with its
 # scripted server come from Dev Build's `test-app-linux-x64` artifact

@@ -330,9 +330,11 @@ describe("post-merge-smoke.yml", () => {
 });
 
 describe("product-run.yml", () => {
-  it("is dispatch-only: no schedule, and not a registered lane yet", () => {
+  it("has no schedule of its own: a weekly lane scheduled-dispatch dispatches", () => {
     expect(triggersOf(PRODUCT_RUN).sort()).toEqual(["push", "workflow_dispatch"]);
-    expect(LANES.some((l) => l.file === "product-run.yml")).toBe(false);
+    // First green run 49017163391 (2026-12-12) made it a weekly lane (#7310).
+    const lane = LANES.find((l) => l.file === "product-run.yml");
+    expect(lane).toMatchObject({ cadence: "weekly", dispatch: true, ownSchedule: false });
     // The push trigger only registers the workflow: the run itself is dispatched.
     expect(jobBody(PRODUCT_RUN, "product-run")).toMatch(
       /^ {4}if: github\.event_name == 'workflow_dispatch'$/m

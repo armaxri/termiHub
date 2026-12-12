@@ -354,34 +354,20 @@ step fails the job. The job summary lists the counts and every step that did not
 pass; the page, `results.json`, the screenshots and the UI-review hand-off are
 uploaded as the `product-run` artifact.
 
-It is **dispatch-only for now**: the product run had never run on a runner, so
-it is proven by hand first.
+It is a **weekly lane** (Saturdays, `11 8 * * 6`, after the release dry run):
+`scheduled-dispatch.yml` dispatches it from the `product-run.yml` entry in
+`LANES` (`scripts/internal/scheduled-lanes.mjs`), and the heartbeat watches it.
+It was dispatch-only until its first green run (49017163391, 2026-12-12). Start
+it by hand any time:
 
 ```bash
 gh workflow run product-run.yml --ref develop
 ```
 
-Once a dispatched run is green, give it its weekly slot by adding this lane to
-`LANES` in `scripts/internal/scheduled-lanes.mjs` (and `product run (#7310)` to
-the comment of that cron in `.github/workflows/scheduled-dispatch.yml`):
-
-```js
-{
-  // The unattended product run (#7310), Saturdays after the release dry run.
-  file: "product-run.yml",
-  cadence: "weekly",
-  cron: "11 8 * * 6",
-  dispatch: true,
-  ownSchedule: false,
-  sources: [DEVELOP_DISPATCH],
-},
-```
-
-`scheduled-dispatch.yml` then dispatches it and the heartbeat watches it. Do not
-add a `schedule:` to `product-run.yml` itself: a cron fires only from `main`'s
-copy of the file and would run `main`'s YAML (#4847). The test
-`test-app-artifact.test.mjs` asserts that the lane is not registered yet; change
-that assertion in the same commit.
+Do not add a `schedule:` to `product-run.yml` itself: a cron fires only from
+`main`'s copy of the file and would run `main`'s YAML (#4847).
+`test-app-artifact.test.mjs` asserts the lane is registered and the file has no
+schedule of its own.
 
 - **Writing a phase:** a `SystemTest` suite with `ProductRunUi` first in its bases (`termihub_harness/product_run`) wraps each check in `with self.step(id, title, expect=...)`. A failed step fails only that step; the test fails at the end of its call phase. See `tests/system/tests/test_product_run.py`.
 
