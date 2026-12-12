@@ -149,7 +149,9 @@ pub const SERIAL_LINE_NOT_SUPPORTED: i64 = -32032;
 /// #7397): by `request.cancel`, or by `agent.shutdown`, which cancels every
 /// connect still in flight — such as one waiting for a one-time code. The
 /// half-made connection is gone from the agent host. The desktop shows the
-/// connect as cancelled, not as failed.
+/// connect as cancelled, not as failed. From protocol 0.61.0 (#7429) a
+/// `service.start` answers it too when a `service.stop` of its instance, or a
+/// newer start of it, cancelled the start in flight: the instance is stopped.
 pub const REQUEST_CANCELLED: i64 = -32033;
 
 /// Optional structured `data` of a [`SESSION_CREATION_FAILED`] error from

@@ -289,3 +289,44 @@ fn a_stop_owed_before_a_restart_shows_as_stopping() {
         HttpMonitorStatus::Stopping
     );
 }
+
+// ─── A start cancelled by a stop (#7429) ─────────────────────────────────────
+
+/// Stop pressed while the agent starts the monitor, then the start fails: the
+/// row reads stopped, not "could not start it".
+#[test]
+fn a_failed_start_stopped_meanwhile_is_not_a_refusal() {
+    let monitors = AgentMonitors::with(HostedServices::default());
+    monitors.list(on_edge("m"));
+    let ticket = monitors.hosted.begin("m").expect("not busy");
+    assert_eq!(monitors.hosted.stop("m"), StopPlan::StartWillStop);
+    let error = TerminalError::RemoteError("Service start failed: boom".into());
+    assert_eq!(monitors.start_failed(ticket, &error), None);
+}
+
+/// From protocol 0.61.0 an agent answers a start that a stop cancelled with
+/// `REQUEST_CANCELLED`, read as `Cancelled` (another client stopped it): the
+/// row reads stopped, with no reason.
+#[test]
+fn a_start_the_agent_cancelled_is_not_a_refusal() {
+    let monitors = AgentMonitors::with(HostedServices::default());
+    monitors.list(on_edge("m"));
+    let ticket = monitors.hosted.begin("m").expect("not busy");
+    assert_eq!(
+        monitors.start_failed(ticket, &TerminalError::Cancelled),
+        None
+    );
+    assert!(!monitors.hosted.any(), "nothing runs there");
+    assert!(monitors.hosted.begin("m").is_ok(), "it can start again");
+}
+
+/// Any other failure still says why on the row.
+#[test]
+fn a_start_the_agent_refused_is_a_refusal() {
+    let monitors = AgentMonitors::with(HostedServices::default());
+    monitors.list(on_edge("m"));
+    let ticket = monitors.hosted.begin("m").expect("not busy");
+    let error = TerminalError::RemoteError("Service start failed: boom".into());
+    let reason = monitors.start_failed(ticket, &error).expect("a refusal");
+    assert!(reason.contains("could not start it"), "{reason}");
+}

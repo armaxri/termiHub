@@ -284,6 +284,11 @@ pub enum ServiceError {
     /// No service with the requested id is registered.
     #[error("Unknown service: {0}")]
     Unknown(String),
+
+    /// The start was cancelled before it completed, by a stop or by a newer
+    /// start of the same instance (#7429). Nothing runs because of it.
+    #[error("Service start cancelled: {0}")]
+    Cancelled(String),
 }
 
 #[cfg(test)]

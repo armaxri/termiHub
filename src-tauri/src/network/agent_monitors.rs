@@ -18,9 +18,12 @@ use termihub_core::util::entry_extra::without_extra;
 use termihub_core::util::service_host::ServiceHost;
 
 use crate::agent_service::hosted::{
-    Change, Finished, HostedKind, HostedServices, Reading, Sample, Target, View,
+    Change, Finished, HostedKind, HostedServices, Outcome, Reading, Sample, Target, Ticket, View,
 };
-use crate::agent_service::{not_reachable_reason, stopping_reason, unanswered_start_failed};
+use crate::agent_service::{
+    agent_start_error, not_reachable_reason, stopping_reason, unanswered_start_failed,
+};
+use crate::utils::errors::TerminalError;
 
 use super::http_monitor::{
     HttpCheckResult, HttpMonitorConfig, HttpMonitorState, HttpMonitorStatus,
@@ -266,6 +269,18 @@ impl AgentMonitors {
     /// What to ask the agents on this tick, and whether anything is left.
     pub(super) fn targets(&self) -> (Vec<Target<Seen>>, bool) {
         (self.hosted.targets(), self.hosted.any())
+    }
+
+    /// End a start the agent answered with `error`: the reason its row shows,
+    /// or `None` when it reads as stopped (#7429). That is when a stop was
+    /// pressed meanwhile, or when the agent cancelled the start because a stop
+    /// of it arrived (`REQUEST_CANCELLED`, protocol 0.61.0).
+    pub(super) fn start_failed(&self, ticket: Ticket, error: &TerminalError) -> Option<String> {
+        let finished = self.hosted.finish(ticket, Outcome::Failed, Instant::now());
+        if finished == Finished::Stopped || matches!(error, TerminalError::Cancelled) {
+            return None;
+        }
+        Some(agent_start_error(error).text)
     }
 
     /// End a start; a stop pressed meanwhile is the caller's to send.

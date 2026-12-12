@@ -104,3 +104,12 @@ fn answers_carry_the_cancel_requests_own_id() {
     assert_eq!(invalid["id"], 6);
     assert_eq!(invalid["error"]["code"], INVALID_PARAMS);
 }
+
+#[test]
+fn a_service_stop_is_peeked_by_its_instance() {
+    let stop =
+        r#"{"jsonrpc":"2.0","id":3,"method":"service.stop","params":{"instanceId":"srv-1"}}"#;
+    assert_eq!(Peeked::of(stop), Peeked::ServiceStop("srv-1".to_string()));
+    let bad = r#"{"jsonrpc":"2.0","id":3,"method":"service.stop","params":{}}"#;
+    assert_eq!(Peeked::of(bad), Peeked::Other);
+}

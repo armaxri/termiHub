@@ -17,10 +17,12 @@ use std::collections::HashMap;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use termihub_core::protocol::errors::INVALID_PARAMS;
-use termihub_core::protocol::methods::{RequestCancelParams, RequestCancelResult};
+use termihub_core::protocol::methods::{
+    RequestCancelParams, RequestCancelResult, ServiceStopParams,
+};
 use tokio_util::sync::CancellationToken;
 
-use crate::protocol::methods::{AGENT_SHUTDOWN, CONNECTION_CREATE, REQUEST_CANCEL};
+use crate::protocol::methods::{AGENT_SHUTDOWN, CONNECTION_CREATE, REQUEST_CANCEL, SERVICE_STOP};
 
 /// What the loop does with a line before it schedules it.
 #[derive(Debug, PartialEq)]
@@ -36,6 +38,9 @@ pub(super) enum Peeked {
         /// The params, if they parse.
         params: Option<RequestCancelParams>,
     },
+    /// A `service.stop` of this instance: cancel its start in flight first
+    /// (#7429), then schedule it as usual.
+    ServiceStop(String),
     /// Anything else.
     Other,
 }
@@ -51,6 +56,12 @@ struct Head<'a> {
 }
 
 #[derive(Deserialize)]
+struct StopLine {
+    #[serde(default)]
+    params: Option<ServiceStopParams>,
+}
+
+#[derive(Deserialize)]
 struct CancelLine {
     #[serde(default)]
     params: Option<RequestCancelParams>,
@@ -58,12 +69,17 @@ struct CancelLine {
 
 impl Peeked {
     /// Classify `line`. Cheap for the lines that matter least: a line that
-    /// names none of the three methods (terminal input, file chunks) is not
+    /// names none of the four methods (terminal input, file chunks) is not
     /// parsed.
     pub(super) fn of(line: &str) -> Self {
-        if ![CONNECTION_CREATE, AGENT_SHUTDOWN, REQUEST_CANCEL]
-            .iter()
-            .any(|m| line.contains(m))
+        if ![
+            CONNECTION_CREATE,
+            AGENT_SHUTDOWN,
+            REQUEST_CANCEL,
+            SERVICE_STOP,
+        ]
+        .iter()
+        .any(|m| line.contains(m))
         {
             return Self::Other;
         }
@@ -79,6 +95,10 @@ impl Peeked {
                     .ok()
                     .and_then(|l| l.params),
             },
+            (Some(SERVICE_STOP), _) => serde_json::from_str::<StopLine>(line)
+                .ok()
+                .and_then(|l| l.params)
+                .map_or(Self::Other, |p| Self::ServiceStop(p.instance_id)),
             _ => Self::Other,
         }
     }

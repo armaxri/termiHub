@@ -339,7 +339,12 @@ use termihub_core::monitoring::{
 /// with creates running side by side the desktop shows it on the tab that
 /// asked. An older desktop ignores the member; with an older agent the desktop
 /// keeps attributing a round to its earliest create in flight.
-const AGENT_PROTOCOL_VERSION: &str = "0.60.0";
+/// Bumped to 0.61.0 for a behaviour change (#7429): a slow `service.start`
+/// no longer holds up requests for other service instances, a
+/// `service.status` of an instance still starting reports `starting`, and a
+/// `service.stop` cancels a start of its instance in flight instead of
+/// waiting for it; the start answers `REQUEST_CANCELLED`. No new message.
+const AGENT_PROTOCOL_VERSION: &str = "0.61.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -760,6 +765,14 @@ impl crate::io::transport::RequestHandler for AgentHandler {
             .into_iter()
             .map(|session| session.id)
             .collect()
+    }
+
+    async fn cancel_service_start(&self, instance_id: &str) {
+        // Only for a connection that may stop services: an uninitialized one's
+        // stop is refused, so it must not cancel anything either.
+        if self.services_attached.load(Ordering::Acquire) {
+            self.service_registry.cancel_start(instance_id).await;
+        }
     }
 }
 
@@ -2826,7 +2839,13 @@ fn register_service_start(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow
         let snapshot = registry
             .start(&p.instance_id, &p.service_id, p.config)
             .await
-            .map_err(|e| rpc_err(errors::SERVICE_START_FAILED, e.to_string()))?;
+            .map_err(|e| match e {
+                // Stopped while it started (#7429): cancelled, not failed.
+                termihub_core::service::ServiceError::Cancelled(_) => {
+                    rpc_err(errors::REQUEST_CANCELLED, e.to_string())
+                }
+                e => rpc_err(errors::SERVICE_START_FAILED, e.to_string()),
+            })?;
         to_result_value(&ServiceStartResult {
             status: snapshot.status,
             state: snapshot.state,
@@ -4449,11 +4468,12 @@ mod tests {
     /// replacing `connection.files.rename` with its `fileReplace`
     /// capability (#7361), 0.58.0 session-less requests ordered only
     /// with what they work on (#7365), 0.59.0 `request.cancel` with its
-    /// `requestCancel` capability (#7397), and 0.60.0 the `createId` of a
-    /// relayed prompt round (#7409).
+    /// `requestCancel` capability (#7397), 0.60.0 the `createId` of a
+    /// relayed prompt round (#7409), and 0.61.0 a `service.stop` that cancels
+    /// a start in flight (#7429).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.60.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.61.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
