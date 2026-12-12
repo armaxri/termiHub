@@ -38,6 +38,24 @@ dependencies = [
     "pyobjc-framework-ApplicationServices>=10.0; sys_platform == 'darwin'",
 ]
 
+[dependency-groups]
+# Pinned linter for the undefined-name check (#7396). Not a default group: the
+# pytest wrapper never installs it; the lint runs it with `--only-group lint`
+# (scripts/check.sh and the System-Test Harness CI job), so local and CI use the
+# same ruff from uv.lock.
+lint = ["ruff==0.17.7"]
+
+[tool.ruff]
+# Lint scope = the harness package, the test modules and the root conftest.
+include = ["termihub_harness/**/*.py", "tests/**/*.py", "conftest.py"]
+extend-exclude = ["artifacts"]
+
+[tool.ruff.lint]
+# Pyflakes correctness checks only, no style (#7396). F821/F822/F823 catch a
+# missing import (a NameError that otherwise surfaces only on the nightly leg
+# that runs the test); F401/F811 catch unused and shadowed imports.
+select = ["F401", "F811", "F821", "F822", "F823"]
+
 [tool.uv]
 # The harness (`termihub_harness`) is imported via `pythonpath = ["."]`, not
 # installed as a distribution — so uv manages only the dependencies and the
