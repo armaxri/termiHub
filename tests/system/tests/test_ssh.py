@@ -426,7 +426,7 @@ class TestSshServerDisconnect(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptU
         assert self.find_tab(name) is not None
 
     # ── MT-SSH-24 / MT-SSH-25: view mode after a server-side drop ────────────
-    def test_view_mode_keeps_scrollback_and_enter_offers_reconnect(self):
+    def test_view_mode_keeps_scrollback_and_enter_reconnects(self):
         marker = "TH_VIEWMODE_SCROLLBACK_4417"
         tab_id = self._connect_and_drop(unique_name("ssh-viewmode"), marker=marker)
 
@@ -449,38 +449,19 @@ class TestSshServerDisconnect(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptU
             "view mode must keep the pre-disconnect scrollback"
         )
 
-        # MT-SSH-25: Enter in view mode offers a reconnect instead of typing into
-        # the dead session. xterm only handles keydown on its hidden input, which
-        # the terminal tags per tab for the bridge.
+        # MT-SSH-25: the banner says "Press Enter to reconnect.", so Enter in the
+        # dead terminal reconnects at once, as the banner's button does (#7439),
+        # instead of typing into the dead session. xterm only handles keydown on
+        # its hidden input, which the terminal tags per tab for the bridge.
+        assert "Press Enter to reconnect" in banner, banner
         terminal_input = f"terminal-input-{tab_id}"
         self.driver.press_key("Enter", terminal_input)
-        self.wait(
-            lambda: self.driver.exists("terminal-reconnect-prompt"),
-            what="the reconnect prompt after Enter in view mode",
-        )
-        assert "Would you like to reconnect?" in self.driver.get_text(
-            "terminal-reconnect-prompt"
-        )
-        assert self.driver.exists("terminal-reconnect-prompt-reconnect-btn")
-
-        # "Stay in view mode" closes the prompt and leaves the tab in view mode.
-        self.driver.click("terminal-reconnect-prompt-stay-btn")
-        self.wait(
-            lambda: not self.driver.exists("terminal-reconnect-prompt"),
-            what="the reconnect prompt to close",
-        )
-        assert self.driver.exists("terminal-view-mode-banner")
-        assert marker in self.driver.read_terminal(tab_id)
-
-        # Enter again re-offers it; "Reconnect" starts a fresh session in the tab.
-        self.driver.press_key("Enter", terminal_input)
-        self.wait(
-            lambda: self.driver.exists("terminal-reconnect-prompt"),
-            what="the reconnect prompt a second time",
-        )
-        self.driver.click("terminal-reconnect-prompt-reconnect-btn")
 
         def reconnected() -> bool:
+            # Builds before #7439 asked first in a "reconnect?" modal; confirm it
+            # if one shows, so the harness grades either build.
+            if self.driver.exists("terminal-reconnect-prompt-reconnect-btn"):
+                self.driver.click("terminal-reconnect-prompt-reconnect-btn")
             # The credential may or may not be re-requested; answer it if asked.
             if self.password_prompt_open():
                 self.handle_password_prompt()
