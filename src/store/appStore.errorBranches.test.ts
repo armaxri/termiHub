@@ -284,7 +284,7 @@ describe("appStore — attachPersistentSession error/guard branches", () => {
 });
 
 describe("appStore — stopPersistentSession error branch", () => {
-  it("keeps the 'stopping' state (logs only) when the stop API rejects", async () => {
+  it("restores the prior state and resolves to the error when the stop API rejects (#7407)", async () => {
     useAppStore.setState({
       persistentSessions: {
         "conn-1": {
@@ -297,10 +297,14 @@ describe("appStore — stopPersistentSession error branch", () => {
     });
     mockStopPersistentSession.mockRejectedValueOnce(new Error("stop failed"));
 
-    await useAppStore.getState().stopPersistentSession("conn-1");
+    const failure = await useAppStore.getState().stopPersistentSession("conn-1");
 
     expect(mockStopPersistentSession).toHaveBeenCalledWith("conn-1");
-    expect(useAppStore.getState().persistentSessions["conn-1"].state).toBe("stopping");
+    expect(failure?.message).toBe("stop failed");
+    // The session still runs: the row must not sit in "stopping" for good.
+    const entry = useAppStore.getState().persistentSessions["conn-1"];
+    expect(entry.state).toBe("running");
+    expect(entry.errorMessage).toBe("stop failed");
   });
 });
 

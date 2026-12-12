@@ -19,7 +19,7 @@ describe("stopAgentSession (#7124)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAppStore.setState(useAppStore.getInitialState());
-    stopPersistent = vi.fn(() => Promise.resolve());
+    stopPersistent = vi.fn(() => Promise.resolve(null as Error | null));
     useAppStore.setState({
       stopPersistentSession: stopPersistent as never,
       persistentSessions: {
@@ -44,6 +44,14 @@ describe("stopAgentSession (#7124)", () => {
   it("stops a tracked background session through its run state", async () => {
     await stopAgentSession("a1", { sessionId: "x", definitionId: "def-bg" });
     expect(stopPersistent).toHaveBeenCalledWith("a1:def-bg");
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("rejects when the background-session stop could not reach the agent (#7407)", async () => {
+    stopPersistent.mockResolvedValueOnce(new Error("still running on agent a1"));
+    await expect(
+      stopAgentSession("a1", { sessionId: "x", definitionId: "def-bg" })
+    ).rejects.toThrow("still running on agent a1");
     expect(close).not.toHaveBeenCalled();
   });
 

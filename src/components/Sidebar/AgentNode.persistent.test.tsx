@@ -22,6 +22,7 @@ import type { AgentDefinitionInfo } from "@/services/api";
 import { attachPersistentTab, startPersistentSession, stopPersistentSession } from "@/services/api";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { collectLiveTabs } from "@/store/layoutHelpers";
+import { toast } from "@/components/ui";
 
 vi.mock("@dnd-kit/sortable", () => ({
   useSortable: () => ({
@@ -62,6 +63,7 @@ vi.mock("@/components/ui", async (importOriginal) => {
     toast: {
       success: vi.fn(),
       error: vi.fn(),
+      failure: vi.fn(),
       loading: vi.fn(),
       dismiss: vi.fn(),
       promise: vi.fn(),
@@ -281,6 +283,26 @@ describe("AgentNode — persistent-session row actions (#5322)", () => {
     // A stopping session offers neither Start nor Attach/Stop.
     expect(q(`persistent-start-${DEF_ID}`)).toBeNull();
     expect(q(`persistent-stop-${DEF_ID}`)).toBeNull();
+  });
+
+  it("a Stop that cannot reach the agent is reported and leaves the row running (#7407)", async () => {
+    seed(runningEntry());
+    await render();
+    vi.mocked(stopPersistentSession).mockRejectedValueOnce(
+      new Error("Background session r1 is still running on agent a1")
+    );
+
+    await click(q(`persistent-stop-${DEF_ID}`));
+    await click(q("confirm-stop-session-confirm"));
+    await flushAsync();
+
+    expect(toast.failure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: expect.stringContaining("Build Shell"),
+        reason: expect.objectContaining({ message: expect.stringContaining("still running") }),
+      })
+    );
+    expect(useAppStore.getState().persistentSessions[CONNECTION_ID].state).toBe("running");
   });
 
   it("double-clicking a stopped persistent row starts the session and attaches a tab", async () => {

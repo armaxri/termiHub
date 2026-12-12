@@ -2057,10 +2057,18 @@ export function AgentNode({
   const [pendingStop, setPendingStop] = useState<{ name: string; stop: () => void } | null>(null);
   const handleStopPersistent = useCallback(
     (_agentId: string, def: AgentDefinitionInfo) => {
-      setPendingStop({
-        name: def.name,
-        stop: () => void stopPersistentSession(`${agent.id}:${def.id}`),
-      });
+      const stop = (): void => {
+        // A stop that could not reach the agent is reported (#7407).
+        void stopPersistentSession(`${agent.id}:${def.id}`).then((failure) => {
+          if (!failure) return;
+          toast.failure({
+            title: tf("agent.session.stopFailed", { name: def.name }),
+            reason: failure,
+            retry: stop,
+          });
+        });
+      };
+      setPendingStop({ name: def.name, stop });
     },
     [agent.id, stopPersistentSession]
   );
