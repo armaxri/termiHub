@@ -63,9 +63,8 @@ fn a_start_stopped_meanwhile_that_the_agent_cancels_reads_as_stopped() {
 #[test]
 fn a_start_the_agent_cancelled_reads_as_stopped() {
     let (dir, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let agent = Arc::new(
-        FakeAgent::default().on(SERVICE_START, Step::error(|| TerminalError::Cancelled)),
-    );
+    let agent =
+        Arc::new(FakeAgent::default().on(SERVICE_START, Step::error(|| TerminalError::Cancelled)));
     write(
         dir.path(),
         vec![server("web", root.path(), Some(on_agent("edge")))],

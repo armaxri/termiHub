@@ -761,6 +761,13 @@ impl<R: Runtime> EmbeddedServerManager<R> {
                     return Ok(());
                 }
             }
+            // The agent cancelled the start because a stop of it arrived
+            // (protocol 0.61.0, #7429): stopped, not failed.
+            Err(TerminalError::Cancelled) => {
+                self.finish(ticket, Outcome::Failed, server_id);
+                self.announce();
+                return Ok(());
+            }
             Err(e) => {
                 let reason = agent_start_error(&e);
                 return failed(self, ticket, reason);

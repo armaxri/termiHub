@@ -312,7 +312,10 @@ fn a_start_the_agent_cancelled_is_not_a_refusal() {
     let monitors = AgentMonitors::with(HostedServices::default());
     monitors.list(on_edge("m"));
     let ticket = monitors.hosted.begin("m").expect("not busy");
-    assert_eq!(monitors.start_failed(ticket, &TerminalError::Cancelled), None);
+    assert_eq!(
+        monitors.start_failed(ticket, &TerminalError::Cancelled),
+        None
+    );
     assert!(!monitors.hosted.any(), "nothing runs there");
     assert!(monitors.hosted.begin("m").is_ok(), "it can start again");
 }
