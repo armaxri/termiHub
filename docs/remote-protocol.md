@@ -445,7 +445,7 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                                     |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                                      |
 
-**0.61.0 (behaviour, minor)** — no new message. A slow [`service.start`](#servicestart) (a service whose start waits on a connect timeout, say) no longer holds up requests for other service instances (#7429): the agent reserves the instance, answers [`service.list`](#servicelist), `service.start`, [`service.status`](#servicestatus) and [`service.stop`](#servicestop) of every other instance meanwhile, and a `service.status` of the instance still starting reports `{ "state": "starting" }`. **A `service.stop` of an instance whose start is in flight cancels that start** instead of waiting for it, even though [Ordering](#ordering) puts the stop behind the start in their lane: the start answers `-32018` (Service start failed) once the half-started service is torn down, and the stop answers `stopped: true`. A re-sent identical `service.start` while one is in flight waits for that one and answers with its outcome. There is **no capability flag and nothing to negotiate**: with an older agent a stop waits for the start and then stops the running instance, which a desktop reads the same way. The desktop still requests `0.24.0`.
+**0.61.0 (behaviour, minor)** — no new message. A slow [`service.start`](#servicestart) (a service whose start waits on a connect timeout, say) no longer holds up requests for other service instances (#7429): the agent reserves the instance, answers [`service.list`](#servicelist), `service.start`, [`service.status`](#servicestatus) and [`service.stop`](#servicestop) of every other instance meanwhile, and a `service.status` of the instance still starting reports `{ "state": "starting" }`. **A `service.stop` of an instance whose start is in flight cancels that start** instead of waiting for it, even though [Ordering](#ordering) puts the stop behind the start in their lane: the start answers `-32033` (Request cancelled) once the half-started service is torn down, and the stop answers `stopped: true`. A desktop reads that start as stopped, not as failed. A re-sent identical `service.start` while one is in flight waits for that one and answers with its outcome. There is **no capability flag and nothing to negotiate**: with an older agent a stop waits for the start and then stops the running instance, which a desktop reads the same way. The desktop still requests `0.24.0`.
 
 **0.60.0 (additive, minor)** — an [`ssh.keyboard_interactive.prompt`](#sshkeyboard_interactiveprompt) round that a [`connection.create`](#connectioncreate)'s connect asks carries that create's JSON-RPC `id` as `createId` (#7409). Creates run side by side, so the desktop shows the round on the tab whose connect asked. An older desktop ignores the member; with an older agent the desktop keeps attributing a round to its earliest create in flight. The desktop still requests `0.24.0`.
 
@@ -4176,7 +4176,7 @@ Start an embedded server on the agent. The agent creates the `serviceId` server 
 
 A start for an `instanceId` the agent already hosts is not an error (#3910). If the instance is running with the same `serviceId` and `config`, the call is idempotent: the instance keeps running (a paused monitor resumes) and its current status is returned. A restarted desktop re-sends its starts this way. With a different `serviceId` or `config`, the agent stops the hosted instance and starts the new one in its place. A `--listen` agent shares its hosted services across its connections, so a service a previous connection started stays reachable.
 
-A start can take a while. From 0.61.0 (#7429) it holds up nothing but its own instance: requests for other instances are answered meanwhile, and a [`service.status`](#servicestatus) of the instance reports `{ "state": "starting" }` until the start ends. The same start sent again while one is in flight waits for that one and answers with its outcome; a start with a different `serviceId` or `config` cancels it and takes its place. A [`service.stop`](#servicestop) of the instance cancels the start, which then fails with `-32018`.
+A start can take a while. From 0.61.0 (#7429) it holds up nothing but its own instance: requests for other instances are answered meanwhile, and a [`service.status`](#servicestatus) of the instance reports `{ "state": "starting" }` until the start ends. The same start sent again while one is in flight waits for that one and answers with its outcome; a start with a different `serviceId` or `config` cancels it and takes its place. A [`service.stop`](#servicestop) of the instance cancels the start, which then answers `-32033` (Request cancelled); the replaced start of a changed one answers the same.
 
 **Request:**
 
@@ -4224,6 +4224,7 @@ A start can take a while. From 0.61.0 (#7429) it holds up nothing but its own in
 **Errors:**
 
 - `-32018` Service start failed (bad config, port bind failure, or unknown `serviceId`)
+- `-32033` Request cancelled: a [`service.stop`](#servicestop) of the instance, or a start with a different `serviceId` or `config`, cancelled this start in flight (0.61.0+). Nothing runs because of it
 - `-32602` Invalid params (malformed request)
 
 ---
@@ -4232,7 +4233,7 @@ A start can take a while. From 0.61.0 (#7429) it holds up nothing but its own in
 
 Stop an agent-hosted embedded server by its desktop `instanceId`. Idempotent — stopping an unknown instance is not an error; `stopped` is simply `false`.
 
-A stop of an instance whose [`service.start`](#servicestart) is still in flight cancels that start (0.61.0, #7429): the half-started service is torn down, the start answers `-32018`, and the stop answers `stopped: true`. The agent does this as soon as it reads the stop, though the stop is ordered after the start in their lane (see [Ordering](#ordering)); an older agent waits for the start and then stops the running instance.
+A stop of an instance whose [`service.start`](#servicestart) is still in flight cancels that start (0.61.0, #7429): the half-started service is torn down, the start answers `-32033` (Request cancelled), and the stop answers `stopped: true`. The agent does this as soon as it reads the stop, though the stop is ordered after the start in their lane (see [Ordering](#ordering)); an older agent waits for the start and then stops the running instance.
 
 **Request:**
 
@@ -5300,41 +5301,41 @@ For serial sessions:
 
 ### Application Errors
 
-| Code     | Message                     | Description                                                                                                                  |
-| -------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `-32001` | Session not found           | No session with the given ID                                                                                                 |
-| `-32002` | Version not supported       | Protocol version mismatch                                                                                                    |
-| `-32003` | Session creation failed     | Could not create the session (e.g., shell binary not found, serial port open failed)                                         |
-| `-32004` | Session limit reached       | Agent has reached `max_sessions`                                                                                             |
-| `-32005` | Invalid configuration       | Invalid config values (e.g., invalid baud rate, negative cols/rows)                                                          |
-| `-32006` | Session not running         | Session exists but has exited                                                                                                |
-| `-32007` | Not initialized             | Agent has not been initialized yet (must call `initialize` first)                                                            |
-| `-32008` | Connection not found        | No connection with the given ID                                                                                              |
-| `-32009` | Folder not found            | No folder with the given ID                                                                                                  |
-| `-32010` | File not found              | The file or directory was not found                                                                                          |
-| `-32011` | Permission denied           | Permission denied for the requested file operation                                                                           |
-| `-32012` | File operation failed       | A file operation failed (I/O error, docker exec failure, etc.)                                                               |
-| `-32013` | File browsing not supported | File browsing is not supported for this connection type (e.g., serial)                                                       |
-| `-32014` | Monitoring error            | A monitoring operation failed (collection error, SSH failure, etc.)                                                          |
-| `-32015` | Shutdown error              | An error occurred during agent shutdown                                                                                      |
-| `-32016` | Deferred update failed      | A deferred agent update failed to apply (binary swap / re-exec, or non-Unix)                                                 |
-| `-32017` | Tunnel start failed         | An agent-hosted SSH tunnel failed to start (SSH connect or bind error)                                                       |
-| `-32018` | Service start failed        | An agent-hosted embedded server failed to start (bad config, port bind, or unknown type)                                     |
-| `-32019` | Process operation failed    | A `connection.processes.*` call failed: exec/transport error, no such process, permission denied, or an undeliverable signal |
-| `-32020` | Process not supported       | The connection's backend has no process management, or the agent-hosted session cannot serve it (older agent or daemon)      |
-| `-32021` | Update signature rejected   | An agent update's Ed25519 signature is missing, malformed, or does not verify (AGT-005)                                      |
-| `-32022` | Tool run rejected           | A streaming `tool.start` was refused: unknown tool, duplicate run id, concurrency limit, or no streaming on this connection  |
-| `-32023` | Session held by other       | A plain `connection.attach` was refused because another desktop holds the session; only `takeover: true` may evict it        |
-| `-32024` | Auth cancelled              | The user cancelled an agent-relayed SSH keyboard-interactive prompt; the desktop treats it as a quiet cancel                 |
-| `-32025` | Second factor failed        | An agent-authenticated SSH connection's one-time code was rejected after an earlier factor was accepted — keep the password  |
-| `-32026` | Update unauthorized         | An agent update RPC lacked the instance's update auth token (missing or wrong), or the agent has none (AGT-003)              |
-| `-32027` | Update downgrade refused    | An agent update was refused by the downgrade policy: an unpinned downgrade, a mismatched pin, or an unknown version          |
-| `-32028` | Forward connect failed      | `agent.forward.connect` could not reach its target from the agent host (refused, unresolvable, timed out)                    |
-| `-32029` | Listen auth rejected        | The `--listen` pre-RPC `auth` handshake was refused (missing, malformed, or wrong token); the agent closes the connection    |
-| `-32030` | File already exists         | A `write_range` exclusive create (`create_new`) was refused because the path exists; nothing was written (0.30.0+)           |
-| `-32031` | Serial line failed          | A `connection.serialLine` action reached the port and it refused it, or the port is being reopened (0.49.0+)                 |
-| `-32032` | Serial line not supported   | `connection.serialLine` named a session without a serial line: not serial, or started by a pre-0.49.0 session daemon         |
-| `-32033` | Request cancelled           | A `connection.create` was cancelled in flight (`request.cancel`, `agent.shutdown`); nothing of it is left (0.59.0+)          |
+| Code     | Message                     | Description                                                                                                                                                                           |
+| -------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-32001` | Session not found           | No session with the given ID                                                                                                                                                          |
+| `-32002` | Version not supported       | Protocol version mismatch                                                                                                                                                             |
+| `-32003` | Session creation failed     | Could not create the session (e.g., shell binary not found, serial port open failed)                                                                                                  |
+| `-32004` | Session limit reached       | Agent has reached `max_sessions`                                                                                                                                                      |
+| `-32005` | Invalid configuration       | Invalid config values (e.g., invalid baud rate, negative cols/rows)                                                                                                                   |
+| `-32006` | Session not running         | Session exists but has exited                                                                                                                                                         |
+| `-32007` | Not initialized             | Agent has not been initialized yet (must call `initialize` first)                                                                                                                     |
+| `-32008` | Connection not found        | No connection with the given ID                                                                                                                                                       |
+| `-32009` | Folder not found            | No folder with the given ID                                                                                                                                                           |
+| `-32010` | File not found              | The file or directory was not found                                                                                                                                                   |
+| `-32011` | Permission denied           | Permission denied for the requested file operation                                                                                                                                    |
+| `-32012` | File operation failed       | A file operation failed (I/O error, docker exec failure, etc.)                                                                                                                        |
+| `-32013` | File browsing not supported | File browsing is not supported for this connection type (e.g., serial)                                                                                                                |
+| `-32014` | Monitoring error            | A monitoring operation failed (collection error, SSH failure, etc.)                                                                                                                   |
+| `-32015` | Shutdown error              | An error occurred during agent shutdown                                                                                                                                               |
+| `-32016` | Deferred update failed      | A deferred agent update failed to apply (binary swap / re-exec, or non-Unix)                                                                                                          |
+| `-32017` | Tunnel start failed         | An agent-hosted SSH tunnel failed to start (SSH connect or bind error)                                                                                                                |
+| `-32018` | Service start failed        | An agent-hosted embedded server failed to start (bad config, port bind, or unknown type)                                                                                              |
+| `-32019` | Process operation failed    | A `connection.processes.*` call failed: exec/transport error, no such process, permission denied, or an undeliverable signal                                                          |
+| `-32020` | Process not supported       | The connection's backend has no process management, or the agent-hosted session cannot serve it (older agent or daemon)                                                               |
+| `-32021` | Update signature rejected   | An agent update's Ed25519 signature is missing, malformed, or does not verify (AGT-005)                                                                                               |
+| `-32022` | Tool run rejected           | A streaming `tool.start` was refused: unknown tool, duplicate run id, concurrency limit, or no streaming on this connection                                                           |
+| `-32023` | Session held by other       | A plain `connection.attach` was refused because another desktop holds the session; only `takeover: true` may evict it                                                                 |
+| `-32024` | Auth cancelled              | The user cancelled an agent-relayed SSH keyboard-interactive prompt; the desktop treats it as a quiet cancel                                                                          |
+| `-32025` | Second factor failed        | An agent-authenticated SSH connection's one-time code was rejected after an earlier factor was accepted — keep the password                                                           |
+| `-32026` | Update unauthorized         | An agent update RPC lacked the instance's update auth token (missing or wrong), or the agent has none (AGT-003)                                                                       |
+| `-32027` | Update downgrade refused    | An agent update was refused by the downgrade policy: an unpinned downgrade, a mismatched pin, or an unknown version                                                                   |
+| `-32028` | Forward connect failed      | `agent.forward.connect` could not reach its target from the agent host (refused, unresolvable, timed out)                                                                             |
+| `-32029` | Listen auth rejected        | The `--listen` pre-RPC `auth` handshake was refused (missing, malformed, or wrong token); the agent closes the connection                                                             |
+| `-32030` | File already exists         | A `write_range` exclusive create (`create_new`) was refused because the path exists; nothing was written (0.30.0+)                                                                    |
+| `-32031` | Serial line failed          | A `connection.serialLine` action reached the port and it refused it, or the port is being reopened (0.49.0+)                                                                          |
+| `-32032` | Serial line not supported   | `connection.serialLine` named a session without a serial line: not serial, or started by a pre-0.49.0 session daemon                                                                  |
+| `-32033` | Request cancelled           | A `connection.create` was cancelled in flight (`request.cancel`, `agent.shutdown`); nothing of it is left (0.59.0+). A `service.start` cancelled by a stop or a newer start (0.61.0+) |
 
 #### File failure data
 

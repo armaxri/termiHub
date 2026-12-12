@@ -100,8 +100,8 @@ async fn stop_during_start_cancels_the_start_cleanly() {
     assert_eq!(probe.stops(), 1, "the cancelled start is cleaned up");
     let outcome = promptly("start", slow).await.expect("join");
     assert!(
-        matches!(outcome, Err(ServiceError::StartFailed(_))),
-        "the cancelled start reports failure"
+        matches!(outcome, Err(ServiceError::Cancelled(_))),
+        "the cancelled start reports it was cancelled"
     );
     assert!(reg.status("slow-1").await.is_none());
     assert_eq!(reg.active_count().await, 0);
@@ -161,7 +161,7 @@ async fn a_changed_start_replaces_the_one_in_flight() {
     };
 
     let outcome = promptly("replaced start", first).await.expect("join");
-    assert!(matches!(outcome, Err(ServiceError::StartFailed(_))));
+    assert!(matches!(outcome, Err(ServiceError::Cancelled(_))));
     probe.release();
     let snap = second.await.expect("join").expect("the new start wins");
     assert_eq!(snap.status, ServiceStatus::Running);

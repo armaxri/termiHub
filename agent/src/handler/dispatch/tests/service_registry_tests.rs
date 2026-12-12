@@ -206,9 +206,10 @@ async fn a_slow_start_does_not_block_other_service_calls() {
             .expect("service calls waited on another service's slow start");
     };
     let (slow, ()) = tokio::join!(dispatch(&handler, "service.start", slow_params, 10), others);
-    assert!(
-        slow["error"].is_object(),
-        "the cancelled start answers with an error: {slow}"
+    assert_eq!(
+        slow["error"]["code"],
+        errors::REQUEST_CANCELLED,
+        "the cancelled start answers cancelled, not failed: {slow}"
     );
     assert_eq!(probe.stops(), 1, "the cancelled start is torn down");
     assert_eq!(services.active_count().await, 0);
@@ -283,7 +284,11 @@ async fn over_the_wire_a_stop_cancels_the_start_its_lane_waits_for() {
         replies[&2]["result"]["status"]["state"], "running",
         "{replies:?}"
     );
-    assert!(replies[&1]["error"].is_object(), "{replies:?}");
+    assert_eq!(
+        replies[&1]["error"]["code"],
+        errors::REQUEST_CANCELLED,
+        "{replies:?}"
+    );
     assert_eq!(replies[&3]["result"]["stopped"], true, "{replies:?}");
     assert_eq!(probe.stops(), 1, "the cancelled start is torn down");
     assert!(services.status("slow-1").await.is_none());

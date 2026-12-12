@@ -265,7 +265,7 @@ impl StartJob {
             None => {}
         }
         rs.shut_down().await;
-        Err(ServiceError::StartFailed(format!(
+        Err(ServiceError::Cancelled(format!(
             "the start of {instance_id} was cancelled"
         )))
     }

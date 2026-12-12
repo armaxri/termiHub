@@ -343,7 +343,7 @@ use termihub_core::monitoring::{
 /// no longer holds up requests for other service instances, a
 /// `service.status` of an instance still starting reports `starting`, and a
 /// `service.stop` cancels a start of its instance in flight instead of
-/// waiting for it; the start answers `SERVICE_START_FAILED`. No new message.
+/// waiting for it; the start answers `REQUEST_CANCELLED`. No new message.
 const AGENT_PROTOCOL_VERSION: &str = "0.61.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
@@ -2839,7 +2839,13 @@ fn register_service_start(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow
         let snapshot = registry
             .start(&p.instance_id, &p.service_id, p.config)
             .await
-            .map_err(|e| rpc_err(errors::SERVICE_START_FAILED, e.to_string()))?;
+            .map_err(|e| match e {
+                // Stopped while it started (#7429): cancelled, not failed.
+                termihub_core::service::ServiceError::Cancelled(_) => {
+                    rpc_err(errors::REQUEST_CANCELLED, e.to_string())
+                }
+                e => rpc_err(errors::SERVICE_START_FAILED, e.to_string()),
+            })?;
         to_result_value(&ServiceStartResult {
             status: snapshot.status,
             state: snapshot.state,
