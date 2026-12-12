@@ -1064,7 +1064,8 @@ impl SessionManager {
     /// Also marks agent creates owned by `connect_id` cancelled, so an OTP round
     /// an agent relays for it from now on is answered `null` (#3437). Its
     /// already-open prompts are cancelled by the command through the desktop
-    /// prompter.
+    /// prompter. An agent that serves `request.cancel` is sent one for each
+    /// such create (#7397) and tears the half-made connection down.
     pub fn cancel_connecting(&self, connect_id: &str) -> bool {
         self.agent_manager.cancel_owned_creates(connect_id);
         let token = self
