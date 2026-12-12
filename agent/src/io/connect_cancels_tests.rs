@@ -4,7 +4,8 @@ use super::*;
 
 #[test]
 fn a_create_is_peeked_by_its_id_text() {
-    let numeric = r#"{"jsonrpc":"2.0","id":7,"method":"connection.create","params":{"type":"ssh"}}"#;
+    let numeric =
+        r#"{"jsonrpc":"2.0","id":7,"method":"connection.create","params":{"type":"ssh"}}"#;
     assert_eq!(Peeked::of(numeric), Peeked::Create("7".to_string()));
     let text = r#"{"jsonrpc":"2.0","id":"7","method":"connection.create","params":{}}"#;
     assert_eq!(Peeked::of(text), Peeked::Create("\"7\"".to_string()));
@@ -61,7 +62,10 @@ fn cancel_fires_only_the_named_create_once() {
 
     cancels.finished("1");
     assert!(cancels.token("1").is_none());
-    assert!(!cancels.cancel(&json!(1)), "a finished create is not in flight");
+    assert!(
+        !cancels.cancel(&json!(1)),
+        "a finished create is not in flight"
+    );
 }
 
 #[test]
@@ -85,15 +89,16 @@ fn a_create_read_while_closing_starts_cancelled() {
 fn answers_carry_the_cancel_requests_own_id() {
     let mut cancels = ConnectCancels::default();
     cancels.register("7".into(), false);
-    let hit: Value = serde_json::from_str(
-        &cancels.answer(json!(4), Some(RequestCancelParams { id: json!(7) })),
-    )
-    .unwrap();
-    assert_eq!(hit, json!({"jsonrpc": "2.0", "id": 4, "result": {"cancelled": true}}));
-    let late: Value = serde_json::from_str(
-        &cancels.answer(json!(5), Some(RequestCancelParams { id: json!(7) })),
-    )
-    .unwrap();
+    let hit: Value =
+        serde_json::from_str(&cancels.answer(json!(4), Some(RequestCancelParams { id: json!(7) })))
+            .unwrap();
+    assert_eq!(
+        hit,
+        json!({"jsonrpc": "2.0", "id": 4, "result": {"cancelled": true}})
+    );
+    let late: Value =
+        serde_json::from_str(&cancels.answer(json!(5), Some(RequestCancelParams { id: json!(7) })))
+            .unwrap();
     assert_eq!(late["result"]["cancelled"], false);
     let invalid: Value = serde_json::from_str(&cancels.answer(json!(6), None)).unwrap();
     assert_eq!(invalid["id"], 6);

@@ -2544,11 +2544,7 @@ impl<R: Runtime> AgentConnectionManager<R> {
             correlation_id,
             unattended,
         )?;
-        self.send_create_with_id(
-            agent_id,
-            params,
-            owned.as_ref().map(|o| o.sent_id()),
-        )
+        self.send_create_with_id(agent_id, params, owned.as_ref().map(|o| o.sent_id()))
     }
 
     /// Mark the in-flight creates owned by the desktop connect `owner` cancelled

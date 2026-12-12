@@ -1337,9 +1337,10 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
                 SessionCreateError::ConnectFailed(failure) => connect_failed_err(failure),
                 // Cancelled in flight (#7397): its own code, so the desktop
                 // shows the connect as cancelled rather than failed.
-                SessionCreateError::Cancelled => {
-                    rpc_err(errors::REQUEST_CANCELLED, SessionCreateError::Cancelled.to_string())
-                }
+                SessionCreateError::Cancelled => rpc_err(
+                    errors::REQUEST_CANCELLED,
+                    SessionCreateError::Cancelled.to_string(),
+                ),
             })?;
 
         // The join line: pairs the desktop's correlation id with the agent's

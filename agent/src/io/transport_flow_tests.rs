@@ -18,16 +18,16 @@ use tokio_util::sync::CancellationToken;
 
 use super::*;
 use crate::io::request_lanes::MAX_IN_FLIGHT;
-use termihub_core::protocol::errors::REQUEST_CANCELLED;
 use crate::protocol::methods::{
     AGENT_FORWARD_CLOSE, AGENT_FORWARD_CONNECT, AGENT_FORWARD_DATA, AGENT_REQUEST_UPDATE,
     AGENT_SETTINGS_UPDATE, AGENT_SHUTDOWN, CONNECTIONS_CREATE, CONNECTIONS_LIST, CONNECTION_ATTACH,
     CONNECTION_CREATE, CONNECTION_EXIT, CONNECTION_FILES_LIST, CONNECTION_FILES_READ,
     CONNECTION_FILES_RENAME, CONNECTION_FILES_STAT, CONNECTION_FILES_WRITE_RANGE, CONNECTION_LIST,
     CONNECTION_MONITORING_DATA, CONNECTION_MONITORING_SUBSCRIBE, CONNECTION_OUTPUT,
-    CONNECTION_WRITE, HEALTH_CHECK, REQUEST_CANCEL, SERVICE_START, SERVICE_STATUS, SERVICE_STOP, TOOL_EVENT,
-    TOOL_START, TUNNEL_START, TUNNEL_STATUS, TUNNEL_STOP,
+    CONNECTION_WRITE, HEALTH_CHECK, REQUEST_CANCEL, SERVICE_START, SERVICE_STATUS, SERVICE_STOP,
+    TOOL_EVENT, TOOL_START, TUNNEL_START, TUNNEL_STATUS, TUNNEL_STOP,
 };
+use termihub_core::protocol::errors::REQUEST_CANCELLED;
 
 /// How long anything may take. Only a failing run waits this long.
 const BOUND: Duration = Duration::from_secs(10);
@@ -979,7 +979,10 @@ async fn request_cancel_ends_only_the_create_it_names() {
     lines.sort_by_key(|line| line["id"].as_u64());
     assert_eq!(lines[0]["id"], 1);
     assert_eq!(lines[0]["error"]["code"], REQUEST_CANCELLED);
-    assert_eq!(lines[1], json!({"jsonrpc": "2.0", "id": 3, "result": {"cancelled": true}}));
+    assert_eq!(
+        lines[1],
+        json!({"jsonrpc": "2.0", "id": 3, "result": {"cancelled": true}})
+    );
     wire.expect_quiet("the other create still waits").await;
 
     // A late cancel of the answered create is not an error.
@@ -999,18 +1002,24 @@ async fn a_create_cancelled_before_it_starts_never_waits() {
     let mut wire = Wire::start(&[]);
     let running = MAX_IN_FLIGHT as u64;
     for id in 0..running {
-        wire.send(id, CONNECTION_CREATE, json!({"type": "ssh", "wait": "never"}))
-            .await;
+        wire.send(
+            id,
+            CONNECTION_CREATE,
+            json!({"type": "ssh", "wait": "never"}),
+        )
+        .await;
     }
-    wire.send(running, CONNECTION_CREATE, waiting_create()).await;
+    wire.send(running, CONNECTION_CREATE, waiting_create())
+        .await;
     tokio::time::sleep(QUIET).await;
     assert!(!wire.started().contains(&running), "past the running bound");
 
     wire.send(running + 1, REQUEST_CANCEL, json!({"id": running}))
         .await;
     assert_eq!(wire.next().await["result"]["cancelled"], true);
-    wire.send(running + 2, REQUEST_CANCEL, json!({"id": 0})).await;
-    let mut lines = vec![wire.next().await, wire.next().await];
+    wire.send(running + 2, REQUEST_CANCEL, json!({"id": 0}))
+        .await;
+    let mut lines = [wire.next().await, wire.next().await];
     lines.sort_by_key(|line| line["id"].as_u64());
     assert_eq!(lines[0]["id"], 0);
     assert_eq!(lines[0]["error"]["code"], REQUEST_CANCELLED);

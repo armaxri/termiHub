@@ -43,7 +43,9 @@ impl DaemonLauncher for WaitingLauncher {
         extras: LaunchExtras,
     ) -> Result<SessionBackend, anyhow::Error> {
         self.record.launched.fetch_add(1, Ordering::SeqCst);
-        let ki = extras.ki_prompt.expect("a prompt-capable desktop is attached");
+        let ki = extras
+            .ki_prompt
+            .expect("a prompt-capable desktop is attached");
         let request = KbdInteractiveRequest {
             host: "bastion".into(),
             port: 22,
@@ -133,9 +135,7 @@ async fn cancelling_a_create_waiting_for_its_code_tears_it_down() {
     let create = tokio::spawn({
         let mgr = mgr.clone();
         let cancel = cancel.clone();
-        async move {
-            connect_cancel::scope(cancel, mgr.create("ssh", "t".into(), ssh(), None)).await
-        }
+        async move { connect_cancel::scope(cancel, mgr.create("ssh", "t".into(), ssh(), None)).await }
     });
     let prompt = next_named(&mut rx, SSH_KEYBOARD_INTERACTIVE_PROMPT).await;
     assert_eq!(hub.pending_count(), 1);

@@ -808,7 +808,10 @@ fn request_cancel_tears_down_a_create_waiting_for_its_otp() {
     let fixture = Fixture::start();
     let mut agent = StdioAgent::spawn(&fixture);
     let init = agent.initialize(true);
-    assert_eq!(init["result"]["capabilities"]["requestCancel"], true, "{init}");
+    assert_eq!(
+        init["result"]["capabilities"]["requestCancel"], true,
+        "{init}"
+    );
 
     let create = agent.start_create(fixture.ssh_config("password"));
     let (request_id, session_id) = expect_otp_prompt_of_session(&mut agent, fixture.port());

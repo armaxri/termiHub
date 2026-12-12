@@ -320,5 +320,8 @@ fn sent_ids_of_names_the_owners_sent_creates() {
     assert_eq!(activity.sent_ids_of("tab-1:0"), vec![7]);
     assert_eq!(activity.sent_ids_of("tab-2:0"), vec![8]);
     drop(sent);
-    assert!(activity.sent_ids_of("tab-1:0").is_empty(), "a finished create");
+    assert!(
+        activity.sent_ids_of("tab-1:0").is_empty(),
+        "a finished create"
+    );
 }
