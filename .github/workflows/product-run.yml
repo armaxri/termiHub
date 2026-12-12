@@ -219,12 +219,27 @@ jobs:
           chmod 700 "$RUNNER_TEMP/keyring"
           eval "$(dbus-launch --sh-syntax)"
           echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" >>"$GITHUB_ENV"
-          # The daemon may print GLib debug lines on stdout too; keep only the
-          # NAME=value lines, or GITHUB_ENV rejects the whole file.
+          # The daemon may print GLib debug lines on stdout too (G_MESSAGES_DEBUG
+          # is "all" here); keep only NAME=value lines, or GITHUB_ENV rejects
+          # the whole file. Current versions print none at all: the secrets
+          # service registers on the session bus exported above, so an empty
+          # result is fine.
           printf '%s' "termihub-$RANDOM-$RANDOM" |
-            XDG_DATA_HOME="$RUNNER_TEMP/keyring" \
+            G_MESSAGES_DEBUG='' XDG_DATA_HOME="$RUNNER_TEMP/keyring" \
               gnome-keyring-daemon --unlock --components=secrets 2>/dev/null |
-            grep -E '^[A-Z_][A-Z0-9_]*=' >>"$GITHUB_ENV"
+            { grep -E '^[A-Z_][A-Z0-9_]*=' || true; } >>"$GITHUB_ENV"
+          # Fail here, not an hour later, if the secrets service is not on the bus.
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if dbus-send --session --print-reply --dest=org.freedesktop.DBus \
+              /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner \
+              string:org.freedesktop.secrets 2>/dev/null | grep -q 'boolean true'; then
+              echo "secrets service is on the session bus"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::the throwaway keyring did not register org.freedesktop.secrets"
+          exit 1
 
       # --unattended: human steps become "not tested" at once. --no-open: no
       # browser for the progress page. Xvfb as in the smoke; the session bus
