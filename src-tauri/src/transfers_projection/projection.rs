@@ -274,6 +274,23 @@ pub(crate) fn seed_target_is_live(registry: Option<&TransferRegistry>, id: &str)
     })
 }
 
+/// Apply a client `transfer.seed`: while the engine still runs the transfer the
+/// seed may insert its `queued` row; once it does not, the seed only fills in
+/// what it alone knows on a row the events already made (#7310) and never
+/// inserts one (#4387).
+pub(crate) fn apply_client_seed(
+    store: &TransferStore,
+    registry: Option<&TransferRegistry>,
+    seed: &TransferSeed,
+    now: u64,
+) {
+    if seed_target_is_live(registry, &seed.id) {
+        store.seed(seed, now);
+    } else {
+        store.enrich(seed);
+    }
+}
+
 /// Register the `transfer.*` intents on a handler registry.
 ///
 /// Each route resolves the managed [`TransferStore`] lazily (so it rejects
@@ -286,9 +303,7 @@ pub fn register_transfer_intents(registry: &mut HandlerRegistry, app_handle: App
         let store = store_of(&handle)?;
         let seed = parse_field::<TransferSeed>(intent, "seed")?;
         let transfers = handle.try_state::<TransferRegistry>();
-        if seed_target_is_live(transfers.as_deref(), &seed.id) {
-            store.seed(&seed, now_ms());
-        }
+        apply_client_seed(&store, transfers.as_deref(), &seed, now_ms());
         Ok(publish_transfers(projector, &store))
     });
 

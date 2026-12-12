@@ -140,6 +140,25 @@ fn a_late_seed_gives_a_finished_download_its_local_destination() {
 }
 
 #[test]
+fn enrich_fills_an_existing_row_but_never_inserts_one() {
+    let store = TransferStore::new();
+    let mut s = seed("t1");
+    s.local_path = Some("/home/me/Downloads/data.csv".to_string());
+    // No row yet: a seed for a transfer the engine no longer runs adds nothing.
+    store.enrich(&s);
+    assert!(store.get("t1").is_none());
+
+    store.progress(&progress("t1", TransferQueueState::Completed, 1000), 1_000);
+    store.enrich(&s);
+    let entry = store.get("t1").unwrap();
+    assert_eq!(entry.state, TransferQueueState::Completed);
+    assert_eq!(
+        entry.local_path.as_deref(),
+        Some("/home/me/Downloads/data.csv")
+    );
+}
+
+#[test]
 fn a_late_seed_never_replaces_a_known_local_destination() {
     let store = TransferStore::new();
     let mut first = seed("t1");
