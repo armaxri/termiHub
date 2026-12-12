@@ -18,13 +18,14 @@ use tokio_util::sync::CancellationToken;
 
 use super::*;
 use crate::io::request_lanes::MAX_IN_FLIGHT;
+use termihub_core::protocol::errors::REQUEST_CANCELLED;
 use crate::protocol::methods::{
     AGENT_FORWARD_CLOSE, AGENT_FORWARD_CONNECT, AGENT_FORWARD_DATA, AGENT_REQUEST_UPDATE,
     AGENT_SETTINGS_UPDATE, AGENT_SHUTDOWN, CONNECTIONS_CREATE, CONNECTIONS_LIST, CONNECTION_ATTACH,
     CONNECTION_CREATE, CONNECTION_EXIT, CONNECTION_FILES_LIST, CONNECTION_FILES_READ,
     CONNECTION_FILES_RENAME, CONNECTION_FILES_STAT, CONNECTION_FILES_WRITE_RANGE, CONNECTION_LIST,
     CONNECTION_MONITORING_DATA, CONNECTION_MONITORING_SUBSCRIBE, CONNECTION_OUTPUT,
-    CONNECTION_WRITE, HEALTH_CHECK, SERVICE_START, SERVICE_STATUS, SERVICE_STOP, TOOL_EVENT,
+    CONNECTION_WRITE, HEALTH_CHECK, REQUEST_CANCEL, SERVICE_START, SERVICE_STATUS, SERVICE_STOP, TOOL_EVENT,
     TOOL_START, TUNNEL_START, TUNNEL_STATUS, TUNNEL_STOP,
 };
 
@@ -59,8 +60,21 @@ impl RequestHandler for ScriptedHandler {
             _ => None,
         };
         if let Some(gate) = gate {
+            // Like the session manager, a waiting create gives up when its
+            // cancel signal fires (#7397).
+            let cancel = crate::session::connect_cancel::current();
             let mut open = self.open.clone();
-            let _ = open.wait_for(|open| open.contains(&gate)).await;
+            tokio::select! {
+                _ = open.wait_for(|open| open.contains(&gate)) => {}
+                () = cancel.cancelled() => {
+                    let response = json!({
+                        "jsonrpc": "2.0",
+                        "id": request["id"],
+                        "error": {"code": REQUEST_CANCELLED, "message": "Connect cancelled"},
+                    });
+                    return (response.to_string(), false);
+                }
+            }
         }
         let result = match params["creates"].as_str() {
             Some(session) => json!({"session_id": session}),
@@ -690,12 +704,16 @@ async fn readers_of_one_lane_keep_the_bounds() {
 #[tokio::test]
 async fn a_shutdown_waits_for_what_is_in_flight_and_nothing_passes_it() {
     let mut wire = Wire::start(&["a"]);
-    wire.request_in_flight(1, CONNECTION_CREATE, waiting_create())
-        .await;
+    wire.request_in_flight(
+        1,
+        CONNECTION_WRITE,
+        json!({"session_id": "a", "wait": true}),
+    )
+    .await;
     wire.send(2, AGENT_SHUTDOWN, json!({})).await;
     wire.send(3, CONNECTION_WRITE, json!({"session_id": "a"}))
         .await;
-    wire.expect_quiet("the shutdown waits for the create").await;
+    wire.expect_quiet("the shutdown waits for the write").await;
     assert_eq!(wire.started(), [1]);
 
     wire.release();
@@ -941,4 +959,115 @@ async fn an_agent_notice_waits_only_for_the_requests_it_was_emitted_during() {
 
     wire.open("second");
     assert_eq!(label(&wire.next().await), "response:2");
+}
+
+// ── Cancelling a connect in flight (#7397) ──────────────────────────
+
+/// `request.cancel` is answered at once, while the create it names waits
+/// for a one-time code; the create then answers `REQUEST_CANCELLED`. Another
+/// create waiting beside it is untouched.
+#[tokio::test]
+async fn request_cancel_ends_only_the_create_it_names() {
+    let mut wire = Wire::start(&[]);
+    wire.request_in_flight(1, CONNECTION_CREATE, waiting_create())
+        .await;
+    wire.request_in_flight(2, CONNECTION_CREATE, waiting_create())
+        .await;
+
+    wire.send(3, REQUEST_CANCEL, json!({"id": 1})).await;
+    let mut lines = [wire.next().await, wire.next().await];
+    lines.sort_by_key(|line| line["id"].as_u64());
+    assert_eq!(lines[0]["id"], 1);
+    assert_eq!(lines[0]["error"]["code"], REQUEST_CANCELLED);
+    assert_eq!(lines[1], json!({"jsonrpc": "2.0", "id": 3, "result": {"cancelled": true}}));
+    wire.expect_quiet("the other create still waits").await;
+
+    // A late cancel of the answered create is not an error.
+    wire.send(4, REQUEST_CANCEL, json!({"id": 1})).await;
+    assert_eq!(wire.next().await["result"]["cancelled"], false);
+
+    wire.release();
+    assert_eq!(next_labels(&mut wire, 1).await, ["response:2"]);
+    // The cancel requests never reached the handler.
+    assert_eq!(wire.started(), [1, 2]);
+}
+
+/// A create still waiting to start (past the running bound) that is
+/// cancelled answers `REQUEST_CANCELLED` once it starts, without waiting.
+#[tokio::test]
+async fn a_create_cancelled_before_it_starts_never_waits() {
+    let mut wire = Wire::start(&[]);
+    let running = MAX_IN_FLIGHT as u64;
+    for id in 0..running {
+        wire.send(id, CONNECTION_CREATE, json!({"type": "ssh", "wait": "never"}))
+            .await;
+    }
+    wire.send(running, CONNECTION_CREATE, waiting_create()).await;
+    tokio::time::sleep(QUIET).await;
+    assert!(!wire.started().contains(&running), "past the running bound");
+
+    wire.send(running + 1, REQUEST_CANCEL, json!({"id": running}))
+        .await;
+    assert_eq!(wire.next().await["result"]["cancelled"], true);
+    wire.send(running + 2, REQUEST_CANCEL, json!({"id": 0})).await;
+    let mut lines = vec![wire.next().await, wire.next().await];
+    lines.sort_by_key(|line| line["id"].as_u64());
+    assert_eq!(lines[0]["id"], 0);
+    assert_eq!(lines[0]["error"]["code"], REQUEST_CANCELLED);
+    assert_eq!(lines[1]["result"]["cancelled"], true);
+    // The freed slot starts the cancelled create, which answers at once.
+    let line = wire.next().await;
+    assert_eq!(line["id"], running);
+    assert_eq!(line["error"]["code"], REQUEST_CANCELLED);
+}
+
+/// `agent.shutdown` cancels a create that waits for a one-time code instead
+/// of waiting for it, then runs alone; nothing read after it passes it.
+#[tokio::test]
+async fn a_shutdown_cancels_a_create_in_flight() {
+    let mut wire = Wire::start(&["a"]);
+    wire.request_in_flight(1, CONNECTION_CREATE, waiting_create())
+        .await;
+    wire.send(2, AGENT_SHUTDOWN, json!({})).await;
+    wire.send(3, CONNECTION_CREATE, waiting_create()).await;
+
+    let cancelled = wire.next().await;
+    assert_eq!(cancelled["id"], 1);
+    assert_eq!(cancelled["error"]["code"], REQUEST_CANCELLED);
+    assert_eq!(next_labels(&mut wire, 1).await, ["response:2"]);
+    let end = tokio::time::timeout(BOUND, wire.lines.next_line()).await;
+    assert!(
+        matches!(end, Ok(Ok(None))),
+        "the loop stops after the shutdown response: {end:?}"
+    );
+    assert_eq!(wire.started(), [1, 2]);
+}
+
+/// The desktop going away (end of input) cancels a create that waits for a
+/// code nobody can type, so the loop ends instead of waiting for it.
+#[tokio::test]
+async fn the_end_of_input_cancels_a_create_in_flight() {
+    let mut wire = Wire::start(&[]);
+    wire.request_in_flight(1, CONNECTION_CREATE, waiting_create())
+        .await;
+    wire.writer.shutdown().await.expect("close the input");
+
+    let cancelled = wire.next().await;
+    assert_eq!(cancelled["id"], 1);
+    assert_eq!(cancelled["error"]["code"], REQUEST_CANCELLED);
+    let end = tokio::time::timeout(BOUND, wire.lines.next_line()).await;
+    assert!(matches!(end, Ok(Ok(None))), "the loop ends: {end:?}");
+}
+
+/// A `request.cancel` without the id of the request to cancel is refused.
+#[tokio::test]
+async fn a_request_cancel_without_an_id_is_refused() {
+    let mut wire = Wire::start(&[]);
+    wire.send(1, REQUEST_CANCEL, json!({})).await;
+    let line = wire.next().await;
+    assert_eq!(line["id"], 1);
+    assert_eq!(
+        line["error"]["code"],
+        termihub_core::protocol::errors::INVALID_PARAMS
+    );
 }

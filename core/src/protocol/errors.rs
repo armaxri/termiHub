@@ -145,6 +145,13 @@ pub const SERIAL_LINE_FAILED: i64 = -32031;
 /// was started by an agent that predates serial line control.
 pub const SERIAL_LINE_NOT_SUPPORTED: i64 = -32032;
 
+/// A `connection.create` was cancelled while in flight (protocol 0.59.0,
+/// #7397): by `request.cancel`, or by `agent.shutdown`, which cancels every
+/// connect still in flight — such as one waiting for a one-time code. The
+/// half-made connection is gone from the agent host. The desktop shows the
+/// connect as cancelled, not as failed.
+pub const REQUEST_CANCELLED: i64 = -32033;
+
 /// Optional structured `data` of a [`SESSION_CREATION_FAILED`] error from
 /// `connection.create` (protocol 0.18.0, #3751).
 ///
@@ -363,6 +370,7 @@ mod tests {
             FILE_ALREADY_EXISTS,
             SERIAL_LINE_FAILED,
             SERIAL_LINE_NOT_SUPPORTED,
+            REQUEST_CANCELLED,
         ];
         for code in codes {
             assert!(code < 0, "Error code {code} should be negative");
@@ -406,6 +414,7 @@ mod tests {
             FILE_ALREADY_EXISTS,
             SERIAL_LINE_FAILED,
             SERIAL_LINE_NOT_SUPPORTED,
+            REQUEST_CANCELLED,
         ];
         let n = codes.len();
         codes.sort_unstable();
@@ -464,6 +473,7 @@ mod tests {
             FILE_ALREADY_EXISTS,
             SERIAL_LINE_FAILED,
             SERIAL_LINE_NOT_SUPPORTED,
+            REQUEST_CANCELLED,
         ];
         for code in app_codes {
             assert!(

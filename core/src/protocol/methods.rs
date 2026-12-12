@@ -225,6 +225,14 @@ pub const SSH_KEYBOARD_INTERACTIVE_RESPOND: &str = "ssh.keyboard_interactive.res
 /// out, or the connect that asked was abandoned (#3375). Params:
 /// [`KbdInteractiveClosedNotification`]. The desktop closes the dialog.
 pub const SSH_KEYBOARD_INTERACTIVE_CLOSED: &str = "ssh.keyboard_interactive.closed";
+/// Request (desktop → agent): cancel a [`CONNECTION_CREATE`] still in flight,
+/// named by its JSON-RPC request id (protocol 0.59.0, #7397). Params:
+/// [`RequestCancelParams`]; result: [`RequestCancelResult`]. The agent tears
+/// the half-made connection down — its session daemon, its prompt relay, its
+/// reserved slot — and answers the create with
+/// [`REQUEST_CANCELLED`](super::errors::REQUEST_CANCELLED). Sent only to an
+/// agent that advertises [`Capabilities::request_cancel`].
+pub const REQUEST_CANCEL: &str = "request.cancel";
 
 // Notification methods (agent → desktop; no id, no response).
 pub const CONNECTION_OUTPUT: &str = "connection.output";
@@ -461,6 +469,11 @@ pub struct Capabilities {
     /// older agents, which would ignore the unknown field: the desktop never
     /// sends it to them and their uploads write in place.
     pub file_replace: bool,
+    /// Whether the agent serves [`REQUEST_CANCEL`] for a `connection.create`
+    /// in flight, and cancels every connect in flight on `agent.shutdown`
+    /// (protocol 0.59.0, #7397). Absent (read as `false`) on older agents:
+    /// the desktop answers their open prompts with a cancel instead.
+    pub request_cancel: bool,
 }
 
 /// One prompt of a [`KbdInteractivePromptNotification`] round.
@@ -533,6 +546,22 @@ pub struct KbdInteractiveRespondResult {
     /// `false` when no round with that id was waiting (already answered, timed
     /// out, or abandoned) — a stale reply, not an error.
     pub accepted: bool,
+}
+
+/// `request.cancel` params (protocol 0.59.0, #7397).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RequestCancelParams {
+    /// The JSON-RPC `id` of the request to cancel, as the desktop sent it.
+    pub id: serde_json::Value,
+}
+
+/// `request.cancel` result (protocol 0.59.0, #7397).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RequestCancelResult {
+    /// `true` when a cancellable request with that id was in flight; it then
+    /// answers with `REQUEST_CANCELLED`. `false` for an id that is unknown,
+    /// already answered or not cancellable — a late cancel, not an error.
+    pub cancelled: bool,
 }
 
 /// `ssh.keyboard_interactive.closed` params (#3375).
@@ -3286,6 +3315,7 @@ mod tests {
                 file_truncate: true,
                 host_addresses: true,
                 file_replace: true,
+                request_cancel: true,
                 available_shells: vec!["/bin/bash".to_string(), "/bin/zsh".to_string()],
                 available_serial_ports: vec!["/dev/ttyUSB0".to_string()],
                 docker_available: false,
@@ -3331,6 +3361,8 @@ mod tests {
         // #5736: the agent serves `connection.files.truncate`.
         assert_eq!(v["capabilities"]["fileTruncate"], true);
         assert_eq!(v["capabilities"]["fileReplace"], true);
+        // #7397: `request.cancel` for a connect in flight.
+        assert_eq!(v["capabilities"]["requestCancel"], true);
         assert!(v["capabilities"]["availableDockerImages"]
             .as_array()
             .unwrap()
@@ -4771,6 +4803,21 @@ mod tests {
         assert_eq!(
             SSH_KEYBOARD_INTERACTIVE_CLOSED,
             "ssh.keyboard_interactive.closed"
+        );
+    }
+
+    // ── Request cancellation (#7397) ─────────────────────────────────
+
+    #[test]
+    fn request_cancel_wire_shape() {
+        assert_eq!(REQUEST_CANCEL, "request.cancel");
+        let numeric: RequestCancelParams = serde_json::from_value(json!({"id": 7})).unwrap();
+        assert_eq!(numeric.id, json!(7));
+        let text: RequestCancelParams = serde_json::from_value(json!({"id": "c-1"})).unwrap();
+        assert_eq!(text.id, json!("c-1"));
+        assert_eq!(
+            serde_json::to_value(RequestCancelResult { cancelled: true }).unwrap(),
+            json!({"cancelled": true})
         );
     }
 
