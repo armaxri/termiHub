@@ -147,3 +147,71 @@ async fn stop_reports_an_unreachable_agent_and_keeps_the_session_tracked() {
     assert!(manager.persistent_sessions.lock().await.is_empty());
     assert_eq!(emitter.events().pop().unwrap().state, "stopped");
 }
+
+/// The agent never answers the close; the request times out (#7410).
+fn unanswered_close() -> Step {
+    Step::Delay(
+        std::time::Duration::from_millis(20),
+        Box::new(Step::error(|| {
+            TerminalError::Timeout("connection.close got no reply".to_string())
+        })),
+    )
+}
+
+/// A Stop through a live desktop entry whose close the agent refuses (or
+/// never answers) is reported, not claimed done (#7410): the record stays, no
+/// `stopped` is emitted, and a retry closes the session on the agent directly.
+async fn assert_live_entry_stop_failure_is_reported(failure: Step, cause: &str) {
+    let agent = Arc::new(spy_agent());
+    let manager = SessionManager::new(ConnectionTypeRegistry::new(), agent.clone());
+    let emitter = MockPersistentEmitter::new();
+    disconnected_background_session(&manager).await;
+    manager
+        .attach_persistent_tab("conn-1", "tab-1", emitter.clone())
+        .await
+        .expect("attach re-creates the desktop entry");
+    agent.push("close_session", failure);
+
+    let err = manager
+        .stop_persistent_session("conn-1", emitter.clone())
+        .await
+        .expect_err("the agent did not confirm the close");
+
+    let message = err.to_string();
+    assert!(message.contains("may still be running"), "{message}");
+    assert!(message.contains(cause), "{message}");
+    assert!(manager
+        .persistent_sessions
+        .lock()
+        .await
+        .contains_key("conn-1"));
+    assert!(
+        emitter.events().iter().all(|e| e.state != "stopped"),
+        "a failed stop must not report the session stopped"
+    );
+
+    manager
+        .stop_persistent_session("conn-1", emitter.clone())
+        .await
+        .expect("the retry closes it on the agent");
+    assert_eq!(
+        closes(&agent),
+        vec![vec!["agent-1", "remote-1"], vec!["agent-1", "remote-1"]]
+    );
+    assert!(manager.persistent_sessions.lock().await.is_empty());
+    assert_eq!(emitter.events().pop().unwrap().state, "stopped");
+}
+
+#[tokio::test]
+async fn stop_through_a_live_entry_reports_a_refused_close() {
+    assert_live_entry_stop_failure_is_reported(
+        Step::fail("close refused by the agent"),
+        "close refused by the agent",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn stop_through_a_live_entry_reports_an_unanswered_close() {
+    assert_live_entry_stop_failure_is_reported(unanswered_close(), "got no reply").await;
+}
