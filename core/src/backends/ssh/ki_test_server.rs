@@ -165,6 +165,9 @@ pub struct Observed {
     pub shells: usize,
     /// What reached the shells, in order (poll it, as for `shells`).
     pub shell_events: Vec<ShellEvent>,
+    /// The commands of exec channels, in order (poll it, as for `shells`):
+    /// what side work, such as a session's monitor (#7424), ran on the host.
+    pub execs: Vec<String>,
 }
 
 /// Something a client sent to its shell.
@@ -349,14 +352,19 @@ impl russh::server::Handler for KiServer {
     }
 
     /// An exec channel is no shell: its stdin is not typed input (#7422).
-    /// Left unanswered, as russh's default does.
+    /// Recorded, then left unanswered, as russh's default does.
     async fn exec_request(
         &mut self,
         channel: ChannelId,
-        _data: &[u8],
+        data: &[u8],
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
         self.not_shells.insert(channel);
+        self.observed
+            .lock()
+            .expect("observed")
+            .execs
+            .push(String::from_utf8_lossy(data).into_owned());
         Ok(())
     }
 

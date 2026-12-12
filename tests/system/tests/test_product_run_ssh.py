@@ -444,6 +444,14 @@ class TestProductRunSsh(
             tab_id = self.tab_id_of(name)
             self.wait_connected(tab_id)
             self.evidence(self.echo_round_trip(tab_id, "PR_SSH_MFA_OK"))
+            # The status-bar monitor runs on the tab's own connection, so the
+            # code is never asked a second time (#7424).
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                assert not self.kbd_interactive_prompt_open(), (
+                    "a second code dialog opened after the tab connected (#7424)"
+                )
+                time.sleep(0.2)
             self.shot(label="connected")
         self.close_all_tabs()
 
