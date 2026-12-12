@@ -290,7 +290,8 @@ struct Done {
 }
 
 /// Run one request to its response; a `connection.create` runs with its
-/// cancel signal (#7397).
+/// cancel signal (#7397) and its JSON-RPC id, which every keyboard-interactive
+/// round its connect asks carries to the desktop (#7409).
 async fn call<H: RequestHandler>(
     handler: &H,
     line: String,
@@ -300,9 +301,16 @@ async fn call<H: RequestHandler>(
 ) -> Done {
     let (cancel_key, cancel) = cancel.unzip();
     let request = handler.call_raw(line.trim());
-    let (response, should_shutdown) = match cancel {
-        Some(cancel) => crate::session::connect_cancel::scope(cancel, request).await,
-        None => request.await,
+    let (response, should_shutdown) = match (cancel, cancel_key.as_deref()) {
+        (Some(cancel), Some(key)) => {
+            let request = crate::session::connect_cancel::scope(cancel, request);
+            // The key is the id's JSON text (see `ConnectCancels`).
+            match serde_json::from_str::<serde_json::Value>(key) {
+                Ok(id) => crate::ki_prompt::with_create_id(id, request).await,
+                Err(_) => request.await,
+            }
+        }
+        _ => request.await,
     };
     Done {
         response,

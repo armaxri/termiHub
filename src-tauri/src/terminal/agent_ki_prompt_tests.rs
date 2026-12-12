@@ -325,3 +325,77 @@ fn sent_ids_of_names_the_owners_sent_creates() {
         "a finished create"
     );
 }
+
+/// #7409: two tabs connect through one agent at once and the **second** one's
+/// connect asks for a one-time code. The round names that create's request
+/// id, so the dialog opens under the second tab — not the earliest create in
+/// flight — and closing the first tab leaves it open.
+#[tokio::test]
+async fn a_round_naming_its_create_shows_on_the_tab_that_asked() {
+    let (relay, prompter, sink, mut answers, activity) = setup();
+    let first = activity.begin_owned_create("tab-1:0");
+    let second = activity.begin_owned_create("tab-2:0");
+    first.sent_id().store(11, Ordering::SeqCst);
+    second.sent_id().store(12, Ordering::SeqCst);
+
+    let mut params = prompt_params("r-12");
+    params["createId"] = json!(12);
+    relay.handle_notification(SSH_KEYBOARD_INTERACTIVE_PROMPT, &params);
+    let event = shown(&sink).await;
+    assert_eq!(event.owner.as_deref(), Some("tab-2:0"));
+
+    // Closing the first tab does not touch the second tab's prompt.
+    assert_eq!(prompter.cancel_owned_by("tab-1:0"), 0);
+    tokio::task::yield_now().await;
+    assert!(answers.try_recv().is_err(), "nothing sent to the agent");
+    assert_eq!(relay.open_rounds(), 1);
+
+    // Closing the second tab cancels it.
+    assert_eq!(prompter.cancel_owned_by("tab-2:0"), 1);
+    assert_eq!(answers.recv().await.unwrap(), ("r-12".to_string(), None));
+}
+
+/// #7409: a round naming a create that no tab owns (a probe, or a create
+/// already answered) is shown unowned, never under another tab's create.
+#[tokio::test]
+async fn a_round_naming_an_unowned_create_is_not_given_to_another_tab() {
+    let (relay, _prompter, sink, _answers, activity) = setup();
+    let owned = activity.begin_owned_create("tab-1:0");
+    owned.sent_id().store(3, Ordering::SeqCst);
+
+    let mut params = prompt_params("r-4");
+    params["createId"] = json!(4);
+    relay.handle_notification(SSH_KEYBOARD_INTERACTIVE_PROMPT, &params);
+    assert_eq!(shown(&sink).await.owner, None);
+}
+
+/// #7409: a round naming a create whose tab already closed is answered
+/// `null` at once, like one attributed the old way.
+#[tokio::test]
+async fn a_round_naming_a_cancelled_create_is_cancelled_without_a_dialog() {
+    let (relay, _prompter, sink, mut answers, activity) = setup();
+    let other = activity.begin_owned_create("tab-1:0");
+    let closed = activity.begin_owned_create("tab-2:0");
+    other.sent_id().store(5, Ordering::SeqCst);
+    closed.sent_id().store(6, Ordering::SeqCst);
+    assert!(activity.cancel_owner("tab-2:0"));
+
+    let mut params = prompt_params("r-6");
+    params["createId"] = json!(6);
+    relay.handle_notification(SSH_KEYBOARD_INTERACTIVE_PROMPT, &params);
+    assert_eq!(answers.recv().await.unwrap(), ("r-6".to_string(), None));
+    assert!(sink.prompts.lock().unwrap().is_empty(), "no dialog shown");
+}
+
+/// #7409: an older agent names no create; the earliest create in flight
+/// keeps owning its rounds.
+#[tokio::test]
+async fn a_round_naming_no_create_falls_back_to_the_earliest() {
+    let (relay, _prompter, sink, _answers, activity) = setup();
+    let first = activity.begin_owned_create("tab-1:0");
+    let second = activity.begin_owned_create("tab-2:0");
+    first.sent_id().store(1, Ordering::SeqCst);
+    second.sent_id().store(2, Ordering::SeqCst);
+    relay.handle_notification(SSH_KEYBOARD_INTERACTIVE_PROMPT, &prompt_params("r-1"));
+    assert_eq!(shown(&sink).await.owner.as_deref(), Some("tab-1:0"));
+}

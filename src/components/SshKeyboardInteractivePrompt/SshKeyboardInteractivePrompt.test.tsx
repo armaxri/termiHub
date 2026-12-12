@@ -337,6 +337,33 @@ describe("SshKeyboardInteractivePrompt — pauses its own connect's deadline (#5
     expect(deadline()?.pausedAt).toBeUndefined();
   });
 
+  // #7409: two tabs connect through one agent at once and the second one's
+  // connect asks. The backend names the second tab as the owner; only its
+  // deadline waits, and closing the first tab leaves the dialog open.
+  it("follows the second of two connecting tabs when that one asked", async () => {
+    const FIRST = "tab-first";
+    useAppStore.setState({
+      terminalConnectDeadline: {
+        [FIRST]: { kind: "connecting", at: Date.now() + 90_000 },
+        [TAB]: { kind: "connecting", at: Date.now() + 90_000 },
+      },
+    });
+    openTabs.add(FIRST);
+    openTabs.add(TAB);
+    render(<SshKeyboardInteractivePrompt />);
+    await fire({ ...agentPrompt, owner: `${TAB}:0` });
+
+    expect(deadline()?.pausedBy).toEqual([agentPrompt.prompt_id]);
+    expect(useAppStore.getState().terminalConnectDeadline[FIRST]?.pausedAt).toBeUndefined();
+
+    closeTab(FIRST);
+    expect(respondMock).not.toHaveBeenCalled();
+    expect(q("kbd-interactive-submit")).not.toBeNull();
+
+    closeTab(TAB);
+    expect(respondMock).toHaveBeenCalledWith(agentPrompt.prompt_id, null);
+  });
+
   it("leaves the deadline alone for another connect's prompt", async () => {
     render(<SshKeyboardInteractivePrompt />);
     await fire({ ...secondPrompt, owner: "tab-other:0" });

@@ -36,7 +36,7 @@ fn otp_request() -> KbdInteractiveRequest {
 /// password was accepted: cancel → `AuthCancelled`, wrong code →
 /// `SecondFactorFailed`, like the real core exchange.
 pub(super) async fn mock_otp_round(hub: &KiPromptHub) -> Result<(), SessionCreateError> {
-    match hub.ask(&otp_request(), Some("sess-1".into())).await {
+    match hub.ask(&otp_request(), Some("sess-1".into()), None).await {
         KbdInteractiveAnswer::Cancelled => Err(SessionCreateError::AuthCancelled(
             "Authentication was cancelled".into(),
         )),
@@ -138,7 +138,7 @@ async fn respond_resolves_the_waiting_round() {
     dispatch(&handler, "initialize", capable_init_params(), 1).await;
 
     let asker = hub.clone();
-    let asked = tokio::spawn(async move { asker.ask(&otp_request(), None).await });
+    let asked = tokio::spawn(async move { asker.ask(&otp_request(), None, None).await });
     let notification = priority_rx.recv().await.unwrap();
     assert_eq!(notification.method, pm::SSH_KEYBOARD_INTERACTIVE_PROMPT);
     let request_id = notification.params["requestId"]

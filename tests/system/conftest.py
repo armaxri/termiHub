@@ -1005,13 +1005,41 @@ def vnc_server_fixtures():
 
 @pytest.fixture(scope="session")
 @tool_preflight.fixture_needs("docker")
-def vnc_jpeg_fixtures():
-    """Tight-JPEG VNC server (TigerVNC Xvnc, profile ``vnc``, port 2504, #4821).
+def vnc_jpeg_server_fixtures():
+    """A Tight-JPEG VNC server: the container, or the scripted server where no
+    container runtime exists (#7323).
 
-    Sends its gradient as Tight JPEG under a JPEG quality level and loops a
-    server-side CopyRect over it — the live JPEG pass-through path (#4424).
+    The container is TigerVNC Xvnc (profile ``vnc``, port 2504, #4821): it
+    sends its gradient as Tight JPEG under a JPEG quality level and loops a
+    server-side CopyRect over it, the live JPEG pass-through path (#4424).
+    As in :func:`vnc_server_fixtures`, it is the fixture on Linux. Off Linux
+    the scripted server's ``desktop="jpeg"`` stands in (the same gradient as
+    one Tight JPEG rectangle, then a CopyRect of it), so the JPEG pass-through
+    decode is graded in WKWebView and WebView2. The tests read the port from
+    ``termihub_harness.vnc_server.active_target("jpeg")``.
     """
-    return _ensure_vnc_service(VNC_JPEG_SERVICE, VNC_JPEG_PORT)
+    if sys.platform.startswith("linux"):
+        yield _ensure_vnc_service(VNC_JPEG_SERVICE, VNC_JPEG_PORT)
+        return
+    fixture = ComposeFixture()
+    try:
+        fixture.ensure(VNC_JPEG_SERVICE, ports=[(VNC_HOST, VNC_JPEG_PORT)])
+        wait_for_banner(VNC_HOST, VNC_JPEG_PORT, b"RFB ", timeout=90.0)
+    except ContainerRuntimeUnavailable:
+        target = vnc_server.ScriptedVncTarget(
+            width=VNC_FB_WIDTH,
+            height=VNC_FB_HEIGHT,
+            name="termiHub integration lane (JPEG)",
+            desktop="jpeg",
+        )
+        vnc_server.set_active_target(target, "jpeg")
+        try:
+            yield target
+        finally:
+            vnc_server.set_active_target(None, "jpeg")
+            target.close()
+        return
+    yield fixture
 
 
 @pytest.fixture(scope="session")
