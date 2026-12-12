@@ -212,7 +212,10 @@ async fn an_in_process_round_names_the_create_that_asked() {
     let prompter = HubPrompter(hub.clone());
     let asked = tokio::spawn(async move { prompter.prompt(&request()).await });
     let prompt = next_prompt(&mut rx).await;
-    assert_eq!(prompt.create_id, None, "a round outside a create names none");
+    assert_eq!(
+        prompt.create_id, None,
+        "a round outside a create names none"
+    );
     assert!(hub.respond(&prompt.request_id, None));
     asked.await.unwrap();
 }

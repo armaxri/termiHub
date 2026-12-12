@@ -67,10 +67,7 @@ tokio::task_local! {
 
 /// Run `future` — one `connection.create` — with its JSON-RPC `id`, so a
 /// keyboard-interactive round its connect asks names the create (#7409).
-pub async fn with_create_id<F: std::future::Future>(
-    id: serde_json::Value,
-    future: F,
-) -> F::Output {
+pub async fn with_create_id<F: std::future::Future>(id: serde_json::Value, future: F) -> F::Output {
     CREATE_ID.scope(id, future).await
 }
 
