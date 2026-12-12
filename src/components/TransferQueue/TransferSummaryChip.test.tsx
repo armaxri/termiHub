@@ -10,7 +10,11 @@ vi.mock("@/store/useProjectedTransfers", () => ({
 }));
 
 import { TransferSummaryChip } from "./TransferSummaryChip";
-import { isTransferSummaryShown, resetTransferSummaries } from "./transferSummaryVisibility";
+import {
+  isTransferSummaryHosted,
+  isTransferSummaryShown,
+  resetTransferSummaries,
+} from "./transferSummaryVisibility";
 import { TooltipProvider } from "@/components/ui";
 
 let container: HTMLDivElement;
@@ -55,15 +59,31 @@ describe("TransferSummaryChip — the one transfer report on screen (#5859)", ()
     expect(isTransferSummaryShown("sess-a")).toBe(false);
   });
 
-  it("marks nothing when the session has no transfers to summarise", () => {
+  it("marks nothing shown when the session has no transfers to summarise", () => {
     view.queue = { t1: entry("t1", "sess-b", "completed") };
     render("sess-a");
     expect(container.textContent).toBe("");
     expect(isTransferSummaryShown("sess-a")).toBe(false);
   });
 
+  it("hosts its session's report before the region has a row, until unmount (#7425)", () => {
+    render("sess-a");
+    expect(container.textContent).toBe("");
+    expect(isTransferSummaryHosted("sess-a")).toBe(true);
+    expect(isTransferSummaryHosted("sess-b")).toBe(false);
+
+    render("sess-b");
+    expect(isTransferSummaryHosted("sess-a")).toBe(false);
+    expect(isTransferSummaryHosted("sess-b")).toBe(true);
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    expect(isTransferSummaryHosted("sess-b")).toBe(false);
+  });
+
   it("marks nothing without a session", () => {
     render(null);
     expect(isTransferSummaryShown("sess-a")).toBe(false);
+    expect(isTransferSummaryHosted("sess-a")).toBe(false);
   });
 });
