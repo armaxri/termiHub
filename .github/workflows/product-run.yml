@@ -219,9 +219,12 @@ jobs:
           chmod 700 "$RUNNER_TEMP/keyring"
           eval "$(dbus-launch --sh-syntax)"
           echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" >>"$GITHUB_ENV"
+          # The daemon may print GLib debug lines on stdout too; keep only the
+          # NAME=value lines, or GITHUB_ENV rejects the whole file.
           printf '%s' "termihub-$RANDOM-$RANDOM" |
             XDG_DATA_HOME="$RUNNER_TEMP/keyring" \
-              gnome-keyring-daemon --unlock --components=secrets >>"$GITHUB_ENV"
+              gnome-keyring-daemon --unlock --components=secrets 2>/dev/null |
+            grep -E '^[A-Z_][A-Z0-9_]*=' >>"$GITHUB_ENV"
 
       # --unattended: human steps become "not tested" at once. --no-open: no
       # browser for the progress page. Xvfb as in the smoke; the session bus
