@@ -11,6 +11,9 @@ import { OPEN_RUN_AUTOMATION_EVENT } from "@/services/contextCommands";
 import { useAppStore } from "@/store/appStore";
 import type { ScheduleView } from "@/types/schedule";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
+import { freezeDate } from "@/test/frozenDate";
+
+freezeDate();
 
 function run(overrides: Partial<AutomationRun> = {}): AutomationRun {
   return {
