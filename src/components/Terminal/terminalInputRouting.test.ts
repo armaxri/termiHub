@@ -40,7 +40,7 @@ interface RoutingCase {
   hasMarks?: boolean;
   keys?: KeyState;
   expected: boolean;
-  calls?: Array<"showReconnectPrompt" | "copySelection" | "paste" | "selectAll">;
+  calls?: Array<"runSessionEndAction" | "copySelection" | "paste" | "selectAll">;
   preventDefault?: boolean;
 }
 
@@ -53,7 +53,9 @@ function makeContext(
     isViewMode: false,
     passthroughEnabled: true,
     hasCommandMarks: vi.fn(() => hasMarks),
-    showReconnectPrompt: vi.fn(),
+    isViewModeBannerUp: vi.fn(() => true),
+    isSessionEndStripUp: vi.fn(() => false),
+    runSessionEndAction: vi.fn(),
     copySelection: vi.fn(),
     paste: vi.fn(),
     selectAll: vi.fn(),
@@ -61,7 +63,7 @@ function makeContext(
   };
 }
 
-const CALLBACKS = ["showReconnectPrompt", "copySelection", "paste", "selectAll"] as const;
+const CALLBACKS = ["runSessionEndAction", "copySelection", "paste", "selectAll"] as const;
 
 const ROUTING_CASES: RoutingCase[] = [
   { name: "lets keyup events through untouched", type: "keyup", expected: true },
@@ -72,11 +74,11 @@ const ROUTING_CASES: RoutingCase[] = [
     expected: true,
   },
   {
-    name: "Enter in view mode without a session shows the reconnect prompt",
+    name: "Enter in view mode without a session runs the banner's action (#7439)",
     key: "Enter",
     ctx: { hasSession: false, isViewMode: true },
     expected: false,
-    calls: ["showReconnectPrompt"],
+    calls: ["runSessionEndAction"],
   },
   {
     name: "Enter with a live session reaches the PTY",
@@ -193,7 +195,6 @@ describe("routeTerminalKeyEvent", () => {
     const enter = new KeyboardEvent("keydown", { key: "Enter" });
     expect(routeTerminalKeyEvent(enter, ctx)).toBe(false);
     expect(run).toHaveBeenCalledTimes(1);
-    expect(ctx.showReconnectPrompt).not.toHaveBeenCalled();
   });
 
   it("Enter runs no end action while the strip is not up or a session runs (#5955)", () => {
@@ -207,6 +208,39 @@ describe("routeTerminalKeyEvent", () => {
     live.runSessionEndAction = run;
     expect(routeTerminalKeyEvent(new KeyboardEvent("keydown", { key: "Enter" }), live)).toBe(true);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  // #7439: every view-mode banner says "Press Enter to reconnect." (or "…to
+  // restart."), and its button runs that action at once. Enter must do the
+  // same, with no confirmation modal in between, whatever ended the session.
+  it.each([
+    "the user disconnected the agent (Agent disconnected.)",
+    "the agent dropped and the drop overlay was dismissed",
+    "the session ended and the end strip was dismissed",
+    "the local process exited (Press Enter to restart.)",
+  ])("Enter on a view-mode banner runs its action directly: %s (#7439)", () => {
+    const ctx = makeContext({ hasSession: false, isViewMode: true });
+    ctx.isViewModeBannerUp = vi.fn(() => true);
+    const enter = new KeyboardEvent("keydown", { key: "Enter", cancelable: true });
+    expect(routeTerminalKeyEvent(enter, ctx)).toBe(false);
+    expect(ctx.runSessionEndAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("Enter in view mode runs nothing while no banner is up, e.g. mid-reconnect (#7439)", () => {
+    // The reconnect Enter started clears the exit before it clears view mode:
+    // a second Enter must not start a second reconnect, nor type into nothing.
+    const ctx = makeContext({ hasSession: false, isViewMode: true });
+    ctx.isViewModeBannerUp = vi.fn(() => false);
+    const enter = new KeyboardEvent("keydown", { key: "Enter", cancelable: true });
+    expect(routeTerminalKeyEvent(enter, ctx)).toBe(false);
+    expect(ctx.runSessionEndAction).not.toHaveBeenCalled();
+  });
+
+  it("Enter in a view-mode tab with a live session reaches the PTY (#7439)", () => {
+    const ctx = makeContext({ hasSession: true, isViewMode: true });
+    const enter = new KeyboardEvent("keydown", { key: "Enter", cancelable: true });
+    expect(routeTerminalKeyEvent(enter, ctx)).toBe(true);
+    expect(ctx.runSessionEndAction).not.toHaveBeenCalled();
   });
 
   it("does not consult the keymap for keyup events", () => {
