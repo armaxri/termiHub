@@ -1894,3 +1894,7 @@ mod host_tests;
 #[cfg(test)]
 #[path = "server_manager_state_tests.rs"]
 mod state_tests;
+
+#[cfg(test)]
+#[path = "server_manager_cancel_tests.rs"]
+mod cancel_tests;
