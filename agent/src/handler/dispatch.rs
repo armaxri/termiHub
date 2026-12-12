@@ -339,7 +339,12 @@ use termihub_core::monitoring::{
 /// with creates running side by side the desktop shows it on the tab that
 /// asked. An older desktop ignores the member; with an older agent the desktop
 /// keeps attributing a round to its earliest create in flight.
-const AGENT_PROTOCOL_VERSION: &str = "0.60.0";
+/// Bumped to 0.61.0 for a behaviour change (#7429): a slow `service.start`
+/// no longer holds up requests for other service instances, a
+/// `service.status` of an instance still starting reports `starting`, and a
+/// `service.stop` cancels a start of its instance in flight instead of
+/// waiting for it; the start answers `SERVICE_START_FAILED`. No new message.
+const AGENT_PROTOCOL_VERSION: &str = "0.61.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -4457,11 +4462,12 @@ mod tests {
     /// replacing `connection.files.rename` with its `fileReplace`
     /// capability (#7361), 0.58.0 session-less requests ordered only
     /// with what they work on (#7365), 0.59.0 `request.cancel` with its
-    /// `requestCancel` capability (#7397), and 0.60.0 the `createId` of a
-    /// relayed prompt round (#7409).
+    /// `requestCancel` capability (#7397), 0.60.0 the `createId` of a
+    /// relayed prompt round (#7409), and 0.61.0 a `service.stop` that cancels
+    /// a start in flight (#7429).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.60.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.61.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and

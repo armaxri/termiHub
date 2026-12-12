@@ -339,6 +339,7 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 | Desktop Version | Agent Version | Compatible?                                                                                                                                              |
 | --------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.61.0        | Yes (the desktop requests 0.24.0; a stop cancels a service start in flight, see [`service.stop`](#servicestop))                                          |
 | 0.24.0          | 0.60.0        | Yes (the desktop requests 0.24.0; a prompt round names its `connection.create`, see [`ssh.keyboard_interactive.prompt`](#sshkeyboard_interactiveprompt)) |
 | 0.24.0          | 0.59.0        | Yes (the desktop requests 0.24.0; `requestCancel` lets it cancel a connect in flight, see [`request.cancel`](#requestcancel))                            |
 | 0.24.0          | 0.58.0        | Yes (the desktop requests 0.24.0; session-less requests wait only for what they work on, see [Ordering](#ordering))                                      |
@@ -443,6 +444,8 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                                               |
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                                     |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                                      |
+
+**0.61.0 (behaviour, minor)** — no new message. A slow [`service.start`](#servicestart) (a service whose start waits on a connect timeout, say) no longer holds up requests for other service instances (#7429): the agent reserves the instance, answers [`service.list`](#servicelist), `service.start`, [`service.status`](#servicestatus) and [`service.stop`](#servicestop) of every other instance meanwhile, and a `service.status` of the instance still starting reports `{ "state": "starting" }`. **A `service.stop` of an instance whose start is in flight cancels that start** instead of waiting for it, even though [Ordering](#ordering) puts the stop behind the start in their lane: the start answers `-32018` (Service start failed) once the half-started service is torn down, and the stop answers `stopped: true`. A re-sent identical `service.start` while one is in flight waits for that one and answers with its outcome. There is **no capability flag and nothing to negotiate**: with an older agent a stop waits for the start and then stops the running instance, which a desktop reads the same way. The desktop still requests `0.24.0`.
 
 **0.60.0 (additive, minor)** — an [`ssh.keyboard_interactive.prompt`](#sshkeyboard_interactiveprompt) round that a [`connection.create`](#connectioncreate)'s connect asks carries that create's JSON-RPC `id` as `createId` (#7409). Creates run side by side, so the desktop shows the round on the tab whose connect asked. An older desktop ignores the member; with an older agent the desktop keeps attributing a round to its earliest create in flight. The desktop still requests `0.24.0`.
 
@@ -4173,6 +4176,8 @@ Start an embedded server on the agent. The agent creates the `serviceId` server 
 
 A start for an `instanceId` the agent already hosts is not an error (#3910). If the instance is running with the same `serviceId` and `config`, the call is idempotent: the instance keeps running (a paused monitor resumes) and its current status is returned. A restarted desktop re-sends its starts this way. With a different `serviceId` or `config`, the agent stops the hosted instance and starts the new one in its place. A `--listen` agent shares its hosted services across its connections, so a service a previous connection started stays reachable.
 
+A start can take a while. From 0.61.0 (#7429) it holds up nothing but its own instance: requests for other instances are answered meanwhile, and a [`service.status`](#servicestatus) of the instance reports `{ "state": "starting" }` until the start ends. The same start sent again while one is in flight waits for that one and answers with its outcome; a start with a different `serviceId` or `config` cancels it and takes its place. A [`service.stop`](#servicestop) of the instance cancels the start, which then fails with `-32018`.
+
 **Request:**
 
 ```json
@@ -4227,6 +4232,8 @@ A start for an `instanceId` the agent already hosts is not an error (#3910). If 
 
 Stop an agent-hosted embedded server by its desktop `instanceId`. Idempotent — stopping an unknown instance is not an error; `stopped` is simply `false`.
 
+A stop of an instance whose [`service.start`](#servicestart) is still in flight cancels that start (0.61.0, #7429): the half-started service is torn down, the start answers `-32018`, and the stop answers `stopped: true`. The agent does this as soon as it reads the stop, though the stop is ordered after the start in their lane (see [Ordering](#ordering)); an older agent waits for the start and then stops the running instance.
+
 **Request:**
 
 ```json
@@ -4248,9 +4255,9 @@ Stop an agent-hosted embedded server by its desktop `instanceId`. Idempotent —
 }
 ```
 
-| Result Field | Type      | Description                                                   |
-| ------------ | --------- | ------------------------------------------------------------- |
-| `stopped`    | `boolean` | Whether a running instance with that id was found and stopped |
+| Result Field | Type      | Description                                                               |
+| ------------ | --------- | ------------------------------------------------------------------------- |
+| `stopped`    | `boolean` | Whether a running or starting instance with that id was found and stopped |
 
 ---
 
@@ -4619,6 +4626,7 @@ Within a lane:
 - **Requests that only read run side by side** in two lanes: the agent host's own files and processes (no `connection_id`) and the saved connections. A reader still waits for every earlier request of its lane that changes something, so it never sees the state from before a change that was sent ahead of it.
 - **The requests of one `connection_id` run one at a time,** readers too, in the order they were read: a session's file and process requests are served by its session daemon, in order.
 - **A file or process request without `connection_id`** (or with `null`) belongs to the agent host's lane. A saved local connection and a local session reach the same file system through a lane of their own: requests in two lanes have no order between them, even when both reach the same file.
+- **A `service.stop` cancels a `service.start` of its instance in flight** (0.61.0, #7429). The stop still runs after the start, but the agent cancels the start as soon as it reads the stop, so the stop does not wait for a slow start to finish. See [`service.stop`](#servicestop).
 - **A request whose lane id is missing or not a string** (`tunnel.start` without `tunnelId`, a numeric `connection_id`) has no lane and runs on the shared one. The agent answers it with the error it always did.
 
 `agent.shutdown` keeps running alone: it waits for the requests in flight. From 0.59.0 it first cancels every [`connection.create`](#connectioncreate) in flight, including one that still waits for a one-time code, which then answers `-32033` (see [`request.cancel`](#requestcancel)); the end of the desktop's input does the same. Before 0.59.0 it waited for them too.
