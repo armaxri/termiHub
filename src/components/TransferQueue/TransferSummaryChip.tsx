@@ -5,7 +5,7 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
 import { isTerminalTransferState, type TransferEntry } from "@/types/transfer";
 import { getBasename } from "@/utils/paths";
-import { showTransferSummary } from "./transferSummaryVisibility";
+import { hostTransferSummary, showTransferSummary } from "./transferSummaryVisibility";
 import { latestRevealableDownload, revealDownload, revealDownloadLabel } from "./revealDownload";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TransferQueue.css";
@@ -52,8 +52,14 @@ export function TransferSummaryChip({ sessionId }: TransferSummaryChipProps) {
   const entries = sessionId ? Object.values(queue).filter((t) => t.sessionId === sessionId) : [];
   const visible = sessionId !== null && entries.length > 0;
 
+  // The file browser of this session is on screen, so this line is where its
+  // finished transfers are reported, even before the `transfers` region holds
+  // the row: the "done" event can arrive first, and the "Downloaded …" toast
+  // must stay away then too (#7425).
+  useEffect(() => (sessionId ? hostTransferSummary(sessionId) : undefined), [sessionId]);
+
   // While this line is on screen it is the session's transfer feedback: the
-  // "Downloaded …" toast stays away (#5859).
+  // "Downloaded …" toast and the status-bar count stay away (#5859).
   useEffect(
     () => (visible && sessionId ? showTransferSummary(sessionId) : undefined),
     [visible, sessionId]
