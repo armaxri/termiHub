@@ -270,6 +270,19 @@ export const LANES = [
       "scripts/internal/release-*",
     ],
   },
+  {
+    // The full product run on Linux (#7310): every unattended product-run
+    // step against the newest Dev Build test app under Xvfb, about an hour.
+    // Dispatch-only until its first green run (49017163391, 2026-12-12); now
+    // weekly, in the Saturday slot with the release dry run. No schedule or
+    // push trigger of its own.
+    file: "product-run.yml",
+    cadence: "weekly",
+    cron: "11 8 * * 6",
+    dispatch: true,
+    ownSchedule: false,
+    sources: [DEVELOP_DISPATCH],
+  },
 ];
 
 /**
