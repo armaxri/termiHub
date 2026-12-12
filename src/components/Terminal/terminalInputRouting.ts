@@ -24,14 +24,22 @@ export interface TerminalKeyRoutingContext {
   passthroughEnabled: boolean;
   /** Whether the shell has emitted OSC 133 prompt marks. Only read when needed. */
   hasCommandMarks: () => boolean;
-  /** Show the "reconnect?" prompt for a view-mode tab. */
-  showReconnectPrompt: () => void;
+  /**
+   * Whether the view-mode banner is up (#7439): the session ended, so the
+   * banner says "Press Enter to reconnect." / "Press Enter to restart.". Only
+   * read for Enter in view mode without a session. It is down while the
+   * reconnect Enter started is still under way.
+   */
+  isViewModeBannerUp?: () => boolean;
   /**
    * Whether the session-end strip is up (#5955): the session ended and the
    * strip offers Restart / Reconnect. Only read for Enter without a session.
    */
   isSessionEndStripUp?: () => boolean;
-  /** Run the session-end strip's primary action (Restart / Reconnect). */
+  /**
+   * Run the primary action of the session-end strip or the view-mode banner
+   * (Restart / Reconnect), as their button does.
+   */
   runSessionEndAction?: () => void;
   /** Copy the terminal selection to the clipboard. */
   copySelection: () => void;
@@ -54,9 +62,13 @@ export interface TerminalKeyRoutingContext {
 export function routeTerminalKeyEvent(e: KeyboardEvent, ctx: TerminalKeyRoutingContext): boolean {
   if (e.type !== "keydown") return true;
 
-  // In view mode the session is dead. Enter shows the reconnect prompt.
+  // In view mode the session is dead and the banner says "Press Enter to
+  // reconnect / restart" (#7439): Enter runs that action, as the banner's button
+  // does, with no confirmation in between. While no banner is up (the reconnect
+  // is under way) Enter does nothing: it must neither start a second reconnect
+  // nor reach a terminal with no session behind it.
   if (e.key === "Enter" && !ctx.hasSession && ctx.isViewMode) {
-    ctx.showReconnectPrompt();
+    if (ctx.isViewModeBannerUp?.()) ctx.runSessionEndAction?.();
     return false;
   }
 
