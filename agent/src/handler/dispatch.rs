@@ -761,6 +761,14 @@ impl crate::io::transport::RequestHandler for AgentHandler {
             .map(|session| session.id)
             .collect()
     }
+
+    async fn cancel_service_start(&self, instance_id: &str) {
+        // Only for a connection that may stop services: an uninitialized one's
+        // stop is refused, so it must not cancel anything either.
+        if self.services_attached.load(Ordering::Acquire) {
+            self.service_registry.cancel_start(instance_id).await;
+        }
+    }
 }
 
 // ── Error helpers ──────────────────────────────────────────────────

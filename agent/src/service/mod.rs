@@ -48,9 +48,15 @@
 //! start runs in a spawned task so a caller that goes away does not leave the
 //! reservation stuck: the start still finishes and commits.
 //!
+//! Over one connection a `service.stop` is ordered after the `service.start` of
+//! the same instance (its request lane), so it would wait the start out. The
+//! transport loop therefore calls [`cancel_start`](AgentServiceRegistry::cancel_start)
+//! as soon as it reads the stop; the stop that follows reports the instance
+//! stopped.
+//!
 //! [`ServerState`]: termihub_core::embedded_servers::config::ServerState
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 
@@ -277,6 +283,9 @@ pub struct AgentServiceRegistry {
     hosted: HostedMap,
     /// Source of [`Reservation::generation`].
     next_generation: AtomicU64,
+    /// Instances whose start [`cancel_start`](Self::cancel_start) cancelled for
+    /// a `service.stop` still on its way; that stop reports them stopped.
+    early_stops: StdMutex<HashSet<String>>,
     /// Clients currently attached (#3896, #3910). Only changed while holding
     /// `hosted`, so it always agrees with which drains are live.
     attached_clients: AtomicUsize,
@@ -290,6 +299,7 @@ impl AgentServiceRegistry {
             factories,
             hosted: Arc::new(Mutex::new(HashMap::new())),
             next_generation: AtomicU64::new(0),
+            early_stops: StdMutex::new(HashSet::new()),
             attached_clients: AtomicUsize::new(0),
         }
     }
@@ -325,63 +335,78 @@ impl AgentServiceRegistry {
         service_id: &str,
         config: Value,
     ) -> Result<ServiceStatusSnapshot, ServiceError> {
-        loop {
-            let mut hosted = self.hosted.lock().await;
-            match hosted.get_mut(instance_id) {
-                Some(Hosted::Running(rs))
-                    if rs.service_id == service_id
-                        && rs.config == config
-                        && rs.service.status() == ServiceStatus::Running =>
-                {
-                    // A start means "running": undo an in-place pause (#2607).
-                    rs.service.resume().await?;
-                    if rs.bridge.is_none() {
-                        rs.bridge = Some(spawn_bridge(rs.service.as_ref(), &rs.latest));
-                    }
-                    return Ok(rs.snapshot());
+        let mut hosted = self.hosted.lock().await;
+        match hosted.get_mut(instance_id) {
+            Some(Hosted::Running(rs))
+                if rs.service_id == service_id
+                    && rs.config == config
+                    && rs.service.status() == ServiceStatus::Running =>
+            {
+                // A start means "running": undo an in-place pause (#2607).
+                rs.service.resume().await?;
+                if rs.bridge.is_none() {
+                    rs.bridge = Some(spawn_bridge(rs.service.as_ref(), &rs.latest));
                 }
-                Some(Hosted::Starting(r)) if r.service_id == service_id && r.config == config => {
-                    // A re-sent start (#3910) joins the one in flight.
-                    let finished = r.finished.clone();
-                    drop(hosted);
-                    finished.cancelled().await;
-                    continue;
-                }
-                _ => {}
+                return Ok(rs.snapshot());
             }
-
-            let service = self.factories.create(service_id)?;
-            let generation = self.next_generation.fetch_add(1, Ordering::SeqCst);
-            let cancel = CancellationToken::new();
-            let finished = CancellationToken::new();
-            let replaced = hosted.insert(
-                instance_id.to_string(),
-                Hosted::Starting(Reservation {
-                    generation,
-                    service_id: service_id.to_string(),
-                    config: config.clone(),
-                    cancel: cancel.clone(),
-                    finished: finished.clone(),
-                }),
-            );
-            drop(hosted);
-            if let Some(stale) = replaced {
-                stale.tear_down().await;
+            Some(Hosted::Starting(r)) if r.service_id == service_id && r.config == config => {
+                // A re-sent start (#3910) joins the one in flight.
+                let finished = r.finished.clone();
+                drop(hosted);
+                return self.join_start(instance_id, finished).await;
             }
+            _ => {}
+        }
 
-            let job = StartJob {
-                hosted: Arc::clone(&self.hosted),
-                instance_id: instance_id.to_string(),
+        let service = self.factories.create(service_id)?;
+        let generation = self.next_generation.fetch_add(1, Ordering::SeqCst);
+        let cancel = CancellationToken::new();
+        let finished = CancellationToken::new();
+        let replaced = hosted.insert(
+            instance_id.to_string(),
+            Hosted::Starting(Reservation {
                 generation,
-                service,
                 service_id: service_id.to_string(),
-                config,
-                cancel,
-                finished,
-            };
-            return tokio::spawn(job.run())
-                .await
-                .map_err(|e| ServiceError::StartFailed(format!("start task failed: {e}")))?;
+                config: config.clone(),
+                cancel: cancel.clone(),
+                finished: finished.clone(),
+            }),
+        );
+        drop(hosted);
+        self.take_early_stop(instance_id);
+        if let Some(stale) = replaced {
+            stale.tear_down().await;
+        }
+
+        let job = StartJob {
+            hosted: Arc::clone(&self.hosted),
+            instance_id: instance_id.to_string(),
+            generation,
+            service,
+            service_id: service_id.to_string(),
+            config,
+            cancel,
+            finished,
+        };
+        tokio::spawn(job.run())
+            .await
+            .map_err(|e| ServiceError::StartFailed(format!("start task failed: {e}")))?
+    }
+
+    /// Wait for the start in flight that a re-sent identical start joined, and
+    /// report its outcome: the running instance, or an error when that start
+    /// failed or was cancelled.
+    async fn join_start(
+        &self,
+        instance_id: &str,
+        finished: CancellationToken,
+    ) -> Result<ServiceStatusSnapshot, ServiceError> {
+        finished.cancelled().await;
+        match self.hosted.lock().await.get(instance_id) {
+            Some(Hosted::Running(rs)) => Ok(rs.snapshot()),
+            _ => Err(ServiceError::StartFailed(format!(
+                "the start of {instance_id} did not complete"
+            ))),
         }
     }
 
@@ -394,8 +419,36 @@ impl AgentServiceRegistry {
                 hosted.tear_down().await;
                 true
             }
-            None => false,
+            None => self.take_early_stop(instance_id),
         }
+    }
+
+    /// A `service.stop` of `instance_id` was just read and waits behind a start
+    /// of it in flight (#7429). Cancel that start now, without waiting for its
+    /// teardown, so the stop does not wait the start out; the start answers an
+    /// error once torn down, and the stop then reports the instance stopped.
+    /// Returns whether a start was cancelled.
+    pub async fn cancel_start(&self, instance_id: &str) -> bool {
+        let mut hosted = self.hosted.lock().await;
+        if !matches!(hosted.get(instance_id), Some(Hosted::Starting(_))) {
+            return false;
+        }
+        let Some(Hosted::Starting(reservation)) = hosted.remove(instance_id) else {
+            return false;
+        };
+        drop(hosted);
+        if let Ok(mut early) = self.early_stops.lock() {
+            early.insert(instance_id.to_string());
+        }
+        reservation.cancel.cancel();
+        true
+    }
+
+    /// Forget an early stop of `instance_id`; returns whether there was one.
+    fn take_early_stop(&self, instance_id: &str) -> bool {
+        self.early_stops
+            .lock()
+            .is_ok_and(|mut early| early.remove(instance_id))
     }
 
     /// Pause instance `instance_id` **in place**, keeping it hosted (#2607).

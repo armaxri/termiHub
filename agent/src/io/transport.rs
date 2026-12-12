@@ -38,6 +38,15 @@ pub trait RequestHandler {
     /// `connection.create` starts, so the loop can tell the session it
     /// creates from the ones whose notifications keep flowing (#7301).
     fn session_ids(&self) -> impl std::future::Future<Output = Vec<String>>;
+
+    /// A `service.stop` of `instance_id` was just read (#7429). It waits in
+    /// its lane behind a `service.start` of that instance in flight; this
+    /// cancels that start so the stop does not wait it out. Must not wait for
+    /// the start's teardown: the loop calls it before reading on.
+    fn cancel_service_start(&self, instance_id: &str) -> impl std::future::Future<Output = ()> {
+        let _ = instance_id;
+        std::future::ready(())
+    }
 }
 
 /// Run the NDJSON transport loop over arbitrary async reader/writer.
@@ -105,6 +114,8 @@ where
 ///   `agent.shutdown` and the desktop going away (end of input) cancel every
 ///   create in flight the same way, instead of waiting for, say, a one-time
 ///   code nobody will type. See [`ConnectCancels`].
+/// - A `service.stop` first cancels a `service.start` of its instance in
+///   flight (#7429), which its lane would otherwise make it wait out.
 ///
 /// Respond requests carry secrets: they are never logged and their line
 /// buffers are zeroized once dispatched.
@@ -243,6 +254,9 @@ where
                                 Peeked::Shutdown => {
                                     closing = true;
                                     connects.cancel_all();
+                                }
+                                Peeked::ServiceStop(instance_id) => {
+                                    handler.cancel_service_start(&instance_id).await;
                                 }
                                 Peeked::Other => {}
                             }
