@@ -2094,6 +2094,10 @@ pub(crate) mod tests {
     /// Input right after a re-attach reaches the session (#5990).
     mod reattach_input_tests;
 
+    /// The first bytes typed into an agent serial session come back (#7440).
+    #[cfg(unix)]
+    mod serial_first_bytes_e2e;
+
     /// The loser of a takeover race reads a typed eviction, never a torn
     /// handshake (#4409).
     mod takeover_race_tests;

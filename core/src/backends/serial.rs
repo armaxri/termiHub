@@ -2147,5 +2147,35 @@ mod tests {
 
             serial.disconnect().await.expect("disconnect");
         }
+
+        /// #7440: bytes written the moment the port is open come back from a
+        /// loopback device, also to a subscriber that arrives later. The
+        /// device echoes at once, like a TX/RX loopback adapter, so its answer
+        /// is produced before anyone subscribed to the output.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn bytes_written_right_after_open_come_back_from_a_loopback() {
+            let pty = open_cooked_pty();
+            let mut reader = pty.master.try_clone().expect("clone master fd");
+            let mut writer = pty.master.try_clone().expect("clone master fd");
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 256];
+                while let Ok(n) = reader.read(&mut buf) {
+                    if n == 0 || writer.write_all(&buf[..n]).is_err() {
+                        break;
+                    }
+                }
+            });
+            let mut serial = Serial::new();
+            serial
+                .connect(serde_json::json!({ "port": pty.path, "baudRate": 115200 }))
+                .await
+                .unwrap_or_else(|e| panic!("opening pty {} failed: {e}", pty.path));
+            serial.write(b"hello1\r").expect("backend write");
+            // The echo is back long before the first subscriber comes.
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let mut rx = serial.subscribe_output();
+            assert_eq!(recv_output_exact(&mut rx, 7).await, b"hello1\r");
+            serial.disconnect().await.expect("disconnect");
+        }
     }
 }
