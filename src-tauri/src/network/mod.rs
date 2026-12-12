@@ -534,6 +534,15 @@ impl NetworkManager {
         };
         let params = serde_json::to_value(params)
             .map_err(|e| TerminalError::NetworkError(format!("build service.start params: {e}")))?;
+        // From here a stop is sent at once (#7432); one pressed before ends
+        // the start here.
+        if !monitors.hosted.sending(&ticket, agent_id) {
+            monitors
+                .hosted
+                .finish(ticket, Outcome::Failed, Instant::now());
+            self.announce_monitors();
+            return Ok(id);
+        }
         let outcome = match client.send_request(
             agent_id,
             termihub_core::protocol::methods::SERVICE_START,

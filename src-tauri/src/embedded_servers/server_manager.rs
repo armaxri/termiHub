@@ -736,6 +736,13 @@ impl<R: Runtime> EmbeddedServerManager<R> {
             };
         }
 
+        // From here a stop is sent at once (#7432); one pressed before ends
+        // the start here.
+        if !self.hosted.sending(&ticket, agent_id) {
+            self.finish(ticket, Outcome::Failed, server_id);
+            self.announce();
+            return Ok(());
+        }
         let agent = agent_id.to_string();
         // Without its passwords: only what a save can change is compared.
         self.lock_applied()

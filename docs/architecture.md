@@ -3399,7 +3399,10 @@ stateDiagram-v2
   tunnel that comes back. It starts only the machine the service is stored for. A start the user
   presses is refused with the reason instead.
 - **A stop wins.** It is owed until the agent confirms it, across a move or a delete of the service,
-  and nothing that starts by itself undoes it. A stop during a start is honoured when it ends.
+  and nothing that starts by itself undoes it. A stop during a start of a server or HTTP monitor
+  whose request is out to the agent is sent at once (#7432): the agent cancels the start, or stops
+  what it started, and the desktop stops it there once more when the start ran. Otherwise (a tunnel,
+  or a stop before the request goes out) it is honoured when the start ends.
 - **One start at a time.** A start, a wait and what may run there exclude each other, under one
   lock. An answer about an earlier run of the same service is dropped by its sequence number.
 - **A start without an answer** may have worked. `running: false` ends that doubt only after 30 s.
