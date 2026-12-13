@@ -93,6 +93,7 @@ import {
   resumedMarker,
   sessionEndSeparator,
 } from "./dropCopy";
+import { writeMarkerAbovePrompt } from "./markerLine";
 import { closeTabAfterShellExit } from "@/utils/closeTabOnExit";
 import { connectOverlayIdentity } from "@/utils/connectStages";
 import { createTerminalScrollbar, type TerminalScrollbarController } from "./terminalScrollbar";
@@ -1087,15 +1088,19 @@ export function Terminal({
           plan.kind === "awaitBackendRedrive" && isBackendDrivenAgentReconnectTabId(tabId);
         if (isReconnect && !redriveReattached && !resumedAgentSession) {
           // A persistent tab back on its own session lost nothing (#7450),
-          // whatever ended the session before.
-          const marker = persistentResumed
-            ? resumedMarker(new Date())
-            : reconnectedMarker(
-                new Date(),
-                dropTransportOf(connectOverlayIdentity(config)),
-                lastEndCauseRef.current
-              );
-          xterm.writeln(`\r\n\x1b[90m${marker}\x1b[0m`);
+          // whatever ended the session before. Its replayed screen ends on the
+          // shell's prompt, so the marker goes above that prompt (#7484); a new
+          // session prints a fresh prompt below the marker.
+          if (persistentResumed) {
+            writeMarkerAbovePrompt(xterm, resumedMarker(new Date()));
+          } else {
+            const marker = reconnectedMarker(
+              new Date(),
+              dropTransportOf(connectOverlayIdentity(config)),
+              lastEndCauseRef.current
+            );
+            xterm.writeln(`\r\n\x1b[90m${marker}\x1b[0m`);
+          }
         }
         if (isReconnect) {
           lastEndCauseRef.current = undefined;

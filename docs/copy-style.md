@@ -258,6 +258,9 @@ words live in one map, `src/utils/connectionStateCopy.ts`, which reads them from
   was lost ("— reconnected 10:42 — new remote shell; running programs were lost"); after the user
   ended the session (`exit`, Disconnect) it reads "— new session 10:42 —". A local shell the user
   ended reads "— ended by you 10:42 —" and "You ended this session.", never "Disconnect".
+- **A resumed session's marker sits above its prompt** (#7484). When a reconnect re-attaches the
+  same, still-running session, "— reconnected 10:42 — session resumed —" goes on its own line
+  above the shell's last prompt, so the next command still has its prompt in front of it.
 - **Reconnecting…** may name its cause first when it is known: "Connection timed out —
   reconnecting…", "Device disconnected — reconnecting…".
 - **A serial device that is unplugged** is waited for, not counted down (#7111). The reason

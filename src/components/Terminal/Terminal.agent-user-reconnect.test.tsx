@@ -295,6 +295,10 @@ describe("Terminal — agent tab Reconnect after a user Disconnect (#5953)", () 
     expect(fresh.write.mock.calls.some((call) => call[0] === buffer)).toBe(true);
     const lines = written(fresh);
     expect(lines.some((line) => line.includes("session resumed"))).toBe(true);
+    // The repaint ends on the prompt; the line goes above it (#7484).
+    expect(fresh.writeln.mock.calls.some((call) => String(call[0]).includes("resumed"))).toBe(
+      false
+    );
     expect(lines.some((line) => line.includes("new remote shell"))).toBe(false);
     // The daemon's live re-forward of the same buffer is dropped, what comes
     // after it is not (#5990).
@@ -663,10 +667,15 @@ describe("Terminal — persistent agent tab Reconnect (#7450)", () => {
 
     await userDisconnectAndReconnect(tabId);
 
-    const lines = written(xtermInstances[xtermInstances.length - 1]);
+    const instance = xtermInstances[xtermInstances.length - 1];
+    const lines = written(instance);
     expect(lines.some((line) => line.includes("session resumed"))).toBe(true);
     expect(lines.some((line) => line.includes("new session"))).toBe(false);
     expect(lines.some((line) => line.includes("new remote shell"))).toBe(false);
+    // The line goes above the replayed prompt, not below it (#7484).
+    expect(instance.writeln.mock.calls.some((call) => String(call[0]).includes("resumed"))).toBe(
+      false
+    );
   });
 
   it("keeps 'new session' when the reconnect started a new session", async () => {

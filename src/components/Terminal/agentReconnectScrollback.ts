@@ -7,6 +7,7 @@ import { currentSessionView } from "@/store/sessionBridge";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { resumedMarker } from "./dropCopy";
+import { writeMarkerAbovePrompt } from "./markerLine";
 import { NO_REPLAY, type ReplayEnd } from "./scrollbackReplay";
 import { trackUserInput } from "./xtermUserInput";
 
@@ -86,7 +87,9 @@ export async function repaintIfResumed(
     return repaint;
   }
   if (!repaint.resumed || isCanceled()) return repaint;
-  const writeMarker = () => xterm.writeln(`\r\n\x1b[90m${resumedMarker(new Date())}\x1b[0m`);
+  // The repainted buffer ends on the shell's prompt: mark the resume above it,
+  // so the next command still has its prompt in front of it (#7484).
+  const writeMarker = () => writeMarkerAbovePrompt(xterm, resumedMarker(new Date()));
   // The raw buffer carries the OSC 133 marks: rebuild them, not duplicate.
   const clear = () => {
     resetCommandMarks();
