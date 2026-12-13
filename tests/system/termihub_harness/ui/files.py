@@ -16,7 +16,8 @@ from __future__ import annotations
 
 import sys
 import time
-from typing import TYPE_CHECKING, Callable
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Callable
 
 from .. import deadlines, timing
 from ..bridge import BridgeError
@@ -56,6 +57,37 @@ def drive_item_testid(letter: str) -> str:
 def is_drive_root(path: str) -> bool:
     """Whether a displayed Windows path is a drive's root (``C:\\`` or ``C:/``)."""
     return bool(drive_letter_of(path)) and path[2:].strip("\\/") == ""
+
+
+def _folder_key(path: str) -> str:
+    """``path`` in one spelling: ``/`` separators, no trailing one, a drive root as ``c:/``."""
+    p = path.replace("\\", "/")
+    if drive_letter_of(p):
+        p = p.casefold()  # Windows paths are case-insensitive
+        return p[:2] + "/" if p[2:].strip("/") == "" else p.rstrip("/")
+    return p if p == "/" else p.rstrip("/")
+
+
+def same_local_folder(a: str, b: str) -> bool:
+    """Whether two displayed local paths name the same folder.
+
+    The path bar shows Windows paths with backslashes while the app and the
+    environment may spell them with ``/``, any case, or a trailing separator.
+    POSIX paths keep their case. An empty path matches nothing.
+    """
+    return bool(a) and bool(b) and _folder_key(a) == _folder_key(b)
+
+
+def drive_switch_landed(path: str, letter: str, before: str) -> bool:
+    """Whether a "This PC" pick of drive ``letter`` shows in ``path``.
+
+    The drive's letter alone is not enough: picking the drive the browser is
+    already on leaves the old path (same letter) in the bar until the root is
+    listed. So the path must also have changed, unless it was the root already.
+    """
+    if drive_letter_of(path) != letter:
+        return False
+    return path != before or is_drive_root(before)
 
 
 def file_row_testid(name: str) -> str:
@@ -244,7 +276,9 @@ class FilesUi(FileBrowserPathReads):
     DRIVES = "file-browser-drives"
     DRIVES_MENU = "file-browser-drives-menu"
 
-    if TYPE_CHECKING:  # provided by SidebarUi, with which suites combine this
+    if TYPE_CHECKING:  # provided by SidebarUi and SystemTest, with which suites combine this
+        app: Any
+
         def switch_to_files_sidebar(self) -> None: ...
 
     # -- open / read -------------------------------------------------------------
@@ -258,6 +292,38 @@ class FilesUi(FileBrowserPathReads):
         return self.wait(
             lambda: self.file_browser_path() or None,
             what="the local file-browser path",
+        )
+
+    def shell_home(self) -> str:
+        """The folder the browser opens for a local shell that reports no folder.
+
+        Without OSC 7 (a PowerShell without Command Marks, for one) the browser
+        falls back to the app's home: ``USERPROFILE`` on Windows, ``HOME``
+        elsewhere (``home_directory`` in ``core/src/config``), read from the
+        environment the app was launched with.
+        """
+        env = self.app.launch_env()
+        home = env.get("USERPROFILE" if sys.platform == "win32" else "HOME")
+        return home or str(Path.home())
+
+    def wait_for_file_browser_folder(
+        self, folder: str, *, timeout: float = DEFAULT_WAIT_TIMEOUT
+    ) -> str:
+        """Poll until the browser shows ``folder``; return the path as displayed.
+
+        The local browser is one pane for every local tab. When a new local tab
+        becomes active, the bar keeps the previous tab's folder until the new
+        tab's folder is resolved and listed, so the first non-empty path
+        :meth:`open_file_browser` returns can belong to a tab that is already
+        closed (#6353). A test that keeps the start folder waits for the one it
+        expects here.
+        """
+        return self.wait(
+            lambda: (lambda p: p if same_local_folder(p, folder) else None)(
+                self.file_browser_path()
+            ),
+            timeout=timeout,
+            what=f"the file browser to show {folder!r}",
         )
 
     # -- entries -----------------------------------------------------------------
@@ -412,9 +478,10 @@ class FilesUi(FileBrowserPathReads):
 
     def switch_drive(self, letter: str) -> str:
         """Pick drive ``letter`` in the open "This PC" menu; return the path shown."""
+        before = self.file_browser_path()
         self.driver.click(drive_item_testid(letter))
         return self.wait(
-            lambda: (lambda p: p if drive_letter_of(p) == letter else None)(
+            lambda: (lambda p: p if drive_switch_landed(p, letter, before) else None)(
                 self.file_browser_path()
             ),
             what=f"the browser to show drive {letter}:",
