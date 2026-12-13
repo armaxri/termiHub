@@ -54,11 +54,12 @@ vi.mock("@/services/api", () => ({
   updateAgentFolder: vi.fn(),
   deleteAgentFolder: vi.fn(() => Promise.resolve()),
   agentSessionIds: (...a: unknown[]) => mockAgentSessionIds(...a),
+  sessionGetCapabilities: vi.fn(() => Promise.resolve({ monitoring: false, fileBrowser: false })),
 }));
 
 const mockAgentSessionIds = vi.fn();
 
-vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
+vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn(), fireAndForget: vi.fn() }));
 vi.mock("@/utils/resolveConnectionCredential", () => ({
   resolveConnectionCredential: vi.fn(() =>
     Promise.resolve({ usedStoredCredential: false, password: null })

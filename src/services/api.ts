@@ -1510,10 +1510,15 @@ export async function takeResumedAgentSession(sessionId: string): Promise<boolea
 /**
  * The agent's own session id of each agent-hosted session among the desktop
  * `sessionIds`, keyed by desktop session id (#5960). Direct and unknown
- * sessions are left out.
+ * sessions are left out. For each of `tabIds` — tabs with no desktop session —
+ * whose session a user agent Disconnect ended but the agent still runs, that
+ * session's id is added, keyed by tab id (#7452).
  */
-export async function agentSessionIds(sessionIds: string[]): Promise<Record<string, string>> {
-  return await invoke<Record<string, string>>("agent_session_ids", { sessionIds });
+export async function agentSessionIds(
+  sessionIds: string[],
+  tabIds: string[] = []
+): Promise<Record<string, string>> {
+  return await invoke<Record<string, string>>("agent_session_ids", { sessionIds, tabIds });
 }
 
 /** List all active local sessions (includes remote proxy sessions). */
