@@ -126,7 +126,9 @@ async fn a_shell_field_runs_that_shell_in_place_of_the_login_shell() {
 async fn an_empty_shell_field_starts_the_login_shell() {
     let server = server().await;
     let mut ssh = Ssh::new();
-    ssh.connect(settings(&server, "   ")).await.expect("connect");
+    ssh.connect(settings(&server, "   "))
+        .await
+        .expect("connect");
     let _output = ssh.subscribe_output();
     let observed = server.observed.clone();
     wait_for("the login shell", || observed.lock().unwrap().shells == 1).await;
