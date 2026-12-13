@@ -8,7 +8,6 @@
 
 import { useState, useCallback, useMemo, useRef } from "react";
 import { useSortable } from "@dnd-kit/sortable";
-import { useDndMonitor } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import {
   ChevronDown,
@@ -32,20 +31,13 @@ import {
   ArrowDown,
   AppWindow,
 } from "lucide-react";
-import { agentConnectionToolOpen } from "@/utils/networkToolActions";
-import type { NetworkTool } from "@/types/terminal";
-import {
-  folderMoveTargets,
-  moveShortcutDelta,
-  moveShortcutHint,
-} from "@/utils/connectionKeyboardMove";
+import { moveShortcutDelta, moveShortcutHint } from "@/utils/connectionKeyboardMove";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import {
   Button,
   StatusDot,
   Tooltip,
   TooltipLines,
-  toast,
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
@@ -65,21 +57,13 @@ import { resolveAgentUpdateState } from "@/utils/agentVersion";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
 import { AgentVersionBadge } from "@/components/AgentVersionBadge/AgentVersionBadge";
 import { AgentUpdateBanner, AgentUpdateMarker } from "@/components/AgentUpdateBanner";
-import { collectLiveTabs } from "@/store/layoutHelpers";
 import { agentSessionLabels } from "./agentSessionLabels";
-import { focusTabAnywhere, useAgentSessionTabs } from "./openAgentSessionTabs";
+import { useAgentSessionTabs } from "./openAgentSessionTabs";
 import { OpenSessionMarker } from "./OpenSessionMarker";
 import { splitAgentSessions } from "./splitAgentSessions";
-import { markTerminalRefocusPending } from "@/components/Terminal/terminalRefocus";
-import { agentShellTabTitle, numberedTabTitle } from "@/utils/defaultTabTitle";
-import { useTreeSelection } from "@/hooks/useTreeSelection";
-import { useRovingListNav } from "@/hooks/useRovingListNav";
-import { filterAgentTree } from "@/utils/agentTreeSearch";
-import { computeAgentTreeNodes, type AgentVisibleNode } from "@/utils/computeAgentTreeNodes";
 import { AgentSetupDialog } from "./AgentSetupDialog";
 import { UpdateAgentDialog } from "./UpdateAgentDialog";
 import { AgentRunningSessionsDialog } from "./AgentRunningSessionsDialog";
-import { sessionBoundDefinition, type OpenableAgentSession } from "@/utils/sessionBoundDefinition";
 import { ConnectionErrorDialog } from "./ConnectionErrorDialog";
 import { AgentMoreMenu } from "./AgentMoreMenu";
 import { AgentChangesBlockedContext } from "./AgentReconnectingMenuNote";
@@ -94,7 +78,6 @@ import {
 } from "@/utils/treeRowKeys";
 import { localKeyShortcut } from "@/services/localKeys";
 import { ConfirmAgentDeleteDialog } from "./ConfirmAgentDeleteDialog";
-import { stopAgentSession } from "./agentSessionStop";
 import { InlineFolderInput } from "./InlineFolderInput";
 import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
 import { AgentNewSerialSessionItem } from "./AgentNewSerialSessionItem";
@@ -102,15 +85,12 @@ import { TreeItemRow, TreeLabel } from "./TreeRow";
 import { TwoLineName } from "@/components/ui/TwoLineName";
 import { findMatchRange } from "@/utils/connectionSearch";
 import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
-import { openAgentDefinition } from "@/utils/openAgentDefinition";
-import { t, tf } from "@/i18n/catalog";
+import { t } from "@/i18n/catalog";
 import { connectionStateWord, connectionVerb } from "@/utils/connectionStateCopy";
 import { useAgentReconnectCause } from "@/store/agentReconnectCause";
 import { agentReconnectingLine } from "./agentReconnectingLine";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { useSiblingNames } from "@/hooks/useSiblingNames";
-import { useStableCallback } from "@/hooks/useStableCallback";
 import { agentSessionStatusLabel } from "./AgentNode/agentRowPresentation";
 import {
   AGENT_HEADER_SELECTOR,
@@ -121,12 +101,6 @@ import {
   agentListScope,
   distanceToHeaderEnd,
 } from "./AgentNode/agentHeaderHelpers";
-import {
-  bucketAgentTree,
-  NO_AGENT_DEFINITIONS,
-  NO_AGENT_FOLDERS,
-  type AgentTreeNavProps,
-} from "./AgentNode/agentTreeModel";
 import { MarkedText } from "./AgentNode/MarkedText";
 import { AgentConnectionItem } from "./AgentNode/AgentConnectionItem";
 import { AgentFolderNode } from "./AgentNode/AgentFolderNode";
@@ -135,6 +109,9 @@ import { useAgentConnection } from "./AgentNode/useAgentConnection";
 import { useAgentFailureSteps } from "./AgentNode/useAgentFailureSteps";
 import { useAgentShutdown } from "./AgentNode/useAgentShutdown";
 import { useAgentUpdate } from "./AgentNode/useAgentUpdate";
+import { useAgentSessionActions } from "./AgentNode/useAgentSessionActions";
+import { useAgentDefinitionActions } from "./AgentNode/useAgentDefinitionActions";
+import { useAgentTree } from "./AgentNode/useAgentTree";
 
 export {
   agentRowPresentation,
@@ -211,8 +188,6 @@ export function AgentNode({
   // Where focus goes once a keyboard-started delete removes this agent (#5181).
   const deleteFocusRef = useRef<FocusTarget | null>(null);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
-  const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
-  const addTab = useAppStore((s) => s.addTab);
   // This agent's live sessions, saved definitions and folders, sourced from the
   // authoritative `agents` region (#2226).
   const {
@@ -242,7 +217,6 @@ export function AgentNode({
   // Whether the saved connections have loaded since the latest connect (#7453).
   const listLoad = useAgentListLoad(agent.id);
   const createAgentFolder = useAppStore((s) => s.createAgentFolder);
-  const openAgentDefinitionEditorTab = useAppStore((s) => s.openAgentDefinitionEditorTab);
 
   const [runningSessionsOpen, setRunningSessionsOpen] = useState(false);
   const [creatingFolder, setCreatingFolder] = useState(false);
@@ -321,124 +295,64 @@ export function AgentNode({
     !!desktopVersion &&
     (agentUpdateState === "update-available" || agentUpdateState === "incompatible");
 
-  // Derived: root-level folders and definitions (no parent/folder)
-  // Folders and definitions by parent, once per change of the lists (#6623).
-  const treeBuckets = useMemo(
-    () => bucketAgentTree(agentFolders, agentDefinitions),
-    [agentFolders, agentDefinitions]
-  );
-  const rootFolders = treeBuckets.foldersByParent.get(null) ?? NO_AGENT_FOLDERS;
-  const rootDefinitions = treeBuckets.definitionsByFolder.get(null) ?? NO_AGENT_DEFINITIONS;
-
-  const toggleAgentFolder = useAppStore((s) => s.toggleAgentFolder);
-
-  // Live search filter over this agent's saved definitions (auto-expands
-  // matching folders). `null` when the query is empty. Sessions are live, not
-  // saved entries, so they are never filtered out.
-  const filter = useMemo(
-    () => filterAgentTree(filterQuery, agentFolders, agentDefinitions),
-    [filterQuery, agentFolders, agentDefinitions]
-  );
-
   // Only a connected/reconnecting agent renders its tree, so the roving-nav
   // node list is empty otherwise (keeps activeIndex clamped to nothing).
   const treeActive = isConnected || isReconnecting;
 
-  // Flattened, in-order list of the interactive rows actually rendered — drives
-  // both roving-tabindex keyboard navigation and Shift+Click range selection.
-  const visibleNodes = useMemo(
-    () =>
-      treeActive
-        ? computeAgentTreeNodes(sessionGroups.ordered, agentFolders, agentDefinitions, filter)
-        : [],
-    [treeActive, sessionGroups, agentFolders, agentDefinitions, filter]
-  );
-
-  const flatVisibleDefIds = useMemo(
-    () => visibleNodes.filter((n) => n.kind === "definition").map((n) => n.id),
-    [visibleNodes]
-  );
-
   const {
-    selectedIds: selectedDefIds,
-    handleItemClick: handleDefClick,
-    handleAreaClick: handleTreeAreaClick,
-    clearSelection: clearDefSelection,
-  } = useTreeSelection(flatVisibleDefIds);
-
-  // What a drag of a definition row carries: the whole selection when the row
-  // is part of a multi-selection, else the row alone. Stable, so a selection
-  // change does not hand every memoised row a new prop (#6623).
-  const dragSelection = useStableCallback((defId: string): string[] =>
-    selectedDefIds.size > 1 && selectedDefIds.has(defId) ? [...selectedDefIds] : [defId]
-  );
-
-  // Flat-list index lookup by node id so each row can resolve its position in
-  // the roving-nav item array (`visibleNodes`) for tabindex and ref wiring.
-  const nodeIndexById = useMemo(() => {
-    const map = new Map<string, number>();
-    visibleNodes.forEach((node, index) => map.set(node.id, index));
-    return map;
-  }, [visibleNodes]);
-  const getNodeIndex = useCallback((id: string) => nodeIndexById.get(id) ?? -1, [nodeIndexById]);
-
-  // Type-ahead label for a node: a session's title, a definition's name, or a
-  // folder's name.
-  const folderNameById = useMemo(
-    () => new Map(agentFolders.map((f) => [f.id, f.name])),
-    [agentFolders]
-  );
-  const getNodeLabel = useCallback(
-    (node: AgentVisibleNode) => {
-      if (node.kind === "session") return node.session?.title ?? "";
-      if (node.kind === "definition") return node.definition?.name ?? "";
-      return folderNameById.get(node.id) ?? "";
-    },
-    [folderNameById]
-  );
-
-  const { activeIndex, setActiveIndex, getRowRef, focusRow, makeKeyDownHandler } = useRovingListNav<
-    AgentVisibleNode,
-    HTMLButtonElement
-  >(visibleNodes, getNodeLabel);
-
-  // While a search filter is active, folders are force-expanded by the render
-  // logic; suppress toggles so clearing the filter restores the prior state.
-  const handleToggleFolder = useCallback(
-    (folderId: string) => {
-      if (filter) return;
-      toggleAgentFolder(agent.id, folderId);
-    },
-    [filter, toggleAgentFolder, agent.id]
-  );
-
-  // Keyboard / menu alternative to dragging a saved connection onto another
-  // folder of this agent (#4641). Like a drop: a definition that is part of a
-  // multi-selection moves the whole selection, and those already in the target
-  // are skipped. Same store actions as the drag path in ConnectionList.
-  const moveAgentDefToFolder = useAppStore((s) => s.moveAgentDefToFolder);
-  const bulkMoveAgentDefsToFolder = useAppStore((s) => s.bulkMoveAgentDefsToFolder);
-  const agentFolderTargets = useMemo(() => folderMoveTargets(agentFolders), [agentFolders]);
-  const handleMoveDefinitionToFolder = useCallback(
-    (defId: string, folderId: string | null) => {
-      const bulk = selectedDefIds.size > 1 && selectedDefIds.has(defId);
-      const candidates = bulk ? [...selectedDefIds] : [defId];
-      const ids = candidates.filter(
-        (id) => (agentDefinitions.find((d) => d.id === id)?.folderId ?? null) !== folderId
-      );
-      if (ids.length === 1) void moveAgentDefToFolder(agent.id, ids[0], folderId);
-      else if (ids.length > 1) void bulkMoveAgentDefsToFolder(agent.id, ids, folderId);
-      if (bulk) clearDefSelection();
-    },
-    [
-      selectedDefIds,
-      agentDefinitions,
-      moveAgentDefToFolder,
-      bulkMoveAgentDefsToFolder,
-      agent.id,
-      clearDefSelection,
-    ]
-  );
+    handleNewShellSession,
+    handleNewSerialSession,
+    handleAttachSession,
+    handleRefresh,
+    handleReconnectSessionTab,
+  } = useAgentSessionActions(agent, agentDefinitions, openSessionTabs);
+  const definitionActions = useAgentDefinitionActions(agent);
+  const {
+    handleNewConnection,
+    handleStopActiveSession,
+    pendingStop,
+    confirmStopPersistent,
+    cancelStop,
+  } = definitionActions;
+  const {
+    filter,
+    treeBuckets,
+    visibleRootFolders,
+    visibleRootDefinitions,
+    hasFilterMatches,
+    rootNames,
+    selectedDefIds,
+    dragSelection,
+    handleTreeAreaClick,
+    activeIndex,
+    getNodeIndex,
+    getRowRef,
+    handleTreeKeyDown,
+    handleRowFocus,
+    treeNav,
+    agentFolderTargets,
+    stableOpenDefinition,
+    stableNewConnection,
+    stableEditDefinition,
+    stableDuplicateDefinition,
+    stableNetworkTool,
+    stableDefClick,
+    stableStartPersistent,
+    stableAttachPersistent,
+    stableStopPersistent,
+    stableMoveDefinitionToFolder,
+    stableTreeKeyDown,
+  } = useAgentTree({
+    agent,
+    filterQuery,
+    highlightQuery,
+    treeActive,
+    sessionGroups,
+    agentFolders,
+    agentDefinitions,
+    handleAttachSession,
+    definitionActions,
+  });
 
   // Ctrl/Cmd+Shift+ArrowUp/Down on the focused agent header reorders the agent
   // (#4641), mirroring the shortcut on connection rows (#4528).
@@ -476,335 +390,6 @@ export function AgentNode({
     },
     [onMoveBy, agent.id, openConnectionEditorTab]
   );
-
-  useDndMonitor({
-    onDragEnd(event) {
-      if (
-        event.active.data.current?.type === "agent-connection" &&
-        event.active.data.current?.agentId === agent.id
-      ) {
-        clearDefSelection();
-      }
-    },
-  });
-
-  const handleNewShellSession = useCallback(() => {
-    const defaultShell = agent.capabilities?.availableShells?.[0];
-    // `<agent> · bash`, numbered when taken (#5829). The session on the agent
-    // takes the same title, so its sidebar entry names the agent too.
-    const title = numberedTabTitle(
-      agentShellTabTitle(agent.name, defaultShell),
-      collectLiveTabs(useAppStore.getState()).map((t) => t.title)
-    );
-    addTab(title, "remote-session", {
-      type: "remote-session",
-      config: {
-        agentId: agent.id,
-        sessionType: "shell",
-        shell: defaultShell,
-        persistent: false,
-        title,
-      },
-    });
-  }, [agent, addTab]);
-
-  const handleNewSerialSession = useCallback(
-    (port: string) => {
-      addTab(`Serial: ${port}`, "remote-session", {
-        type: "remote-session",
-        config: {
-          agentId: agent.id,
-          sessionType: "serial",
-          // The agent's serial backend reads `port` (#6970).
-          port,
-          persistent: false,
-        },
-      });
-    },
-    [agent.id, addTab]
-  );
-
-  const handleAttachSession = useCallback(
-    (session: OpenableAgentSession) => {
-      // A session an open tab shows: bring that tab forward, never a second
-      // tab on the same session (#5960).
-      const openTab = openSessionTabs.get(session.sessionId);
-      if (openTab && focusTabAnywhere(openTab)) return;
-      // Always bind the new tab to the agent's existing session (with scrollback
-      // replay) through the adopt+attach path — never spawn a fresh one. When the
-      // agent reported the saved-connection definition the session came from,
-      // use it; otherwise (an ad-hoc session) adopt it under a session-scoped
-      // synthetic definition (#3369).
-      const def =
-        (session.definitionId
-          ? agentDefinitions.find((d) => d.id === session.definitionId)
-          : undefined) ?? sessionBoundDefinition(session);
-      void useAppStore
-        .getState()
-        .adoptAndAttachAgentPersistentSession(agent.id, def, session.sessionId);
-    },
-    [agent.id, agentDefinitions, openSessionTabs]
-  );
-
-  const handleOpenDefinition = useCallback(
-    (def: AgentDefinitionInfo, onOpened?: (tabId: string) => void) =>
-      openAgentDefinition(agent.id, def, onOpened),
-    [agent.id]
-  );
-
-  const handleRefresh = useCallback(() => {
-    refreshAgentSessions(agent.id);
-  }, [agent.id, refreshAgentSessions]);
-
-  const handleNewConnection = useCallback(
-    (folderId: string | null = null) => {
-      openAgentDefinitionEditorTab(agent.id, "new", folderId);
-    },
-    [agent.id, openAgentDefinitionEditorTab]
-  );
-
-  const handleEditDefinition = useCallback(
-    (def: AgentDefinitionInfo) => {
-      openAgentDefinitionEditorTab(agent.id, def.id);
-    },
-    [agent.id, openAgentDefinitionEditorTab]
-  );
-
-  const duplicateAgentDef = useAppStore((s) => s.duplicateAgentDef);
-  const handleDuplicateDefinition = useCallback(
-    (def: AgentDefinitionInfo) => {
-      duplicateAgentDef(agent.id, def.id);
-    },
-    [agent.id, duplicateAgentDef]
-  );
-
-  // A connection saved on this agent connects from it, so its network tools
-  // run here, in a tab of their own that leaves the tool's "Run on" as it is
-  // (#6878). An agent that is not connected says so in the tab, with Connect.
-  const handleNetworkTool = useCallback(
-    (def: AgentDefinitionInfo, tool: NetworkTool) => {
-      const open = agentConnectionToolOpen(
-        agent.id,
-        { id: def.id, sessionType: def.sessionType, config: def.config },
-        tool
-      );
-      if (!open) return;
-      openNetworkDiagnosticTab(
-        open.tool,
-        open.host,
-        open.connectionId,
-        open.ports,
-        open.runLocation
-      );
-    },
-    [agent.id, openNetworkDiagnosticTab]
-  );
-
-  const startAgentPersistentSession = useAppStore((s) => s.startAgentPersistentSession);
-  const startAndAttachAgentPersistentSession = useAppStore(
-    (s) => s.startAndAttachAgentPersistentSession
-  );
-  const stopPersistentSession = useAppStore((s) => s.stopPersistentSession);
-
-  const handleStartPersistent = useCallback(
-    (_agentId: string, def: AgentDefinitionInfo) => {
-      startAgentPersistentSession(agent.id, def);
-    },
-    [agent.id, startAgentPersistentSession]
-  );
-
-  const handleAttachPersistent = useCallback(
-    (_agentId: string, def: AgentDefinitionInfo) => {
-      // Starts the persistent session first if it is not running yet, so a
-      // double-click on a stopped shell turns the sidebar dot green.
-      startAndAttachAgentPersistentSession(agent.id, def);
-    },
-    [agent.id, startAndAttachAgentPersistentSession]
-  );
-
-  // A persistent shell lives on the agent so that it survives, so Stop asks
-  // first (#5375). Holds the stop awaiting confirmation, or null: a saved
-  // connection's background session, or a row of "Active sessions" (#7124).
-  const [pendingStop, setPendingStop] = useState<{ name: string; stop: () => void } | null>(null);
-  const handleStopPersistent = useCallback(
-    (_agentId: string, def: AgentDefinitionInfo) => {
-      const stop = (): void => {
-        // A stop that could not reach the agent is reported (#7407).
-        void stopPersistentSession(`${agent.id}:${def.id}`).then((failure) => {
-          if (!failure) return;
-          toast.failure({
-            title: tf("agent.session.stopFailed", { name: def.name }),
-            reason: failure,
-            retry: stop,
-          });
-        });
-      };
-      setPendingStop({ name: def.name, stop });
-    },
-    [agent.id, stopPersistentSession]
-  );
-  // Stop a session listed under "Active sessions" (#7124): ad hoc and orphaned
-  // ones too, which have no saved connection to stop them from.
-  const handleStopActiveSession = useCallback(
-    (session: AgentSessionInfo, name: string) => {
-      const stop = (): void => {
-        stopAgentSession(agent.id, session).catch((err: unknown) => {
-          toast.failure({
-            title: tf("agent.session.stopFailed", { name }),
-            reason: err,
-            retry: stop,
-          });
-        });
-      };
-      setPendingStop({ name, stop });
-    },
-    [agent.id]
-  );
-  // Reconnect a session listed under "Session ended" (#7484): bring its tab
-  // forward and reconnect it, as the tab's own Reconnect does.
-  const handleReconnectSessionTab = useCallback(
-    (session: AgentSessionInfo) => {
-      const tabId = openSessionTabs.get(session.sessionId);
-      if (!tabId) return;
-      focusTabAnywhere(tabId);
-      markTerminalRefocusPending(tabId);
-      useAppStore.getState().reconnectTerminal(tabId);
-    },
-    [openSessionTabs]
-  );
-  const confirmStopPersistent = useCallback(() => {
-    const pending = pendingStop;
-    setPendingStop(null);
-    pending?.stop();
-  }, [pendingStop]);
-
-  // Activate a row: folders toggle, sessions attach, definitions open — shared
-  // by Enter (via the roving-nav handler) and Space (tree-specific handler).
-  const activateNode = useCallback(
-    (node: AgentVisibleNode) => {
-      if (node.kind === "folder") {
-        handleToggleFolder(node.id);
-      } else if (node.kind === "session" && node.session) {
-        handleAttachSession(node.session);
-      } else if (node.kind === "definition" && node.definition) {
-        // Persistent shells go through the persistent-session machinery so the
-        // sidebar dot reflects real state (matching the double-click path).
-        if (node.definition.persistent) handleAttachPersistent(agent.id, node.definition);
-        else handleOpenDefinition(node.definition);
-      }
-    },
-    [
-      handleToggleFolder,
-      handleAttachSession,
-      handleAttachPersistent,
-      handleOpenDefinition,
-      agent.id,
-    ]
-  );
-
-  // Shared roving-nav keydown handler (Up/Down, Home/End, Enter, type-ahead,
-  // Escape). Focus navigation does not mutate the multi-selection, so the
-  // selection callbacks are intentionally inert (mouse drives selection).
-  const rovingKeyDown = useMemo(
-    () =>
-      makeKeyDownHandler({
-        onActivate: activateNode,
-        onNavigateUp: () => {},
-        onRename: () => {},
-        onSelectAll: () => {},
-        onClearSelection: clearDefSelection,
-        getAnchorIndex: () => -1,
-        onSelectRange: () => {},
-        onSelectSingle: () => {},
-      }),
-    [makeKeyDownHandler, activateNode, clearDefSelection]
-  );
-
-  // Per-row keydown: tree-specific keys (expand/collapse, move to parent/child,
-  // Space to activate) are handled here; everything else delegates to the
-  // shared roving-nav handler.
-  const handleTreeKeyDown = useCallback(
-    (event: React.KeyboardEvent, nodeId: string) => {
-      const index = getNodeIndex(nodeId);
-      const node = visibleNodes[index];
-      if (!node) return;
-      switch (event.key) {
-        case "ArrowRight": {
-          if (node.kind !== "folder") return;
-          event.preventDefault();
-          if (!node.isExpanded && node.hasChildren) {
-            handleToggleFolder(node.id);
-          } else if (node.isExpanded) {
-            const child = visibleNodes[index + 1];
-            if (child && child.depth > node.depth) focusRow(index + 1);
-          }
-          return;
-        }
-        case "ArrowLeft": {
-          event.preventDefault();
-          if (node.kind === "folder" && node.isExpanded) {
-            handleToggleFolder(node.id);
-          } else if (node.parentId) {
-            const parentIndex = getNodeIndex(node.parentId);
-            if (parentIndex >= 0) focusRow(parentIndex);
-          }
-          return;
-        }
-        case " ": {
-          event.preventDefault();
-          activateNode(node);
-          return;
-        }
-        default:
-          rovingKeyDown(event);
-      }
-    },
-    [visibleNodes, getNodeIndex, focusRow, activateNode, rovingKeyDown, handleToggleFolder]
-  );
-
-  // Sync the roving active index when a row gains DOM focus (Tab, click).
-  const handleRowFocus = useCallback((index: number) => setActiveIndex(index), [setActiveIndex]);
-
-  // Root-level rows filtered to the active search (folders auto-expand matches).
-  const visibleRootFolders = filter
-    ? rootFolders.filter((f) => filter.visibleFolderIds.has(f.id))
-    : rootFolders;
-  const visibleRootDefinitions = filter
-    ? rootDefinitions.filter((d) => filter.matchingDefinitionIds.has(d.id))
-    : rootDefinitions;
-  const hasFilterMatches = visibleRootFolders.length + visibleRootDefinitions.length > 0;
-  // The names the agent's root level shows side by side (#6461).
-  const rootNames = useSiblingNames(
-    visibleRootFolders.map((f) => f.name),
-    visibleRootDefinitions.map((d) => d.name)
-  );
-
-  // Row handlers with stable identities: they close over the selection, the
-  // visible rows and the filter, which change often, and would otherwise
-  // re-render every memoised row each time (#6623).
-  const stableOpenDefinition = useStableCallback(handleOpenDefinition);
-  const stableNewConnection = useStableCallback(handleNewConnection);
-  const stableEditDefinition = useStableCallback(handleEditDefinition);
-  const stableDuplicateDefinition = useStableCallback(handleDuplicateDefinition);
-  const stableNetworkTool = useStableCallback(handleNetworkTool);
-  const stableDefClick = useStableCallback(handleDefClick);
-  const stableStartPersistent = useStableCallback(handleStartPersistent);
-  const stableAttachPersistent = useStableCallback(handleAttachPersistent);
-  const stableStopPersistent = useStableCallback(handleStopPersistent);
-  const stableMoveDefinitionToFolder = useStableCallback(handleMoveDefinitionToFolder);
-  const stableTreeKeyDown = useStableCallback(handleTreeKeyDown);
-  const stableToggleFolder = useStableCallback(handleToggleFolder);
-
-  const treeNav: AgentTreeNavProps = {
-    filter,
-    highlightQuery,
-    activeIndex,
-    getNodeIndex,
-    getRowRef,
-    onTreeKeyDown: stableTreeKeyDown,
-    onRowFocus: handleRowFocus,
-    onToggleFolder: stableToggleFolder,
-  };
 
   const hasContent =
     agentSessions.length > 0 || agentDefinitions.length > 0 || agentFolders.length > 0;
@@ -1338,7 +923,7 @@ export function AgentNode({
       <ConfirmStopSessionDialog
         name={pendingStop?.name ?? null}
         onConfirm={confirmStopPersistent}
-        onCancel={() => setPendingStop(null)}
+        onCancel={cancelStop}
       />
       <AgentSetupDialog
         open={setupDialogOpen}
