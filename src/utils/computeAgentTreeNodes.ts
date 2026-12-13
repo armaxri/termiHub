@@ -1,5 +1,6 @@
 import { AgentDefinitionInfo, AgentFolderInfo, AgentSessionInfo } from "@/services/api";
 import { AgentTreeFilter } from "./agentTreeSearch";
+import { sortAgentTreeEntries } from "./agentTreeOrder";
 
 /**
  * A single rendered row of a remote agent's tree, flattened into visual order.
@@ -35,7 +36,8 @@ function parentOf(value: string | null | undefined): string | null {
 /**
  * Flatten a remote agent's tree into the exact list of interactive rows that
  * are rendered, in top-to-bottom visual order: live sessions first, then the
- * saved-connection folder tree, then root-level definitions.
+ * saved-connection folder tree, then root-level definitions. Folders and
+ * definitions are ordered by name at every level (#7496), as the tree renders.
  *
  * When `filter` is provided (an active search), only matching definitions and
  * their ancestor folders are included, and those folders are treated as
@@ -75,10 +77,13 @@ export function computeAgentTreeNodes(
   const isDefRendered = (def: AgentDefinitionInfo) =>
     filter ? filter.matchingDefinitionIds.has(def.id) : true;
 
+  // Sorted once, so every level comes out in the tree's stable order (#7496).
+  const sortedFolders = sortAgentTreeEntries(folders);
+  const sortedDefinitions = sortAgentTreeEntries(definitions);
   const childFolders = (parentId: string | null) =>
-    folders.filter((f) => parentOf(f.parentId) === parentId && isFolderRendered(f));
+    sortedFolders.filter((f) => parentOf(f.parentId) === parentId && isFolderRendered(f));
   const folderDefinitions = (folderId: string | null) =>
-    definitions.filter((d) => parentOf(d.folderId) === folderId && isDefRendered(d));
+    sortedDefinitions.filter((d) => parentOf(d.folderId) === folderId && isDefRendered(d));
 
   function pushFolder(folder: AgentFolderInfo, depth: number): void {
     const kids = childFolders(folder.id);

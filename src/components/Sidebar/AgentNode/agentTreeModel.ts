@@ -6,6 +6,7 @@
 import type { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
 import type { AgentTreeFilter } from "@/utils/agentTreeSearch";
 import { findMatchRange } from "@/utils/connectionSearch";
+import { sortAgentTreeEntries } from "@/utils/agentTreeOrder";
 import type { MatchRange } from "@/utils/textHighlight";
 
 /**
@@ -68,15 +69,23 @@ function pushToBucket<T>(map: Map<string | null, T[]>, key: string | null, item:
   else map.set(key, [item]);
 }
 
-/** Buckets an agent's folders and definitions by their parent folder (#6623). */
+/**
+ * Buckets an agent's folders and definitions by their parent folder (#6623).
+ * Each bucket is in the tree's stable name order (#7496), whatever order the
+ * lists arrive in, so a refresh never reshuffles the rows.
+ */
 export function bucketAgentTree(
   folders: AgentFolderInfo[],
   definitions: AgentDefinitionInfo[]
 ): AgentTreeBuckets {
   const foldersByParent = new Map<string | null, AgentFolderInfo[]>();
-  for (const folder of folders) pushToBucket(foldersByParent, folder.parentId ?? null, folder);
+  for (const folder of sortAgentTreeEntries(folders)) {
+    pushToBucket(foldersByParent, folder.parentId ?? null, folder);
+  }
   const definitionsByFolder = new Map<string | null, AgentDefinitionInfo[]>();
-  for (const def of definitions) pushToBucket(definitionsByFolder, def.folderId ?? null, def);
+  for (const def of sortAgentTreeEntries(definitions)) {
+    pushToBucket(definitionsByFolder, def.folderId ?? null, def);
+  }
   return { foldersByParent, definitionsByFolder };
 }
 
