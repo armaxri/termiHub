@@ -575,6 +575,11 @@ pub struct SshConfig {
     pub auth_method: String,
     pub password: Option<String>,
     pub key_path: Option<String>,
+    /// The connection's Shell field (#7460): a shell the session runs on its
+    /// PTY (an SSH `exec` request, as written) in place of the login shell.
+    /// Unlike [`remote_command`](Self::remote_command), which wins over it,
+    /// the session still types its setup into it. `None` starts the login
+    /// shell.
     pub shell: Option<String>,
     #[serde(default = "default_cols")]
     pub cols: u16,
