@@ -41,6 +41,7 @@ use zeroize::Zeroizing;
 use super::keyboard_interactive::{
     KbdInteractiveAnswer, KbdInteractiveRequest, KeyboardInteractivePrompter,
 };
+use super::remote_shell::SHELL_PROBE_COMMAND;
 
 /// A [`serve_tcp`] server's loopback socket buffers, each way: about what
 /// Windows' loopback gives, so a transport stall shows up on every platform.
@@ -95,6 +96,15 @@ pub const SHELL_DROP_LINK: &str = "drop-link";
 /// What a [`serve_tcp_login_question`] login shell asks before its prompt:
 /// the oh-my-zsh update question, which reads one key (#7451).
 pub const LOGIN_QUESTION: &str = "[oh-my-zsh] Would you like to update? [Y/n] ";
+
+/// The prompt a [`serve_tcp_posix_login`] login shell shows once it is ready
+/// for commands (#7461): after its banner, or once its question is answered.
+pub const LOGIN_PROMPT: &str = "pi@ki-test-server:~$ ";
+
+/// What a [`serve_tcp_posix_login`] host answers the shell probe with: a
+/// POSIX login shell, so the session types its setup in POSIX syntax (#7461).
+const POSIX_PROBE_ANSWER: &str =
+    "termihub_shell_probe %OS% termihub_shell_probe_os linux-gnu termihub_shell_probe_end\n";
 
 /// One info-request round: what the server asks and what it accepts.
 #[derive(Clone)]
@@ -205,6 +215,10 @@ struct KiServer {
     pty_channels: std::collections::HashSet<ChannelId>,
     /// Login shells whose question still waits for its one key.
     asking: std::collections::HashSet<ChannelId>,
+    /// The host answers the shell probe as a POSIX login shell, which shows
+    /// [`LOGIN_PROMPT`] once it is ready (#7461): after its banner, or after
+    /// its [`LOGIN_QUESTION`] is answered.
+    posix_login: bool,
 }
 
 fn partial(round: &Round) -> Auth {
@@ -379,6 +393,16 @@ impl russh::server::Handler for KiServer {
             .expect("observed")
             .execs
             .push(String::from_utf8_lossy(data).into_owned());
+        if self.posix_login && data == SHELL_PROBE_COMMAND.as_bytes() {
+            // The session asks which login shell the host runs (#7461).
+            self.not_shells.insert(channel);
+            session.channel_success(channel)?;
+            session.data(channel, POSIX_PROBE_ANSWER.as_bytes())?;
+            session.exit_status_request(channel, 0)?;
+            session.eof(channel)?;
+            session.close(channel)?;
+            return Ok(());
+        }
         if self.login_question && self.pty_channels.contains(&channel) {
             // A command on a PTY (#7451): an interactive program, no login.
             session.channel_success(channel)?;
@@ -416,6 +440,8 @@ impl russh::server::Handler for KiServer {
         if self.login_question {
             session.data(channel, LOGIN_QUESTION.as_bytes())?;
             self.asking.insert(channel);
+        } else if self.posix_login {
+            session.data(channel, LOGIN_PROMPT.as_bytes())?;
         }
         Ok(())
     }
@@ -458,6 +484,10 @@ impl russh::server::Handler for KiServer {
                     .expect("observed")
                     .question_answers
                     .push(*key);
+                if self.posix_login {
+                    // Answered: the login goes on to the shell's prompt.
+                    session.data(channel, format!("\r\n{LOGIN_PROMPT}").into_bytes())?;
+                }
                 rest
             }
             _ => data,
@@ -523,6 +553,7 @@ pub fn serve(script: Script) -> (tokio::io::DuplexStream, Arc<Mutex<Observed>>) 
         login_question: false,
         pty_channels: Default::default(),
         asking: Default::default(),
+        posix_login: false,
     };
     let (client_io, server_io) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move {
@@ -588,14 +619,24 @@ impl Drop for TcpServer {
 /// fresh exchange of `script`. Must be called inside a Tokio runtime, which
 /// then drives the server.
 pub async fn serve_tcp(script: Script) -> std::io::Result<TcpServer> {
-    serve_tcp_with(script, server_config(), false, false).await
+    serve_tcp_with(script, server_config(), false, false, false).await
+}
+
+/// [`serve_tcp`] whose host runs a POSIX login shell (#7461): it answers the
+/// session's shell probe, so the session types its setup (env fallback, X11,
+/// shell integration), and its shell shows [`LOGIN_PROMPT`] when it is ready.
+/// With `asks` the shell first asks [`LOGIN_QUESTION`] and takes the first
+/// typed key as the answer, as oh-my-zsh's update check does; the prompt
+/// follows the answer.
+pub async fn serve_tcp_posix_login(script: Script, asks: bool) -> std::io::Result<TcpServer> {
+    serve_tcp_with(script, server_config(), false, asks, true).await
 }
 
 /// [`serve_tcp`] whose login shell asks [`LOGIN_QUESTION`] before its prompt
 /// and takes the first typed key as the answer, as oh-my-zsh's update check
 /// does (#7451). A command run on a PTY (an exec request) asks nothing.
 pub async fn serve_tcp_login_question(script: Script) -> std::io::Result<TcpServer> {
-    serve_tcp_with(script, server_config(), false, true).await
+    serve_tcp_with(script, server_config(), false, true, false).await
 }
 
 /// [`serve_tcp`] with a shell that echoes every typed line as its own
@@ -611,7 +652,7 @@ pub async fn serve_tcp_line_echo(script: Script, window_size: u32) -> std::io::R
         window_size,
         ..Default::default()
     };
-    serve_tcp_with(script, Arc::new(config), true, false).await
+    serve_tcp_with(script, Arc::new(config), true, false, false).await
 }
 
 /// [`serve_tcp`] with the server identifying itself as `server_id`
@@ -621,7 +662,14 @@ pub async fn serve_tcp_identified_as(
     script: Script,
     server_id: &'static str,
 ) -> std::io::Result<TcpServer> {
-    serve_tcp_with(script, config_identified_as(Some(server_id)), false, false).await
+    serve_tcp_with(
+        script,
+        config_identified_as(Some(server_id)),
+        false,
+        false,
+        false,
+    )
+    .await
 }
 
 async fn serve_tcp_with(
@@ -629,6 +677,7 @@ async fn serve_tcp_with(
     server_config: Arc<russh::server::Config>,
     line_echo: bool,
     login_question: bool,
+    posix_login: bool,
 ) -> std::io::Result<TcpServer> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
     let addr = listener.local_addr()?;
@@ -646,6 +695,7 @@ async fn serve_tcp_with(
                 login_question,
                 pty_channels: Default::default(),
                 asking: Default::default(),
+                posix_login,
             };
             let config = server_config.clone();
             let stream = reading_client(stream);
