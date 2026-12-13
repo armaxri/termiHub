@@ -67,6 +67,14 @@ export function connectionStateWord(state: ConnectionState): string {
   return t(WORD_IDS[state]);
 }
 
+/**
+ * "Process exited": a session whose process ended on its own (#5955), which is
+ * no lost connection. The tab mark and the sidebar row say it alike (#7495).
+ */
+export function processExitedWord(): string {
+  return t("drop.end.exitedNoCode");
+}
+
 /** The heading an overlay, banner or toast shows while the state lasts. */
 export function connectionStateHeading(state: ConnectionHeadingState): string {
   return t(HEADING_IDS[state]);
