@@ -22,6 +22,7 @@ use crate::daemon::monitoring_rpc::{DaemonMonitoringProvider, MonitoringChannel}
 use crate::daemon::process_rpc::{DaemonProcessManager, ProcessChannel};
 use crate::daemon::protocol::{self, *};
 use crate::daemon::serial_line_rpc::{DaemonSerialLine, SerialLineChannel};
+use crate::daemon::serial_reopen::ReopenStatus;
 use crate::daemon::transport::{self, BoxedReader, BoxedWriter};
 use crate::io::transport::NotificationSender;
 use crate::protocol::messages::JsonRpcNotification;
@@ -1758,6 +1759,12 @@ async fn read_frames(
                     // #5396: the session's backend is reopening in place (a
                     // serial port whose adapter dropped). Relay each step so
                     // the desktop's tab shows the attempts and the give-up.
+                    // A reopened port starts its first bytes over (#7509).
+                    if serde_json::from_slice::<ReopenStatus>(&frame.payload)
+                        .is_ok_and(|step| step.is_reconnected())
+                    {
+                        serial_trace::sessions().begin(session_id);
+                    }
                     match reconnect_notification(session_id, &frame.payload) {
                         Some(notification) => {
                             let _ = notification_tx.send(notification);

@@ -524,6 +524,17 @@ what it saw at the start of the session: `core::session::serial_trace`. It is of
   reconnecting), `desktop.output`, `desktop.output_unrouted` (no route for the session yet),
   `desktop.pump`. Output in `daemon.output` but not in `daemon.live` came while no worker was
   attached. The agent and desktop records use the agent's session id.
+- **Port steps (#7509).** The core backend also logs `serial port step` events on the same target:
+  `core.port_open` (with the tty's queue depths right after the open), `core.reader_start` (the
+  reader is up on the new descriptor) and, after each traced `core.port_write`,
+  `core.queues_after_write` at 20 ms, 250 ms and 1 s with `unread` (`FIONREAD`: received, not read
+  yet) and `unsent` (`TIOCOUTQ`: written, not sent yet), on Linux and macOS. For a lost echo with
+  no `core.port_read`: `unsent` staying up means the bytes never left the host; `unread` staying
+  up means they reached the tty and the reader did not read them; both at 0 mean they left the
+  host and nothing came back to the tty, so the loss is below termiHub (adapter, USB).
+- **In-place reopen (#7509).** A serial port reopened in place after a replug (#5396) starts its
+  first bytes over at every hop: the core backend traces each open afresh, and the daemon, the
+  worker and the desktop restart their trace on the `reconnected` step.
 - **Passwords.** Serial input can carry passwords (a console login typed right after the port
   opens). So the trace runs only when a filter names the target at `debug` on top of a quieter
   default, e.g. `info,serial_trace=debug`. A blanket `debug` (the Settings log level,
