@@ -101,6 +101,64 @@ impl RemoteProxy {
         Ok(proxy)
     }
 
+    /// Learn what a re-attached session can do from the agent (#7452).
+    ///
+    /// [`reconnect_existing`](Self::reconnect_existing) knows only the agent's
+    /// session id, so its proxy starts with placeholder capabilities: no
+    /// monitoring, no files. The re-attach after an agent reconnect (a
+    /// background tab, or the reconnect redrive) asks the agent's session list
+    /// for the session's type and then sets up the proxies as a fresh connect
+    /// does, so the status bar's chips and the Files sidebar come back.
+    /// Best effort: a session the agent no longer lists, or a failed query,
+    /// keeps the placeholders and the re-attach still stands.
+    pub(crate) async fn adopt_listed_session_capabilities(&mut self) {
+        let Some(remote_sid) = self
+            .remote_session_id
+            .lock()
+            .ok()
+            .and_then(|sid| sid.clone())
+        else {
+            return;
+        };
+        let (mgr, agent_id) = (self.agent_manager.clone(), self.agent_id.clone());
+        let listed = tokio::task::spawn_blocking(move || mgr.list_sessions(&agent_id)).await;
+        let Some(entry) = (match listed {
+            Ok(Ok(sessions)) => sessions.into_iter().find(|s| s.session_id == remote_sid),
+            _ => None,
+        }) else {
+            warn!(
+                agent_id = %self.agent_id,
+                remote_session_id = %remote_sid,
+                "Re-attached session not listed by the agent; keeping placeholder capabilities"
+            );
+            return;
+        };
+        let target = RemoteSessionTarget::from_settings(&serde_json::json!({
+            "type": entry.session_type,
+            "config": Value::Null,
+            "definitionId": entry.definition_id,
+        }));
+        if let Ok(mut t) = self.remote_type_id.lock() {
+            t.clone_from(&target.session_type);
+        }
+        if let Err(e) = self
+            .adopt_session_capabilities(
+                &target.session_type,
+                &target.config,
+                target.definition_id,
+                &remote_sid,
+            )
+            .await
+        {
+            warn!(
+                agent_id = %self.agent_id,
+                remote_session_id = %remote_sid,
+                error = %e,
+                "Could not read a re-attached session's capabilities"
+            );
+        }
+    }
+
     /// Ask the agent for `session_type`'s capabilities and set up the file
     /// browser, monitoring and process proxies for the session `remote_sid`.
     /// A malformed reply leaves the defaults in place.

@@ -2100,13 +2100,18 @@ pub async fn get_agent_session_buffer(
 
 /// The agent's own session id of each agent-hosted session among the desktop
 /// `session_ids`, keyed by desktop session id (#5960), so the sidebar can mark
-/// the agent's "Active sessions" rows an open tab shows.
+/// the agent's "Active sessions" rows an open tab shows. A tab a user agent
+/// Disconnect ended has no desktop session; for each such `tab_ids` entry the
+/// agent session it still shows is added, keyed by tab id (#7452).
 #[tauri::command]
 pub async fn agent_session_ids(
     session_ids: Vec<String>,
+    tab_ids: Option<Vec<String>>,
     manager: State<'_, SessionManager>,
 ) -> Result<std::collections::HashMap<String, String>, TerminalError> {
-    Ok(manager.agent_session_ids(&session_ids).await)
+    let mut ids = manager.agent_session_ids(&session_ids).await;
+    ids.extend(manager.parked_agent_session_ids(tab_ids.as_deref().unwrap_or_default()));
+    Ok(ids)
 }
 
 /// Whether the connect that opened `session_id` resumed the tab's own agent

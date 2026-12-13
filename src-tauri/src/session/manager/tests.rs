@@ -3954,6 +3954,9 @@ mod tunnel_backpressure;
 /// #5960: desktop session ids → the agent's session ids.
 mod agent_session_ids;
 
+/// A re-attached agent session keeps its monitoring and files (#7452).
+mod reattach_capabilities;
+
 /// A direct local shell reports the code the user exited it with (#5784).
 #[cfg(unix)]
 mod direct_local_exit;

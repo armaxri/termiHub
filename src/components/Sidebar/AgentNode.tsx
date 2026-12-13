@@ -99,7 +99,8 @@ import { AgentVersionBadge } from "@/components/AgentVersionBadge/AgentVersionBa
 import { AgentUpdateBanner, AgentUpdateMarker } from "@/components/AgentUpdateBanner";
 import { collectLiveTabs } from "@/store/layoutHelpers";
 import { agentSessionLabels } from "./agentSessionLabels";
-import { focusTabAnywhere, useOpenAgentSessionTabs } from "./openAgentSessionTabs";
+import { focusTabAnywhere, useAgentSessionTabs } from "./openAgentSessionTabs";
+import { OpenSessionMarker } from "./OpenSessionMarker";
 import { agentShellTabTitle, numberedTabTitle } from "@/utils/defaultTabTitle";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
@@ -1388,7 +1389,10 @@ export function AgentNode({
   const sessionLabels = useMemo(() => agentSessionLabels(agentSessions), [agentSessions]);
   const sessionNames = useMemo(() => [...sessionLabels.values()], [sessionLabels]);
   // The open tab each listed session is shown in (#5960).
-  const openSessionTabs = useOpenAgentSessionTabs(agent.id, agentSessions);
+  const { open: openSessionTabs, disconnected: disconnectedSessionTabs } = useAgentSessionTabs(
+    agent.id,
+    agentSessions
+  );
   const agentDefinitions = projectedDefinitions[agent.id] ?? EMPTY_DEFINITIONS;
   const agentFolders = projectedFolders[agent.id] ?? EMPTY_FOLDERS;
   const refreshAgentSessions = useAppStore((s) => s.refreshAgentSessions);
@@ -2783,15 +2787,10 @@ export function AgentNode({
                               {/* The session an open tab shows (#5960): an icon,
                             so the row keeps its name only. */}
                               {openSessionTabs.has(session.sessionId) && (
-                                <span
-                                  className="agent-node__open-marker"
-                                  role="img"
-                                  aria-label="Open in a tab"
-                                  title="Open in a tab"
-                                  data-testid={`agent-session-open-${session.sessionId}`}
-                                >
-                                  <AppWindow size={ICON_SIZE.xs} aria-hidden="true" />
-                                </span>
+                                <OpenSessionMarker
+                                  sessionId={session.sessionId}
+                                  disconnected={disconnectedSessionTabs.has(session.sessionId)}
+                                />
                               )}
                               {/* Names, not settings (#5770): a running session is
                             routine; only an exited one gets a marker. */}

@@ -568,4 +568,38 @@ describe("per-tab / per-session state teardown (#4313)", () => {
       expect(s.sessionHighlighting["sess-old"]).toBeUndefined();
     });
   });
+
+  // #7452: an agent tab's capabilities say whether the status bar shows the
+  // host's chips. A drop clears them with the session; the re-attach must ask
+  // again, so the chips come back on the same (persistent) session id.
+  describe("agent tab dropped and re-attached (#7452)", () => {
+    it("asks the session's capabilities again on the re-attach", async () => {
+      const api = await import("@/services/api");
+      const caps = vi.mocked(api.sessionGetCapabilities);
+      caps.mockResolvedValue({ monitoring: true, fileBrowser: true, processes: true });
+      seedTabs([
+        {
+          ...makeTab("a", null),
+          connectionType: "remote-session",
+          config: { type: "remote-session", config: { agentId: "agent-1" } },
+        },
+      ]);
+
+      useAppStore.getState().setTabSessionId("a", "sess-p");
+      await vi.waitFor(() =>
+        expect(useAppStore.getState().sessionCapabilities["sess-p"]?.monitoring).toBe(true)
+      );
+
+      useAppStore.getState().setTabSessionId("a", null);
+      expect(useAppStore.getState().sessionCapabilities["sess-p"]).toBeUndefined();
+
+      caps.mockClear();
+      useAppStore.getState().setTabSessionId("a", "sess-p");
+      expect(caps).toHaveBeenCalledWith("sess-p");
+      await vi.waitFor(() =>
+        expect(useAppStore.getState().sessionCapabilities["sess-p"]?.monitoring).toBe(true)
+      );
+      caps.mockResolvedValue({ monitoring: false, fileBrowser: false, processes: false });
+    });
+  });
 });

@@ -213,7 +213,10 @@ export interface Commands {
     args: { connectionId: string; agentId: string; agentSessionId: string };
     result: string;
   };
-  agent_session_ids: { args: { sessionIds: Array<string> }; result: Record<string, string> };
+  agent_session_ids: {
+    args: { sessionIds: Array<string>; tabIds: Array<string> };
+    result: Record<string, string>;
+  };
   apply_agent_settings: { args: { agentId: string; settings: AgentSettings }; result: unknown };
   apply_backup_restore: {
     args: {

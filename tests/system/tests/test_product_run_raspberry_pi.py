@@ -422,10 +422,18 @@ class TestProductRunRaspberryPi(
             pid = self.shell_output(tab, "echo $$").split()[-1]
             self.evidence(f"marker kept; shell PID {pid} (before {self.state['persist_pid']}); "
                           f"resumed marker problems {resumed}")
-            self.shot()
-            self.driver.terminal_input("exit", tab_id=tab)  # leave no background shell behind
+            try:
+                # The host's chips come back on the re-attached tab (#7452).
+                self.switch_to_tab(tab)
+                chips = self.wait_for_monitoring_stats(timeout=60.0)
+                self.evidence(f"chips after the reconnect {chips}")
+                self.shot()
+            finally:
+                self.driver.terminal_input("exit", tab_id=tab)  # leave no background shell behind
             assert pid == self.state["persist_pid"], "the reconnect started a fresh shell"
             assert not resumed, resumed
+            problems = monitoring_chip_problems(chips)
+            assert not problems, problems
 
     def _attached_tab(self, def_id: str) -> str:
         """The background session's tab, attached again after the reconnect.

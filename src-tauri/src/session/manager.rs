@@ -2593,12 +2593,14 @@ impl SessionManager {
         let agent_mgr = self.agent_manager.clone();
         let agent_id_owned = agent_id.to_string();
         let remote_sid_owned = remote_session_id.to_string();
-        let (proxy, outcome) = tokio::task::spawn_blocking(move || {
+        let (mut proxy, outcome) = tokio::task::spawn_blocking(move || {
             RemoteProxy::reconnect_existing(agent_id_owned, remote_sid_owned, agent_mgr)
         })
         .await
         .map_err(|e| TerminalError::SpawnFailed(format!("spawn_blocking join: {e}")))?
         .map_err(|e| TerminalError::SpawnFailed(e.to_string()))?;
+        // Its monitoring and files, as a fresh connect has them (#7452).
+        proxy.adopt_listed_session_capabilities().await;
         let held_by_peer = outcome == ReattachOutcome::HeldByPeer;
         if held_by_peer {
             info!(
