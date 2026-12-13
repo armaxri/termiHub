@@ -1081,9 +1081,16 @@ pub enum FirstPrompt {
 }
 
 /// Classify the line `output` (a login's output so far, at a terminal `cols`
-/// wide) ends on: a question, a prompt, or nothing yet (#7461).
-pub fn first_prompt_state(output: &[u8], cols: u16) -> FirstPrompt {
-    if looks_like_login_question(&last_line_text(output)) {
+/// wide) ends on: a question, a prompt, or nothing yet (#7461). `asked` is
+/// the question line seen last, if any: while the line still starts with it,
+/// the user is still typing their answer (a question that reads a line
+/// echoes it there), so it is still the question.
+pub fn first_prompt_state(output: &[u8], cols: u16, asked: Option<&str>) -> FirstPrompt {
+    let line = last_line_text(output);
+    let answering = asked
+        .map(str::trim_end)
+        .is_some_and(|q| !q.is_empty() && line.starts_with(q));
+    if answering || looks_like_login_question(&line) {
         FirstPrompt::Question
     } else if super::cmd_hook::cursor_column(output, usize::from(cols)) == 0 {
         FirstPrompt::NotYet
@@ -1274,6 +1281,8 @@ pub struct SetupGate {
     /// The terminal's width when the line the shell's output ends on is
     /// checked before the setup is typed ([`check_prompt_line`](Self::check_prompt_line)).
     prompt_line: Option<u16>,
+    /// The line of the login question the gate last waited on (#7461).
+    asked: Option<String>,
 }
 
 /// How much output before the first prompt [`SetupGate::join_cmd_setup`]
@@ -1303,6 +1312,7 @@ impl SetupGate {
             cmd_join: None,
             before_prompt: Vec::new(),
             prompt_line: None,
+            asked: None,
         }
     }
 
@@ -1488,8 +1498,9 @@ impl SetupGate {
                     return std::mem::take(&mut self.held);
                 }
                 if let Some(cols) = self.prompt_line {
-                    match first_prompt_state(&self.before_prompt, cols) {
+                    match first_prompt_state(&self.before_prompt, cols, self.asked.as_deref()) {
                         FirstPrompt::Question => {
+                            self.asked = Some(last_line_text(&self.before_prompt));
                             debug!("the login asks a question; holding the session setup");
                             setup_trace(self.started, "gate: login question -> await answer", &[]);
                             self.phase = Phase::AwaitAnswer;
@@ -2812,35 +2823,47 @@ mod tests {
         assert_eq!(
             first_prompt_state(
                 &[b"Last login: today\r\n".as_slice(), OMZ_QUESTION].concat(),
-                80
+                80,
+                None
             ),
             FirstPrompt::Question
         );
         assert_eq!(
-            first_prompt_state(b"Last login: today\r\n", 80),
+            first_prompt_state(b"Last login: today\r\n", 80, None),
             FirstPrompt::NotYet
         );
         assert_eq!(
-            first_prompt_state(b"Last login: today\r\npi@host:~$ ", 80),
+            first_prompt_state(b"Last login: today\r\npi@host:~$ ", 80, None),
             FirstPrompt::Prompt
         );
         // zsh's PROMPT_SP mark and a coloured prompt with bracketed paste on.
         assert_eq!(
             first_prompt_state(
                 b"\x1b[1m\x1b[7m%\x1b[27m\x1b[1m\x1b[0m   \r \r\x1b[32mpi\x1b[0m ~ % \x1b[?2004h",
-                80
+                80,
+                None
             ),
             FirstPrompt::Prompt
         );
         // A right prompt drawn, then the cursor moved back after the left one.
         assert_eq!(
-            first_prompt_state(b"pi ~ %                   10:00\r\x1b[7C", 80),
+            first_prompt_state(b"pi ~ %                   10:00\r\x1b[7C", 80, None),
             FirstPrompt::Prompt
         );
         // A question in colour, its title set over OSC.
         assert_eq!(
-            first_prompt_state(b"\x1b]0;pi@host\x07\x1b[33mContinue?\x1b[0m ", 80),
+            first_prompt_state(b"\x1b]0;pi@host\x07\x1b[33mContinue?\x1b[0m ", 80, None),
             FirstPrompt::Question
+        );
+        // An answer being typed on the question's line is still the question.
+        let asked = "Proceed [y/N]:";
+        assert_eq!(
+            first_prompt_state(b"Proceed [y/N]: ye", 80, Some(asked)),
+            FirstPrompt::Question
+        );
+        assert_eq!(
+            first_prompt_state(b"Proceed [y/N]: yes\r\npi@host:~$ ", 80, Some(asked)),
+            FirstPrompt::Prompt
         );
     }
 
@@ -2895,6 +2918,27 @@ mod tests {
             vec![b"ls\n".to_vec()],
             "the typeahead follows the setup"
         );
+    }
+
+    /// #7461: a question that reads a line echoes the answer on its own line;
+    /// a pause while the user types it is no prompt. The setup follows the
+    /// prompt on the next line.
+    #[test]
+    fn a_half_typed_answer_is_not_a_prompt() {
+        let t0 = Instant::now();
+        let mut gate = SetupGate::new(true, SetupDone::OutputSettled, t0);
+        gate.check_prompt_line(80);
+        gate.setup(b"setup\n".to_vec());
+        gate.on_output(t0, b"Proceed [y/N]: ");
+        assert!(gate.poll(t0 + SETUP_GATE_SETTLE).is_empty());
+        assert_eq!(gate.write(b"y".to_vec()), Some(b"y".to_vec()));
+        let t1 = t0 + ms(400);
+        gate.on_output(t1, b"y");
+        assert!(gate.poll(t1 + SETUP_GATE_SETTLE).is_empty());
+        assert_eq!(gate.write(b"\n".to_vec()), Some(b"\n".to_vec()));
+        let t2 = t1 + ms(900);
+        gate.on_output(t2, b"\r\npi@host:~$ ");
+        assert_eq!(gate.poll(t2 + SETUP_GATE_SETTLE), vec![b"setup\n".to_vec()]);
     }
 
     /// #7461: a login that printed its banner and went quiet while its rc
