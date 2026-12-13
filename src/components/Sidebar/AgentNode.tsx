@@ -8,7 +8,7 @@
 
 import { memo, useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useSortable } from "@dnd-kit/sortable";
-import { useDraggable, useDroppable, useDndMonitor } from "@dnd-kit/core";
+import { useDroppable, useDndMonitor } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import {
   ChevronDown,
@@ -17,15 +17,12 @@ import {
   Plus,
   Pencil,
   Trash2,
-  Play,
   Square,
   RefreshCw,
   Terminal,
   Upload,
   FolderPlus,
   Zap,
-  Copy,
-  Link,
   XCircle,
   Unplug,
   Plug,
@@ -33,17 +30,9 @@ import {
   ArrowUpCircle,
   ArrowUp,
   ArrowDown,
-  Folder,
-  FolderInput,
   AppWindow,
-  Activity,
-  Star,
 } from "lucide-react";
-import {
-  CONNECTION_NETWORK_TOOLS,
-  agentConnectionToolOpen,
-  connectionNetworkTarget,
-} from "@/utils/networkToolActions";
+import { agentConnectionToolOpen } from "@/utils/networkToolActions";
 import type { NetworkTool } from "@/types/terminal";
 import {
   folderMoveTargets,
@@ -51,7 +40,7 @@ import {
   moveShortcutHint,
   type FolderMoveTarget,
 } from "@/utils/connectionKeyboardMove";
-import { ConnectionIcon, ConnectionTypeIcon } from "@/utils/connectionIcons";
+import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import {
   Button,
   StatusDot,
@@ -63,9 +52,6 @@ import {
   ContextMenuTrigger,
   MenuItem,
   MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
 } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -116,7 +102,6 @@ import { sessionBoundDefinition, type OpenableAgentSession } from "@/utils/sessi
 import { ConnectionErrorDialog } from "./ConnectionErrorDialog";
 import { AgentMoreMenu } from "./AgentMoreMenu";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
-import { AgentDefFileMenuItems } from "./AgentDefFileMenuItems";
 import {
   AgentChangesBlockedContext,
   AgentReconnectingMenuNote,
@@ -144,23 +129,13 @@ import { stopAgentSession } from "./agentSessionStop";
 import { InlineFolderInput, type InlineFolderCancelReason } from "./InlineFolderInput";
 import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
 import { folderRenameError } from "@/utils/folderRename";
-import { PersistentStateDot } from "./PersistentStateDot";
 import { AgentNewSerialSessionItem } from "./AgentNewSerialSessionItem";
-import {
-  TreeFolderRow,
-  TreeItemRow,
-  TreeLabel,
-  treeItemPaddingLeft,
-  treeRowPaddingLeft,
-} from "./TreeRow";
+import { TreeFolderRow, TreeItemRow, TreeLabel, treeRowPaddingLeft } from "./TreeRow";
 import { TwoLineName } from "@/components/ui/TwoLineName";
 import { findMatchRange } from "@/utils/connectionSearch";
 import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { errorMessage } from "@/utils/errorMessage";
 import { openAgentDefinition } from "@/utils/openAgentDefinition";
-import { FavoriteToggleButton } from "./FavoriteToggleButton";
-import { favoriteToggleLabel, toggleAgentDefinitionFavorite } from "@/utils/connectionFavorites";
-import { useAgentDefinitionStarred } from "@/hooks/useAgentDefinitionStarred";
 import { t, tf } from "@/i18n/catalog";
 import { connectionStateWord, connectionVerb } from "@/utils/connectionStateCopy";
 import { useAgentReconnectCause } from "@/store/agentReconnectCause";
@@ -186,15 +161,14 @@ import {
   distanceToHeaderEnd,
 } from "./AgentNode/agentHeaderHelpers";
 import {
-  agentDefinitionHighlight,
   bucketAgentTree,
   NO_AGENT_DEFINITIONS,
   NO_AGENT_FOLDERS,
-  type AgentItemNavProps,
   type AgentTreeBuckets,
   type AgentTreeNavProps,
 } from "./AgentNode/agentTreeModel";
 import { MarkedText } from "./AgentNode/MarkedText";
+import { AgentConnectionItem } from "./AgentNode/AgentConnectionItem";
 
 export {
   agentRowPresentation,
@@ -212,470 +186,6 @@ const NO_SERIAL_PORTS: string[] = [];
 /** Icon for a session/connection type string — the shared type glyph (#5622). */
 function SessionTypeIcon({ type, size = ICON_SIZE.sm }: { type: string; size?: number }) {
   return <ConnectionTypeIcon type={type} size={size} />;
-}
-
-interface AgentConnectionItemProps extends AgentItemNavProps {
-  agentId: string;
-  definition: AgentDefinitionInfo;
-  depth: number;
-  /** The names shown at this row's level, for its name's cut (#6461). */
-  siblingNames?: readonly string[];
-  /** The filter's normalized query: highlights why the row matched (#6848). */
-  highlightQuery?: string;
-  isSelected: boolean;
-  /**
-   * The definitions a drag of this row carries: the whole selection when the
-   * row is part of a multi-selection, else the row alone. Read when the drag
-   * reads its data, so a selection change does not re-render every row (#6623).
-   */
-  dragSelection: (defId: string) => string[];
-  /** Open the definition; `onOpened` gets the new tab (#7099). */
-  onOpen: (def: AgentDefinitionInfo, onOpened?: (tabId: string) => void) => void;
-  onEdit: (def: AgentDefinitionInfo) => void;
-  onDuplicate: (def: AgentDefinitionInfo) => void;
-  /** Open a network tool on the connection's host, run on this agent (#6878). */
-  onNetworkTool: (def: AgentDefinitionInfo, tool: NetworkTool) => void;
-  onConnectionClick: (defId: string, event: React.MouseEvent) => void;
-  onStartPersistent: (agentId: string, def: AgentDefinitionInfo) => void;
-  onAttachPersistent: (agentId: string, def: AgentDefinitionInfo) => void;
-  onStopPersistent: (agentId: string, def: AgentDefinitionInfo) => void;
-  /** This agent's folders, in tree order, for the Move to Folder submenu (#4641). */
-  folderTargets: FolderMoveTarget[];
-  /** Move the definition (or the selection holding it) into a folder; `null` = agent root. */
-  onMoveToFolder: (defId: string, folderId: string | null) => void;
-}
-
-/**
- * A saved connection's row on an agent. Memoised (#6623): its parent passes
- * only values and stable callbacks, so a row re-renders only when its own
- * definition, selection, tab stop or name cut changes.
- */
-const AgentConnectionItem = memo(function AgentConnectionItem({
-  agentId,
-  definition,
-  depth,
-  siblingNames,
-  highlightQuery = "",
-  isSelected,
-  dragSelection,
-  onOpen,
-  onEdit,
-  onDuplicate,
-  onNetworkTool,
-  onConnectionClick,
-  onStartPersistent,
-  onAttachPersistent,
-  onStopPersistent,
-  folderTargets,
-  onMoveToFolder,
-  rowIndex,
-  tabStop,
-  getRowRef,
-  onTreeKeyDown,
-  onRowFocus,
-}: AgentConnectionItemProps) {
-  const deleteAgentDef = useAppStore((s) => s.deleteAgentDef);
-  // Starred in this agent's favorites (#7230): a boolean, so other rows don't re-render.
-  const starred = useAgentDefinitionStarred(agentId, definition.id);
-  // Why the row matched the filter (#6848).
-  const hit = useMemo(
-    () => agentDefinitionHighlight(definition, highlightQuery),
-    [definition, highlightQuery]
-  );
-  // Every agent-side delete confirms first (#5158).
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  // Where focus goes once a keyboard-started delete removes this row (#5181).
-  const deleteFocusRef = useRef<FocusTarget | null>(null);
-  const persistentEntry = useAppStore((s) => s.persistentSessions[`${agentId}:${definition.id}`]);
-  // Where the connection connects to, for its "Network tools" submenu (#6878).
-  const hasNetworkTarget = useMemo(
-    () => connectionNetworkTarget(definition.sessionType, definition.config) !== null,
-    [definition.sessionType, definition.config]
-  );
-  const runState = persistentEntry?.state ?? null;
-
-  const {
-    attributes,
-    listeners,
-    setNodeRef: setDragRef,
-    isDragging,
-  } = useDraggable({
-    id: `agent-def:${agentId}:${definition.id}`,
-    data: {
-      type: "agent-connection",
-      definition,
-      agentId,
-      // Getters: the selection is read when the drag reads its data, not
-      // passed to every row as a prop (#6623).
-      get selectedDefIds() {
-        return dragSelection(definition.id);
-      },
-      get selectionCount() {
-        return dragSelection(definition.id).length;
-      },
-    },
-  });
-
-  // The agent is reconnecting (#7346): it refuses changes to its saved
-  // connections, so Edit, Duplicate, Move and Delete are disabled and say why.
-  const changesBlocked = useAgentChangesBlocked();
-
-  const rowRef = getRowRef(rowIndex);
-  // Merge the draggable ref with the roving-nav row ref so the definition button
-  // is both draggable and a focusable roving-tabindex row.
-  const setRowNode = useCallback(
-    (el: HTMLButtonElement | null) => {
-      setDragRef(el);
-      rowRef(el);
-    },
-    [setDragRef, rowRef]
-  );
-
-  const isRunning = runState === "running" || runState === "attached";
-
-  return (
-    <ContextMenuRoot>
-      <ContextMenuTrigger asChild>
-        <div className="connection-tree__item-row" role="none">
-          <TreeItemRow
-            buttonRef={setRowNode}
-            indentPx={treeItemPaddingLeft(depth)}
-            ariaLevel={depth}
-            tabIndex={tabStop ? 0 : -1}
-            ariaSelected={isSelected}
-            dragging={isDragging}
-            selected={isSelected}
-            persistent={definition.persistent}
-            described={!!definition.description}
-            testId={`agent-definition-${definition.id}`}
-            title={`${definition.name} (${definition.sessionType}${definition.persistent ? ", background session" : ""})`}
-            dragAttributes={attributes}
-            dragListeners={listeners}
-            onClick={(e) => onConnectionClick(definition.id, e)}
-            onDoubleClick={() => {
-              if (definition.persistent) {
-                // Persistent shells must always go through the persistent-session
-                // machinery so the sidebar state dot reflects the real state.
-                // Routing a stopped shell through onOpen would create an unmanaged
-                // tab via createTerminal and leave the dot grey.
-                onAttachPersistent(agentId, definition);
-              } else {
-                onOpen(definition);
-              }
-            }}
-            onKeyDown={(e) => {
-              // Row-action keys (#5181): Shift+F10 menu, F2 edit, Delete confirm.
-              const handled = handleTreeRowActionKey(e, {
-                onRename: () => {
-                  if (!refuseAgentChangeWhileReconnecting(changesBlocked)) onEdit(definition);
-                },
-                onDelete: (row) => {
-                  if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
-                  deleteFocusRef.current = captureNeighborFocus(
-                    row,
-                    undefined,
-                    agentTreeScope(agentId)
-                  );
-                  setConfirmingDelete(true);
-                },
-              });
-              if (!handled) onTreeKeyDown(e, definition.id);
-            }}
-            onFocus={() => onRowFocus(rowIndex)}
-            aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
-          >
-            <ConnectionIcon
-              config={{
-                type: "remote-session",
-                config: {
-                  sessionType: definition.sessionType,
-                  shell: (definition.config as Record<string, unknown>).shell as string | undefined,
-                },
-              }}
-              customIcon={definition.icon}
-              iconColor={definition.iconColor}
-              iconEmoji={definition.iconEmoji}
-              size={ICON_SIZE.sm}
-            />
-            {definition.persistent && (
-              <PersistentStateDot
-                runState={runState}
-                connectionId={`${agentId}:${definition.id}`}
-                dotTestId={`persistent-state-dot-${definition.id}`}
-              />
-            )}
-            {/* The user's description (#5769), muted under the name — the same
-              two-line row a local saved connection uses (#5757). */}
-            {definition.description ? (
-              <span className="connection-tree__text">
-                <TreeLabel siblings={siblingNames} highlight={hit.name}>
-                  {definition.name}
-                </TreeLabel>
-                <span
-                  className="connection-tree__description"
-                  data-testid={`agent-definition-description-${definition.id}`}
-                >
-                  <MarkedText text={definition.description} match={hit.description} />
-                </span>
-              </span>
-            ) : (
-              <TreeLabel siblings={siblingNames} highlight={hit.name}>
-                {definition.name}
-              </TreeLabel>
-            )}
-            {/* Agent-backed persistence (#2086): the ∞ is reserved for sessions
-              that live on the remote agent and survive closing termiHub AND
-              powering off / restarting this machine. The tooltip states exactly
-              that so the strong claim is never confused with the desktop-local
-              (app-open-only) tier. */}
-            {definition.persistent && (
-              <span
-                className="connection-tree__persistent-badge"
-                title="Background session — lives on the agent and survives closing termiHub and restarting this machine."
-                data-testid={`persistent-badge-${definition.id}`}
-              >
-                ∞
-              </span>
-            )}
-          </TreeItemRow>
-          {/* Beside the row button, not in it (#7270): a button holds no other.
-                Left of the star, in the row's flow; Tab reaches each one. */}
-          {definition.persistent ? (
-            <span className="connection-tree__persistent-actions">
-              {!runState || runState === "stopped" || runState === "error" ? (
-                <Tooltip content="Start session" side="top">
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    iconOnly
-                    icon={<Play size={ICON_SIZE.xs} />}
-                    aria-label="Start session"
-                    data-testid={`persistent-start-${definition.id}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onStartPersistent(agentId, definition);
-                    }}
-                  />
-                </Tooltip>
-              ) : isRunning ? (
-                <>
-                  <Tooltip content="Attach new tab" side="top">
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      iconOnly
-                      icon={<Link size={ICON_SIZE.xs} />}
-                      aria-label="Attach new tab"
-                      data-testid={`persistent-attach-${definition.id}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onAttachPersistent(agentId, definition);
-                      }}
-                    />
-                  </Tooltip>
-                  <Tooltip content="Stop session" side="top">
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      iconOnly
-                      icon={<Square size={ICON_SIZE.xs} />}
-                      aria-label="Stop session"
-                      data-testid={`persistent-stop-${definition.id}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onStopPersistent(agentId, definition);
-                      }}
-                    />
-                  </Tooltip>
-                </>
-              ) : null}
-            </span>
-          ) : null}
-          {/* Beside the row button, not in it: a button holds no other. */}
-          <FavoriteToggleButton
-            starred={starred}
-            onToggle={() => toggleAgentDefinitionFavorite(agentId, definition.id)}
-            testId={`agent-definition-favorite-${definition.id}`}
-          />
-        </div>
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        <AgentReconnectingMenuNote blocked={changesBlocked} />
-        {definition.persistent && (!runState || runState === "stopped" || runState === "error") && (
-          <>
-            <MenuItem
-              onSelect={() => onStartPersistent(agentId, definition)}
-              data-testid="context-agent-def-start-persistent"
-            >
-              <Play size={ICON_SIZE.sm} />
-              Start session
-            </MenuItem>
-            <MenuSeparator />
-          </>
-        )}
-        {definition.persistent && isRunning && (
-          <>
-            <MenuItem
-              onSelect={() => onAttachPersistent(agentId, definition)}
-              data-testid="context-agent-def-attach-persistent"
-            >
-              <Link size={ICON_SIZE.sm} />
-              Attach new tab
-            </MenuItem>
-            <MenuItem
-              danger
-              onSelect={() => onStopPersistent(agentId, definition)}
-              data-testid="context-agent-def-stop-persistent"
-            >
-              <Square size={ICON_SIZE.sm} />
-              Stop session
-            </MenuItem>
-            <MenuSeparator />
-          </>
-        )}
-        {!definition.persistent && (
-          <MenuItem
-            onSelect={() => onOpen(definition)}
-            shortcut={localKeyShortcut("treeRow", "activate")}
-          >
-            <Play size={ICON_SIZE.sm} />
-            Connect
-          </MenuItem>
-        )}
-        {/* The tools run on this agent, where the connection connects from (#6878). */}
-        {hasNetworkTarget && (
-          <MenuSub>
-            <MenuSubTrigger data-testid="context-agent-def-network-tools">
-              <Activity size={ICON_SIZE.sm} /> Network tools
-            </MenuSubTrigger>
-            <MenuSubContent data-testid="context-agent-def-network-tools-submenu">
-              {CONNECTION_NETWORK_TOOLS.map(({ tool, label, testId }) => (
-                <MenuItem
-                  key={tool}
-                  onSelect={() => onNetworkTool(definition, tool)}
-                  data-testid={`context-agent-def-${testId}`}
-                >
-                  {label}
-                </MenuItem>
-              ))}
-            </MenuSubContent>
-          </MenuSub>
-        )}
-        <AgentDefFileMenuItems agentId={agentId} definition={definition} onOpen={onOpen} />
-        <MenuItem
-          disabled={changesBlocked}
-          onSelect={() => onEdit(definition)}
-          shortcut={localKeyShortcut("treeRow", "rename")}
-          data-testid="context-agent-def-edit"
-        >
-          <Pencil size={ICON_SIZE.sm} />
-          Edit
-        </MenuItem>
-        <MenuItem
-          onSelect={() => toggleAgentDefinitionFavorite(agentId, definition.id)}
-          data-testid="context-agent-def-favorite"
-        >
-          <Star size={ICON_SIZE.sm} />
-          {favoriteToggleLabel(starred)}
-        </MenuItem>
-        <MenuItem
-          disabled={changesBlocked}
-          onSelect={() => onDuplicate(definition)}
-          data-testid="context-agent-def-duplicate"
-        >
-          <Copy size={ICON_SIZE.sm} />
-          Duplicate
-        </MenuItem>
-        <MenuSeparator />
-        <AgentDefMoveToFolder
-          definition={definition}
-          folderTargets={folderTargets}
-          onMoveToFolder={onMoveToFolder}
-          disabled={changesBlocked}
-        />
-        <MenuSeparator />
-        <MenuItem
-          danger
-          disabled={changesBlocked}
-          onSelect={() => setConfirmingDelete(true)}
-          shortcut={localKeyShortcut("treeRow", "delete")}
-          data-testid="context-agent-def-delete"
-        >
-          <Trash2 size={ICON_SIZE.sm} />
-          Delete
-        </MenuItem>
-      </ContextMenuContent>
-      {confirmingDelete && (
-        <ConfirmDeleteDialog
-          open
-          message={`Delete connection “${definition.name}” from this agent? This cannot be undone.`}
-          onConfirm={() => {
-            setConfirmingDelete(false);
-            const settled = deleteAgentDef(agentId, definition.id);
-            if (deleteFocusRef.current)
-              rescueFocusAfterRemoval(deleteFocusRef.current, { settled });
-            deleteFocusRef.current = null;
-          }}
-          onCancel={() => {
-            deleteFocusRef.current = null;
-            setConfirmingDelete(false);
-          }}
-        />
-      )}
-    </ContextMenuRoot>
-  );
-});
-
-/**
- * Move to Folder submenu for an agent's saved connection: the keyboard / menu
- * alternative to dragging it onto another folder of the same agent (#4641).
- */
-function AgentDefMoveToFolder({
-  definition,
-  folderTargets,
-  onMoveToFolder,
-  disabled = false,
-}: {
-  definition: AgentDefinitionInfo;
-  folderTargets: FolderMoveTarget[];
-  onMoveToFolder: (defId: string, folderId: string | null) => void;
-  /** The agent is reconnecting and refuses the move (#7346). */
-  disabled?: boolean;
-}) {
-  const currentFolderId = definition.folderId ?? null;
-  const atRoot = currentFolderId === null;
-  return (
-    <MenuSub>
-      <MenuSubTrigger disabled={disabled} data-testid="context-agent-def-move-folder">
-        <FolderInput size={ICON_SIZE.sm} /> Move to folder
-      </MenuSubTrigger>
-      <MenuSubContent data-testid="context-agent-def-move-folder-submenu">
-        <MenuItem
-          disabled={atRoot}
-          onSelect={() => onMoveToFolder(definition.id, null)}
-          data-testid="context-agent-def-move-folder-root"
-        >
-          <Folder size={ICON_SIZE.sm} /> Top level
-          {atRoot && <span className="ui-menu__hint">current</span>}
-        </MenuItem>
-        {folderTargets.length > 0 && <MenuSeparator />}
-        {folderTargets.map((target) => {
-          const isCurrent = currentFolderId === target.id;
-          return (
-            <MenuItem
-              key={target.id}
-              disabled={isCurrent}
-              onSelect={() => onMoveToFolder(definition.id, target.id)}
-              data-testid={`context-agent-def-move-folder-${target.id}`}
-            >
-              <Folder size={ICON_SIZE.sm} /> {target.label}
-              {isCurrent && <span className="ui-menu__hint">current</span>}
-            </MenuItem>
-          );
-        })}
-      </MenuSubContent>
-    </MenuSub>
-  );
 }
 
 // ── Agent folder node (recursive) ───────────────────────────────────
