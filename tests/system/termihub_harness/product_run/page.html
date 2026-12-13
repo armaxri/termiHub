@@ -347,6 +347,9 @@
           (doc.finished_at ? ` · finished ${doc.finished_at}` : "") +
           (doc.profile && doc.profile.dev_name
             ? ` · keychain namespace ${doc.profile.dev_name}`
+            : "") +
+          (doc.profile && doc.profile.agent_download_tag
+            ? ` · remote agent ${doc.profile.agent_download_tag}`
             : "");
         document.title = doc.human
           ? `Your turn: termiHub product run (${doc.state})`

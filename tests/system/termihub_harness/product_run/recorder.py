@@ -35,6 +35,8 @@ from typing import Any, Callable, Optional
 RUN_DIR_ENV = "TERMIHUB_PRODUCT_RUN_DIR"
 #: ``1`` = nobody is watching: human steps are recorded not-tested at once.
 UNATTENDED_ENV = "TERMIHUB_PRODUCT_RUN_UNATTENDED"
+#: The remote agent's download tag the test app bakes in (#7447).
+AGENT_TAG_ENV = "TERMIHUB_PRODUCT_RUN_AGENT_TAG"
 
 SCHEMA = 1
 STATUSES = ("running", "pass", "fail", "not-tested", "human")
@@ -308,6 +310,15 @@ def recorder_from_env() -> Optional[Recorder]:
     """The run's recorder when the runner set ``$TERMIHUB_PRODUCT_RUN_DIR``."""
     run_dir = os.environ.get(RUN_DIR_ENV, "").strip()
     return Recorder(Path(run_dir)) if run_dir else None
+
+
+def agent_download_tag() -> str:
+    """The release tag the test app downloads remote agents from (#7447).
+
+    ``product-run.sh`` reads it from the record ``build-system-test-app.sh``
+    writes; ``unknown`` when the runner did not set it.
+    """
+    return os.environ.get(AGENT_TAG_ENV, "").strip() or "unknown"
 
 
 def unattended() -> bool:

@@ -147,6 +147,26 @@ if [ "$BUILD" -eq 1 ] || ! have_app; then
     TERMIHUB_SKIP_RDP_HELPER="$SKIP_RDP" ./scripts/internal/build-system-test-app.sh --debug
 fi
 
+# The remote agent the app deploys (#7447): build-system-test-app.sh records the
+# download tag it baked in next to the binary. Same profile order as the harness
+# (release first, then debug).
+AGENT_TAG="unknown"
+if [ -n "${TERMIHUB_TEST_APP_BINARY:-}" ]; then
+    AGENT_TAG="unknown (TERMIHUB_TEST_APP_BINARY)"
+else
+    for profile in release debug; do
+        if [ -x "target/$profile/$APP_SUFFIX" ]; then
+            if [ -f "target/$profile/termihub-agent-download-tag" ]; then
+                AGENT_TAG="$(head -1 "target/$profile/termihub-agent-download-tag")"
+            else
+                AGENT_TAG="unknown (app built without the tag record; rebuild with --build)"
+            fi
+            break
+        fi
+    done
+fi
+echo "remote agent download tag: $AGENT_TAG"
+
 # A locked screen stops WKWebView from painting and from answering the test
 # bridge, so every step would time out one by one (#5536). Refuse up front.
 # (captured first: with pipefail, `ioreg | grep -q` fails on ioreg's SIGPIPE)
@@ -174,7 +194,8 @@ RUN_DIR="$REPO/tests/system/artifacts/product-run/$RUN_ID"
 DEV_NAME="product-run-$RUN_ID"
 mkdir -p "$RUN_DIR"
 # The commit the run was made from: the review loop lists PRs between two runs.
-printf '{"commit": "%s"}\n' "$(git rev-parse HEAD 2> /dev/null || true)" > "$RUN_DIR/run-info.json"
+printf '{"commit": "%s", "agent_download_tag": "%s"}\n' \
+    "$(git rev-parse HEAD 2> /dev/null || true)" "$AGENT_TAG" > "$RUN_DIR/run-info.json"
 LOOP_NODES=()
 if [ -n "$LOOP" ]; then
     ./scripts/internal/product-run-review.py loop-plan "${LOOP_ARGS[@]}" --init "$RUN_DIR" \
@@ -223,6 +244,7 @@ export TERMIHUB_PRODUCT_RUN_DIR="$RUN_DIR"
 export TERMIHUB_PRODUCT_RUN_DEV_NAME="$DEV_NAME"
 export TERMIHUB_PRODUCT_RUN_CONFIG="$CONFIG"
 export TERMIHUB_PRODUCT_RUN_UNATTENDED="$UNATTENDED"
+export TERMIHUB_PRODUCT_RUN_AGENT_TAG="$AGENT_TAG"
 if [ "$REAL_POINTER" -eq 1 ]; then export TERMIHUB_OS_INPUT_GLOBAL=1; fi
 set +e
 ./tests/system/pytest.sh --product-run -m product_run -p no:cacheprovider -v -rA \

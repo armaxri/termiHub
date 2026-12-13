@@ -296,6 +296,8 @@ The product run replaces hand-run product tests. It is **triggered by hand only*
 ./scripts/internal/product-run.sh --help     # --config, --build, --unattended, --keep-serving, --real-pointer
 ```
 
+The test app downloads its remote agent from the release tag it was built with. `build-system-test-app.sh` builds a local test app against **develop's** agent (`dev-develop-latest`) whatever branch it is on, because any other branch would bake in main's `dev-latest` (#7447). Set `TERMIHUB_BUILD_BRANCH` to override; CI keeps its checked-out branch. The run report's header shows the tag as "remote agent …" (also in `run-info.json`).
+
 ```mermaid
 flowchart LR
     A[product-run.sh] --> B[page server on 127.0.0.1]
