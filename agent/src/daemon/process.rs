@@ -33,6 +33,7 @@ use crate::daemon::worker_sink::{self, SinkEvent, WorkerSink};
 use termihub_core::buffer::{RingBuffer, DEFAULT_BUFFER_CAPACITY};
 use termihub_core::connection::{ConnectionType, OutputReceiver, SessionEndCause};
 use termihub_core::session::serial_reconnect::SystemSerialPortProbe;
+use termihub_core::session::serial_trace::{SerialTrace, TracePoint};
 
 /// Process requests the daemon runs at once (#3210). The desktop refreshes one
 /// table every few seconds, so this is a safety bound, never a working limit.
@@ -328,8 +329,14 @@ async fn run_daemon_session(config: DaemonConfig) -> anyhow::Result<()> {
         info!("Session daemon will exit after {timeout:?} with no worker attached");
     }
 
+    // The first bytes of a serial session each way through this daemon
+    // (#7440); `None` unless the `serial_trace` target is asked for by name.
+    let trace = (config.type_id == "serial")
+        .then(|| SerialTrace::begin(config.session_id.clone()))
+        .flatten();
+
     // Run the main event loop
-    let result = daemon_loop_with_reopen(
+    let result = daemon_loop_traced(
         &config.session_id,
         connection,
         output_rx,
@@ -337,6 +344,7 @@ async fn run_daemon_session(config: DaemonConfig) -> anyhow::Result<()> {
         config.buffer_size,
         detached_timeout,
         reopen,
+        trace,
     )
     .await;
 
@@ -440,7 +448,37 @@ async fn daemon_loop(
 /// place after a drop (#5396): the loop forwards each to the attached worker
 /// as [`MSG_RECONNECT`] and replays a running one to a worker that attaches
 /// mid-reopen.
+#[cfg(test)]
 async fn daemon_loop_with_reopen(
+    session_id: &str,
+    connection: Box<dyn ConnectionType>,
+    output_rx: OutputReceiver,
+    listener: &mut impl WorkerAcceptor,
+    buffer_size: usize,
+    detached_timeout: Option<Duration>,
+    reopen: Option<ReopenStatusRx>,
+) -> anyhow::Result<()> {
+    daemon_loop_traced(
+        session_id,
+        connection,
+        output_rx,
+        listener,
+        buffer_size,
+        detached_timeout,
+        reopen,
+        None,
+    )
+    .await
+}
+
+/// The daemon's main event loop (see `daemon_loop_with_reopen`).
+///
+/// `trace` logs a serial session's first bytes (#7440): input received from
+/// the worker, output pushed to the ring buffer, output forwarded live to the
+/// attached worker, and the ring buffer replayed on an attach. Output in the
+/// ring but not forwarded live arrived while no worker was attached.
+#[allow(clippy::too_many_arguments)]
+async fn daemon_loop_traced(
     session_id: &str,
     connection: Box<dyn ConnectionType>,
     mut output_rx: OutputReceiver,
@@ -448,6 +486,7 @@ async fn daemon_loop_with_reopen(
     buffer_size: usize,
     detached_timeout: Option<Duration>,
     reopen: Option<ReopenStatusRx>,
+    trace: Option<Arc<SerialTrace>>,
 ) -> anyhow::Result<()> {
     let mut reopen = reopen;
     let mut ring_buffer = RingBuffer::new(buffer_size);
@@ -642,9 +681,15 @@ async fn daemon_loop_with_reopen(
                 match output {
                     Some(data) => {
                         ring_buffer.write(&data);
+                        if let Some(trace) = &trace {
+                            trace.record(TracePoint::DaemonOutput, &data);
+                        }
 
                         // Forward to agent if connected
                         if let Some(ref sink) = agent_writer {
+                            if let Some(trace) = &trace {
+                                trace.record(TracePoint::DaemonLive, &data);
+                            }
                             sink.send(MSG_OUTPUT, &data);
                             unacked = unacked.saturating_add(data.len());
                         }
@@ -830,7 +875,11 @@ async fn daemon_loop_with_reopen(
                     }
                     Some(AgentCommand::QueryBuffer) => {
                         if let Some(ref sink) = agent_writer {
-                            sink.send(MSG_BUFFER_REPLAY, &ring_buffer.read_all());
+                            let buffered = ring_buffer.read_all();
+                            if let Some(trace) = &trace {
+                                trace.record(TracePoint::DaemonReplay, &buffered);
+                            }
+                            sink.send(MSG_BUFFER_REPLAY, &buffered);
                         }
                     }
                     Some(AgentCommand::Process(request)) => {
@@ -1028,6 +1077,9 @@ async fn daemon_loop_with_reopen(
         // Send buffer replay
         let buffered = ring_buffer.read_all();
         if !buffered.is_empty() {
+            if let Some(trace) = &trace {
+                trace.record(TracePoint::DaemonReplay, &buffered);
+            }
             sink.send(MSG_BUFFER_REPLAY, &buffered);
             // The worker charges the replay as output, and acks it (#4439).
             unacked = buffered.len();
@@ -1071,8 +1123,9 @@ async fn daemon_loop_with_reopen(
             // loop returns right after.
             continue;
         };
+        let input_trace = trace.clone();
         reader_task = Some(tokio::spawn(async move {
-            agent_reader_loop(read_half, tx, input, gen).await;
+            agent_reader_loop(read_half, tx, input, gen, input_trace).await;
         }));
     }
 }
@@ -1352,11 +1405,14 @@ fn notify_evicted(agent_writer: &mut Option<WorkerSink>) {
 /// Input goes straight to the session's [`InputSender`] (#7295), in order; a
 /// full input queue parks this reader before its next frame, which is the
 /// backpressure the worker feels on its own (timed) socket write.
+///
+/// `trace` logs a serial session's first input bytes as received (#7440).
 async fn agent_reader_loop(
     mut reader: BoxedReader,
     tx: mpsc::Sender<AgentCommand>,
     input: InputSender,
     gen: u64,
+    trace: Option<Arc<SerialTrace>>,
 ) {
     // Armed once the agent advertises heartbeat support (#3140); a
     // pre-heartbeat agent never does, so it is never probed or reaped.
@@ -1379,6 +1435,9 @@ async fn agent_reader_loop(
             Ok(Some(frame)) => {
                 let cmd = match frame.msg_type {
                     MSG_INPUT => {
+                        if let Some(trace) = &trace {
+                            trace.record(TracePoint::DaemonInput, &frame.payload);
+                        }
                         if input.send(frame.payload).await.is_err() {
                             return; // the session is ending
                         }
@@ -2006,7 +2065,7 @@ pub(crate) mod tests {
         let reader: BoxedReader = Box::new(server);
         let handle = tokio::spawn(async move {
             let (input, _queue) = InputSender::test_pair(1024);
-            agent_reader_loop(reader, tx, input, 7).await;
+            agent_reader_loop(reader, tx, input, 7, None).await;
         });
 
         let cmd = rx
@@ -2034,7 +2093,7 @@ pub(crate) mod tests {
         let reader: BoxedReader = Box::new(server);
         let handle = tokio::spawn(async move {
             let (input, _queue) = InputSender::test_pair(1024);
-            agent_reader_loop(reader, tx, input, 9).await;
+            agent_reader_loop(reader, tx, input, 9, None).await;
         });
 
         // Advance far past any mid-frame timeout; with no first byte there is no
@@ -2093,6 +2152,10 @@ pub(crate) mod tests {
 
     /// Input right after a re-attach reaches the session (#5990).
     mod reattach_input_tests;
+
+    /// The first bytes typed into an agent serial session come back (#7440).
+    #[cfg(unix)]
+    mod serial_first_bytes_e2e;
 
     /// The loser of a takeover race reads a typed eviction, never a torn
     /// handshake (#4409).

@@ -3464,3 +3464,69 @@ fn close_reply_treats_only_session_not_found_as_closed() {
         .is_err()
     );
 }
+
+/// A serial session's agent output is traced on arrival, routed or not, and
+/// other sessions are not traced at all (#7440).
+#[test]
+fn handle_notification_traces_serial_first_bytes_routed_or_not() {
+    use termihub_core::session::serial_trace;
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::Layer as _;
+
+    let capture = super::tracing_capture::CaptureLayer::default();
+    let subscriber = tracing_subscriber::registry().with(capture.clone().with_filter(
+        tracing_subscriber::EnvFilter::new("info,serial_trace=debug"),
+    ));
+    let _guard = crate::utils::log_capture::test_support::set_scoped_subscriber(subscriber);
+
+    let serial = "trace-7440-serial";
+    let unrouted = "trace-7440-unrouted";
+    serial_trace::sessions().begin(serial).expect("trace on");
+    serial_trace::sessions().begin(unrouted).expect("trace on");
+
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let mut session_outputs: HashMap<String, OutputSender> = HashMap::new();
+    let monitoring_outputs: HashMap<String, MonitoringRoute> = HashMap::new();
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    session_outputs.insert(serial.to_string(), tx.into());
+    session_outputs.insert(
+        "trace-7440-shell".to_string(),
+        std::sync::mpsc::channel().0.into(),
+    );
+
+    for sid in [serial, unrouted, "trace-7440-shell"] {
+        let params = json!({ "session_id": sid, "data": b64.encode(b"hello1\r") });
+        handle_notification(
+            "connection.output",
+            &params,
+            &session_outputs,
+            &monitoring_outputs,
+            &b64,
+        );
+    }
+    assert_eq!(rx.try_recv().expect("delivered"), b"hello1\r".to_vec());
+
+    let traced: Vec<(String, String, String)> = capture
+        .events()
+        .iter()
+        .filter(|e| e.field("point").is_some())
+        .map(|e| {
+            (
+                e.field("session").unwrap_or("").to_string(),
+                e.field("point").unwrap_or("").to_string(),
+                e.field("bytes").unwrap_or("").to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        traced,
+        vec![
+            (serial.into(), "desktop.output".into(), "hello1\\r".into()),
+            (
+                unrouted.into(),
+                "desktop.output_unrouted".into(),
+                "hello1\\r".into()
+            ),
+        ]
+    );
+}

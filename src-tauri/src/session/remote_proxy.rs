@@ -65,6 +65,7 @@ use termihub_core::protocol::methods::{
     MonitoringSubscribeParams, MonitoringUnsubscribeParams, ProcessesListResult,
     SshAlgorithmsParams, SshAlgorithmsResult, CONNECTION_SSH_ALGORITHMS,
 };
+use termihub_core::session::serial_trace::{self, TracePoint};
 
 use crate::session::ssh_keyboard_interactive::current_prompt_owner;
 use crate::terminal::agent_manager::{AgentRpcClient, SessionEndSlot};
@@ -458,10 +459,12 @@ impl ConnectionType for RemoteProxy {
         // reader), so the backlog waits in the unbounded std channel — never
         // dropped — while the agent itself is paused (#4416).
         let std_rx = self.std_output_rx.lock().ok().and_then(|mut r| r.take());
+        let remote_sid = self.remote_session_id().unwrap_or_default();
 
         if let Some(std_rx) = std_rx {
             std::thread::spawn(move || {
                 while let Ok(data) = std_rx.recv() {
+                    serial_trace::sessions().record(&remote_sid, TracePoint::DesktopPump, &data);
                     if tokio_tx.blocking_send(data).is_err() {
                         break;
                     }
@@ -767,6 +770,12 @@ impl RemoteProxy {
 
         let remote_sid = session_info.session_id.clone();
         self.directory_fallback = session_info.directory_fallback.clone();
+        // Trace a serial session's first bytes through the desktop (#7440),
+        // from before the output route and the attach. A no-op unless the
+        // `serial_trace` target is asked for by name.
+        if session_type == "serial" {
+            serial_trace::sessions().begin(&remote_sid);
+        }
 
         // Set up output channel: an unbounded std channel the agent I/O task
         // never blocks or drops on (#4416, see `OutputSender`), bridged into the

@@ -33,6 +33,7 @@ use termihub_core::protocol::methods::{
     ClientCapabilities, EmptyParams, InitializeParams, InitializeResult,
     MonitoringStatusNotification, UpdateAuthToken,
 };
+use termihub_core::session::serial_trace::{self, TracePoint};
 use zeroize::Zeroizing;
 
 #[cfg(all(test, unix))]
@@ -3257,8 +3258,14 @@ impl<R: Runtime> AgentConnectionManager<R> {
         // behavior. Fire-and-forget, so reporting success is correct — the
         // keystroke is intentionally not delivered.
         if sender.is_reconnecting() {
+            serial_trace::sessions().record(
+                remote_session_id,
+                TracePoint::DesktopInputDropped,
+                data,
+            );
             return Ok(());
         }
+        serial_trace::sessions().record(remote_session_id, TracePoint::DesktopInput, data);
 
         // #3018: a large paste is split into bounded chunks, each waiting for queue
         // credit in order — backpressure instead of unbounded growth, and a control

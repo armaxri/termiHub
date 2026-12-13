@@ -28,7 +28,7 @@ fn start_reader(server: DuplexStream, gen: u64) -> mpsc::Receiver<AgentCommand> 
     let reader: BoxedReader = Box::new(server);
     tokio::spawn(async move {
         let (input, _queue) = crate::daemon::input_writer::InputSender::test_pair(1024);
-        agent_reader_loop(reader, tx, input, gen).await;
+        agent_reader_loop(reader, tx, input, gen, None).await;
     });
     rx
 }
