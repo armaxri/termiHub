@@ -565,7 +565,12 @@ impl SshConnector for RusshSshConnector {
         // hand before anything is typed into the session. Needed whenever a
         // setup line will be typed: shell integration (the caller asks), the
         // env-var fallback and the X11 lines (#4147).
-        let types_setup = !config.env.is_empty() || config.enable_x11_forwarding;
+        // A remote command runs in place of the login shell (#7451): nothing
+        // is typed into it, so no shell is probed for setup syntax.
+        let types_into_shell = config.remote_command.is_none();
+        let detect_remote_shell = detect_remote_shell && types_into_shell;
+        let types_setup =
+            types_into_shell && (!config.env.is_empty() || config.enable_x11_forwarding);
         // On a Win32-OpenSSH host the exec channel runs as `cmd.exe /c` when
         // cmd.exe is the DefaultShell, which runs the user's cmd AutoRun once
         // more (#5134), and as `powershell -c` for a PowerShell one, which
@@ -743,11 +748,18 @@ impl SshConnector for RusshSshConnector {
 
         // Ask for a reply so a host that refuses the shell answers with a
         // failure the channel task can see (#4078). Nothing waits on the reply
-        // here, so a server that never answers cannot stall the connect.
-        channel
-            .request_shell(true)
-            .await
-            .map_err(|e| shell_refused(format!("Shell request failed: {e}")))?;
+        // here, so a server that never answers cannot stall the connect. A
+        // remote command runs on this PTY instead of the login shell (#7451).
+        match config.remote_command.as_deref() {
+            Some(command) => channel
+                .exec(true, command)
+                .await
+                .map_err(|e| shell_refused(format!("Command request failed: {e}")))?,
+            None => channel
+                .request_shell(true)
+                .await
+                .map_err(|e| shell_refused(format!("Shell request failed: {e}")))?,
+        }
         let shell_requested_at = std::time::Instant::now();
         let shell_refused = Arc::new(AtomicBool::new(false));
 
@@ -803,6 +815,9 @@ impl SshConnector for RusshSshConnector {
         }
         if let Some(line) = integration_line {
             setup.push(("shell integration", line));
+        }
+        if !types_into_shell {
+            setup.clear();
         }
         // A POSIX or fish host types its setup as one line at the first
         // prompt and hides that line's echo (#5009, #5094) — not a shell on
