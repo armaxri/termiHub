@@ -13,7 +13,12 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { TooltipProvider } from "@/components/ui";
 import { StatusBar } from "./StatusBar";
-import type { PersistentRunState, PersistentSessionEntry } from "@/types/connection";
+import type {
+  PersistentRunState,
+  PersistentSessionEntry,
+  SavedConnection,
+} from "@/types/connection";
+import { seedConnectionsRegion, setupConnectionsRegion } from "@/test/connectionsHarness";
 import { flushAsync } from "@/test/flushAsync";
 
 function renderStatusBar(root: Root) {
@@ -27,6 +32,8 @@ function entry(connectionId: string, state: PersistentRunState): PersistentSessi
 function setSessions(sessions: Record<string, PersistentSessionEntry>) {
   useAppStore.setState({ persistentSessions: sessions });
 }
+
+setupConnectionsRegion();
 
 describe("StatusBar — persistent-session count segment", () => {
   let container: HTMLDivElement;
@@ -99,7 +106,8 @@ describe("StatusBar — persistent-session count segment", () => {
 
     const item = query()!;
     expect(item.querySelector(".status-bar__count")?.textContent).toBe("2");
-    expect(item.querySelector(".status-bar__label")?.textContent).toBe("in background");
+    // #7498: "in background" read wrong while the session was the front tab.
+    expect(item.querySelector(".status-bar__label")?.textContent).toBe("background sessions");
     expect(item.getAttribute("aria-label")).toBe(
       "2 background sessions running — click to open Connections"
     );
@@ -117,5 +125,39 @@ describe("StatusBar — persistent-session count segment", () => {
     });
 
     expect(useAppStore.getState().sidebarView).toBe("connections");
+  });
+
+  // #7498: the chip said "1 in background" while that session was the
+  // foreground tab. It names what it counts, background sessions (copy-style:
+  // "Background session"), and its tooltip lists them by name.
+  it('reads "1 background session" and lists the sessions in its tooltip', async () => {
+    setSessions({ a: entry("conn-a", "attached") });
+    seedConnectionsRegion({
+      connections: [
+        {
+          id: "conn-a",
+          name: "Persisting Shell",
+          config: { type: "local", config: {} },
+          folderId: null,
+        } as SavedConnection,
+      ],
+    });
+
+    act(() => renderStatusBar(root));
+    await flushAsync();
+
+    const item = query() as HTMLButtonElement;
+    expect(item.textContent).toContain("1");
+    expect(item.textContent).toContain("background session");
+    expect(item.textContent).not.toContain("in background");
+    expect(item.textContent).not.toContain("sessions");
+
+    await act(async () => {
+      item.dispatchEvent(new FocusEvent("focus"));
+      item.focus();
+    });
+    await flushAsync();
+    const tooltip = document.querySelector('[data-testid="persistent-sessions-names"]');
+    expect(tooltip?.textContent).toContain("Persisting Shell");
   });
 });
