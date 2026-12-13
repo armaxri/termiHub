@@ -32,6 +32,7 @@ from termihub_harness.product_run.raspberry_pi import (
     replug_mode,
     replug_problem,
     resolve_command,
+    resumed_marker_problems,
     save_agent_logs,
     serial_identity_problems,
     serial_trace_lines,
@@ -288,6 +289,32 @@ def test_placement_and_arrival():
 
 
 # ── shell readiness, port holders ─────────────────────────────────────────────
+def test_resumed_marker_problems_wants_the_resumed_line_below_the_marker():
+    marker = "PR_PI_PERSIST_1"
+    kept = f"$ echo {marker}; echo $$\n{marker}\n4242\n— disconnected by you 10:00:00 —\n"
+    resumed = kept + "— reconnected 10:00:05 — session resumed —\n$ "
+    assert resumed_marker_problems(resumed, marker) == []
+    assert resumed_marker_problems(kept, marker) == ["no 'session resumed' line below the marker"]
+    early = f"— reconnected 09:59:00 — session resumed —\n{marker}\n"
+    assert resumed_marker_problems(early, marker) == [
+        "no 'session resumed' line below the marker"
+    ]
+    assert resumed_marker_problems("— session resumed —\n", marker) == [
+        f"the marker line {marker!r} is gone"
+    ]
+
+
+def test_resumed_marker_problems_fails_on_a_new_session_line():
+    marker = "PR_PI_PERSIST_1"
+    for line in (
+        "— new session 10:00:05 —",
+        "— reconnected 10:00:05 — new session; running programs were lost",
+        "— reconnected 10:00:05 — new remote shell; running programs were lost",
+    ):
+        text = f"{marker}\n— reconnected 10:00:04 — session resumed —\n{line}\n"
+        assert resumed_marker_problems(text, marker) == [f"the tab says {line!r}"]
+
+
 def test_line_shown_matches_output_lines_only():
     text = "$ echo PR_PI_RE''ADY_3\nPR_PI_READY_3\n$ "
     assert line_shown(text, "PR_PI_READY_3")
