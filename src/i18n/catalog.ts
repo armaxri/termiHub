@@ -1938,6 +1938,8 @@ const en = {
   "agent.session.open": "Open in a tab",
   // The marker on an Active sessions row an open tab shows (#5960).
   "agent.session.inTab": "Open in a tab",
+  // The tab's status mark on a session row (#7498): its state, then where it is.
+  "agent.session.inTabState": "{state}, open in a tab",
   // The heading over an agent's live sessions; sessions whose tab ended list
   // under the shared "Session ended" word instead (#7484).
   "agent.sessions.active": "Active sessions",

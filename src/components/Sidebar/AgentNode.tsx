@@ -122,6 +122,7 @@ export function AgentNode({
     sessionLabels,
     sessionNames,
     openSessionTabs,
+    openSessionStatuses,
     sessionGroups,
     agentDefinitions,
     agentFolders,
@@ -359,6 +360,7 @@ export function AgentNode({
                 sessionLabels={sessionLabels}
                 sessionNames={sessionNames}
                 openSessionTabs={openSessionTabs}
+                openSessionStatuses={openSessionStatuses}
                 highlightQuery={highlightQuery}
                 listLoad={listLoad}
                 creatingFolder={creatingFolder}
