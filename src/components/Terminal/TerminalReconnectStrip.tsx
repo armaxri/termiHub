@@ -203,6 +203,14 @@ export function TerminalReconnectStrip({
   // drop (#7454): it reads like a direct serial tab, with no reattach sentence.
   const detailTransport = transport === "agent" && cause === "device" ? "serial" : transport;
   const inputPausedNote = waitingForDevice ? t("drop.deviceWait.typingPaused") : INPUT_PAUSED_NOTE;
+  // While it waits for the device, the status line already says it is missing:
+  // the raw cause (an agent reports "Serial port … is not present.") moves into
+  // the status line's tooltip, beside the full path, instead of a third line
+  // that repeats it (#7484).
+  const shownTriggerError = waitingForDevice ? undefined : reconnectTriggerError;
+  const statusTitle = waitingForDevice
+    ? [waitingForDevice, reconnectTriggerError].filter(Boolean).join("\n")
+    : undefined;
   const status = !auto
     ? reconnectStatusFor(transport)
     : waitingForDevice
@@ -258,7 +266,7 @@ export function TerminalReconnectStrip({
             <span
               className="terminal-reconnect-strip__status"
               data-testid="terminal-auto-reconnect-countdown"
-              title={waitingForDevice}
+              title={statusTitle}
             >
               {status}
             </span>
@@ -306,12 +314,12 @@ export function TerminalReconnectStrip({
             )}
           </div>
         )}
-        {reconnectTriggerError && (
+        {shownTriggerError && (
           <div
             className="terminal-reconnect-strip__line terminal-reconnect-strip__error"
             data-testid="terminal-disconnect-trigger-error-box"
           >
-            {reconnectTriggerError}
+            {shownTriggerError}
           </div>
         )}
       </div>

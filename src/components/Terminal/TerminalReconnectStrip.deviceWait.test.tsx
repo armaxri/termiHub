@@ -164,6 +164,38 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
     expect(container.querySelectorAll(".terminal-reconnect-strip__line")).toHaveLength(2);
   });
 
+  it("does not repeat the agent's raw reason on a third line (#7484)", async () => {
+    setAgentsViewForTest({
+      ...EMPTY_AGENTS_VIEW,
+      remoteAgents: [{ id: "a1", name: "pi" } as RemoteAgentDefinition],
+    });
+    seedSerialTab(true);
+    // An agent reopening its own port reports why as the reconnect's cause.
+    await renderWith({
+      ...waitingForDevice(),
+      reconnectError: `Serial port ${PORT} is not present.`,
+    });
+    expect(container.querySelectorAll(".terminal-reconnect-strip__line")).toHaveLength(2);
+    expect(byTestId("terminal-disconnect-trigger-error-box")).toBeNull();
+    expect(container.textContent).not.toContain("is not present.Serial port");
+    expect(container.textContent).not.toContain(`Serial port ${PORT} is not present.`);
+    // The raw reason stays reachable, in the status line's tooltip.
+    expect(byTestId("terminal-auto-reconnect-countdown")?.getAttribute("title")).toBe(
+      `${PORT}\nSerial port ${PORT} is not present.`
+    );
+  });
+
+  it("still shows a reconnect cause while it is not waiting for the device", async () => {
+    seedSerialTab(true);
+    await renderWith({
+      ...reconnecting({ phase: "waiting", attempt: 1, delayMs: 2_000 }),
+      reconnectError: "Permission denied",
+    });
+    expect(byTestId("terminal-disconnect-trigger-error-box")?.textContent).toBe(
+      "Permission denied"
+    );
+  });
+
   it("says the remote agent when the agent is not known", async () => {
     setAgentsViewForTest(EMPTY_AGENTS_VIEW);
     seedSerialTab(true);
