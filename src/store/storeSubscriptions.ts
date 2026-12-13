@@ -65,6 +65,10 @@ function wireSessionReconnectObserver(): void {
       for (const [tabId, life] of Object.entries(next)) {
         const before = prev[tabId];
         if (life.reconnect.phase === "connecting" && before?.reconnect.phase === "waiting") {
+          // The agent reopens the port in place, in the same session (#5396):
+          // there is nothing to re-drive, and a re-drive would rebuild the
+          // terminal and drop its scrollback (#7394).
+          if (life.agentReconnect) continue;
           // The region is shared across windows, so it carries other windows'
           // tabs too. Only re-drive a tab this window owns (FES2-004, #4388):
           // re-driving a foreign tab would arm a connecting deadline and bump

@@ -22,11 +22,16 @@ import { trackUserInput } from "./xtermUserInput";
  *
  * True when the server supplies the scrollback, so the tab must not replay its
  * local snapshot nor write a reconnect marker (it would land above the replay).
+ * False while the agent itself reopens the session in place (#7394): nothing is
+ * re-forwarded then.
  */
 export function backendRedriveSuppliesScrollback(tabId: string): boolean {
   if (!isBackendDrivenAgentReconnectTabId(tabId)) return false;
   if (useAppStore.getState().terminalForceFreshReconnect[tabId]) return false;
-  return currentSessionView()[tabId]?.status === "reconnecting";
+  const life = currentSessionView()[tabId];
+  // An agent-owned in-place reopen (#7394) keeps the session and re-forwards
+  // nothing, so the tab keeps (or replays) its own scrollback.
+  return life?.status === "reconnecting" && !life.agentReconnect;
 }
 
 /** What {@link repaintIfResumed} did. */

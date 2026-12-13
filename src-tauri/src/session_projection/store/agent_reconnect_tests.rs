@@ -210,3 +210,75 @@ fn an_agent_wait_for_the_device_shows_on_the_tab() {
     assert_eq!(entry.status, SessionStatus::Connected);
     assert_eq!(entry.waiting_for_device, None);
 }
+
+/// The projected `agentReconnect` mark (#7394): the frontend keeps the tab's
+/// terminal and waits for no scrollback resend while the agent reopens in place.
+fn projected_agent_reconnect(store: &SessionLifecycleStore) -> Option<serde_json::Value> {
+    store.snapshot()["sessions"][TAB]
+        .get("agentReconnect")
+        .cloned()
+}
+
+#[test]
+fn the_agent_loop_is_projected_while_it_runs() {
+    let store = connected_store();
+    assert_eq!(projected_agent_reconnect(&store), None, "absent when idle");
+
+    store.agent_session_reconnect(TAB, 1, &waiting(0, 1000, "unplugged"));
+    assert!(store.get(TAB).unwrap().agent_reconnect);
+    assert_eq!(
+        projected_agent_reconnect(&store),
+        Some(serde_json::Value::Bool(true))
+    );
+    store.agent_session_reconnect(TAB, 2, &connecting(1));
+    assert_eq!(
+        projected_agent_reconnect(&store),
+        Some(serde_json::Value::Bool(true)),
+        "the waiting → connecting edge stays agent-owned"
+    );
+
+    store.agent_session_reconnect(TAB, 3, &SessionReconnectStatus::Reconnected);
+    assert!(!store.get(TAB).unwrap().agent_reconnect);
+    assert_eq!(projected_agent_reconnect(&store), None);
+}
+
+#[test]
+fn the_agent_loop_mark_clears_on_give_up() {
+    let store = connected_store();
+    store.agent_session_reconnect(TAB, 1, &waiting(0, 1000, "unplugged"));
+    store.agent_session_reconnect(
+        TAB,
+        2,
+        &SessionReconnectStatus::GaveUp {
+            reason: Some("gone".into()),
+        },
+    );
+    assert_eq!(store.status(TAB), Some(SessionStatus::Failed));
+    assert!(!store.get(TAB).unwrap().agent_reconnect);
+}
+
+#[test]
+fn the_agent_loop_mark_clears_when_the_desktop_takes_over() {
+    let store = connected_store();
+    store.agent_session_reconnect(TAB, 1, &waiting(0, 1000, "unplugged"));
+    // A transport drop hands the loop to the desktop: it re-drives the tab.
+    store.agent_transport_reconnecting(TAB, Some("link lost".into()));
+    assert_eq!(store.status(TAB), Some(SessionStatus::Reconnecting));
+    assert!(!store.get(TAB).unwrap().agent_reconnect);
+    assert!(!store.agent_owns_reconnect(TAB));
+}
+
+#[test]
+fn the_agent_loop_mark_clears_when_the_tab_ends() {
+    let store = connected_store();
+    store.agent_session_reconnect(TAB, 1, &waiting(0, 1000, "unplugged"));
+    store.set_exit(
+        TAB,
+        Some(TerminalExit {
+            reason: TerminalExitReason::Clean,
+            code: Some(0),
+        }),
+    );
+    assert_eq!(store.status(TAB), Some(SessionStatus::Disconnected));
+    assert!(!store.get(TAB).unwrap().agent_reconnect);
+}

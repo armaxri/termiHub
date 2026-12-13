@@ -138,8 +138,19 @@ fn the_tab_shows_the_agent_reopen_and_arms_no_desktop_redrive() {
         ReconnectPhase::Connecting
     );
 
+    // #7394: the region tells the frontend the loop is the agent's, so the
+    // waiting → connecting edge re-drives nothing and the tab keeps its
+    // terminal and scrollback.
+    assert_eq!(
+        rig.store.snapshot()["sessions"][TAB]["agentReconnect"],
+        serde_json::Value::Bool(true)
+    );
+
     rig.notify(3, SessionReconnectStatus::Reconnected);
     assert_eq!(rig.store.status(TAB), Some(SessionStatus::Connected));
+    assert!(rig.store.snapshot()["sessions"][TAB]
+        .get("agentReconnect")
+        .is_none());
     assert!(!rig.scheduler.armed(TAB));
     assert_eq!(
         rig.agent.calls_to("create_session").len(),
