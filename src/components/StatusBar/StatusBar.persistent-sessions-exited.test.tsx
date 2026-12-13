@@ -82,7 +82,7 @@ describe("StatusBar — exited persistent sessions leave the background count (#
     await flushAsync();
     expect(query()).not.toBeNull();
 
-    lifecycle({ [tab]: { code: 1, reason: "error" } });
+    lifecycle({ [tab]: { code: 1, reason: "dropped" } });
     await flushAsync();
 
     expect(query()).toBeNull();
@@ -91,7 +91,7 @@ describe("StatusBar — exited persistent sessions leave the background count (#
   it("counts it again when another tab restarted the session", async () => {
     const exitedTab = openPersistentTab();
     const liveTab = openPersistentTab();
-    lifecycle({ [exitedTab]: { code: 1, reason: "error" }, [liveTab]: null });
+    lifecycle({ [exitedTab]: { code: 1, reason: "dropped" }, [liveTab]: null });
     act(() => renderStatusBar(root));
     await flushAsync();
 

@@ -75,7 +75,7 @@ function session(
 }
 
 /** Emit the session lifecycle: each tab id maps to its exit, or `null` while it runs. */
-function lifecycle(sessions: Record<string, { code: number; reason: "error" | "clean" } | null>) {
+function lifecycle(sessions: Record<string, { code: number; reason: "dropped" | "clean" } | null>) {
   const view: Record<string, ProjectedSessionLifecycle> = {};
   for (const [tabId, exit] of Object.entries(sessions)) {
     view[tabId] = {
@@ -170,7 +170,7 @@ describe("AgentNode — exited sessions leave Active sessions (#7495)", () => {
   });
 
   it("lists the exited session under Session ended, marked Process exited", async () => {
-    lifecycle({ [persistTab]: { code: 1, reason: "error" } });
+    lifecycle({ [persistTab]: { code: 1, reason: "dropped" } });
     await render();
 
     const activeLabel = q(`agent-sessions-active-label-${AGENT_ID}`);
@@ -215,7 +215,7 @@ describe("AgentNode — exited sessions leave Active sessions (#7495)", () => {
   });
 
   it("brings the exited tab forward from the row's Open item, offering no Reconnect", async () => {
-    lifecycle({ [persistTab]: { code: 1, reason: "error" } });
+    lifecycle({ [persistTab]: { code: 1, reason: "dropped" } });
     const setActiveTab = vi.fn();
     const adoptAndAttachAgentPersistentSession = vi.fn();
     useAppStore.setState({ setActiveTab, adoptAndAttachAgentPersistentSession });
