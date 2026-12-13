@@ -568,6 +568,14 @@ impl SshConnector for RusshSshConnector {
         // A remote command runs in place of the login shell (#7451): nothing
         // is typed into it, so no shell is probed for setup syntax.
         let types_into_shell = config.remote_command.is_none();
+        // What runs on the PTY in place of the login shell: the internal
+        // remote command, else the connection's Shell field (#7460). A chosen
+        // shell is interactive, so its setup is still typed (in its syntax).
+        let session_command = super::shell_field::session_command(
+            config.remote_command.as_deref(),
+            config.shell.as_deref(),
+        );
+        let chosen_shell = session_command.filter(|_| types_into_shell);
         let detect_remote_shell = detect_remote_shell && types_into_shell;
         let types_setup =
             types_into_shell && (!config.env.is_empty() || config.enable_x11_forwarding);
@@ -750,7 +758,7 @@ impl SshConnector for RusshSshConnector {
         // failure the channel task can see (#4078). Nothing waits on the reply
         // here, so a server that never answers cannot stall the connect. A
         // remote command runs on this PTY instead of the login shell (#7451).
-        match config.remote_command.as_deref() {
+        match session_command {
             Some(command) => channel
                 .exec(true, command)
                 .await
@@ -766,6 +774,10 @@ impl SshConnector for RusshSshConnector {
         // Win32-OpenSSH (#5134, #5147): tell cmd.exe or PowerShell by its
         // banner, and keep what was read for the channel task below, which
         // handles it as if it had just arrived.
+        // A chosen shell (#7460) is told by its program name, the host by the
+        // login shell's probe; a banner read from the session itself already
+        // names the chosen shell.
+        let mut told_by_banner = false;
         if needs_shell && win32_openssh {
             let (banner, msgs) = read_shell_banner(&mut channel, cancel).await?;
             early_msgs.extend(msgs);
@@ -776,10 +788,14 @@ impl SshConnector for RusshSshConnector {
                         &format!("shell told by its banner: {shell:?}"),
                         &[],
                     );
+                    told_by_banner = true;
                     shell
                 }
                 None => probe_remote_shell(&session, cancel).await?,
             };
+        }
+        if let Some(command) = chosen_shell.filter(|_| !told_by_banner) {
+            remote_shell = super::shell_field::chosen_shell_flavor(command, remote_shell);
         }
 
         // Type the setup lines into the shell, in its own syntax and line

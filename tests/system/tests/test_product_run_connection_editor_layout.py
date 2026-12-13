@@ -95,7 +95,7 @@ def test_the_old_ssh_hints_restate_their_labels():
 def test_hints_that_add_something_are_kept():
     for label, hint in [
         ("Port", "Control-channel port (990 for implicit FTPS)"),
-        ("Shell", "Remote shell to use (leave empty for default)"),
+        ("Shell", "Shell to start on the host instead of your login shell"),
         ("Save credentials", "Store credentials for automatic login"),
         ("Connect timeout (s)", "Seconds to wait for the connection and SSH handshake before giving up"),
     ]:
