@@ -1021,3 +1021,10 @@
     color: MarkText;
   }
 }
+
+/* An agent's saved connections still loading after a connect (#7453). */
+.agent-node__hint--loading {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}

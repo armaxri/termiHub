@@ -71,6 +71,7 @@ vi.mock("@/services/api", () => ({
 import { useAppStore } from "./appStore";
 import { layoutState } from "@/test/layoutState";
 import { currentAgentsView } from "./agentsBridge";
+import { agentListLoad, markAgentListLoading, resetAgentListLoadsForTest } from "./agentListLoad";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import type { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
@@ -194,6 +195,28 @@ describe("appStore — agent connection management", () => {
 
       expect(currentAgentsView().agentDefinitions[AGENT_ID]).toEqual([conn]);
       expect(currentAgentsView().agentFolders[AGENT_ID]).toEqual([folder]);
+    });
+
+    it("marks the list loaded once a connect's refresh returns (#7453)", async () => {
+      mockListAgentSessions.mockResolvedValue([]);
+      mockListAgentConnections.mockResolvedValue({ connections: [], folders: [] });
+      seedAgentsRegion({ remoteAgents: [knownAgent()] });
+
+      markAgentListLoading(AGENT_ID);
+      await useAppStore.getState().refreshAgentSessions(AGENT_ID);
+
+      expect(agentListLoad(AGENT_ID)).toBe("loaded");
+    });
+
+    it("marks the list failed when a connect's refresh fails (#7453)", async () => {
+      mockListAgentSessions.mockRejectedValue(new Error("boom"));
+      mockListAgentConnections.mockResolvedValue({ connections: [], folders: [] });
+      seedAgentsRegion({ remoteAgents: [knownAgent()] });
+
+      markAgentListLoading(AGENT_ID);
+      await useAppStore.getState().refreshAgentSessions(AGENT_ID);
+
+      expect(agentListLoad(AGENT_ID)).toBe("failed");
     });
   });
 
@@ -497,6 +520,16 @@ describe("appStore — agent connection management", () => {
       await Promise.resolve();
 
       expect(mockListAgentConnections).toHaveBeenCalledTimes(1);
+    });
+
+    it("marks the agent's list loading on the transition into 'connected' (#7453)", () => {
+      resetAgentListLoadsForTest();
+      mockListAgentSessions.mockReturnValue(new Promise(() => {}));
+      seedAgentsRegion({ remoteAgents: [makeAgent()] });
+
+      useAppStore.getState().setAgentConnectionState(AGENT_ID, "connected");
+
+      expect(agentListLoad(AGENT_ID)).toBe("loading");
     });
 
     it("refreshes only on the transition into 'connected', not on a repeat event", async () => {

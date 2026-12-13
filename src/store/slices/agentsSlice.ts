@@ -31,6 +31,11 @@ import type { FolderUpdateParams } from "@/types/generated/FolderUpdateParams";
 import type { RemoteAgentConfig } from "@/types/terminal";
 import { currentAgentsView, mirrorAgentIntent } from "@/store/agentsBridge";
 import {
+  markAgentListFailed,
+  markAgentListLoaded,
+  markAgentListLoading,
+} from "@/store/agentListLoad";
+import {
   clearAgentDisconnectIntent,
   markAgentDisconnectIntent,
 } from "@/store/agentDisconnectIntent";
@@ -633,6 +638,9 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
     // reconnect path (reconnecting → connected) which never runs
     // `connectRemoteAgent`.
     if (connectionState === "connected" && previous !== "connected") {
+      // Until the refresh returns, the row says the list is loading rather than
+      // "No connections yet" (#7453).
+      markAgentListLoading(agentId);
       void get().refreshAgentSessions(agentId);
     }
   },
@@ -668,8 +676,13 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
         definitions: connectionsData.connections,
         folders: connectionsData.folders,
       });
+      markAgentListLoaded(
+        agentId,
+        connectionsData.connections.length + connectionsData.folders.length
+      );
       syncFavorites(get, agentId, connectionsData.connections);
     } catch (err) {
+      markAgentListFailed(agentId);
       frontendLog(
         "app_store",
         `Failed to refresh agent sessions for ${agentId}: ${errorMessage(err)}`
