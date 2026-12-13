@@ -137,6 +137,24 @@ def test_echo_marker_rejects_markers_it_cannot_split_safely():
                 builder.echo_marker(bad)
 
 
+def test_portable_echo_marker_joins_an_empty_quote_in_both_dialects():
+    assert ShellCommands.portable_echo_marker("tunnel-echo") == "echo tunne''l-echo"
+    for marker in ("OK", "sys-tunnel-echo-1a2b3c4d"):
+        assert marker not in ShellCommands.portable_echo_marker(marker)
+    for bad in ("", "X", "a b", "a'b", "a$b", "a;b", "a(b"):
+        with pytest.raises(ValueError):
+            ShellCommands.portable_echo_marker(bad)
+
+
+def test_cmd_echo_marker_carets_the_marker_apart():
+    assert ShellCommands.cmd_echo_marker("WIN_CMD_MARKER") == "echo WIN_CMD^_MARKER"
+    for marker in ("OK", "WIN_CMD_MARKER"):
+        assert marker not in ShellCommands.cmd_echo_marker(marker)
+    for bad in ("", "X", "a^b", "a&b", "a%b", "a b", 'a"b'):
+        with pytest.raises(ValueError):
+            ShellCommands.cmd_echo_marker(bad)
+
+
 def test_scratch_dirs_are_two_distinct_directories():
     for builder in (POSIX, WINDOWS):
         dirs = builder.scratch_dirs()

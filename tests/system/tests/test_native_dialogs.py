@@ -57,6 +57,7 @@ from termihub_harness import (
     TerminalUi,
     unique_name,
 )
+from termihub_harness.shell import ShellCommands
 
 pytestmark = [pytest.mark.integration]
 
@@ -301,7 +302,7 @@ class TestNativeDialogs(
         self.close_all_tabs()
         self.ensure_terminal()
         marker = "SAVE_TO_FILE_MARKER_4218"
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands.for_host().echo_marker(marker))
         self.wait_for_output(marker)
 
         tab = self.active_tab()
@@ -422,7 +423,7 @@ class TestNativeDialogs(
         self.close_all_tabs()
         self.ensure_terminal()
         marker = "OPEN_IN_EDITOR_MARKER_7731"
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands.for_host().echo_marker(marker))
         self.wait_for_output(marker)
 
         tab = self.active_tab()

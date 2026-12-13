@@ -64,6 +64,7 @@ from termihub_harness import (
 )
 from termihub_harness import dev_local
 from termihub_harness.local_agent import LocalAgentUnavailable, NativeSshdFixture
+from termihub_harness.shell import ShellCommands
 
 #: Local-forward listen ports are offset per checkout (parallel isolation).
 _TUNNEL_OFFSET = dev_local.port_offset()
@@ -568,7 +569,7 @@ class TestSshTunnels(
             self._accept_host_key_if_prompted()
             if not self.driver.read_terminal().strip():
                 return False
-            self.driver.terminal_input(f"echo {marker}")
+            self.driver.terminal_input(ShellCommands.portable_echo_marker(marker))
             return True
 
         self.wait(echoed, what="the SSH shell to accept input")

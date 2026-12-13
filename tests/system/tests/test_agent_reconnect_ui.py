@@ -83,6 +83,7 @@ from termihub_harness import (
     local_agent_endpoint,
     unique_name,
 )
+from termihub_harness.shell import ShellCommands
 
 pytestmark = [
     pytest.mark.integration,
@@ -379,7 +380,8 @@ class TestAgentReconnectUi(TabsUi, TerminalUi, ConfigRecoveryUi, SidebarUi, Syst
             if marker in (self.driver.read_terminal(shell_tab) or ""):
                 return True
             if time.monotonic() - sent["at"] >= ECHO_RESEND_INTERVAL:
-                self.driver.terminal_input(f"echo {marker}\r", tab_id=shell_tab)
+                command = ShellCommands.for_host().echo_marker(marker)
+                self.driver.terminal_input(f"{command}\r", tab_id=shell_tab)
                 sent["at"] = time.monotonic()
             return False
 

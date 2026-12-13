@@ -46,6 +46,7 @@ from termihub_harness import (
     unique_name,
 )
 from termihub_harness.os_input import HelperWindow
+from termihub_harness.shell import ShellCommands
 from termihub_harness.ui.os_input_ui import has_line, linux_window_manager, terminal_echo
 from termihub_harness.ui.terminal import NEW_TERMINAL
 from termihub_harness.ui.windows import (
@@ -368,7 +369,7 @@ class TestOsPointerGrades(
         self.wait(lambda: self.tab_count() == 2, what="two tabs")
         moved = window_tabs(self.driver)[-1]
         session_id = self.live_session_id(self.driver, moved["id"])
-        self.run_command("echo torn-off")
+        self.run_command(ShellCommands.for_host().echo_marker("torn-off"))
         self.wait_for_output("torn-off", tab_id=moved["id"])
         # Leave screen space around the window for the release outside it.
         self.driver.resize_window(900, 620)

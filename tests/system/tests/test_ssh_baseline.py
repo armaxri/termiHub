@@ -111,11 +111,11 @@ class TestSshBaseline(TerminalUi, TabsUi, ConnectionsUi, PasswordPromptUi, SshUi
         # terminal still echoes a freshly typed command.
         name = unique_name("ssh-resize")
         self.connect_ssh_password(name)
-        self.run_command("echo BEFORE_RESIZE")
+        self.run_command(_REMOTE.echo_marker("BEFORE_RESIZE"))
         assert "BEFORE_RESIZE" in self.wait_for_output("BEFORE_RESIZE")
 
         self.driver.resize_window(800, 600)
         self.driver.resize_window(1024, 768)
 
-        self.run_command("echo AFTER_RESIZE")
+        self.run_command(_REMOTE.echo_marker("AFTER_RESIZE"))
         assert "AFTER_RESIZE" in self.wait_for_output("AFTER_RESIZE")

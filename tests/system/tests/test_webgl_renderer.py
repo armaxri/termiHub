@@ -23,6 +23,7 @@ from termihub_harness import (
     TerminalUi,
     unique_name,
 )
+from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
 
@@ -57,14 +58,14 @@ class TestWebglRenderer(TerminalUi, TabsUi, LayoutUi, SidebarUi, ConnectionsUi, 
         """Command output is rendered (buffer readable) through the live renderer."""
         self._connect_shell()
         marker = "WEBGL_RENDER_OK"
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands.for_host().echo_marker(marker))
         assert marker in self.wait_for_output(marker)
 
     def test_output_survives_a_resize(self):
         """Resizing the window keeps the terminal rendering (reflow, no blank pane)."""
         self._connect_shell()
         marker = "RESIZE_RENDER_OK"
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands.for_host().echo_marker(marker))
         assert marker in self.wait_for_output(marker)
         # A resize reflows/re-fits the terminal; content must remain readable.
         self.driver.resize_window(1100, 800)

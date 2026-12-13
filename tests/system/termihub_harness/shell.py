@@ -139,6 +139,31 @@ class ShellCommands:
             return self._split_marker(marker)
         return f"echo {self._split_marker(marker)}"
 
+    @staticmethod
+    def portable_echo_marker(marker: str) -> str:
+        """:meth:`echo_marker` for a shell that may be POSIX or PowerShell.
+
+        ``echo AB''CD`` prints ``ABCD`` in both: bash joins the empty quoted
+        string onto the word, and PowerShell's argument mode does the same. For
+        an SSH or agent host whose dialect the test does not know.
+        """
+        if len(marker) < 2 or any(c in marker for c in "'\"`$ ;&|<>(){}"):
+            raise ValueError(f"marker must be 2+ plain characters: {marker!r}")
+        head, tail = marker[: len(marker) // 2], marker[len(marker) // 2 :]
+        return f"echo {head}''{tail}"
+
+    @staticmethod
+    def cmd_echo_marker(marker: str) -> str:
+        """:meth:`echo_marker` for cmd.exe, which neither joins quotes nor adds strings.
+
+        A caret escapes the next character, so ``echo AB^CD`` prints ``ABCD``
+        while the typed line (and so its echo) keeps the caret.
+        """
+        if len(marker) < 2 or any(c in marker for c in "^&|<>%\"' "):
+            raise ValueError(f"marker must be 2+ plain characters: {marker!r}")
+        head, tail = marker[: len(marker) // 2], marker[len(marker) // 2 :]
+        return f"echo {head}^{tail}"
+
     # ── directory / cwd checks (#902) ───────────────────────────────────────────
     def home_pwd_marker(self, marker: str) -> str:
         """Echo ``marker`` only when the shell's cwd is the home directory.
