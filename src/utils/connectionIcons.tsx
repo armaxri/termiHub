@@ -66,7 +66,9 @@ const TYPE_ICONS: Record<string, ConnectionIconInfo> = {
   rdp: { component: Laptop, id: "laptop" },
   wsl: PENGUIN_ICON,
   remote: { component: Server, id: "server" },
-  "remote-session": { component: Server, id: "server" },
+  // An agent session without a known sessionType is a shell (#7456);
+  // getDefaultIconInfo resolves typed sessions before this fallback.
+  "remote-session": TERMINAL_ICON,
 };
 
 /** Icon for a bare connection-type id; unknown (plugin) types get the terminal glyph. */
@@ -104,6 +106,12 @@ export function getDefaultIconInfo(config: ConnectionConfig): ConnectionIconInfo
     if (sessionType === "shell" || sessionType === "local") {
       return getShellIconInfo(readConfigString(config, "shell"));
     }
+    // #7456: a session hosted on an agent draws its own connection type's
+    // glyph (serial gets the cable), the same as the Active-sessions row. The
+    // Server glyph belongs to the agent itself, never to a row under it.
+    const typed = sessionType ? TYPE_ICONS[sessionType] : undefined;
+    if (typed && sessionType !== "remote" && sessionType !== "remote-session") return typed;
+    if (config.type === "remote-session") return TERMINAL_ICON;
   }
   return getConnectionTypeIconInfo(config.type);
 }

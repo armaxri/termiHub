@@ -146,4 +146,17 @@ describe("AgentNode — definition icon colour and emoji (#5021)", () => {
     expect(row("plain").querySelector("svg")?.getAttribute("data-icon-color")).toBeNull();
     expect(row("plain").querySelector('[data-testid="connection-icon-emoji"]')).toBeNull();
   });
+  it("draws a saved serial definition with the serial glyph, not the agent's Server (#7456)", () => {
+    seedAgentsRegion({
+      remoteAgents: [makeAgent()],
+      agentDefinitions: {
+        [AGENT_ID]: [makeDef({ id: "serial", sessionType: "serial", config: {} })],
+      },
+    });
+    act(() => {
+      root.render(React.createElement(AgentNode, { agent: makeAgent() }));
+    });
+
+    expect(row("serial").querySelector("svg")?.getAttribute("data-icon")).toBe("cable");
+  });
 });
