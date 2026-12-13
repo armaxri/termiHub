@@ -3504,7 +3504,7 @@ fn handle_notification_traces_serial_first_bytes_routed_or_not() {
 /// Child half of [`handle_notification_traces_serial_first_bytes_routed_or_not`]:
 /// the only test in its process, so its subscriber alone decides.
 #[test]
-#[ignore = "child process of handle_notification_traces_serial_first_bytes_routed_or_not"]
+#[ignore = "helper: handle_notification_traces_serial_first_bytes_routed_or_not"]
 fn trace_routing_child() {
     use termihub_core::session::serial_trace;
     if std::env::var_os(TRACE_ROUTING_CHILD_ENV).is_none() {
