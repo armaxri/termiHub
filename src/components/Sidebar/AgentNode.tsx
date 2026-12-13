@@ -101,6 +101,8 @@ import { collectLiveTabs } from "@/store/layoutHelpers";
 import { agentSessionLabels } from "./agentSessionLabels";
 import { focusTabAnywhere, useAgentSessionTabs } from "./openAgentSessionTabs";
 import { OpenSessionMarker } from "./OpenSessionMarker";
+import { splitAgentSessions } from "./splitAgentSessions";
+import { markTerminalRefocusPending } from "@/components/Terminal/terminalRefocus";
 import { agentShellTabTitle, numberedTabTitle } from "@/utils/defaultTabTitle";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
@@ -1393,6 +1395,12 @@ export function AgentNode({
     agent.id,
     agentSessions
   );
+  // A session whose tab is disconnected is not active (#7484): it lists under
+  // its own "Disconnected" group, after the live ones.
+  const sessionGroups = useMemo(
+    () => splitAgentSessions(agentSessions, disconnectedSessionTabs),
+    [agentSessions, disconnectedSessionTabs]
+  );
   const agentDefinitions = projectedDefinitions[agent.id] ?? EMPTY_DEFINITIONS;
   const agentFolders = projectedFolders[agent.id] ?? EMPTY_FOLDERS;
   const refreshAgentSessions = useAppStore((s) => s.refreshAgentSessions);
@@ -1534,9 +1542,9 @@ export function AgentNode({
   const visibleNodes = useMemo(
     () =>
       treeActive
-        ? computeAgentTreeNodes(agentSessions, agentFolders, agentDefinitions, filter)
+        ? computeAgentTreeNodes(sessionGroups.ordered, agentFolders, agentDefinitions, filter)
         : [],
-    [treeActive, agentSessions, agentFolders, agentDefinitions, filter]
+    [treeActive, sessionGroups, agentFolders, agentDefinitions, filter]
   );
 
   const flatVisibleDefIds = useMemo(
@@ -2097,6 +2105,18 @@ export function AgentNode({
     },
     [agent.id]
   );
+  // Reconnect a session listed under "Disconnected" (#7484): bring its tab
+  // forward and reconnect it, as the tab's own Reconnect does.
+  const handleReconnectSessionTab = useCallback(
+    (session: AgentSessionInfo) => {
+      const tabId = openSessionTabs.get(session.sessionId);
+      if (!tabId) return;
+      focusTabAnywhere(tabId);
+      markTerminalRefocusPending(tabId);
+      useAppStore.getState().reconnectTerminal(tabId);
+    },
+    [openSessionTabs]
+  );
   const confirmStopPersistent = useCallback(() => {
     const pending = pendingStop;
     setPendingStop(null);
@@ -2241,6 +2261,96 @@ export function AgentNode({
     },
     [setSortableRef, sectionRef]
   );
+
+  // One row of an agent's session lists. A `disconnected` row (its tab is
+  // disconnected, #7484) shows a status dot and the word instead of the
+  // open-tab marker, and its menu offers Reconnect.
+  const renderSessionRow = (session: AgentSessionInfo, disconnected: boolean) => {
+    const rowIndex = getNodeIndex(session.sessionId);
+    const label = sessionLabels.get(session.sessionId) ?? session.title;
+    const isOpen = openSessionTabs.has(session.sessionId);
+    const stateWord = disconnected
+      ? t("agent.session.disconnected")
+      : session.status !== "running"
+        ? agentSessionStatusLabel(session.status)
+        : null;
+    return (
+      <ContextMenuRoot key={session.sessionId}>
+        <ContextMenuTrigger asChild>
+          <TreeItemRow
+            testId={`agent-session-${session.sessionId}`}
+            buttonRef={getRowRef(rowIndex)}
+            indentPx={32}
+            ariaLevel={1}
+            tabIndex={rowIndex === activeIndex ? 0 : -1}
+            title={
+              disconnected
+                ? `${label} (${t("agent.session.inDisconnectedTab")})`
+                : `${label} (${session.status})`
+            }
+            onClick={isOpen ? () => handleAttachSession(session) : undefined}
+            onDoubleClick={() => handleAttachSession(session)}
+            onKeyDown={(e) => handleTreeKeyDown(e, session.sessionId)}
+            onFocus={() => handleRowFocus(rowIndex)}
+          >
+            <SessionTypeIcon type={session.type} />
+            <TreeLabel testId={`agent-session-label-${session.sessionId}`} siblings={sessionNames}>
+              {label}
+            </TreeLabel>
+            {/* The session an open tab shows (#5960): an icon, so the row
+                keeps its name only. */}
+            {isOpen && !disconnected && <OpenSessionMarker sessionId={session.sessionId} />}
+            {disconnected && (
+              <StatusDot
+                tone="disconnected"
+                size="sm"
+                ariaHidden
+                className="agent-node__session-dot"
+                testId={`agent-session-dot-${session.sessionId}`}
+              />
+            )}
+            {/* Names, not settings (#5770): a running session is routine;
+                only an exited or disconnected one gets a word. */}
+            {stateWord && (
+              <span
+                className="connection-tree__type"
+                data-testid={`agent-session-status-${session.sessionId}`}
+              >
+                {stateWord}
+              </span>
+            )}
+          </TreeItemRow>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          {disconnected && (
+            <MenuItem
+              onSelect={() => handleReconnectSessionTab(session)}
+              icon={<RefreshCw size={ICON_SIZE.sm} />}
+              data-testid={`context-agent-session-reconnect-${session.sessionId}`}
+            >
+              {t("agent.session.reconnect")}
+            </MenuItem>
+          )}
+          <MenuItem
+            onSelect={() => handleAttachSession(session)}
+            icon={<AppWindow size={ICON_SIZE.sm} />}
+            data-testid={`context-agent-session-open-${session.sessionId}`}
+          >
+            {t("agent.session.open")}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem
+            danger
+            onSelect={() => handleStopActiveSession(session, label)}
+            icon={<Square size={ICON_SIZE.sm} />}
+            data-testid={`context-agent-session-stop-${session.sessionId}`}
+          >
+            {t("agent.session.stop")}
+          </MenuItem>
+        </ContextMenuContent>
+      </ContextMenuRoot>
+    );
+  };
 
   return (
     <div
@@ -2749,82 +2859,33 @@ export function AgentNode({
                 )}
 
                 {/* Active sessions section */}
-                {agentSessions.length > 0 && (
+                {sessionGroups.live.length > 0 && (
                   <>
-                    <div className="agent-node__section-label" style={{ paddingLeft: 24 }}>
+                    <div
+                      className="agent-node__section-label"
+                      style={{ paddingLeft: 24 }}
+                      data-testid={`agent-sessions-active-label-${agent.id}`}
+                    >
                       <Zap size={ICON_SIZE.xs} />
-                      Active sessions
+                      {t("agent.sessions.active")}
                     </div>
-                    {agentSessions.map((session) => {
-                      const rowIndex = getNodeIndex(session.sessionId);
-                      const label = sessionLabels.get(session.sessionId) ?? session.title;
-                      return (
-                        <ContextMenuRoot key={session.sessionId}>
-                          <ContextMenuTrigger asChild>
-                            <TreeItemRow
-                              testId={`agent-session-${session.sessionId}`}
-                              buttonRef={getRowRef(rowIndex)}
-                              indentPx={32}
-                              ariaLevel={1}
-                              tabIndex={rowIndex === activeIndex ? 0 : -1}
-                              title={`${sessionLabels.get(session.sessionId) ?? session.title} (${session.status})`}
-                              onClick={
-                                openSessionTabs.has(session.sessionId)
-                                  ? () => handleAttachSession(session)
-                                  : undefined
-                              }
-                              onDoubleClick={() => handleAttachSession(session)}
-                              onKeyDown={(e) => handleTreeKeyDown(e, session.sessionId)}
-                              onFocus={() => handleRowFocus(rowIndex)}
-                            >
-                              <SessionTypeIcon type={session.type} />
-                              <TreeLabel
-                                testId={`agent-session-label-${session.sessionId}`}
-                                siblings={sessionNames}
-                              >
-                                {sessionLabels.get(session.sessionId) ?? session.title}
-                              </TreeLabel>
-                              {/* The session an open tab shows (#5960): an icon,
-                            so the row keeps its name only. */}
-                              {openSessionTabs.has(session.sessionId) && (
-                                <OpenSessionMarker
-                                  sessionId={session.sessionId}
-                                  disconnected={disconnectedSessionTabs.has(session.sessionId)}
-                                />
-                              )}
-                              {/* Names, not settings (#5770): a running session is
-                            routine; only an exited one gets a marker. */}
-                              {session.status !== "running" && (
-                                <span
-                                  className="connection-tree__type"
-                                  data-testid={`agent-session-status-${session.sessionId}`}
-                                >
-                                  {agentSessionStatusLabel(session.status)}
-                                </span>
-                              )}
-                            </TreeItemRow>
-                          </ContextMenuTrigger>
-                          <ContextMenuContent>
-                            <MenuItem
-                              onSelect={() => handleAttachSession(session)}
-                              icon={<AppWindow size={ICON_SIZE.sm} />}
-                              data-testid={`context-agent-session-open-${session.sessionId}`}
-                            >
-                              {t("agent.session.open")}
-                            </MenuItem>
-                            <MenuSeparator />
-                            <MenuItem
-                              danger
-                              onSelect={() => handleStopActiveSession(session, label)}
-                              icon={<Square size={ICON_SIZE.sm} />}
-                              data-testid={`context-agent-session-stop-${session.sessionId}`}
-                            >
-                              {t("agent.session.stop")}
-                            </MenuItem>
-                          </ContextMenuContent>
-                        </ContextMenuRoot>
-                      );
-                    })}
+                    {sessionGroups.live.map((session) => renderSessionRow(session, false))}
+                  </>
+                )}
+
+                {/* Sessions whose tab is disconnected (#7484): not active, so
+                    not under "Active sessions"; Reconnect is on the row. */}
+                {sessionGroups.disconnected.length > 0 && (
+                  <>
+                    <div
+                      className="agent-node__section-label"
+                      style={{ paddingLeft: 24 }}
+                      data-testid={`agent-sessions-disconnected-label-${agent.id}`}
+                    >
+                      <Unplug size={ICON_SIZE.xs} />
+                      {t("agent.sessions.disconnected")}
+                    </div>
+                    {sessionGroups.disconnected.map((session) => renderSessionRow(session, true))}
                   </>
                 )}
 

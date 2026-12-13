@@ -721,6 +721,12 @@
   color: var(--text-secondary);
 }
 
+/* A session whose tab is disconnected (#7484): a status dot before its word. */
+.agent-node__session-dot {
+  flex-shrink: 0;
+  margin-left: var(--spacing-xs);
+}
+
 .agent-node__hint {
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
