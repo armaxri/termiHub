@@ -42,6 +42,7 @@ pub mod remote_shell;
 pub mod resize_nudge;
 pub mod session_pool;
 pub mod shell_exit;
+pub mod shell_field;
 // In-process SFTP-only SSH server for files-only tests (#5160), exposed like
 // `ki_test_server` behind `ssh-test-support`.
 pub mod sftp;
