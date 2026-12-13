@@ -1361,6 +1361,76 @@ raise a budget for it.
 Nothing in the harness files issues. The machinery tests are in
 `tests/system/tests/test_rerun_budget.py`.
 
+### Stress repeat (#6361, #6364)
+
+A flake that shows up once in many nightlies cannot be counted there: the
+nightly runs a test once and absorbs a failure with `--reruns 2`. The
+dispatch-only **Stress Repeat** workflow
+([`stress-repeat.yml`](../.github/workflows/stress-repeat.yml)) builds the app
+once and runs a selection N times on one runner. Each repeat is its own pytest
+session, so it launches a fresh app as the nightly does. Nothing is retried, so
+every failure counts. The driver is
+`tests/system/termihub_harness/stress_repeat.py`; it runs locally the same way
+(`uv run --frozen python -m termihub_harness.stress_repeat run --repeat 5 --out
+/tmp/stress -- tests/test_x.py::TestX::test_y`, from `tests/system`).
+
+```bash
+gh workflow run stress-repeat.yml --ref develop \
+  -f os=windows-latest -f repeat=50 -f load=none \
+  -f tests="tests/test_multi_window.py::TestMultiWindow::test_windowed_layout_is_restored_after_restart"
+```
+
+| Input           | Meaning                                                                                                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `os`            | `windows-latest` (default), `ubuntu-latest` or `macos-latest`                                                                                                                                     |
+| `tests`         | pytest node ids (space-separated, relative to `tests/system`) or `-k "expr"`; `--reruns` is refused                                                                                               |
+| `repeat`        | repeats in total, 1–200 (default 50)                                                                                                                                                              |
+| `load`          | `none`, `sftp-transfer` (a large file uploaded over SFTP to the native sshd fixture again and again; on macOS/Windows the SSH suites log in to that sshd) or `cpu` (busy loops on half the cores) |
+| `retype`        | `off` (default): the harness' one MSYS retype (#6361) is off, so a lost key fails; `on`: as the nightly, each retype counted                                                                      |
+| `workers`       | xdist workers per repeat; `2` reproduces the nightly's macOS/Windows contention when the selection spans two classes                                                                              |
+| `shards`        | runners to split the repeats over (1–4); each builds the app once                                                                                                                                 |
+| `keep_failures` | failure bundles kept per shard (default 5)                                                                                                                                                        |
+| `ref`           | commit, branch or tag to test (empty = the dispatch ref)                                                                                                                                          |
+
+**Cost.** The repository is public, so the hosted runners' minutes are free; the
+cost is runner time. A Windows build takes about 15–25 minutes, then each
+repeat costs one app launch plus the test (roughly 1–2 minutes for an app-UI
+test). 50 repeats of two such tests fit one 330-minute job; split larger runs
+with `shards`. The driver stops starting repeats 20 minutes before the job
+limit and keeps what it counted (`stopped early` in the summary).
+
+**Reading the results.** The run summary has one table per shard and a merged
+one: per test the passed, failed and skipped repeats, the repeats in which the
+harness retyped a lost line (`retype=on` only) and the failure rate, then the
+load (a `sftp-transfer` that completed no upload is marked **not effective**)
+and the first failure lines. The job is red when any repeat failed, crashed or
+hung. Artifacts: `stress-results-merged-<os>` (the merged counts as JSON),
+`stress-results-<os>-shard-N` (per shard, with every repeat's outcome and
+duration) and `stress-failures-<os>-shard-N` (the kept repeats: `pytest.log`,
+the harness failure bundle with `screenshot.png`, `terminal.txt` and `app.log`,
+and `send-input.txt`, the app log's `Sending input` byte lines from #6365).
+
+**The #6364 SSH leg** runs on the Windows SSH Host lane instead, as a dispatch
+mode: only the `bash` leg's SSH resize-then-type repro
+(`core/tests/resize_input_repro.rs`, control without and production with the
+resize nudge), optionally with a large SFTP upload to the same sshd during both
+measured sessions and with the waits the nightly typed at:
+
+```bash
+gh workflow run windows-ssh-host.yml --ref develop -f mode=resize-repro \
+  -f resize_rounds=50 -f resize_waits_ms=250 -f resize_load=sftp-transfer
+```
+
+Read the run summary's "#6078 resize then type" block: the `#6364 ssh
+mitigation:` lines (control vs. nudge), the `#6364 ssh load:` lines (what the
+upload moved) and the probe. A lost key in the nudged session fails the run.
+
+A `workflow_dispatch` workflow can only be dispatched once GitHub knows it: it
+is on the default branch (`main`) or has run once. `windows-ssh-host.yml` has,
+so its mode works with `--ref <branch>` as soon as the branch is pushed.
+`stress-repeat.yml` has no other trigger, so it becomes dispatchable when it
+reaches `main`.
+
 ### Crash guard (#6370)
 
 A crash of the app under test is never noise, and a rerun that passes does not
