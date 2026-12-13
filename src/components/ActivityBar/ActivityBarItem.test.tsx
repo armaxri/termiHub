@@ -102,6 +102,20 @@ describe("ActivityBarItem", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it("takes focus when clicked, so the ring never stays on the previous item (#7473)", () => {
+    // WebKit does not focus a button on a pointer click: the item focused
+    // before kept focus (and its ring) while another view became active.
+    const previous = document.createElement("button");
+    document.body.appendChild(previous);
+    previous.focus();
+    render({ label: "Connections", isActive: false, onClick: vi.fn() });
+    act(() => {
+      query("activity-bar-connections")?.click();
+    });
+    expect(document.activeElement).toBe(query("activity-bar-connections"));
+    previous.remove();
+  });
+
   it("marks only the active item as the current page (#6155)", () => {
     render({ label: "Files", isActive: true, onClick: vi.fn() });
     expect(query("activity-bar-files")?.getAttribute("aria-current")).toBe("page");
