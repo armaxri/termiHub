@@ -139,6 +139,24 @@ pub fn trace_enabled() -> bool {
         && !tracing::enabled!(target: BLANKET_PROBE_TARGET, tracing::Level::DEBUG)
 }
 
+/// Whether the filter `directive` asks for the trace by name: its last
+/// directive for exactly [`SERIAL_TRACE_TARGET`] is at `debug` or `trace`, e.g.
+/// `info,serial_trace=debug`.
+///
+/// For a process whose filter is layered: the desktop's global filter must
+/// let the target through when its file sink asks for it, or the per-layer
+/// file filter never sees a record (#7440).
+pub fn directive_requests_trace(directive: &str) -> bool {
+    directive
+        .split(',')
+        .filter_map(|d| d.trim().split_once('='))
+        .rfind(|(target, _)| target.trim() == SERIAL_TRACE_TARGET)
+        .is_some_and(|(_, level)| {
+            let level = level.trim();
+            level.eq_ignore_ascii_case("debug") || level.eq_ignore_ascii_case("trace")
+        })
+}
+
 /// `data` escaped for a log line: printable ASCII as is, `\\`, `\r`, `\n`,
 /// `\t`, everything else as `\xNN`.
 pub fn escape_bytes(data: &[u8]) -> String {

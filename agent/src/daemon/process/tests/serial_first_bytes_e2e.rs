@@ -96,8 +96,25 @@ async fn output_until(
     seen
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn bytes_typed_right_after_the_tab_attached_come_back() {
+/// Held by each test here for its whole run (#7440). Both register the serial
+/// trace's callsites (the backend asks whether the trace is on); one first
+/// registered while the other installed its subscriber could keep an interest
+/// computed without that subscriber, and the trace test then read the trace
+/// as off.
+static TRACE_CALLSITES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn bytes_typed_right_after_the_tab_attached_come_back() {
+    let _serial = TRACE_CALLSITES.lock().unwrap_or_else(|e| e.into_inner());
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(typed_bytes_come_back());
+}
+
+async fn typed_bytes_come_back() {
     let pty = open_loopback_pty();
     let mut connection = SerialReopen::new(
         Arc::new(|| {
@@ -174,6 +191,10 @@ fn the_first_bytes_are_traced_at_each_agent_hop() {
     use termihub_core::session::serial_trace::{self, SerialTrace};
     use tracing_subscriber::layer::SubscriberExt;
 
+    let _serial = TRACE_CALLSITES.lock().unwrap_or_else(|e| e.into_inner());
+    // Register the trace's callsites before the subscriber exists, so
+    // installing it recomputes their interest with it.
+    let _ = serial_trace::trace_enabled();
     let logs = LogBuffer::default();
     let subscriber = tracing_subscriber::registry()
         .with(tracing_subscriber::EnvFilter::new(

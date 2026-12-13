@@ -15,9 +15,10 @@
 use std::sync::{Arc, Mutex};
 
 use tauri::AppHandle;
+use termihub_core::session::serial_trace::{self, SERIAL_TRACE_TARGET};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-use tracing_subscriber::Layer;
+use tracing_subscriber::{EnvFilter, Layer};
 
 use crate::connection::settings::{SettingsStorage, SettingsUnion};
 use crate::utils::file_log::{self, FileLogReloadHandle};
@@ -43,6 +44,26 @@ pub(crate) struct TracingInit {
     pub(crate) file_log_status: std::io::Result<()>,
 }
 
+/// The global filter every sink sits under: [`default_env_filter`], plus the
+/// serial first-bytes trace target at `debug` when the file sink's startup
+/// override (`TERMIHUB_FILE_LOG`) asks for it by name.
+///
+/// The global filter caps the per-layer file filter: without this a
+/// `TERMIHUB_FILE_LOG=info,serial_trace=debug` run kept the default's `info`
+/// for that target, the trace never switched on and the file got no record
+/// (#7440). Only a by-name request widens it, so a blanket `debug` still does
+/// not switch the trace on.
+pub(crate) fn global_env_filter(file_override: Option<&str>) -> EnvFilter {
+    let filter = default_env_filter();
+    if !file_override.is_some_and(serial_trace::directive_requests_trace) {
+        return filter;
+    }
+    match format!("{SERIAL_TRACE_TARGET}=debug").parse() {
+        Ok(directive) => filter.add_directive(directive),
+        Err(_) => filter,
+    }
+}
+
 /// Build and install the global tracing subscriber, returning the values
 /// [`crate::run`] threads into the builder.
 ///
@@ -51,7 +72,8 @@ pub(crate) struct TracingInit {
 /// durable log file (best-effort), and initializes the subscriber with the
 /// exact layer-attachment order documented on this module. It does **not**
 /// emit the startup log lines or install the panic hook — those stay in
-/// `run()` so they still run, in order, after `.init()` returns.
+/// `run()` so they still run, in order, after `.init()` returns — except one
+/// line naming the file filter, logged right after `.init()` (#7440).
 pub(crate) fn init_tracing() -> TracingInit {
     let log_buffer = create_log_buffer();
     let capture_layer = LogCaptureLayer::new(log_buffer.clone());
@@ -75,13 +97,14 @@ pub(crate) fn init_tracing() -> TracingInit {
         .and_then(|settings| settings.file_log_level)
         .map(|level| level.as_str());
 
+    let mut file_filter_directive = None;
     let (file_layer, file_reload_handle, file_log_status) = match file_log::open_default_log() {
         Ok(writer) => {
             // Reloadable per-layer filter so the Settings control can change
             // the file verbosity live, without a restart (OBS-009).
-            let (filter, handle) = tracing_subscriber::reload::Layer::new(
-                file_log::file_env_filter_with(persisted_file_log_level),
-            );
+            let file_filter = file_log::file_env_filter_with(persisted_file_log_level);
+            file_filter_directive = Some(file_filter.to_string());
+            let (filter, handle) = tracing_subscriber::reload::Layer::new(file_filter);
             let layer = tracing_subscriber::fmt::layer()
                 // No terminal on the other end of a file: escape codes would
                 // just make it unreadable.
@@ -100,10 +123,17 @@ pub(crate) fn init_tracing() -> TracingInit {
         // not change the global `default_env_filter` envelope, which still caps
         // every sink, so this is behavior-preserving.
         .with(file_layer)
-        .with(default_env_filter())
+        .with(global_env_filter(
+            file_log::file_log_env_directive().as_deref(),
+        ))
         .with(tracing_subscriber::fmt::layer())
         .with(capture_layer)
         .init();
+
+    // What the file keeps, so a diagnostic run can see its override arrived.
+    if let Some(directive) = file_filter_directive {
+        tracing::info!(filter = %directive, "application log file filter");
+    }
 
     TracingInit {
         log_buffer,
@@ -112,3 +142,7 @@ pub(crate) fn init_tracing() -> TracingInit {
         file_log_status,
     }
 }
+
+#[cfg(test)]
+#[path = "logging_tests.rs"]
+mod tests;
