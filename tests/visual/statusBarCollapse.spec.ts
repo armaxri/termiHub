@@ -503,12 +503,12 @@ for (const viewport of WINDOWS) {
         await expect(overflow).toHaveCount(0);
         return;
       }
-      // What the bar leaves out is behind "+N", where N counts it.
+      // What the bar leaves out is behind "N more", where N counts it.
       await expect(overflow).toBeVisible();
       const slots = await page
         .locator("[data-testid=status-bar-overflow-panel] .status-bar__slot")
         .count();
-      await expect(overflow).toHaveText(`+${slots}`);
+      await expect(overflow).toHaveText(`${slots} more`);
       // "+N" says when it holds a warning.
       const hidesWarning = await page.evaluate(
         () =>
