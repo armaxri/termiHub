@@ -163,9 +163,19 @@ class TestProductRunTransferView(
 
     def _point_pane(self, side: str, target: Path) -> None:
         """Type ``target`` into a pane's path editor (its current crumb opens it)."""
-        shown = self._pane_path(side).replace("\\", "/").rstrip("/")
-        leaf = f"transfer-pane-{side}-crumb-{shown.rsplit('/', 1)[-1] or '/'}"
-        self.driver.click(leaf if self.driver.exists(leaf) else f"transfer-pane-{side}-path-edit")
+        # A pane lists its start folder on its own after the view opens, so wait
+        # for that folder's crumb rather than read the bar once (a read before
+        # the listing finds no crumb, and the space after the crumbs is 0px).
+
+        def leaf_crumb() -> str | None:
+            raw = self._pane_path(side)
+            if not raw:
+                return None
+            shown = raw.replace("\\", "/").rstrip("/")
+            leaf = f"transfer-pane-{side}-crumb-{shown.rsplit('/', 1)[-1] or '/'}"
+            return leaf if self.driver.exists(leaf) else None
+
+        self.driver.click(self.wait(leaf_crumb, what=f"the {side} pane's current-folder crumb"))
         field = f"transfer-pane-{side}-path-input"
         self.wait(lambda: self.driver.exists(field), what=f"the {side} pane's path editor")
         self.driver.type(field, str(target).replace("\\", "/"))

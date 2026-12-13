@@ -67,6 +67,8 @@ _POSIX = ShellCommands(windows=False)
 #: screenful, so the listing scrolls while it paints) and listings per run.
 CMD_PAINT_FILES = 400
 CMD_PAINT_RUNS = 3
+#: Echoed after the listings: cmd prints it once all of them have painted.
+CMD_PAINT_SENTINEL = "PAINT-DONE"
 #: A cmd.exe prompt line (``C:\path>``), as the reconstructed buffer shows it.
 CMD_PROMPT = re.compile(r"^[A-Za-z]:\\.*>")
 #: Ceiling for ``dir /s`` over ``System32\drivers``: observed 1.06 s on the
@@ -189,14 +191,24 @@ class TestWindowsShells(
                 self.run_command("git status")
                 self.run_command("")
                 self.run_command("")
+            # cmd.exe runs typed-ahead lines in order, so the sentinel's output
+            # paints only after the last listing, its trailer and its prompt.
+            # Waiting on the third listing alone raced that tail (2026-12-13
+            # nightly: the last listing's prompt had not painted yet). The caret
+            # keeps the sentinel out of the typed line (#6353).
+            self.run_command(ShellCommands.cmd_echo_marker(CMD_PAINT_SENTINEL))
 
             def painted() -> str | None:
                 text = self.driver.read_terminal(tab_id)
-                return text if len(consecutive_runs(text, names)) >= CMD_PAINT_RUNS else None
+                return text if CMD_PAINT_SENTINEL in text else None
 
-            text = self.wait(painted, timeout=90.0, what="three unbroken git status listings")
+            text = self.wait(painted, timeout=90.0, what="the output after the git status runs")
+            runs = consecutive_runs(text, names)
+            assert len(runs) >= CMD_PAINT_RUNS, (
+                f"{len(runs)} of {CMD_PAINT_RUNS} git status listings painted unbroken"
+            )
             lines = text.splitlines()
-            for start in consecutive_runs(text, names):
+            for start in runs:
                 after = lines[start + len(names) : start + len(names) + 8]
                 assert any(CMD_PROMPT.match(line) for line in after), (
                     f"no cmd prompt after the listing at line {start}: {after}"
