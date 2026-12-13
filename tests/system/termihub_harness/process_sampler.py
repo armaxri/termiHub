@@ -92,6 +92,8 @@ class MemorySample:
     """Summed resident set size in bytes."""
     processes: dict[int, str] = field(default_factory=dict)
     """PID → name of every process that was summed."""
+    rss_by_pid: dict[int, int] = field(default_factory=dict)
+    """PID → resident set size in bytes of every process that was summed."""
 
 
 class ProcessTreeSampler:
@@ -126,15 +128,18 @@ class ProcessTreeSampler:
 
     def sample(self) -> MemorySample:
         """Read every process's RSS now; vanished processes are skipped."""
-        total = 0
         names: dict[int, str] = {}
+        sizes: dict[int, int] = {}
         for proc in self.processes():
             try:
-                total += proc.memory_info().rss
+                rss = proc.memory_info().rss
                 names[proc.pid] = proc.name()
             except _GONE:
                 continue
-        return MemorySample(at=time.monotonic(), rss=total, processes=names)
+            sizes[proc.pid] = rss
+        return MemorySample(
+            at=time.monotonic(), rss=sum(sizes.values()), processes=names, rss_by_pid=sizes
+        )
 
     def webview_process_count(self) -> int:
         """How many processes besides the app itself are being summed."""
@@ -206,6 +211,19 @@ def windowed_growth(
     start = int(statistics.median(head))
     end = int(statistics.median(tail))
     return start, end, end - start
+
+
+def rss_by_name(sample: MemorySample) -> dict[str, float]:
+    """MiB per process name in ``sample`` (same-named processes summed), largest
+    first: which process holds the memory (the app, a WebContent, the GPU)."""
+    totals: dict[str, int] = {}
+    for pid, rss in sample.rss_by_pid.items():
+        name = sample.processes.get(pid, str(pid))
+        totals[name] = totals.get(name, 0) + rss
+    return {
+        name: round(mib(rss), 1)
+        for name, rss in sorted(totals.items(), key=lambda item: (-item[1], item[0]))
+    }
 
 
 def mib(value: float) -> float:

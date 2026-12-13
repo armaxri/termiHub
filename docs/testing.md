@@ -4411,13 +4411,13 @@ Guided-manual suites:
 
 Four former guided checks run as plain integration tests (part of #4927):
 
-| ID          | Test                                                                                  | Runs on                    | What it asserts                                                                                                                                                                     |
-| ----------- | ------------------------------------------------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MT-LOCAL-05 | `test_output_flash_and_flood.py::test_ssh_connect_paints_no_setup_flash`              | Linux (Docker SSH fixture) | the raw output tap shows no painted text wiped before the prompt, and no shell-integration setup text anywhere in the stream (#5009)                                                |
-| (companion) | `test_output_flash_and_flood.py::test_local_shell_start_paints_no_flash`              | all                        | the same no-flash and no-setup-text grades on the default local shell (also proves the tap on every WebView engine)                                                                 |
-| MT-LOCAL-32 | `test_output_flash_and_flood.py::test_output_flood_stays_bounded_and_ctrl_c_stops_it` | all (Git Bash on Windows)  | `yes` for 30 s: RSS growth of the app plus its WebView processes, p95 bridge round trip, time from Ctrl+C until output stops and until a command answers, no `write data discarded` |
-| MT-LOCAL-33 | `test_performance.py::test_perf_03b_every_tab_renders_and_hidden_tabs_release_webgl`  | all                        | each of 40 tabs paints its text when shown, hidden tabs hold no WebGL context, and the Log Viewer never logged `webgl context lost`                                                 |
-| MT-LOCAL-30 | `test_windows_shells.py::test_cmd_output_paints_in_order`                             | Windows                    | three 400-file `git status` listings in cmd.exe are unbroken blocks with the prompt after them; `dir /s` over `System32\drivers` finishes within its bound                          |
+| ID          | Test                                                                                  | Runs on                    | What it asserts                                                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MT-LOCAL-05 | `test_output_flash_and_flood.py::test_ssh_connect_paints_no_setup_flash`              | Linux (Docker SSH fixture) | the raw output tap shows no painted text wiped before the prompt, and no shell-integration setup text anywhere in the stream (#5009)                                                                                      |
+| (companion) | `test_output_flash_and_flood.py::test_local_shell_start_paints_no_flash`              | all                        | the same no-flash and no-setup-text grades on the default local shell (also proves the tap on every WebView engine)                                                                                                       |
+| MT-LOCAL-32 | `test_output_flash_and_flood.py::test_output_flood_stays_bounded_and_ctrl_c_stops_it` | all (Git Bash on Windows)  | after an ungraded 30 s warm-up flood, `yes` for 30 s: RSS growth of the app plus its WebView processes, p95 bridge round trip, time from Ctrl+C until output stops and until a command answers, no `write data discarded` |
+| MT-LOCAL-33 | `test_performance.py::test_perf_03b_every_tab_renders_and_hidden_tabs_release_webgl`  | all                        | each of 40 tabs paints its text when shown, hidden tabs hold no WebGL context, and the Log Viewer never logged `webgl context lost`                                                                                       |
+| MT-LOCAL-30 | `test_windows_shells.py::test_cmd_output_paints_in_order`                             | Windows                    | three 400-file `git status` listings in cmd.exe are unbroken blocks with the prompt after them; `dir /s` over `System32\drivers` finishes within its bound                                                                |
 
 The raw output tap is the bridge verb `readTerminalOutput` (see
 [test-bridge.md](test-bridge.md)); the memory sampler finds the WebView processes
@@ -4446,7 +4446,22 @@ The memory grade compares the median RSS of the first and last 5 s of the
 flood, so one GC spike does not decide it; it catches runaway growth, not a
 slow leak: between runs the growth swings from −185 to +338 MiB on macOS
 (WKWebView process attribution, memory compression) and up to ~170 MiB on
-Linux. The guided check's "prompt back within about a second" is not what CI
+Linux.
+
+**Warm-up flood (#6353).** On macOS a single flood on a fresh app measures
+WKWebView filling a high-water mark it keeps, not a leak. Across 47 develop
+nightly rounds on the bulk-macos lane (runs 43429470285 to 49022969329), growth
+over one flood was bimodal: 27 rounds grew 53–322 MiB and 20 grew 418–646 MiB,
+two of them over the 600 MiB bound (both absorbed by the rerun). The high
+rounds all ended at 1277–1449 MiB in total, whatever they started from. The
+two reruns started at 1555 and 1524 MiB, right after a failed flood, and a
+second flood added only 4.3 and 74.8 MiB. Linux (56 rounds, −16 to 202 MiB)
+and Windows (51 rounds, 12 to 178 MiB) are unimodal. The test therefore floods
+once ungraded (`warmup_*` measurements), then grades the growth of a second
+flood against the same bounds. A real leak grows on every flood and still
+fails. Re-size the bounds once the nightlies have recorded enough rounds of
+the new measurement. `end_by_process_mib` shows which process holds the
+memory at the end. The guided check's "prompt back within about a second" is not what CI
 runners deliver under a flood (1.3–5.3 s observed), so the bound is on the
 measured spread instead.
 
