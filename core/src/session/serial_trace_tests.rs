@@ -246,6 +246,81 @@ fn naming_the_target_turns_the_trace_on_and_logs_escaped_bounded_bytes() {
     );
 }
 
+/// #7509: a port reopened in place starts its first bytes over, so a hop that
+/// keeps one trace for the whole session traces the reopen's bytes too.
+#[test]
+fn restart_opens_a_fresh_window_with_fresh_budgets() {
+    let old = Instant::now()
+        .checked_sub(TRACE_WINDOW + Duration::from_secs(1))
+        .expect("monotonic clock far enough from its start");
+    let trace = SerialTrace::new("s".into(), old);
+    assert!(trace.is_closed(), "precondition: the window is over");
+    assert!(
+        !trace.record(TracePoint::PortRead, b"abc"),
+        "nothing after it"
+    );
+
+    trace.restart();
+    assert!(!trace.is_closed(), "a restarted trace is open again");
+    assert!(trace.record(TracePoint::PortRead, b"abc"), "traced again");
+    assert_eq!(
+        trace.take(TracePoint::PortRead, 3, EARLY),
+        Some(Take { offset: 3, show: 3 }),
+        "the budget started over at the restart"
+    );
+}
+
+/// #7509: the port's steps (open, reader up, queues after a write) are logged
+/// with the tty's queue depths, so a Pi run tells where a lost echo went.
+#[test]
+fn port_steps_are_logged_with_their_queue_depths() {
+    let (logged, events) = with_capture(Capture::named(&[SERIAL_TRACE_TARGET]), || {
+        let trace = SerialTrace::begin("/dev/ttyUSB0").expect("trace on");
+        trace.note("core.reader_start", None);
+        let logged = trace.record(TracePoint::PortWrite, b"back1\r");
+        trace.note_after_write(
+            Duration::from_millis(250),
+            Some(TtyQueueDepths {
+                unread: 6,
+                unsent: 0,
+            }),
+        );
+        logged
+    });
+    assert!(logged, "an in-window write is logged");
+    assert_eq!(events.len(), 3, "{events:?}");
+    assert!(
+        events[0].contains("point=\"core.reader_start\""),
+        "{}",
+        events[0]
+    );
+    assert!(
+        !events[0].contains("unread="),
+        "unknown depths are left out: {}",
+        events[0]
+    );
+    assert!(
+        events[2].contains("point=\"core.queues_after_write\""),
+        "{}",
+        events[2]
+    );
+    assert!(events[2].contains("after_write_ms=250"), "{}", events[2]);
+    assert!(events[2].contains("unread=6"), "{}", events[2]);
+    assert!(events[2].contains("unsent=0"), "{}", events[2]);
+}
+
+/// A step after the window is not logged.
+#[test]
+fn a_port_step_after_the_window_is_not_logged() {
+    let old = Instant::now()
+        .checked_sub(TRACE_WINDOW + Duration::from_secs(1))
+        .expect("monotonic clock far enough from its start");
+    let (_, events) = with_capture(Capture::named(&[SERIAL_TRACE_TARGET]), || {
+        SerialTrace::new("s".into(), old).note("core.reader_start", None);
+    });
+    assert!(events.is_empty(), "{events:?}");
+}
+
 // ── registry ─────────────────────────────────────────────────────────
 
 #[test]

@@ -58,7 +58,7 @@ use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
-use tracing::{info, warn};
+use tracing::{info, warn, Instrument};
 
 use termihub_core::config::SerialConfig;
 use termihub_core::connection::{
@@ -109,6 +109,11 @@ impl ReopenStatus {
             self.status,
             SessionReconnectStatus::Waiting { .. } | SessionReconnectStatus::Connecting { .. }
         )
+    }
+
+    /// Whether the port was just reopened.
+    pub(crate) fn is_reconnected(&self) -> bool {
+        matches!(self.status, SessionReconnectStatus::Reconnected { .. })
     }
 
     /// Whether the loop gave up.
@@ -271,7 +276,10 @@ impl ConnectionType for SerialReopen {
             remembered,
             seq: 0,
         };
-        self.task = Some(tokio::spawn(supervisor.run(rx)));
+        // In the session's span, so the reopen's log lines carry the session.
+        self.task = Some(tokio::spawn(
+            supervisor.run(rx).instrument(tracing::Span::current()),
+        ));
         Ok(())
     }
 

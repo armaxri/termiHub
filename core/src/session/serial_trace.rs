@@ -58,6 +58,27 @@ pub const TRACE_WINDOW: Duration = Duration::from_secs(3);
 /// Most sessions a [`TraceRegistry`] follows at once; the oldest is dropped.
 const MAX_REGISTRY_SESSIONS: usize = 32;
 
+/// When the core backend reads the tty's queues after a traced write (#7509).
+///
+/// Bytes still unsent long after a write sit in the host's output queue;
+/// unread bytes with no `core.port_read` mean the reader is not reading; both
+/// empty with no `core.port_read` mean the bytes left the host and nothing came
+/// back to the tty, i.e. the loss is below termiHub.
+pub const QUEUE_CHECKS_AFTER_WRITE: [Duration; 3] = [
+    Duration::from_millis(20),
+    Duration::from_millis(250),
+    Duration::from_millis(1000),
+];
+
+/// Bytes waiting in a tty's queues (#7509).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TtyQueueDepths {
+    /// Received by the tty, not read yet (`FIONREAD`).
+    pub unread: u32,
+    /// Written, not sent by the driver yet (`TIOCOUTQ`).
+    pub unsent: u32,
+}
+
 /// Where on the path a chunk of serial bytes was seen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TracePoint {
@@ -219,7 +240,8 @@ impl Budget {
 #[derive(Debug)]
 pub struct SerialTrace {
     session: String,
-    start: Instant,
+    /// When the window opened; moved to now by [`restart`](Self::restart).
+    start: Mutex<Instant>,
     /// Set once the window is over, so a late record costs one atomic load.
     closed: AtomicBool,
     budgets: Mutex<[Budget; TracePoint::COUNT]>,
@@ -234,7 +256,7 @@ impl SerialTrace {
     pub(crate) fn new(session: String, start: Instant) -> Self {
         Self {
             session,
-            start,
+            start: Mutex::new(start),
             closed: AtomicBool::new(false),
             budgets: Mutex::new([Budget::default(); TracePoint::COUNT]),
         }
@@ -247,14 +269,74 @@ impl SerialTrace {
 
     /// Whether the trace window is over.
     pub fn is_closed(&self) -> bool {
-        self.closed.load(Ordering::Relaxed) || self.start.elapsed() > TRACE_WINDOW
+        self.closed.load(Ordering::Relaxed) || self.elapsed() > TRACE_WINDOW
     }
 
-    /// Record `data` seen at `point`.
-    pub fn record(&self, point: TracePoint, data: &[u8]) {
-        let elapsed = self.start.elapsed();
-        let Some(take) = self.take(point, data.len(), elapsed) else {
+    /// Time since the window opened.
+    fn elapsed(&self) -> Duration {
+        self.start
+            .lock()
+            .map(|start| start.elapsed())
+            .unwrap_or(Duration::MAX)
+    }
+
+    /// Open a fresh window now, with fresh budgets (#7509): a port reopened in
+    /// place starts its first bytes over, and a hop that keeps its trace for
+    /// the whole session would otherwise trace nothing after the reopen.
+    pub fn restart(&self) {
+        let (Ok(mut start), Ok(mut budgets)) = (self.start.lock(), self.budgets.lock()) else {
             return;
+        };
+        *start = Instant::now();
+        *budgets = [Budget::default(); TracePoint::COUNT];
+        self.closed.store(false, Ordering::Relaxed);
+    }
+
+    /// Log a one-off step of the session's port while the window is open
+    /// (#7509): `what` names it, `queues` are the tty's queue depths at that
+    /// moment when the platform tells them.
+    pub fn note(&self, what: &'static str, queues: Option<TtyQueueDepths>) {
+        let elapsed = self.elapsed();
+        if elapsed > TRACE_WINDOW {
+            return;
+        }
+        self.note_at(what, elapsed, queues);
+    }
+
+    /// Log `queues` `after` a write that was traced (#7509), even when the
+    /// window closed in between: each traced write logs at most
+    /// [`QUEUE_CHECKS_AFTER_WRITE`]`.len()` of these.
+    pub fn note_after_write(&self, after: Duration, queues: Option<TtyQueueDepths>) {
+        let what = "core.queues_after_write";
+        tracing::debug!(
+            target: SERIAL_TRACE_TARGET,
+            point = what,
+            session = %self.session,
+            t_ms = self.elapsed().as_millis() as u64,
+            after_write_ms = after.as_millis() as u64,
+            unread = queues.map(|q| q.unread),
+            unsent = queues.map(|q| q.unsent),
+            "serial port step"
+        );
+    }
+
+    fn note_at(&self, what: &'static str, elapsed: Duration, queues: Option<TtyQueueDepths>) {
+        tracing::debug!(
+            target: SERIAL_TRACE_TARGET,
+            point = what,
+            session = %self.session,
+            t_ms = elapsed.as_millis() as u64,
+            unread = queues.map(|q| q.unread),
+            unsent = queues.map(|q| q.unsent),
+            "serial port step"
+        );
+    }
+
+    /// Record `data` seen at `point`; `true` when it was logged.
+    pub fn record(&self, point: TracePoint, data: &[u8]) -> bool {
+        let elapsed = self.elapsed();
+        let Some(take) = self.take(point, data.len(), elapsed) else {
+            return false;
         };
         tracing::debug!(
             target: SERIAL_TRACE_TARGET,
@@ -268,6 +350,7 @@ impl SerialTrace {
             bytes = %escape_bytes(&data[..take.show]),
             "serial first bytes"
         );
+        true
     }
 
     /// Account the chunk; `None` when it is not to be logged.

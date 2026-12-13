@@ -146,6 +146,46 @@ mod pty {
         drop(first);
     }
 
+    /// #7509: the lock reads the tty's queues, which the serial first-bytes
+    /// trace logs after a write: bytes the device sent and nobody read yet
+    /// show as unread.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn the_lock_reads_the_ttys_queue_depths() {
+        use std::io::Write;
+        use std::os::fd::AsRawFd;
+
+        let pty = open_pty();
+        let lock = SerialPortLock::acquire(&pty.path).expect("lock");
+        // Raw mode, so bytes are readable at once (no line buffering).
+        // SAFETY: `termios` is plain data; the lock's fd is an open tty.
+        unsafe {
+            let mut termios: libc::termios = std::mem::zeroed();
+            assert_eq!(libc::tcgetattr(lock.fd.as_raw_fd(), &mut termios), 0);
+            libc::cfmakeraw(&mut termios);
+            assert_eq!(
+                libc::tcsetattr(lock.fd.as_raw_fd(), libc::TCSANOW, &termios),
+                0
+            );
+        }
+        assert_eq!(
+            lock.queue_depths().map(|q| q.unread),
+            Some(0),
+            "nothing received yet"
+        );
+        let mut master = std::fs::File::from(pty._master.try_clone().expect("clone master"));
+        master.write_all(b"abc").expect("device sends");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while lock.queue_depths().map(|q| q.unread) != Some(3) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "unread never reached 3: {:?}",
+                lock.queue_depths()
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
     #[test]
     fn dropping_the_lock_frees_the_port() {
         let pty = open_pty();

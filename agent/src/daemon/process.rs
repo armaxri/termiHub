@@ -722,7 +722,16 @@ async fn daemon_loop_traced(
             // The backend is reopening in place (#5396): tell the worker.
             changed = next_reopen_status(&mut reopen) => {
                 match changed {
-                    Some(status) => send_reopen_status(agent_writer.as_ref(), &status),
+                    Some(status) => {
+                        // The reopened port starts its first bytes over
+                        // (#7509), so the daemon's hops are traced again.
+                        if status.is_reconnected() {
+                            if let Some(trace) = &trace {
+                                trace.restart();
+                            }
+                        }
+                        send_reopen_status(agent_writer.as_ref(), &status);
+                    }
                     // The backend is gone; stop watching.
                     None => reopen = None,
                 }

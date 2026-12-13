@@ -21,7 +21,9 @@ use crate::files::FileBrowser;
 use crate::monitoring::MonitoringProvider;
 use crate::session::serial::{open_serial_port, parse_serial_config};
 use crate::session::serial_lock::{check_port_prober_advisory, SerialPortLock};
-use crate::session::serial_trace::{SerialTrace, TracePoint};
+use crate::session::serial_trace::{
+    SerialTrace, TracePoint, TtyQueueDepths, QUEUE_CHECKS_AFTER_WRITE,
+};
 
 use crate::output::early::EarlyOutput;
 use tokio_util::sync::CancellationToken;
@@ -66,7 +68,7 @@ struct ConnectedState {
     line_control: Arc<SerialLineControl>,
     /// Exclusive hold on the port (#7109): released when this state is
     /// dropped, by [`disconnect()`](ConnectionType::disconnect) or otherwise.
-    _port_lock: Option<SerialPortLock>,
+    _port_lock: Option<Arc<SerialPortLock>>,
     /// ModemManager may take the first bytes after this open (#7497).
     advisory: Option<SerialPortAdvisory>,
     /// Set to `true` by a graceful [`disconnect()`](ConnectionType::disconnect)
@@ -324,6 +326,11 @@ async fn run_serial_reader<R: SerialByteReader>(
     end_cause: EndCauseSlot,
     trace: Option<Arc<SerialTrace>>,
 ) {
+    if let Some(trace) = &trace {
+        // The reader is up on this descriptor (#7509): after an in-place
+        // reopen, a read that never comes shows against this point.
+        trace.note("core.reader_start", None);
+    }
     let mut buf = [0u8; 1024];
     loop {
         match port_reader.read_bytes(&mut buf).await {
@@ -411,7 +418,8 @@ impl SerialByteWriter for serial2_tokio::SerialPort {
 /// backend's `alive`-flag convention. The same teardown runs when the write
 /// channel closes (the session is being dropped), which is harmless.
 ///
-/// `trace` logs the first bytes written to the port (#7440, [`SerialTrace`]).
+/// `trace` logs the first bytes written to the port (#7440, [`SerialTrace`])
+/// and the tty's queues after each of them (#7509, [`WriteTrace`]).
 ///
 /// [CORE-018]: silent serial write-error swallowing.
 async fn run_serial_writer<W: SerialByteWriter>(
@@ -420,7 +428,7 @@ async fn run_serial_writer<W: SerialByteWriter>(
     output_tx: Arc<Mutex<Option<OutputSender>>>,
     alive: Arc<AtomicBool>,
     end_cause: EndCauseSlot,
-    trace: Option<Arc<SerialTrace>>,
+    trace: Option<WriteTrace>,
 ) {
     while let Some(data) = write_rx.recv().await {
         if let Err(e) = port_writer.write_all_bytes(&data).await {
@@ -429,7 +437,7 @@ async fn run_serial_writer<W: SerialByteWriter>(
             break;
         }
         if let Some(trace) = &trace {
-            trace.record(TracePoint::PortWrite, &data);
+            trace.written(&data);
         }
     }
 
@@ -439,6 +447,43 @@ async fn run_serial_writer<W: SerialByteWriter>(
     alive.store(false, Ordering::SeqCst);
     if let Ok(mut guard) = output_tx.lock() {
         *guard = None;
+    }
+}
+
+/// Reads the open port's tty queue depths (#7509); `None` once the port is
+/// closed or where the platform does not tell.
+type QueueProbe = Arc<dyn Fn() -> Option<TtyQueueDepths> + Send + Sync>;
+
+/// The writer's part of the first-bytes trace: each traced write, then the
+/// tty's queues at [`QUEUE_CHECKS_AFTER_WRITE`] after it (#7509). Together
+/// with `core.port_read` they tell whether a lost echo never left the host
+/// (unsent stays up), reached the tty but was not read (unread stays up), or
+/// never came back to the tty at all (both empty).
+#[derive(Clone)]
+struct WriteTrace {
+    trace: Arc<SerialTrace>,
+    queues: Option<QueueProbe>,
+}
+
+impl WriteTrace {
+    /// Trace `data` as written; when it was logged, check the queues after it
+    /// on a task of its own, so the next write is not held up.
+    fn written(&self, data: &[u8]) {
+        if !self.trace.record(TracePoint::PortWrite, data) {
+            return;
+        }
+        let Some(queues) = self.queues.clone() else {
+            return;
+        };
+        let trace = Arc::clone(&self.trace);
+        tokio::spawn(async move {
+            let mut waited = std::time::Duration::ZERO;
+            for after in QUEUE_CHECKS_AFTER_WRITE {
+                tokio::time::sleep(after.saturating_sub(waited)).await;
+                waited = after;
+                trace.note_after_write(after, queues());
+            }
+        });
     }
 }
 
@@ -679,6 +724,19 @@ impl ConnectionType for Serial {
         // The first bytes each way, timed from here (#7440); `None` unless the
         // `serial_trace` target is asked for by name.
         let trace = SerialTrace::begin(parsed.port.clone());
+        let port_lock = Arc::new(port_lock);
+        let write_trace = trace.clone().map(|trace| {
+            trace.note("core.port_open", port_lock.queue_depths());
+            // Weak, so a check still pending after a disconnect does not hold
+            // the port's exclusive lock.
+            let lock = Arc::downgrade(&port_lock);
+            let queues: QueueProbe =
+                Arc::new(move || lock.upgrade().and_then(|lock| lock.queue_depths()));
+            WriteTrace {
+                trace,
+                queues: Some(queues),
+            }
+        });
         connect_progress::report(ConnectStage::Session, None);
         let port = Arc::new(port_handle);
         let line_control = Arc::new(
@@ -719,7 +777,7 @@ impl ConnectionType for Serial {
             self.output_tx.clone(),
             alive.clone(),
             end_cause.clone(),
-            trace,
+            write_trace,
         ));
 
         self.state = Some(ConnectedState {
