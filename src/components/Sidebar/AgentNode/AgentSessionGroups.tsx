@@ -1,5 +1,6 @@
 import { Unplug, Zap } from "lucide-react";
 import type { AgentSessionInfo } from "@/services/api";
+import type { TabStatus } from "@/utils/tabStatus";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t } from "@/i18n/catalog";
 import { connectionStateWord } from "@/utils/connectionStateCopy";
@@ -17,6 +18,8 @@ export interface AgentSessionGroupsProps {
   sessionNames: readonly string[];
   /** The open tab each listed session is shown in (#5960). */
   openSessionTabs: ReadonlyMap<string, string>;
+  /** The status mark of each open session's tab, by session id (#7498). */
+  openSessionStatuses: ReadonlyMap<string, TabStatus>;
   /** Roving-tabindex active index into the flattened visible node list. */
   activeIndex: number;
   getNodeIndex: (id: string) => number;
@@ -39,6 +42,7 @@ export function AgentSessionGroups({
   sessionLabels,
   sessionNames,
   openSessionTabs,
+  openSessionStatuses,
   activeIndex,
   getNodeIndex,
   getRowRef,
@@ -57,6 +61,7 @@ export function AgentSessionGroups({
         ended={ended}
         label={sessionLabels.get(session.sessionId) ?? session.title}
         isOpen={openSessionTabs.has(session.sessionId)}
+        tabStatus={openSessionStatuses.get(session.sessionId)}
         siblingNames={sessionNames}
         rowIndex={rowIndex}
         tabStop={rowIndex === activeIndex}

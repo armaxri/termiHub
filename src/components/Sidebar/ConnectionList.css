@@ -712,13 +712,10 @@
 /* Agent node — the connection-state dot now renders via the shared StatusDot
    primitive (src/components/ui/StatusDot.tsx); see the `connected`/`connecting`/
    `disconnected` tones there (UISF-003 follow-up). */
-/* The session an open tab shows (#5960): a quiet icon after the name. */
+/* The session an open tab shows (#5960): its tab's status mark after the name
+   (#7498). The mark brings its own colour (TabBar.css), so this only spaces it. */
 .agent-node__open-marker {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
   margin-left: var(--spacing-xs);
-  color: var(--text-secondary);
 }
 
 /* A session whose tab is disconnected (#7484): a status dot before its word. */

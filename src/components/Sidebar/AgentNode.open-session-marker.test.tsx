@@ -13,6 +13,11 @@ import { TooltipProvider } from "@/components/ui";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
 import type { AgentDefinitionInfo, AgentSessionInfo } from "@/services/api";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
+import {
+  __emitSessionViewForTest,
+  type ProjectedSessionLifecycle,
+  type ProjectedSessionStatus,
+} from "@/store/sessionBridge";
 
 // --- mocks required by AgentNode --------------------------------------------
 
@@ -126,6 +131,20 @@ const DESKTOP_SESSION_ID = "desk-1";
 
 setupAgentsRegion();
 
+let viewVersion = 0;
+
+/** Emit each tab's lifecycle status, as the backend's session region does. */
+function lifecycle(statuses: Record<string, ProjectedSessionStatus>) {
+  const view: Record<string, ProjectedSessionLifecycle> = {};
+  for (const [tabId, status] of Object.entries(statuses)) {
+    view[tabId] = {
+      status,
+      reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+    } as ProjectedSessionLifecycle;
+  }
+  act(() => __emitSessionViewForTest({ sessions: view }, ++viewVersion));
+}
+
 function openAgentTab(
   sessionId: string | null = DESKTOP_SESSION_ID,
   title = "Build Shell"
@@ -192,6 +211,7 @@ describe("AgentNode — the session an open tab shows (#5960)", () => {
   });
 
   afterEach(() => {
+    lifecycle({});
     act(() => root.unmount());
     container.remove();
     vi.clearAllMocks();
@@ -206,7 +226,7 @@ describe("AgentNode — the session an open tab shows (#5960)", () => {
       `[data-testid="agent-session-open-${AGENT_SESSION_ID}"]`
     );
     expect(marker).not.toBeNull();
-    expect(marker?.getAttribute("aria-label")).toBe("Open in a tab");
+    expect(marker?.getAttribute("aria-label")).toBe("Connected, open in a tab");
     expect(
       container.querySelector(`[data-testid="agent-session-open-${OTHER_SESSION_ID}"]`)
     ).toBeNull();
@@ -296,7 +316,7 @@ describe("AgentNode — the session an open tab shows (#5960)", () => {
       container
         .querySelector(`[data-testid="agent-session-open-${sid}"]`)
         ?.getAttribute("aria-label");
-    expect(label(AGENT_SESSION_ID)).toBe("Open in a tab");
+    expect(label(AGENT_SESSION_ID)).toBe("Connected, open in a tab");
     expect(stateWord(OTHER_SESSION_ID)).toBe("Session ended");
 
     // The plain tab's Reconnect resumes its session under a new desktop id.
@@ -305,7 +325,46 @@ describe("AgentNode — the session an open tab shows (#5960)", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(label(OTHER_SESSION_ID)).toBe("Open in a tab");
+    expect(label(OTHER_SESSION_ID)).toBe("Connected, open in a tab");
     expect(stateWord(OTHER_SESSION_ID)).toBeUndefined();
+  });
+
+  // #7498: the row showed an unexplained window glyph while its tab spun
+  // "Waiting for ttyUSB0". The row now carries the tab's own status mark,
+  // named in its tooltip, so tab and row tell the same story.
+  it("carries the tab's status mark: a live tab's filled disc", async () => {
+    openAgentTab();
+    await renderNode();
+
+    const marker = container.querySelector(
+      `[data-testid="agent-session-open-${AGENT_SESSION_ID}"]`
+    );
+    expect(marker?.classList.contains("tab__state-dot--connected")).toBe(true);
+    expect(marker?.getAttribute("title")).toBe("Connected, open in a tab");
+    // No bare window glyph any more: the mark is the tab's.
+    expect(marker?.querySelector(".lucide-app-window")).toBeNull();
+  });
+
+  it("spins with its tab while the tab reconnects (a serial port waiting for its device)", async () => {
+    const tabId = openAgentTab();
+    lifecycle({ [tabId]: "reconnecting" });
+    await renderNode();
+
+    const marker = container.querySelector(
+      `[data-testid="agent-session-open-${AGENT_SESSION_ID}"]`
+    );
+    expect(marker?.classList.contains("tab__state-dot--connecting")).toBe(true);
+    expect(marker?.getAttribute("aria-label")).toBe("Connecting, open in a tab");
+
+    // The device is back: the row follows its tab to connected.
+    lifecycle({ [tabId]: "connected" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(
+      container
+        .querySelector(`[data-testid="agent-session-open-${AGENT_SESSION_ID}"]`)
+        ?.classList.contains("tab__state-dot--connected")
+    ).toBe(true);
   });
 });

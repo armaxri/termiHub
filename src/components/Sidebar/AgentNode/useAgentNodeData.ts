@@ -6,6 +6,8 @@ import { useAgentSessionTabs } from "../openAgentSessionTabs";
 import { splitAgentSessions } from "../splitAgentSessions";
 import { exitedAgentSessions } from "../exitedAgentSessions";
 import { useExitedPersistentConnections } from "@/components/Terminal/processExitedTabs";
+import { useTerminalTabStatusMaps } from "@/components/Terminal/useTerminalTabStatusMaps";
+import { deriveTabStatus, type TabStatus } from "@/utils/tabStatus";
 
 const EMPTY_SESSIONS: AgentSessionInfo[] = [];
 const EMPTY_DEFINITIONS: AgentDefinitionInfo[] = [];
@@ -54,6 +56,15 @@ export function useAgentNodeData(agentId: string) {
     () => splitAgentSessions(agentSessions, disconnectedSessionTabs, exited.ids),
     [agentSessions, disconnectedSessionTabs, exited]
   );
+  // The status mark each open session's tab shows (#7498): its row draws the
+  // same mark, so a tab waiting for its serial device spins on its row too.
+  const { maps: statusMaps } = useTerminalTabStatusMaps();
+  const openSessionStatuses = useMemo(() => {
+    const statuses = new Map<string, TabStatus>();
+    for (const [sessionId, tabId] of openSessionTabs)
+      statuses.set(sessionId, deriveTabStatus(statusMaps, tabId));
+    return statuses;
+  }, [openSessionTabs, statusMaps]);
   const agentDefinitions = projectedDefinitions[agentId] ?? EMPTY_DEFINITIONS;
   const agentFolders = projectedFolders[agentId] ?? EMPTY_FOLDERS;
 
@@ -62,6 +73,7 @@ export function useAgentNodeData(agentId: string) {
     sessionLabels,
     sessionNames,
     openSessionTabs,
+    openSessionStatuses,
     sessionGroups,
     agentDefinitions,
     agentFolders,

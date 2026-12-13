@@ -1,6 +1,6 @@
 /**
  * #7495: a persistent session whose process exited is no background session.
- * Its tab shows "Process exited"; the "∞ N in background" count must agree and
+ * Its tab shows "Process exited"; the "∞ N background sessions" count must agree and
  * leave it out, from the same session state the tab mark reads.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";

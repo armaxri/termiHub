@@ -8,6 +8,7 @@ import {
   MenuSeparator,
 } from "@/components/ui";
 import type { AgentSessionInfo } from "@/services/api";
+import type { TabStatus } from "@/utils/tabStatus";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t } from "@/i18n/catalog";
@@ -35,6 +36,8 @@ export interface AgentSessionRowProps {
   label: string;
   /** An open tab shows the session (#5960). */
   isOpen: boolean;
+  /** The status mark of the tab that shows the session (#7498). */
+  tabStatus?: TabStatus;
   /** The labels listed side by side, for the label's cut (#6461). */
   siblingNames: readonly string[];
   /** The row's index in the flattened visible node list. */
@@ -69,6 +72,7 @@ export function AgentSessionRow({
   ended,
   label,
   isOpen,
+  tabStatus = "connected",
   siblingNames,
   rowIndex,
   tabStop,
@@ -107,9 +111,11 @@ export function AgentSessionRow({
           <TreeLabel testId={`agent-session-label-${session.sessionId}`} siblings={siblingNames}>
             {label}
           </TreeLabel>
-          {/* The session an open tab shows (#5960): an icon, so the row
-              keeps its name only. */}
-          {isOpen && !ended && <OpenSessionMarker sessionId={session.sessionId} />}
+          {/* The session an open tab shows (#5960): the tab's status mark
+              (#7498), so the row keeps its name only. */}
+          {isOpen && !ended && (
+            <OpenSessionMarker sessionId={session.sessionId} status={tabStatus} />
+          )}
           {disconnected && (
             <StatusDot
               tone="disconnected"

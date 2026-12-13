@@ -501,8 +501,11 @@ const en = {
   "session.unencrypted.badge": "Unencrypted",
   "session.unencrypted.tooltip": "Telnet sends everything unencrypted, passwords included.",
   // The background-session chip (#1882): its words in the bar, and its tooltip
-  // and accessible name (#7473).
-  "statusBar.background.text": "{count} in background",
+  // and accessible name (#7473, #7498).
+  // "Background session", not "in background" (#7498): the session may be the
+  // front tab; it is one because it outlives its tab.
+  "statusBar.background.text.one": "1 background session",
+  "statusBar.background.text.other": "{count} background sessions",
   "statusBar.background.label.one": "1 background session running — click to open Connections",
   "statusBar.background.label.other":
     "{count} background sessions running — click to open Connections",
@@ -1947,6 +1950,8 @@ const en = {
   "agent.session.open": "Open in a tab",
   // The marker on an Active sessions row an open tab shows (#5960).
   "agent.session.inTab": "Open in a tab",
+  // The tab's status mark on a session row (#7498): its state, then where it is.
+  "agent.session.inTabState": "{state}, open in a tab",
   // The heading over an agent's live sessions; sessions whose tab ended list
   // under the shared "Session ended" word instead (#7484).
   "agent.sessions.active": "Active sessions",
