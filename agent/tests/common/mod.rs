@@ -308,6 +308,50 @@ pub fn isolated_runtime_dir(config_home: &Path) -> std::path::PathBuf {
     tmp.join(format!("thr-{:012x}", hash & 0xffff_ffff_ffff))
 }
 
+/// How long [`connect_daemon_socket`] keeps retrying a not-yet-listening socket.
+#[cfg(unix)]
+const DAEMON_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Poll interval for [`connect_daemon_socket`].
+#[cfg(unix)]
+const DAEMON_CONNECT_POLL: Duration = Duration::from_millis(20);
+
+/// Connect to a freshly spawned session daemon's unix socket, retrying while it
+/// is not yet accepting connections.
+///
+/// The socket *file* appears at `bind(2)`, a moment before `listen(2)` runs, so
+/// a connect in that window fails with `ECONNREFUSED` (seen on a loaded macOS
+/// runner, job 151162602194). Polling for the file alone is therefore not a
+/// readiness signal. `NotFound` and `ConnectionRefused` are retried until a
+/// bounded deadline; any other error, or the deadline passing, panics. This
+/// mirrors production's `ipc::connect_with_retry`, which the desktop and agent
+/// already use for the same reason.
+#[cfg(unix)]
+#[allow(
+    dead_code,
+    reason = "shared test helper; not every test binary uses it"
+)]
+pub async fn connect_daemon_socket(socket_path: &Path) -> tokio::net::UnixStream {
+    let deadline = tokio::time::Instant::now() + DAEMON_CONNECT_TIMEOUT;
+    loop {
+        match tokio::net::UnixStream::connect(socket_path).await {
+            Ok(stream) => return stream,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+                ) && tokio::time::Instant::now() < deadline =>
+            {
+                tokio::time::sleep(DAEMON_CONNECT_POLL).await;
+            }
+            Err(e) => panic!(
+                "Failed to connect to daemon socket {} within {DAEMON_CONNECT_TIMEOUT:?}: {e:?}",
+                socket_path.display()
+            ),
+        }
+    }
+}
+
 /// Pull `image` with the `docker` CLI, retrying a rate-limited (429) or
 /// transient registry error with backoff (#7210). Use the mirrored references
 /// from [`termihub_core::test_images`] (e.g. `ALPINE_LATEST`), which avoid

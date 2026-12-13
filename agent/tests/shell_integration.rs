@@ -16,7 +16,6 @@ use std::time::Duration;
 
 use termihub_core::backends::local_shell_scratch_env::ScratchShellEnv;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::UnixStream;
 
 mod common;
 
@@ -250,9 +249,7 @@ async fn wait_for_socket(path: &Path, timeout: Duration) -> bool {
 async fn connect_and_handshake(
     socket_path: &Path,
 ) -> (FrameReader, tokio::net::unix::OwnedWriteHalf, Vec<u8>) {
-    let stream = UnixStream::connect(socket_path)
-        .await
-        .expect("Failed to connect to daemon socket");
+    let stream = common::connect_daemon_socket(socket_path).await;
     let (reader, writer) = stream.into_split();
     let mut frame_reader = FrameReader::new(reader);
 
