@@ -155,9 +155,11 @@ async fn the_internal_remote_command_wins_over_the_shell_field() {
     })
     .await;
 
-    let observed = server.observed.lock().unwrap();
-    assert_eq!(observed.execs, vec!["exec sh".to_string()]);
-    assert_eq!(observed.shells, 0);
-    drop(observed);
+    let (execs, shells) = {
+        let observed = server.observed.lock().unwrap();
+        (observed.execs.clone(), observed.shells)
+    };
+    assert_eq!(execs, vec!["exec sh".to_string()]);
+    assert_eq!(shells, 0);
     ssh.disconnect().await.expect("disconnect");
 }
