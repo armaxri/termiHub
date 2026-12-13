@@ -25,8 +25,8 @@ export function overflowLabel(hidden: HiddenStatusItem[]): string {
 }
 
 /**
- * The "+N" button at the end of the bar's left side (#6390): how many items
- * the bar had no room for. It opens the popover that lists them.
+ * The "N more" button at the end of the bar's left side (#6390, #7484): how
+ * many items the bar had no room for. It opens the popover that lists them.
  */
 export function StatusBarOverflowButton({
   hidden,
@@ -55,7 +55,8 @@ export function StatusBarOverflowButton({
         data-testid="status-bar-overflow"
         onClick={onToggle}
       >
-        +{hidden.length}
+        {/* Says what the number counts, like the tab bar's "2 more" (#7484). */}
+        {hidden.length} more
         {warning && (
           <span className="status-bar__overflow-alert" aria-hidden="true">
             !

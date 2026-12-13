@@ -249,7 +249,8 @@ describe("StatusBarLayout (#6390)", () => {
     expect(inPopover("item-ssh")).toBe(false);
     expect(inPopover("item-monitoring")).toBe(false);
     const button = screen.getByTestId("status-bar-overflow");
-    expect(button.textContent).toBe("+2");
+    // The bar says what the number counts, like the tab bar's "2 more" (#7484).
+    expect(button.textContent).toBe("2 more");
     expect(button.getAttribute("aria-label")).toBe("2 more status items: schedules, persistent");
     expect(button.getAttribute("aria-expanded")).toBe("false");
     // In the popover an item is whole, with its label.
@@ -405,7 +406,7 @@ describe("StatusBarLayout (#6390)", () => {
     // A copy, not a second control: it is not counted, focused or clicked.
     expect(mirrors[0].closest(".status-bar__slot")).toBeNull();
     expect(mirrors[0].querySelector("button, [tabindex]")).toBeNull();
-    expect(screen.getByTestId("status-bar-overflow").textContent).toBe("+2");
+    expect(screen.getByTestId("status-bar-overflow").textContent).toBe("2 more");
     // It follows the number in the bar.
     await act(async () => {
       screen.getByTestId("item-cpu").textContent = "cpu 99%";
