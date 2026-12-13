@@ -814,7 +814,14 @@ Connect termiHub to `/tmp/termihub-serial-a` to test.
 - **Port not appearing** — Unplug/replug the device, click Refresh. On Linux, check `dialout` group membership.
 - **Garbled output** — Baud rate mismatch (most common cause). Verify it matches your device.
 - **"Permission denied" (Linux)** — `sudo usermod -a -G dialout $USER`, then log out and back in.
-- **"Port is busy"** — Another application has the port open. Serial ports can only be used by one application at a time.
+- **"Port is busy"** — Another application has the port open. Serial ports can only be used by one application at a time. termiHub opens a port exclusively, so while a tab holds it, other programs cannot open it (programs running as root still can).
+- **First bytes lost after plugging in a USB adapter (Linux)** — ModemManager opens every new serial port to look for modems, and brltty does the same for braille displays. While they probe, the device's output can go to them instead of termiHub, or the port shows as busy. ModemManager runs as root, so termiHub's exclusive open cannot keep it out. termiHub logs a warning when ModemManager is running and may open the port. Tell ModemManager to ignore your adapter with a udev rule, for example `/etc/udev/rules.d/99-termihub-serial.rules`:
+
+  ```text
+  ACTION=="add|change", SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", ENV{ID_MM_DEVICE_IGNORE}="1"
+  ```
+
+  Use your adapter's vendor and product IDs from `lsusb`. Then run `sudo udevadm control --reload` and replug the adapter. If you don't use a mobile modem, you can also stop ModemManager with `sudo systemctl disable --now ModemManager`.
 
 ---
 

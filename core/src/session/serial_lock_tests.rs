@@ -258,3 +258,155 @@ mod open_exclusive {
         drop(again);
     }
 }
+
+/// Background services that open newly plugged serial ports on their own
+/// (#7440): the `/proc` scan that notices one is running, and the udev flag
+/// that tells ModemManager to leave a port alone.
+mod port_probers {
+    use super::*;
+
+    #[test]
+    fn modem_manager_is_a_known_prober() {
+        assert!(is_port_prober("ModemManager"));
+        assert!(is_port_prober("brltty"));
+        assert!(!is_port_prober("minicom"));
+    }
+
+    /// The `/proc` scan, on a fake `/proc` (the scan is built on Unix only).
+    #[cfg(unix)]
+    mod proc_scan {
+        use super::*;
+        use std::path::Path;
+        use std::time::{Duration, Instant};
+
+        fn fake_comm(root: &Path, pid: u32, comm: &str) {
+            let dir = root.join(pid.to_string());
+            std::fs::create_dir_all(&dir).expect("pid dir");
+            std::fs::write(dir.join("comm"), format!("{comm}\n")).expect("comm");
+        }
+
+        fn later() -> Instant {
+            Instant::now() + Duration::from_secs(5)
+        }
+
+        #[test]
+        fn finds_a_running_modem_manager() {
+            let root = tempfile::tempdir().expect("tempdir");
+            fake_comm(root.path(), 12, "systemd");
+            fake_comm(root.path(), 812, "ModemManager");
+            std::fs::create_dir_all(root.path().join("self")).expect("non-numeric entry");
+            assert_eq!(
+                find_prober_in_proc(root.path(), later()),
+                Some("ModemManager".to_string())
+            );
+        }
+
+        #[test]
+        fn no_prober_when_none_runs() {
+            let root = tempfile::tempdir().expect("tempdir");
+            fake_comm(root.path(), 12, "systemd");
+            fake_comm(root.path(), 40, "minicom");
+            assert_eq!(find_prober_in_proc(root.path(), later()), None);
+        }
+
+        #[test]
+        fn prober_scan_stops_at_the_deadline() {
+            let root = tempfile::tempdir().expect("tempdir");
+            fake_comm(root.path(), 812, "ModemManager");
+            assert_eq!(find_prober_in_proc(root.path(), Instant::now()), None);
+        }
+    }
+
+    #[test]
+    fn udev_flag_tells_modem_manager_to_ignore_the_port() {
+        assert!(udev_data_ignores_modem_manager(
+            "S:serial/by-id/usb-FTDI\nE:ID_MM_CANDIDATE=1\nE:ID_MM_DEVICE_IGNORE=1\n"
+        ));
+        assert!(!udev_data_ignores_modem_manager(
+            "E:ID_MM_CANDIDATE=1\nE:ID_VENDOR=FTDI\n"
+        ));
+        assert!(!udev_data_ignores_modem_manager(
+            "E:ID_MM_DEVICE_IGNORE=0\n"
+        ));
+        assert!(!udev_data_ignores_modem_manager(""));
+    }
+
+    #[test]
+    fn device_numbers_decode_like_glibc() {
+        // /dev/ttyUSB0 is char 188:0, /dev/ttyACM1 is 166:1.
+        assert_eq!(linux_dev_major_minor(0xbc00), (188, 0));
+        assert_eq!(linux_dev_major_minor(0xa601), (166, 1));
+        // A large minor spills into the high bits.
+        assert_eq!(linux_dev_major_minor(0x0010_0bc05), (188, 0x1005));
+    }
+}
+
+/// The full open path against a program that takes no advisory lock, as
+/// ModemManager does (#7440). Linux only: XNU's pty driver checks `TS_XCLUDE`
+/// the other way round, so a macOS pty cannot show `TIOCEXCL` working.
+#[cfg(target_os = "linux")]
+mod open_against_other_programs {
+    use crate::config::SerialConfig;
+    use crate::errors::ConnectFailureKind;
+    use crate::session::serial::{open_serial_port, parse_serial_config};
+    use std::os::fd::AsRawFd;
+
+    fn config(path: &str) -> crate::session::serial::ParsedSerialConfig {
+        parse_serial_config(&SerialConfig {
+            port: path.to_string(),
+            baud_rate: 9600,
+            ..SerialConfig::default()
+        })
+        .expect("valid config")
+    }
+
+    fn is_root() -> bool {
+        // SAFETY: geteuid has no preconditions.
+        unsafe { libc::geteuid() == 0 }
+    }
+
+    fn plain_open(path: &str) -> std::io::Result<std::fs::File> {
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+    }
+
+    /// While termiHub holds the port, a program that just opens the tty (no
+    /// `flock`) is refused with `EBUSY`.
+    #[tokio::test]
+    async fn open_port_refuses_a_plain_open_by_another_program() {
+        if is_root() {
+            // Root is exempt from TIOCEXCL on Linux.
+            return;
+        }
+        let pty = super::open_pty();
+        let held = open_serial_port(&config(&pty.path)).expect("open");
+        let err = plain_open(&pty.path).expect_err("a second open must be refused");
+        assert_eq!(err.raw_os_error(), Some(libc::EBUSY), "{err}");
+        drop(held);
+        plain_open(&pty.path).expect("plain open after termiHub let go");
+    }
+
+    /// A port another program opened exclusively (as ModemManager does while
+    /// it probes) fails as busy, with a message that names the cause.
+    #[tokio::test]
+    async fn port_held_exclusively_by_another_program_is_busy() {
+        if is_root() {
+            return;
+        }
+        let pty = super::open_pty();
+        let other = plain_open(&pty.path).expect("other program opens the port");
+        // SAFETY: `other` is open for the whole call; TIOCEXCL takes no argument.
+        assert_eq!(
+            unsafe { libc::ioctl(other.as_raw_fd(), libc::TIOCEXCL as _) },
+            0
+        );
+        let err = open_serial_port(&config(&pty.path)).expect_err("busy");
+        assert_eq!(err.connect_failure_kind(), Some(ConnectFailureKind::Busy));
+        let msg = err.to_string();
+        assert!(msg.contains(&pty.path), "{msg}");
+        assert!(msg.contains("in use"), "{msg}");
+        drop(other);
+    }
+}

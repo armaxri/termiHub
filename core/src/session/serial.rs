@@ -8,7 +8,10 @@ use serial2_tokio::SerialPort;
 
 use crate::config::SerialConfig;
 use crate::errors::{ConnectFailureKind, SessionError};
-use crate::session::serial_lock::{busy_port_owner, PortOwner, SerialPortLock};
+use crate::session::serial_lock::{
+    busy_port_owner, is_port_prober, running_port_prober, warn_if_port_prober_may_open, PortOwner,
+    SerialPortLock,
+};
 use crate::session::serial_port_info::{hide_macos_duplicate_ports, SerialPortInfo};
 
 /// Pre-parsed serial port configuration.
@@ -301,8 +304,11 @@ fn is_custom_baud_rate_rejected(err: &std::io::Error, baud_rate: u32) -> bool {
 /// `flock` before the open and `TIOCEXCL` after it, held by the returned
 /// [`SerialPortLock`] (see [`crate::session::serial_lock`]). A port another
 /// program or another session holds fails as [`ConnectFailureKind::Busy`],
-/// naming the holding program where that is cheap to find. Keep the lock for
-/// as long as the port is open; dropping it releases the port.
+/// naming the holding program where that is cheap to find, or a running port
+/// prober such as ModemManager when the holder is hidden (#7440). A root
+/// prober can still open the port after us; a warning is logged when
+/// ModemManager runs and udev does not tell it to ignore the port. Keep the
+/// lock for as long as the port is open; dropping it releases the port.
 ///
 /// Returns a [`serial2_tokio::SerialPort`] ready for async I/O.
 pub fn open_serial_port(
@@ -329,6 +335,7 @@ pub fn open_serial_port(
     })
     .map_err(|e| open_error(config, &e))?;
     lock.make_exclusive();
+    warn_if_port_prober_may_open(&config.port);
     Ok((port, lock))
 }
 
@@ -363,21 +370,41 @@ fn open_error(config: &ParsedSerialConfig, e: &std::io::Error) -> SessionError {
             ConnectFailureKind::PermissionDenied,
             format!("Permission denied on '{port}'"),
         ),
-        SerialOpenError::Busy => SessionError::classified(
-            ConnectFailureKind::Busy,
-            busy_message(port, busy_port_owner(port).as_ref()),
-        ),
+        SerialOpenError::Busy => {
+            let owner = busy_port_owner(port);
+            // A root prober's descriptors are hidden from a normal user, so
+            // look for a running one only when the owner is not visible or is
+            // a prober itself (#7440).
+            let prober = match &owner {
+                Some(o) if !is_port_prober(&o.name) => None,
+                _ => running_port_prober(),
+            };
+            SessionError::classified(
+                ConnectFailureKind::Busy,
+                busy_message(port, owner.as_ref(), prober.as_deref()),
+            )
+        }
         SerialOpenError::Other => {
             SessionError::SpawnFailed(format!("Failed to open serial port '{port}': {e}"))
         }
     }
 }
 
-/// The message of a busy port: who holds it when known (#7109).
-fn busy_message(port: &str, owner: Option<&PortOwner>) -> String {
-    match owner {
-        Some(owner) => format!("Serial port '{port}' is in use by {owner}"),
-        None => format!("Serial port '{port}' is already in use by another application"),
+/// The message of a busy port: who holds it when known (#7109), or the
+/// running port prober (ModemManager, brltty) as the likely holder when the
+/// owner is hidden (#7440).
+fn busy_message(port: &str, owner: Option<&PortOwner>, prober: Option<&str>) -> String {
+    match (owner, prober) {
+        (Some(owner), _) if is_port_prober(&owner.name) => format!(
+            "Serial port '{port}' is in use by {owner}, a background service that opens new \
+             serial ports"
+        ),
+        (Some(owner), _) => format!("Serial port '{port}' is in use by {owner}"),
+        (None, Some(prober)) => format!(
+            "Serial port '{port}' is in use by another program (e.g. {prober}, which is running \
+             on this host and opens new serial ports)"
+        ),
+        (None, None) => format!("Serial port '{port}' is already in use by another application"),
     }
 }
 
@@ -672,12 +699,38 @@ mod tests {
             pid: 4211,
         };
         assert_eq!(
-            busy_message("/dev/ttyUSB0", Some(&owner)),
+            busy_message("/dev/ttyUSB0", Some(&owner), None),
             "Serial port '/dev/ttyUSB0' is in use by screen (PID 4211)"
         );
         assert_eq!(
-            busy_message("/dev/ttyUSB0", None),
+            busy_message("/dev/ttyUSB0", None, None),
             "Serial port '/dev/ttyUSB0' is already in use by another application"
+        );
+    }
+
+    /// A busy port with no visible owner while a port prober runs names the
+    /// prober as the likely cause (#7440): ModemManager runs as root, so a
+    /// normal user cannot see which ports it holds.
+    #[test]
+    fn busy_message_names_a_running_prober_when_the_owner_is_hidden() {
+        assert_eq!(
+            busy_message("/dev/ttyUSB0", None, Some("ModemManager")),
+            "Serial port '/dev/ttyUSB0' is in use by another program \
+             (e.g. ModemManager, which is running on this host and opens new serial ports)"
+        );
+    }
+
+    /// A visible owner that is a port prober says what that program is.
+    #[test]
+    fn busy_message_explains_a_prober_owner() {
+        let owner = PortOwner {
+            name: "ModemManager".into(),
+            pid: 812,
+        };
+        assert_eq!(
+            busy_message("/dev/ttyUSB0", Some(&owner), Some("ModemManager")),
+            "Serial port '/dev/ttyUSB0' is in use by ModemManager (PID 812), \
+             a background service that opens new serial ports"
         );
     }
 
