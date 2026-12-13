@@ -90,6 +90,7 @@ import {
   disconnectCauseOf,
   dropTransportOf,
   reconnectedMarker,
+  resumedMarker,
   sessionEndSeparator,
 } from "./dropCopy";
 import { closeTabAfterShellExit } from "@/utils/closeTabOnExit";
@@ -219,6 +220,29 @@ function throwIfSerialPortOpenInTab(tabId: string): void {
 /** The saved connection a tab was opened from, if any (#3876). */
 function resolveTabConnectionId(tabId: string): string | undefined {
   return getAllTabsAcrossGroupTrees().find((t) => t.id === tabId)?.connectionId;
+}
+
+/**
+ * The session ids a persistent tab was showing before its reconnect (#7450):
+ * its persistent entry's, the tab's own and the one it mounted with. The
+ * backend keeps a persistent session's id when it reattaches the session that
+ * survived (re-creating its proxy under the same id), and a new session gets a
+ * new id — so a reconnect that lands on one of these resumed the same shell.
+ */
+function persistentSessionIdsOf(
+  tabId: string,
+  connectionId: string | undefined,
+  mountedSessionId: string | null | undefined
+): Set<string> {
+  const ids = new Set<string>();
+  const entryId = connectionId
+    ? useAppStore.getState().persistentSessions[connectionId]?.sessionId
+    : null;
+  const tabSessionId = getAllTabsAcrossGroupTrees().find((t) => t.id === tabId)?.sessionId;
+  for (const id of [entryId, tabSessionId, mountedSessionId]) {
+    if (id) ids.add(id);
+  }
+  return ids;
 }
 
 /**
@@ -664,6 +688,9 @@ export function Terminal({
           replayScrollbackOnAttach: !!replayScrollbackRef.current,
         });
         let reattachSessionId: string | null;
+        // A persistent reconnect that reattached the tab's own, still-running
+        // session (the same session id) rather than starting a new one (#7450).
+        let persistentResumed = false;
         switch (plan.kind) {
           case "freshCreate":
             // Skip every re-attach branch: a fresh `create_connection` below opens
@@ -674,11 +701,18 @@ export function Terminal({
             // `connecting`.
             reattachSessionId = null;
             break;
-          case "restartPersistent":
+          case "restartPersistent": {
             // Persistent/agent tab: restart the background session and reattach
             // to its (possibly new) live id — never to the dead mount-time id.
+            const knownIds = persistentSessionIdsOf(
+              tabId,
+              persistentConnectionId,
+              initialSessionIdRef.current
+            );
             reattachSessionId = await useAppStore.getState().restartPersistentSessionForTab(tabId);
+            persistentResumed = reattachSessionId !== null && knownIds.has(reattachSessionId);
             break;
+          }
           case "awaitBackendRedrive": {
             // Backend-driven automatic reconnect (#2205 PR-B): a genuine drop folded
             // the `session-lifecycle` region to `reconnecting` and the backend
@@ -1052,11 +1086,15 @@ export function Terminal({
         const redriveReattached =
           plan.kind === "awaitBackendRedrive" && isBackendDrivenAgentReconnectTabId(tabId);
         if (isReconnect && !redriveReattached && !resumedAgentSession) {
-          const marker = reconnectedMarker(
-            new Date(),
-            dropTransportOf(connectOverlayIdentity(config)),
-            lastEndCauseRef.current
-          );
+          // A persistent tab back on its own session lost nothing (#7450),
+          // whatever ended the session before.
+          const marker = persistentResumed
+            ? resumedMarker(new Date())
+            : reconnectedMarker(
+                new Date(),
+                dropTransportOf(connectOverlayIdentity(config)),
+                lastEndCauseRef.current
+              );
           xterm.writeln(`\r\n\x1b[90m${marker}\x1b[0m`);
         }
         if (isReconnect) {
