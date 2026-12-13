@@ -5,7 +5,8 @@
  * section headers (SAVED, REMOTE AGENTS) and the agent rows; it used to trail
  * on the right (#640). Connection rows reserve the same chevron column, so the
  * icon column (folder icon, connection icon) still lines up at each depth —
- * the alignment #640 was after.
+ * the alignment #640 was after. Root connections sit in the chevron column,
+ * level with the root folders, as in the agent tree (#7500, #7496).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -17,6 +18,7 @@ import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarn
 import { TooltipProvider } from "@/components/ui";
 import type { ConnectionFolder, RemoteAgentDefinition, SavedConnection } from "@/types/connection";
 import { flushAsync } from "@/test/flushAsync";
+import { treeItemPaddingLeft, treeRowPaddingLeft } from "./TreeRow";
 
 vi.mock("@/services/api", () => ({
   listAvailableShells: vi.fn(() => Promise.resolve([])),
@@ -136,20 +138,46 @@ describe("ConnectionList — folder chevron placement", () => {
     expect(leadsWithChevron(button("folder-toggle-folder-child"))).toBe(true);
   });
 
-  it("indents connection rows past the chevron column so icons line up", async () => {
+  it("indents connection rows inside a folder past the chevron column so icons line up", async () => {
     const folder = makeFolder({ isExpanded: true });
+    const sub = makeFolder({ id: "folder-sub", name: "Sub", parentId: folder.id });
     seedConnectionsRegion({
-      folders: [folder],
+      folders: [folder, sub],
+      connections: [makeConnection({ id: "inner-conn", name: "Inner", folderId: folder.id })],
+    });
+    await renderList(root);
+    // A row inside a folder keeps the chevron column free, so its icon lines
+    // up with its sibling folder's icon (#640).
+    expect(button("connection-item-inner-conn").style.paddingLeft).toBe(
+      `${treeItemPaddingLeft(1)}px`
+    );
+    expect(button("folder-toggle-folder-sub").style.paddingLeft).toBe(`${treeRowPaddingLeft(1)}px`);
+  });
+
+  it("lines root connections up with root folders, not with folder children (#7500)", async () => {
+    const folder = makeFolder({ isExpanded: true });
+    const sub = makeFolder({ id: "folder-sub", name: "Sub", parentId: folder.id });
+    seedConnectionsRegion({
+      folders: [folder, sub],
       connections: [
         makeConnection({ id: "root-conn", name: "Root" }),
         makeConnection({ id: "inner-conn", name: "Inner", folderId: folder.id }),
       ],
     });
     await renderList(root);
-    // Folder at depth 0: 8px indent, then the 16px chevron + 4px gap, so the
-    // folder icon starts at 28px — where a root connection's icon starts.
-    expect(button("folder-toggle-folder-1").style.paddingLeft).toBe("8px");
-    expect(button("connection-item-root-conn").style.paddingLeft).toBe("28px");
-    expect(button("connection-item-inner-conn").style.paddingLeft).toBe("44px");
+    const indent = (testId: string) => parseFloat(button(testId).style.paddingLeft);
+    const rootFolder = indent("folder-toggle-folder-1");
+    const rootConn = indent("connection-item-root-conn");
+
+    // The same column and level as the root folder, like the agent tree (#7496).
+    expect(rootFolder).toBe(treeRowPaddingLeft(0));
+    expect(rootConn).toBe(rootFolder);
+    expect(button("connection-item-root-conn").getAttribute("aria-level")).toBe(
+      button("folder-toggle-folder-1").getAttribute("aria-level")
+    );
+    // Folder children still sit visibly deeper than the root rows.
+    expect(indent("folder-toggle-folder-sub")).toBeGreaterThan(rootFolder);
+    expect(indent("connection-item-inner-conn")).toBeGreaterThan(rootConn);
+    expect(button("connection-item-inner-conn").getAttribute("aria-level")).toBe("2");
   });
 });
