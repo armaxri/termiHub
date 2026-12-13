@@ -64,6 +64,7 @@ from termihub_harness import (
     TerminalUi,
     unique_name,
 )
+from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
 
@@ -254,7 +255,7 @@ class TestAgentUpdateRealSwapLive(
         self.wait(lambda: self.tab_count() > before, what="the re-attached persistent tab")
         self.wait(self.has_terminal, what="the re-attached persistent session")
         marker = unique_name("swap-survivor")
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands.portable_echo_marker(marker))
         # The answer to input typed right after the re-attach is shown, and the
         # history above it once: neither lost nor repainted twice (#5990).
         text = self.wait_for_output(marker)

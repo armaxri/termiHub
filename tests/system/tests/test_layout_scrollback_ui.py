@@ -36,6 +36,7 @@ from __future__ import annotations
 import pytest
 
 from termihub_harness import LayoutUi, SystemTest, TabsUi, TerminalUi
+from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
 
@@ -54,7 +55,7 @@ class TestLayoutScrollbackUi(TerminalUi, TabsUi, LayoutUi, SystemTest):
         self.wait(lambda: self.leaf_count() == 1, what="a single panel")
         term_id = self.tab_ids()[0]
         self.switch_to_tab(term_id)
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands.for_host().echo_marker(marker))
         self.wait_for_output(marker, tab_id=term_id)
         return term_id
 

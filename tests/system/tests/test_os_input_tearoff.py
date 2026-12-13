@@ -37,6 +37,7 @@ import pytest
 from termihub_harness import OsInputUi, SystemTest, TabsUi, TerminalUi, WindowsUi
 from termihub_harness.bridge import Driver
 from termihub_harness.os_input import OsWindow, ScreenMapper
+from termihub_harness.shell import ShellCommands
 from termihub_harness.ui.os_input_ui import linux_window_manager
 from termihub_harness.ui.terminal import NEW_TERMINAL
 from termihub_harness.ui.windows import CLOSE_DIALOG_END, find_tab_by_session, window_tabs
@@ -180,7 +181,7 @@ class TestOsTabTearOff(OsInputUi, TerminalUi, TabsUi, WindowsUi, SystemTest):
             self.wait(lambda have=have: self.tab_count() == have + 1, what=f"{have + 1} tabs")
         tab = window_tabs(self.driver)[-1]
         session = self.live_session_id(self.driver, tab["id"])
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands.for_host().echo_marker(marker))
         self.wait_for_output(marker, tab_id=tab["id"])
         return tab, session
 

@@ -12,6 +12,7 @@ import sys
 import pytest
 
 from termihub_harness import ConnectionsUi, LayoutUi, SystemTest, TabsUi, TerminalUi
+from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
 
@@ -25,9 +26,10 @@ class TestCrossPlatform(TerminalUi, TabsUi, LayoutUi, ConnectionsUi, SystemTest)
         # MT-LOCAL-09: input must not be doubled back into the terminal.
         self.ensure_terminal()
         marker = "XPLATMARKER"
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands.for_host().echo_marker(marker))
         text = self.wait_for_output(marker)
-        assert text.count(marker) <= 2  # once for the command echo, once for output
+        # The typed line spells the marker split, so it shows once: the output.
+        assert text.count(marker) <= 1
 
     def test_no_doubled_output_in_a_split_view(self):
         # MT-LOCAL-10: the same holds once a split layout exists. The doubling bug
@@ -41,9 +43,9 @@ class TestCrossPlatform(TerminalUi, TabsUi, LayoutUi, ConnectionsUi, SystemTest)
         self.wait(lambda: self.leaf_count() == 2, what="a split panel")
 
         marker = "SPLITMARKER"
-        self.driver.terminal_input(f"echo {marker}", tab_id=tab_id)
+        self.driver.terminal_input(ShellCommands.for_host().echo_marker(marker), tab_id=tab_id)
         text = self.wait_for_output(marker, tab_id=tab_id)
-        assert text.count(marker) <= 2
+        assert text.count(marker) <= 1
         self.close_all_tabs()
 
     def test_local_shell_field_and_platform_default_shell(self):

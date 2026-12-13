@@ -80,7 +80,7 @@ class TestLocalShell(
         self.connect_connection(name)
 
         marker = "E2E_LOCAL_MARKER"
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands.for_host().echo_marker(marker))
         assert marker in self.wait_for_output(marker)
 
     def test_shell_dropdown_offers_a_shell(self):
@@ -148,7 +148,7 @@ class TestLocalShell(
             tab = self.wait(lambda n=name: self.find_tab(n), what=f"tab {name!r}")
             self.switch_to_tab(tab["id"])
             marker = f"INPUT_{name[-8:]}"
-            self.run_command(f"echo {marker}")
+            self.run_command(ShellCommands.for_host().echo_marker(marker))
             assert marker in self.wait_for_output(marker, tab_id=tab["id"])
 
     def test_input_reaches_both_panels_after_a_split(self):
@@ -162,7 +162,7 @@ class TestLocalShell(
         # active panel specifically.
         self.ensure_terminal_in_active_panel()
         marker = "SPLIT_PANEL_OK"
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands.for_host().echo_marker(marker))
         assert marker in self.wait_for_output(marker)
         assert self.leaf_count() == 2
 

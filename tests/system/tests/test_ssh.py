@@ -38,6 +38,7 @@ from termihub_harness import (
     TerminalUi,
     unique_name,
 )
+from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
 
@@ -215,7 +216,7 @@ class TestSshSessionOutput(TerminalUi, ConnectionsUi, PasswordPromptUi, SystemTe
         self.wait(self.has_terminal, what="the SSH terminal session")
 
         marker = "SYS_SSH_OUTPUT_OK"
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands(windows=False).echo_marker(marker))
         assert marker in self.wait_for_output(marker)
 
 

@@ -34,6 +34,7 @@ from typing import Any
 import pytest
 
 from termihub_harness import SystemTest, TabsUi, TerminalUi, timing
+from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
 
@@ -128,7 +129,9 @@ class TestPerformance(TerminalUi, TabsUi, SystemTest):
             lambda: self.driver.read_terminal(tab_id).strip(),
             what="the active terminal's shell prompt",
         )
-        self.driver.terminal_input("echo perf-test\n", tab_id=tab_id)
+        self.driver.terminal_input(
+            ShellCommands.for_host().echo_marker("perf-test") + "\n", tab_id=tab_id
+        )
         self.wait_for_output("perf-test", tab_id=tab_id)
 
         # The (41st) terminal opens promptly.

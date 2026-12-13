@@ -9,6 +9,7 @@ launched once for the suite and the polling/terminal helpers are inherited.
 import pytest
 
 from termihub_harness import SystemTest, TerminalUi
+from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
 
@@ -17,7 +18,7 @@ class TestAppLifecycle(TerminalUi, SystemTest):
     def test_terminal_input_and_read(self):
         self.ensure_terminal()
         marker = "HELLO_FROM_BRIDGE_4242"
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands.for_host().echo_marker(marker))
         assert marker in self.wait_for_output(marker)
 
     @pytest.mark.smoke

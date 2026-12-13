@@ -42,6 +42,7 @@ from termihub_harness import (
     unique_name,
 )
 from termihub_harness.colors import parse_color, px, same_color
+from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
 
@@ -140,7 +141,7 @@ class TestLayoutGrades(ConnectionsUi, FilesUi, SidebarUi, TerminalUi, TabsUi, Sy
     def test_no_black_bar_at_terminal_bottom(self):
         """MT-UI-16: the grid fills the pane; spare pixels show the terminal background."""
         tab = self._fresh_terminal()
-        self.run_command("echo bottom-bar-check")
+        self.run_command(ShellCommands.for_host().echo_marker("bottom-bar-check"))
         self.wait_for_output("bottom-bar-check")
         m = self._settled(tab)
         cell_h, rows, height = m["cell"]["height"], m["grid"]["rows"], m["container"]["height"]

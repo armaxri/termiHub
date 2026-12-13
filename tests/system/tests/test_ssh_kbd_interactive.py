@@ -44,6 +44,7 @@ from termihub_harness import (
     TerminalUi,
     unique_name,
 )
+from termihub_harness.shell import ShellCommands
 
 pytestmark = pytest.mark.integration
 
@@ -96,7 +97,7 @@ class TestSshKeyboardInteractive(
         self.accept_host_key_prompt()
         self.wait(self.has_terminal, what="the SSH terminal session")
         marker = unique_name("ki-echo")
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands.portable_echo_marker(marker))
         assert marker in self.wait_for_output(marker)
 
     def test_dialog_answer_connects_terminal(self, mfa_container):

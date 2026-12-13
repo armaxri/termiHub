@@ -51,13 +51,17 @@ from termihub_harness import (
 from termihub_harness import timing
 from termihub_harness.git_bash import detect_git_bash
 from termihub_harness.output_stream import consecutive_runs
-from termihub_harness.shell import is_absolute_path
+from termihub_harness.shell import ShellCommands, is_absolute_path
 from termihub_harness.ui.files import drive_letter_of, is_drive_root
 from termihub_harness.wsl import detect_wsl_distros
 
 pytestmark = pytest.mark.integration
 
 _IS_WINDOWS = sys.platform.startswith("win")
+#: Echo builders that keep the marker out of the typed line (#6353): the wait
+#: must match the shell's output, never the echoed command.
+_PWSH = ShellCommands(windows=True)
+_POSIX = ShellCommands(windows=False)
 
 #: MT-LOCAL-30: untracked files per ``git status`` listing (more than a
 #: screenful, so the listing scrolls while it paints) and listings per run.
@@ -148,7 +152,7 @@ class TestWindowsShells(
 
         self.wait(self.has_terminal, what="the PowerShell shell to be readable")
         marker = "WIN_PS_MARKER"
-        self.run_command(f"echo {marker}")
+        self.run_command(_PWSH.echo_marker(marker))
         assert marker in self.wait_for_output(marker)
 
     # ── WIN-SHELL-02: a saved cmd.exe connection spawns and accepts input ───────
@@ -161,7 +165,7 @@ class TestWindowsShells(
 
         self.wait(self.has_terminal, what="the cmd.exe shell to be readable")
         marker = "WIN_CMD_MARKER"
-        self.run_command(f"echo {marker}")
+        self.run_command(ShellCommands.cmd_echo_marker(marker))
         assert marker in self.wait_for_output(marker)
 
     # ── MT-LOCAL-30: cmd.exe paints long output in order ────────────────────────
@@ -222,7 +226,7 @@ class TestWindowsShells(
         # Git Bash is an MSYS bash, so the POSIX `echo` builtin works — unlike the
         # PowerShell/cmd cases, this asserts the *POSIX* dialect actually runs.
         marker = "WIN_GITBASH_MARKER"
-        self.run_command(f"echo {marker}")
+        self.run_command(_POSIX.echo_marker(marker))
         assert marker in self.wait_for_output(marker)
 
     # ── MT-LOCAL-13: the Local shell dropdown defaults to PowerShell ────────────
@@ -265,11 +269,12 @@ class TestWindowsShells(
             names.append(name)
 
         assert self.tab_count() >= len(cases)
-        for name in names:
+        echo_by_shell = {"powershell": _PWSH.echo_marker, "cmd": ShellCommands.cmd_echo_marker}
+        for name, (_, shell) in zip(names, cases):
             tab = self.wait(lambda n=name: self.find_tab(n), what=f"tab {name!r}")
             self.switch_to_tab(tab["id"])
             marker = f"RAPID_{name[-8:]}"
-            self.run_command(f"echo {marker}")
+            self.run_command(echo_by_shell[shell](marker))
             assert marker in self.wait_for_output(marker, tab_id=tab["id"])
 
     # ── MT-LOCAL-06: a Windows shell starts without excessive delay ─────────────
@@ -367,7 +372,8 @@ class TestWsl(
         def interactive() -> bool:
             nonlocal sent
             if not sent:
-                self.driver.terminal_input(f"echo {marker}")  # raises until registered
+                # Split, so only the output matches; raises until registered.
+                self.driver.terminal_input(_POSIX.echo_marker(marker))
                 sent = True  # set only after a successful send (no double-send)
             return marker in self.driver.read_terminal()
 
@@ -378,7 +384,7 @@ class TestWsl(
     def test_wsl_session_renders_and_accepts_input(self):
         self._open_wsl_terminal("wsl-launch")
         marker = "WSL_MARKER"
-        self.run_command(f"echo {marker}")
+        self.run_command(_POSIX.echo_marker(marker))
         assert marker in self.wait_for_output(marker)
 
     # ── MT-LOCAL-20: WSL startup has no "clear: command not found" error ────────
