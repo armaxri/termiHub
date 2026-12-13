@@ -58,13 +58,21 @@
 # (.github/workflows/windows-ssh-host.yml) runs it once per shell; the recipe
 # lives here so a scheduled run (main's copy of the workflow) runs develop's.
 #
+# 7. Repro-only mode (#6364 stress dispatch): with
+#    TERMIHUB_WINDOWS_SSH_RESIZE_REPRO_ONLY=1 the `bash` leg runs nothing but
+#    the SSH resize-then-type leg of core/tests/resize_input_repro.rs (control
+#    without the nudge and production with it), with the knobs the workflow
+#    passes through: TERMIHUB_RESIZE_INPUT_ROUNDS, TERMIHUB_RESIZE_INPUT_SSH_WAITS_MS
+#    and TERMIHUB_RESIZE_INPUT_SSH_LOAD=sftp-transfer. No agent build, no
+#    deploy; a failed repro fails the run.
+#
 # Usage:
 #   scripts/internal/run-windows-ssh-host-suite.sh <cmd|powershell|bash> [extra cargo test args...]
 
 set -euo pipefail
 
 usage() {
-  sed -n '3,62p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,70p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 case "${1:-}" in
@@ -275,6 +283,8 @@ report_6078() {
   # vs the nudge per grid, and the nudge echoed as text.
   block="${block}${block:+$'\n\n'}$(grep '^#6364 ssh probe:' "$log" || true)"
   block="${block}${block:+$'\n\n'}$(grep '^#6364 ssh mitigation:' "$log" || true)"
+  # The concurrent SFTP upload of a stress dispatch, when it ran.
+  block="${block}${block:+$'\n\n'}$(grep -E '^#6364 ssh load: (control|production):' "$log" || true)"
   [ -n "${block//[$'\n']/}" ] || {
     echo "#6078: the repro printed no table (it failed before reporting; see above)"
     return 0
@@ -304,6 +314,12 @@ die() {
   exit 1
 }
 
+REPRO_ONLY="${TERMIHUB_WINDOWS_SSH_RESIZE_REPRO_ONLY:-}"
+if [ "$REPRO_ONLY" = 1 ] && [ "$DEFAULT_SHELL" != bash ]; then
+  echo "error: TERMIHUB_WINDOWS_SSH_RESIZE_REPRO_ONLY=1 needs the bash DefaultShell (got $DEFAULT_SHELL)" >&2
+  exit 2
+fi
+
 PREVIOUS_SHELL="$(show_default_shell)" || die "could not read the OpenSSH DefaultShell (HKLM)"
 
 if [ "$DEFAULT_SHELL" = bash ]; then
@@ -314,12 +330,17 @@ fi
 # (#4175, release.yml / build-agents.*). The explicit --target keeps those
 # RUSTFLAGS off build scripts and proc macros and gives the build its own
 # target dir, so the `cargo test` builds below stay dynamic and are not rebuilt.
-HOST_TRIPLE="$(rustc -vV | awk '/^host:/ { print $2 }')"
-[ -n "$HOST_TRIPLE" ] || die "could not determine the Rust host triple"
-RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=+crt-static" \
-  cargo build --target "$HOST_TRIPLE" -p termihub-agent || die "could not build termihub-agent"
-AGENT_BIN="${CARGO_TARGET_DIR:-$REPO_ROOT/target}/$HOST_TRIPLE/debug/termihub-agent.exe"
-[ -f "$AGENT_BIN" ] || die "built agent not found at $AGENT_BIN"
+# Repro-only mode deploys nothing, so it needs no agent.
+up_args=()
+if [ "$REPRO_ONLY" != 1 ]; then
+  HOST_TRIPLE="$(rustc -vV | awk '/^host:/ { print $2 }')"
+  [ -n "$HOST_TRIPLE" ] || die "could not determine the Rust host triple"
+  RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=+crt-static" \
+    cargo build --target "$HOST_TRIPLE" -p termihub-agent || die "could not build termihub-agent"
+  AGENT_BIN="${CARGO_TARGET_DIR:-$REPO_ROOT/target}/$HOST_TRIPLE/debug/termihub-agent.exe"
+  [ -f "$AGENT_BIN" ] || die "built agent not found at $AGENT_BIN"
+  up_args=(--agent-binary "$AGENT_BIN")
+fi
 
 # Armed before `up`, so a half-started fixture is torn down too.
 trap teardown EXIT
@@ -327,9 +348,24 @@ set_default_shell "$DEFAULT_SHELL" || die "could not set the OpenSSH DefaultShel
 current_shell="$(show_default_shell)" || die "could not read back the OpenSSH DefaultShell"
 echo "OpenSSH DefaultShell: ${current_shell:-<unset> (cmd.exe)}"
 
-exports="$("$FIXTURE" up --agent-binary "$AGENT_BIN")" ||
+exports="$("$FIXTURE" up ${up_args[@]+"${up_args[@]}"})" ||
   die "native sshd fixture failed to come up (its log is above)"
 eval "$exports"
+
+# ---- Repro-only mode (#6364 stress dispatch): the SSH resize leg alone ----
+if [ "$REPRO_ONLY" = 1 ]; then
+  repro_log="$(mktemp)"
+  echo "#6364 repro-only: rounds=${TERMIHUB_RESIZE_INPUT_ROUNDS:-default}" \
+    "waits=${TERMIHUB_RESIZE_INPUT_SSH_WAITS_MS:-default}" \
+    "load=${TERMIHUB_RESIZE_INPUT_SSH_LOAD:-none}"
+  rc=0
+  TERMIHUB_RESIZE_INPUT_REPRO=1 TERMIHUB_NATIVE_SSHD_LOGIN_SHELL=gitbash \
+    cargo test -p termihub-core --features ssh --test resize_input_repro -- \
+    --test-threads=1 --show-output ssh_resize_then_type 2>&1 | tee "$repro_log" || rc=$?
+  report_6078 "$repro_log"
+  require_passed "$repro_log" ssh::ssh_resize_then_type
+  exit "$rc"
+fi
 
 # ---- Git Bash DefaultShell (#5015, #5523): core SSH tests, then the deploy ----
 if [ "$DEFAULT_SHELL" = bash ]; then
