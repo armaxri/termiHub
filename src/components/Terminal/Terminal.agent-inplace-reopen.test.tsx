@@ -284,6 +284,16 @@ describe("Terminal — agent reopens a replugged serial port in place (#7394)", 
     await until(() => write(term, echo) > 0);
     expect(xtermInstances[xtermInstances.length - 1]).toBe(term);
     expect(write(term, echo)).toBe(1);
+    // A dim divider marks the reopen, above the device's next output (#7484).
+    const dividers = term.writeln.mock.calls
+      .map((call, i) => ({
+        text: String(call[0]),
+        order: term.writeln.mock.invocationCallOrder[i],
+      }))
+      .filter((c) => c.text.includes("— reconnected "));
+    expect(dividers).toHaveLength(1);
+    const echoAt = term.write.mock.calls.findIndex((call) => call[0] === echo);
+    expect(dividers[0].order).toBeLessThan(term.write.mock.invocationCallOrder[echoAt]);
   });
 
   it("replays the local scrollback if the tab is rebuilt during the agent's loop", async () => {

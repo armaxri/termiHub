@@ -89,8 +89,8 @@ export interface StatusBarCollapseState {
 }
 
 const COMPACT_CLASS = "status-bar__slot--compact";
-/** Room for "+N" before the button was ever measured. */
-const DEFAULT_OVERFLOW_WIDTH = 40;
+/** Room for "N more" before the button was ever measured (#7484). */
+const DEFAULT_OVERFLOW_WIDTH = 64;
 
 function gapOf(el: Element | null): number {
   if (!el) return 0;
