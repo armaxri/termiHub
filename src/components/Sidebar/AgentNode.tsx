@@ -67,10 +67,9 @@ import {
   MenuSubContent,
   MenuSubTrigger,
 } from "@/components/ui";
-import type { StatusTone } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
-import { useAgentSetupStatus, type AgentSetupPhase } from "@/store/agentSetupStatus";
+import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useAgentListLoad } from "@/store/agentListLoad";
 import { frontendLog } from "@/utils/frontendLog";
 import { RemoteAgentDefinition } from "@/types/connection";
@@ -92,7 +91,6 @@ import { AgentListEmptyHint } from "./AgentListEmptyHint";
 import { copyCommand } from "@/components/Terminal/ConnectFailure";
 import { focusRequestForFailure } from "@/utils/connectFailureActions";
 import "@/components/ServiceListItem/ServiceListItem.css";
-import { connectionStateLabel } from "@/utils/statusLabel";
 import { resolveAgentUpdateState } from "@/utils/agentVersion";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
 import { AgentVersionBadge } from "@/components/AgentVersionBadge/AgentVersionBadge";
@@ -109,7 +107,7 @@ import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlo
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
 import { useTreeSelection } from "@/hooks/useTreeSelection";
 import { useRovingListNav } from "@/hooks/useRovingListNav";
-import { AgentTreeFilter, filterAgentTree } from "@/utils/agentTreeSearch";
+import { filterAgentTree } from "@/utils/agentTreeSearch";
 import { computeAgentTreeNodes, type AgentVisibleNode } from "@/utils/computeAgentTreeNodes";
 import { AgentSetupDialog } from "./AgentSetupDialog";
 import { UpdateAgentDialog } from "./UpdateAgentDialog";
@@ -157,7 +155,6 @@ import {
 } from "./TreeRow";
 import { TwoLineName } from "@/components/ui/TwoLineName";
 import { findMatchRange } from "@/utils/connectionSearch";
-import type { MatchRange } from "@/utils/textHighlight";
 import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { errorMessage } from "@/utils/errorMessage";
 import { openAgentDefinition } from "@/utils/openAgentDefinition";
@@ -173,283 +170,48 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useTreeDragSource } from "./treeDragSource";
 import { useStableCallback } from "@/hooks/useStableCallback";
+import {
+  agentRowPresentation,
+  agentSessionStatusLabel,
+  nextAgentRowFailureState,
+  type AgentRowFailureState,
+} from "./AgentNode/agentRowPresentation";
+import {
+  AGENT_HEADER_SELECTOR,
+  AGENT_TOGGLE_CLASS,
+  AGENT_TOGGLE_SELECTOR,
+  AGENT_TOOLTIP_GAP,
+  agentHeaderTooltipLines,
+  agentListScope,
+  distanceToHeaderEnd,
+} from "./AgentNode/agentHeaderHelpers";
+import {
+  agentDefinitionHighlight,
+  bucketAgentTree,
+  NO_AGENT_DEFINITIONS,
+  NO_AGENT_FOLDERS,
+  type AgentItemNavProps,
+  type AgentTreeBuckets,
+  type AgentTreeNavProps,
+} from "./AgentNode/agentTreeModel";
+import { MarkedText } from "./AgentNode/MarkedText";
+
+export {
+  agentRowPresentation,
+  agentSessionStatusLabel,
+  type AgentRowPresentation,
+} from "./AgentNode/agentRowPresentation";
+export { agentHeaderTooltip, agentHeaderTooltipLines } from "./AgentNode/agentHeaderHelpers";
+export { agentDefinitionHighlight, bucketAgentTree } from "./AgentNode/agentTreeModel";
 
 const EMPTY_SESSIONS: AgentSessionInfo[] = [];
 const EMPTY_DEFINITIONS: AgentDefinitionInfo[] = [];
 const EMPTY_FOLDERS: AgentFolderInfo[] = [];
 const NO_SERIAL_PORTS: string[] = [];
 
-/**
- * The agent header's hover help (#5770): the name, then the address and the
- * agent version. The header itself shows only the name, the state dot and a
- * version badge when an update needs attention. Shown in the shared tooltip,
- * leading with the full name (#6466).
- */
-export function agentHeaderTooltipLines(
-  agent: Pick<RemoteAgentDefinition, "name" | "config">,
-  version?: string
-): string[] {
-  const lines = [
-    agent.name,
-    tf("agent.tooltip.address", {
-      user: agent.config.username,
-      host: agent.config.host,
-      port: agent.config.port,
-    }),
-  ];
-  if (version) lines.push(tf("agent.tooltip.version", { version }));
-  return lines;
-}
-
-/** {@link agentHeaderTooltipLines} as one text, a line each. */
-export function agentHeaderTooltip(
-  agent: Pick<RemoteAgentDefinition, "name" | "config">,
-  version?: string
-): string {
-  return agentHeaderTooltipLines(agent, version).join("\n");
-}
-
-/** Gap in px between the agent header's end and its tooltip. */
-const AGENT_TOOLTIP_GAP = 6;
-
-/**
- * How far the agent header's tooltip sits from its name: beside the header's
- * end, so it never covers the header's actions or the rows below (#6063).
- */
-function distanceToHeaderEnd(name: HTMLElement | null): number {
-  const header = name?.closest(".connection-list__group-header");
-  if (!name || !header) return AGENT_TOOLTIP_GAP;
-  const rest = header.getBoundingClientRect().right - name.getBoundingClientRect().right;
-  return Math.max(0, rest) + AGENT_TOOLTIP_GAP;
-}
-
-/** A live agent session's status as a marker word (`exited` → `Exited`). */
-export function agentSessionStatusLabel(status: string): string {
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
-/** How an agent row presents its connection state (#5621). */
-export interface AgentRowPresentation {
-  /** Dot tone from the shared `--state-*` palette. */
-  tone: StatusTone;
-  /** Non-colour state word for the dot's accessible name and tooltip. */
-  label: string;
-  /**
-   * The inline header action a not-connected agent offers, if any.
-   * `installing` is no action but the "Installing…" marker (#5906).
-   */
-  action: "connect" | "reconnect" | "setup" | "installing" | null;
-}
-
-/**
- * Presentation of an agent row's connection state. A connected / (re)connecting
- * agent uses its live tone. A not-connected agent is **neutral** ("Not
- * connected", grey dot, "Connect") unless something actually went wrong —
- * `failed` (a stored `lastError`, a failed connect attempt, or an unexpected
- * drop) — and only then reads as the red "Connection failed" with "Reconnect"
- * (the one connection-state wording, #6159).
- * An agent whose host has no termiHub agent yet (`notInstalled`) is an
- * expected first-run state, not a failure (#5851): neutral, "Agent not
- * installed", with "Set up agent" as its action.
- * While a setup installs the agent (`setupPhase`), the row reads "Installing…";
- * once it succeeded, the neutral "Not connected" + "Connect", whatever the
- * connect that offered the setup left behind (#5906). A setup whose outcome
- * could not be checked (#5992) reads as neither installed nor failed: neutral,
- * "Setup outcome unknown", with the action the row offered before the setup.
- * Any unknown state is treated as not connected.
- */
-export function agentRowPresentation(
-  connectionState: string,
-  failed: boolean,
-  notInstalled = false,
-  setupPhase?: AgentSetupPhase
-): AgentRowPresentation {
-  if (connectionState === "connected") {
-    return { tone: "connected", label: connectionStateLabel("connected"), action: null };
-  }
-  if (connectionState === "connecting" || connectionState === "reconnecting") {
-    return { tone: "connecting", label: connectionStateLabel(connectionState), action: null };
-  }
-  if (setupPhase === "installing") {
-    return { tone: "connecting", label: "Installing…", action: "installing" };
-  }
-  if (setupPhase === "installed") {
-    return { tone: "disabled", label: connectionStateWord("notConnected"), action: "connect" };
-  }
-  if (setupPhase === "unknown") {
-    const action = notInstalled ? "setup" : failed ? "reconnect" : "connect";
-    return { tone: "disabled", label: "Setup outcome unknown", action };
-  }
-  if (notInstalled) {
-    return { tone: "disabled", label: "Agent not installed", action: "setup" };
-  }
-  return failed
-    ? { tone: "disconnected", label: connectionStateLabel("disconnected"), action: "reconnect" }
-    : { tone: "disabled", label: connectionStateWord("notConnected"), action: "connect" };
-}
-
-/**
- * Local failure tracking for an agent row (#5621): `prev` is the last seen
- * `connectionState`, `failed` marks a failed connect attempt or an unexpected
- * drop, and `userEnded` marks a disconnect / shutdown / cancel the user asked
- * for, so the `disconnected` that follows is not mistaken for a drop.
- */
-interface AgentRowFailureState {
-  prev: string;
-  failed: boolean;
-  userEnded: boolean;
-  /** The last connect found no agent on the host (#5851). */
-  notInstalled: boolean;
-}
-
-/** The next {@link AgentRowFailureState} once `connectionState` changes. */
-function nextAgentRowFailureState(
-  state: AgentRowFailureState,
-  connectionState: string
-): AgentRowFailureState {
-  if (connectionState === "connected") {
-    return { prev: connectionState, failed: false, userEnded: false, notInstalled: false };
-  }
-  const dropped =
-    connectionState === "disconnected" &&
-    (state.prev === "connected" || state.prev === "reconnecting") &&
-    !state.userEnded;
-  return {
-    ...state,
-    prev: connectionState,
-    failed: state.failed || dropped,
-    // The user's intent covers exactly the transition it caused.
-    userEnded: connectionState === "disconnected" ? false : state.userEnded,
-  };
-}
-
-/**
- * Shared roving-tabindex / filter plumbing threaded through the agent tree so
- * every row participates in keyboard navigation and search filtering (#1379),
- * mirroring the Connections tree. Roving focus + type-ahead are driven by the
- * shared {@link useRovingListNav} hook over the flattened visible node list.
- */
-interface AgentTreeNavProps {
-  /** Active search filter, or `null` when no query is entered. */
-  filter: AgentTreeFilter | null;
-  /**
-   * The normalized query whose match each row highlights (#6848); empty for
-   * none. Set even when `filter` is not (a name-matched agent shows its whole
-   * tree), so matching rows inside it still show why they match.
-   */
-  highlightQuery: string;
-  /** Roving-tabindex active index into the flattened visible node list. */
-  activeIndex: number;
-  /** Flattened-list index of a node by id (`-1` when not currently visible). */
-  getNodeIndex: (id: string) => number;
-  /** Stable per-index ref callback wiring a row into the roving-nav hook. */
-  getRowRef: (index: number) => (el: HTMLButtonElement | null) => void;
-  /** Keyboard handler for a tree row, keyed by its node id. */
-  onTreeKeyDown: (event: React.KeyboardEvent, nodeId: string) => void;
-  /** Sync the roving active index when a row gains DOM focus. */
-  onRowFocus: (index: number) => void;
-  /** Toggle a folder's expansion (suppressed while a filter is active). */
-  onToggleFolder: (folderId: string) => void;
-}
-
-/** Roving-nav props needed by a leaf (definition) row. */
-interface AgentItemNavProps extends Pick<
-  AgentTreeNavProps,
-  "getRowRef" | "onTreeKeyDown" | "onRowFocus"
-> {
-  /** The row's index in the flattened visible node list. */
-  rowIndex: number;
-  /** Whether the row is the roving-tabindex stop (`tabIndex` 0). */
-  tabStop: boolean;
-}
-
-/**
- * An agent's folders and definitions bucketed by parent folder (#6623), built
- * once per change of the lists, so a folder finds its children by lookup
- * instead of filtering all of the agent's items on every render. Key `null` =
- * the agent's root.
- */
-interface AgentTreeBuckets {
-  foldersByParent: ReadonlyMap<string | null, AgentFolderInfo[]>;
-  definitionsByFolder: ReadonlyMap<string | null, AgentDefinitionInfo[]>;
-}
-
-const NO_AGENT_FOLDERS: AgentFolderInfo[] = [];
-const NO_AGENT_DEFINITIONS: AgentDefinitionInfo[] = [];
-
-function pushToBucket<T>(map: Map<string | null, T[]>, key: string | null, item: T): void {
-  const bucket = map.get(key);
-  if (bucket) bucket.push(item);
-  else map.set(key, [item]);
-}
-
-/** Buckets an agent's folders and definitions by their parent folder (#6623). */
-export function bucketAgentTree(
-  folders: AgentFolderInfo[],
-  definitions: AgentDefinitionInfo[]
-): AgentTreeBuckets {
-  const foldersByParent = new Map<string | null, AgentFolderInfo[]>();
-  for (const folder of folders) pushToBucket(foldersByParent, folder.parentId ?? null, folder);
-  const definitionsByFolder = new Map<string | null, AgentDefinitionInfo[]>();
-  for (const def of definitions) pushToBucket(definitionsByFolder, def.folderId ?? null, def);
-  return { foldersByParent, definitionsByFolder };
-}
-
 /** Icon for a session/connection type string — the shared type glyph (#5622). */
 function SessionTypeIcon({ type, size = ICON_SIZE.sm }: { type: string; size?: number }) {
   return <ConnectionTypeIcon type={type} size={size} />;
-}
-
-/** Class of an agent header's expand/collapse toggle (its focusable control). */
-const AGENT_TOGGLE_CLASS = "connection-list__group-toggle";
-/** Every agent header in the Remote Agents section. */
-const AGENT_HEADER_SELECTOR = ".connection-list__group-header--agent";
-/** Every agent header's toggle, in section order. */
-const AGENT_TOGGLE_SELECTOR = `${AGENT_HEADER_SELECTOR} .${AGENT_TOGGLE_CLASS}`;
-
-/**
- * The list holding every agent header — the focus-rescue scope of an agent
- * delete (#5248): the Remote Agents list (`data-agent-list`), or the element
- * the agent node is rendered into when it stands alone. Never the document, or
- * the rescue would land on an unrelated header.
- */
-function agentListScope(header: HTMLElement): Element | undefined {
-  return (
-    header.closest("[data-agent-list]") ??
-    header.closest('[data-testid^="agent-node-"]')?.parentElement ??
-    undefined
-  );
-}
-
-// ── Agent connection item ────────────────────────────────────────────
-
-/**
- * `text` with its `match` wrapped in a `<mark>` (#6848), the way a saved row's
- * description shows its match (#6840); the plain text without one.
- */
-function MarkedText({ text, match }: { text: string; match: MatchRange | null }) {
-  if (!match) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, match.start)}
-      <mark className="connection-tree__match">{text.slice(match.start, match.end)}</mark>
-      {text.slice(match.end)}
-    </>
-  );
-}
-
-/**
- * What a filter matched in an agent definition's row (#6848): its name, or
- * else its description, like a saved row (#6840). Empty query: nothing.
- */
-export function agentDefinitionHighlight(
-  definition: AgentDefinitionInfo,
-  query: string
-): { name: MatchRange | null; description: MatchRange | null } {
-  const name = query ? findMatchRange(definition.name, query) : null;
-  const description =
-    !name && query && definition.description ? findMatchRange(definition.description, query) : null;
-  return { name, description };
 }
 
 interface AgentConnectionItemProps extends AgentItemNavProps {
