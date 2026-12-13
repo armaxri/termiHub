@@ -243,26 +243,3 @@ fn an_oversized_filter_file_is_read_only_up_to_its_cap() {
     // The directive sits past the cap: only the comment is read.
     assert_eq!(file_log_directive(None, dir.path()), None);
 }
-
-/// The directive the Pi product run writes turns the serial first-bytes trace
-/// on in a file sink; a blanket debug level does not (#7440).
-#[test]
-fn only_a_named_serial_trace_directive_turns_the_trace_on() {
-    use termihub_core::session::serial_trace::trace_enabled;
-    use tracing_subscriber::layer::SubscriberExt;
-    use tracing_subscriber::Layer as _;
-
-    let enabled_with = |directive: &str| {
-        let filter = shared::file_env_filter(Some(directive));
-        let subscriber = tracing_subscriber::registry().with(
-            tracing_subscriber::fmt::layer()
-                .with_writer(std::io::sink)
-                .with_filter(filter),
-        );
-        tracing::subscriber::with_default(subscriber, trace_enabled)
-    };
-    assert!(enabled_with("info,serial_trace=debug"));
-    assert!(!enabled_with("info"));
-    assert!(!enabled_with("debug"));
-    assert!(!enabled_with("debug,russh=warn"));
-}

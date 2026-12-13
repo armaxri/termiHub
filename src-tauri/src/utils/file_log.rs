@@ -111,14 +111,19 @@ pub fn env_filter_for_level(level: &str) -> Option<EnvFilter> {
 /// that names `russh` explicitly still wins while one that does not stays
 /// clamped. An unrecognized `persisted_level` falls through to the default.
 pub fn file_env_filter_with(persisted_level: Option<&str>) -> EnvFilter {
-    if let Ok(directive) = std::env::var(FILE_LOG_ENV) {
-        if !directive.trim().is_empty() {
-            return shared::file_env_filter(Some(&directive));
-        }
+    if let Some(directive) = file_log_env_directive() {
+        return shared::file_env_filter(Some(&directive));
     }
     persisted_level
         .and_then(env_filter_for_level)
         .unwrap_or_else(|| shared::file_env_filter(None))
+}
+
+/// The startup override in [`FILE_LOG_ENV`], when it is set and not blank.
+pub fn file_log_env_directive() -> Option<String> {
+    std::env::var(FILE_LOG_ENV)
+        .ok()
+        .filter(|directive| !directive.trim().is_empty())
 }
 
 /// Reload handle for the file sink's per-layer [`EnvFilter`] (OBS-009).

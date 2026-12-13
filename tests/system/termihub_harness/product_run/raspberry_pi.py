@@ -76,6 +76,36 @@ def occurrences(text: str, marker: str) -> int:
     return (text or "").count(marker) if marker else 0
 
 
+#: The line a persistent agent tab writes when it reattached its own, still
+#: running session (``drop.separator.resumed``, #7450) …
+RESUMED_TEXT = "session resumed"
+#: … and the lines that mean the reconnect started a new one instead
+#: (``drop.separator.newSession`` / ``reconnectedSession`` / ``reconnectedShell``).
+NEW_SESSION_TEXTS = ("new session", "new remote shell")
+
+
+def resumed_marker_problems(text: str, marker: str) -> list[str]:
+    """Whether a reconnected tab says its session was resumed (#7457).
+
+    ``text`` is the tab's terminal text, ``marker`` an output line printed
+    before the reconnect. The "session resumed" line must stand below that
+    kept marker, and no "new session" / "new remote shell" line may show.
+    """
+    lines = (text or "").splitlines()
+    kept = next((i for i, ln in enumerate(lines) if ln.strip() == marker), None)
+    if kept is None:
+        return [f"the marker line {marker!r} is gone"]
+    problems: list[str] = []
+    if not any(RESUMED_TEXT in ln for ln in lines[kept + 1 :]):
+        problems.append(f"no {RESUMED_TEXT!r} line below the marker")
+    problems += [
+        f"the tab says {ln.strip()!r}"
+        for ln in lines
+        if any(t in ln for t in NEW_SESSION_TEXTS)
+    ]
+    return problems
+
+
 def meminfo_total_kb(text: str) -> Optional[int]:
     """``MemTotal`` from ``/proc/meminfo`` text, in kB, or ``None``."""
     match = re.search(r"^MemTotal:\s+(\d+)\s*kB\s*$", text or "", re.MULTILINE)

@@ -71,6 +71,7 @@ from termihub_harness.product_run.raspberry_pi import (
     pi_memory_problems,
     pi_ssh,
     replug_mode,
+    resumed_marker_problems,
     save_agent_logs,
     serial_identity_problems,
     serial_trace_lines,
@@ -413,8 +414,14 @@ class TestProductRunRaspberryPi(
                       timeout=60.0, what="the background session on the agent")
             tab = self._attached_tab(def_id)
             self.wait_for_output(marker, tab_id=tab, timeout=30.0)
+            # #7457: the tab says "session resumed" under the kept scrollback, never
+            # "new session" / "new remote shell".
+            resumed = resumed_marker_problems(
+                self.wait_for_output("session resumed", tab_id=tab, timeout=30.0), marker
+            )
             pid = self.shell_output(tab, "echo $$").split()[-1]
-            self.evidence(f"marker kept; shell PID {pid} (before {self.state['persist_pid']})")
+            self.evidence(f"marker kept; shell PID {pid} (before {self.state['persist_pid']}); "
+                          f"resumed marker problems {resumed}")
             try:
                 # The host's chips come back on the re-attached tab (#7452).
                 self.switch_to_tab(tab)
@@ -424,6 +431,7 @@ class TestProductRunRaspberryPi(
             finally:
                 self.driver.terminal_input("exit", tab_id=tab)  # leave no background shell behind
             assert pid == self.state["persist_pid"], "the reconnect started a fresh shell"
+            assert not resumed, resumed
             problems = monitoring_chip_problems(chips)
             assert not problems, problems
 

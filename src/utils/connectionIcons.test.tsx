@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { getDefaultIconInfo } from "./connectionIcons";
+import { getConnectionTypeIconInfo, getDefaultIconInfo } from "./connectionIcons";
 import type { ConnectionConfig } from "@/types/terminal";
-import { BicepsFlexed, GitBranch, Terminal, Server } from "lucide-react";
+import { BicepsFlexed, Cable, GitBranch, Terminal, Server } from "lucide-react";
 
 describe("getDefaultIconInfo", () => {
   it("resolves icon from 'shell' key", () => {
@@ -108,21 +108,54 @@ describe("getDefaultIconInfo", () => {
     expect(info.component).toBe(Terminal);
   });
 
-  it("returns Server icon for remote-session with sessionType=serial", () => {
+  it("returns the serial (cable) icon for remote-session with sessionType=serial (#7456)", () => {
     const config: ConnectionConfig = {
       type: "remote-session",
       config: { agentId: "a1", sessionType: "serial", serialPort: "/dev/ttyS0" },
     };
     const info = getDefaultIconInfo(config);
-    expect(info.component).toBe(Server);
+    expect(info.component).toBe(Cable);
+    expect(info.id).toBe("cable");
   });
 
-  it("returns Server icon for remote-session with no sessionType", () => {
+  it("gives an agent serial session the same icon as a local serial connection (#7456)", () => {
+    const agentSerial = getDefaultIconInfo({
+      type: "remote-session",
+      config: { agentId: "a1", sessionType: "serial" },
+    });
+    expect(agentSerial).toEqual(getConnectionTypeIconInfo("serial"));
+  });
+
+  it("never draws the agent Server icon for a session under an agent (#7456)", () => {
+    for (const sessionType of [undefined, "serial", "shell", "something-new"]) {
+      const info = getDefaultIconInfo({
+        type: "remote-session",
+        config: sessionType ? { agentId: "a1", sessionType } : { agentId: "a1" },
+      });
+      expect(info.component).not.toBe(Server);
+    }
+  });
+
+  it("returns the terminal icon for remote-session with no sessionType", () => {
     const config: ConnectionConfig = {
       type: "remote-session",
       config: { agentId: "a1" },
     };
     const info = getDefaultIconInfo(config);
+    expect(info.component).toBe(Terminal);
+  });
+
+  it("keeps the Server icon for the agent itself (type=remote)", () => {
+    const config: ConnectionConfig = { type: "remote", config: { host: "pi" } };
+    const info = getDefaultIconInfo(config);
     expect(info.component).toBe(Server);
+  });
+
+  it("maps a remote connection with sessionType=serial to the serial icon (#7456)", () => {
+    const config: ConnectionConfig = {
+      type: "remote",
+      config: { host: "pi", sessionType: "serial" },
+    };
+    expect(getDefaultIconInfo(config).component).toBe(Cable);
   });
 });

@@ -316,31 +316,43 @@ fn init_tracing(format: StderrLogFormat, role: file_log::AgentRole) {
     let file = file_log::open(role);
     let want_stderr = mirror_to_stderr(role, file.is_ok());
 
-    let plain_layer = (want_stderr && format == StderrLogFormat::Plain).then(|| {
-        tracing_subscriber::fmt::layer()
-            .with_writer(std::io::stderr)
-            .with_filter(stderr_env_filter(format))
-    });
-    let framed_layer = (want_stderr && format == StderrLogFormat::Framed).then(|| {
-        termihub_agent::log_frame::FramedStderrLayer::new(std::io::stderr)
-            .with_filter(stderr_env_filter(format))
-    });
-    let registry = tracing_subscriber::registry()
-        .with(plain_layer)
-        .with(framed_layer);
+    // Only the layers this role uses, in a `Vec` — never an `Option` layer left
+    // `None`. A `None` layer answers every callsite with `Interest::always()`,
+    // which makes `tracing::enabled!` say yes to any target without asking the
+    // file layer's filter: the serial first-bytes trace then read the agent as
+    // running at a blanket `debug` and stayed off, and the file layer dropped
+    // records on stale per-layer filter state (#7440).
+    let mut layers: Vec<Box<dyn Layer<tracing_subscriber::Registry> + Send + Sync>> = Vec::new();
+    if want_stderr {
+        match format {
+            StderrLogFormat::Plain => layers.push(Box::new(
+                tracing_subscriber::fmt::layer()
+                    .with_writer(std::io::stderr)
+                    .with_filter(stderr_env_filter(format)),
+            )),
+            StderrLogFormat::Framed => layers.push(Box::new(
+                termihub_agent::log_frame::FramedStderrLayer::new(std::io::stderr)
+                    .with_filter(stderr_env_filter(format)),
+            )),
+        }
+    }
 
     match file {
         Ok(file) => {
             let path = file.path();
-            let file_layer = tracing_subscriber::fmt::layer()
-                .with_ansi(false)
-                .with_writer(file)
-                .with_filter(file_log::file_env_filter());
-            registry.with(file_layer).init();
-            info!("agent log file at {}", path.display());
+            let filter = file_log::file_env_filter();
+            let directive = filter.to_string();
+            layers.push(Box::new(
+                tracing_subscriber::fmt::layer()
+                    .with_ansi(false)
+                    .with_writer(file)
+                    .with_filter(filter),
+            ));
+            tracing_subscriber::registry().with(layers).init();
+            info!(filter = %directive, "agent log file at {}", path.display());
         }
         Err(e) => {
-            registry.init();
+            tracing_subscriber::registry().with(layers).init();
             tracing::warn!(
                 "could not open the agent log file at {}: {e}; logging to stderr only",
                 file_log::log_file_path(role).display()
@@ -583,5 +595,118 @@ mod tests {
         let out = String::from_utf8(buf.lock().unwrap().clone()).unwrap();
         assert!(!out.contains("seqn"), "{out}");
         assert!(out.contains("kept"), "{out}");
+    }
+
+    /// Env var that turns [`real_init_child`] from a no-op into the child half
+    /// of [`real_init_logs_the_serial_trace_when_asked_for`].
+    const INIT_CHILD_ROLE: &str = "TERMIHUB_TEST_7440_INIT_ROLE";
+
+    /// Child process: install the agent's real global subscriber for the role
+    /// in [`INIT_CHILD_ROLE`] exactly as `main` does, then trace one serial
+    /// session. Its own process, so the subscriber is the global default and
+    /// tracing's callsite interest is decided by it alone, as in the real
+    /// binary.
+    #[test]
+    #[ignore = "helper: real_init_logs_the_serial_trace_when_asked_for"]
+    fn real_init_child() {
+        use termihub_core::session::serial_trace::{self, SerialTrace, TracePoint};
+        let Ok(role) = std::env::var(INIT_CHILD_ROLE) else {
+            return;
+        };
+        let (format, role) = match role.as_str() {
+            "stdio" => (StderrLogFormat::Framed, file_log::AgentRole::Stdio),
+            "listen" => (StderrLogFormat::Plain, file_log::AgentRole::Listen),
+            "daemon" => (StderrLogFormat::Plain, file_log::AgentRole::Daemon),
+            "registry" => (StderrLogFormat::Plain, file_log::AgentRole::Registry),
+            other => panic!("unknown role {other}"),
+        };
+        init_tracing(format, role);
+        // The daemon's own trace and the worker's registry, as the real hops
+        // start them.
+        let trace = SerialTrace::begin("dev-7440-session");
+        serial_trace::sessions().begin("dev-7440-session");
+        if let Some(trace) = trace {
+            trace.record(TracePoint::PortWrite, b"hello1\r");
+        }
+        serial_trace::sessions().record("dev-7440-session", TracePoint::WorkerOutput, b"hello1\r");
+        info!("child done");
+    }
+
+    /// Run [`real_init_child`] for `role` with its agent config in `dir` and
+    /// `filter` as the `log-filter` file; the text of the role's log file.
+    fn log_of_real_init(role: &str, filter: Option<&str>) -> String {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("termihub-agent");
+        std::fs::create_dir_all(&config).unwrap();
+        if let Some(filter) = filter {
+            std::fs::write(config.join(file_log::FILE_LOG_FILTER_FILE), filter).unwrap();
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "tests::real_init_child",
+                "--nocapture",
+            ])
+            .env(INIT_CHILD_ROLE, role)
+            .env("HOME", dir.path())
+            .env("XDG_CONFIG_HOME", dir.path())
+            .env_remove("RUST_LOG")
+            .env_remove("TERMIHUB_AGENT_FILE_LOG")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success(), "child for {role} failed: {status}");
+        let logs = config.join("logs");
+        let mut text = String::new();
+        for entry in std::fs::read_dir(&logs).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if name.starts_with(&format!("termihub-agent-{role}-")) {
+                text.push_str(&std::fs::read_to_string(&path).unwrap());
+            }
+        }
+        // The broken init also dropped the record after each trace check.
+        assert!(
+            text.contains("child done"),
+            "the {role} log in {logs:?} lost the last record:\n{text}"
+        );
+        text
+    }
+
+    /// With `info,serial_trace=debug` in the `log-filter` file, every agent
+    /// role's real logging init writes the serial first-bytes trace to its log
+    /// file; with none, or a blanket `debug`, it writes none (#7440). Run in
+    /// child processes: an in-process check of `trace_enabled` under a scoped
+    /// subscriber depends on what other tests' subscribers did to tracing's
+    /// callsite interest cache, and flaked next to the e2e trace test. The Pi
+    /// run logged nothing at any hop because `init_tracing` installed `None`
+    /// layers, which a subscriber built in a test never had.
+    #[test]
+    fn real_init_logs_the_serial_trace_when_asked_for() {
+        for role in ["stdio", "listen", "daemon", "registry"] {
+            let text = log_of_real_init(role, Some("info,serial_trace=debug\n"));
+            for point in ["core.port_write", "worker.output"] {
+                assert!(
+                    text.lines().any(|l| l.contains("serial_trace")
+                        && l.contains(&format!("point=\"{point}\""))
+                        && l.contains("bytes=hello1\\r")),
+                    "no {point} trace in the {role} log:\n{text}"
+                );
+            }
+            assert!(
+                text.lines()
+                    .any(|l| l.contains("agent log file at") && l.contains("serial_trace=debug")),
+                "{role} log does not name its filter:\n{text}"
+            );
+            for quiet in [None, Some("debug\n"), Some("debug,russh=warn\n")] {
+                let text = log_of_real_init(role, quiet);
+                assert!(
+                    !text.contains("serial_trace"),
+                    "{role} traced with {quiet:?}:\n{text}"
+                );
+            }
+        }
     }
 }

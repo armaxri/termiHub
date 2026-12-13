@@ -87,4 +87,12 @@ describe("TabConnectionIcon", () => {
     act(() => seedAgentsRegion({ agentDefinitions: { "agent-1": [] } }));
     expect(container.querySelector("svg")?.getAttribute("data-icon-color")).toBeNull();
   });
+  it("draws the serial (cable) glyph for an agent-hosted serial tab, not Server (#7456)", () => {
+    const serialConfig: ConnectionConfig = {
+      type: "remote-session",
+      config: { agentId: "agent-1", sessionType: "serial", serialPort: "/dev/ttyUSB0" },
+    };
+    act(() => root.render(<TabConnectionIcon tab={{ config: serialConfig }} />));
+    expect(container.querySelector("svg")?.getAttribute("data-icon")).toBe("cable");
+  });
 });
