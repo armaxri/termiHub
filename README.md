@@ -186,6 +186,7 @@ Prefer to build it yourself? See [Development](#development) below.
   - **Dynamic** (`ssh -D`) — use the SSH server as a SOCKS proxy for many destinations, e.g. to browse an internal network
 - **Jump hosts** — Connect through one or more bastion hosts (`ProxyJump`-style chains)
 - **X11 forwarding** — Forward remote GUI applications to your local X server
+- **Choose the remote shell** — **Advanced ▸ Shell** starts a different shell than your account's login shell (like `ssh -t host zsh`; `zsh -l` for a login shell). Empty starts the login shell
 - **System monitoring** — Real-time CPU, memory, swap, disk, and network throughput stats for remote hosts
 
 <p align="center">
