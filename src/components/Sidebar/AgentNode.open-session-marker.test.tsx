@@ -125,14 +125,17 @@ const DESKTOP_SESSION_ID = "desk-1";
 
 setupAgentsRegion();
 
-function openAgentTab(): string {
+function openAgentTab(
+  sessionId: string | null = DESKTOP_SESSION_ID,
+  title = "Build Shell"
+): string {
   return useAppStore
     .getState()
     .addTab(
-      "Build Shell",
+      title,
       "remote-session",
       { type: "remote-session", config: { agentId: AGENT_ID, sessionType: "shell" } },
-      { contentType: "terminal", sessionId: DESKTOP_SESSION_ID }
+      { contentType: "terminal", sessionId }
     );
 }
 
@@ -189,7 +192,7 @@ describe("AgentNode — the session an open tab shows (#5960)", () => {
     openAgentTab();
     await renderNode();
 
-    expect(mockAgentSessionIds).toHaveBeenCalledWith([DESKTOP_SESSION_ID]);
+    expect(mockAgentSessionIds).toHaveBeenCalledWith([DESKTOP_SESSION_ID], []);
     const marker = container.querySelector(
       `[data-testid="agent-session-open-${AGENT_SESSION_ID}"]`
     );
@@ -243,5 +246,57 @@ describe("AgentNode — the session an open tab shows (#5960)", () => {
     await renderNode();
     expect(mockAgentSessionIds).not.toHaveBeenCalled();
     expect(container.querySelector('[data-testid^="agent-session-open-"]')).toBeNull();
+  });
+
+  // #7452: after an agent Disconnect the tab ends (no desktop session) while
+  // the agent runs its session on and lists it here. The row must name that
+  // tab, and say it is disconnected, instead of looking unrelated to any tab.
+  it("links the row to a tab the agent Disconnect ended and says it is disconnected", async () => {
+    const setActiveTab = vi.fn();
+    const tabId = openAgentTab(null);
+    useAppStore.setState({ setActiveTab });
+    mockAgentSessionIds.mockResolvedValue({ [tabId]: AGENT_SESSION_ID });
+    await renderNode();
+
+    expect(mockAgentSessionIds).toHaveBeenCalledWith([], [tabId]);
+    const marker = container.querySelector(
+      `[data-testid="agent-session-open-${AGENT_SESSION_ID}"]`
+    );
+    expect(marker?.getAttribute("aria-label")).toBe("Open in a disconnected tab");
+
+    act(() => {
+      row(AGENT_SESSION_ID).click();
+    });
+    expect(setActiveTab).toHaveBeenCalledWith(tabId, expect.any(String));
+  });
+
+  it("agrees with both tabs across an agent drop and reconnect", async () => {
+    // A background (persistent) tab that re-attached, and a plain tab the
+    // Disconnect ended.
+    openAgentTab(DESKTOP_SESSION_ID);
+    const plain = openAgentTab(null, "Logs");
+    mockAgentSessionIds.mockImplementation((sessionIds: string[], tabIds: string[]) => {
+      const ids: Record<string, string> = {};
+      if (sessionIds.includes(DESKTOP_SESSION_ID)) ids[DESKTOP_SESSION_ID] = AGENT_SESSION_ID;
+      if (sessionIds.includes("desk-2")) ids["desk-2"] = OTHER_SESSION_ID;
+      if (tabIds.includes(plain)) ids[plain] = OTHER_SESSION_ID;
+      return Promise.resolve(ids);
+    });
+    await renderNode();
+
+    const label = (sid: string) =>
+      container
+        .querySelector(`[data-testid="agent-session-open-${sid}"]`)
+        ?.getAttribute("aria-label");
+    expect(label(AGENT_SESSION_ID)).toBe("Open in a tab");
+    expect(label(OTHER_SESSION_ID)).toBe("Open in a disconnected tab");
+
+    // The plain tab's Reconnect resumes its session under a new desktop id.
+    await act(async () => {
+      useAppStore.getState().setTabSessionId(plain, "desk-2");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(label(OTHER_SESSION_ID)).toBe("Open in a tab");
   });
 });
