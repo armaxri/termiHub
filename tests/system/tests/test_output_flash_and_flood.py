@@ -17,7 +17,9 @@ Retires two "watch the screen" release checks into plain asserts:
   samples the resident memory of the test app **and its WebView processes** by
   the app's own PID (``termihub_harness.process_sampler``) and times bridge
   round trips, which run on the WebView's JS thread, as the responsiveness
-  probe. Then Ctrl+C must stop the output promptly and give a prompt back.
+  probe. Then Ctrl+C must stop the output promptly and give a prompt back. A
+  warm-up flood of the same length runs first, so the memory grade measures
+  what a flood *adds* once the WebView's high-water mark is reached (#6353).
 
 MT-LOCAL-03 (the WSL variant of the flash grade) stays guided: the only CI job
 that runs the desktop app against a real WSL distribution grades the spawns
@@ -64,6 +66,7 @@ from termihub_harness.process_sampler import (
     ProcessTreeSampler,
     mib,
     percentile,
+    rss_by_name,
     windowed_growth,
 )
 
@@ -102,13 +105,47 @@ SETTLE_QUIET_MS = 1500.0
 # grades". RSS on macOS swings widely between runs (−185 to +338 MiB: WKWebView
 # process attribution and memory compression), Linux WebKitGTK under Xvfb is
 # slow, so the memory and latency ceilings are per OS.
+#
+# Warm-up flood (#6353). One 30 s flood on a fresh app is not a leak probe on
+# macOS: WKWebView grows to a high-water mark it keeps. Growth across a single
+# flood, from 47 first attempts in the develop nightlies 43429470285 to
+# 49022969329 (bulk-macos lane):
+#
+#   * Bimodal: 27 rounds grew 53–322 MiB, 20 grew 418–646 MiB. 15 rounds were
+#     over 500 and two over the 600 bound (600.3 and 646.0, both absorbed by
+#     the rerun).
+#   * Bounded, not runaway: the high rounds all ended at 1277–1449 MiB in total
+#     (median 1348), whatever they started from. The 12 rounds that started at
+#     1000 MiB or more (memory left by earlier tests) grew 67–322 MiB and ended
+#     at 1400 at most.
+#   * The two reruns started right after a failed 30 s flood, at 1555 and 1524
+#     MiB (the closed tab's memory was not returned to the OS). A second flood
+#     added 4.3 and 74.8 MiB. A leak would have added another ~600 MiB.
+#
+# Linux (56 rounds: −16 to 202 MiB) and Windows (51 rounds: 12 to 178 MiB) grow
+# far less and are unimodal. The app's own buffers are bounded: xterm keeps
+# 10000 scrollback lines and the output tap 64 KiB per tab.
+#
+# So the test first floods for WARMUP_SECONDS, Ctrl+Cs it and waits for the
+# prompt, then grades the memory growth of a second flood. A real leak grows
+# on every flood and still fails the bound; a high-water mark is reached in the
+# warm-up. The warm-up's growth is recorded (``warmup_growth_mib``), not graded.
+# The bounds are unchanged: re-size them once the nightlies have recorded
+# enough rounds of the new measurement.
 FLOOD_SECONDS = 30.0
+#: Length of the ungraded warm-up flood (as long as the graded one: the reruns
+#: that showed the high-water mark came after a full-length flood).
+WARMUP_SECONDS = FLOOD_SECONDS
 SAMPLE_INTERVAL = 0.5
 #: Median-RSS window compared at the start and the end of the flood.
 GROWTH_WINDOW = 5.0
-#: Ceiling on RSS growth across the flood (end-window median − start-window
-#: median), MiB. Observed max: Linux 173.5, macOS 338.2, Windows 85.4.
+#: Ceiling on RSS growth across the graded flood (end-window median −
+#: start-window median), MiB. Single-flood observed max: Linux 173.5, macOS
+#: 338.2, Windows 85.4 at sizing; 202.2 / 646.0 / 178.1 in the nightlies above.
+#: After a warm-up, macOS: 4.3 and 74.8 (the two reruns).
 MAX_FLOOD_GROWTH_MIB = {"linux": 350.0, "macos": 600.0, "windows": 200.0}
+#: Output the flood must have written (characters) before sampling starts.
+FLOOD_STARTED_CHARS = 64 * 1024
 #: Ceiling on the 95th-percentile bridge round trip during the flood, seconds.
 #: Observed max: Linux 4.71, macOS 3.14, Windows 1.94.
 MAX_FLOOD_P95_LATENCY = {"linux": 10.0, "macos": 7.0, "windows": 5.0}
@@ -315,11 +352,13 @@ class TestOutputFlood(_OutputTap, TerminalUi, TabsUi, ConnectionsUi, SidebarUi, 
     def reset_before_rerun(self) -> None:
         self.reset_tabs()
 
-    def _flood_samples(self, sampler: ProcessTreeSampler) -> tuple[list[MemorySample], list[float]]:
+    def _flood_samples(
+        self, sampler: ProcessTreeSampler, seconds: float
+    ) -> tuple[list[MemorySample], list[float]]:
         """Sample RSS and time a bridge round trip every interval for the flood."""
         samples: list[MemorySample] = []
         latencies: list[float] = []
-        end = time.monotonic() + FLOOD_SECONDS
+        end = time.monotonic() + seconds
         while time.monotonic() < end:
             tick = time.monotonic()
             samples.append(sampler.sample())
@@ -342,6 +381,39 @@ class TestOutputFlood(_OutputTap, TerminalUi, TabsUi, ConnectionsUi, SidebarUi, 
 
         return self.wait(stopped, timeout=60.0, what="the flood output to stop")
 
+    def _flood(
+        self, tab_id: str, sampler: ProcessTreeSampler, seconds: float, marker: str
+    ) -> dict[str, Any]:
+        """Run ``yes`` for ``seconds``, Ctrl+C it and wait for a command to answer."""
+        written_before = self.driver.read_terminal_output(tab_id)["written"]
+        self.run_command("yes")
+        self.wait(
+            lambda: self.driver.read_terminal_output(tab_id)["written"]
+            >= written_before + FLOOD_STARTED_CHARS,
+            what="the flood to start",
+        )
+        samples, latencies = self._flood_samples(sampler, seconds)
+
+        interrupted_at = time.monotonic()
+        self.driver.terminal_input("\x03", tab_id=tab_id)
+        stop_seconds = self._wait_for_stop(tab_id, interrupted_at)
+        # Quoted so the typed command line does not contain the needle.
+        self.driver.terminal_input(f"echo {marker[:5]}''{marker[5:]}\n", tab_id=tab_id)
+        self.wait_for_output(marker, tab_id=tab_id, timeout=60.0)
+        prompt_seconds = time.monotonic() - interrupted_at
+        start, end, growth = windowed_growth(samples, window=GROWTH_WINDOW)
+        written = self.driver.read_terminal_output(tab_id)["written"] - written_before
+        return {
+            "samples": samples,
+            "latencies": latencies,
+            "start": start,
+            "end": end,
+            "growth": growth,
+            "stop_seconds": stop_seconds,
+            "prompt_seconds": prompt_seconds,
+            "written": written,
+        }
+
     def test_output_flood_stays_bounded_and_ctrl_c_stops_it(self):
         """MT-LOCAL-32."""
         self.close_all_tabs()
@@ -356,26 +428,18 @@ class TestOutputFlood(_OutputTap, TerminalUi, TabsUi, ConnectionsUi, SidebarUi, 
         )
         before = sampler.sample()
 
-        self.run_command("yes")
-        self.wait(
-            lambda: self.driver.read_terminal_output(tab_id)["truncated"],
-            what="the flood to start",
-        )
-        samples, latencies = self._flood_samples(sampler)
+        # Ungraded warm-up: fills the WebView's high-water mark (see above).
+        warmup = self._flood(tab_id, sampler, WARMUP_SECONDS, "WARMUP-STOPPED")
+        assert self.app.is_running(), "the app died during the warm-up flood"
+        flood = self._flood(tab_id, sampler, FLOOD_SECONDS, "FLOOD-STOPPED")
 
-        interrupted_at = time.monotonic()
-        self.driver.terminal_input("\x03", tab_id=tab_id)
-        stop_seconds = self._wait_for_stop(tab_id, interrupted_at)
-        self.driver.terminal_input("echo FLOOD-''STOPPED\n", tab_id=tab_id)
-        self.wait_for_output("FLOOD-STOPPED", tab_id=tab_id, timeout=60.0)
-        prompt_seconds = time.monotonic() - interrupted_at
-
-        start, end, growth = windowed_growth(samples, window=GROWTH_WINDOW)
+        samples, latencies = flood["samples"], flood["latencies"]
+        start, end, growth = flood["start"], flood["end"], flood["growth"]
+        stop_seconds, prompt_seconds = flood["stop_seconds"], flood["prompt_seconds"]
         host = timing.os_name()
         max_growth = MAX_FLOOD_GROWTH_MIB[host]
         max_p95 = MAX_FLOOD_P95_LATENCY[host]
         p95 = percentile(latencies, 95)
-        written = self.driver.read_terminal_output(tab_id)["written"]
         measure(
             "output-flood",
             {
@@ -386,23 +450,33 @@ class TestOutputFlood(_OutputTap, TerminalUi, TabsUi, ConnectionsUi, SidebarUi, 
             },
             webview_processes=webviews,
             idle_mib=round(mib(before.rss), 1),
+            warmup_start_mib=round(mib(warmup["start"]), 1),
+            warmup_end_mib=round(mib(warmup["end"]), 1),
+            warmup_growth_mib=round(mib(warmup["growth"]), 1),
+            warmup_peak_mib=round(mib(max(s.rss for s in warmup["samples"])), 1),
+            warmup_stop_s=round(warmup["stop_seconds"], 2),
+            warmup_prompt_s=round(warmup["prompt_seconds"], 2),
             start_mib=round(mib(start), 1),
             end_mib=round(mib(end), 1),
             growth_mib=round(mib(growth), 1),
+            total_growth_mib=round(mib(end - warmup["start"]), 1),
             peak_mib=round(mib(max(s.rss for s in samples)), 1),
             p50_latency_s=round(percentile(latencies, 50), 3),
             p95_latency_s=round(p95, 3),
             max_latency_s=round(max(latencies), 3),
             stop_s=round(stop_seconds, 2),
             prompt_s=round(prompt_seconds, 2),
-            written_mib=round(mib(written), 1),
+            written_mib=round(mib(flood["written"]), 1),
             processes=sorted(set(samples[-1].processes.values())),
+            end_by_process_mib=rss_by_name(samples[-1]),
         )
         assert self.app.is_running(), "the app died during the flood"
         assert "write data discarded" not in self.app.read_log()
         assert mib(growth) <= max_growth, (
-            f"RSS grew {mib(growth):.1f} MiB during the flood "
-            f"({mib(start):.0f} → {mib(end):.0f} MiB)"
+            f"RSS grew {mib(growth):.1f} MiB during the graded flood "
+            f"({mib(start):.0f} → {mib(end):.0f} MiB; the warm-up flood before it grew "
+            f"{mib(warmup['growth']):.1f} MiB, {mib(warmup['start']):.0f} → "
+            f"{mib(warmup['end']):.0f} MiB)"
         )
         assert p95 <= max_p95, f"p95 bridge round trip {p95:.2f}s during the flood"
         assert stop_seconds <= MAX_STOP_SECONDS, f"output kept coming {stop_seconds:.2f}s"
