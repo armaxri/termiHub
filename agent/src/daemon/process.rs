@@ -2157,6 +2157,10 @@ pub(crate) mod tests {
     #[cfg(unix)]
     mod serial_first_bytes_e2e;
 
+    /// The first echo after an in-place serial reopen comes back (#7509).
+    #[cfg(unix)]
+    mod serial_reopen_echo_e2e;
+
     /// The loser of a takeover race reads a typed eviction, never a torn
     /// handshake (#4409).
     mod takeover_race_tests;
