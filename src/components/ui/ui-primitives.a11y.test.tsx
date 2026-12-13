@@ -20,6 +20,7 @@ import { Toggle } from "./Toggle";
 import { Checkbox } from "./Checkbox";
 import { RadioGroup } from "./RadioGroup";
 import { Select } from "./Select";
+import { Combobox } from "./Combobox";
 import { Progress } from "./Progress";
 import { EmptyState } from "./EmptyState";
 import { Modal } from "./Modal";
@@ -105,6 +106,27 @@ describe("ui primitives — accessibility (TFE-012)", () => {
         ]}
       />
     );
+    expect(await checkA11y()).toHaveNoViolations();
+  });
+
+  it("Combobox (labelled field, list open) has no a11y violations", async () => {
+    render(
+      <Field label="Port" htmlFor="port">
+        <Combobox
+          id="port"
+          value=""
+          onChange={() => {}}
+          toggleLabel="Show detected ports"
+          options={[
+            { value: "/dev/ttyUSB0", label: "/dev/ttyUSB0", description: "FT232R USB UART" },
+            { value: "/dev/ttyS0", label: "/dev/ttyS0" },
+          ]}
+          data-testid="cb"
+        />
+      </Field>
+    );
+    act(() => (document.querySelector('[data-testid="cb-toggle"]') as HTMLButtonElement).click());
+    expect(document.querySelector('[role="listbox"]')).toBeTruthy();
     expect(await checkA11y()).toHaveNoViolations();
   });
 
