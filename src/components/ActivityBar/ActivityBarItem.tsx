@@ -40,7 +40,12 @@ export function ActivityBarItem({
     <Tooltip content={name}>
       <button
         className={`activity-bar__item ${isActive ? "activity-bar__item--active" : ""}`}
-        onClick={onClick}
+        onClick={(e) => {
+          // WebKit does not focus a button on a pointer click, so the item
+          // focused before kept its ring beside the new active one (#7473).
+          e.currentTarget.focus({ preventScroll: true });
+          onClick();
+        }}
         aria-label={name}
         aria-current={isActive ? "page" : undefined}
         data-testid={`activity-bar-${label.toLowerCase().replace(/\s+/g, "-")}`}

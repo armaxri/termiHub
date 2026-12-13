@@ -91,6 +91,20 @@ describe("StatusBar — persistent-session count segment", () => {
     expect(item!.getAttribute("aria-label")).not.toContain("sessions");
   });
 
+  it("says what it counts in the bar, not only on hover (#7473)", async () => {
+    setSessions({ a: entry("a", "running"), b: entry("b", "attached") });
+
+    act(() => renderStatusBar(root));
+    await flushAsync();
+
+    const item = query()!;
+    expect(item.querySelector(".status-bar__count")?.textContent).toBe("2");
+    expect(item.querySelector(".status-bar__label")?.textContent).toBe("in background");
+    expect(item.getAttribute("aria-label")).toBe(
+      "2 background sessions running — click to open Connections"
+    );
+  });
+
   it("opens the Connections sidebar when clicked", async () => {
     useAppStore.setState({ sidebarView: "services" });
     setSessions({ a: entry("a", "running") });

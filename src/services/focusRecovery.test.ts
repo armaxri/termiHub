@@ -152,6 +152,19 @@ describe("focus recovery after removal (#6593)", () => {
     await vi.waitFor(() => expect(activeId()).toBe("ab-files"));
   });
 
+  it("switch the sidebar view: focus goes to the now-shown view's item, not the old one (#7473)", async () => {
+    renderShell();
+    byId("sidebar-search").focus();
+
+    // Switching Files -> Connections re-renders the aside for the new view and
+    // drops the Files view's content, which held focus.
+    const aside = document.querySelector("aside.sidebar") as HTMLElement;
+    aside.setAttribute("data-view", "connections");
+    byId("sidebar-search").remove();
+
+    await vi.waitFor(() => expect(activeId()).toBe("ab-connections"));
+  });
+
   it("toggle sidebar with the activity bar hidden: focus goes to the terminal area", async () => {
     renderShell({ activityBar: false });
     byId("sidebar-search").focus();
