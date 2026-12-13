@@ -317,6 +317,74 @@ mod port_probers {
         }
     }
 
+    /// A host with or without ModemManager, and with or without the udev
+    /// ignore flag on the ports it lists.
+    struct FakeHost {
+        modem_manager: bool,
+        ignored: &'static [&'static str],
+    }
+
+    impl PortProberHost for FakeHost {
+        fn modem_manager_running(&self) -> bool {
+            self.modem_manager
+        }
+        fn modem_manager_ignores(&self, path: &str) -> bool {
+            self.ignored.contains(&path)
+        }
+    }
+
+    /// ModemManager runs and udev does not tell it to ignore the port: the
+    /// open reports the advisory the tab shows (#7497).
+    #[test]
+    fn advisory_when_modem_manager_runs_without_the_ignore_flag() {
+        let host = FakeHost {
+            modem_manager: true,
+            ignored: &["/dev/ttyUSB1"],
+        };
+        assert_eq!(
+            port_prober_advisory("/dev/ttyUSB0", &host),
+            Some(crate::connection::SerialPortAdvisory {
+                port: "/dev/ttyUSB0".into(),
+                prober: "ModemManager".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn no_advisory_when_udev_tells_modem_manager_to_ignore_the_port() {
+        let host = FakeHost {
+            modem_manager: true,
+            ignored: &["/dev/ttyUSB0"],
+        };
+        assert_eq!(port_prober_advisory("/dev/ttyUSB0", &host), None);
+    }
+
+    #[test]
+    fn no_advisory_when_modem_manager_does_not_run() {
+        let host = FakeHost {
+            modem_manager: false,
+            ignored: &[],
+        };
+        assert_eq!(port_prober_advisory("/dev/ttyUSB0", &host), None);
+    }
+
+    /// The `/proc` scan for ModemManager finds it behind another prober.
+    #[cfg(unix)]
+    #[test]
+    fn comm_scan_finds_modem_manager_behind_brltty() {
+        let root = tempfile::tempdir().expect("tempdir");
+        for (pid, comm) in [(7u32, "brltty"), (812, "ModemManager")] {
+            let dir = root.path().join(pid.to_string());
+            std::fs::create_dir_all(&dir).expect("pid dir");
+            std::fs::write(dir.join("comm"), format!("{comm}\n")).expect("comm");
+        }
+        let later = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        assert_eq!(
+            find_comm_in_proc(root.path(), later, |n| n == MODEM_MANAGER),
+            Some("ModemManager".to_string())
+        );
+    }
+
     #[test]
     fn udev_flag_tells_modem_manager_to_ignore_the_port() {
         assert!(udev_data_ignores_modem_manager(
