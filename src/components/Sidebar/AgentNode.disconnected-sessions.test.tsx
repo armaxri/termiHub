@@ -1,8 +1,9 @@
 /**
  * #7484: a session whose tab is disconnected (an agent Disconnect ended the
  * tab while the agent runs the session on) is not listed under "Active
- * sessions". It moves to a "Disconnected" group with a status dot and the
- * word "Disconnected", and Reconnect works from its row.
+ * sessions". It moves to a group under the shared "Session ended" word
+ * (connectionStateCopy), with a status dot and that word on the row, and
+ * Reconnect works from its row.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -141,28 +142,28 @@ describe("AgentNode — disconnected sessions leave Active sessions (#7484)", ()
     vi.clearAllMocks();
   });
 
-  it("lists the disconnected session under its own Disconnected group", async () => {
+  it("lists the disconnected session under its own Session ended group", async () => {
     await render();
 
     const activeLabel = q(`agent-sessions-active-label-${AGENT_ID}`);
     const disconnectedLabel = q(`agent-sessions-disconnected-label-${AGENT_ID}`);
     expect(activeLabel?.textContent).toContain("Active sessions");
-    expect(disconnectedLabel?.textContent).toContain("Disconnected");
+    expect(disconnectedLabel?.textContent).toContain("Session ended");
 
     const live = q(`agent-session-${LIVE_ID}`);
     const dead = q(`agent-session-${DEAD_ID}`);
-    // The live row sits under Active sessions, the dead one below Disconnected.
+    // The live row sits under Active sessions, the dead one below Session ended.
     expect(before(activeLabel, live)).toBe(true);
     expect(before(live, disconnectedLabel)).toBe(true);
     expect(before(disconnectedLabel, dead)).toBe(true);
   });
 
-  it("marks the disconnected row with a status dot and the word Disconnected", async () => {
+  it("marks the disconnected row with a status dot and the word Session ended", async () => {
     await render();
 
     const dead = q(`agent-session-${DEAD_ID}`);
     expect(dead?.querySelector(".status-dot--disconnected")).not.toBeNull();
-    expect(q(`agent-session-status-${DEAD_ID}`)?.textContent).toBe("Disconnected");
+    expect(q(`agent-session-status-${DEAD_ID}`)?.textContent).toBe("Session ended");
     // The live row carries neither.
     const live = q(`agent-session-${LIVE_ID}`);
     expect(live?.querySelector(".status-dot--disconnected")).toBeNull();

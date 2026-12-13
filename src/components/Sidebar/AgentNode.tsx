@@ -1396,7 +1396,7 @@ export function AgentNode({
     agentSessions
   );
   // A session whose tab is disconnected is not active (#7484): it lists under
-  // its own "Disconnected" group, after the live ones.
+  // its own "Session ended" group, after the live ones.
   const sessionGroups = useMemo(
     () => splitAgentSessions(agentSessions, disconnectedSessionTabs),
     [agentSessions, disconnectedSessionTabs]
@@ -2105,7 +2105,7 @@ export function AgentNode({
     },
     [agent.id]
   );
-  // Reconnect a session listed under "Disconnected" (#7484): bring its tab
+  // Reconnect a session listed under "Session ended" (#7484): bring its tab
   // forward and reconnect it, as the tab's own Reconnect does.
   const handleReconnectSessionTab = useCallback(
     (session: AgentSessionInfo) => {
@@ -2270,7 +2270,7 @@ export function AgentNode({
     const label = sessionLabels.get(session.sessionId) ?? session.title;
     const isOpen = openSessionTabs.has(session.sessionId);
     const stateWord = disconnected
-      ? t("agent.session.disconnected")
+      ? connectionStateWord("ended")
       : session.status !== "running"
         ? agentSessionStatusLabel(session.status)
         : null;
@@ -2285,7 +2285,7 @@ export function AgentNode({
             tabIndex={rowIndex === activeIndex ? 0 : -1}
             title={
               disconnected
-                ? `${label} (${t("agent.session.inDisconnectedTab")})`
+                ? `${label} (${connectionStateWord("ended")})`
                 : `${label} (${session.status})`
             }
             onClick={isOpen ? () => handleAttachSession(session) : undefined}
@@ -2328,7 +2328,7 @@ export function AgentNode({
               icon={<RefreshCw size={ICON_SIZE.sm} />}
               data-testid={`context-agent-session-reconnect-${session.sessionId}`}
             >
-              {t("agent.session.reconnect")}
+              {connectionVerb("reconnect")}
             </MenuItem>
           )}
           <MenuItem
@@ -2873,7 +2873,7 @@ export function AgentNode({
                   </>
                 )}
 
-                {/* Sessions whose tab is disconnected (#7484): not active, so
+                {/* Sessions whose tab ended (#7484): not active, so
                     not under "Active sessions"; Reconnect is on the row. */}
                 {sessionGroups.disconnected.length > 0 && (
                   <>
@@ -2883,7 +2883,7 @@ export function AgentNode({
                       data-testid={`agent-sessions-disconnected-label-${agent.id}`}
                     >
                       <Unplug size={ICON_SIZE.xs} />
-                      {t("agent.sessions.disconnected")}
+                      {connectionStateWord("ended")}
                     </div>
                     {sessionGroups.disconnected.map((session) => renderSessionRow(session, true))}
                   </>

@@ -162,7 +162,7 @@ function row(sessionId: string): HTMLButtonElement {
   return button as HTMLButtonElement;
 }
 
-/** The state word a row shows ("Disconnected", "exited"), if any. */
+/** The state word a row shows ("Session ended", "exited"), if any. */
 function stateWord(sessionId: string): string | undefined {
   return (
     container.querySelector(`[data-testid="agent-session-status-${sessionId}"]`)?.textContent ??
@@ -260,7 +260,7 @@ describe("AgentNode — the session an open tab shows (#5960)", () => {
   // #7452: after an agent Disconnect the tab ends (no desktop session) while
   // the agent runs its session on and lists it here. The row must name that
   // tab, and say it is disconnected, instead of looking unrelated to any tab.
-  // #7484: it says so with a status dot and the word, under "Disconnected".
+  // #7484: it says so with a status dot and the word, under "Session ended".
   it("links the row to a tab the agent Disconnect ended and says it is disconnected", async () => {
     const setActiveTab = vi.fn();
     const tabId = openAgentTab(null);
@@ -269,8 +269,8 @@ describe("AgentNode — the session an open tab shows (#5960)", () => {
     await renderNode();
 
     expect(mockAgentSessionIds).toHaveBeenCalledWith([], [tabId]);
-    expect(stateWord(AGENT_SESSION_ID)).toBe("Disconnected");
-    expect(row(AGENT_SESSION_ID).getAttribute("title")).toContain("Open in a disconnected tab");
+    expect(stateWord(AGENT_SESSION_ID)).toBe("Session ended");
+    expect(row(AGENT_SESSION_ID).getAttribute("title")).toContain("Session ended");
 
     act(() => {
       row(AGENT_SESSION_ID).click();
@@ -297,7 +297,7 @@ describe("AgentNode — the session an open tab shows (#5960)", () => {
         .querySelector(`[data-testid="agent-session-open-${sid}"]`)
         ?.getAttribute("aria-label");
     expect(label(AGENT_SESSION_ID)).toBe("Open in a tab");
-    expect(stateWord(OTHER_SESSION_ID)).toBe("Disconnected");
+    expect(stateWord(OTHER_SESSION_ID)).toBe("Session ended");
 
     // The plain tab's Reconnect resumes its session under a new desktop id.
     await act(async () => {

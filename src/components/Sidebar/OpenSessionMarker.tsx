@@ -11,7 +11,7 @@ export interface OpenSessionMarkerProps {
 /**
  * The icon on an "Active sessions" row whose session a live tab shows
  * (#5960). A session whose tab is disconnected is not active: it lists under
- * "Disconnected" with a status dot and the word instead (#7452, #7484).
+ * "Session ended" with a status dot and the word instead (#7452, #7484).
  */
 export function OpenSessionMarker({ sessionId }: OpenSessionMarkerProps) {
   const label = t("agent.session.inTab");

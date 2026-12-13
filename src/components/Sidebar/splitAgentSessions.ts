@@ -4,7 +4,7 @@ import type { AgentSessionInfo } from "@/services/api";
 export interface AgentSessionGroups {
   /** Sessions listed under "Active sessions". */
   live: AgentSessionInfo[];
-  /** Sessions whose tab is disconnected, listed under "Disconnected". */
+  /** Sessions whose tab is disconnected, listed under "Session ended". */
   disconnected: AgentSessionInfo[];
   /** Both, in the order the rows render: live first, then disconnected. */
   ordered: AgentSessionInfo[];
