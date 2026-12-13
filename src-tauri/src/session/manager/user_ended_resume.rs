@@ -61,6 +61,22 @@ impl UserEndedAgentSessions {
         }
     }
 
+    /// The agent session parked for each of `tab_ids` that has one, keyed by
+    /// tab id. A read: the sessions stay parked for the tabs' Reconnect.
+    fn peek(&self, tab_ids: &[String]) -> HashMap<String, String> {
+        let parked = self
+            .parked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        tab_ids
+            .iter()
+            .filter_map(|tab_id| {
+                let (_, sid) = parked.get(tab_id)?;
+                Some((tab_id.clone(), sid.clone()))
+            })
+            .collect()
+    }
+
     fn mark_resumed(&self, session_id: &str, point: Option<AgentBuffer>) {
         self.resumed
             .lock()
@@ -112,6 +128,15 @@ impl SessionManager {
             self.user_ended_agent_sessions
                 .park(tab_id, agent_id, remote_session_id);
         }
+    }
+
+    /// The agent session each of the user-ended `tab_ids` still shows, keyed
+    /// by tab id (#7452). The tab has no desktop session any more, but the
+    /// agent runs the session on and lists it under "Active sessions"; the
+    /// sidebar links that row to its disconnected tab, whose Reconnect
+    /// resumes it, instead of showing it as unrelated to any tab.
+    pub(crate) fn parked_agent_session_ids(&self, tab_ids: &[String]) -> HashMap<String, String> {
+        self.user_ended_agent_sessions.peek(tab_ids)
     }
 
     /// Whether the connect that opened `session_id` resumed the tab's own agent
