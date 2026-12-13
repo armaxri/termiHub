@@ -60,6 +60,8 @@ struct Opens {
     failing: usize,
     /// Opens that failed.
     failed: usize,
+    /// The ModemManager advisory every open reports (#7497).
+    advisory: Option<termihub_core::connection::SerialPortAdvisory>,
 }
 
 type SharedOpens = Arc<Mutex<Opens>>;
@@ -170,6 +172,10 @@ impl ConnectionType for FakeSerial {
     }
     fn serial_line_control(&self) -> Option<Arc<SerialLineControl>> {
         self.line.clone()
+    }
+    fn serial_advisory(&self) -> Option<termihub_core::connection::SerialPortAdvisory> {
+        self.index?;
+        self.opens.lock().unwrap().advisory.clone()
     }
 }
 
@@ -323,7 +329,7 @@ async fn drop_absent_different_device_then_the_original_is_reopened() {
     // The original adapter is back: the same session reopens it.
     h.probe.set(PORT, Some(identity("S1")));
     let done = h
-        .wait_for(|s| matches!(s, SessionReconnectStatus::Reconnected))
+        .wait_for(|s| matches!(s, SessionReconnectStatus::Reconnected { .. }))
         .await;
     assert!(done.seq > different.seq, "steps carry a growing sequence");
     assert_eq!(h.open_count(), 2);
@@ -360,9 +366,33 @@ async fn a_renamed_port_is_followed_on_a_unique_serial_match() {
     h.probe.unplug(PORT);
     h.drop_port(0);
     h.probe.set("/dev/ttyUSB1", Some(identity("S1")));
-    h.wait_for(|s| matches!(s, SessionReconnectStatus::Reconnected))
+    h.wait_for(|s| matches!(s, SessionReconnectStatus::Reconnected { .. }))
         .await;
     assert_eq!(h.opened_port(1), "/dev/ttyUSB1");
+}
+
+/// #7497: the `reconnected` step carries the reopened port's ModemManager
+/// advisory, so the desktop can say why the first input may get no answer.
+#[tokio::test(start_paused = true)]
+async fn the_reconnected_step_carries_the_reopened_ports_advisory() {
+    let mut h = Harness::open().await;
+    let advisory = termihub_core::connection::SerialPortAdvisory {
+        port: PORT.into(),
+        prober: "ModemManager".into(),
+    };
+    h.opens.lock().unwrap().advisory = Some(advisory.clone());
+    h.probe.unplug(PORT);
+    h.drop_port(0);
+    h.probe.set(PORT, Some(identity("S1")));
+    let done = h
+        .wait_for(|s| matches!(s, SessionReconnectStatus::Reconnected { .. }))
+        .await;
+    assert_eq!(
+        done.status,
+        SessionReconnectStatus::Reconnected {
+            serial_advisory: Some(advisory)
+        }
+    );
 }
 
 /// #7111: an absent device never uses up the attempts. The loop waits far
@@ -388,7 +418,7 @@ async fn an_absent_device_is_waited_for_and_reopened_at_once_on_arrival() {
     // Plug it back in: the reopen follows within one presence check.
     h.probe.set(PORT, Some(identity("S1")));
     let plugged_at = tokio::time::Instant::now();
-    h.wait_for(|s| matches!(s, SessionReconnectStatus::Reconnected))
+    h.wait_for(|s| matches!(s, SessionReconnectStatus::Reconnected { .. }))
         .await;
     assert!(
         plugged_at.elapsed() <= Duration::from_millis(DEVICE_PRESENCE_POLL_MS),
@@ -542,7 +572,7 @@ async fn line_control_follows_the_reopened_port() {
     );
 
     h.probe.set(PORT, Some(identity("S1")));
-    h.wait_for(|s| matches!(s, SessionReconnectStatus::Reconnected))
+    h.wait_for(|s| matches!(s, SessionReconnectStatus::Reconnected { .. }))
         .await;
     let reopened = h.reopen.serial_line_control().expect("the reopened port's");
     assert!(!Arc::ptr_eq(&first, &reopened));

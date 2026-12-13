@@ -895,6 +895,12 @@ pub struct SessionCreateResult {
     /// absent from an older agent's result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub directory_fallback: Option<crate::connection::DirectoryFallback>,
+    /// A serial session whose port ModemManager may open and take the first
+    /// bytes from (#7497, 0.62.0): it runs on the agent host and udev does
+    /// not tell it to ignore the port. Additive: omitted otherwise, and absent
+    /// from an older agent's result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serial_advisory: Option<crate::connection::SerialPortAdvisory>,
 }
 
 // ── session.list ────────────────────────────────────────────────────
@@ -1061,7 +1067,12 @@ pub enum SessionReconnectStatus {
         reason: Option<String>,
     },
     /// The session is back; output continues.
-    Reconnected,
+    Reconnected {
+        /// ModemManager may open the reopened port and take the first bytes
+        /// (#7497, 0.62.0). Absent otherwise and from an older agent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        serial_advisory: Option<crate::connection::SerialPortAdvisory>,
+    },
     /// The loop stopped at the policy's attempt limit. The session ends next.
     GaveUp {
         /// Why the last attempt failed.
@@ -3530,6 +3541,7 @@ mod tests {
             created_at: "2026-02-14T10:30:00Z".to_string(),
             definition_id: None,
             directory_fallback: None,
+            serial_advisory: None,
         };
         let v = serde_json::to_value(&result).unwrap();
         assert_eq!(v["session_id"], "abc-123");
@@ -3645,6 +3657,7 @@ mod tests {
             created_at: "2026-02-14T10:30:00Z".to_string(),
             definition_id: Some("def-42".to_string()),
             directory_fallback: None,
+            serial_advisory: None,
         };
         let v = serde_json::to_value(&result).unwrap();
         assert_eq!(v["definition_id"], "def-42");
@@ -3665,6 +3678,7 @@ mod tests {
                 missing: "/srv/gone".to_string(),
                 started_in: Some("/home/u".to_string()),
             }),
+            serial_advisory: None,
         };
         let v = serde_json::to_value(&result).unwrap();
         assert_eq!(v["directory_fallback"]["missing"], "/srv/gone");
@@ -3678,6 +3692,37 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(old.directory_fallback, None);
+        assert_eq!(old.serial_advisory, None);
+    }
+
+    /// #7497: a serial session's ModemManager advisory rides along, and is
+    /// omitted when there is none.
+    #[test]
+    fn session_create_result_carries_the_serial_advisory() {
+        let advisory = crate::connection::SerialPortAdvisory {
+            port: "/dev/ttyUSB0".to_string(),
+            prober: "ModemManager".to_string(),
+        };
+        let result = SessionCreateResult {
+            session_id: "s-1".to_string(),
+            title: "Serial".to_string(),
+            session_type: "serial".to_string(),
+            status: "running".to_string(),
+            created_at: "2026-02-14T10:30:00Z".to_string(),
+            definition_id: None,
+            directory_fallback: None,
+            serial_advisory: Some(advisory.clone()),
+        };
+        let v = serde_json::to_value(&result).unwrap();
+        assert_eq!(v["serial_advisory"]["prober"], "ModemManager");
+        let back: SessionCreateResult = serde_json::from_value(v).unwrap();
+        assert_eq!(back.serial_advisory, Some(advisory));
+        let none = SessionCreateResult {
+            serial_advisory: None,
+            ..result
+        };
+        let v = serde_json::to_value(&none).unwrap();
+        assert!(v.get("serial_advisory").is_none());
     }
 
     #[test]
@@ -5123,6 +5168,7 @@ mod tests {
             created_at: "2026-02-14T10:30:00Z".to_string(),
             definition_id: None,
             directory_fallback: None,
+            serial_advisory: None,
         };
         let v = serde_json::to_value(&result).unwrap();
         assert_eq!(
@@ -5859,8 +5905,24 @@ mod tests {
         assert_eq!(serde_json::to_value(&n).unwrap(), device_wait);
         let done = json!({ "session_id": "s-1", "seq": 4, "state": "reconnected" });
         let n: ConnectionReconnectNotification = serde_json::from_value(done.clone()).unwrap();
-        assert_eq!(n.status, SessionReconnectStatus::Reconnected);
+        assert_eq!(
+            n.status,
+            SessionReconnectStatus::Reconnected {
+                serial_advisory: None
+            }
+        );
         assert_eq!(serde_json::to_value(&n).unwrap(), done);
+        // #7497: the reopened port's ModemManager advisory rides along.
+        let advised = json!({
+            "session_id": "s-1", "seq": 4, "state": "reconnected",
+            "serial_advisory": { "port": "/dev/ttyUSB0", "prober": "ModemManager" }
+        });
+        let n: ConnectionReconnectNotification = serde_json::from_value(advised.clone()).unwrap();
+        assert!(matches!(
+            &n.status,
+            SessionReconnectStatus::Reconnected { serial_advisory: Some(a) } if a.port == "/dev/ttyUSB0"
+        ));
+        assert_eq!(serde_json::to_value(&n).unwrap(), advised);
         let gave_up = json!({ "session_id": "s-1", "seq": 5, "state": "gaveUp" });
         let n: ConnectionReconnectNotification = serde_json::from_value(gave_up).unwrap();
         assert_eq!(n.status, SessionReconnectStatus::GaveUp { reason: None });

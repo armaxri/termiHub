@@ -111,7 +111,7 @@ impl SessionLifecycleStore {
                 reason.clone(),
                 None,
             ),
-            SessionReconnectStatus::Reconnected => {
+            SessionReconnectStatus::Reconnected { .. } => {
                 if !in_agent_loop(&inner, session_id) {
                     return false;
                 }

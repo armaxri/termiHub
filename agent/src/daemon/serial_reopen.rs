@@ -63,7 +63,7 @@ use tracing::{info, warn};
 use termihub_core::config::SerialConfig;
 use termihub_core::connection::{
     auto_reconnect_enabled_for, Capabilities, ConnectionType, EndCauseSlot, OutputReceiver,
-    OutputSender, SerialLineControl, SessionEndCause, SettingsSchema,
+    OutputSender, SerialLineControl, SerialPortAdvisory, SessionEndCause, SettingsSchema,
 };
 use termihub_core::errors::SessionError;
 use termihub_core::files::FileBrowser;
@@ -344,6 +344,14 @@ impl ConnectionType for SerialReopen {
             .and_then(|conn| conn.serial_line_control())
     }
 
+    /// The ModemManager advisory of the port that is open now (#7497); `None`
+    /// while the port is down and being reopened.
+    fn serial_advisory(&self) -> Option<SerialPortAdvisory> {
+        self.lock_inner()
+            .as_ref()
+            .and_then(|conn| conn.serial_advisory())
+    }
+
     /// [`SessionEndCause::DeviceGone`] once the port dropped for good (#5783):
     /// the reopen gave up, or there was no port to reopen. `None` while the
     /// session runs or reopens, and after a deliberate stop.
@@ -534,7 +542,11 @@ impl Supervisor {
                     }
                     info!(port = %port, "Serial port reopened");
                     let rx = conn.subscribe_output();
-                    self.publish(SessionReconnectStatus::Reconnected);
+                    // ModemManager may take the first bytes of the reopened
+                    // port (#7497): the desktop says so on the tab.
+                    self.publish(SessionReconnectStatus::Reconnected {
+                        serial_advisory: conn.serial_advisory(),
+                    });
                     return Some((conn, rx));
                 }
                 Err(e) => {
