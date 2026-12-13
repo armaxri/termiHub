@@ -607,7 +607,7 @@ mod tests {
     /// tracing's callsite interest is decided by it alone, as in the real
     /// binary.
     #[test]
-    #[ignore = "child process of real_init_logs_the_serial_trace_when_asked_for"]
+    #[ignore = "helper: real_init_logs_the_serial_trace_when_asked_for"]
     fn real_init_child() {
         use termihub_core::session::serial_trace::{self, SerialTrace, TracePoint};
         let Ok(role) = std::env::var(INIT_CHILD_ROLE) else {

@@ -15,7 +15,7 @@ const CHILD_ENV: &str = "TERMIHUB_TEST_7440_DESKTOP_INIT";
 /// Child process: install the desktop's real global subscriber, then trace one
 /// serial session at a desktop hop.
 #[test]
-#[ignore = "child process of the real init tests in this module"]
+#[ignore = "helper: real_init_logs_the_serial_trace_when_asked_for"]
 fn real_init_child() {
     use termihub_core::session::serial_trace::{self, TracePoint};
     if std::env::var_os(CHILD_ENV).is_none() {
