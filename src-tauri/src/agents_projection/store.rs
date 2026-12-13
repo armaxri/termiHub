@@ -706,6 +706,29 @@ impl AgentsStore {
         }
     }
 
+    /// Mark one live session of an agent `exited` (#7499): its process ended
+    /// on its own, which is what the agent's own `session.list` reports from
+    /// then on. A no-op if the agent or session is unknown; idempotent.
+    pub fn mark_session_exited(&self, id: &str, session_id: &str) {
+        let mut inner = self.lock();
+        let exited = "exited";
+        let changed = inner.sessions.get(id).is_some_and(|list| {
+            list.iter()
+                .any(|s| s.session_id == session_id && s.status != exited)
+        });
+        if !changed {
+            return;
+        }
+        inner.touch_maps(id);
+        if let Some(session) = inner
+            .sessions
+            .get_mut(id)
+            .and_then(|list| list.iter_mut().find(|s| s.session_id == session_id))
+        {
+            session.status = exited.to_string();
+        }
+    }
+
     /// Replace one agent's saved-definition list with a server-produced snapshot
     /// (the `list_agent_definitions` / `list_agent_connections` RPC outcome,
     /// #2388). Sets only the definitions slice (see [`Self::set_sessions`]). A

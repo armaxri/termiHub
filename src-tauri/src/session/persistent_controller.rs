@@ -130,6 +130,42 @@ impl Drop for Recreating {
     }
 }
 
+/// Settle the persistent session backed by `session_id`, whose session ended on
+/// its agent for good (#7499): its process exited, so there is no daemon left
+/// to re-attach to. The record goes and `persistent-session-state-changed`
+/// reports `stopped` for its connection, exactly as a Stop does, so the
+/// background-session count and the sidebar drop it whether or not a tab is
+/// still open. A session no persistent record points at changes nothing.
+pub(super) async fn settle_ended_persistent<E: EventEmitter>(
+    registry: &Mutex<HashMap<String, PersistentRecord>>,
+    emitter: &E,
+    session_id: &str,
+) {
+    let ended: Vec<PersistentRecord> = {
+        let mut ps = registry.lock().await;
+        let ids: Vec<String> = ps
+            .iter()
+            .filter(|(_, record)| record.session_id == session_id)
+            .map(|(connection_id, _)| connection_id.clone())
+            .collect();
+        ids.iter().filter_map(|id| ps.remove(id)).collect()
+    };
+    for record in ended {
+        emitter.emit_persistent_state(&PersistentSessionStateEvent {
+            connection_id: record.connection_id.clone(),
+            session_id: Some(record.session_id.clone()),
+            state: "stopped".to_string(),
+            attached_tab_count: 0,
+            error_message: None,
+        });
+        info!(
+            connection_id = %record.connection_id,
+            session_id,
+            "Persistent session ended on its agent; reported it stopped"
+        );
+    }
+}
+
 /// Borrowing facade exposing the manager's persistent-session operations.
 ///
 /// Holds only a borrow of the [`SessionManager`], so it carries no state of its
@@ -534,29 +570,15 @@ impl<'a> PersistentController<'a> {
                     };
 
                     // Spawn output reader for the re-created session.
-                    let sessions_clone = self.manager.sessions.clone();
-                    let emitter_clone = emitter.clone();
-                    let output_buffers = self.manager.output_buffers.clone();
-                    let session_loggers = self.manager.session_loggers.clone();
-                    let session_tab_ids = self.manager.session_tab_ids.clone();
-                    let sid = session_id.clone();
-                    // Not app-owned (#3105): session-scoped reader, stopped by its `reader_cancel`.
-                    tokio::spawn(async move {
-                        SessionManager::run_output_reader(
-                            sid,
-                            output_rx,
-                            emitter_clone,
-                            sessions_clone,
-                            None,
-                            capture,
-                            output_buffers,
-                            session_loggers,
-                            session_tab_ids,
-                            reader_cancel,
-                            output_flow,
-                        )
-                        .await;
-                    });
+                    self.manager.spawn_output_reader(
+                        session_id.clone(),
+                        output_rx,
+                        emitter.clone(),
+                        None,
+                        capture,
+                        reader_cancel,
+                        output_flow,
+                    );
 
                     if held_by_peer {
                         // SM-003 (#3404): bind the tab to the re-created entry so an

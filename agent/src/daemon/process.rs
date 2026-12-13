@@ -2272,6 +2272,35 @@ pub(crate) mod tests {
             })
         }
 
+        /// As [`spawn_daemon`], but the caller holds the backend's output sender:
+        /// dropping it ends the backend, so the daemon sends `MSG_EXITED` and
+        /// exits — a session process that ended on its own (#7499).
+        pub(crate) async fn spawn_exiting_daemon(
+            endpoint: &str,
+        ) -> (
+            tokio::task::JoinHandle<()>,
+            tokio::sync::mpsc::Sender<Vec<u8>>,
+        ) {
+            let mut listener = DaemonListener::bind(endpoint)
+                .await
+                .expect("bind daemon endpoint");
+            let (out_tx, out_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(16);
+            let handle = tokio::spawn(async move {
+                let conn: Box<dyn ConnectionType> = Box::new(FakeConnection);
+                let _ = super::super::daemon_loop(
+                    "test-session",
+                    conn,
+                    out_rx,
+                    &mut listener,
+                    4096,
+                    None,
+                )
+                .await;
+                listener.cleanup();
+            });
+            (handle, out_tx)
+        }
+
         /// The core AGT-015 invariant: while a live writer is attached, a recovery
         /// connect (a second desktop's worker) is REFUSED — the daemon keeps the
         /// live writer instead of evicting it.

@@ -109,15 +109,28 @@ pub enum ProbeOutcome {
 /// Future returned by an [`ExitHook`].
 pub type ExitHookFuture = Pin<Box<dyn Future<Output = ()> + Send>>;
 
+/// How a daemon-backed session ended, as its reader saw it (#7499).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DaemonEnd {
+    /// The daemon reported its backend exited (`MSG_EXITED`): the session's
+    /// process is gone for good and the daemon removes its own endpoint.
+    Exited,
+    /// The connection to the daemon ended without an exit (EOF or a read
+    /// error): the daemon was killed, crashed, or was failed as wedged. A
+    /// wedged daemon may still run, so nothing about it is forgotten.
+    Lost,
+}
+
 /// Callback invoked once when the daemon reader detects the backend has exited
-/// on its own — an `MSG_EXITED` frame, a clean EOF, or a transport read error.
+/// on its own — an `MSG_EXITED` frame ([`DaemonEnd::Exited`]), a clean EOF, or
+/// a transport read error ([`DaemonEnd::Lost`]).
 ///
 /// The [`SessionManager`](crate::session::manager::SessionManager) installs one
 /// via [`DaemonClient::set_exit_hook`] so a naturally-exiting daemon-backed
 /// session promptly runs its deferred self-update auto-apply, mirroring the
 /// in-process output-forwarder path (#2378/#2381). The reader awaits the
 /// returned future, so the hook may do async work (e.g. lock the session map).
-pub type ExitHook = Arc<dyn Fn() -> ExitHookFuture + Send + Sync>;
+pub type ExitHook = Arc<dyn Fn(DaemonEnd) -> ExitHookFuture + Send + Sync>;
 
 /// Shared, set-once slot holding a session's [`ExitHook`].
 ///
@@ -131,9 +144,9 @@ type ExitHookSlot = Arc<OnceLock<ExitHook>>;
 
 /// Run the installed exit hook, if any. Called by the reader once its backend
 /// has exited on its own.
-async fn run_exit_hook(slot: &ExitHookSlot) {
+async fn run_exit_hook(slot: &ExitHookSlot, end: DaemonEnd) {
     if let Some(hook) = slot.get() {
-        hook().await;
+        hook(end).await;
     }
 }
 
@@ -1681,7 +1694,7 @@ async fn read_frames(
                     // Natural-exit deferred-update hook (#2381): if this was the
                     // last active session, apply any staged self-update now,
                     // matching the explicit-close and in-process paths.
-                    run_exit_hook(&on_exit).await;
+                    run_exit_hook(&on_exit, DaemonEnd::Exited).await;
                     return;
                 }
                 MSG_ERROR => {
@@ -1785,13 +1798,13 @@ async fn read_frames(
                 // Daemon closed the connection (EOF)
                 info!("Daemon connection closed for session {session_id}");
                 report_daemon_lost(notification_tx, session_id, alive);
-                run_exit_hook(&on_exit).await;
+                run_exit_hook(&on_exit, DaemonEnd::Lost).await;
                 return;
             }
             Err(e) => {
                 error!("Frame read error for session {session_id}: {e}");
                 report_daemon_lost(notification_tx, session_id, alive);
-                run_exit_hook(&on_exit).await;
+                run_exit_hook(&on_exit, DaemonEnd::Lost).await;
                 return;
             }
         }
@@ -2075,7 +2088,7 @@ mod tests {
     fn recording_exit_hook() -> (ExitHookSlot, Arc<AtomicBool>) {
         let ran = Arc::new(AtomicBool::new(false));
         let ran_for_hook = ran.clone();
-        let hook: ExitHook = Arc::new(move || {
+        let hook: ExitHook = Arc::new(move |_end| {
             let ran = ran_for_hook.clone();
             Box::pin(async move {
                 ran.store(true, Ordering::SeqCst);
@@ -2084,6 +2097,60 @@ mod tests {
         let slot: ExitHookSlot = Arc::new(OnceLock::new());
         let _ = slot.set(hook);
         (slot, ran)
+    }
+
+    /// Build an [`ExitHook`] that records the [`DaemonEnd`] it was run with
+    /// (#7499).
+    fn ending_exit_hook() -> (ExitHookSlot, Arc<std::sync::Mutex<Option<DaemonEnd>>>) {
+        let seen = Arc::new(std::sync::Mutex::new(None));
+        let seen_for_hook = seen.clone();
+        let hook: ExitHook = Arc::new(move |end| {
+            *seen_for_hook.lock().unwrap() = Some(end);
+            Box::pin(async {}) as ExitHookFuture
+        });
+        let slot: ExitHookSlot = Arc::new(OnceLock::new());
+        let _ = slot.set(hook);
+        (slot, seen)
+    }
+
+    /// A daemon's `MSG_EXITED` reaches the hook as [`DaemonEnd::Exited`], an
+    /// EOF as [`DaemonEnd::Lost`] (#7499): only a real exit lets the manager
+    /// forget the session's persisted entry.
+    #[tokio::test]
+    async fn reader_loop_tells_the_hook_how_the_daemon_ended() {
+        let (client_sock, mut server_sock) = tokio::io::duplex(64 * 1024);
+        tokio::spawn(async move {
+            protocol::write_frame_async(&mut server_sock, MSG_EXITED, &[])
+                .await
+                .unwrap();
+        });
+        let (on_exit, seen) = ending_exit_hook();
+        let alive = Arc::new(AtomicBool::new(true));
+        reader_loop(
+            Box::new(client_sock),
+            "sess",
+            &make_notification_tx(),
+            &alive,
+            Arc::new(Mutex::new(None)),
+            on_exit,
+        )
+        .await;
+        assert_eq!(*seen.lock().unwrap(), Some(DaemonEnd::Exited));
+
+        let (client_sock, server_sock) = tokio::io::duplex(64 * 1024);
+        drop(server_sock);
+        let (on_exit, seen) = ending_exit_hook();
+        let alive = Arc::new(AtomicBool::new(true));
+        reader_loop(
+            Box::new(client_sock),
+            "sess",
+            &make_notification_tx(),
+            &alive,
+            Arc::new(Mutex::new(None)),
+            on_exit,
+        )
+        .await;
+        assert_eq!(*seen.lock().unwrap(), Some(DaemonEnd::Lost));
     }
 
     /// The reader must run the installed exit hook when the daemon reports the

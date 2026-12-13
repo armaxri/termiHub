@@ -43,8 +43,8 @@ use termihub_core::session::registry::{Reservations, Sessions};
 use termihub_core::session::serial_trace::{self, TracePoint};
 
 use crate::daemon::client::{
-    evicted_notification, DaemonClient, DaemonWriterHandle, DetachJob, ExitHook, ExitHookFuture,
-    OwnedByLivePeer, ProbeOutcome, SessionBuffer, EVICTED_REASON_HELD_BY_PEER,
+    evicted_notification, DaemonClient, DaemonEnd, DaemonWriterHandle, DetachJob, ExitHook,
+    ExitHookFuture, OwnedByLivePeer, ProbeOutcome, SessionBuffer, EVICTED_REASON_HELD_BY_PEER,
 };
 use crate::daemon::transport::{endpoint_alive, remove_session_files, session_endpoint};
 use crate::session::orphan_sweep::{self, OrphanSweepConfig, OrphanSweepReport};
@@ -1236,8 +1236,14 @@ impl SessionManager {
         {
             let mut sessions = self.sessions.lock().await;
 
+            // A daemon whose backend already exited is not persisted: its exit
+            // hook forgot it, and a restart must not list it (#7499).
+            let live_daemon = match &info.backend {
+                SessionBackend::Daemon(client) if client.is_alive() => Some(client),
+                _ => None,
+            };
             if capabilities.persistent {
-                if let SessionBackend::Daemon(ref client) = info.backend {
+                if let Some(client) = live_daemon {
                     let persisted = PersistedSession {
                         type_id: type_id.to_string(),
                         title,
@@ -1376,7 +1382,7 @@ impl SessionManager {
         // self-terminating daemon-backed session promptly applies a staged
         // self-update, mirroring the in-process output-forwarder path (#2381).
         if let Ok(SessionBackend::Daemon(ref client)) = result {
-            if let Some(hook) = self.deferred_update_exit_hook() {
+            if let Some(hook) = self.session_exit_hook(session_id) {
                 client.set_exit_hook(hook);
             }
         }
@@ -1972,14 +1978,17 @@ impl SessionManager {
         }
     }
 
-    /// Build the natural-exit hook a daemon-backed session installs on its
-    /// [`DaemonClient`].
+    /// Build the natural-exit hook the daemon-backed session `session_id`
+    /// installs on its [`DaemonClient`].
     ///
     /// When the daemon reports its backend exited on its own (`MSG_EXITED`/EOF),
     /// the client runs this hook, which reaches back through the [`Weak`] self
-    /// reference and runs the shared [`apply_deferred_update_if_idle`] helper —
-    /// so a naturally-exiting last daemon-backed session promptly applies a
-    /// staged self-update, matching the in-process output-forwarder path
+    /// reference. A real exit ([`DaemonEnd::Exited`]) first forgets the
+    /// session's persisted `state.json` entry
+    /// ([`forget_exited_session`](Self::forget_exited_session), #7499). Every
+    /// end then runs the shared [`apply_deferred_update_if_idle`] helper — so a
+    /// naturally-exiting last daemon-backed session promptly applies a staged
+    /// self-update, matching the in-process output-forwarder path
     /// (#2378/#2381).
     ///
     /// Returns `None` when the manager was not wrapped through
@@ -1987,16 +1996,42 @@ impl SessionManager {
     /// then installs no hook and read-path reconciliation still settles the
     /// session — exactly as the in-process forwarder skips its hook on an empty
     /// [`Weak`].
-    fn deferred_update_exit_hook(&self) -> Option<ExitHook> {
+    fn session_exit_hook(&self, session_id: &str) -> Option<ExitHook> {
         let weak = self.self_ref.get().cloned()?;
-        Some(Arc::new(move || {
+        let session_id = session_id.to_string();
+        Some(Arc::new(move |end| {
             let weak = weak.clone();
+            let session_id = session_id.clone();
             Box::pin(async move {
                 if let Some(manager) = weak.upgrade() {
+                    if end == DaemonEnd::Exited {
+                        manager.forget_exited_session(&session_id).await;
+                    }
                     manager.apply_deferred_update_if_idle().await;
                 }
             }) as ExitHookFuture
         }))
+    }
+
+    /// Forget a daemon session whose backend exited on its own (#7499).
+    ///
+    /// The session stays in this worker's map, settled to
+    /// [`SessionStatus::Exited`], so `session.list` reports it `exited` until
+    /// the desktop closes it (#2369). Its `state.json` entry goes now: a
+    /// restarted agent, or another desktop's worker reading the shared state,
+    /// must not list a session whose process is gone as running. Its
+    /// ssh-agent relay is torn down too, as a close does (#1727).
+    async fn forget_exited_session(&self, session_id: &str) {
+        {
+            let mut sessions = self.sessions.lock().await;
+            settle_exited(&mut sessions);
+        }
+        self.agent_forward.stop_listener(session_id).await;
+        self.persist_state_delta(|s| {
+            s.sessions.remove(session_id);
+        })
+        .await;
+        info!("Session {session_id} exited; removed it from the persisted state");
     }
 
     /// Detach all sessions without closing them.
@@ -2256,7 +2291,7 @@ impl SessionManager {
         } else {
             self.connect_unless_held(session_id, &endpoint).await?
         };
-        if let Some(hook) = self.deferred_update_exit_hook() {
+        if let Some(hook) = self.session_exit_hook(session_id) {
             client.set_exit_hook(hook);
         }
 
@@ -3664,8 +3699,8 @@ mod tests {
     /// against a real session-daemon loop.
     mod single_attach {
         use super::*;
-        use crate::daemon::process::tests::recovery_guard::spawn_daemon;
-        use crate::protocol::methods::CONNECTION_EVICTED;
+        use crate::daemon::process::tests::recovery_guard::{spawn_daemon, spawn_exiting_daemon};
+        use crate::protocol::methods::{CONNECTION_EVICTED, CONNECTION_EXIT};
         use std::sync::atomic::{AtomicU32, Ordering};
 
         struct NoopApplier;
@@ -3821,6 +3856,83 @@ mod tests {
             SessionManagerApi::write_input(&mgr, &id, b"x")
                 .await
                 .expect("control restored after Reclaim");
+        }
+
+        /// #7499: a persistent session whose daemon exits on its own is listed
+        /// `exited` by the worker that held it, and its `state.json` entry is
+        /// gone, so a restarted agent (a fresh worker on the same state) neither
+        /// lists nor recovers it.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn exited_daemon_is_listed_exited_and_not_resurrected() {
+            let id = unique("exited");
+            let endpoint = crate::daemon::transport::session_endpoint(&id);
+            let (daemon, out_tx) = spawn_exiting_daemon(&endpoint).await;
+
+            let tmp = tempfile::tempdir().unwrap();
+            let (mgr, mut rx) = manager_with_session(tmp.path(), &id, &endpoint);
+            let mgr = mgr.into_arc();
+            mgr.reclaim(&id)
+                .await
+                .expect("the worker takes the session");
+            assert_eq!(
+                mgr.list()
+                    .await
+                    .iter()
+                    .find(|s| s.id == id)
+                    .map(|s| s.status.clone()),
+                Some(SessionStatus::Running)
+            );
+
+            // The session's process ends on its own.
+            drop(out_tx);
+            tokio::time::timeout(std::time::Duration::from_secs(10), daemon)
+                .await
+                .expect("the daemon exits")
+                .expect("the daemon task joins");
+            tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                loop {
+                    let n = rx.recv().await.expect("notification channel open");
+                    if n.method == CONNECTION_EXIT {
+                        return;
+                    }
+                }
+            })
+            .await
+            .expect("connection.exit must be reported");
+
+            let state_path = tmp.path().join("state.json");
+            assert!(
+                eventually(|| !AgentState::load_from(&state_path)
+                    .sessions
+                    .contains_key(&id))
+                .await,
+                "the exited session leaves state.json"
+            );
+            assert_eq!(
+                mgr.list()
+                    .await
+                    .iter()
+                    .find(|s| s.id == id)
+                    .map(|s| s.status.clone()),
+                Some(SessionStatus::Exited),
+                "the holding worker lists it exited until the desktop closes it"
+            );
+
+            // A restarted agent on the same state does not bring it back.
+            let (fresh, _rx) = {
+                let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+                let fresh = SessionManager::with_test_deps(
+                    tx,
+                    test_registry(),
+                    Arc::new(SystemDaemonLauncher),
+                    state_path,
+                    Arc::new(NoopApplier),
+                );
+                (fresh, rx)
+            };
+            assert!(!fresh.recover_sessions().await.contains(&id));
+            assert!(!fresh.list().await.iter().any(|s| s.id == id));
+            assert!(!fresh.list_host().await.iter().any(|h| h.snapshot.id == id));
         }
 
         // ── #3369: tab-less recovery leaves orphans unattached + listable ──
@@ -5363,9 +5475,9 @@ mod tests {
             // No running sessions → the manager is idle. Running the hook the
             // daemon client would install must apply the staged update once.
             let hook = mgr
-                .deferred_update_exit_hook()
+                .session_exit_hook("gone")
                 .expect("an into_arc manager installs a daemon exit hook");
-            hook().await;
+            hook(DaemonEnd::Exited).await;
 
             {
                 let log = applied.lock().unwrap();
@@ -5389,8 +5501,8 @@ mod tests {
             mgr.seed_pending_update_for_test(fake_pending("/tmp/new-agent"))
                 .await;
 
-            let hook = mgr.deferred_update_exit_hook().expect("hook present");
-            hook().await;
+            let hook = mgr.session_exit_hook("gone").expect("hook present");
+            hook(DaemonEnd::Exited).await;
 
             assert!(
                 applied.lock().unwrap().is_empty(),
@@ -5410,7 +5522,7 @@ mod tests {
             // hook on an empty `Weak`.
             let (mgr, _applied, _tmp) = manager_with_recording_applier();
             assert!(
-                mgr.deferred_update_exit_hook().is_none(),
+                mgr.session_exit_hook("s").is_none(),
                 "no self-reference ⇒ no daemon exit hook"
             );
         }
