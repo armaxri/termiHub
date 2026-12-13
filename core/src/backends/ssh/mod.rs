@@ -340,6 +340,7 @@ pub fn parse_ssh_settings(settings: &serde_json::Value) -> SshConfig {
         proxy_jump,
         forward_agent: bool_field("forwardAgent", false),
         proxy: crate::connection::proxy_settings::parse_proxy_settings(settings),
+        remote_command: opt_str("remoteCommand"),
     }
 }
 
