@@ -1,0 +1,53 @@
+/**
+ * What an agent's header row, its inline actions and its context menu read
+ * and do. Shared by {@link AgentHeader}, `AgentHeaderInlineActions` and
+ * `AgentHeaderMenu`.
+ */
+import type { AppState } from "@/store/appStore";
+import type { AgentSetupPhase } from "@/store/agentSetupStatus";
+import type { SetupElapsedView } from "../agentSetupElapsed";
+import type { OpenAfterMenuClose } from "../useOpenAfterMenuClose";
+import type { AgentRowPresentation } from "./agentRowPresentation";
+
+/** The agent's state as its header shows it. */
+export interface AgentHeaderView {
+  isConnected: boolean;
+  isConnecting: boolean;
+  isReconnecting: boolean;
+  isDisconnected: boolean;
+  /** How the row presents its connection state (#5621). */
+  rowPresentation: AgentRowPresentation;
+  /** A setup running on (or just finished on) the agent's host (#5906). */
+  setupPhase: AgentSetupPhase | undefined;
+  /** The running setup's clock (#6692). */
+  setupElapsed: SetupElapsedView | null;
+  /** The reason line already offers Set up agent (#6721). */
+  reasonOffersSetup: boolean;
+  /** An outdated or incompatible agent offers Update agent (#4038). */
+  canUpdateAgent: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+}
+
+/** What the agent's header actions and context menu do. */
+export interface AgentHeaderActions {
+  toggleRemoteAgent: AppState["toggleRemoteAgent"];
+  handleConnect: () => Promise<void>;
+  handleCancelConnect: () => Promise<void>;
+  handleStopReconnecting: () => Promise<void>;
+  openSetupDialog: (mode?: "setup" | "update") => void;
+  handleNewConnection: (folderId?: string | null) => void;
+  /** Opens the root New Folder input once the menu has closed (#5337). */
+  newFolderMenu: OpenAfterMenuClose;
+  handleRefresh: () => void;
+  setRunningSessionsOpen: (open: boolean) => void;
+  handleOpenUpdate: () => Promise<void>;
+  handleDisconnectFromMenu: () => void;
+  requestShutdown: () => void;
+  handleNewShellSession: () => void;
+  handleNewSerialSession: (port: string) => void;
+  /** Move the agent one place up or down; omitted = no reorder (#4641). */
+  onMoveBy?: (agentId: string, delta: -1 | 1) => void;
+  openConnectionEditorTab: AppState["openConnectionEditorTab"];
+  setConfirmingDelete: (confirming: boolean) => void;
+}

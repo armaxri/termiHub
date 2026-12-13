@@ -9,37 +9,8 @@
 import { useState, useCallback, useMemo, useRef } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import {
-  ChevronDown,
-  ChevronRight,
-  Server,
-  Plus,
-  Pencil,
-  Trash2,
-  RefreshCw,
-  Terminal,
-  Upload,
-  FolderPlus,
-  XCircle,
-  Unplug,
-  Plug,
-  Power,
-  ArrowUpCircle,
-  ArrowUp,
-  ArrowDown,
-} from "lucide-react";
-import { moveShortcutDelta, moveShortcutHint } from "@/utils/connectionKeyboardMove";
-import {
-  Button,
-  StatusDot,
-  Tooltip,
-  TooltipLines,
-  ContextMenuContent,
-  ContextMenuRoot,
-  ContextMenuTrigger,
-  MenuItem,
-  MenuSeparator,
-} from "@/components/ui";
+import { RefreshCw } from "lucide-react";
+import { moveShortcutDelta } from "@/utils/connectionKeyboardMove";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useAgentListLoad } from "@/store/agentListLoad";
@@ -51,8 +22,7 @@ import { AgentListEmptyHint } from "./AgentListEmptyHint";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { resolveAgentUpdateState } from "@/utils/agentVersion";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
-import { AgentVersionBadge } from "@/components/AgentVersionBadge/AgentVersionBadge";
-import { AgentUpdateBanner, AgentUpdateMarker } from "@/components/AgentUpdateBanner";
+import { AgentUpdateBanner } from "@/components/AgentUpdateBanner";
 import { agentSessionLabels } from "./agentSessionLabels";
 import { useAgentSessionTabs } from "./openAgentSessionTabs";
 import { splitAgentSessions } from "./splitAgentSessions";
@@ -60,7 +30,6 @@ import { AgentSetupDialog } from "./AgentSetupDialog";
 import { UpdateAgentDialog } from "./UpdateAgentDialog";
 import { AgentRunningSessionsDialog } from "./AgentRunningSessionsDialog";
 import { ConnectionErrorDialog } from "./ConnectionErrorDialog";
-import { AgentMoreMenu } from "./AgentMoreMenu";
 import { AgentChangesBlockedContext } from "./AgentReconnectingMenuNote";
 import { ConfirmStopSessionDialog } from "./ConfirmStopSessionDialog";
 import { ConfirmAgentShutdownDialog } from "./ConfirmAgentShutdownDialog";
@@ -68,19 +37,13 @@ import {
   captureNeighborFocus,
   handleTreeRowActionKey,
   rescueFocusAfterRemoval,
-  treeRowKeyShortcuts,
   type FocusTarget,
 } from "@/utils/treeRowKeys";
-import { localKeyShortcut } from "@/services/localKeys";
 import { ConfirmAgentDeleteDialog } from "./ConfirmAgentDeleteDialog";
 import { InlineFolderInput } from "./InlineFolderInput";
 import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
-import { AgentNewSerialSessionItem } from "./AgentNewSerialSessionItem";
-import { TwoLineName } from "@/components/ui/TwoLineName";
 import { findMatchRange } from "@/utils/connectionSearch";
-import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
-import { t } from "@/i18n/catalog";
-import { connectionStateWord, connectionVerb } from "@/utils/connectionStateCopy";
+import { connectionStateWord } from "@/utils/connectionStateCopy";
 import { useAgentReconnectCause } from "@/store/agentReconnectCause";
 import { agentReconnectingLine } from "./agentReconnectingLine";
 
@@ -89,12 +52,9 @@ import {
   AGENT_HEADER_SELECTOR,
   AGENT_TOGGLE_CLASS,
   AGENT_TOGGLE_SELECTOR,
-  AGENT_TOOLTIP_GAP,
   agentHeaderTooltipLines,
   agentListScope,
-  distanceToHeaderEnd,
 } from "./AgentNode/agentHeaderHelpers";
-import { MarkedText } from "./AgentNode/MarkedText";
 import { AgentConnectionItem } from "./AgentNode/AgentConnectionItem";
 import { AgentFolderNode } from "./AgentNode/AgentFolderNode";
 import { AgentRootDropZone } from "./AgentNode/AgentRootDropZone";
@@ -106,6 +66,7 @@ import { useAgentSessionActions } from "./AgentNode/useAgentSessionActions";
 import { useAgentDefinitionActions } from "./AgentNode/useAgentDefinitionActions";
 import { useAgentTree } from "./AgentNode/useAgentTree";
 import { AgentSessionGroups } from "./AgentNode/AgentSessionGroups";
+import { AgentHeader } from "./AgentNode/AgentHeader";
 
 export {
   agentRowPresentation,
@@ -118,7 +79,6 @@ export { agentDefinitionHighlight, bucketAgentTree } from "./AgentNode/agentTree
 const EMPTY_SESSIONS: AgentSessionInfo[] = [];
 const EMPTY_DEFINITIONS: AgentDefinitionInfo[] = [];
 const EMPTY_FOLDERS: AgentFolderInfo[] = [];
-const NO_SERIAL_PORTS: string[] = [];
 
 // ── Main agent node ─────────────────────────────────────────────────
 
@@ -252,7 +212,6 @@ export function AgentNode({
     clearUserEnded
   );
   const { updateDialog, setUpdateDialog, handleOpenUpdate } = useAgentUpdate(agent);
-  const Chevron = agent.isExpanded ? ChevronDown : ChevronRight;
   // The part of the agent's name, or else its description, the filter
   // matched (#6848), the way a saved row shows it (#6840).
   const agentNameHighlight = useMemo(
@@ -275,8 +234,6 @@ export function AgentNode({
   const desktopVersion = useDesktopVersion();
   const agentVersion = agent.capabilities?.agentVersion;
   const headerTooltipLines = agentHeaderTooltipLines(agent, agentVersion);
-  const headerTextRef = useRef<HTMLSpanElement | null>(null);
-  const [headerTooltipOffset, setHeaderTooltipOffset] = useState(AGENT_TOOLTIP_GAP);
   const agentUpdateState = isConnected
     ? resolveAgentUpdateState(agentVersion, desktopVersion)
     : "unknown";
@@ -398,388 +355,49 @@ export function AgentNode({
       style={sortableStyle}
       data-testid={`agent-node-${agent.id}`}
     >
-      <ContextMenuRoot>
-        <ContextMenuTrigger asChild>
-          {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- dnd-kit's spread attributes make this a focusable role="button" drag handle; the handler serves it and its toggle */}
-          <div
-            className="connection-list__group-header connection-list__group-header--agent"
-            data-testid={`agent-header-${agent.id}`}
-            // The tooltip's details for keyboard and screen-reader users; the
-            // name is the header's own text (#6466).
-            aria-description={rowTooltipDescription(headerTooltipLines.slice(1))}
-            {...attributes}
-            {...listeners}
-            onKeyDown={handleHeaderKeyDown}
-          >
-            {/* One row: the toggle (state, name, description, compact markers)
-                plus the agent's actions as icons at its end — Connect,
-                Reconnect, Set up agent or Cancel; "+" and "…" once connected
-                (R-010 #5702, R-013/R-015 #5851). The name takes the free width. */}
-            <div
-              className={`connection-list__group-row${agent.description ? " connection-list__group-row--described" : ""}`}
-            >
-              <button
-                className={AGENT_TOGGLE_CLASS}
-                onClick={() => toggleRemoteAgent(agent.id)}
-                aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
-              >
-                <Chevron size={ICON_SIZE.md} className="connection-tree__chevron" />
-                <StatusDot
-                  tone={rowPresentation.tone}
-                  size="sm"
-                  label={rowPresentation.label}
-                  title={rowPresentation.label}
-                  testId={`agent-state-${agent.id}`}
-                />
-                <Server size={ICON_SIZE.sm} />
-                {/* The name and the user's description (#5770) share one text
-                    column, so the description starts exactly under the name,
-                    like a connection row's (R-047, #5851). */}
-                <Tooltip
-                  side="right"
-                  align="start"
-                  sideOffset={headerTooltipOffset}
-                  onOpenChange={(open) => {
-                    if (open) setHeaderTooltipOffset(distanceToHeaderEnd(headerTextRef.current));
-                  }}
-                  data-testid={`agent-header-tooltip-${agent.id}`}
-                  content={<TooltipLines lines={headerTooltipLines} />}
-                >
-                  <span
-                    ref={headerTextRef}
-                    className="connection-list__group-text"
-                    // Its tooltip starts with the full name (#6413, #6466).
-                    data-full-text-tooltip=""
-                  >
-                    {/* Whole words on the first line, only the second cut, in
-                        its middle (#6413, #6439); the tooltip names it. */}
-                    <TwoLineName
-                      className="connection-list__group-title"
-                      data-testid={`agent-name-${agent.id}`}
-                      text={agent.name}
-                      highlight={agentNameHighlight}
-                    />
-                    {agent.description && (
-                      <span
-                        className="connection-list__group-description"
-                        data-testid={`agent-description-${agent.id}`}
-                      >
-                        <MarkedText text={agent.description} match={agentDescriptionHighlight} />
-                      </span>
-                    )}
-                  </span>
-                </Tooltip>
-                {/* The version is in the tooltip; the badge shows only when
-                    the agent needs attention (#5770). */}
-                {agentUpdateState !== "up-to-date" && (
-                  <AgentVersionBadge
-                    version={agentVersion}
-                    state={agentUpdateState}
-                    data-testid={`agent-version-badge-${agent.id}`}
-                  />
-                )}
-                {/* A staged self-update: only a marker on the row; the words and
-                    the action are in the strip under it (#5821). */}
-                {isConnected && <AgentUpdateMarker agentId={agent.id} />}
-              </button>
-              {isConnecting && (
-                // Inline Abort so a stuck connect is abortable without opening the
-                // context menu (G1, #1235).
-                <div className="connection-list__group-actions connection-list__group-actions--inline">
-                  <Tooltip content={connectionVerb("abort")} side="top">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      icon={<XCircle size={ICON_SIZE.md} />}
-                      onClick={() => void handleCancelConnect()}
-                      aria-label={connectionVerb("abort")}
-                      data-testid={`agent-cancel-connect-${agent.id}`}
-                    />
-                  </Tooltip>
-                </div>
-              )}
-              {isReconnecting && (
-                // Inline Stop reconnecting (#7125): the verb the map gives a
-                // running reconnect, as terminal and remote-desktop tabs offer.
-                <div className="connection-list__group-actions connection-list__group-actions--inline">
-                  <Tooltip content={connectionVerb("stopReconnecting")} side="top">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      icon={<XCircle size={ICON_SIZE.md} />}
-                      onClick={() => void handleStopReconnecting()}
-                      aria-label={connectionVerb("stopReconnecting")}
-                      data-testid={`agent-stop-reconnecting-${agent.id}`}
-                    />
-                  </Tooltip>
-                </div>
-              )}
-              {isDisconnected && rowPresentation.action === "reconnect" && (
-                // First-class Reconnect after a failure, a drop or auto-reconnect
-                // exhaustion (G3, #1236). Its tooltip carries the stored last
-                // error so the user learns *why* the agent went down; clicking re-runs the
-                // normal connect path (disconnected → connecting). The async Button
-                // gives pending/success feedback and a toast on failure. An icon,
-                // so the agent's name keeps the row's width (R-015, #5851).
-                // The tooltip shows on keyboard focus as on hover (#6526).
-                <div className="connection-list__group-actions connection-list__group-actions--inline">
-                  <Tooltip
-                    content={agent.lastError ? `Reconnect — ${agent.lastError}` : "Reconnect"}
-                    side="top"
-                  >
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      icon={<RefreshCw size={ICON_SIZE.sm} />}
-                      onClick={handleConnect}
-                      aria-label="Reconnect"
-                      data-testid={`agent-reconnect-${agent.id}`}
-                    />
-                  </Tooltip>
-                </div>
-              )}
-              {isDisconnected && rowPresentation.action === "connect" && (
-                // Nothing has failed yet (never connected, or the user ended the
-                // last connection): a plain Connect, not a Reconnect (#5621). An
-                // icon with a tooltip, so it never cuts the name short (#5851).
-                // A plug, as Connect is elsewhere: a triangle reads as Run (R-034).
-                <div className="connection-list__group-actions connection-list__group-actions--inline">
-                  <Tooltip content="Connect" side="top">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      icon={<Plug size={ICON_SIZE.sm} />}
-                      onClick={handleConnect}
-                      aria-label="Connect"
-                      data-testid={`agent-connect-${agent.id}`}
-                    />
-                  </Tooltip>
-                </div>
-              )}
-              {isDisconnected && rowPresentation.action === "installing" && (
-                // A setup is installing the agent (#5906): say so in words, not
-                // only with the busy dot, and offer no action meanwhile.
-                <span className="connection-list__group-status">
-                  <span data-testid={`agent-installing-${agent.id}`}>Installing…</span>
-                  {setupElapsed && (
-                    <span
-                      className="connection-list__group-status-elapsed"
-                      data-testid={`agent-installing-elapsed-${agent.id}`}
-                    >
-                      {` ${setupElapsed.elapsed}`}
-                    </span>
-                  )}
-                </span>
-              )}
-              {isDisconnected && rowPresentation.action === "setup" && !reasonOffersSetup && (
-                // The host has no agent yet (#5851): the next step, not a retry.
-                // Only without a reason line saying the same (#6721).
-                <div className="connection-list__group-actions connection-list__group-actions--inline">
-                  <Tooltip content={`Set up the agent on ${agent.config.host}`} side="top">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      icon={<Upload size={ICON_SIZE.sm} />}
-                      onClick={() => openSetupDialog()}
-                      aria-label="Set up agent"
-                      data-testid={`agent-setup-${agent.id}`}
-                    />
-                  </Tooltip>
-                </div>
-              )}
-              {isConnected && (
-                // A connected agent's actions: "+" and one "…" menu, on the
-                // name row, so four bare icons no longer take a row of their
-                // own (R-013, #5851). They show on hover and focus, over the
-                // row's end, so at rest the name has the whole row (R-033).
-                <div className="connection-list__group-actions connection-list__group-actions--inline connection-list__group-actions--reveal">
-                  <Tooltip content="New connection" side="top">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      icon={<Plus size={ICON_SIZE.md} />}
-                      onClick={() => handleNewConnection(null)}
-                      aria-label="New connection"
-                      data-testid={`agent-new-connection-${agent.id}`}
-                    />
-                  </Tooltip>
-                  <AgentMoreMenu
-                    agentId={agent.id}
-                    agentName={agent.name}
-                    canUpdate={canUpdateAgent}
-                    onNewFolder={() => {
-                      newFolderMenu.request();
-                      if (!agent.isExpanded) toggleRemoteAgent(agent.id);
-                    }}
-                    onRefresh={handleRefresh}
-                    onRunningSessions={() => setRunningSessionsOpen(true)}
-                    onUpdate={() => void handleOpenUpdate()}
-                    onDisconnect={handleDisconnectFromMenu}
-                    onShutdown={requestShutdown}
-                    onCloseAutoFocus={newFolderMenu.onCloseAutoFocus}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-        </ContextMenuTrigger>
-
-        <ContextMenuContent onCloseAutoFocus={newFolderMenu.onCloseAutoFocus}>
-          {isConnecting ? (
-            // A connecting agent is no longer a dead-end: offer Abort, which
-            // aborts the in-flight handshake (G1, #1235; one verb, #7125).
-            <MenuItem
-              onSelect={() => void handleCancelConnect()}
-              data-testid="context-agent-cancel-connect"
-            >
-              <XCircle size={ICON_SIZE.sm} />
-              {connectionVerb("abort")}
-            </MenuItem>
-          ) : isReconnecting ? (
-            // A reconnecting agent refuses Shut down and Running sessions…, and
-            // its sessions cannot do anything until the link is back: offer only
-            // Stop reconnecting, besides Edit and Delete below (#7125).
-            <MenuItem
-              onSelect={() => void handleStopReconnecting()}
-              data-testid="context-agent-stop-reconnecting"
-            >
-              <XCircle size={ICON_SIZE.sm} />
-              {connectionVerb("stopReconnecting")}
-            </MenuItem>
-          ) : !isConnected ? (
-            <>
-              <MenuItem
-                onSelect={handleConnect}
-                // A setup still installs it: its path is stored when it is done (#5518).
-                disabled={setupPhase === "installing"}
-                data-testid="context-agent-connect"
-              >
-                <Plug size={ICON_SIZE.sm} />
-                Connect
-              </MenuItem>
-              <MenuItem onSelect={() => openSetupDialog()} data-testid="context-agent-setup">
-                <Upload size={ICON_SIZE.sm} />
-                Set up agent…
-              </MenuItem>
-            </>
-          ) : (
-            <>
-              <MenuItem
-                onSelect={handleDisconnectFromMenu}
-                icon={<Unplug size={ICON_SIZE.sm} />}
-                description={t("agent.disconnect.description")}
-                data-testid="context-agent-disconnect"
-              >
-                {t("agent.disconnect.label")}
-              </MenuItem>
-              <MenuItem
-                onSelect={requestShutdown}
-                icon={<Power size={ICON_SIZE.sm} />}
-                data-testid="context-agent-shutdown"
-              >
-                {t("agent.shutdown.label")}
-              </MenuItem>
-              <MenuItem onSelect={handleRefresh} data-testid="context-agent-refresh">
-                <RefreshCw size={ICON_SIZE.sm} />
-                Refresh sessions
-              </MenuItem>
-              <MenuItem
-                onSelect={() => setRunningSessionsOpen(true)}
-                data-testid="context-agent-running-sessions"
-              >
-                <Terminal size={ICON_SIZE.sm} />
-                Running sessions…
-              </MenuItem>
-              {canUpdateAgent && (
-                <MenuItem
-                  onSelect={() => void handleOpenUpdate()}
-                  data-testid="context-agent-update"
-                >
-                  <ArrowUpCircle size={ICON_SIZE.sm} />
-                  Update agent…
-                </MenuItem>
-              )}
-              <MenuSeparator />
-              <MenuItem onSelect={handleNewShellSession} data-testid="context-agent-new-shell">
-                <Terminal size={ICON_SIZE.sm} />
-                New shell session
-              </MenuItem>
-              <AgentNewSerialSessionItem
-                agentId={agent.id}
-                snapshot={agent.capabilities?.availableSerialPorts ?? NO_SERIAL_PORTS}
-                canRescan={agent.capabilities?.serialPortRescan === true}
-                onSelectPort={handleNewSerialSession}
-              />
-              <MenuSeparator />
-              <MenuItem
-                onSelect={() => handleNewConnection(null)}
-                data-testid="context-agent-new-connection"
-              >
-                <Plus size={ICON_SIZE.sm} />
-                New connection
-              </MenuItem>
-              <MenuItem
-                onSelect={() => {
-                  newFolderMenu.request();
-                  // The input renders inside the agent's children, so open it.
-                  if (!agent.isExpanded) toggleRemoteAgent(agent.id);
-                }}
-                data-testid="context-agent-new-folder"
-              >
-                <FolderPlus size={ICON_SIZE.sm} />
-                New folder
-              </MenuItem>
-            </>
-          )}
-          {onMoveBy && (
-            <>
-              <MenuSeparator />
-              <MenuItem
-                disabled={!canMoveUp}
-                onSelect={() => onMoveBy(agent.id, -1)}
-                data-testid="context-agent-move-up"
-              >
-                <ArrowUp size={ICON_SIZE.sm} />
-                Move up
-                <span className="ui-menu__hint">{moveShortcutHint("Up")}</span>
-              </MenuItem>
-              <MenuItem
-                disabled={!canMoveDown}
-                onSelect={() => onMoveBy(agent.id, 1)}
-                data-testid="context-agent-move-down"
-              >
-                <ArrowDown size={ICON_SIZE.sm} />
-                Move down
-                <span className="ui-menu__hint">{moveShortcutHint("Down")}</span>
-              </MenuItem>
-            </>
-          )}
-          <MenuSeparator />
-          <MenuItem
-            onSelect={() => openConnectionEditorTab(agent.id)}
-            shortcut={localKeyShortcut("treeRow", "rename")}
-            data-testid="context-agent-edit"
-          >
-            <Pencil size={ICON_SIZE.sm} />
-            Edit
-          </MenuItem>
-          <MenuItem
-            danger
-            onSelect={() => setConfirmingDelete(true)}
-            shortcut={localKeyShortcut("treeRow", "delete")}
-            data-testid="context-agent-delete"
-          >
-            <Trash2 size={ICON_SIZE.sm} />
-            Delete
-          </MenuItem>
-        </ContextMenuContent>
-      </ContextMenuRoot>
+      <AgentHeader
+        agent={agent}
+        dragAttributes={attributes}
+        dragListeners={listeners}
+        onKeyDown={handleHeaderKeyDown}
+        headerTooltipLines={headerTooltipLines}
+        agentNameHighlight={agentNameHighlight}
+        agentDescriptionHighlight={agentDescriptionHighlight}
+        agentUpdateState={agentUpdateState}
+        agentVersion={agentVersion}
+        view={{
+          isConnected,
+          isConnecting,
+          isReconnecting,
+          isDisconnected,
+          rowPresentation,
+          setupPhase,
+          setupElapsed,
+          reasonOffersSetup,
+          canUpdateAgent,
+          canMoveUp,
+          canMoveDown,
+        }}
+        actions={{
+          toggleRemoteAgent,
+          handleConnect,
+          handleCancelConnect,
+          handleStopReconnecting,
+          openSetupDialog,
+          handleNewConnection,
+          newFolderMenu,
+          handleRefresh,
+          setRunningSessionsOpen,
+          handleOpenUpdate,
+          handleDisconnectFromMenu,
+          requestShutdown,
+          handleNewShellSession,
+          handleNewSerialSession,
+          onMoveBy,
+          openConnectionEditorTab,
+          setConfirmingDelete,
+        }}
+      />
 
       {failureReason && (
         <AgentReasonLine agentId={agent.id} reason={failureReason} onStep={handleFailureStep} />
