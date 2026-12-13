@@ -264,18 +264,6 @@ mod open_exclusive {
 /// that tells ModemManager to leave a port alone.
 mod port_probers {
     use super::*;
-    use std::path::Path;
-    use std::time::{Duration, Instant};
-
-    fn fake_comm(root: &Path, pid: u32, comm: &str) {
-        let dir = root.join(pid.to_string());
-        std::fs::create_dir_all(&dir).expect("pid dir");
-        std::fs::write(dir.join("comm"), format!("{comm}\n")).expect("comm");
-    }
-
-    fn later() -> Instant {
-        Instant::now() + Duration::from_secs(5)
-    }
 
     #[test]
     fn modem_manager_is_a_known_prober() {
@@ -284,31 +272,49 @@ mod port_probers {
         assert!(!is_port_prober("minicom"));
     }
 
-    #[test]
-    fn finds_a_running_modem_manager() {
-        let root = tempfile::tempdir().expect("tempdir");
-        fake_comm(root.path(), 12, "systemd");
-        fake_comm(root.path(), 812, "ModemManager");
-        std::fs::create_dir_all(root.path().join("self")).expect("non-numeric entry");
-        assert_eq!(
-            find_prober_in_proc(root.path(), later()),
-            Some("ModemManager".to_string())
-        );
-    }
+    /// The `/proc` scan, on a fake `/proc` (the scan is built on Unix only).
+    #[cfg(unix)]
+    mod proc_scan {
+        use super::*;
+        use std::path::Path;
+        use std::time::{Duration, Instant};
 
-    #[test]
-    fn no_prober_when_none_runs() {
-        let root = tempfile::tempdir().expect("tempdir");
-        fake_comm(root.path(), 12, "systemd");
-        fake_comm(root.path(), 40, "minicom");
-        assert_eq!(find_prober_in_proc(root.path(), later()), None);
-    }
+        fn fake_comm(root: &Path, pid: u32, comm: &str) {
+            let dir = root.join(pid.to_string());
+            std::fs::create_dir_all(&dir).expect("pid dir");
+            std::fs::write(dir.join("comm"), format!("{comm}\n")).expect("comm");
+        }
 
-    #[test]
-    fn prober_scan_stops_at_the_deadline() {
-        let root = tempfile::tempdir().expect("tempdir");
-        fake_comm(root.path(), 812, "ModemManager");
-        assert_eq!(find_prober_in_proc(root.path(), Instant::now()), None);
+        fn later() -> Instant {
+            Instant::now() + Duration::from_secs(5)
+        }
+
+        #[test]
+        fn finds_a_running_modem_manager() {
+            let root = tempfile::tempdir().expect("tempdir");
+            fake_comm(root.path(), 12, "systemd");
+            fake_comm(root.path(), 812, "ModemManager");
+            std::fs::create_dir_all(root.path().join("self")).expect("non-numeric entry");
+            assert_eq!(
+                find_prober_in_proc(root.path(), later()),
+                Some("ModemManager".to_string())
+            );
+        }
+
+        #[test]
+        fn no_prober_when_none_runs() {
+            let root = tempfile::tempdir().expect("tempdir");
+            fake_comm(root.path(), 12, "systemd");
+            fake_comm(root.path(), 40, "minicom");
+            assert_eq!(find_prober_in_proc(root.path(), later()), None);
+        }
+
+        #[test]
+        fn prober_scan_stops_at_the_deadline() {
+            let root = tempfile::tempdir().expect("tempdir");
+            fake_comm(root.path(), 812, "ModemManager");
+            assert_eq!(find_prober_in_proc(root.path(), Instant::now()), None);
+        }
     }
 
     #[test]
