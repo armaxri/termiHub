@@ -471,12 +471,14 @@ impl<'a> PersistentController<'a> {
                     let agent_mgr = self.manager.agent_manager.clone();
                     let agent_id_clone = agent_id.clone();
                     let remote_sid_clone = remote_sid.clone();
-                    let (proxy, outcome) = tokio::task::spawn_blocking(move || {
+                    let (mut proxy, outcome) = tokio::task::spawn_blocking(move || {
                         RemoteProxy::reconnect_existing(agent_id_clone, remote_sid_clone, agent_mgr)
                     })
                     .await
                     .map_err(|e| TerminalError::SpawnFailed(format!("spawn_blocking join: {e}")))?
                     .map_err(|e| TerminalError::SpawnFailed(e.to_string()))?;
+                    // Its monitoring and files, as a fresh connect has them (#7452).
+                    proxy.adopt_listed_session_capabilities().await;
                     held_by_peer = outcome == ReattachOutcome::HeldByPeer;
                     {
                         let mut held = self
