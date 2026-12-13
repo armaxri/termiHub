@@ -1,11 +1,10 @@
 import { useMemo, useRef, useState } from "react";
 import type { SettingsField } from "@/types/schema";
-import { Input } from "@/components/ui";
+import { Combobox, type ComboboxOption } from "@/components/ui";
 import { listAgentSerialPorts } from "@/services/api";
 import {
   isSerialPortListed,
   serialDeviceName,
-  serialPortLabel,
   sortSerialPorts,
   type SerialPortDevice,
 } from "@/utils/serialPorts";
@@ -100,42 +99,34 @@ export function SerialPortField({
     : NO_DEVICES;
   const device = (port: string): SerialPortDevice => devices.get(port) ?? { path: port };
   const selectedName = isDisconnected ? undefined : serialDeviceName(device(currentValue));
-  // An editable combobox (input + datalist) rather than a plain <select>: the
-  // detected ports are offered as suggestions, but the user can still type any
-  // device path the OS doesn't enumerate (a virtual/socat PTY, an uncommon
-  // /dev path) — matching the field's "or type a device path directly" intent.
-  const listId = `${testIdBase}-list`;
+  // An editable combobox rather than a plain <select>: the detected ports open
+  // from a visible chevron (#7455), but the user can still type any device path
+  // the OS doesn't enumerate (a virtual/socat PTY, an uncommon /dev path) —
+  // matching the field's "or type a device path directly" intent.
+  const options: ComboboxOption[] = availablePorts.map((port) => {
+    const isNew = showDetected && detected.newPorts.has(port);
+    return {
+      value: port,
+      label: isNew ? `${port} (new)` : port,
+      description: serialDeviceName(device(port)),
+    };
+  });
 
   return (
     <>
-      <Input
+      <Combobox
         ref={inputRef}
         id={a11y.id}
-        type="text"
         value={currentValue}
-        onChange={(e) => onChange(e.target.value || undefined)}
+        onChange={(text) => onChange(text || undefined)}
+        options={options}
+        toggleLabel={t("serialPort.showList")}
         placeholder={field.placeholder}
-        list={listId}
-        autoComplete="off"
-        spellCheck={false}
         aria-required={field.required || undefined}
         aria-describedby={a11y.describedBy}
         error={a11y.invalid}
         data-testid={testIdBase}
       />
-      <datalist id={listId}>
-        {availablePorts.map((port) => {
-          const label = serialPortLabel(device(port));
-          const isNew = showDetected && detected.newPorts.has(port);
-          return (
-            <option
-              key={port}
-              value={port}
-              label={isNew ? `${label} (new)` : label === port ? undefined : label}
-            />
-          );
-        })}
-      </datalist>
       {loaded && (
         // One line: the selected port's device, then how many ports were found.
         <p className="settings-form__hint">

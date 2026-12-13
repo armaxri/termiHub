@@ -866,6 +866,7 @@ const en = {
   "serialPort.found.none": "No serial ports found — plug in a device",
   "serialPort.found.one": "1 port found",
   "serialPort.found.many": "{count} ports found",
+  "serialPort.showList": "Show detected serial ports",
   "serialPort.pick.heading": "Ports found now",
   "serialPort.pick.use": "Use {port}",
   "serialPort.pick.sameDevice": "Same device",
