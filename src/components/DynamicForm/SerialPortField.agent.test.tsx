@@ -5,6 +5,7 @@ import { listAgentSerialPorts, listSerialPortInfos } from "@/services/api";
 import type { SettingsField } from "@/types/schema";
 import { DynamicField } from "./DynamicField";
 import { SERIAL_PORT_RESCAN_INTERVAL_MS } from "./useSerialPortRescan";
+import { readSerialPortPaths } from "@/test/serialPortList";
 
 vi.mock("@/services/api", () => ({ listSerialPortInfos: vi.fn(), listAgentSerialPorts: vi.fn() }));
 
