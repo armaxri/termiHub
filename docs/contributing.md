@@ -368,7 +368,11 @@ is for:
   185 push runs in three days.) Pushes to `main`, tag/release pushes, schedules
   and `workflow_dispatch` are never cancelled either, and because the event name
   is part of the group a push can never cancel a scheduled or dispatched run.
-  Trade-off: a develop failure may point at a batch of merges.
+  Trade-off: a develop failure may point at a batch of merges. Because the
+  running develop run is never cancelled, a stuck job would leave the pending
+  run waiting up to GitHub's 6 h job limit, so every Code Quality job sets
+  `timeout-minutes` (#7475, enforced by
+  `scripts/internal/workflow-timeouts.test.mjs`); the longest is 120 minutes.
 - **Coverage** (a blocking ratchet since #3740) runs only on `main` pushes, the
   nightly develop dispatch and manual dispatch, so it never cancels in progress.
 - **Build** and **Release Check (Windows .cmd)** follow the correctness-gate
