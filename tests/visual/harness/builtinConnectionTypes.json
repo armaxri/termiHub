@@ -510,13 +510,14 @@
           "collapsed": true,
           "fields": [
             {
-              "description": "Remote shell to use (leave empty for default)",
+              "description": "Shell to start on the host instead of your login shell",
               "fieldType": {
                 "type": "text"
               },
+              "helpText": "Runs this shell in place of your account's login shell, like `ssh -t host zsh`: a name is looked up on the host's PATH, and arguments are passed on, so `zsh -l` starts zsh as a login shell.\n\nCommand marks, environment variables and X11 setup work in bash, zsh, sh and other POSIX shells, fish, PowerShell and cmd.exe. Other shells start without them.",
               "key": "shell",
               "label": "Shell",
-              "placeholder": "/bin/bash",
+              "placeholder": "Login shell",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false

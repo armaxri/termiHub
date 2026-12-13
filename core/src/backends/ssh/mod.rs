@@ -521,13 +521,23 @@ impl ConnectionType for Ssh {
                             key: "shell".to_string(),
                             label: "Shell".to_string(),
                             description: Some(
-                                "Remote shell to use (leave empty for default)".to_string(),
+                                "Shell to start on the host instead of your login shell".to_string(),
                             ),
-                            help_text: None,
+                            help_text: Some(concat!(
+                                "Runs this shell in place of your account's login shell, like ",
+                                "`ssh -t host zsh`: a name is looked up on the host's PATH, and ",
+                                "arguments are passed on, so `zsh -l` starts zsh as a login ",
+                                "shell.\n\n",
+                                "Command marks, environment variables and X11 setup work in ",
+                                "bash, zsh, sh and other POSIX shells, fish, PowerShell and ",
+                                "cmd.exe. Other shells start without them."
+                            ).to_string()),
                             field_type: FieldType::Text,
                             required: false,
                             default: None,
-                            placeholder: Some("/bin/bash".to_string()),
+                            // The placeholder says what an empty field does, as
+                            // the Docker Shell field's does (#6644, #7460).
+                            placeholder: Some("Login shell".to_string()),
                             supports_env_expansion: false,
                             supports_tilde_expansion: false,
                             visible_when: None,
@@ -1771,6 +1781,34 @@ mod tests {
         assert!(matches!(field.field_type, FieldType::Text));
         assert!(!field.required);
         assert!(field.visible_when.is_none());
+        assert!(!field.supports_env_expansion);
+    }
+
+    #[test]
+    fn schema_shell_field_says_what_it_runs_and_what_empty_means() {
+        // #7460: the field picks the shell the tab runs; empty is the login shell.
+        let ssh = Ssh::new();
+        let schema = ssh.settings_schema();
+        let field = schema
+            .groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .find(|f| f.key == "shell")
+            .expect("shell field present");
+        assert_eq!(
+            field.description.as_deref(),
+            Some("Shell to start on the host instead of your login shell")
+        );
+        let help = field.help_text.as_deref().expect("shell help text");
+        for needle in [
+            "login shell",
+            "zsh -l",
+            "PATH",
+            "Other shells start without",
+        ] {
+            assert!(help.contains(needle), "{needle:?} missing from {help:?}");
+        }
+        assert_eq!(field.placeholder.as_deref(), Some("Login shell"));
         assert!(!field.supports_env_expansion);
     }
 
