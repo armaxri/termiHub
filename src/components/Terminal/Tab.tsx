@@ -20,19 +20,12 @@ import {
   FileSearch,
   AppWindow,
   Radio,
-  Circle,
-  LoaderCircle,
-  TriangleAlert,
-  Unplug,
-  MonitorX,
-  CircleDashed,
-  CheckCircle2,
-  CircleHelp,
-  CircleStop,
   Play,
   LayoutGrid,
   Pin,
   ServerCrash,
+  CircleStop,
+  Unplug,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { TerminalTab } from "@/types/terminal";
@@ -40,6 +33,10 @@ import { isPinned } from "@/utils/pinnedTabs";
 import { networkToolIcon } from "@/components/NetworkTools/networkToolIcon";
 import { TabStatus } from "@/utils/tabStatus";
 import { TabConnectionIcon } from "./TabConnectionIcon";
+import { TabStatusMark } from "./TabStatusMark";
+import { STATUS_LABELS } from "./tabStatusIcons";
+// Re-exported for the tab list and the tests, which read them from here.
+export { STATUS_ICON, STATUS_LABELS } from "./tabStatusIcons";
 import { endSessionMenuLabel, isLocalProcessTab } from "./dropCopy";
 import {
   Tooltip,
@@ -69,53 +66,8 @@ import {
   TabManagementTop,
 } from "./TabManagementMenu";
 import { serviceTabLabel, useServiceTabState } from "./serviceTabState";
-import {
-  connectionStateHeading,
-  connectionStateWord,
-  processExitedWord,
-} from "@/utils/connectionStateCopy";
-
+import { connectionStateHeading } from "@/utils/connectionStateCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { t } from "@/i18n/catalog";
-/**
- * Human-readable label for each connection status, used as the dot's tooltip.
- * The connection states take the one wording (#6159): a session that dropped
- * or was ended reads "Session ended".
- */
-export const STATUS_LABELS: Record<TabStatus, string> = {
-  connecting: connectionStateWord("connecting"),
-  starting: "Waiting for the shell's first prompt",
-  connected: connectionStateWord("connected"),
-  failed: connectionStateWord("failed"),
-  disconnected: connectionStateWord("ended"),
-  exited: processExitedWord(),
-  evicted: t("terminal.evicted.status"),
-  finished: "Finished",
-  checking: "Checking the agent…",
-  unknown: "Agent setup outcome unknown",
-};
-
-/**
- * A distinct icon shape per status (UX-014). The status indicator was previously
- * a colour-only dot, legible only on hover — failing the WCAG "use of colour"
- * criterion and unclear at a glance. Each state now has its own silhouette
- * (filled disc / spinner / warning triangle / unplugged) so it is distinguishable
- * without relying on colour or a tooltip; colour and the persistent `aria-label`
- * remain as redundant cues.
- */
-export const STATUS_ICON: Record<TabStatus, LucideIcon> = {
-  connecting: LoaderCircle,
-  starting: CircleDashed,
-  connected: Circle,
-  failed: TriangleAlert,
-  disconnected: Unplug,
-  // A process that exited is no lost connection (#5955): a neutral stop sign.
-  exited: CircleStop,
-  evicted: MonitorX,
-  finished: CheckCircle2,
-  checking: CircleDashed,
-  unknown: CircleHelp,
-};
 
 /**
  * The icon of a non-terminal tab by content type (settings, editors, network
@@ -460,25 +412,13 @@ export function Tab({
       ) : (
         <TabConnectionIcon tab={tab} size={ICON_SIZE.sm} className="tab__icon" />
       )}
-      {shownStatus &&
-        (() => {
-          const StatusIcon = STATUS_ICON[shownStatus];
-          return (
-            <span
-              className={`tab__state-dot tab__state-dot--${shownStatus}`}
-              role="img"
-              aria-label={statusLabel}
-              title={statusLabel}
-              data-testid={`tab-state-dot-${tab.id}`}
-            >
-              <StatusIcon
-                size={ICON_SIZE.xs}
-                aria-hidden
-                className={shownStatus === "connecting" ? "motion-essential-spinner" : undefined}
-              />
-            </span>
-          );
-        })()}
+      {shownStatus && statusLabel && (
+        <TabStatusMark
+          status={shownStatus}
+          label={statusLabel}
+          testId={`tab-state-dot-${tab.id}`}
+        />
+      )}
       {shownStatus === "connecting" && reducedMotion && (
         <span className="tab__state-label" aria-hidden data-testid={`tab-state-label-${tab.id}`}>
           {statusLabelProp ?? serviceState?.word ?? connectionStateHeading("connecting")}

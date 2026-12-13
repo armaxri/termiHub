@@ -5,8 +5,6 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useAppStore } from "@/store/appStore";
 import { useActivePanelId, useLayoutRenderTree } from "@/store/layoutSelectors";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
-import { useProjectedSessionLifecycleMaps } from "@/store/useSessionLifecycle";
-import { useAwaitingFirstPromptTabs } from "@/store/shellPromptStore";
 import { TerminalTab } from "@/types/terminal";
 import type { WindowInfo } from "@/types/window";
 import { listWindows, focusWindow } from "@/services/api";
@@ -31,7 +29,7 @@ import { TabListMenu } from "./TabListMenu";
 import { serviceTabState, useServiceStateMaps } from "./serviceTabState";
 import { useTabStripOverflow } from "./useTabStripOverflow";
 import { usePinnedTabGroup } from "./usePinnedTabGroup";
-import { processExitedTabMap } from "./processExitedTabs";
+import { useTerminalTabStatusMaps } from "./useTerminalTabStatusMaps";
 import { ColorPickerDialog } from "./ColorPickerDialog";
 import { RenameDialog } from "./RenameDialog";
 import { errorMessage } from "@/utils/errorMessage";
@@ -64,33 +62,12 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
   const reorderTabs = useAppStore((s) => s.reorderTabs);
   const splitPanelWithTab = useAppStore((s) => s.splitPanelWithTab);
   const editorDirtyTabs = useAppStore((s) => s.editorDirtyTabs);
-  // Shells with integration on stay "starting" until their first prompt (#5891).
-  const terminalAwaitingFirstPrompt = useAwaitingFirstPromptTabs();
-  // Tab-id-keyed lifecycle maps that drive the per-tab connection status dot.
-  // Render cut (#2205 PR-A / #2625): the session-lifecycle maps (connecting /
-  // reconnecting / disconnect errors / exited) are sourced purely from the projected
-  // region; only spawn errors stay on appStore (not part of the region).
-  const {
-    terminalConnecting,
-    terminalReconnectingTabs,
-    terminalDisconnectErrors,
-    terminalSessionLost,
-    terminalEvicted,
-    // #2625: exited tabs sourced purely from the region (the per-client
-    // `appStore.terminalExitedTabs` slice was deleted).
-    terminalExitedTabs,
-    terminalEnds,
-  } = useProjectedSessionLifecycleMaps();
-  // A process that exited shows a neutral stop marker, not the network-drop
-  // plug (#5955): the same kind of end the session-end strip names. The agent
-  // sidebar and the background count read the same answer (#7495).
-  const terminalProcessExited = useMemo(
-    () => processExitedTabMap(terminalExitedTabs, terminalEnds),
-    [terminalEnds, terminalExitedTabs]
-  );
+  // The maps each terminal tab's status mark derives from, shared with the
+  // agent sidebar's session rows (#7498).
+  const { maps: statusMaps, terminalEnds } = useTerminalTabStatusMaps();
+  const { terminalExitedTabs, terminalSpawnErrors } = statusMaps;
   // An ended agent setup tab shows its outcome (#5980, #5992).
   const setupTabs = useAgentSetupStatus((s) => s.tabs);
-  const terminalSpawnErrors = useAppStore((s) => s.terminalSpawnErrors);
   // Broadcast participation (#1957): the badge shows on every tab in the target
   // set, active or not, so participation is visible at a glance. Sourced from the
   // authoritative `broadcast` region (#2242).
@@ -261,20 +238,7 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
       ? remoteDesktopTabStatus(remoteDesktopStates[tab.id])
       : tab.contentType === "terminal"
         ? withSetupOutcome(
-            deriveTabStatus(
-              {
-                terminalConnecting,
-                terminalReconnectingTabs,
-                terminalSpawnErrors,
-                terminalDisconnectErrors,
-                terminalExitedTabs,
-                terminalSessionLost,
-                terminalEvicted,
-                terminalAwaitingFirstPrompt,
-                terminalProcessExited,
-              },
-              tab.id
-            ),
+            deriveTabStatus(statusMaps, tab.id),
             setupTabs[tab.id],
             terminalEnds[tab.id]?.exit
           )
