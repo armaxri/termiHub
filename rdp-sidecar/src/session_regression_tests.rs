@@ -1,11 +1,13 @@
-//! Regression tests for the delta the vendored `ironrdp-session` fork carries
-//! (#6284): the `x224::Processor` half of upstream IronRDP 6cdd9cc2
-//! (IronRDP#1536). VirtualBox's VRDP server declares a complete slow-path
+//! Regression tests for `ironrdp-session` fixes termiHub once carried in a
+//! vendored fork (#6284, #6289), upstream since 0.14.0; the fork retired with
+//! 0.14.0 (#5139). The `x224::Processor` half of upstream IronRDP 6cdd9cc2
+//! (IronRDP#1536): VirtualBox's VRDP server declares a complete slow-path
 //! pointer shape update with a Share Control `totalLength` of 24, so 0.13.0
 //! split the MCS user data at byte 24 as if it held concatenated PDUs and
 //! ended the session on the first pointer shape. The `ironrdp-pdu` half
 //! (`ShareControlHeader::decode` accepting the declaration) is guarded in
-//! `pdu_fork_tests.rs`; these tests drive whole frames through `ActiveStage`.
+//! `pdu_regression_tests.rs`; these tests drive whole frames through
+//! `ActiveStage`.
 
 use std::borrow::Cow;
 

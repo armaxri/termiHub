@@ -1,9 +1,8 @@
-//! Regression tests for the upstream IronRDP fixes the vendored `ironrdp-rdpsnd`
-//! fork carried on 0.9.0 (#3499, #3510) and that are upstream since 0.10.0, plus
-//! the one delta the 0.11.0 fork still carries (the Training Confirm's
-//! wPackSize, #4923 / #5117). The vendored crate is built with `test = false`, so
-//! its behaviour is exercised here through the `ironrdp_rdpsnd` crate the
-//! sidecar actually links.
+//! Regression tests for `ironrdp-rdpsnd` fixes termiHub once carried in a
+//! vendored fork: the 0.9.0 fork's deltas (#3499, #3510), upstream since 0.10.0,
+//! and the 0.11.0 fork's Training Confirm wPackSize (#4923 / #5117), upstream
+//! since 0.11.1. The fork retired with 0.11.1 (#5139); these tests keep guarding
+//! the behaviour through the released `ironrdp_rdpsnd` crate the sidecar links.
 
 use std::borrow::Cow;
 use std::sync::{Arc, Mutex};

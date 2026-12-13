@@ -1,10 +1,10 @@
-//! Regression tests for the upstream IronRDP fixes the vendored `ironrdp-pdu`
-//! fork carried on 0.9.0 (#4461, #4923) and that are upstream since 0.11.0, plus
-//! the deltas the 0.11.0 fork still carries (licensing secrets withheld from
-//! `Debug`, #4923 / #5117; the VRDP pointer and version-1 redirection fixes,
-//! #5809; the FreeRDP window support level, #6869). The vendored crate's own unit tests need
-//! dev-dependencies the excluded sidecar graph does not lock, so the behaviour
-//! is exercised here through the `ironrdp_pdu` crate the sidecar actually links.
+//! Regression tests for `ironrdp-pdu` fixes termiHub once carried in a vendored
+//! fork: the 0.9.0 fork's deltas (#4461, #4923), upstream since 0.11.0, and the
+//! 0.11.0 fork's deltas (licensing secrets withheld from `Debug`, #4923 /
+//! #5117; the VRDP pointer and version-1 redirection fixes, #5809; the FreeRDP
+//! window support level, #6869), upstream since 0.11.1. The fork retired with
+//! 0.11.1 (#5139); these tests keep guarding the behaviour through the released
+//! `ironrdp_pdu` crate the sidecar links, so a regression upstream fails here.
 
 use ironrdp_core::{decode, encode_vec, ReadCursor};
 use ironrdp_pdu::gcc::{
