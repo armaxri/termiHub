@@ -49,7 +49,7 @@ use tracing::{debug, warn};
 
 use termihub_core::connection::{
     Capabilities, ConnectionType, DirectoryFallback, OutputReceiver, OutputReplay, SerialLine,
-    SessionEndCause, SettingsSchema, SshNegotiatedAlgorithms,
+    SerialPortAdvisory, SessionEndCause, SettingsSchema, SshNegotiatedAlgorithms,
 };
 use termihub_core::errors::{CoreError, FileError, SessionError};
 use termihub_core::files::paste_guard::PathCanonicalizer;
@@ -114,6 +114,11 @@ pub struct RemoteProxy {
     /// A hosted local shell's missing starting directory, from the agent's
     /// `connection.create` result (#6757). `None` for an older agent.
     directory_fallback: Option<DirectoryFallback>,
+    /// A hosted serial session's ModemManager advisory, from the agent's
+    /// `connection.create` result (#7497). `None` for an older agent. An
+    /// in-place reopen's advisory reaches the tab as the `serial-advisory`
+    /// event instead.
+    serial_advisory: Option<SerialPortAdvisory>,
 }
 
 impl RemoteProxy {
@@ -148,6 +153,7 @@ impl RemoteProxy {
             files_only: tokio::sync::watch::channel(false).0,
             end_cause: SessionEndSlot::new(),
             directory_fallback: None,
+            serial_advisory: None,
         }
     }
 
@@ -238,6 +244,7 @@ impl RemoteProxy {
             end_cause,
             // A re-attach is not a start: the strip was shown when it started.
             directory_fallback: None,
+            serial_advisory: None,
         };
         Ok((proxy, outcome))
     }
@@ -416,6 +423,7 @@ impl ConnectionType for RemoteProxy {
         self.monitoring_proxy = None;
         self.process_proxy = None;
         self.directory_fallback = None;
+        self.serial_advisory = None;
 
         self.connected.store(false, Ordering::SeqCst);
         debug!(agent_id = self.agent_id(), "Remote proxy disconnected");
@@ -574,6 +582,10 @@ impl ConnectionType for RemoteProxy {
     /// missing (#6757), as the agent's `connection.create` reported it.
     fn directory_fallback(&self) -> Option<DirectoryFallback> {
         self.directory_fallback.clone()
+    }
+
+    fn serial_advisory(&self) -> Option<SerialPortAdvisory> {
+        self.serial_advisory.clone()
     }
 }
 
@@ -770,6 +782,7 @@ impl RemoteProxy {
 
         let remote_sid = session_info.session_id.clone();
         self.directory_fallback = session_info.directory_fallback.clone();
+        self.serial_advisory = session_info.serial_advisory.clone();
         // Trace a serial session's first bytes through the desktop (#7440),
         // from before the output route and the attach. A no-op unless the
         // `serial_trace` target is asked for by name.

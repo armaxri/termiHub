@@ -103,5 +103,6 @@ fn session(session_id: String, session_type: &str) -> AgentSessionInfo {
         attached: false,
         definition_id: None,
         directory_fallback: None,
+        serial_advisory: None,
     }
 }

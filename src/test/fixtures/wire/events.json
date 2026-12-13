@@ -48,6 +48,7 @@
     "remote-desktop-state",
     "schedule-fire",
     "schedules-changed",
+    "serial-advisory",
     "session-ownership-changed",
     "session-ownership-superseded",
     "spawn-picker-requested",

@@ -221,6 +221,7 @@ fn agent_session_info_serializes_to_camel_case_for_frontend() {
         attached: false,
         definition_id: Some("def-1".to_string()),
         directory_fallback: None,
+        serial_advisory: None,
     };
     let v = serde_json::to_value(&info).unwrap();
     assert_eq!(v["sessionId"], "abc");
