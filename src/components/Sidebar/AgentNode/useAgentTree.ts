@@ -345,3 +345,6 @@ export function useAgentTree({
     stableTreeKeyDown,
   };
 }
+
+/** What {@link useAgentTree} returns. */
+export type AgentTree = ReturnType<typeof useAgentTree>;

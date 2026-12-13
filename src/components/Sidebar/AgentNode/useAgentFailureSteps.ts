@@ -103,3 +103,6 @@ export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: A
     handleFailureStep,
   };
 }
+
+/** What {@link useAgentFailureSteps} returns. */
+export type AgentFailureSteps = ReturnType<typeof useAgentFailureSteps>;

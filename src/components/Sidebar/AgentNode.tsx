@@ -3,51 +3,32 @@
  *
  * Renders a remote agent as an expandable section with connection state,
  * active sessions, and a folder tree of saved connections (mirroring the
- * local connections experience).
+ * local connections experience). Its parts — header, session groups, saved
+ * connections tree, dialogs and the hooks behind them — live in `AgentNode/`.
  */
 
 import { useState, useCallback, useMemo, useRef } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { RefreshCw } from "lucide-react";
 import { moveShortcutDelta } from "@/utils/connectionKeyboardMove";
 import { useAppStore } from "@/store/appStore";
-import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useAgentListLoad } from "@/store/agentListLoad";
 import { RemoteAgentDefinition } from "@/types/connection";
-import { AgentSessionInfo, AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
 import { AgentSetupStallLine } from "./AgentSetupStallLine";
 import { AgentReasonLine } from "./AgentReasonLine";
-import { AgentListEmptyHint } from "./AgentListEmptyHint";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { resolveAgentUpdateState } from "@/utils/agentVersion";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
 import { AgentUpdateBanner } from "@/components/AgentUpdateBanner";
-import { agentSessionLabels } from "./agentSessionLabels";
-import { useAgentSessionTabs } from "./openAgentSessionTabs";
-import { splitAgentSessions } from "./splitAgentSessions";
-import { AgentSetupDialog } from "./AgentSetupDialog";
-import { UpdateAgentDialog } from "./UpdateAgentDialog";
-import { AgentRunningSessionsDialog } from "./AgentRunningSessionsDialog";
-import { ConnectionErrorDialog } from "./ConnectionErrorDialog";
 import { AgentChangesBlockedContext } from "./AgentReconnectingMenuNote";
-import { ConfirmStopSessionDialog } from "./ConfirmStopSessionDialog";
-import { ConfirmAgentShutdownDialog } from "./ConfirmAgentShutdownDialog";
 import {
   captureNeighborFocus,
   handleTreeRowActionKey,
-  rescueFocusAfterRemoval,
   type FocusTarget,
 } from "@/utils/treeRowKeys";
-import { ConfirmAgentDeleteDialog } from "./ConfirmAgentDeleteDialog";
-import { InlineFolderInput } from "./InlineFolderInput";
 import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
 import { findMatchRange } from "@/utils/connectionSearch";
-import { connectionStateWord } from "@/utils/connectionStateCopy";
 import { useAgentReconnectCause } from "@/store/agentReconnectCause";
-import { agentReconnectingLine } from "./agentReconnectingLine";
-
-import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
   AGENT_HEADER_SELECTOR,
   AGENT_TOGGLE_CLASS,
@@ -55,8 +36,6 @@ import {
   agentHeaderTooltipLines,
   agentListScope,
 } from "./AgentNode/agentHeaderHelpers";
-import { AgentConnectionItem } from "./AgentNode/AgentConnectionItem";
-import { AgentFolderNode } from "./AgentNode/AgentFolderNode";
 import { AgentRootDropZone } from "./AgentNode/AgentRootDropZone";
 import { useAgentConnection } from "./AgentNode/useAgentConnection";
 import { useAgentFailureSteps } from "./AgentNode/useAgentFailureSteps";
@@ -65,8 +44,11 @@ import { useAgentUpdate } from "./AgentNode/useAgentUpdate";
 import { useAgentSessionActions } from "./AgentNode/useAgentSessionActions";
 import { useAgentDefinitionActions } from "./AgentNode/useAgentDefinitionActions";
 import { useAgentTree } from "./AgentNode/useAgentTree";
-import { AgentSessionGroups } from "./AgentNode/AgentSessionGroups";
 import { AgentHeader } from "./AgentNode/AgentHeader";
+import { AgentNodeDialogs } from "./AgentNode/AgentNodeDialogs";
+import { AgentNodeTree } from "./AgentNode/AgentNodeTree";
+import { AgentNodeIdleHint } from "./AgentNode/AgentNodeIdleHint";
+import { useAgentNodeData } from "./AgentNode/useAgentNodeData";
 
 export {
   agentRowPresentation,
@@ -75,10 +57,6 @@ export {
 } from "./AgentNode/agentRowPresentation";
 export { agentHeaderTooltip, agentHeaderTooltipLines } from "./AgentNode/agentHeaderHelpers";
 export { agentDefinitionHighlight, bucketAgentTree } from "./AgentNode/agentTreeModel";
-
-const EMPTY_SESSIONS: AgentSessionInfo[] = [];
-const EMPTY_DEFINITIONS: AgentDefinitionInfo[] = [];
-const EMPTY_FOLDERS: AgentFolderInfo[] = [];
 
 // ── Main agent node ─────────────────────────────────────────────────
 
@@ -140,32 +118,16 @@ export function AgentNode({
   // This agent's live sessions, saved definitions and folders, sourced from the
   // authoritative `agents` region (#2226).
   const {
-    agentSessions: projectedSessions,
-    agentDefinitions: projectedDefinitions,
-    agentFolders: projectedFolders,
-  } = useProjectedAgents();
-  const agentSessions = projectedSessions[agent.id] ?? EMPTY_SESSIONS;
-  // One label per listed session, numbered apart when titles repeat (#5953).
-  // The update strip names the same sessions the list shows.
-  const sessionLabels = useMemo(() => agentSessionLabels(agentSessions), [agentSessions]);
-  const sessionNames = useMemo(() => [...sessionLabels.values()], [sessionLabels]);
-  // The open tab each listed session is shown in (#5960).
-  const { open: openSessionTabs, disconnected: disconnectedSessionTabs } = useAgentSessionTabs(
-    agent.id,
-    agentSessions
-  );
-  // A session whose tab is disconnected is not active (#7484): it lists under
-  // its own "Session ended" group, after the live ones.
-  const sessionGroups = useMemo(
-    () => splitAgentSessions(agentSessions, disconnectedSessionTabs),
-    [agentSessions, disconnectedSessionTabs]
-  );
-  const agentDefinitions = projectedDefinitions[agent.id] ?? EMPTY_DEFINITIONS;
-  const agentFolders = projectedFolders[agent.id] ?? EMPTY_FOLDERS;
-  const refreshAgentSessions = useAppStore((s) => s.refreshAgentSessions);
+    agentSessions,
+    sessionLabels,
+    sessionNames,
+    openSessionTabs,
+    sessionGroups,
+    agentDefinitions,
+    agentFolders,
+  } = useAgentNodeData(agent.id);
   // Whether the saved connections have loaded since the latest connect (#7453).
   const listLoad = useAgentListLoad(agent.id);
-  const createAgentFolder = useAppStore((s) => s.createAgentFolder);
 
   const [runningSessionsOpen, setRunningSessionsOpen] = useState(false);
   const [creatingFolder, setCreatingFolder] = useState(false);
@@ -180,38 +142,21 @@ export function AgentNode({
   const reconnectCause = useAgentReconnectCause(agent.id);
   const connection = useAgentConnection(agent);
   const {
-    setupDialogOpen,
-    setSetupDialogOpen,
-    setupDialogMode,
     openSetupDialog,
-    connectionError,
-    errorDialogOpen,
-    setErrorDialogOpen,
     setupPhase,
     setupElapsed,
     rowPresentation,
     markUserEnded,
     clearUserEnded,
     handleConnect,
-    handleSetupFromError,
-    handleForceReconnect,
     handleDisconnectFromMenu,
     handleCancelConnect,
     handleStopReconnecting,
   } = connection;
-  const {
-    failureReason,
-    reasonOffersSetup,
-    handleEditForFailure,
-    handleNetworkStep,
-    handleFailureStep,
-  } = useAgentFailureSteps(agent, connection);
-  const { pendingShutdown, requestShutdown, confirmShutdown, cancelShutdown } = useAgentShutdown(
-    agent,
-    markUserEnded,
-    clearUserEnded
-  );
-  const { updateDialog, setUpdateDialog, handleOpenUpdate } = useAgentUpdate(agent);
+  const failure = useAgentFailureSteps(agent, connection);
+  const { failureReason, reasonOffersSetup, handleFailureStep } = failure;
+  const shutdown = useAgentShutdown(agent, markUserEnded, clearUserEnded);
+  const update = useAgentUpdate(agent);
   // The part of the agent's name, or else its description, the filter
   // matched (#6848), the way a saved row shows it (#6840).
   const agentNameHighlight = useMemo(
@@ -245,50 +190,12 @@ export function AgentNode({
   // node list is empty otherwise (keeps activeIndex clamped to nothing).
   const treeActive = isConnected || isReconnecting;
 
-  const {
-    handleNewShellSession,
-    handleNewSerialSession,
-    handleAttachSession,
-    handleRefresh,
-    handleReconnectSessionTab,
-  } = useAgentSessionActions(agent, agentDefinitions, openSessionTabs);
+  const sessionActions = useAgentSessionActions(agent, agentDefinitions, openSessionTabs);
+  const { handleNewShellSession, handleNewSerialSession, handleAttachSession, handleRefresh } =
+    sessionActions;
   const definitionActions = useAgentDefinitionActions(agent);
-  const {
-    handleNewConnection,
-    handleStopActiveSession,
-    pendingStop,
-    confirmStopPersistent,
-    cancelStop,
-  } = definitionActions;
-  const {
-    filter,
-    treeBuckets,
-    visibleRootFolders,
-    visibleRootDefinitions,
-    hasFilterMatches,
-    rootNames,
-    selectedDefIds,
-    dragSelection,
-    handleTreeAreaClick,
-    activeIndex,
-    getNodeIndex,
-    getRowRef,
-    handleTreeKeyDown,
-    handleRowFocus,
-    treeNav,
-    agentFolderTargets,
-    stableOpenDefinition,
-    stableNewConnection,
-    stableEditDefinition,
-    stableDuplicateDefinition,
-    stableNetworkTool,
-    stableDefClick,
-    stableStartPersistent,
-    stableAttachPersistent,
-    stableStopPersistent,
-    stableMoveDefinitionToFolder,
-    stableTreeKeyDown,
-  } = useAgentTree({
+  const { handleNewConnection } = definitionActions;
+  const tree = useAgentTree({
     agent,
     filterQuery,
     highlightQuery,
@@ -336,9 +243,6 @@ export function AgentNode({
     },
     [onMoveBy, agent.id, openConnectionEditorTab]
   );
-
-  const hasContent =
-    agentSessions.length > 0 || agentDefinitions.length > 0 || agentFolders.length > 0;
 
   const combinedRef = useCallback(
     (el: HTMLDivElement | null) => {
@@ -388,9 +292,9 @@ export function AgentNode({
           newFolderMenu,
           handleRefresh,
           setRunningSessionsOpen,
-          handleOpenUpdate,
+          handleOpenUpdate: update.handleOpenUpdate,
           handleDisconnectFromMenu,
-          requestShutdown,
+          requestShutdown: shutdown.requestShutdown,
           handleNewShellSession,
           handleNewSerialSession,
           onMoveBy,
@@ -418,78 +322,21 @@ export function AgentNode({
         <AgentUpdateBanner agentId={agent.id} agentName={agent.name} sessionNames={sessionNames} />
       )}
 
-      {confirmingDelete && (
-        <ConfirmAgentDeleteDialog
-          agent={agent}
-          onDeleted={() => {
-            setConfirmingDelete(false);
-            if (deleteFocusRef.current) rescueFocusAfterRemoval(deleteFocusRef.current);
-            deleteFocusRef.current = null;
-          }}
-          onCancel={() => {
-            deleteFocusRef.current = null;
-            setConfirmingDelete(false);
-          }}
-        />
-      )}
-      <ConfirmAgentShutdownDialog
-        pending={pendingShutdown}
-        onConfirm={confirmShutdown}
-        onCancel={cancelShutdown}
-      />
-      <ConfirmStopSessionDialog
-        name={pendingStop?.name ?? null}
-        onConfirm={confirmStopPersistent}
-        onCancel={cancelStop}
-      />
-      <AgentSetupDialog
-        open={setupDialogOpen}
-        onOpenChange={setSetupDialogOpen}
+      <AgentNodeDialogs
         agent={agent}
-        mode={setupDialogMode}
-        installedVersion={agentVersion ?? null}
-        availableVersion={desktopVersion ?? null}
-      />
-      {updateDialog && desktopVersion && (
-        <UpdateAgentDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setUpdateDialog(null);
-          }}
-          agentId={agent.id}
-          agentName={agent.name}
-          config={updateDialog.config}
-          installedVersion={agentVersion ?? null}
-          availableVersion={desktopVersion}
-          otherHosts={updateDialog.otherHosts}
-          onUpdated={(result) => {
-            // A host connected after the dialog opened: the guard refused the
-            // plain update. Show the hosts so the next confirm forces it.
-            if (result.kind === "otherHostsConnected") {
-              setUpdateDialog((prev) => (prev ? { ...prev, otherHosts: result.hosts } : prev));
-            }
-          }}
-        />
-      )}
-      {runningSessionsOpen && (
-        <AgentRunningSessionsDialog
-          open={runningSessionsOpen}
-          onOpenChange={setRunningSessionsOpen}
-          agentId={agent.id}
-          agentName={agent.name}
-          onOpenSession={handleAttachSession}
-        />
-      )}
-      <ConnectionErrorDialog
-        open={errorDialogOpen}
-        onOpenChange={setErrorDialogOpen}
-        error={connectionError}
-        host={agent.config.host}
-        onSetupAgent={handleSetupFromError}
-        onForceReconnect={handleForceReconnect}
-        onEditConnection={handleEditForFailure}
-        onReviewKey={() => void handleConnect()}
-        onNetworkStep={handleNetworkStep}
+        agentVersion={agentVersion}
+        desktopVersion={desktopVersion}
+        confirmingDelete={confirmingDelete}
+        setConfirmingDelete={setConfirmingDelete}
+        deleteFocusRef={deleteFocusRef}
+        runningSessionsOpen={runningSessionsOpen}
+        setRunningSessionsOpen={setRunningSessionsOpen}
+        handleAttachSession={handleAttachSession}
+        connection={connection}
+        failure={failure}
+        shutdown={shutdown}
+        update={update}
+        definitionActions={definitionActions}
       />
 
       {agent.isExpanded && (
@@ -497,177 +344,36 @@ export function AgentNode({
         <AgentChangesBlockedContext.Provider value={isReconnecting}>
           <AgentRootDropZone
             agentId={agent.id}
-            onAreaClick={handleTreeAreaClick}
+            onAreaClick={tree.handleTreeAreaClick}
             ariaLabel={`${agent.name} connections`}
           >
             {isConnected || isReconnecting ? (
-              <>
-                {/* Reconnecting banner */}
-                {isReconnecting && (
-                  <div
-                    className="agent-node__hint agent-node__hint--reconnecting"
-                    style={{ paddingLeft: 24 }}
-                  >
-                    <RefreshCw size={ICON_SIZE.xs} />
-                    <span data-testid={`agent-reconnecting-line-${agent.id}`}>
-                      {agentReconnectingLine(reconnectCause)}
-                    </span>
-                  </div>
-                )}
-
-                <AgentSessionGroups
-                  agentId={agent.id}
-                  groups={sessionGroups}
-                  sessionLabels={sessionLabels}
-                  sessionNames={sessionNames}
-                  openSessionTabs={openSessionTabs}
-                  activeIndex={activeIndex}
-                  getNodeIndex={getNodeIndex}
-                  getRowRef={getRowRef}
-                  onTreeKeyDown={handleTreeKeyDown}
-                  onRowFocus={handleRowFocus}
-                  onAttach={handleAttachSession}
-                  onReconnect={handleReconnectSessionTab}
-                  onStop={handleStopActiveSession}
-                />
-
-                {/* Saved connections section label (only when sessions also exist) */}
-                {agentSessions.length > 0 &&
-                  (agentDefinitions.length > 0 || agentFolders.length > 0) && (
-                    <div className="agent-node__section-label" style={{ paddingLeft: 24 }}>
-                      Saved connections
-                    </div>
-                  )}
-
-                {/* Inline folder creation at root */}
-                {creatingFolder && (
-                  <InlineFolderInput
-                    depth={1}
-                    onConfirm={(name) => {
-                      createAgentFolder(agent.id, name, null);
-                      setCreatingFolder(false);
-                    }}
-                    onCancel={() => setCreatingFolder(false)}
-                  />
-                )}
-
-                {/* Root folders */}
-                {visibleRootFolders.map((folder) => (
-                  <AgentFolderNode
-                    key={folder.id}
-                    agentId={agent.id}
-                    folder={folder}
-                    buckets={treeBuckets}
-                    siblingNames={rootNames}
-                    depth={1}
-                    selectedDefIds={selectedDefIds}
-                    dragSelection={dragSelection}
-                    onOpenDefinition={stableOpenDefinition}
-                    onNewConnection={stableNewConnection}
-                    onEditDefinition={stableEditDefinition}
-                    onDuplicateDefinition={stableDuplicateDefinition}
-                    onNetworkTool={stableNetworkTool}
-                    onDefinitionClick={stableDefClick}
-                    onStartPersistent={stableStartPersistent}
-                    onAttachPersistent={stableAttachPersistent}
-                    onStopPersistent={stableStopPersistent}
-                    folderTargets={agentFolderTargets}
-                    onMoveDefinitionToFolder={stableMoveDefinitionToFolder}
-                    {...treeNav}
-                  />
-                ))}
-
-                {/* Root connections (no folder) */}
-                {visibleRootDefinitions.map((def) => {
-                  const defIndex = getNodeIndex(def.id);
-                  return (
-                    <AgentConnectionItem
-                      key={def.id}
-                      agentId={agent.id}
-                      definition={def}
-                      depth={1}
-                      siblingNames={rootNames}
-                      highlightQuery={highlightQuery}
-                      isSelected={selectedDefIds.has(def.id)}
-                      dragSelection={dragSelection}
-                      onOpen={stableOpenDefinition}
-                      onEdit={stableEditDefinition}
-                      onDuplicate={stableDuplicateDefinition}
-                      onNetworkTool={stableNetworkTool}
-                      onConnectionClick={stableDefClick}
-                      onStartPersistent={stableStartPersistent}
-                      onAttachPersistent={stableAttachPersistent}
-                      onStopPersistent={stableStopPersistent}
-                      folderTargets={agentFolderTargets}
-                      onMoveToFolder={stableMoveDefinitionToFolder}
-                      rowIndex={defIndex}
-                      tabStop={defIndex === activeIndex}
-                      getRowRef={getRowRef}
-                      onTreeKeyDown={stableTreeKeyDown}
-                      onRowFocus={handleRowFocus}
-                    />
-                  );
-                })}
-
-                {/* No-match state while filtering */}
-                {filter && !hasFilterMatches && agentSessions.length === 0 && (
-                  <p className="agent-node__hint" role="status" style={{ paddingLeft: 32 }}>
-                    No connections match “{filter.query}”.
-                  </p>
-                )}
-
-                {/* Empty state, said only once a load came back empty (#7453). */}
-                {!hasContent && !filter && (
-                  <AgentListEmptyHint
-                    agentId={agent.id}
-                    load={listLoad}
-                    isReconnecting={isReconnecting}
-                    onNewConnection={() => handleNewConnection(null)}
-                    onRetry={() => void refreshAgentSessions(agent.id)}
-                  />
-                )}
-              </>
-            ) : rowPresentation.action === "installing" ? (
-              <p
-                className="agent-node__hint"
-                style={{ paddingLeft: 32 }}
-                data-testid={`agent-empty-${agent.id}`}
-              >
-                Installing the agent on {agent.config.host}…
-              </p>
-            ) : rowPresentation.action === "setup" ? (
-              // No agent on the host yet (#5851): name the host and the next step.
-              // The reason line above already says it with its own Set up agent
-              // (#6721), so say it once: this line only stands in without one
-              // (#7262).
-              reasonOffersSetup ? null : (
-                <p
-                  className="agent-node__hint"
-                  style={{ paddingLeft: 32 }}
-                  data-testid={`agent-empty-${agent.id}`}
-                >
-                  The agent is not installed on {agent.config.host} yet.{" "}
-                  <button
-                    type="button"
-                    className="agent-node__link"
-                    onClick={() => openSetupDialog()}
-                    data-testid={`agent-empty-setup-${agent.id}`}
-                  >
-                    Set up agent
-                  </button>
-                </p>
-              )
+              <AgentNodeTree
+                agent={agent}
+                isReconnecting={isReconnecting}
+                reconnectCause={reconnectCause}
+                agentSessions={agentSessions}
+                agentDefinitions={agentDefinitions}
+                agentFolders={agentFolders}
+                sessionGroups={sessionGroups}
+                sessionLabels={sessionLabels}
+                sessionNames={sessionNames}
+                openSessionTabs={openSessionTabs}
+                highlightQuery={highlightQuery}
+                listLoad={listLoad}
+                creatingFolder={creatingFolder}
+                setCreatingFolder={setCreatingFolder}
+                tree={tree}
+                sessionActions={sessionActions}
+                definitionActions={definitionActions}
+              />
             ) : (
-              // One connect affordance (#5980): the row's own Connect action.
-              // A second "Connect" link here made the expanded row differ from
-              // the collapsed one for the same state.
-              <p
-                className="agent-node__hint"
-                style={{ paddingLeft: 32 }}
-                data-testid={`agent-empty-${agent.id}`}
-              >
-                {`${connectionStateWord("notConnected")}.`}
-              </p>
+              <AgentNodeIdleHint
+                agent={agent}
+                action={rowPresentation.action}
+                reasonOffersSetup={reasonOffersSetup}
+                openSetupDialog={openSetupDialog}
+              />
             )}
           </AgentRootDropZone>
         </AgentChangesBlockedContext.Provider>

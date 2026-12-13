@@ -59,3 +59,6 @@ export function useAgentUpdate(agent: RemoteAgentDefinition) {
 
   return { updateDialog, setUpdateDialog, handleOpenUpdate };
 }
+
+/** What {@link useAgentUpdate} returns. */
+export type AgentUpdate = ReturnType<typeof useAgentUpdate>;

@@ -44,3 +44,6 @@ export function useAgentShutdown(
 
   return { pendingShutdown, requestShutdown, confirmShutdown, cancelShutdown };
 }
+
+/** What {@link useAgentShutdown} returns. */
+export type AgentShutdown = ReturnType<typeof useAgentShutdown>;

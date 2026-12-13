@@ -103,3 +103,6 @@ export function useAgentSessionActions(
     handleReconnectSessionTab,
   };
 }
+
+/** What {@link useAgentSessionActions} returns. */
+export type AgentSessionActions = ReturnType<typeof useAgentSessionActions>;
