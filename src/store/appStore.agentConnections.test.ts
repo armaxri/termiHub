@@ -71,7 +71,12 @@ vi.mock("@/services/api", () => ({
 import { useAppStore } from "./appStore";
 import { layoutState } from "@/test/layoutState";
 import { currentAgentsView } from "./agentsBridge";
-import { agentListLoad, markAgentListLoading, resetAgentListLoadsForTest } from "./agentListLoad";
+import {
+  agentListLoad,
+  markAgentListLoaded,
+  markAgentListLoading,
+  resetAgentListLoadsForTest,
+} from "./agentListLoad";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import type { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
@@ -541,6 +546,37 @@ describe("appStore — agent connection management", () => {
       await Promise.resolve();
 
       expect(mockListAgentConnections).toHaveBeenCalledTimes(1);
+    });
+
+    // The backend folds the new status into the region before it emits the
+    // event, and the two reach the window on different channels: the region can
+    // already read "connected" when the event lands (#7483).
+    it("marks loading and refreshes when the region already reads 'connected' (#7483)", () => {
+      const id = "agent-7483-fold-first";
+      mockListAgentSessions.mockReturnValue(new Promise(() => {}));
+      seedAgentsRegion({ remoteAgents: [makeAgent({ id, connectionState: "connected" })] });
+
+      useAppStore.getState().setAgentConnectionState(id, "connected");
+
+      expect(agentListLoad(id)).toBe("loading");
+      expect(mockListAgentConnections).toHaveBeenCalledWith(id);
+    });
+
+    it("marks loading again on an auto-reconnect whose fold landed first (#7483)", () => {
+      const id = "agent-7483-reconnect";
+      mockListAgentSessions.mockReturnValue(new Promise(() => {}));
+      seedAgentsRegion({ remoteAgents: [makeAgent({ id })] });
+      const store = useAppStore.getState();
+      store.setAgentConnectionState(id, "connected");
+      markAgentListLoaded(id, 0);
+      store.setAgentConnectionState(id, "reconnecting");
+
+      // The backend's fold of the reconnect reaches the region first.
+      seedAgentsRegion({ remoteAgents: [makeAgent({ id, connectionState: "connected" })] });
+      store.setAgentConnectionState(id, "connected");
+
+      expect(agentListLoad(id)).toBe("loading");
+      expect(mockListAgentConnections).toHaveBeenCalledTimes(2);
     });
   });
 
