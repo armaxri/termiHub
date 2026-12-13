@@ -42,7 +42,12 @@ from termihub_harness.product_run.grades import (
     row_leftover_text,
     same_text,
 )
-from termihub_harness.product_run.recorder import PAGE_TEMPLATE, safe_step_id
+from termihub_harness.product_run.recorder import (
+    AGENT_TAG_ENV,
+    PAGE_TEMPLATE,
+    agent_download_tag,
+    safe_step_id,
+)
 from termihub_harness.product_run.server import answer_human, make_server
 from termihub_harness.product_run.ui import profile_env, run_dev_name
 
@@ -470,3 +475,14 @@ def test_reset_reads_a_replaced_or_unreadable_executable():
     )
     assert _executable_of({"exe": "", "cmdline": ["termihub-agent"]}) == ""
     assert _executable_of({"exe": None, "cmdline": None}) == ""
+
+
+def test_the_report_names_the_remote_agent_tag(monkeypatch):
+    # The run report shows which remote agent the test app deploys (#7447).
+    monkeypatch.setenv(AGENT_TAG_ENV, " dev-develop-latest ")
+    assert agent_download_tag() == "dev-develop-latest"
+    monkeypatch.setenv(AGENT_TAG_ENV, "")
+    assert agent_download_tag() == "unknown"
+    monkeypatch.delenv(AGENT_TAG_ENV)
+    assert agent_download_tag() == "unknown"
+    assert "agent_download_tag" in PAGE_TEMPLATE.read_text(encoding="utf-8")

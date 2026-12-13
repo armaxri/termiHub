@@ -48,7 +48,7 @@ from .grades import (
     reconnect_wording_problems,
 )
 from .hover import Hover, hovered
-from .recorder import Recorder, recorder_from_env, unattended
+from .recorder import Recorder, agent_download_tag, recorder_from_env, unattended
 from .settle import SETTLE_TIMEOUT, NotSettled, Settled, settle_target, wait_settled
 
 #: Environment variable the runner sets to the run's keychain namespace tag.
@@ -203,7 +203,11 @@ class ProductRunUi(HarnessMixin):
         recorder.start(
             run_id=recorder.run_dir.name,
             inputs=inputs.summary(),
-            profile={"dev_name": dev_name, "home": str(home)},
+            profile={
+                "dev_name": dev_name,
+                "home": str(home),
+                "agent_download_tag": agent_download_tag(),
+            },
         )
         record_setup_hints(recorder)
         cls.recorder = recorder

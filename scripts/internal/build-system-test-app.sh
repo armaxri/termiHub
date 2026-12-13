@@ -10,6 +10,7 @@
 # every suite failed with "no app connected to the bridge" for two weeks (#3664).
 #
 # Usage: scripts/internal/build-system-test-app.sh [--debug | --release] [--no-bundle]
+#                                                 [--print-agent-tag]
 #   --debug     Debug profile (target/debug; faster build). What CI uses.
 #   --release   Release profile (target/release). The default.
 #   --no-bundle Build the binary only, no installer bundles (.deb, .rpm,
@@ -17,6 +18,21 @@
 #               launches target/<profile>/termihub itself; Dev Build's reusable
 #               test app uses it (#7310). Not for macOS: the harness launches
 #               the .app bundle there, so the flag is refused.
+#   --print-agent-tag  Print the agent download tag this build would bake in,
+#               then exit without building.
+#
+# Which remote agent the test app deploys (#7447): src-tauri/build.rs bakes in
+#   TERMIHUB_BUILD_BRANCH, and a dev build downloads its remote agent from
+#   `dev-develop-latest` only when that branch is `develop`. Any other branch
+#   gets `dev-latest`, which is built from main and can be weeks old. A local
+#   build used to take the branch from git, so a test app built on a feature
+#   branch deployed main's stale agent. Outside CI this script therefore
+#   defaults TERMIHUB_BUILD_BRANCH to `develop` when it is unset; set it to
+#   override (e.g. TERMIHUB_BUILD_BRANCH=main). In CI (CI or GITHUB_ACTIONS
+#   set) it is left alone, so CI keeps building with the checked-out branch.
+#   The script prints the tag and writes it to
+#   target/<profile>/termihub-agent-download-tag, where product-run.sh reads it
+#   into the run report.
 #
 # What the recipe needs, and why:
 #   --features test-bridge + VITE_TEST_BRIDGE=1 (SEC-005): the WebSocket test
@@ -54,12 +70,15 @@
 set -euo pipefail
 
 PROFILE_FLAGS=()
+PROFILE=release
 BUNDLE_FLAGS=()
+PRINT_AGENT_TAG=0
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
-    --debug) PROFILE_FLAGS=(--debug) ;;
-    --release) PROFILE_FLAGS=() ;;
+    --debug) PROFILE_FLAGS=(--debug) PROFILE=debug ;;
+    --release) PROFILE_FLAGS=() PROFILE=release ;;
+    --print-agent-tag) PRINT_AGENT_TAG=1 ;;
     --no-bundle)
         if [ "$(uname -s)" = "Darwin" ]; then
             echo "--no-bundle is not for macOS: the harness launches the .app bundle" >&2
@@ -82,6 +101,35 @@ while [ "$#" -gt 0 ]; do
 done
 
 cd "$(git rev-parse --show-toplevel)"
+
+# --- the remote agent's download tag (#7447) ------------------------------------
+# Mirrors src-tauri/build.rs (branch) and agent_binary::download_tag (tag).
+if [ -z "${TERMIHUB_BUILD_BRANCH:-}" ] && [ -z "${CI:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
+    export TERMIHUB_BUILD_BRANCH=develop
+fi
+BUILD_BRANCH="${TERMIHUB_BUILD_BRANCH:-}"
+if [ -z "$BUILD_BRANCH" ]; then
+    BUILD_BRANCH="$(git branch --show-current 2>/dev/null || true)"
+    BUILD_BRANCH="${BUILD_BRANCH:-unknown}"
+fi
+APP_VERSION="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' src-tauri/tauri.conf.json | head -1)"
+IS_DEV=0
+[ "$PROFILE" = debug ] && IS_DEV=1
+case "${TERMIHUB_DEV_BUILD:-}" in 1 | true | True | TRUE) IS_DEV=1 ;; esac
+case "$APP_VERSION" in *-dev) IS_DEV=1 ;; esac
+if [ "$IS_DEV" -eq 0 ]; then
+    AGENT_TAG="v$APP_VERSION"
+elif [ "$BUILD_BRANCH" = develop ]; then
+    AGENT_TAG="dev-develop-latest"
+else
+    AGENT_TAG="dev-latest"
+fi
+if [ "$PRINT_AGENT_TAG" -eq 1 ]; then
+    echo "$AGENT_TAG"
+    exit 0
+fi
+echo "test app agent download tag: $AGENT_TAG (build branch $BUILD_BRANCH;" \
+    "override with TERMIHUB_BUILD_BRANCH)"
 
 set -x
 RDP_HELPER_SHA256=""
@@ -117,3 +165,8 @@ esac
 # An empty digest (no sidecar built) embeds none: core/build.rs ignores it.
 TERMIHUB_RDP_HELPER_SHA256="$RDP_HELPER_SHA256" VITE_TEST_BRIDGE=1 pnpm tauri build ${PROFILE_FLAGS[@]+"${PROFILE_FLAGS[@]}"} \
     ${BUNDLE_FLAGS[@]+"${BUNDLE_FLAGS[@]}"} ${CONFIG_FLAGS[@]+"${CONFIG_FLAGS[@]}"} --features "mock-remote-desktop test-bridge"
+set +x
+TAG_FILE="${CARGO_TARGET_DIR:-target}/$PROFILE/termihub-agent-download-tag"
+mkdir -p "$(dirname "$TAG_FILE")"
+echo "$AGENT_TAG" >"$TAG_FILE"
+echo "test app agent download tag: $AGENT_TAG (recorded in $TAG_FILE)"
