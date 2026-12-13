@@ -191,11 +191,13 @@ function parseInlineList(value) {
 
 /**
  * Minimal structural parser for a GitHub Actions workflow: returns each job's
- * id with its `name`, `needs`, `if` and `continue-on-error`. It relies on the
+ * id with its `name`, `needs`, `if`, `continue-on-error` and `timeout-minutes`
+ * (a number, or the raw string when it is an expression). It relies on the
  * repository's 2-space YAML indentation (jobs at 2, job keys at 4) and handles
  * scalar, flow-list and block-list `needs`, and folded (`>-`) `if` values.
  * @param {string} text
- * @returns {Map<string, {name?: string, needs: string[], if?: string, continueOnError: boolean}>}
+ * @returns {Map<string, {name?: string, needs: string[], if?: string, continueOnError: boolean,
+ *   timeoutMinutes?: number | string}>}
  */
 export function parseWorkflowJobs(text) {
   const jobs = new Map();
@@ -228,6 +230,8 @@ export function parseWorkflowJobs(text) {
       else if (k === "needs") job.needs = parseInlineList(raw);
       else if (k === "if") job.if = /^[>|]-?$/.test(value) ? "" : value;
       else if (k === "continue-on-error") job.continueOnError = value === "true";
+      else if (k === "timeout-minutes")
+        job.timeoutMinutes = /^\d+$/.test(value) ? Number(value) : value;
       continue;
     }
     // Continuation of a 4-indent key (deeper indentation).
