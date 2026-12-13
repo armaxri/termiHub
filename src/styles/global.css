@@ -103,6 +103,17 @@ body::after {
   outline-offset: var(--focus-ring-offset);
 }
 
+/* Rings only for keyboard focus (#7498): after a pointer action, script focus
+   (a view switch, a closed tab handing focus on) still matches :focus-visible in
+   WebKit, so the ring showed on a control the user clicked past. The tracker in
+   services/inputModality.ts marks the root; text fields keep their ring, since
+   focus there is where the user types. It beats the forced-colors ring too: the
+   next key press brings every ring back in every mode. */
+:root[data-input-modality="pointer"]
+  :focus-visible:not(input, textarea, select, [contenteditable="true"], [contenteditable=""]) {
+  outline: none !important;
+}
+
 /* Forced colors (Windows High Contrast) drop box-shadow, so the shadow ring on
    text fields and some primitives vanishes there (#6155). An outline in a system
    colour survives; !important beats the component rules that set outline: none. */
