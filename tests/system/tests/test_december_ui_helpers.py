@@ -28,6 +28,7 @@ from termihub_harness.ui.files import (
     file_row_testid,
     history_chord,
     is_drive_root,
+    same_local_folder,
 )
 
 
@@ -310,3 +311,84 @@ def test_a_star_that_never_reaches_the_disk_fails_the_wait(tmp_path):
     ui.config_dir = tmp_path
     with pytest.raises(AssertionError, match="to be stored as starred"):
         ui.star_connection("prod")
+
+
+# ── The "This PC" test's start folder (#6353) ─────────────────────────────
+def test_same_local_folder_ignores_slash_style_case_and_trailing_separators():
+    assert same_local_folder("C:\\Users\\runner", "c:/users/runner/")
+    assert same_local_folder("C:\\", "C:") and same_local_folder("D:/", "d:\\")
+    assert same_local_folder("/home/me/", "/home/me") and same_local_folder("/", "/")
+    assert not same_local_folder("/home/Me", "/home/me")  # POSIX paths keep their case
+    assert not same_local_folder("C:\\Windows", "C:\\Users\\runner")
+    assert not same_local_folder("", "") and not same_local_folder("C:\\", "")
+
+
+class _LaggingBrowser(_Browser):
+    """A browser that still shows ``stale`` for its first ``lag`` path reads.
+
+    The local file browser is one pane for every local tab. After the tab that
+    browsed ``stale`` closes and a new shell opens, the bar keeps that folder until
+    the new tab's own folder has been resolved and listed (#6353: the cd test's
+    ``C:\\Windows`` before the new PowerShell's home). A drive pick likewise lands
+    only after the drive root is listed.
+    """
+
+    def __init__(self, path, *, stale, lag, drives=()):
+        super().__init__(path, drives=drives)
+        self.shown, self.lag = stale, lag
+
+    def go(self, path):
+        super().go(path)
+        self.lag = 2
+
+    def get_attribute(self, test_id, attribute):
+        if test_id == "file-browser-current-path" and attribute == "title" and self.lag > 0:
+            self.lag -= 1
+            return self.shown
+        self.shown = self.path
+        return super().get_attribute(test_id, attribute)
+
+
+class _App:
+    def __init__(self, env):
+        self.env = env
+
+    def launch_env(self):
+        return dict(self.env)
+
+
+def test_the_start_folder_is_the_new_shells_home_not_the_closed_tabs_folder(monkeypatch):
+    monkeypatch.setattr("termihub_harness.ui.files.sys.platform", "win32")
+    browser = _LaggingBrowser(
+        "C:\\Users\\runner", stale="C:\\Windows", lag=3, drives=("C:", "D:")
+    )
+    files = _Files(browser)
+    files.app = _App({"USERPROFILE": "C:\\Users\\runner", "HOME": "/c/Users/runner"})
+    assert files.shell_home() == "C:\\Users\\runner"
+    start = files.wait_for_file_browser_folder(files.shell_home())
+    assert start == "C:\\Users\\runner"
+    assert files.open_drive_menu() == ["C", "D"]
+    # A pick of the drive the browser is already on: the old path has the same
+    # letter, so only the root counts as having landed.
+    assert files.switch_drive("C") == "C:\\"
+    assert files.history_step("back") == start
+
+
+def test_the_shell_home_is_home_outside_windows(monkeypatch):
+    monkeypatch.setattr("termihub_harness.ui.files.sys.platform", "linux")
+    files = _Files(_Browser("/home/runner"))
+    files.app = _App({"USERPROFILE": "C:\\Users\\x", "HOME": "/home/runner"})
+    assert files.shell_home() == "/home/runner"
+
+
+def test_waiting_for_a_folder_the_browser_never_shows_times_out_naming_it():
+    files = _Files(_Browser("C:\\Windows"))
+    with pytest.raises(AssertionError, match="Users"):
+        files.wait_for_file_browser_folder("C:\\Users\\runner")
+
+
+def test_a_drive_pick_from_its_root_returns_that_root():
+    browser = _LaggingBrowser("D:\\", stale="D:\\", lag=0, drives=("C:", "D:"))
+    files = _Files(browser)
+    files.open_drive_menu()
+    assert files.switch_drive("D") == "D:\\"

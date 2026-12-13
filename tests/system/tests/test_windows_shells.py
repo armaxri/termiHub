@@ -320,7 +320,13 @@ class TestWindowsShells(
         name = unique_name("win-drives")
         self.create_local_connection(name, shell="powershell", connect=True)
         self.wait(self.has_terminal, what="the shell to be readable")
-        start = self.open_file_browser()
+        self.open_file_browser()
+        # The local browser is one pane for every local tab: until this tab's
+        # folder is listed it still shows the closed tab's (the cd test above
+        # leaves C:\Windows), and Back would not return there (#6353). This
+        # PowerShell has no Command Marks, so it reports no folder and the
+        # browser opens the app's home.
+        start = self.wait_for_file_browser_folder(self.shell_home())
         current = drive_letter_of(start)
         assert current, f"the browser shows no drive path: {start!r}"
 
