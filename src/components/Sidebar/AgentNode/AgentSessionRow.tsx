@@ -1,4 +1,4 @@
-import { AppWindow, RefreshCw, Square } from "lucide-react";
+import { AppWindow, CircleStop, RefreshCw, Square } from "lucide-react";
 import {
   StatusDot,
   ContextMenuContent,
@@ -11,16 +11,26 @@ import type { AgentSessionInfo } from "@/services/api";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t } from "@/i18n/catalog";
-import { connectionStateWord, connectionVerb } from "@/utils/connectionStateCopy";
+import {
+  connectionStateWord,
+  connectionVerb,
+  processExitedWord,
+} from "@/utils/connectionStateCopy";
 import { OpenSessionMarker } from "../OpenSessionMarker";
 import { TreeItemRow, TreeLabel } from "../TreeRow";
 import { agentSessionStatusLabel } from "./agentRowPresentation";
 
+/**
+ * How a listed session ended: its tab is disconnected (#7484), or its process
+ * exited (#7495).
+ */
+export type AgentSessionEnd = "disconnected" | "exited";
+
 /** Props of {@link AgentSessionRow}. */
 export interface AgentSessionRowProps {
   session: AgentSessionInfo;
-  /** The session's tab is disconnected (#7484). */
-  disconnected: boolean;
+  /** How the session ended, or `null` while it runs. */
+  ended: AgentSessionEnd | null;
   /** The row's label, numbered apart when titles repeat (#5953). */
   label: string;
   /** An open tab shows the session (#5960). */
@@ -50,11 +60,13 @@ function SessionTypeIcon({ type, size = ICON_SIZE.sm }: { type: string; size?: n
 /**
  * One row of an agent's session lists. A `disconnected` row (its tab is
  * disconnected, #7484) shows a status dot and the word instead of the
- * open-tab marker, and its menu offers Reconnect.
+ * open-tab marker, and its menu offers Reconnect. An `exited` row (its process
+ * exited, #7495) shows the tab's stop mark and "Process exited"; Open brings
+ * its tab forward, where Restart is.
  */
 export function AgentSessionRow({
   session,
-  disconnected,
+  ended,
   label,
   isOpen,
   siblingNames,
@@ -67,11 +79,15 @@ export function AgentSessionRow({
   onReconnect,
   onStop,
 }: AgentSessionRowProps) {
+  const disconnected = ended === "disconnected";
+  const exited = ended === "exited";
   const stateWord = disconnected
     ? connectionStateWord("ended")
-    : session.status !== "running"
-      ? agentSessionStatusLabel(session.status)
-      : null;
+    : exited
+      ? processExitedWord()
+      : session.status !== "running"
+        ? agentSessionStatusLabel(session.status)
+        : null;
   return (
     <ContextMenuRoot>
       <ContextMenuTrigger asChild>
@@ -81,11 +97,7 @@ export function AgentSessionRow({
           indentPx={32}
           ariaLevel={1}
           tabIndex={tabStop ? 0 : -1}
-          title={
-            disconnected
-              ? `${label} (${connectionStateWord("ended")})`
-              : `${label} (${session.status})`
-          }
+          title={stateWord && ended ? `${label} (${stateWord})` : `${label} (${session.status})`}
           onClick={isOpen ? () => onAttach(session) : undefined}
           onDoubleClick={() => onAttach(session)}
           onKeyDown={(e) => onTreeKeyDown(e, session.sessionId)}
@@ -97,7 +109,7 @@ export function AgentSessionRow({
           </TreeLabel>
           {/* The session an open tab shows (#5960): an icon, so the row
               keeps its name only. */}
-          {isOpen && !disconnected && <OpenSessionMarker sessionId={session.sessionId} />}
+          {isOpen && !ended && <OpenSessionMarker sessionId={session.sessionId} />}
           {disconnected && (
             <StatusDot
               tone="disconnected"
@@ -105,6 +117,15 @@ export function AgentSessionRow({
               ariaHidden
               className="agent-node__session-dot"
               testId={`agent-session-dot-${session.sessionId}`}
+            />
+          )}
+          {/* The tab's own "Process exited" mark (#5955, #7495). */}
+          {exited && (
+            <CircleStop
+              size={ICON_SIZE.xs}
+              aria-hidden="true"
+              className="agent-node__session-dot"
+              data-testid={`agent-session-exited-${session.sessionId}`}
             />
           )}
           {/* Names, not settings (#5770): a running session is routine;

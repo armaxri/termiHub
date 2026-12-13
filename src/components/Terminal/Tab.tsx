@@ -69,7 +69,11 @@ import {
   TabManagementTop,
 } from "./TabManagementMenu";
 import { serviceTabLabel, useServiceTabState } from "./serviceTabState";
-import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
+import {
+  connectionStateHeading,
+  connectionStateWord,
+  processExitedWord,
+} from "@/utils/connectionStateCopy";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t } from "@/i18n/catalog";
@@ -84,7 +88,7 @@ export const STATUS_LABELS: Record<TabStatus, string> = {
   connected: connectionStateWord("connected"),
   failed: connectionStateWord("failed"),
   disconnected: connectionStateWord("ended"),
-  exited: "Process exited",
+  exited: processExitedWord(),
   evicted: t("terminal.evicted.status"),
   finished: "Finished",
   checking: "Checking the agent…",

@@ -30,6 +30,7 @@ import {
   type MonitorHistories,
 } from "@/store/useMonitorHistory";
 import { useProjectedSessionLifecycle } from "@/store/useSessionLifecycle";
+import { useExitedPersistentConnections } from "@/components/Terminal/processExitedTabs";
 import { currentMonitorsView } from "@/store/systemMonitorBridge";
 import { resolveHighlightingConfig } from "@/services/syntaxHighlightingConfig";
 import { frontendLog } from "@/utils/frontendLog";
@@ -607,6 +608,9 @@ function PluginsIndicator() {
  * desktop-local and agent-hosted persistent sessions share the store's
  * `persistentSessions` map, so a single count covers every background session.
  *
+ * A session whose tab shows its process exited is left out (#7495), from the
+ * same state as the tab's "Process exited" mark.
+ *
  * Gives at-a-glance awareness that processes are alive with no tab in front of
  * them; clicking opens the Connections sidebar where they can be attached or
  * stopped. Renders nothing when none are running, keeping the bar uncluttered.
@@ -615,8 +619,12 @@ function PersistentSessionsIndicator() {
   const persistentSessions = useAppStore((s) => s.persistentSessions);
   const setSidebarView = useAppStore((s) => s.setSidebarView);
 
+  // A session whose process exited runs no more, whatever its entry says
+  // (#7495): its tab shows "Process exited", so the count leaves it out.
+  const exited = useExitedPersistentConnections();
   const runningCount = Object.values(persistentSessions).filter(
-    (entry) => entry.state === "running" || entry.state === "attached"
+    (entry) =>
+      (entry.state === "running" || entry.state === "attached") && !exited.has(entry.connectionId)
   ).length;
 
   if (runningCount === 0) return null;

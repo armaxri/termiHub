@@ -24,4 +24,26 @@ describe("splitAgentSessions (#7484)", () => {
     expect(groups.disconnected.map((s) => s.sessionId)).toEqual(["a", "c"]);
     expect(groups.ordered.map((s) => s.sessionId)).toEqual(["b", "d", "a", "c"]);
   });
+
+  it("keeps an empty exited group when no session exited (#7495)", () => {
+    expect(splitAgentSessions([session("a")], new Set()).exited).toEqual([]);
+  });
+
+  it("lists exited sessions last, after the disconnected ones (#7495)", () => {
+    const groups = splitAgentSessions(
+      [session("a"), session("b"), session("c")],
+      new Set(["b"]),
+      new Set(["a"])
+    );
+    expect(groups.live.map((s) => s.sessionId)).toEqual(["c"]);
+    expect(groups.disconnected.map((s) => s.sessionId)).toEqual(["b"]);
+    expect(groups.exited.map((s) => s.sessionId)).toEqual(["a"]);
+    expect(groups.ordered.map((s) => s.sessionId)).toEqual(["c", "b", "a"]);
+  });
+
+  it("treats a session that is both disconnected and exited as exited (#7495)", () => {
+    const groups = splitAgentSessions([session("a")], new Set(["a"]), new Set(["a"]));
+    expect(groups.disconnected).toEqual([]);
+    expect(groups.exited.map((s) => s.sessionId)).toEqual(["a"]);
+  });
 });

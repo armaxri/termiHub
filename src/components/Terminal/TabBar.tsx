@@ -31,8 +31,7 @@ import { TabListMenu } from "./TabListMenu";
 import { serviceTabState, useServiceStateMaps } from "./serviceTabState";
 import { useTabStripOverflow } from "./useTabStripOverflow";
 import { usePinnedTabGroup } from "./usePinnedTabGroup";
-import { sessionEndNoticeForTab } from "./TerminalDisconnectOverlay";
-import { isProcessEnd } from "./dropCopy";
+import { processExitedTabMap } from "./processExitedTabs";
 import { ColorPickerDialog } from "./ColorPickerDialog";
 import { RenameDialog } from "./RenameDialog";
 import { errorMessage } from "@/utils/errorMessage";
@@ -83,17 +82,12 @@ export function TabBar({ panelId, tabs }: TabBarProps) {
     terminalEnds,
   } = useProjectedSessionLifecycleMaps();
   // A process that exited shows a neutral stop marker, not the network-drop
-  // plug (#5955): the same kind of end the session-end strip names.
-  const terminalProcessExited = useMemo(() => {
-    const map: Record<string, boolean> = {};
-    for (const [tabId, end] of Object.entries(terminalEnds)) {
-      if (!terminalExitedTabs[tabId]) continue;
-      if (isProcessEnd(sessionEndNoticeForTab(tabId, end.exit, end.endCause).kind)) {
-        map[tabId] = true;
-      }
-    }
-    return map;
-  }, [terminalEnds, terminalExitedTabs]);
+  // plug (#5955): the same kind of end the session-end strip names. The agent
+  // sidebar and the background count read the same answer (#7495).
+  const terminalProcessExited = useMemo(
+    () => processExitedTabMap(terminalExitedTabs, terminalEnds),
+    [terminalEnds, terminalExitedTabs]
+  );
   // An ended agent setup tab shows its outcome (#5980, #5992).
   const setupTabs = useAgentSetupStatus((s) => s.tabs);
   const terminalSpawnErrors = useAppStore((s) => s.terminalSpawnErrors);

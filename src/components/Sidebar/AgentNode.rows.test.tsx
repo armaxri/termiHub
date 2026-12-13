@@ -210,7 +210,8 @@ describe("AgentNode — names, not settings (#5770)", () => {
   it("marks only an exited live session", () => {
     renderAgent(makeAgent());
     expect(q("agent-session-status-s-run")).toBeNull();
-    expect(q("agent-session-status-s-exit")?.textContent).toBe("Exited");
+    // An exited session reads like its tab: "Process exited" (#7495).
+    expect(q("agent-session-status-s-exit")?.textContent).toBe("Process exited");
   });
 });
 
