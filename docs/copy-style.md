@@ -268,6 +268,9 @@ words live in one map, `src/utils/connectionStateCopy.ts`, which reads them from
   `on "pi"` for a device on a remote agent), then "termiHub reopens it when you plug it back in.
   Typing is paused." No countdown, no attempt count, no **Retry now**, and no agent-reattach
   sentence: the agent link is fine. It offers **Stop reconnecting**. The wait has no limit.
+  The raw backend reason ("Serial port /dev/ttyUSB0 is not present.") is not a third line; it
+  sits in the status line's tooltip (#7484). When the device is back, the scrollback gets
+  "— reconnected 10:42 —", also when the agent reopened the port in place.
 - **"Scrollback is kept."** belongs only to notices about a dropped or ended session, never to a
   strip where nothing dropped, such as **Agent installed** (#7454).
 - **Not connected** is neutral: nothing failed. It is grey, and its verb is **Connect**.

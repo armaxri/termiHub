@@ -94,6 +94,7 @@ import {
   sessionEndSeparator,
 } from "./dropCopy";
 import { writeMarkerAbovePrompt } from "./markerLine";
+import { watchAgentInPlaceReopen } from "./agentReopenDivider";
 import { closeTabAfterShellExit } from "@/utils/closeTabOnExit";
 import { connectOverlayIdentity } from "@/utils/connectStages";
 import { createTerminalScrollbar, type TerminalScrollbarController } from "./terminalScrollbar";
@@ -1621,6 +1622,14 @@ export function Terminal({
           wasEvicted = status === "evicted";
         });
 
+        // An agent that reopened this tab's serial port in place (#7394) leaves
+        // the terminal as it was: mark the gap with a divider (#7484), after
+        // the output that came before it.
+        const offReopenDivider = watchAgentInPlaceReopen(tabId, (line) => {
+          flushOutput();
+          xterm.writeln(line);
+        });
+
         // #3368: while another window controls the session, its output is
         // emitted only to that window (PERF-004), so this view goes stale. When
         // this window controls the session again (explicit Reclaim, or the other
@@ -1750,6 +1759,7 @@ export function Terminal({
           userInput.dispose();
           onResizeDisposable.dispose();
           offReclaimResize();
+          offReopenDivider();
           offWindowReclaim();
           if (sessionIdRef.current) {
             // Session torn down while still live (tab closed/reconnecting) —
