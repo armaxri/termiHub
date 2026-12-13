@@ -339,6 +339,7 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 
 | Desktop Version | Agent Version | Compatible?                                                                                                                                              |
 | --------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.24.0          | 0.62.0        | Yes (the desktop requests 0.24.0; a serial session may carry `serial_advisory`, see [`connection.create`](#connectioncreate))                            |
 | 0.24.0          | 0.61.0        | Yes (the desktop requests 0.24.0; a stop cancels a service start in flight, see [`service.stop`](#servicestop))                                          |
 | 0.24.0          | 0.60.0        | Yes (the desktop requests 0.24.0; a prompt round names its `connection.create`, see [`ssh.keyboard_interactive.prompt`](#sshkeyboard_interactiveprompt)) |
 | 0.24.0          | 0.59.0        | Yes (the desktop requests 0.24.0; `requestCancel` lets it cancel a connect in flight, see [`request.cancel`](#requestcancel))                            |
@@ -444,6 +445,8 @@ The desktop sends a protocol version in the `initialize` request. The agent resp
 | 0.2.0           | 0.1.0         | No (`connection.*` methods not recognized)                                                                                                               |
 | 0.1.0           | 0.2.0         | No (old `session.*` methods removed)                                                                                                                     |
 | 1.0.0           | 0.4.0         | No (major mismatch)                                                                                                                                      |
+
+**0.62.0 (additive, minor)** — a successful [`connection.create`](#connectioncreate) of a serial session, and the `reconnected` step of [`connection.reconnect`](#connectionreconnect), may carry the optional **`serial_advisory`** (#7497): `{ "port": "/dev/ttyUSB0", "prober": "ModemManager" }` when ModemManager runs on the agent host and udev does not set `ID_MM_DEVICE_IGNORE=1` for the port. ModemManager runs as root, so the exclusive open does not keep it out, and it can take the first bytes the device sends right after the port (re)opens. The desktop shows a dismissible note above the terminal that links the udev fix. No request changes and no capability: an older desktop ignores the member, and an older agent never sends it, so the desktop shows no note. The desktop still requests `0.24.0`.
 
 **0.61.0 (behaviour, minor)** — no new message. A slow [`service.start`](#servicestart) (a service whose start waits on a connect timeout, say) no longer holds up requests for other service instances (#7429): the agent reserves the instance, answers [`service.list`](#servicelist), `service.start`, [`service.status`](#servicestatus) and [`service.stop`](#servicestop) of every other instance meanwhile, and a `service.status` of the instance still starting reports `{ "state": "starting" }`. **A `service.stop` of an instance whose start is in flight cancels that start** instead of waiting for it, even though [Ordering](#ordering) puts the stop behind the start in their lane: the start answers `-32033` (Request cancelled) once the half-started service is torn down, and the stop answers `stopped: true`. A desktop reads that start as stopped, not as failed. A re-sent identical `service.start` while one is in flight waits for that one and answers with its outcome. There is **no capability flag and nothing to negotiate**: with an older agent a stop waits for the start and then stops the running instance, which a desktop reads the same way. The desktop still requests `0.24.0`.
 
@@ -745,6 +748,8 @@ For serial sessions:
 ```
 
 A local shell whose `startingDirectory` is missing starts in home, and its result adds `"directory_fallback": { "missing": "/srv/build", "startedIn": "/home/alice" }` (0.48.0, #6757). `startedIn` is omitted when home is not a directory either. A WSL shell on a Windows agent reports the same member (#7008): a missing directory starts it in home (`--cd ~`), and `startedIn` is the distribution's home, or `~` when the check could not read it. This is the same optional member, so the protocol version is unchanged; an agent that predates #7008 never sends it for WSL, and the desktop then shows no strip.
+
+A serial session whose port ModemManager may open adds `"serial_advisory": { "port": "/dev/ttyUSB0", "prober": "ModemManager" }` (0.62.0, #7497): ModemManager runs on the agent host and udev does not set `ID_MM_DEVICE_IGNORE=1` for the port. It is omitted otherwise.
 
 | Param            | Type      | Description                                                                                                                                                                                                                                                                                                 |
 | ---------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -4821,15 +4826,16 @@ the session lives. Only a real open error on a present port counts toward the 10
 }
 ```
 
-| Param                | Type      | Description                                                                                                  |
-| -------------------- | --------- | ------------------------------------------------------------------------------------------------------------ |
-| `session_id`         | `string`  | Affected session UUID                                                                                        |
-| `seq`                | `integer` | Grows with every step of the session; drop a step whose `seq` is not above the last one applied              |
-| `state`              | `string`  | `waiting` (backoff window), `connecting` (attempt running), `reconnected` (output continues), `gaveUp`       |
-| `attempt`            | `integer` | `waiting` / `connecting`: attempts started so far (the running one included while `connecting`)              |
-| `delay_ms`           | `integer` | `waiting`: the backoff window before the next attempt                                                        |
-| `reason`             | `string?` | `waiting` / `connecting` / `gaveUp`: why the session is reconnecting, or why the last attempt did not reopen |
-| `waiting_for_device` | `string?` | `waiting`: the port whose absent device the session waits for (0.53.0+); absent in a backoff window          |
+| Param                | Type      | Description                                                                                                   |
+| -------------------- | --------- | ------------------------------------------------------------------------------------------------------------- |
+| `session_id`         | `string`  | Affected session UUID                                                                                         |
+| `seq`                | `integer` | Grows with every step of the session; drop a step whose `seq` is not above the last one applied               |
+| `state`              | `string`  | `waiting` (backoff window), `connecting` (attempt running), `reconnected` (output continues), `gaveUp`        |
+| `attempt`            | `integer` | `waiting` / `connecting`: attempts started so far (the running one included while `connecting`)               |
+| `delay_ms`           | `integer` | `waiting`: the backoff window before the next attempt                                                         |
+| `reason`             | `string?` | `waiting` / `connecting` / `gaveUp`: why the session is reconnecting, or why the last attempt did not reopen  |
+| `waiting_for_device` | `string?` | `waiting`: the port whose absent device the session waits for (0.53.0+); absent in a backoff window           |
+| `serial_advisory`    | `object?` | `reconnected`: `{ port, prober }` when ModemManager may take the reopened port's first bytes (0.62.0+, #7497) |
 
 After `gaveUp` the session ends with [`connection.exit`](#connectionexit). Closing the session
 ([`connection.close`](#connectionclose)) stops the loop; this is what the desktop's Stop does. A

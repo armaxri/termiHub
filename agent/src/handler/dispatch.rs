@@ -344,7 +344,12 @@ use termihub_core::monitoring::{
 /// `service.status` of an instance still starting reports `starting`, and a
 /// `service.stop` cancels a start of its instance in flight instead of
 /// waiting for it; the start answers `REQUEST_CANCELLED`. No new message.
-const AGENT_PROTOCOL_VERSION: &str = "0.61.0";
+/// Bumped to 0.62.0 for the additive `serial_advisory` (#7497) of a serial
+/// `connection.create` result and of the `reconnected` step of
+/// `connection.reconnect`: ModemManager runs on the agent host and may take
+/// the port's first bytes. An older desktop ignores the member; an older agent
+/// never sends it, so the desktop shows no note.
+const AGENT_PROTOCOL_VERSION: &str = "0.62.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -1320,6 +1325,8 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
         // (#6757, #7008).
         let fallback_check =
             DirectoryFallbackCheck::for_type(type_id).map(|c| (c, p.config.clone()));
+        // A serial session's port, checked for a ModemManager advisory (#7497).
+        let serial_port = serial_port_of(type_id, &p.config);
 
         // Scope this session's agent-side logs under the desktop's correlation
         // id (#3085, OBS-004) so they join the desktop's `termihub.log` lines.
@@ -1380,6 +1387,14 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
             Some((check, settings)) => check.run(&settings).await,
             None => None,
         };
+        // ModemManager may take the serial port's first bytes (#7497): checked
+        // here, on the host whose daemon opened the port.
+        let serial_advisory = serial_port.as_deref().and_then(|port| {
+            termihub_core::session::serial_lock::port_prober_advisory(
+                port,
+                &termihub_core::session::serial_lock::SystemPortProbers,
+            )
+        });
 
         to_result_value(&SessionCreateResult {
             session_id: snapshot.id,
@@ -1389,9 +1404,22 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
             created_at: snapshot.created_at.to_rfc3339(),
             definition_id: snapshot.definition_id,
             directory_fallback,
+            serial_advisory,
         })
     })?;
     Ok(())
+}
+
+/// The configured port of a serial session's `settings`, with `${env:…}`
+/// expanded as the backend does on connect; `None` for any other type.
+fn serial_port_of(type_id: &str, settings: &serde_json::Value) -> Option<String> {
+    if type_id != "serial" {
+        return None;
+    }
+    let config: termihub_core::config::SerialConfig =
+        serde_json::from_value(settings.clone()).ok()?;
+    let port = config.expand().port;
+    (!port.is_empty()).then_some(port)
 }
 
 /// Which check reports the starting-directory fallback of a session type in
@@ -4469,11 +4497,25 @@ mod tests {
     /// capability (#7361), 0.58.0 session-less requests ordered only
     /// with what they work on (#7365), 0.59.0 `request.cancel` with its
     /// `requestCancel` capability (#7397), 0.60.0 the `createId` of a
-    /// relayed prompt round (#7409), and 0.61.0 a `service.stop` that cancels
-    /// a start in flight (#7429).
+    /// relayed prompt round (#7409), 0.61.0 a `service.stop` that cancels
+    /// a start in flight (#7429), and 0.62.0 the serial `serial_advisory`
+    /// (#7497).
+    /// #7497: only a serial session's port is checked for the ModemManager
+    /// advisory.
+    #[test]
+    fn serial_port_of_reads_only_serial_settings() {
+        let settings = json!({ "port": "/dev/ttyUSB0", "baudRate": 115200 });
+        assert_eq!(
+            serial_port_of("serial", &settings).as_deref(),
+            Some("/dev/ttyUSB0")
+        );
+        assert_eq!(serial_port_of("local", &settings), None);
+        assert_eq!(serial_port_of("serial", &json!({ "port": "" })), None);
+    }
+
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.61.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.62.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and

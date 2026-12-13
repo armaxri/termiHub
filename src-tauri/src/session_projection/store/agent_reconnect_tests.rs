@@ -69,7 +69,13 @@ fn reconnected_settles_the_tab_live() {
     let store = connected_store();
     store.agent_session_reconnect(TAB, 1, &waiting(0, 1000, "unplugged"));
     store.agent_session_reconnect(TAB, 2, &connecting(1));
-    assert!(store.agent_session_reconnect(TAB, 3, &SessionReconnectStatus::Reconnected));
+    assert!(store.agent_session_reconnect(
+        TAB,
+        3,
+        &SessionReconnectStatus::Reconnected {
+            serial_advisory: None
+        }
+    ));
     let entry = store.get(TAB).unwrap();
     assert_eq!(entry.status, SessionStatus::Connected);
     assert_eq!(entry.reconnect.phase, ReconnectPhase::Idle);
@@ -82,7 +88,13 @@ fn reconnected_settles_the_tab_live() {
 fn a_late_or_replayed_step_never_undoes_a_newer_one() {
     let store = connected_store();
     store.agent_session_reconnect(TAB, 2, &connecting(1));
-    store.agent_session_reconnect(TAB, 3, &SessionReconnectStatus::Reconnected);
+    store.agent_session_reconnect(
+        TAB,
+        3,
+        &SessionReconnectStatus::Reconnected {
+            serial_advisory: None,
+        },
+    );
     // The connecting step folded on another task arrives after the reopen.
     assert!(!store.agent_session_reconnect(TAB, 2, &connecting(1)));
     assert!(!store.agent_session_reconnect(TAB, 1, &waiting(0, 1000, "x")));
@@ -134,7 +146,13 @@ fn stop_ends_the_agent_loop_and_late_steps_do_not_revive_it() {
     assert!(!store.agent_owns_reconnect(TAB));
     // A step already in flight when the user stopped changes nothing.
     assert!(!store.agent_session_reconnect(TAB, 2, &connecting(1)));
-    assert!(!store.agent_session_reconnect(TAB, 3, &SessionReconnectStatus::Reconnected));
+    assert!(!store.agent_session_reconnect(
+        TAB,
+        3,
+        &SessionReconnectStatus::Reconnected {
+            serial_advisory: None
+        }
+    ));
     assert_eq!(store.status(TAB), Some(SessionStatus::Disconnected));
 }
 
@@ -176,7 +194,13 @@ fn ended_evicted_and_unknown_tabs_are_left_alone() {
 fn a_new_backend_session_numbers_its_steps_afresh() {
     let store = connected_store();
     store.agent_session_reconnect(TAB, 7, &waiting(0, 1000, "x"));
-    store.agent_session_reconnect(TAB, 8, &SessionReconnectStatus::Reconnected);
+    store.agent_session_reconnect(
+        TAB,
+        8,
+        &SessionReconnectStatus::Reconnected {
+            serial_advisory: None,
+        },
+    );
     store.set_backend_session_id(TAB, Some("sid-2".into()));
     assert!(store.agent_session_reconnect(TAB, 1, &waiting(0, 1000, "again")));
 }
@@ -205,7 +229,13 @@ fn an_agent_wait_for_the_device_shows_on_the_tab() {
     assert_eq!(store.get(TAB).unwrap().waiting_for_device, None);
 
     assert!(store.agent_session_reconnect(TAB, 3, &wait));
-    assert!(store.agent_session_reconnect(TAB, 4, &SessionReconnectStatus::Reconnected));
+    assert!(store.agent_session_reconnect(
+        TAB,
+        4,
+        &SessionReconnectStatus::Reconnected {
+            serial_advisory: None
+        }
+    ));
     let entry = store.get(TAB).unwrap();
     assert_eq!(entry.status, SessionStatus::Connected);
     assert_eq!(entry.waiting_for_device, None);
@@ -237,7 +267,13 @@ fn the_agent_loop_is_projected_while_it_runs() {
         "the waiting → connecting edge stays agent-owned"
     );
 
-    store.agent_session_reconnect(TAB, 3, &SessionReconnectStatus::Reconnected);
+    store.agent_session_reconnect(
+        TAB,
+        3,
+        &SessionReconnectStatus::Reconnected {
+            serial_advisory: None,
+        },
+    );
     assert!(!store.get(TAB).unwrap().agent_reconnect);
     assert_eq!(projected_agent_reconnect(&store), None);
 }

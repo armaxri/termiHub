@@ -9,8 +9,7 @@ use serial2_tokio::SerialPort;
 use crate::config::SerialConfig;
 use crate::errors::{ConnectFailureKind, SessionError};
 use crate::session::serial_lock::{
-    busy_port_owner, is_port_prober, running_port_prober, warn_if_port_prober_may_open, PortOwner,
-    SerialPortLock,
+    busy_port_owner, is_port_prober, running_port_prober, PortOwner, SerialPortLock,
 };
 use crate::session::serial_port_info::{hide_macos_duplicate_ports, SerialPortInfo};
 
@@ -306,8 +305,9 @@ fn is_custom_baud_rate_rejected(err: &std::io::Error, baud_rate: u32) -> bool {
 /// program or another session holds fails as [`ConnectFailureKind::Busy`],
 /// naming the holding program where that is cheap to find, or a running port
 /// prober such as ModemManager when the holder is hidden (#7440). A root
-/// prober can still open the port after us; a warning is logged when
-/// ModemManager runs and udev does not tell it to ignore the port. Keep the
+/// prober can still open the port after us; the caller asks
+/// [`check_port_prober_advisory`](crate::session::serial_lock::check_port_prober_advisory)
+/// whether ModemManager may (#7497). Keep the
 /// lock for as long as the port is open; dropping it releases the port.
 ///
 /// Returns a [`serial2_tokio::SerialPort`] ready for async I/O.
@@ -335,7 +335,6 @@ pub fn open_serial_port(
     })
     .map_err(|e| open_error(config, &e))?;
     lock.make_exclusive();
-    warn_if_port_prober_may_open(&config.port);
     Ok((port, lock))
 }
 

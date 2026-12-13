@@ -158,7 +158,12 @@ async fn each_step_reaches_the_attached_worker_as_a_notification() {
     assert_eq!(params["delay_ms"], 1000);
     assert_eq!(params["reason"], "Serial port /dev/ttyUSB0 disconnected.");
 
-    status.send_replace(step(2, SessionReconnectStatus::Reconnected));
+    status.send_replace(step(
+        2,
+        SessionReconnectStatus::Reconnected {
+            serial_advisory: None,
+        },
+    ));
     let params = next_of(&mut rx, CONNECTION_RECONNECT, Duration::from_secs(5))
         .await
         .expect("the reconnected step reaches the desktop");

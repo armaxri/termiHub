@@ -1693,6 +1693,18 @@ pub async fn get_directory_fallback(
     Ok(manager.directory_fallback(&session_id).await)
 }
 
+/// ModemManager may take the first bytes of a serial session's port right
+/// after it opened (#7497), for the note above the terminal. `null` when
+/// nothing may probe the port, for other session types and for an
+/// agent-hosted port on an agent older than protocol 0.62.0.
+#[tauri::command]
+pub async fn get_serial_advisory(
+    session_id: String,
+    manager: State<'_, SessionManager>,
+) -> Result<Option<termihub_core::connection::SerialPortAdvisory>, TerminalError> {
+    Ok(manager.serial_advisory(&session_id).await)
+}
+
 /// What became of SSH agent forwarding for a direct SSH session (#6966): the
 /// tab shows a notice when it was skipped for want of a local agent, and the
 /// SSH chip's tooltip says "Agent forwarded" while it is requested. `null`

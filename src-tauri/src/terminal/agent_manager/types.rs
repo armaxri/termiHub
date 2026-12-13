@@ -231,6 +231,13 @@ pub struct AgentSessionInfo {
     #[serde(default, skip_serializing)]
     #[cfg_attr(test, ts(skip))]
     pub directory_fallback: Option<termihub_core::connection::DirectoryFallback>,
+    /// A serial session's ModemManager advisory, from `connection.create`
+    /// (#7497). Desktop-internal like `directory_fallback`: the proxy reports
+    /// it as the session's
+    /// [`serial_advisory`](termihub_core::connection::ConnectionType::serial_advisory).
+    #[serde(default, skip_serializing)]
+    #[cfg_attr(test, ts(skip))]
+    pub serial_advisory: Option<termihub_core::connection::SerialPortAdvisory>,
 }
 
 /// Info about a saved connection definition on the agent.
@@ -351,6 +358,7 @@ impl From<SessionCreateResult> for AgentSessionInfo {
             attached: false,
             definition_id: r.definition_id,
             directory_fallback: r.directory_fallback,
+            serial_advisory: r.serial_advisory,
         }
     }
 }
@@ -369,6 +377,7 @@ impl From<SessionListEntry> for AgentSessionInfo {
             attached: e.attached,
             definition_id: e.definition_id,
             directory_fallback: None,
+            serial_advisory: None,
         }
     }
 }

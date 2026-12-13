@@ -146,7 +146,12 @@ fn the_tab_shows_the_agent_reopen_and_arms_no_desktop_redrive() {
         serde_json::Value::Bool(true)
     );
 
-    rig.notify(3, SessionReconnectStatus::Reconnected);
+    rig.notify(
+        3,
+        SessionReconnectStatus::Reconnected {
+            serial_advisory: None,
+        },
+    );
     assert_eq!(rig.store.status(TAB), Some(SessionStatus::Connected));
     assert!(rig.store.snapshot()["sessions"][TAB]
         .get("agentReconnect")

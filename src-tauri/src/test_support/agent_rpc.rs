@@ -657,6 +657,7 @@ impl AgentRpcClient for FakeAgent {
                 attached: true,
                 definition_id: definition_id.map(str::to_string),
                 directory_fallback: None,
+                serial_advisory: None,
             }),
             answer => Ok(typed("create_session", answer)),
         }

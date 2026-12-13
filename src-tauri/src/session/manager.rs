@@ -2360,6 +2360,18 @@ impl SessionManager {
         sessions.get(session_id)?.connection.directory_fallback()
     }
 
+    /// The ModemManager advisory of an open serial session (#7497): a direct
+    /// port's own, an agent-hosted one's from the agent's create result.
+    /// `None` for an unknown session, a port nothing may probe, and other
+    /// connection types.
+    pub async fn serial_advisory(
+        &self,
+        session_id: &str,
+    ) -> Option<termihub_core::connection::SerialPortAdvisory> {
+        let sessions = self.sessions.lock().await;
+        sessions.get(session_id)?.connection.serial_advisory()
+    }
+
     /// What became of SSH agent forwarding for an open session (#6966):
     /// requested, skipped for want of a local agent, or failed to send.
     /// `None` for an unknown session, one with forwarding off, and other

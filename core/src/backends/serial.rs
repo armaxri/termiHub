@@ -13,14 +13,14 @@ use tracing::{debug, info, warn};
 use crate::config::SerialConfig;
 use crate::connection::{
     Capabilities, ConnectionType, EndCauseSlot, FieldType, OutputReceiver, OutputSender,
-    SelectOption, SerialLineControl, SerialLinePort, SessionEndCause, SettingsField, SettingsGroup,
-    SettingsSchema,
+    SelectOption, SerialLineControl, SerialLinePort, SerialPortAdvisory, SessionEndCause,
+    SettingsField, SettingsGroup, SettingsSchema,
 };
 use crate::errors::SessionError;
 use crate::files::FileBrowser;
 use crate::monitoring::MonitoringProvider;
 use crate::session::serial::{open_serial_port, parse_serial_config};
-use crate::session::serial_lock::SerialPortLock;
+use crate::session::serial_lock::{check_port_prober_advisory, SerialPortLock};
 use crate::session::serial_trace::{SerialTrace, TracePoint};
 
 use crate::output::early::EarlyOutput;
@@ -67,6 +67,8 @@ struct ConnectedState {
     /// Exclusive hold on the port (#7109): released when this state is
     /// dropped, by [`disconnect()`](ConnectionType::disconnect) or otherwise.
     _port_lock: Option<SerialPortLock>,
+    /// ModemManager may take the first bytes after this open (#7497).
+    advisory: Option<SerialPortAdvisory>,
     /// Set to `true` by a graceful [`disconnect()`](ConnectionType::disconnect)
     /// before the state is dropped, so the [`Drop`] guard below becomes a no-op.
     /// The graceful path and the guard must never both abort the tasks.
@@ -672,6 +674,8 @@ impl ConnectionType for Serial {
             )),
         );
         let (port_handle, port_lock) = open_serial_port(&parsed)?;
+        // A root prober such as ModemManager can still open the port (#7497).
+        let advisory = check_port_prober_advisory(&parsed.port);
         // The first bytes each way, timed from here (#7440); `None` unless the
         // `serial_trace` target is asked for by name.
         let trace = SerialTrace::begin(parsed.port.clone());
@@ -726,6 +730,7 @@ impl ConnectionType for Serial {
             end_cause,
             line_control,
             _port_lock: Some(port_lock),
+            advisory,
             disconnected: false,
         });
 
@@ -799,6 +804,12 @@ impl ConnectionType for Serial {
     /// while it is open and after a deliberate disconnect.
     fn end_cause(&self) -> Option<SessionEndCause> {
         self.state.as_ref().and_then(|s| s.end_cause.get())
+    }
+
+    /// The ModemManager advisory of the open port (#7497); `None` while
+    /// disconnected.
+    fn serial_advisory(&self) -> Option<SerialPortAdvisory> {
+        self.state.as_ref().and_then(|s| s.advisory.clone())
     }
 
     fn monitoring(&self) -> Option<&dyn MonitoringProvider> {
@@ -1282,6 +1293,33 @@ mod tests {
         assert!(Serial::new().serial_line_control().is_none());
     }
 
+    /// The open's ModemManager advisory is reported while connected and
+    /// cleared on disconnect (#7497).
+    #[tokio::test]
+    async fn serial_advisory_is_reported_until_disconnect() {
+        let (write_tx, _write_rx) = mpsc::channel::<Vec<u8>>(8);
+        let mut serial = Serial::new();
+        assert_eq!(serial.serial_advisory(), None, "not connected");
+        let advisory = SerialPortAdvisory {
+            port: "/dev/ttyUSB0".into(),
+            prober: "ModemManager".into(),
+        };
+        serial.state = Some(ConnectedState {
+            write_tx,
+            reader_task: tokio::spawn(async {}),
+            writer_task: tokio::spawn(async {}),
+            alive: Arc::new(AtomicBool::new(true)),
+            end_cause: EndCauseSlot::new(),
+            line_control: null_line_control(),
+            _port_lock: None,
+            advisory: Some(advisory.clone()),
+            disconnected: false,
+        });
+        assert_eq!(serial.serial_advisory(), Some(advisory));
+        serial.disconnect().await.unwrap();
+        assert_eq!(serial.serial_advisory(), None, "cleared on disconnect");
+    }
+
     /// A connected serial session hands out its port's line control (#6753),
     /// the same instance every time, so every caller sees one line state.
     #[tokio::test]
@@ -1297,6 +1335,7 @@ mod tests {
             end_cause: EndCauseSlot::new(),
             line_control: line_control.clone(),
             _port_lock: None,
+            advisory: None,
             disconnected: false,
         });
         let handed_out = serial.serial_line_control().expect("connected");
@@ -1325,6 +1364,7 @@ mod tests {
             end_cause: EndCauseSlot::new(),
             line_control: null_line_control(),
             _port_lock: None,
+            advisory: None,
             disconnected: false,
         });
         serial.write(b"AT").unwrap();
@@ -1372,6 +1412,7 @@ mod tests {
             end_cause: EndCauseSlot::new(),
             line_control: null_line_control(),
             _port_lock: None,
+            advisory: None,
             disconnected: false,
         };
 
@@ -1415,6 +1456,7 @@ mod tests {
             end_cause: EndCauseSlot::new(),
             line_control: null_line_control(),
             _port_lock: None,
+            advisory: None,
             disconnected: true,
         };
 

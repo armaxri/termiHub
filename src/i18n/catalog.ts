@@ -213,6 +213,15 @@ const en = {
     "Your keys were not forwarded, so onward SSH from this host cannot use them.",
   "terminal.agentForwarding.setUp": "Set up SSH agent",
   "terminal.agentForwarding.dismiss": "Dismiss agent forwarding notice",
+  // ModemManager may open a serial port right after it (re)connects and take
+  // the first bytes (#7497): the note above the terminal.
+  "terminal.serialAdvisory.heading": "ModemManager may swallow input right after connecting",
+  "terminal.serialAdvisory.detail":
+    "ModemManager runs on {host} and probes {port} each time it connects or reconnects. What you type in the first seconds may get no answer. A udev rule tells it to leave the port alone.",
+  "terminal.serialAdvisory.hostLocal": "this computer",
+  "terminal.serialAdvisory.hostAgent": "the agent's host",
+  "terminal.serialAdvisory.showFix": "Show how to fix",
+  "terminal.serialAdvisory.dismiss": "Dismiss ModemManager notice",
   "connection.details.show": "Details",
   "connection.details.copy": "Copy error",
   "connection.details.copied": "Error copied to clipboard",
