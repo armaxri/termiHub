@@ -3465,11 +3465,51 @@ fn close_reply_treats_only_session_not_found_as_closed() {
     );
 }
 
+/// Env var that turns [`trace_routing_child`] from a no-op into the child half
+/// of [`handle_notification_traces_serial_first_bytes_routed_or_not`].
+const TRACE_ROUTING_CHILD_ENV: &str = "TERMIHUB_TEST_7459_TRACE_ROUTING";
+
 /// A serial session's agent output is traced on arrival, routed or not, and
 /// other sessions are not traced at all (#7440).
+///
+/// Runs in a child process, this test binary re-run for
+/// [`trace_routing_child`] alone (#7459). Whether the trace is on is decided
+/// through tracing's callsite interest and max-level caches, which every
+/// subscriber in the process shares: in-process, another test's subscriber
+/// alive at the same time (one at a blanket `debug`, say) could answer for
+/// this one, and the trace read as off about one run in ten.
 #[test]
 fn handle_notification_traces_serial_first_bytes_routed_or_not() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "terminal::agent_manager::tests::trace_routing_child",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(TRACE_ROUTING_CHILD_ENV, "1")
+        .env_remove("RUST_LOG")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "child failed: {}\n{stdout}\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// Child half of [`handle_notification_traces_serial_first_bytes_routed_or_not`]:
+/// the only test in its process, so its subscriber alone decides.
+#[test]
+#[ignore = "child process of handle_notification_traces_serial_first_bytes_routed_or_not"]
+fn trace_routing_child() {
     use termihub_core::session::serial_trace;
+    if std::env::var_os(TRACE_ROUTING_CHILD_ENV).is_none() {
+        return;
+    }
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::Layer as _;
 
