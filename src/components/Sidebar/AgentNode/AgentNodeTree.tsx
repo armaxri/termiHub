@@ -184,6 +184,7 @@ export function AgentNodeTree({
             agentId={agent.id}
             definition={def}
             depth={1}
+            atRoot
             siblingNames={rootNames}
             highlightQuery={highlightQuery}
             isSelected={selectedDefIds.has(def.id)}

@@ -29,6 +29,7 @@ import { InlineFolderInput, type InlineFolderCancelReason } from "../InlineFolde
 import { useOpenAfterMenuClose } from "../useOpenAfterMenuClose";
 import { folderRenameError } from "@/utils/folderRename";
 import { TreeFolderRow, treeRowPaddingLeft } from "../TreeRow";
+import { EmptyFolderHint } from "../EmptyFolderHint";
 import { findMatchRange } from "@/utils/connectionSearch";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
@@ -357,6 +358,20 @@ export const AgentFolderNode = memo(function AgentFolderNode({
               onToggleFolder={onToggleFolder}
             />
           ))}
+          {!filter &&
+            !creatingSubfolder &&
+            childFolders.length === 0 &&
+            childDefinitions.length === 0 && (
+              // An expanded, empty folder says so instead of showing nothing (#7496).
+              <EmptyFolderHint
+                depth={depth + 1}
+                folderId={folder.id}
+                onNewConnection={() => {
+                  if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
+                  onNewConnection(folder.id);
+                }}
+              />
+            )}
           {visibleChildDefinitions.map((def) => {
             const defIndex = getNodeIndex(def.id);
             return (
