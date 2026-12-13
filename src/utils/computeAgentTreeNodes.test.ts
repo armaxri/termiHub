@@ -68,4 +68,26 @@ describe("computeAgentTreeNodes", () => {
     const nodes = computeAgentTreeNodes(sessions, [], definitions, filter);
     expect(nodes.map((n) => `${n.kind}:${n.id}`)).toEqual(["session:s1", "definition:d1"]);
   });
+
+  it("orders folders and definitions by name at every level, whatever the input order (#7496)", () => {
+    const folders = [
+      folder("f-test", "test"),
+      folder("f-serials", "Serials"),
+      folder("f-b", "beta", "f-test"),
+      folder("f-a", "Alpha", "f-test"),
+    ];
+    const definitions = [
+      def("d-p", "Persisting Shell", "f-test"),
+      def("d-c", "Copy of Default", "f-test"),
+      def("d-z", "zsh"),
+      def("d-b2", "build"),
+      def("d-b1", "Build"),
+    ];
+    const expected = ["f-serials", "f-test", "f-a", "f-b", "d-c", "d-p", "d-b1", "d-b2", "d-z"];
+
+    const ids = (f: AgentFolderInfo[], d: AgentDefinitionInfo[]) =>
+      computeAgentTreeNodes([], f, d, null).map((n) => n.id);
+    expect(ids(folders, definitions)).toEqual(expected);
+    expect(ids([...folders].reverse(), [...definitions].reverse())).toEqual(expected);
+  });
 });
