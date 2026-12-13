@@ -33,7 +33,9 @@
 //!   `TIOCEXCL`, unless it runs as root: Linux lets a process with
 //!   `CAP_SYS_ADMIN` open an exclusive tty anyway, and ModemManager runs as
 //!   root. Only the udev flag `ID_MM_DEVICE_IGNORE` keeps ModemManager away
-//!   for sure; [`warn_if_port_prober_may_open`] logs a warning naming it.
+//!   for sure; [`port_prober_advisory`] reports it as a
+//!   [`SerialPortAdvisory`] the desktop shows on the tab (#7497), and
+//!   [`check_port_prober_advisory`] also logs a warning naming it.
 //! - A prober that opened the port **before** termiHub (ModemManager takes
 //!   `TIOCEXCL` itself) makes the open fail with `EBUSY`. A user process
 //!   cannot see a root process's descriptors, so the owner lookup finds
@@ -42,6 +44,8 @@
 //!   a busy port on the reconnect policy, so a short probe only delays it.
 
 use std::time::Duration;
+
+use crate::connection::SerialPortAdvisory;
 
 /// How long [`busy_port_owner`] may look for the program holding a port.
 pub const OWNER_LOOKUP_BUDGET: Duration = Duration::from_millis(750);
@@ -218,19 +222,74 @@ pub fn running_port_prober() -> Option<String> {
     }
 }
 
-/// Log a warning when ModemManager runs on this host and udev does not tell it
-/// to ignore the port at `path`: it runs as root, so `TIOCEXCL` does not keep
-/// it from opening the port and taking the bytes the device sends (#7440).
-/// Linux only; a no-op elsewhere.
-pub fn warn_if_port_prober_may_open(path: &str) {
-    #[cfg(target_os = "linux")]
-    {
-        if running_port_prober().as_deref() != Some("ModemManager") {
-            return;
+/// The service whose probe the [`SerialPortAdvisory`] warns about: it runs as
+/// root, so `TIOCEXCL` does not keep it out (see the module docs).
+pub const MODEM_MANAGER: &str = "ModemManager";
+
+/// What the port-prober advisory needs to know about the host (#7497), as a
+/// seam so the decision is tested without a real `/proc` or udev database.
+pub trait PortProberHost {
+    /// Whether ModemManager runs on this host.
+    fn modem_manager_running(&self) -> bool;
+    /// Whether udev tells ModemManager to ignore the port at `path`
+    /// (`ID_MM_DEVICE_IGNORE=1`).
+    fn modem_manager_ignores(&self, path: &str) -> bool;
+}
+
+/// The real host: `/proc` and the udev database on Linux. ModemManager runs
+/// only on Linux, so elsewhere it never runs.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemPortProbers;
+
+impl PortProberHost for SystemPortProbers {
+    fn modem_manager_running(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            find_comm_in_proc(
+                std::path::Path::new("/proc"),
+                std::time::Instant::now() + OWNER_LOOKUP_BUDGET,
+                |name| name == MODEM_MANAGER,
+            )
+            .is_some()
         }
-        if modem_manager_ignores(path) {
-            return;
+        #[cfg(not(target_os = "linux"))]
+        {
+            false
         }
+    }
+
+    fn modem_manager_ignores(&self, path: &str) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            modem_manager_ignores(path)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = path;
+            false
+        }
+    }
+}
+
+/// The advisory for the serial port at `path` (#7497): `Some` when
+/// ModemManager runs on `host` and udev does not tell it to ignore the port.
+/// It runs as root, so `TIOCEXCL` does not keep it from opening the port and
+/// taking the bytes the device sends right after a (re)connect (#7440).
+pub fn port_prober_advisory(path: &str, host: &dyn PortProberHost) -> Option<SerialPortAdvisory> {
+    if !host.modem_manager_running() || host.modem_manager_ignores(path) {
+        return None;
+    }
+    Some(SerialPortAdvisory {
+        port: path.to_string(),
+        prober: MODEM_MANAGER.to_string(),
+    })
+}
+
+/// [`port_prober_advisory`] on this host, logging a warning when there is
+/// one. Called after a serial port opened.
+pub fn check_port_prober_advisory(path: &str) -> Option<SerialPortAdvisory> {
+    let advisory = port_prober_advisory(path, &SystemPortProbers);
+    if advisory.is_some() {
         tracing::warn!(
             port = path,
             "ModemManager is running and may open this serial port (it runs as root, so the \
@@ -238,10 +297,7 @@ pub fn warn_if_port_prober_may_open(path: &str) {
              can be lost. Set ENV{{ID_MM_DEVICE_IGNORE}}=\"1\" for the device in a udev rule"
         );
     }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = path;
-    }
+    advisory
 }
 
 /// Whether udev marked the character device at `path` with
@@ -280,6 +336,17 @@ fn find_prober_in_proc(
     proc_root: &std::path::Path,
     deadline: std::time::Instant,
 ) -> Option<String> {
+    find_comm_in_proc(proc_root, deadline, is_port_prober)
+}
+
+/// The `comm` of the first process under `proc_root` that `wanted` accepts.
+/// Stops at `deadline`.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+fn find_comm_in_proc(
+    proc_root: &std::path::Path,
+    deadline: std::time::Instant,
+    wanted: impl Fn(&str) -> bool,
+) -> Option<String> {
     for entry in std::fs::read_dir(proc_root).ok()?.flatten() {
         if std::time::Instant::now() >= deadline {
             return None;
@@ -295,7 +362,7 @@ fn find_prober_in_proc(
             continue;
         };
         let name = comm.trim();
-        if is_port_prober(name) {
+        if wanted(name) {
             return Some(name.to_string());
         }
     }

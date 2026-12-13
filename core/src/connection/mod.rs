@@ -42,6 +42,7 @@ pub mod save_password;
 pub mod schema;
 pub mod schema_defaults;
 pub mod secrets;
+pub mod serial_advisory;
 pub mod serial_line;
 pub mod shell_hook;
 pub mod ssh_agent_forwarding;
@@ -95,6 +96,7 @@ pub use registry::{
 };
 pub use save_password::{normalize_save_password, LEGACY_SAVE_TO_STORE_KEY, SAVE_PASSWORD_KEY};
 pub use schema::*;
+pub use serial_advisory::SerialPortAdvisory;
 pub use serial_line::{
     SerialInputLines, SerialLine, SerialLineAction, SerialLineControl, SerialLineError,
     SerialLinePort, SerialLineState,
@@ -484,6 +486,15 @@ pub trait ConnectionType: Send + Sync {
     /// started where it was asked to, while disconnected, and for every
     /// backend without a starting directory (the default).
     fn directory_fallback(&self) -> Option<DirectoryFallback> {
+        None
+    }
+
+    /// A background service that may take the first bytes after this serial
+    /// port opened (#7497): ModemManager runs and udev does not tell it to
+    /// ignore the port. Read once connected. `None` when nothing may open the
+    /// port, while disconnected, and for every non-serial backend (the
+    /// default).
+    fn serial_advisory(&self) -> Option<SerialPortAdvisory> {
         None
     }
 
