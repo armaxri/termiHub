@@ -3938,6 +3938,9 @@ mod concurrent_attach;
 /// Stopping a background agent session after an agent disconnect (#7407).
 mod persistent_stop;
 
+/// A background agent session whose process exits is reported stopped (#7499).
+mod persistent_exit;
+
 /// Closing an agent tab reports a close the agent did not confirm (#7410).
 mod agent_close_failure;
 

@@ -252,6 +252,14 @@ pub trait EventEmitter: Clone + Send + Sync + 'static {
     /// test emitters; the production `AppHandle` folds it into the
     /// `session-lifecycle` store.
     fn fold_plugin_exit(&self, _tab_id: &str, _exit: PluginSessionExit) {}
+
+    /// Fold that the agent-hosted session `remote_session_id` on `agent_id`
+    /// ended on its own (#7499): its process exited, or its link closed with a
+    /// cause the agent reported. Default no-op for test emitters; the
+    /// production `AppHandle` marks the session `exited` in the agents
+    /// region, so the sidebar stops listing it as active before the next
+    /// `session.list`.
+    fn fold_agent_session_exited(&self, _agent_id: &str, _remote_session_id: &str) {}
 }
 
 impl<R: tauri::Runtime> EventEmitter for tauri::AppHandle<R> {
@@ -349,6 +357,13 @@ impl<R: tauri::Runtime> EventEmitter for tauri::AppHandle<R> {
     fn fold_plugin_exit(&self, tab_id: &str, exit: PluginSessionExit) {
         use crate::session_projection::projection::fold_session_transition;
         fold_session_transition(self, |store| store.plugin_exited(tab_id, exit));
+    }
+
+    fn fold_agent_session_exited(&self, agent_id: &str, remote_session_id: &str) {
+        use crate::agents_projection::projection::fold_agent_transition;
+        fold_agent_transition(self, |store| {
+            store.mark_session_exited(agent_id, remote_session_id)
+        });
     }
 }
 
@@ -1628,31 +1643,17 @@ impl SessionManager {
         }
 
         // Spawn output streaming task.
-        let sessions_clone = self.sessions.clone();
-        let output_buffers = self.output_buffers.clone();
-        let session_loggers = self.session_loggers.clone();
-        let session_tab_ids = self.session_tab_ids.clone();
-        let sid = session_id.clone();
-        let reader_prompt_ready = prompt_ready.clone();
         let held_emitter = emitter.clone();
         let injection_cancel = reader_cancel.clone();
-        // Not app-owned (#3105): session-scoped reader, stopped by the session's `reader_cancel`.
-        tokio::spawn(async move {
-            Self::run_output_reader(
-                sid,
-                output_rx,
-                emitter,
-                sessions_clone,
-                reader_prompt_ready,
-                capture,
-                output_buffers,
-                session_loggers,
-                session_tab_ids,
-                reader_cancel,
-                output_flow,
-            )
-            .await;
-        });
+        self.spawn_output_reader(
+            session_id.clone(),
+            output_rx,
+            emitter,
+            prompt_ready.clone(),
+            capture,
+            reader_cancel,
+            output_flow,
+        );
 
         // Send the initial command once the shell waits at its prompt: the
         // OSC 133 prompt-start mark, else the backend's hook-free probe, else
@@ -2679,28 +2680,15 @@ impl SessionManager {
 
         // Stream output for the re-attached session (buffer replay is already
         // in-flight from `attach_session`).
-        let sessions_clone = self.sessions.clone();
-        let output_buffers = self.output_buffers.clone();
-        let session_loggers = self.session_loggers.clone();
-        let session_tab_ids = self.session_tab_ids.clone();
-        let sid = session_id.clone();
-        // Not app-owned (#3105): session-scoped reader, stopped by the session's `reader_cancel`.
-        tokio::spawn(async move {
-            Self::run_output_reader(
-                sid,
-                output_rx,
-                emitter,
-                sessions_clone,
-                None,
-                capture,
-                output_buffers,
-                session_loggers,
-                session_tab_ids,
-                reader_cancel,
-                output_flow,
-            )
-            .await;
-        });
+        self.spawn_output_reader(
+            session_id.clone(),
+            output_rx,
+            emitter,
+            None,
+            capture,
+            reader_cancel,
+            output_flow,
+        );
 
         Ok(AgentReattach {
             session_id,
@@ -2930,7 +2918,7 @@ impl SessionManager {
         session_tab_ids: SessionTabIds,
         cancel: CancellationToken,
         flow: Option<OutputFlowGate>,
-    ) {
+    ) -> bool {
         // The mechanical forwarding loop (coalescing stream) now lives in the shared core pump (finding DUP-011); the
         // desktop delivery — capture + transcript + emit — is injected via
         // `TerminalOutputSink`. The reader keeps its own `emitter` /
@@ -2965,7 +2953,58 @@ impl SessionManager {
             &session_loggers,
             &session_tab_ids,
         )
-        .await;
+        .await
+    }
+
+    /// Spawn the output reader of `session_id` ([`run_output_reader`](Self::run_output_reader)).
+    ///
+    /// When the session turns out to have ended on its agent for good (its
+    /// process exited, #7499), the persistent session it backs is settled
+    /// `stopped` as well
+    /// ([`settle_ended_persistent`](super::persistent_controller::settle_ended_persistent)):
+    /// nothing is left on the host to re-attach to, so the background-session
+    /// count must not keep it.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn spawn_output_reader<E: EventEmitter>(
+        &self,
+        session_id: String,
+        output_rx: tokio::sync::mpsc::Receiver<Vec<u8>>,
+        emitter: E,
+        prompt_ready: Option<Arc<tokio::sync::Notify>>,
+        capture: Arc<StdMutex<OutputCapture>>,
+        reader_cancel: CancellationToken,
+        output_flow: Option<OutputFlowGate>,
+    ) {
+        let sessions = self.sessions.clone();
+        let output_buffers = self.output_buffers.clone();
+        let session_loggers = self.session_loggers.clone();
+        let session_tab_ids = self.session_tab_ids.clone();
+        let persistent_sessions = self.persistent_sessions.clone();
+        // Not app-owned (#3105): session-scoped reader, stopped by the session's `reader_cancel`.
+        tokio::spawn(async move {
+            let ended_on_agent = Self::run_output_reader(
+                session_id.clone(),
+                output_rx,
+                emitter.clone(),
+                sessions,
+                prompt_ready,
+                capture,
+                output_buffers,
+                session_loggers,
+                session_tab_ids,
+                reader_cancel,
+                output_flow,
+            )
+            .await;
+            if ended_on_agent {
+                super::persistent_controller::settle_ended_persistent(
+                    &persistent_sessions,
+                    &emitter,
+                    &session_id,
+                )
+                .await;
+            }
+        });
     }
 
     /// Mirror emitted output into a session's scrollback capture buffer (#1900).
@@ -3001,6 +3040,13 @@ impl SessionManager {
     /// connection drops, the daemon process on the remote host survives. The
     /// `PersistentRecord` must be kept so that the next `attach_persistent_tab`
     /// call can re-create the `RemoteProxy` and reconnect to the surviving daemon.
+    ///
+    /// Returns whether the session was agent-hosted and ended **on the agent**
+    /// for good (#7499): the agent reported an end cause or the process's exit
+    /// status, so its daemon is gone too. The caller then settles the
+    /// persistent session it backs; a lost link (no cause, no status) returns
+    /// `false` and keeps it. Such an end is also folded into the agents region
+    /// ([`EventEmitter::fold_agent_session_exited`]).
     #[allow(clippy::too_many_arguments)]
     async fn emit_and_cleanup<E: EventEmitter, M: SessionMap>(
         session_id: &str,
@@ -3011,7 +3057,7 @@ impl SessionManager {
         output_buffers: &OutputBuffers,
         session_loggers: &SessionLoggers,
         session_tab_ids: &SessionTabIds,
-    ) {
+    ) -> bool {
         if !data.is_empty() {
             let StreamPosition { epoch, offset } = Self::capture_bytes(capture, &data);
             let event = TerminalOutputEvent {
@@ -3046,7 +3092,7 @@ impl SessionManager {
                 .is_some_and(|entry| !Arc::ptr_eq(&entry.capture, capture))
             {
                 info!("Output stream of {session_id} ended; it was attached again");
-                return;
+                return false;
             }
             let entry = sessions.remove(session_id);
             // The identity bridge entry (#2431/#2439), folded below.
@@ -3075,6 +3121,8 @@ impl SessionManager {
                     entry.remote_session_id.is_some(),
                 )
             });
+        // The agent said how the session ended: it is over on the host (#7499).
+        let ended_on_agent = agent_hosted && (end_cause.is_some() || exit_code.is_some());
         let exit_event = TerminalExitEvent {
             session_id: session_id.to_string(),
             exit_code,
@@ -3114,7 +3162,17 @@ impl SessionManager {
                 .flush();
         }
 
+        if ended_on_agent {
+            if let Some((agent_id, remote_session_id)) = entry
+                .as_ref()
+                .and_then(|e| Some((e.info.agent_id.as_deref()?, e.remote_session_id.as_deref()?)))
+            {
+                emitter.fold_agent_session_exited(agent_id, remote_session_id);
+            }
+        }
+
         info!("Session ended: {session_id}");
+        ended_on_agent
     }
 }
 

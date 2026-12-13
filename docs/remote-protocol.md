@@ -868,6 +868,12 @@ left running (see [Tab-less recovery](#tab-less-recovery-3369)) — so a returni
 finds the session its tab refers to and re-attaches it. Sessions another desktop holds are not
 listed here; use [`connection.list_host_sessions`](#connectionlist_host_sessions).
 
+A session whose process exited on its own stays listed with `status: "exited"` by the worker
+that held it, until the desktop closes it. Its persisted entry in the agent's `state.json` goes
+at once (#7499), so a restarted agent, or another desktop's worker reading the shared state,
+does not list it again. A daemon lost without an exit keeps its entry: a wedged daemon may still
+run, and recovery decides its fate as before.
+
 ---
 
 ### `connection.list_host_sessions`
@@ -4744,6 +4750,11 @@ for `device_gone`, which is never auto-reconnected either); a status reads
 "[Process exited with code N]" and is a process exit, never auto-reconnected — exactly like a
 direct shell the user exited. With neither, the desktop keeps its earlier behaviour, and losing
 the agent link still reads "connection lost" (and reconnects a resilient tab).
+
+An end with `end_cause` or `exit_status` also ends a **background** (persistent) session for
+good (#7499): the desktop drops its record and reports it stopped, so the background-session
+count and the sidebar leave it out whether or not its tab is still open. Without either, the
+record is kept, because the daemon on the host survives a lost agent link.
 
 A session whose daemon is lost without an exit (#7300) — the daemon was killed, crashed, or was
 failed by the heartbeat as wedged — ends with `end_cause: "io_error"`, `exit_code: null` and no

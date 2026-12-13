@@ -389,6 +389,40 @@ fn remove_session_drops_one_session_by_id_and_is_idempotent() {
 }
 
 #[test]
+fn mark_session_exited_flips_only_that_session_and_is_idempotent() {
+    // #7499: a session whose process ended on the agent reads `exited`, as the
+    // agent's own `session.list` reports it, without waiting for a refresh.
+    let store = AgentsStore::new();
+    store.add("a1", "One", config("h1"), settings());
+    store.set_sessions("a1", vec![session("s1"), session("s2")]);
+
+    store.mark_session_exited("a1", "s1");
+    store.mark_session_exited("a1", "s1");
+    store.mark_session_exited("a1", "ghost");
+    store.mark_session_exited("ghost", "s1");
+
+    let statuses: Vec<(String, String)> = store.snapshot()["sessions"]["a1"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["sessionId"].as_str().unwrap().to_string(),
+                s["status"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        statuses,
+        vec![
+            ("s1".to_string(), "exited".to_string()),
+            ("s2".to_string(), session("s2").status),
+        ]
+    );
+    assert!(store.snapshot()["sessions"].get("ghost").is_none());
+}
+
+#[test]
 fn set_definitions_and_set_folders_replace_only_their_slice() {
     let store = AgentsStore::new();
     store.add("a1", "One", config("h1"), settings());
