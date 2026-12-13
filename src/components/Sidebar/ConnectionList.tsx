@@ -619,6 +619,14 @@ interface ConnectionItemProps extends Pick<
   tabStop: boolean;
   connection: SavedConnection;
   depth: number;
+  /**
+   * A root row: it starts in the folder rows' chevron column, so it lines up
+   * with the root folders and never reads as a child of the last expanded
+   * folder (#7500, as the agent tree does since #7496). Rows inside a folder
+   * keep the chevron column free, so their icons line up with their sibling
+   * folders' icons (#640).
+   */
+  atRoot?: boolean;
   isSelected: boolean;
   /**
    * The size of the multi-selection this row belongs to, or 0 when the row is
@@ -669,6 +677,7 @@ function useFilterHit(connection: SavedConnection, filterQuery: string | undefin
 const ConnectionItem = memo(function ConnectionItem({
   connection,
   depth,
+  atRoot = false,
   siblingNames,
   filterQuery,
   isSelected,
@@ -831,7 +840,7 @@ const ConnectionItem = memo(function ConnectionItem({
           <div className="connection-tree__item-row" role="none">
             <TreeItemRow
               buttonRef={setRowNode}
-              indentPx={treeItemPaddingLeft(depth)}
+              indentPx={atRoot ? treeRowPaddingLeft(depth) : treeItemPaddingLeft(depth)}
               ariaLevel={depth + 1}
               tabIndex={tabStop ? 0 : -1}
               ariaSelected={isSelected}
@@ -2863,6 +2872,7 @@ function RootDropZone({
                 key={conn.id}
                 connection={conn}
                 depth={0}
+                atRoot
                 siblingNames={rootNames}
                 filterQuery={filter?.query}
                 isSelected={selectedConnectionIds.has(conn.id)}
