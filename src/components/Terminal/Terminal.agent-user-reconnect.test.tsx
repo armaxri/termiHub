@@ -601,3 +601,95 @@ describe("Terminal — the line a user agent Disconnect leaves (#5959)", () => {
     expect(lines.some((line) => line.includes("connection lost"))).toBe(true);
   });
 });
+
+/**
+ * #7450: a persistent agent tab reconnects through `restartPersistentSessionForTab`.
+ * When that reattaches the tab's own, still-running session (the same session id),
+ * the tab says "session resumed", whatever ended the session before; only a new
+ * session id gets a "new session" / "new remote shell" line.
+ */
+describe("Terminal — persistent agent tab Reconnect (#7450)", () => {
+  const CONNECTION_ID = "agent-1:def-1";
+
+  async function mountPersistent(restartedId: string): Promise<string> {
+    useAppStore.setState({
+      restartPersistentSessionForTab: vi.fn().mockResolvedValue(restartedId) as never,
+      persistentSessions: {
+        [CONNECTION_ID]: {
+          connectionId: CONNECTION_ID,
+          sessionId: "S1",
+          state: "attached",
+          attachedTabIds: [],
+        },
+      },
+    });
+    const tabId = addAgentTab("S1");
+    transport.setSession(tabId, connectedLifecycle());
+    act(() => {
+      root.render(
+        <TerminalPortalProvider>
+          <Terminal
+            tabId={tabId}
+            config={AGENT_CONFIG}
+            isVisible={true}
+            existingSessionId="S1"
+            persistentConnectionId={CONNECTION_ID}
+          />
+        </TerminalPortalProvider>
+      );
+    });
+    await act(async () => {
+      await wait(50);
+    });
+    return tabId;
+  }
+
+  /** The user's agent Disconnect ends the session; the tab then reconnects. */
+  async function userDisconnectAndReconnect(tabId: string) {
+    markAgentDisconnectIntent("agent-1");
+    try {
+      act(() => {
+        exitCallbacks["S1"]?.(null, null);
+      });
+    } finally {
+      clearAgentDisconnectIntent("agent-1");
+    }
+    await flushStagedOutput();
+    await disconnectAndReconnect(tabId);
+  }
+
+  it("says 'session resumed' when the reconnect reattached the same session", async () => {
+    const tabId = await mountPersistent("S1");
+
+    await userDisconnectAndReconnect(tabId);
+
+    const lines = written(xtermInstances[xtermInstances.length - 1]);
+    expect(lines.some((line) => line.includes("session resumed"))).toBe(true);
+    expect(lines.some((line) => line.includes("new session"))).toBe(false);
+    expect(lines.some((line) => line.includes("new remote shell"))).toBe(false);
+  });
+
+  it("keeps 'new session' when the reconnect started a new session", async () => {
+    const tabId = await mountPersistent("S2");
+
+    await userDisconnectAndReconnect(tabId);
+
+    const lines = written(xtermInstances[xtermInstances.length - 1]);
+    expect(lines.some((line) => line.includes("new session"))).toBe(true);
+    expect(lines.some((line) => line.includes("session resumed"))).toBe(false);
+  });
+
+  it("says 'session resumed' after a dropped link too", async () => {
+    const tabId = await mountPersistent("S1");
+
+    act(() => {
+      exitCallbacks["S1"]?.(null, null);
+    });
+    await flushStagedOutput();
+    await disconnectAndReconnect(tabId);
+
+    const lines = written(xtermInstances[xtermInstances.length - 1]);
+    expect(lines.some((line) => line.includes("session resumed"))).toBe(true);
+    expect(lines.some((line) => line.includes("new remote shell"))).toBe(false);
+  });
+});
