@@ -71,6 +71,7 @@ import type { StatusTone } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useAgentSetupStatus, type AgentSetupPhase } from "@/store/agentSetupStatus";
+import { useAgentListLoad } from "@/store/agentListLoad";
 import { frontendLog } from "@/utils/frontendLog";
 import { RemoteAgentDefinition } from "@/types/connection";
 import {
@@ -87,6 +88,7 @@ import { agentFailureReason, type AgentFailureStepId } from "./agentFailureReaso
 import { AgentSetupStallLine } from "./AgentSetupStallLine";
 import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
 import { AgentReasonLine } from "./AgentReasonLine";
+import { AgentListEmptyHint } from "./AgentListEmptyHint";
 import { copyCommand } from "@/components/Terminal/ConnectFailure";
 import { focusRequestForFailure } from "@/utils/connectFailureActions";
 import "@/components/ServiceListItem/ServiceListItem.css";
@@ -1394,6 +1396,8 @@ export function AgentNode({
   const agentDefinitions = projectedDefinitions[agent.id] ?? EMPTY_DEFINITIONS;
   const agentFolders = projectedFolders[agent.id] ?? EMPTY_FOLDERS;
   const refreshAgentSessions = useAppStore((s) => s.refreshAgentSessions);
+  // Whether the saved connections have loaded since the latest connect (#7453).
+  const listLoad = useAgentListLoad(agent.id);
   const createAgentFolder = useAppStore((s) => s.createAgentFolder);
   const openAgentDefinitionEditorTab = useAppStore((s) => s.openAgentDefinitionEditorTab);
 
@@ -2909,30 +2913,15 @@ export function AgentNode({
                   </p>
                 )}
 
-                {/* Empty state: the action as a link, not a right-click hint (R-013, #5851).
-                  A reconnecting agent cannot take a new connection yet, so it
-                  offers none (#7127). */}
+                {/* Empty state, said only once a load came back empty (#7453). */}
                 {!hasContent && !filter && (
-                  <p
-                    className="agent-node__hint"
-                    style={{ paddingLeft: 32 }}
-                    data-testid={`agent-empty-${agent.id}`}
-                  >
-                    No connections yet.
-                    {!isReconnecting && (
-                      <>
-                        {" "}
-                        <button
-                          type="button"
-                          className="agent-node__link"
-                          onClick={() => handleNewConnection(null)}
-                          data-testid={`agent-empty-new-connection-${agent.id}`}
-                        >
-                          New connection
-                        </button>
-                      </>
-                    )}
-                  </p>
+                  <AgentListEmptyHint
+                    agentId={agent.id}
+                    load={listLoad}
+                    isReconnecting={isReconnecting}
+                    onNewConnection={() => handleNewConnection(null)}
+                    onRetry={() => void refreshAgentSessions(agent.id)}
+                  />
                 )}
               </>
             ) : rowPresentation.action === "installing" ? (

@@ -637,6 +637,15 @@ pub struct SshConfig {
     /// serialized form) means a direct connection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proxy: Option<SshProxyConfig>,
+    /// A command the session runs on its PTY (an SSH `exec` request) in place
+    /// of the interactive login shell (#7451). Internal, not in the settings
+    /// form: agent setup runs a plain `sh` here, so nothing the login shell
+    /// asks at startup (the oh-my-zsh update question, a MOTD pager) can read
+    /// the lines it types. With a command the session types no setup of its
+    /// own (env fallback, X11, shell integration). `None` (the default, omitted
+    /// from the serialized form) starts the login shell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_command: Option<String>,
 }
 
 /// Protocol of an outbound connection proxy (#4867).
@@ -777,6 +786,7 @@ impl Default for SshConfig {
             proxy_jump: Vec::new(),
             forward_agent: false,
             proxy: None,
+            remote_command: None,
         }
     }
 }
@@ -2023,6 +2033,7 @@ mod tests {
                 username: Some("alice".into()),
                 password: None,
             }),
+            remote_command: Some("exec sh".into()),
         };
         let json = serde_json::to_string(&cfg).unwrap();
         assert!(
@@ -2031,6 +2042,7 @@ mod tests {
         );
         let back: SshConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(back.proxy, cfg.proxy);
+        assert_eq!(back.remote_command.as_deref(), Some("exec sh"));
         assert_eq!(back.host, "example.com");
         assert_eq!(back.port, 2222);
         assert_eq!(back.username, "admin");

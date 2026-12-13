@@ -588,6 +588,104 @@
   color: var(--text-muted);
 }
 
+/* ── Combobox (editable field + Radix Popover list, #7455) ─────────── */
+.ui-combobox {
+  position: relative;
+  display: flex;
+  width: 100%;
+}
+
+/* Room on the right for the chevron button. */
+.ui-combobox__input {
+  width: 100%;
+  padding-right: calc(var(--control-height-lg) + var(--spacing-xs));
+}
+
+.ui-combobox__toggle {
+  position: absolute;
+  top: var(--spacing-xxs);
+  right: var(--spacing-xxs);
+  bottom: var(--spacing-xxs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--control-height-lg) - 2 * var(--spacing-xxs));
+  padding: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.ui-combobox__toggle:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.ui-combobox__toggle[aria-expanded="true"] {
+  color: var(--text-primary);
+}
+
+.ui-combobox__toggle:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.ui-combobox__content {
+  /* At least as wide as the field, never wider than the room Radix found. */
+  min-width: var(--radix-popper-anchor-width);
+  max-width: var(--radix-popover-content-available-width);
+  max-height: min(320px, var(--radix-popover-content-available-height));
+  overflow-y: auto;
+  background: var(--bg-dropdown);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-dropdown);
+  padding: var(--spacing-xs);
+  z-index: var(--z-popover);
+}
+
+.ui-combobox__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-combobox__option {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--spacing-xxs);
+  min-height: var(--control-height-md);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  font-size: var(--font-size-md);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ui-combobox__option[data-active] {
+  /* #5249: secondary text here sits on --bg-hover. */
+  --text-secondary: var(--text-secondary-on-selection);
+  background: var(--bg-hover);
+}
+
+.ui-combobox__option[aria-selected="true"] {
+  color: var(--text-accent);
+}
+
+.ui-combobox__option-label {
+  overflow-wrap: anywhere;
+}
+
+.ui-combobox__option-desc {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
 /* ── Menu (Radix ContextMenu / DropdownMenu skin, UISF2-008) ────────── */
 /* Portaled menus stack on the popover tier so they open above modals (#4347). */
 .ui-menu__content {

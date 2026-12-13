@@ -45,8 +45,19 @@ const DEFAULT_REMOTE_PATH: &str = "~/.local/bin/termihub-agent";
 /// File name of the setup (or error) script inside the private upload dir.
 const SETUP_SCRIPT_NAME: &str = "setup.sh";
 
-/// Delay (ms) before injecting commands to let the shell initialize.
+/// Delay (ms) before typing into a Windows host's login shell, to let it
+/// initialize. A POSIX setup types into a plain `sh` instead
+/// ([`POSIX_SETUP_SHELL`]), which needs no wait.
 const SHELL_INIT_DELAY_MS: u64 = 2000;
+
+/// What a POSIX setup tab runs in place of the user's interactive login shell
+/// (#7451). Setup types its commands into this `sh`: an interactive login
+/// shell may first ask something that reads typed input as its answer (the
+/// oh-my-zsh update question took the first character of the setup's first
+/// line, and a line starting with `y` would have started an update). The
+/// login shell runs it non-interactively (`$SHELL -c`), which skips its
+/// interactive startup files, and `sh` reads none of its own.
+const POSIX_SETUP_SHELL: &str = "exec sh";
 
 /// Source for the agent binary during setup.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -280,7 +291,7 @@ where
     // Create the visible SSH terminal session via the new SessionManager.
     // We're in a spawn_blocking context, so use block_on for the async call.
     let ssh_config = agent_config.to_ssh_config();
-    let settings = serde_json::to_value(&ssh_config)
+    let settings = serde_json::to_value(setup_tab_config(&ssh_config, setup_config))
         .map_err(|e| TerminalError::SpawnFailed(format!("Failed to serialize SSH config: {e}")))?;
 
     let handle = tokio::runtime::Handle::current();
@@ -330,6 +341,21 @@ where
     Ok(AgentSetupResult { session_id })
 }
 
+/// The SSH config of the visible setup tab: on a POSIX host it runs
+/// [`POSIX_SETUP_SHELL`] in place of the login shell (#7451). A Windows host
+/// keeps its login shell, whose PowerShell / cmd.exe syntax the Windows install
+/// is typed in.
+fn setup_tab_config(
+    ssh_config: &crate::terminal::backend::SshConfig,
+    setup_config: &AgentSetupConfig,
+) -> crate::terminal::backend::SshConfig {
+    let mut config = ssh_config.clone();
+    if !agent_binary::is_windows_os(&setup_config.remote_os) {
+        config.remote_command = Some(POSIX_SETUP_SHELL.to_string());
+    }
+    config
+}
+
 /// Spawn the background setup phase on a thread that carries a Tokio runtime
 /// context.
 ///
@@ -368,7 +394,9 @@ fn run_setup_background(
 ) {
     let is_windows = agent_binary::is_windows_os(&setup_config.remote_os);
     let plan = SetupPlan::for_config(setup_config);
-    std::thread::sleep(std::time::Duration::from_millis(SHELL_INIT_DELAY_MS));
+    if is_windows {
+        std::thread::sleep(std::time::Duration::from_millis(SHELL_INIT_DELAY_MS));
+    }
 
     if bail_if_cancelled(cancel).is_err() {
         report_setup_cancelled(
@@ -1354,6 +1382,45 @@ mod tests {
              runtime context, else the SSH/SFTP block_in_place helpers abort \
              the process (#837)"
         );
+    }
+
+    fn setup_config_for(remote_os: &str) -> AgentSetupConfig {
+        AgentSetupConfig {
+            binary_source: AgentBinarySource::GithubDownload,
+            remote_os: remote_os.to_string(),
+            remote_arch: "aarch64".to_string(),
+            remote_path: None,
+            install_service: false,
+            detected_os: None,
+            detected_arch: None,
+            allow_arch_mismatch: false,
+        }
+    }
+
+    /// A POSIX setup tab runs a plain `sh`, not the login shell whose startup
+    /// question ate the first typed character (#7451); the SFTP config the
+    /// setup also connects with is left alone.
+    #[test]
+    fn a_posix_setup_tab_runs_sh_in_place_of_the_login_shell() {
+        let ssh = crate::terminal::backend::SshConfig::default();
+        let tab = setup_tab_config(&ssh, &setup_config_for("Linux"));
+        assert_eq!(tab.remote_command.as_deref(), Some("exec sh"));
+        let settings = serde_json::to_value(&tab).expect("serialize");
+        assert_eq!(settings["remoteCommand"], "exec sh");
+        assert!(ssh.remote_command.is_none());
+        let mac = setup_tab_config(&ssh, &setup_config_for("Darwin"));
+        assert_eq!(mac.remote_command.as_deref(), Some("exec sh"));
+    }
+
+    /// A Windows setup is typed in PowerShell / cmd.exe syntax, into the
+    /// login shell.
+    #[test]
+    fn a_windows_setup_tab_keeps_the_login_shell() {
+        let ssh = crate::terminal::backend::SshConfig::default();
+        let tab = setup_tab_config(&ssh, &setup_config_for("Windows"));
+        assert!(tab.remote_command.is_none());
+        let settings = serde_json::to_value(&tab).expect("serialize");
+        assert!(settings.get("remoteCommand").is_none());
     }
 
     const TEST_UPLOAD_DIR: &str = "/home/me/.config/termihub-agent/updates/upload.Ab12Cd";

@@ -659,9 +659,10 @@ class ConnectionsUi(HarnessMixin):
     def open_serial_editor(self) -> None:
         """Open the editor and switch it to the Serial type, awaiting its fields.
 
-        The serial port field is an **editable combobox** (an ``<input>`` wired to
-        a ``<datalist>`` of detected ports), so an arbitrary device path can be
-        typed into ``field-port`` — see :meth:`create_serial_connection`.
+        The serial port field is an **editable combobox** (an ``<input>`` with a
+        ``field-port-toggle`` chevron that opens the ``field-port-listbox`` of
+        detected ports, #7455), so an arbitrary device path can be typed into
+        ``field-port`` — see :meth:`create_serial_connection`.
         """
         self.open_new_connection_editor()
         self.select_connection_type("serial")

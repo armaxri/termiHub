@@ -17,6 +17,9 @@ export type { ColorInputProps } from "./ColorInput";
 export { SearchInput } from "./SearchInput";
 export type { SearchInputProps } from "./SearchInput";
 
+export { Combobox } from "./Combobox";
+export type { ComboboxProps, ComboboxOption } from "./Combobox";
+
 export { NumberInput } from "./NumberInput";
 export type { NumberInputProps } from "./NumberInput";
 
