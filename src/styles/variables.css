@@ -293,6 +293,9 @@
   /* A focused field in error (#6732): the same ring in the error colour, so the
      field shows one ring, never a red border inside a blue ring. */
   --shadow-focus-error: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--color-error);
+  /* The ring drawn inside a control that sits in a clipping row (a breadcrumb, a
+     list pane), where an outer ring would be cut off (#7506). */
+  --shadow-focus-inset: inset 0 0 0 var(--focus-ring-width) var(--focus-border);
   /* The focus ring (#6154): an outline off the element, so it shows on any surface. */
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;

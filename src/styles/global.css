@@ -108,10 +108,16 @@ body::after {
    WebKit, so the ring showed on a control the user clicked past. The tracker in
    services/inputModality.ts marks the root; text fields keep their ring, since
    focus there is where the user types. It beats the forced-colors ring too: the
-   next key press brings every ring back in every mode. */
+   next key press brings every ring back in every mode.
+   Controls that draw their ring with box-shadow take it from the focus-ring
+   tokens, so the rule sets those to none on the focused control (#7506); the
+   control's own elevation shadows are untouched. */
 :root[data-input-modality="pointer"]
   :focus-visible:not(input, textarea, select, [contenteditable="true"], [contenteditable=""]) {
   outline: none !important;
+  --shadow-focus: none;
+  --shadow-focus-error: none;
+  --shadow-focus-inset: none;
 }
 
 /* Forced colors (Windows High Contrast) drop box-shadow, so the shadow ring on
