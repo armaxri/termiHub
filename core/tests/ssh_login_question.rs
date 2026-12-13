@@ -135,7 +135,12 @@ async fn a_remote_command_runs_in_place_of_the_login_shell() {
     let _output = ssh.subscribe_output();
     let observed = server.observed.clone();
     wait_for("the remote command", || {
-        observed.lock().unwrap().execs.iter().any(|c| c == "exec sh")
+        observed
+            .lock()
+            .unwrap()
+            .execs
+            .iter()
+            .any(|c| c == "exec sh")
     })
     .await;
 
