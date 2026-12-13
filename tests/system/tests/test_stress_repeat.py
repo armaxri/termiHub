@@ -318,6 +318,13 @@ def test_the_sftp_target_comes_from_the_native_sshd_env() -> None:
     target = sl.SftpTarget.from_env(FIXTURE_ENV)
     assert target == sl.SftpTarget("127.0.0.1", 2222, "tester", "/k/id")
     assert sl.SftpTarget.from_env({}) is None
+    assert target is not None and target.remote_path == sl.SFTP_REMOTE_NAME
+    scratch = sl.SftpTarget.from_env(
+        {**FIXTURE_ENV, "TERMIHUB_NATIVE_SSHD_HOME": "/s/home/"}
+    )
+    assert (
+        scratch is not None and scratch.remote_path == f"/s/home/{sl.SFTP_REMOTE_NAME}"
+    )
 
 
 def test_the_sftp_command_reads_nothing_of_the_users_ssh_dir(tmp_path: Path) -> None:
@@ -350,7 +357,11 @@ def test_an_sftp_load_uploads_until_stopped(tmp_path: Path) -> None:
     client = tmp_path / "fake-sftp"
     calls = tmp_path / "calls.txt"
     client.write_text(
-        f'#!/bin/sh\necho "$@" >> "{calls}"\ncat batch.txt >> "{calls}"\nsleep 0.05\n',
+        "#!/bin/sh\n"
+        f'echo "$@" >> "{calls}"\n'
+        'while [ $# -gt 0 ]; do [ "$1" = -b ] && cat "$2" >> "'
+        f'{calls}"; shift; done\n'
+        "sleep 0.05\n",
         encoding="utf-8",
     )
     client.chmod(client.stat().st_mode | stat.S_IXUSR)
@@ -366,7 +377,10 @@ def test_an_sftp_load_uploads_until_stopped(tmp_path: Path) -> None:
     load.stop()
     assert load.uploads >= 2
     assert load.describe()["effective"] is True
-    assert f"put load.bin {sl.SFTP_REMOTE_NAME}" in calls.read_text(encoding="utf-8")
+    logged = calls.read_text(encoding="utf-8")
+    assert f"put load.bin {sl.SFTP_REMOTE_NAME}" in logged
+    # The upload is removed again at the end.
+    assert f"-rm {sl.SFTP_REMOTE_NAME}" in logged
     assert not (tmp_path / "load" / "load.bin").exists()
 
 

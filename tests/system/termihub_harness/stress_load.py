@@ -98,6 +98,15 @@ class SftpTarget:
     port: int
     user: str
     key: str
+    #: The fixture's scratch home (``TERMIHUB_NATIVE_SSHD_HOME``), if any:
+    #: the upload goes there, so a local run never writes into the real home.
+    home: str = ""
+
+    @property
+    def remote_path(self) -> str:
+        """Where the upload goes: the scratch home, else the login home."""
+        home = self.home.rstrip("/\\")
+        return f"{home}/{SFTP_REMOTE_NAME}" if home else SFTP_REMOTE_NAME
 
     @classmethod
     def from_env(cls, env: Optional[Dict[str, str]] = None) -> Optional["SftpTarget"]:
@@ -107,14 +116,17 @@ class SftpTarget:
         key = env.get("TERMIHUB_NATIVE_SSHD_KEY", "").strip()
         if not (port.isdigit() and user and key):
             return None
-        return cls(host="127.0.0.1", port=int(port), user=user, key=key)
+        home = env.get("TERMIHUB_NATIVE_SSHD_HOME", "").strip()
+        return cls(host="127.0.0.1", port=int(port), user=user, key=key, home=home)
 
 
-#: The remote name of the uploaded file, relative to the login user's home.
+#: The remote name of the uploaded file (see :attr:`SftpTarget.remote_path`).
 SFTP_REMOTE_NAME = "termihub-stress-load.bin"
 
 
-def sftp_command(client: str, target: SftpTarget, workdir: Path) -> List[str]:
+def sftp_command(
+    client: str, target: SftpTarget, workdir: Path, batch: str = "batch.txt"
+) -> List[str]:
     """The ``sftp`` command for one batch upload; it reads ``batch.txt``.
 
     ``-F`` names an empty config and the known-hosts file is a scratch one, so
@@ -125,7 +137,7 @@ def sftp_command(client: str, target: SftpTarget, workdir: Path) -> List[str]:
         "-F",
         str(workdir / "ssh_config"),
         "-b",
-        "batch.txt",
+        batch,
         "-P",
         str(target.port),
         "-i",
@@ -185,7 +197,7 @@ class SftpTransferLoad(Load):
         self.workdir.mkdir(parents=True, exist_ok=True)
         (self.workdir / "ssh_config").write_text("", encoding="utf-8")
         (self.workdir / "batch.txt").write_text(
-            f"put load.bin {SFTP_REMOTE_NAME}\n", encoding="utf-8"
+            f"put load.bin {self.target.remote_path}\n", encoding="utf-8"
         )
         chunk = os.urandom(1024 * 1024)
         with open(self.workdir / "load.bin", "wb") as out:
@@ -236,9 +248,31 @@ class SftpTransferLoad(Load):
                 _stop_process(self._proc)
         if self._thread is not None:
             self._thread.join(timeout=30)
+        self._remove_remote()
         try:
             (self.workdir / "load.bin").unlink()
         except OSError:
+            pass
+
+    def _remove_remote(self) -> None:
+        """Delete the uploaded file again (best effort)."""
+        if self.problem() or not (self.workdir / "batch.txt").exists():
+            return
+        assert self.target is not None and self.client is not None
+        (self.workdir / "batch-rm.txt").write_text(
+            f"-rm {self.target.remote_path}\n", encoding="utf-8"
+        )
+        try:
+            subprocess.run(
+                sftp_command(self.client, self.target, self.workdir, "batch-rm.txt"),
+                cwd=str(self.workdir),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=60,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
             pass
 
     def describe(self) -> Dict[str, Any]:
