@@ -105,10 +105,6 @@ REPLUG_TIMEOUT = 30.0
 STOPPED_WATCH = 8.0
 #: The ended tab's Reconnect button (view-mode banner after a user disconnect).
 RECONNECT_BUTTON = "terminal-view-mode-reconnect-btn"
-#: Enter in a view-mode tab asks first: "This session has ended. Would you like
-#: to reconnect?" (TerminalReconnectPrompt); its Reconnect runs the reconnect.
-RECONNECT_PROMPT = "terminal-reconnect-prompt"
-RECONNECT_PROMPT_BUTTON = "terminal-reconnect-prompt-reconnect-btn"
 #: The agent row's Refresh (re-lists its sessions).
 AGENT_REFRESH = "context-agent-refresh"
 #: How long a replugged adapter may be held by another program (ModemManager
@@ -448,16 +444,10 @@ class TestProductRunRaspberryPi(
             # Every ended tab keeps its own (hidden) banner with the same testid,
             # so a click may hit another tab's. Enter in this tab's terminal is
             # scoped to it: a user Disconnect leaves the tab in view mode, where
-            # Enter opens the reconnect prompt (only this tab's), and the
-            # prompt's Reconnect runs the reconnect (as test_ssh drives it).
+            # Enter reconnects this tab directly.
             self.evidence(f"tab status {self.terminal_session_status(old)!r}; "
                           "pressed Enter in it to reconnect")
             self.driver.terminal_key("Enter", tab_id=old)
-            self.wait(lambda: self.driver.exists(RECONNECT_PROMPT) or connected(old),
-                      timeout=10.0, what="the reconnect prompt")
-            if self.driver.exists(RECONNECT_PROMPT_BUTTON):
-                self.evidence("Enter asked to confirm; clicked the prompt's Reconnect")
-                self.driver.click(RECONNECT_PROMPT_BUTTON)
             self.wait(lambda: connected(old), timeout=60.0, what="the background tab to reconnect")
             return old
         self.evidence(f"tab status {self.terminal_session_status(old)!r} and no Reconnect; "
