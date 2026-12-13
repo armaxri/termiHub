@@ -24,6 +24,12 @@ export default defineConfig({
   retries: 0,
   workers: process.env.CI ? 2 : undefined,
   timeout: 120_000,
+  // The whole run's bound on CI (#7475). Green CI runs take 56-83 min; on a
+  // degraded runner every test ran ~5x slower and the job held develop's Code
+  // Quality group for hours. Past this, Playwright stops, reports the tests that
+  // did not run and fails. The workflow step (105 min) and job (120 min) bounds
+  // in code-quality.yml sit just above it. Local runs are unbounded.
+  globalTimeout: process.env.CI ? 100 * 60_000 : 0,
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: {
     ...devices["Desktop Chrome"],

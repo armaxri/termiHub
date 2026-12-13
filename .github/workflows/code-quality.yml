@@ -27,6 +27,11 @@ on:
 # The event name is part of the group, so a push can never cancel a scheduled
 # or dispatched run, and pushes to main, tags, schedules and dispatch never
 # cancel either.
+# Because a develop run is never cancelled, a stuck job would hold the group and
+# leave the next develop run pending, up to GitHub's 6 h job limit (#7475). So
+# every job here sets `timeout-minutes`, sized from its green durations plus
+# margin (scripts/internal/workflow-timeouts.test.mjs enforces it): the longest
+# is 120 min, which bounds how long a newer develop run can wait.
 concurrency:
   group: code-quality-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -47,6 +52,7 @@ jobs:
   changes:
     name: Detect Changed Areas
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       rust: ${{ steps.detect.outputs.rust }}
       frontend: ${{ steps.detect.outputs.frontend }}
@@ -105,6 +111,7 @@ jobs:
   rust-quality:
     name: Rust Code Quality
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     needs: changes
     if: >-
       ${{ !cancelled() && (needs.changes.outputs.rust != 'false' ||
@@ -415,6 +422,7 @@ jobs:
   rust-quality-windows:
     name: Rust Code Quality (Windows)
     runs-on: windows-latest
+    timeout-minutes: 45
     needs: changes
     # Post-merge only (#5465): push to develop/main and workflow_dispatch, never
     # on a pull_request, so the PR gate waits on no Windows runner. A Windows
@@ -478,6 +486,7 @@ jobs:
   rdp-sidecar-quality:
     name: RDP Sidecar Quality
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.sidecar != 'false' }}
     defaults:
@@ -590,6 +599,7 @@ jobs:
   frontend-quality:
     name: Frontend Code Quality
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: changes
     if: >-
       ${{ !cancelled() && (needs.changes.outputs.frontend != 'false' ||
@@ -771,9 +781,19 @@ jobs:
   # one complete job with the `visual-check-screenshots` artifact and the
   # stale-allowlist warning (globalTeardown.ts); a red develop run is the alarm
   # (docs/contributing.md, "Post-merge lane"). Locally: `pnpm test:visual`.
+  #
+  # Time bounds (#7475). Green runs take 56-83 min (1821 tests, ~5 s each). On a
+  # degraded runner every test took ~26 s, so the run would have needed ~6.5 h and
+  # held develop's Code Quality group for hours. Three nested bounds stop that:
+  # Playwright's globalTimeout (100 min on CI, playwright.config.ts) ends the run
+  # with a report, the step's 105 min stops a Playwright that never exits, and
+  # the job's 120 min is the backstop. A step timeout fails the step without
+  # cancelling it, so the screenshots are still uploaded. If the suite grows
+  # past these, raise all three together.
   visual-checks:
     name: Rendered Visual Checks
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     needs: changes
     if: >-
       ${{ !cancelled() && github.event_name != 'pull_request' &&
@@ -804,6 +824,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Run rendered visual checks
+        timeout-minutes: 105
         run: pnpm test:visual
 
       - name: Upload screenshots
@@ -832,6 +853,7 @@ jobs:
   terminal-glyph-checks:
     name: Terminal Glyph Checks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     needs: changes
     if: >-
       ${{ !cancelled() && github.event_name != 'pull_request' &&
@@ -892,6 +914,7 @@ jobs:
   bundle-size:
     name: Bundle Size
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     if: github.event_name != 'pull_request'
 
     steps:
@@ -941,6 +964,7 @@ jobs:
   plugin-fuzz-check:
     name: Plugin IPC Fuzz Crate (stable check)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.plugin_fuzz != 'false' }}
 
@@ -1006,6 +1030,7 @@ jobs:
   shellcheck:
     name: Shell Script Quality
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.scripts != 'false' }}
 
@@ -1101,6 +1126,7 @@ jobs:
   actionlint:
     name: Workflow Lint (actionlint)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.workflows != 'false' }}
 
@@ -1196,6 +1222,7 @@ jobs:
   cmd-scripts-windows:
     name: Windows cmd Script Smoke
     runs-on: windows-latest
+    timeout-minutes: 15
     needs: changes
     if: >-
       ${{ !cancelled() && github.event_name != 'pull_request' &&
@@ -1757,6 +1784,7 @@ jobs:
   tests:
     name: Run Tests (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     needs: changes
     # [skip-tests] on the PR head commit (#3915) empties test_matrix and sets
     # tests=false; either skips this job.
@@ -2010,6 +2038,7 @@ jobs:
   frontend-tests:
     name: Frontend Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     needs: changes
     # Also skipped when the PR head commit carries [skip-tests] (#3915).
     if: >-
@@ -2081,6 +2110,7 @@ jobs:
   frontend-coverage:
     name: Frontend Tests (coverage)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     needs: [changes, frontend-tests]
     if: >-
       ${{ !cancelled() && github.event_name != 'pull_request' &&
@@ -2234,6 +2264,7 @@ jobs:
   system-test-machinery:
     name: System-Test Harness (machinery)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: changes
     # Also skipped when the PR head commit carries [skip-tests] (#3915).
     if: >-
@@ -2316,6 +2347,7 @@ jobs:
   commit-lint:
     name: Lint Commit Messages
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     if: github.event_name == 'pull_request'
 
     steps:
@@ -2429,6 +2461,7 @@ jobs:
   pr-gate:
     name: PR Gate
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
