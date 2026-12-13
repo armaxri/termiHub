@@ -147,14 +147,16 @@ async fn a_remote_command_runs_in_place_of_the_login_shell() {
     ssh.write(TYPED).expect("type the line");
     wait_for_typed_line(&server).await;
 
-    let observed = server.observed.lock().unwrap();
-    assert_eq!(observed.shells, 0, "the login shell must not start");
+    let (shells, answers) = {
+        let observed = server.observed.lock().unwrap();
+        (observed.shells, observed.question_answers.clone())
+    };
+    assert_eq!(shells, 0, "the login shell must not start");
     assert!(
-        observed.question_answers.is_empty(),
+        answers.is_empty(),
         "nothing may answer a login question: {:?}",
-        String::from_utf8_lossy(&observed.question_answers)
+        String::from_utf8_lossy(&answers)
     );
-    drop(observed);
     assert_eq!(typed_input(&server), TYPED, "the line arrives whole");
     ssh.disconnect().await.expect("disconnect");
 }
