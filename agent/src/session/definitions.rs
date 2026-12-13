@@ -2042,7 +2042,9 @@ mod tests {
         let path = tmp.path().join("connections.json");
         let store = ConnectionStore::new_temp(path.clone());
 
-        let names = ["zeta", "Alpha", "beta", "Gamma", "delta", "alpha", "Epsilon"];
+        let names = [
+            "zeta", "Alpha", "beta", "Gamma", "delta", "alpha", "Epsilon",
+        ];
         for (i, name) in names.iter().enumerate() {
             store
                 .create(make_connection(&format!("conn-{i}"), name, false))
