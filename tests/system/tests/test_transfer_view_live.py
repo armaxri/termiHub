@@ -161,9 +161,20 @@ class TestTransferViewLive(
         # segments. That space is 0px wide once the crumbs fill the bar (#7036),
         # which a Windows pane's "This PC" drive menu (#7185) makes the usual
         # case, so the leaf crumb comes first.
-        shown = self._pane_path("local").replace("\\", "/").rstrip("/")
-        leaf = f"transfer-pane-local-crumb-{shown.rsplit('/', 1)[-1] or '/'}"
-        self.driver.click(leaf if self.driver.exists(leaf) else "transfer-pane-local-path-edit")
+        #
+        # The local pane lists its start folder on its own, after the view opens
+        # (it shows no path until then), so wait for that folder's crumb rather
+        # than read the bar once: a read before the listing found no crumb and
+        # fell back to the 0px space (2026-12-13 Windows nightly).
+        def leaf_crumb() -> str | None:
+            raw = self._pane_path("local")
+            if not raw:
+                return None
+            shown = raw.replace("\\", "/").rstrip("/")
+            leaf = f"transfer-pane-local-crumb-{shown.rsplit('/', 1)[-1] or '/'}"
+            return leaf if self.driver.exists(leaf) else None
+
+        self.driver.click(self.wait(leaf_crumb, what="the local pane's current-folder crumb"))
         field = "transfer-pane-local-path-input"
         self.wait(lambda: self.driver.exists(field), what="the local pane's path editor")
         self.driver.type(field, target)
