@@ -206,7 +206,7 @@
 
 /* Inset the global focus ring: the breadcrumb row clips its overflow. */
 .file-browser__crumb:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--focus-border);
+  box-shadow: var(--shadow-focus-inset);
 }
 
 /* Invisible copy of every segment the collapse measures its natural widths on. */
