@@ -28,6 +28,7 @@ import type {
 import type { TerminalOutputEvent } from "@/types/generated/TerminalOutputEvent";
 import type { TerminalExitEvent } from "@/types/generated/TerminalExitEvent";
 import type { SessionEndCause } from "@/types/generated/SessionEndCause";
+import type { SerialPortAdvisory } from "@/types/generated/SerialPortAdvisory";
 import type { PersistentSessionStateEvent } from "@/types/generated/PersistentSessionStateEvent";
 import type { OwnershipSupersededPayload } from "@/types/generated/OwnershipSupersededPayload";
 import type { AgentSetupProgress } from "@/types/generated/AgentSetupProgress";
@@ -914,6 +915,27 @@ export async function onInitialCommandHeld(
   callback: (payload: InitialCommandHeldEvent) => void
 ): Promise<UnlistenFn> {
   return await listen<InitialCommandHeldEvent>(TAURI_EVENT.initialCommandHeld, (event) => {
+    callback(event.payload);
+  });
+}
+
+/**
+ * Payload of `serial-advisory` (#7497): an agent reopened a serial session's
+ * port in place, and whether ModemManager may take the reopened port's first
+ * bytes (`null` when nothing may probe it). Twin of the Rust
+ * `SerialAdvisoryEvent`.
+ */
+export interface SerialAdvisoryEvent {
+  /** The desktop session hosting the agent session. */
+  sessionId: string;
+  advisory: SerialPortAdvisory | null;
+}
+
+/** Subscribe to `serial-advisory` (#7497). Returns the unlisten handle. */
+export async function onSerialAdvisory(
+  callback: (payload: SerialAdvisoryEvent) => void
+): Promise<UnlistenFn> {
+  return await listen<SerialAdvisoryEvent>(TAURI_EVENT.serialAdvisory, (event) => {
     callback(event.payload);
   });
 }

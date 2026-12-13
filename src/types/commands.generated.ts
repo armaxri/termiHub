@@ -146,6 +146,7 @@ import type { ScrollbackReplay } from "@/types/generated/ScrollbackReplay";
 import type { SerialInputLines } from "@/types/generated/SerialInputLines";
 import type { SerialLineAction } from "@/types/generated/SerialLineAction";
 import type { SerialLineState } from "@/types/generated/SerialLineState";
+import type { SerialPortAdvisory } from "@/types/generated/SerialPortAdvisory";
 import type { SerialPortInfo } from "@/types/generated/SerialPortInfo";
 import type { ServerActivity } from "@/types/generated/ServerActivity";
 import type { ServiceEvent } from "@/types/generated/ServiceEvent";
@@ -455,6 +456,7 @@ export interface Commands {
   get_plugin_settings: { args: { id: string }; result: Record<string, JsonValue> };
   get_recovery_warnings: { args: undefined; result: Array<RecoveryWarning> };
   get_restore_safety_notice: { args: undefined; result: null | RestoreSafetyNotice };
+  get_serial_advisory: { args: { sessionId: string }; result: null | SerialPortAdvisory };
   get_serial_input_lines: { args: { sessionId: string }; result: null | SerialInputLines };
   get_serial_line_state: { args: { sessionId: string }; result: null | SerialLineState };
   get_service_events: { args: { serviceId: string }; result: Array<ServiceEvent> };

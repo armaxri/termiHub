@@ -97,6 +97,7 @@ import { TerminalViewModeBanner } from "@/components/Terminal/TerminalViewModeBa
 import { ImportedCommandBanner } from "@/components/Terminal/ImportedCommandBanner";
 import { InitialCommandHeldNotice } from "@/components/Terminal/InitialCommandHeldNotice";
 import { DirectoryFallbackStrip } from "@/components/Terminal/DirectoryFallbackStrip";
+import { SerialAdvisoryStrip } from "@/components/Terminal/SerialAdvisoryStrip";
 import { AgentForwardingStrip } from "@/components/Terminal/AgentForwardingStrip";
 import { ImportedConnectionPrompt } from "@/components/Terminal/ImportedConnectionPrompt";
 import { ConnectOnShowGate } from "./ConnectOnShowGate";
@@ -1434,6 +1435,11 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
           Same top-notice slot; a local shell and an SSH tab never share one. */}
       {!isEvicted && !isExited && !showDisconnectOverlay && setupNotice === null && (
         <AgentForwardingStrip tabId={tabId} />
+      )}
+      {/* #7497: ModemManager may take a serial port's first bytes after it
+          (re)opens. Same top-notice slot; only serial tabs ask. */}
+      {!isEvicted && !isExited && !showDisconnectOverlay && setupNotice === null && (
+        <SerialAdvisoryStrip tabId={tabId} />
       )}
       {/* #4078: the host refused the shell but SFTP works — no terminal to show. */}
       {!isEvicted && <TerminalFilesOnlyPanel tabId={tabId} isActive={isVisible} />}
