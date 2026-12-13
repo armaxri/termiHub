@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Usb, WifiOff } from "lucide-react";
 import { connectionIdentityForTabId, useAppStore } from "@/store/appStore";
+import { currentAgentsView } from "@/store/agentsBridge";
 import { useProjectedSessionLifecycle, useSessionAutoReconnect } from "@/store/useSessionLifecycle";
 import { Button, LiveRegion, Spinner, TOAST_AVOID_PROPS } from "@/components/ui";
 import { reconnectAttemptLabel } from "@/utils/reconnectStatus";
@@ -37,6 +38,23 @@ export const LAST_ATTEMPT_PREFIX = "Last attempt:";
 
 /** What the strip says the user's typing does while the loop is running. */
 export const INPUT_PAUSED_NOTE = "Typing is paused until the session reconnects.";
+
+/**
+ * Why the strip waits for an unplugged serial device (#7454): it is not
+ * present on this computer, or on the named remote agent. The agent link
+ * itself is fine, so nothing here talks about the agent reattaching.
+ */
+function deviceMissingLine(agentId: string | undefined, viaAgent: boolean): string {
+  if (!viaAgent) return t("drop.deviceWait.missingLocal");
+  // The name is read once per render: the wait does not tick, and an agent
+  // renamed mid-wait is not worth a subscription.
+  const agent = agentId
+    ? currentAgentsView().remoteAgents.find((a) => a.id === agentId)
+    : undefined;
+  return agent?.name
+    ? tf("drop.deviceWait.missingOnAgent", { agent: agent.name })
+    : t("drop.deviceWait.missingOnUnknownAgent");
+}
 
 /**
  * Whether a keydown is "typing" — a key the user expects to reach the shell.
@@ -161,26 +179,34 @@ export function TerminalReconnectStrip({
     reasonNews.speak && lastAttemptError ? `${LAST_ATTEMPT_PREFIX} ${lastAttemptError}` : null;
 
   const cause = disconnectCauseOf({ transport, endCause });
-  const heading = inLoop ? reconnectHeadingFor(transport, cause) : RECONNECTING;
+  // Waiting for a device leads with the device and why (#7454): the heading
+  // names it, the status line says it is missing and where.
+  const heading = waitingForDevice
+    ? tf("drop.deviceWait.heading", { device: serialDeviceName(waitingForDevice) })
+    : inLoop
+      ? reconnectHeadingFor(transport, cause)
+      : RECONNECTING;
   // Retry now (#5831, R-164): only while a backoff window is open and the
   // desktop times the loop — an agent reopening its own port runs its attempts
   // itself. A wait for the device checks every second on its own (#7111).
   const canRetryNow = waiting && !waitingForDevice && !identity?.viaAgent;
   // What happens after the last attempt (#5831, R-164); an unbounded loop has
   // no last attempt, and a wait for the device uses none up (#7111).
-  const afterLastAttempt = !inLoop
-    ? null
-    : waitingForDevice
-      ? t("drop.waitsForDevice")
-      : auto.maxAttempts > 0
-        ? tf("drop.afterLastAttempt", { max: auto.maxAttempts })
-        : null;
-  // A serial device reads by its short name, the full path in a tooltip (R-072).
-  const devicePath = transport === "serial" ? identity?.target : undefined;
+  const afterLastAttempt =
+    inLoop && !waitingForDevice && auto.maxAttempts > 0
+      ? tf("drop.afterLastAttempt", { max: auto.maxAttempts })
+      : null;
+  // A serial device reads by its short name, the full path in a tooltip (R-072),
+  // also when it hangs off a remote agent.
+  const devicePath = identity?.sessionType === "serial" ? identity?.target : undefined;
+  // An agent-hosted device that went away is a device drop, not an agent link
+  // drop (#7454): it reads like a direct serial tab, with no reattach sentence.
+  const detailTransport = transport === "agent" && cause === "device" ? "serial" : transport;
+  const inputPausedNote = waitingForDevice ? t("drop.deviceWait.typingPaused") : INPUT_PAUSED_NOTE;
   const status = !auto
     ? reconnectStatusFor(transport)
     : waitingForDevice
-      ? tf("drop.waitingForDevice", { device: serialDeviceName(waitingForDevice) })
+      ? deviceMissingLine(identity?.agentId, identity?.viaAgent ?? false)
       : waiting && secondsLeft > 0
         ? `Retrying in ${secondsLeft}s · ${attemptLabel}`
         : `${RECONNECTING} · ${attemptLabel}`;
@@ -189,9 +215,10 @@ export function TerminalReconnectStrip({
   // A plain reconnect has no ticking text, so its status line is announced too.
   const announcement = inLoop
     ? [
-        `${heading} ${waitingForDevice ? status : attemptLabel}.`,
-        reasonNote,
-        typedWhilePaused ? INPUT_PAUSED_NOTE : null,
+        waitingForDevice ? `${heading}. ${status}` : `${heading} ${attemptLabel}.`,
+        // The device wait's status line already says why (#7454).
+        waitingForDevice ? null : reasonNote,
+        typedWhilePaused ? inputPausedNote : null,
       ]
         .filter(Boolean)
         .join(" ")
@@ -239,7 +266,7 @@ export function TerminalReconnectStrip({
             <span className="terminal-reconnect-strip__status">{status}</span>
           )}
         </div>
-        {lastAttemptError && (
+        {lastAttemptError && !waitingForDevice && (
           <div
             className="terminal-reconnect-strip__line terminal-reconnect-strip__reason"
             data-testid="terminal-reconnect-last-attempt-reason"
@@ -249,9 +276,13 @@ export function TerminalReconnectStrip({
         )}
         {inLoop && (
           <div className="terminal-reconnect-strip__line terminal-reconnect-strip__note">
-            <span data-testid="terminal-reconnect-detail" title={devicePath}>
-              {reconnectDetailFor(transport, devicePath && serialDeviceName(devicePath))}
-            </span>{" "}
+            {waitingForDevice ? (
+              <span data-testid="terminal-reconnect-detail">{t("drop.deviceWait.reopens")}</span>
+            ) : (
+              <span data-testid="terminal-reconnect-detail" title={devicePath}>
+                {reconnectDetailFor(detailTransport, devicePath && serialDeviceName(devicePath))}
+              </span>
+            )}{" "}
             {afterLastAttempt && (
               <>
                 <span data-testid="terminal-reconnect-after-last">{afterLastAttempt}</span>{" "}
@@ -265,7 +296,7 @@ export function TerminalReconnectStrip({
               }
               data-testid="terminal-reconnect-input-paused"
             >
-              {INPUT_PAUSED_NOTE}
+              {inputPausedNote}
             </span>
             {auto.onReconnectCommand && (
               <span data-testid="terminal-auto-reconnect-command">

@@ -260,10 +260,13 @@ words live in one map, `src/utils/connectionStateCopy.ts`, which reads them from
   ended reads "— ended by you 10:42 —" and "You ended this session.", never "Disconnect".
 - **Reconnecting…** may name its cause first when it is known: "Connection timed out —
   reconnecting…", "Device disconnected — reconnecting…".
-- **A serial device that is unplugged** is waited for, not counted down (#7111): under "Device
-  disconnected — reconnecting…" the strip says "Waiting for ttyUSB0 — plug it in", with no
-  countdown, no attempt count and no **Retry now**, and offers **Stop reconnecting**. The wait
-  has no limit; the tab reconnects as soon as the device is back.
+- **A serial device that is unplugged** is waited for, not counted down (#7111). The reason
+  leads, in two lines (#7454): "**Waiting for ttyUSB0** It is not present on this computer." (or
+  `on "pi"` for a device on a remote agent), then "termiHub reopens it when you plug it back in.
+  Typing is paused." No countdown, no attempt count, no **Retry now**, and no agent-reattach
+  sentence: the agent link is fine. It offers **Stop reconnecting**. The wait has no limit.
+- **"Scrollback is kept."** belongs only to notices about a dropped or ended session, never to a
+  strip where nothing dropped, such as **Agent installed** (#7454).
 - **Not connected** is neutral: nothing failed. It is grey, and its verb is **Connect**.
 - **Why** a connect failed is not a state word. An agent row says it with `agentFailureReason`
   (`src/components/Sidebar/agentFailureReason.ts`, #6160); a terminal says it on its failure

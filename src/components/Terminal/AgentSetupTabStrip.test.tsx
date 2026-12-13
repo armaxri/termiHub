@@ -230,6 +230,8 @@ describe("AgentSetupTabStrip (#5865)", () => {
     // The strip's own Connect is the next step, not a trip to the sidebar (#7249).
     expect(strip.textContent).toContain('"build-box" is ready to connect.');
     expect(strip.textContent).not.toContain("from the sidebar");
+    // Nothing dropped: scrollback is a reconnect-strip concern (#7454).
+    expect(strip.textContent).not.toContain("Scrollback is kept");
     const connect = q("agent-setup-tab-connect-btn");
     expect(connect?.textContent).toBe("Connect");
     expect(connect?.classList).toContain("ui-btn--primary");
@@ -268,6 +270,7 @@ describe("AgentSetupTabStrip (#5865)", () => {
       expect(q("agent-setup-tab-connect-btn")).toBeNull();
       expect(q("agent-setup-tab-close-btn")?.classList).toContain("ui-btn--primary");
       if (state === "connected") expect(strip.textContent).toContain('"build-box" is connected.');
+      expect(strip.textContent).not.toContain("Scrollback is kept");
     }
   );
 
@@ -279,7 +282,7 @@ describe("AgentSetupTabStrip (#5865)", () => {
     const strip = render(exit(0));
     expect(strip.textContent).toContain(line);
     expect(strip.textContent).not.toContain("ready to connect");
-    expect(strip.textContent).toContain("Scrollback is kept.");
+    expect(strip.textContent).not.toContain("Scrollback is kept.");
   });
 
   it("an agent removed meanwhile offers no Connect (#7249)", () => {
