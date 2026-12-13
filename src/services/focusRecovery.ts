@@ -10,8 +10,8 @@
  * **when the focused element is removed, focus goes to the closest sensible
  * survivor.**
  *
- * - Focus was in the sidebar → the activity-bar item of the sidebar's view
- *   (the terminal area when the activity bar is hidden).
+ * - Focus was in the sidebar → the activity-bar item of the view the sidebar
+ *   shows now (the terminal area when the activity bar is hidden).
  * - Anywhere else (a terminal, a tab, a panel's toolbar, a dialog whose opener
  *   is gone) → the terminal area's entry point: the active terminal, else the
  *   active panel's selected tab, else the first control there (an empty
@@ -63,12 +63,22 @@ function activityBarItemFor(view: string | null): HTMLElement | null {
 }
 
 /**
+ * The sidebar view to return focus to: the one the sidebar shows now. A view
+ * switch removes the old view's content, and focus on the old view's item left
+ * its ring there beside the newly active item (#7473). Falls back to the view
+ * at focus time when the sidebar is gone (hidden).
+ */
+function sidebarViewNow(origin: FocusOrigin): string | null {
+  return document.querySelector("aside.sidebar")?.getAttribute("data-view") ?? origin.sidebarView;
+}
+
+/**
  * Move focus to the closest sensible survivor of a removal that came from
  * `origin`. Does nothing when focus is not lost. Returns whether focus moved.
  */
 export function recoverLostFocus(origin: FocusOrigin): boolean {
   if (!isFocusLost()) return false;
-  if (origin.region === "sidebar" && tryFocus(activityBarItemFor(origin.sidebarView))) {
+  if (origin.region === "sidebar" && tryFocus(activityBarItemFor(sidebarViewNow(origin)))) {
     return true;
   }
   const main = document.querySelector("main.terminal-view");

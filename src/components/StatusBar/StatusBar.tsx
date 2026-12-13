@@ -94,6 +94,7 @@ import {
 } from "./StatusBarOverflow";
 import { EditorStatusItems } from "./EditorStatusItems";
 import { StatusBarCount, StatusBarName } from "./StatusBarLabel";
+import { t, tf } from "@/i18n/catalog";
 
 /**
  * Backend code for a monitor whose remote agent is too old to monitor an
@@ -620,9 +621,10 @@ function PersistentSessionsIndicator() {
 
   if (runningCount === 0) return null;
 
-  const sessionsLabel = `${runningCount} background session${
-    runningCount !== 1 ? "s" : ""
-  } running — click to open Connections`;
+  const sessionsLabel =
+    runningCount === 1
+      ? t("statusBar.background.label.one")
+      : tf("statusBar.background.label.other", { count: runningCount });
 
   return (
     <Tooltip content={sessionsLabel} side="top">
@@ -633,11 +635,8 @@ function PersistentSessionsIndicator() {
         onClick={() => setSidebarView("connections")}
       >
         <InfinityIcon size={ICON_SIZE.xs} />
-        {runningCount}
-        {/* In the "+N" popover the count says what it counts (#6390). */}
-        <span className="status-bar__panel-text">
-          {`background session${runningCount !== 1 ? "s" : ""}`}
-        </span>
+        {/* The count says what it counts in the bar too, like "1 agent" (#7473). */}
+        <StatusBarCount text={tf("statusBar.background.text", { count: runningCount })} />
       </button>
     </Tooltip>
   );

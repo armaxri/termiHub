@@ -491,6 +491,12 @@ const en = {
   // A state badge on telnet tabs and in the status-bar telnet chip.
   "session.unencrypted.badge": "Unencrypted",
   "session.unencrypted.tooltip": "Telnet sends everything unencrypted, passwords included.",
+  // The background-session chip (#1882): its words in the bar, and its tooltip
+  // and accessible name (#7473).
+  "statusBar.background.text": "{count} in background",
+  "statusBar.background.label.one": "1 background session running — click to open Connections",
+  "statusBar.background.label.other":
+    "{count} background sessions running — click to open Connections",
   "statusBar.telnet.label": "Telnet: {endpoint}",
   "statusBar.telnet.labelNoHost": "Telnet",
 
