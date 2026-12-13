@@ -2014,6 +2014,61 @@ mod tests {
         assert_eq!(folders.len(), 1);
     }
 
+    /// #7496: `list` returns connections and folders in one deterministic
+    /// order (name case-insensitively, then id), whatever order they were
+    /// created in and across reloads from disk. The maps behind the store are
+    /// `HashMap`s, whose iteration order changes per instance, so the agent
+    /// tree used to reshuffle on every refresh.
+    #[tokio::test]
+    async fn list_returns_a_stable_name_order() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("connections.json");
+        let store = ConnectionStore::new_temp(path.clone());
+
+        let names = ["zeta", "Alpha", "beta", "Gamma", "delta", "alpha", "Epsilon"];
+        for (i, name) in names.iter().enumerate() {
+            store
+                .create(make_connection(&format!("conn-{i}"), name, false))
+                .await
+                .unwrap();
+            store
+                .create_folder(make_folder(&format!("folder-{i}"), name, None))
+                .await
+                .unwrap();
+        }
+        // "Alpha" (conn-1) and "alpha" (conn-5) tie on the name: the id decides.
+        let expected = [
+            ("1", "Alpha"),
+            ("5", "alpha"),
+            ("2", "beta"),
+            ("4", "delta"),
+            ("6", "Epsilon"),
+            ("3", "Gamma"),
+            ("0", "zeta"),
+        ];
+        let expected_conns: Vec<(String, String)> = expected
+            .iter()
+            .map(|(i, n)| (format!("conn-{i}"), n.to_string()))
+            .collect();
+        let expected_folders: Vec<(String, String)> = expected
+            .iter()
+            .map(|(i, n)| (format!("folder-{i}"), n.to_string()))
+            .collect();
+
+        for _ in 0..3 {
+            let reloaded = ConnectionStore::new_temp(path.clone());
+            for s in [&store, &reloaded] {
+                let (conns, folders) = s.list().await;
+                let got_conns: Vec<(String, String)> =
+                    conns.into_iter().map(|c| (c.id, c.name)).collect();
+                let got_folders: Vec<(String, String)> =
+                    folders.into_iter().map(|f| (f.id, f.name)).collect();
+                assert_eq!(got_conns, expected_conns);
+                assert_eq!(got_folders, expected_folders);
+            }
+        }
+    }
+
     #[tokio::test]
     async fn update_folder() {
         let tmp = TempDir::new().unwrap();
