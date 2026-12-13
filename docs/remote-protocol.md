@@ -2140,7 +2140,9 @@ Cancel the wait for a deferred update (0.54.0+, #7126). The staged update is kep
 
 ### `connections.list`
 
-List all saved connections and folders.
+List all saved connections and folders. Both lists come sorted by name, case-insensitively, then
+by id, so repeated calls return the same order (#7496). Clients must not rely on it: an older
+agent returns them in an arbitrary order, so the desktop sorts them again.
 
 **Request:**
 

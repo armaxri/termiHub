@@ -336,6 +336,15 @@ fn reset_shell_hooks(
     }
 }
 
+/// Sort definitions into the agent tree's deterministic order (#7496): by
+/// name, case-insensitively, then by id, so equal names never swap.
+fn sort_by_name_then_id<T>(items: &mut [T], key: impl Fn(&T) -> (&String, &String)) {
+    items.sort_by_cached_key(|item| {
+        let (name, id) = key(item);
+        (name.to_lowercase(), id.clone())
+    });
+}
+
 /// Persistent storage format for connections.json.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct StorageFormat {
@@ -604,7 +613,12 @@ impl ConnectionStore {
         let mut conn_list: Vec<ConnectionSnapshot> =
             defs.connections.values().map(|c| c.snapshot()).collect();
         conn_list.extend(external.iter().cloned());
-        let folder_list = defs.folders.values().map(|f| f.snapshot()).collect();
+        let mut folder_list: Vec<FolderSnapshot> =
+            defs.folders.values().map(|f| f.snapshot()).collect();
+        // The maps iterate in a per-instance random order: sort, so the agent
+        // tree keeps its order across refreshes (#7496).
+        sort_by_name_then_id(&mut conn_list, |c| (&c.name, &c.id));
+        sort_by_name_then_id(&mut folder_list, |f| (&f.name, &f.id));
         (conn_list, folder_list)
     }
 
@@ -1225,12 +1239,15 @@ impl ConnectionStore {
         for key in STORAGE_KNOWN_KEYS {
             extra.remove(key);
         }
-        let storage = StorageFormat {
+        let mut storage = StorageFormat {
             version: DEFINITIONS_STORE_VERSION.to_string(),
             connections: defs.connections.values().cloned().collect(),
             folders: defs.folders.values().cloned().collect(),
             extra,
         };
+        // Write in a stable order too, so a save does not reshuffle the file.
+        sort_by_name_then_id(&mut storage.connections, |c| (&c.name, &c.id));
+        sort_by_name_then_id(&mut storage.folders, |f| (&f.name, &f.id));
         if let Some(parent) = self.file_path.parent() {
             if let Err(e) = std::fs::create_dir_all(parent) {
                 warn!(
@@ -2012,6 +2029,63 @@ mod tests {
 
         let (_, folders) = store.list().await;
         assert_eq!(folders.len(), 1);
+    }
+
+    /// #7496: `list` returns connections and folders in one deterministic
+    /// order (name case-insensitively, then id), whatever order they were
+    /// created in and across reloads from disk. The maps behind the store are
+    /// `HashMap`s, whose iteration order changes per instance, so the agent
+    /// tree used to reshuffle on every refresh.
+    #[tokio::test]
+    async fn list_returns_a_stable_name_order() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("connections.json");
+        let store = ConnectionStore::new_temp(path.clone());
+
+        let names = [
+            "zeta", "Alpha", "beta", "Gamma", "delta", "alpha", "Epsilon",
+        ];
+        for (i, name) in names.iter().enumerate() {
+            store
+                .create(make_connection(&format!("conn-{i}"), name, false))
+                .await
+                .unwrap();
+            store
+                .create_folder(make_folder(&format!("folder-{i}"), name, None))
+                .await
+                .unwrap();
+        }
+        // "Alpha" (conn-1) and "alpha" (conn-5) tie on the name: the id decides.
+        let expected = [
+            ("1", "Alpha"),
+            ("5", "alpha"),
+            ("2", "beta"),
+            ("4", "delta"),
+            ("6", "Epsilon"),
+            ("3", "Gamma"),
+            ("0", "zeta"),
+        ];
+        let expected_conns: Vec<(String, String)> = expected
+            .iter()
+            .map(|(i, n)| (format!("conn-{i}"), n.to_string()))
+            .collect();
+        let expected_folders: Vec<(String, String)> = expected
+            .iter()
+            .map(|(i, n)| (format!("folder-{i}"), n.to_string()))
+            .collect();
+
+        for _ in 0..3 {
+            let reloaded = ConnectionStore::new_temp(path.clone());
+            for s in [&store, &reloaded] {
+                let (conns, folders) = s.list().await;
+                let got_conns: Vec<(String, String)> =
+                    conns.into_iter().map(|c| (c.id, c.name)).collect();
+                let got_folders: Vec<(String, String)> =
+                    folders.into_iter().map(|f| (f.id, f.name)).collect();
+                assert_eq!(got_conns, expected_conns);
+                assert_eq!(got_folders, expected_folders);
+            }
+        }
     }
 
     #[tokio::test]

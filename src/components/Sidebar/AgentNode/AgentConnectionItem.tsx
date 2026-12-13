@@ -33,7 +33,7 @@ import {
 } from "@/utils/treeRowKeys";
 import { localKeyShortcut } from "@/services/localKeys";
 import { PersistentStateDot } from "../PersistentStateDot";
-import { TreeItemRow, TreeLabel, treeItemPaddingLeft } from "../TreeRow";
+import { TreeItemRow, TreeLabel, treeItemPaddingLeft, treeRowPaddingLeft } from "../TreeRow";
 import { FavoriteToggleButton } from "../FavoriteToggleButton";
 import { favoriteToggleLabel, toggleAgentDefinitionFavorite } from "@/utils/connectionFavorites";
 import { useAgentDefinitionStarred } from "@/hooks/useAgentDefinitionStarred";
@@ -46,6 +46,13 @@ export interface AgentConnectionItemProps extends AgentItemNavProps {
   agentId: string;
   definition: AgentDefinitionInfo;
   depth: number;
+  /**
+   * A root row: it starts in the folder rows' chevron column, so it lines up
+   * with the root folders and never reads as a child of the last expanded
+   * folder (#7496). Rows inside a folder keep the chevron column free, so
+   * their icons line up with their sibling folders' icons (#640).
+   */
+  atRoot?: boolean;
   /** The names shown at this row's level, for its name's cut (#6461). */
   siblingNames?: readonly string[];
   /** The filter's normalized query: highlights why the row matched (#6848). */
@@ -82,6 +89,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
   agentId,
   definition,
   depth,
+  atRoot = false,
   siblingNames,
   highlightQuery = "",
   isSelected,
@@ -167,7 +175,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
         <div className="connection-tree__item-row" role="none">
           <TreeItemRow
             buttonRef={setRowNode}
-            indentPx={treeItemPaddingLeft(depth)}
+            indentPx={atRoot ? treeRowPaddingLeft(depth) : treeItemPaddingLeft(depth)}
             ariaLevel={depth}
             tabIndex={tabStop ? 0 : -1}
             ariaSelected={isSelected}
