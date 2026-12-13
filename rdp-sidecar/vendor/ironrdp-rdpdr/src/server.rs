@@ -144,6 +144,8 @@ impl PendingIrp {
 struct IrpTracker {
     next_completion_id: u32,
     pending: HashMap<u32, PendingIrp>,
+    /// The `CompletionId` of the latest [`Self::register`] call, until a caller takes it.
+    last_registered: Option<u32>,
 }
 
 impl IrpTracker {
@@ -158,6 +160,7 @@ impl IrpTracker {
             self.next_completion_id = self.next_completion_id.wrapping_add(1);
             if let std::collections::hash_map::Entry::Vacant(entry) = self.pending.entry(id) {
                 entry.insert(irp);
+                self.last_registered = Some(id);
                 return id;
             }
             // `CompletionId` space (2^32) is only exhaustible by ~4 billion simultaneously
@@ -194,6 +197,13 @@ impl IrpTracker {
 /// channel on a response it cannot make sense of, rather than being forced to swallow
 /// the error or panic.
 pub trait RdpdrServerBackend: AsAny + fmt::Debug + Send {
+    /// Limits inbound RDPDR message bytes before static-channel reassembly.
+    ///
+    /// The default leaves the size unlimited.
+    fn max_message_size(&self) -> Option<usize> {
+        None
+    }
+
     /// The client announced `devices` (initial announce or a later hot-plug).
     ///
     /// Returns `(device_id, accepted)` for every device in `devices`. An accepted
@@ -205,6 +215,24 @@ pub trait RdpdrServerBackend: AsAny + fmt::Debug + Send {
 
     /// The client removed (hot-unplugged) the given devices.
     fn on_device_remove(&mut self, device_ids: &[u32]);
+
+    /// Releases removed devices, failing the channel if their state cannot be safely discarded.
+    ///
+    /// The default preserves the infallible removal callback.
+    fn try_on_device_remove(&mut self, device_ids: &[u32]) -> PduResult<()> {
+        self.on_device_remove(device_ids);
+        Ok(())
+    }
+
+    /// Releases the announced devices (`device_ids`) forgotten when a repeated `ClientAnnounceReply` restarts the
+    /// handshake, letting a backend distinguish session-wide reinitialization from hot-unplug removal
+    /// (`try_on_device_remove`).
+    ///
+    /// Returning an error ends the channel instead of accepting a new sequence.
+    /// The default delegates to `try_on_device_remove`.
+    fn on_reinitialize(&mut self, device_ids: &[u32]) -> PduResult<()> {
+        self.try_on_device_remove(device_ids)
+    }
 
     /// The client's computer name arrived during the initialization handshake.
     fn on_client_name(&mut self, computer_name: &str);
@@ -415,6 +443,25 @@ pub enum RdpdrServerMessage {
     },
 }
 
+/// A drive I/O request that [`RdpdrServer::drive_request`] registered and encoded.
+///
+/// It stays registered until a completion carrying `completion_id` is received or the client restarts the
+/// initialization sequence, whether or not `messages` is sent.
+#[derive(Debug)]
+#[must_use = "the request is already registered, so send `messages`"]
+pub struct RegisteredDriveRequest {
+    /// The `CompletionId` of the request's [2.2.1.4] Device I/O Request (DR_DEVICE_IOREQUEST) header.
+    ///
+    /// The client returns it in the `DeviceIoResponse` of the completion that answers this request.
+    /// It identifies the request only until a completion carrying it is received, or until the client restarts the
+    /// initialization sequence, because a later request can then be given the same value.
+    ///
+    /// [2.2.1.4]: https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpefs/a087ffa8-d0d5-4874-ac7b-0494f63e2d5d
+    pub completion_id: u32,
+    /// The encoded request to write on the RDPDR static channel.
+    pub messages: Vec<SvcMessage>,
+}
+
 /// Server-side [\[MS-RDPEFS\]] channel handler.
 ///
 /// Initiates the RDPDR handshake, tracks client-announced devices, and sends drive
@@ -531,6 +578,9 @@ impl RdpdrServer {
         ])
     }
 
+    /// `RdpdrServer` runs inside an already-authenticated RDP session and therefore emits `RdpdrPdu::UserLoggedon`
+    /// immediately after `ClientCoreCapabilityResponse` when `supports_user_logged_on()` holds, unblocking clients that
+    /// wait for logon before announcing drives.
     fn handle_client_capability_response(
         &mut self,
         header: SharedHeader,
@@ -545,7 +595,11 @@ impl RdpdrServer {
             "received ClientCoreCapabilityResponse"
         );
         self.state = RdpdrServerState::Active;
-        Ok(Vec::new())
+        Ok(if response.supports_user_logged_on() {
+            vec![SvcMessage::from(RdpdrPdu::UserLoggedon)]
+        } else {
+            Vec::new()
+        })
     }
 
     fn handle_device_list_announce(&mut self, src: &mut ReadCursor<'_>) -> PduResult<Vec<SvcMessage>> {
@@ -571,10 +625,10 @@ impl RdpdrServer {
 
     fn handle_device_list_remove(&mut self, src: &mut ReadCursor<'_>) -> PduResult<Vec<SvcMessage>> {
         let remove = ClientDeviceListRemove::decode(src).map_err(|e| decode_err!(e))?;
+        self.backend.try_on_device_remove(&remove.device_list)?;
         for device_id in &remove.device_list {
             self.devices.remove(device_id);
         }
-        self.backend.on_device_remove(&remove.device_list);
         Ok(Vec::new())
     }
 
@@ -673,6 +727,106 @@ impl RdpdrServer {
         request.encode_into(&mut dst).map_err(|e| encode_err!(e))?;
 
         Ok(vec![SvcMessage::from(bytes)])
+    }
+
+    /// Sends the drive I/O request `message` describes and reports the `CompletionId` it was registered under.
+    ///
+    /// Each [`RdpdrServerMessage`] variant sends what the `drive_*` method of the same name sends.
+    /// The returned `CompletionId` is the one the matching completion callback of [`RdpdrServerBackend`] receives in
+    /// its response's `DeviceIoResponse`, which lets a caller with several requests outstanding tell their completions
+    /// apart.
+    pub fn drive_request(&mut self, message: RdpdrServerMessage) -> PduResult<RegisteredDriveRequest> {
+        // Cleared first, so that only a registration made by the `drive_*` call below is reported.
+        self.pending_irps.last_registered = None;
+
+        let messages = match message {
+            RdpdrServerMessage::Create {
+                device_id,
+                path,
+                desired_access,
+                create_disposition,
+                create_options,
+            } => self.drive_create(device_id, path, desired_access, create_disposition, create_options),
+            RdpdrServerMessage::Read {
+                device_id,
+                file_id,
+                length,
+                offset,
+            } => self.drive_read(device_id, file_id, length, offset),
+            RdpdrServerMessage::Write {
+                device_id,
+                file_id,
+                data,
+                offset,
+            } => self.drive_write(device_id, file_id, data, offset),
+            RdpdrServerMessage::Close { device_id, file_id } => self.drive_close(device_id, file_id),
+            RdpdrServerMessage::FlushBuffers { device_id, file_id } => self.drive_flush_buffers(device_id, file_id),
+            RdpdrServerMessage::QueryInformation {
+                device_id,
+                file_id,
+                info_class,
+            } => self.drive_query_information(device_id, file_id, info_class),
+            RdpdrServerMessage::SetInformation {
+                device_id,
+                file_id,
+                set_buffer,
+            } => self.drive_set_information(device_id, file_id, set_buffer),
+            RdpdrServerMessage::QueryDirectory {
+                device_id,
+                file_id,
+                info_class,
+                path,
+                initial_query,
+            } => self.drive_query_directory(device_id, file_id, info_class, path, initial_query),
+            RdpdrServerMessage::NotifyChangeDirectory {
+                device_id,
+                file_id,
+                watch_tree,
+                completion_filter,
+            } => self.drive_notify_change_directory(device_id, file_id, watch_tree, completion_filter),
+            RdpdrServerMessage::QueryVolumeInformation {
+                device_id,
+                file_id,
+                fs_info_class,
+            } => self.drive_query_volume_information(device_id, file_id, fs_info_class),
+            RdpdrServerMessage::LockControl {
+                device_id,
+                file_id,
+                operation,
+                wait,
+                locks,
+            } => self.drive_lock_control(device_id, file_id, operation, wait, locks),
+            RdpdrServerMessage::QuerySecurity {
+                device_id,
+                file_id,
+                security_information,
+            } => self.drive_query_security(device_id, file_id, security_information),
+            RdpdrServerMessage::SetSecurity {
+                device_id,
+                file_id,
+                security_information,
+                security_descriptor,
+            } => self.drive_set_security(device_id, file_id, security_information, security_descriptor),
+            RdpdrServerMessage::DeviceControl {
+                device_id,
+                file_id,
+                io_control_code,
+                input_buffer,
+                output_buffer_length,
+            } => self.drive_device_control(device_id, file_id, io_control_code, input_buffer, output_buffer_length),
+        }?;
+
+        // UNTESTED: Every `drive_*` method registers a request before it succeeds, so no caller reaches this error.
+        let completion_id = self
+            .pending_irps
+            .last_registered
+            .take()
+            .ok_or_else(|| pdu_other_err!("RdpdrServer", "drive request registered no CompletionId"))?;
+
+        Ok(RegisteredDriveRequest {
+            completion_id,
+            messages,
+        })
     }
 
     /// Opens or creates a file on a client-redirected drive.
@@ -1052,6 +1206,10 @@ impl SvcProcessor for RdpdrServer {
         Self::NAME
     }
 
+    fn max_message_size(&self) -> Option<usize> {
+        self.backend.max_message_size()
+    }
+
     fn compression_condition(&self) -> CompressionCondition {
         CompressionCondition::WhenRdpDataIsCompressed
     }
@@ -1091,10 +1249,13 @@ impl SvcProcessor for RdpdrServer {
             // will see a new `on_device_announce` batch once the client re-announces.
             (RdpdrServerState::Active, PacketId::CoreClientidConfirm) => {
                 warn!("received a duplicate RDPDR initialization sequence while active; re-initializing");
+                let response = decode_client_announce_reply(&mut src)?;
+                let devices = self.devices.keys().copied().collect::<Vec<_>>();
+                self.backend.on_reinitialize(&devices)?;
                 self.devices.clear();
                 self.pending_irps.clear();
                 self.state = RdpdrServerState::AwaitingAnnounce;
-                decode_client_announce_reply(&mut src)
+                Ok(response)
             }
             (RdpdrServerState::CapabilityExchange, PacketId::CoreDevicelistAnnounce)
             | (RdpdrServerState::Active, PacketId::CoreDevicelistAnnounce) => {

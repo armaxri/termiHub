@@ -937,6 +937,22 @@ where
                     "rdp server reported its monitor layout"
                 );
             }
+            // Server notifications that ironrdp-session 0.14 surfaces instead of
+            // ending the session or dropping them (#5139). The sidecar does not
+            // mirror the remote lock keys, IME state or beeps on the host, so
+            // they are only logged.
+            ActiveStageOutput::KeyboardIndicators(indicators) => {
+                debug!(?indicators, "rdp server set the keyboard indicators");
+            }
+            ActiveStageOutput::KeyboardImeStatus(status) => {
+                debug!(?status, "rdp server set the keyboard IME status");
+            }
+            ActiveStageOutput::PlaySound(sound) => {
+                debug!(?sound, "rdp server asked for a beep (not played)");
+            }
+            ActiveStageOutput::ServerStatus(status) => {
+                info!(?status, "rdp broker reported session status");
+            }
             // RemoteApp (RAIL) output: the sidecar runs full desktop sessions,
             // negotiates no Window List support and registers no EGFX channel,
             // so neither is produced. Dropped with a warning if a server sends

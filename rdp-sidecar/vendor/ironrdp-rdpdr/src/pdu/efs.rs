@@ -302,6 +302,16 @@ impl CoreCapability {
             .any(|capability| capability.header.cap_type == CapabilityType::Port)
     }
 
+    /// Returns whether the general capability set supports [3.3.5.1.5] Sending a Server User Logged On Message.
+    ///
+    /// [3.3.5.1.5]: https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpefs/2ecd5c18-8c8c-4f5d-97ef-794ce19e91ba
+    pub fn supports_user_logged_on(&self) -> bool {
+        self.capabilities.iter().any(|capability| {
+            matches!(&capability.capability_data, CapabilityData::General(general)
+                if general.extended_pdu.contains(ExtendedPdu::RDPDR_USER_LOGGEDON_PDU))
+        })
+    }
+
     pub fn encode(&self, dst: &mut WriteCursor<'_>) -> EncodeResult<()> {
         ensure_size!(ctx: self.name(), in: dst, size: self.size());
         dst.write_u16(cast_length!(
@@ -1327,25 +1337,37 @@ impl DeviceAnnounceHeader {
         }
     }
 
+    /// Returns the name a drive announce carries in DeviceData for a drive named `name`.
+    ///
+    /// [MS-RDPEFS] 2.2.1.3, "Device Announce Header (DEVICE_ANNOUNCE)", lists `<`, `>`, `"`, `/`, `\`
+    /// and `|` as invalid in PreferredDosName, and a colon anywhere but at the end.
+    /// It sets no such rule for DeviceData, but Windows refuses a drive whose DeviceData name holds one of them.
+    /// Like FreeRDP, this function replaces each of them with `_`, and NUL too, since it would end the name early.
+    /// Every other character is kept.
+    /// The announce writes the result as its UTF-8 bytes followed by a NUL terminator.
+    ///
+    /// INVARIANT: the result holds none of `<`, `>`, `"`, `/`, `\`, `|` and NUL,
+    /// and a colon only as its last character.
+    ///
+    /// [MS-RDPEFS]: https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpefs/32e34332-774b-4ead-8c9d-5d64720d6bf9
+    pub fn announced_drive_name(name: &str) -> String {
+        name.char_indices()
+            .map(|(i, c)| match c {
+                '<' | '>' | '"' | '/' | '\\' | '|' | '\0' => '_',
+                // `i` is a byte offset and a colon is one byte,
+                // so the colon ends `name` exactly when `i + 1` is its length.
+                ':' if i + 1 != name.len() => '_',
+                _ => c,
+            })
+            .collect()
+    }
+
     fn new_drive(device_id: u32, name: String) -> Self {
         // MS-RDPEFS 2.2.3.1 asks for the name in DeviceData as a Unicode string with DRIVE_CAPABILITY_VERSION_02,
         // which this client advertises, but Windows 11 and Windows Server 2022 and 2025 read the field as 8-bit
         // characters: a UTF-16 name shows as its first letter. FreeRDP's client writes the name as 8-bit characters too:
         // the bytes of its UTF-8 name, which Windows Server 2025 shows with the characters outside ASCII intact.
-        // INVARIANT: every byte of a UTF-8 character outside ASCII is 0x80 or above, so a byte that matches an ASCII
-        // character below is that whole character; the bytes of other characters pass through unchanged, and the
-        // name stays null-terminated and gains no character MS-RDPEFS 2.2.1.3 forbids.
-        let mut device_data: Vec<u8> = name
-            .bytes()
-            .enumerate()
-            .map(|(i, b)| match b {
-                // Windows refuses an 8-bit name with a character MS-RDPEFS 2.2.1.3 forbids in a device name, or a
-                // colon before its end; FreeRDP replaces them too. A NUL would end the name early.
-                b'<' | b'>' | b'"' | b'/' | b'\\' | b'|' | 0 => b'_',
-                b':' if i + 1 != name.len() => b'_',
-                _ => b,
-            })
-            .collect();
+        let mut device_data = Self::announced_drive_name(&name).into_bytes();
         device_data.push(0 /* NUL terminator */);
 
         Self {
@@ -1546,7 +1568,8 @@ impl DeviceAnnounceHeader {
         self.preferred_dos_name.0.strip_prefix("PRN")?.parse().ok()
     }
 
-    pub(crate) fn device_type(&self) -> DeviceType {
+    /// Returns the announced device type.
+    pub fn device_type(&self) -> DeviceType {
         self.device_type
     }
 
@@ -5656,6 +5679,16 @@ pub struct ClientDriveSetInformationResponse {
 impl ClientDriveSetInformationResponse {
     const NAME: &'static str = "DR_DRIVE_SET_INFORMATION_RSP";
 
+    /// Returns the device and completion identifiers and the operation status.
+    pub fn device_io_reply(&self) -> &DeviceIoResponse {
+        &self.device_io_reply
+    }
+
+    /// Returns the length acknowledged by the client.
+    pub fn length(&self) -> u32 {
+        self.length
+    }
+
     pub fn new(req: &ServerDriveSetInformationRequest, io_status: NtStatus) -> EncodeResult<Self> {
         Ok(Self {
             device_io_reply: DeviceIoResponse::new(req.device_io_request.clone(), io_status),
@@ -6383,70 +6416,5 @@ mod tests {
             u32::try_from(stream_information.len()).expect("test buffer fits in u32")
         );
         assert_eq!(&encoded[16..], stream_information.as_slice());
-    }
-}
-
-// termiHub fork delta (#5117, upstream 4cd9d4506; #5809, upstream 16866d127): the drive DeviceData
-// is announced as 8-bit characters, a name outside ASCII as its UTF-8 bytes. Upstream's own tests
-// for it live in ironrdp-testsuite-core and are adapted here.
-#[cfg(test)]
-mod termihub_fork_tests {
-    use super::*;
-
-    /// Encode a drive announce and split it into (PreferredDosName, DeviceData).
-    fn encoded_drive_announce(name: &str) -> ([u8; 8], Vec<u8>) {
-        let header = DeviceAnnounceHeader::new_drive(7, name.to_owned());
-        let mut buf = vec![0u8; header.size()];
-        let mut cursor = WriteCursor::new(&mut buf);
-        header.encode(&mut cursor).expect("encode the drive announce");
-        assert_eq!(cursor.pos(), buf.len(), "size() matches the encoded length");
-
-        // DeviceType (4) | DeviceId (4) | PreferredDosName (8) | DeviceDataLength (4) | DeviceData
-        assert_eq!(buf[0..4], 0x0000_0008u32.to_le_bytes(), "RDPDR_DTYP_FILESYSTEM");
-        assert_eq!(buf[4..8], 7u32.to_le_bytes(), "DeviceId");
-        let dos_name: [u8; 8] = buf[8..16].try_into().expect("8-byte field");
-        let data_len = u32::from_le_bytes(buf[16..20].try_into().expect("4-byte length"));
-        let data = buf[20..].to_vec();
-        assert_eq!(usize::try_from(data_len).expect("fits"), data.len(), "DeviceDataLength");
-        (dos_name, data)
-    }
-
-    #[test]
-    fn device_data_is_the_null_terminated_8_bit_name() {
-        let (dos_name, data) = encoded_drive_announce("termiHub");
-        assert_eq!(&dos_name, b"termiHu\0");
-        assert_eq!(data, b"termiHub\0", "DeviceData keeps the full name");
-        let (dos_name, data) = encoded_drive_announce("Donn\u{e9}es");
-        assert_eq!(&dos_name, b"Donn\0\0\0\0");
-        assert_eq!(data, b"Donn\xC3\xA9es\0", "non-ASCII goes as its UTF-8 bytes");
-    }
-
-    #[test]
-    fn device_data_replaces_forbidden_characters() {
-        assert_eq!(encoded_drive_announce("a<b>c\"d").1, b"a_b_c_d\0");
-        assert_eq!(encoded_drive_announce("my/dir\\x|y").1, b"my_dir_x_y\0");
-        assert_eq!(encoded_drive_announce("a\0b").1, b"a_b\0");
-        assert_eq!(encoded_drive_announce("C:").1, b"C:\0", "a trailing colon stays");
-        assert_eq!(encoded_drive_announce("C:x").1, b"C_x\0", "a colon before the end does not");
-        assert_eq!(encoded_drive_announce("\u{424}\u{430}").1, b"\xD0\xA4\xD0\xB0\0");
-    }
-
-    /// Upstream 16866d127 (IronRDP#2383): Windows Server 2025 lists a drive announced with the
-    /// UTF-8 bytes of its name (as FreeRDP sends it) under that name, so `"\u{457}\u{436}..."`
-    /// no longer reaches the server as underscores, and two such names no longer collide.
-    #[test]
-    fn device_data_carries_a_name_outside_ascii_as_utf8() {
-        let (dos_name, data) = encoded_drive_announce("\u{457}\u{436}\u{430}\u{447}\u{43e}\u{43a}");
-        assert_eq!(
-            data,
-            [0xD1, 0x97, 0xD0, 0xB6, 0xD0, 0xB0, 0xD1, 0x87, 0xD0, 0xBE, 0xD0, 0xBA, 0x00]
-        );
-        assert_eq!(&dos_name, b"DRIVE\0\0\0", "PreferredDosName stays ASCII");
-        assert_ne!(
-            encoded_drive_announce("\u{417}\u{432}\u{456}\u{442}").1,
-            encoded_drive_announce("\u{41e}\u{43f}\u{438}\u{441}").1
-        );
-        // A forbidden ASCII character next to UTF-8 bytes is still replaced, the bytes are not.
-        assert_eq!(encoded_drive_announce("\u{e9}:x").1, b"\xC3\xA9_x\0");
     }
 }

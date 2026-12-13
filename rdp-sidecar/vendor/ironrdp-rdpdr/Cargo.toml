@@ -1,19 +1,15 @@
-# termiHub vendored fork of ironrdp-rdpdr 0.9.0 (#5117; first forked for #4125).
+# termiHub vendored fork of ironrdp-rdpdr 0.9.1 (#5139; first forked for #4125).
 #
 # WHAT WAS CHANGED vs upstream (see README.md):
-# 1. (#4923, upstream 4cd9d4506) a drive's Device Announce DeviceData carries its name as
-#    null-terminated 8-bit characters, with the characters Windows refuses (MS-RDPEFS
-#    2.2.1.3), a NUL and non-ASCII replaced by `_`, instead of UTF-16LE, which Windows
-#    hosts read as the first letter only.
-# 2. (#5124, fork-only) a Device I/O Request whose MajorFunction the crate does not know is
+# 1. (#5124, fork-only) a Device I/O Request whose MajorFunction the crate does not know is
 #    completed with a header-only STATUS_UNSUCCESSFUL (MS-RDPEFS 3.1.5.2) instead of a
 #    decode error that ends the RDP session.
 #
-# UPSTREAM CHANGE THIS REPRESENTS: change 1 is Devolutions/IronRDP 4cd9d4506, "fix(rdpdr):
-# announce drive names as 8-bit characters (#2342)", merged to master after the 0.9.0
-# release and not yet published. Change 2 is not upstream. Everything else is
-# byte-for-byte the crates.io 0.9.0 package (this manifest is the registry-normalized
-# one, with this header added).
+# UPSTREAM CHANGE THIS REPRESENTS: none. Upstream master still fails to decode an unknown
+# MajorFunction. The 0.9.0 fork's 8-bit drive DeviceData (upstream 4cd9d4506 / 16866d127)
+# is in 0.9.1 and no longer a fork delta (#5139). Everything else is byte-for-byte the
+# crates.io 0.9.1 package (this manifest is the registry-normalized one, with this header
+# added).
 #
 # Wired into the workspace-EXCLUDED sidecar graph via `[patch.crates-io]` in
 # `rdp-sidecar/Cargo.toml`. The sidecar has its own Cargo.lock, so this fork never
@@ -23,7 +19,7 @@
 edition = "2024"
 rust-version = "1.94"
 name = "ironrdp-rdpdr"
-version = "0.9.0"
+version = "0.9.1"
 authors = [
     "Devolutions Inc. <infos@devolutions.net>",
     "Teleport <goteleport.com>",
@@ -34,7 +30,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "RDPDR channel implementation (termiHub vendored fork: 8-bit drive names, unknown MajorFunctions completed)"
+description = "RDPDR channel implementation (termiHub vendored fork: unknown MajorFunctions completed)"
 homepage = "https://github.com/Devolutions/IronRDP"
 readme = "README.md"
 keywords = [
@@ -68,10 +64,10 @@ version = "0.3"
 version = "0.2"
 
 [dependencies.ironrdp-pdu]
-version = "0.11"
+version = "0.11.1"
 
 [dependencies.ironrdp-svc]
-version = "0.10"
+version = "0.10.1"
 
 [dependencies.tracing]
 version = "0.1"
