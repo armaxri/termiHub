@@ -92,6 +92,10 @@ pub const SHELL_HANGUP: &str = "hangup";
 /// channel or reporting an exit, the shape of a lost link or a crashed host.
 pub const SHELL_DROP_LINK: &str = "drop-link";
 
+/// What a [`serve_tcp_login_question`] login shell asks before its prompt:
+/// the oh-my-zsh update question, which reads one key (#7451).
+pub const LOGIN_QUESTION: &str = "[oh-my-zsh] Would you like to update? [Y/n] ";
+
 /// One info-request round: what the server asks and what it accepts.
 #[derive(Clone)]
 pub struct Round {
@@ -168,6 +172,9 @@ pub struct Observed {
     /// The commands of exec channels, in order (poll it, as for `shells`):
     /// what side work, such as a session's monitor (#7424), ran on the host.
     pub execs: Vec<String>,
+    /// The keys a [`LOGIN_QUESTION`] took as its answer (#7451): typed input
+    /// a login shell's startup question swallowed before its prompt.
+    pub question_answers: Vec<u8>,
 }
 
 /// Something a client sent to its shell.
@@ -190,6 +197,14 @@ struct KiServer {
     /// (a session's cwd reads, #5009, feed a script on stdin). Their data is
     /// never the shell's input: not echoed, not counted.
     not_shells: std::collections::HashSet<ChannelId>,
+    /// The login shell asks [`LOGIN_QUESTION`] first (#7451), and an exec
+    /// request on a channel with a PTY runs its command as an interactive
+    /// program that asks nothing, the way `sh` does there.
+    login_question: bool,
+    /// Channels that asked for a PTY.
+    pty_channels: std::collections::HashSet<ChannelId>,
+    /// Login shells whose question still waits for its one key.
+    asking: std::collections::HashSet<ChannelId>,
 }
 
 fn partial(round: &Round) -> Auth {
@@ -357,14 +372,20 @@ impl russh::server::Handler for KiServer {
         &mut self,
         channel: ChannelId,
         data: &[u8],
-        _session: &mut Session,
+        session: &mut Session,
     ) -> Result<(), Self::Error> {
-        self.not_shells.insert(channel);
         self.observed
             .lock()
             .expect("observed")
             .execs
             .push(String::from_utf8_lossy(data).into_owned());
+        if self.login_question && self.pty_channels.contains(&channel) {
+            // A command on a PTY (#7451): an interactive program, no login.
+            session.channel_success(channel)?;
+            session.data(channel, SHELL_BANNER.as_bytes())?;
+            return Ok(());
+        }
+        self.not_shells.insert(channel);
         Ok(())
     }
 
@@ -379,6 +400,7 @@ impl russh::server::Handler for KiServer {
         _modes: &[(russh::Pty, u32)],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        self.pty_channels.insert(channel);
         session.channel_success(channel)?;
         Ok(())
     }
@@ -391,6 +413,10 @@ impl russh::server::Handler for KiServer {
         self.observed.lock().expect("observed").shells += 1;
         session.channel_success(channel)?;
         session.data(channel, SHELL_BANNER.as_bytes())?;
+        if self.login_question {
+            session.data(channel, LOGIN_QUESTION.as_bytes())?;
+            self.asking.insert(channel);
+        }
         Ok(())
     }
 
@@ -424,6 +450,18 @@ impl russh::server::Handler for KiServer {
             // and an exec channel's stdin is no typed input (#7422).
             return Ok(());
         }
+        // A pending login question takes the first key as its answer.
+        let data = match data.split_first() {
+            Some((key, rest)) if self.asking.remove(&channel) => {
+                self.observed
+                    .lock()
+                    .expect("observed")
+                    .question_answers
+                    .push(*key);
+                rest
+            }
+            _ => data,
+        };
         self.observed
             .lock()
             .expect("observed")
@@ -482,6 +520,9 @@ pub fn serve(script: Script) -> (tokio::io::DuplexStream, Arc<Mutex<Observed>>) 
         round: 0,
         line_echo: false,
         not_shells: Default::default(),
+        login_question: false,
+        pty_channels: Default::default(),
+        asking: Default::default(),
     };
     let (client_io, server_io) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move {
@@ -547,7 +588,14 @@ impl Drop for TcpServer {
 /// fresh exchange of `script`. Must be called inside a Tokio runtime, which
 /// then drives the server.
 pub async fn serve_tcp(script: Script) -> std::io::Result<TcpServer> {
-    serve_tcp_with(script, server_config(), false).await
+    serve_tcp_with(script, server_config(), false, false).await
+}
+
+/// [`serve_tcp`] whose login shell asks [`LOGIN_QUESTION`] before its prompt
+/// and takes the first typed key as the answer, as oh-my-zsh's update check
+/// does (#7451). A command run on a PTY (an exec request) asks nothing.
+pub async fn serve_tcp_login_question(script: Script) -> std::io::Result<TcpServer> {
+    serve_tcp_with(script, server_config(), false, true).await
 }
 
 /// [`serve_tcp`] with a shell that echoes every typed line as its own
@@ -563,7 +611,7 @@ pub async fn serve_tcp_line_echo(script: Script, window_size: u32) -> std::io::R
         window_size,
         ..Default::default()
     };
-    serve_tcp_with(script, Arc::new(config), true).await
+    serve_tcp_with(script, Arc::new(config), true, false).await
 }
 
 /// [`serve_tcp`] with the server identifying itself as `server_id`
@@ -573,13 +621,14 @@ pub async fn serve_tcp_identified_as(
     script: Script,
     server_id: &'static str,
 ) -> std::io::Result<TcpServer> {
-    serve_tcp_with(script, config_identified_as(Some(server_id)), false).await
+    serve_tcp_with(script, config_identified_as(Some(server_id)), false, false).await
 }
 
 async fn serve_tcp_with(
     script: Script,
     server_config: Arc<russh::server::Config>,
     line_echo: bool,
+    login_question: bool,
 ) -> std::io::Result<TcpServer> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
     let addr = listener.local_addr()?;
@@ -594,6 +643,9 @@ async fn serve_tcp_with(
                 round: 0,
                 line_echo,
                 not_shells: Default::default(),
+                login_question,
+                pty_channels: Default::default(),
+                asking: Default::default(),
             };
             let config = server_config.clone();
             let stream = reading_client(stream);
