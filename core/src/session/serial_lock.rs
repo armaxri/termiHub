@@ -20,6 +20,26 @@
 //! When the port is busy, [`busy_port_owner`] names the program holding it
 //! where that is cheap: `/proc/*/fd` on Linux, `lsof` on macOS, each bounded
 //! by [`OWNER_LOOKUP_BUDGET`].
+//!
+//! # Port probers (#7440)
+//!
+//! Some background services open every newly plugged serial port on their
+//! own: ModemManager sends AT commands to find modems, brltty looks for
+//! braille displays. While one holds the port, the bytes a device sends can
+//! reach the service instead of termiHub. On a USB loopback adapter right
+//! after a replug, the first echo was lost this way.
+//!
+//! - A prober that opens the port **after** termiHub is kept out by
+//!   `TIOCEXCL`, unless it runs as root: Linux lets a process with
+//!   `CAP_SYS_ADMIN` open an exclusive tty anyway, and ModemManager runs as
+//!   root. Only the udev flag `ID_MM_DEVICE_IGNORE` keeps ModemManager away
+//!   for sure; [`warn_if_port_prober_may_open`] logs a warning naming it.
+//! - A prober that opened the port **before** termiHub (ModemManager takes
+//!   `TIOCEXCL` itself) makes the open fail with `EBUSY`. A user process
+//!   cannot see a root process's descriptors, so the owner lookup finds
+//!   nobody; [`running_port_prober`] names the running prober instead, so the
+//!   busy message points at the likely cause. A reopen after a replug retries
+//!   a busy port on the reconnect policy, so a short probe only delays it.
 
 use std::time::Duration;
 
@@ -169,6 +189,117 @@ pub fn busy_port_owner(path: &str) -> Option<PortOwner> {
         let _ = path;
         None
     }
+}
+
+/// Background services known to open newly plugged serial ports on their own
+/// (see the module docs), by their `comm` name.
+pub const KNOWN_PORT_PROBERS: &[&str] = &["ModemManager", "brltty"];
+
+/// Whether `name` is one of the [`KNOWN_PORT_PROBERS`].
+pub fn is_port_prober(name: &str) -> bool {
+    KNOWN_PORT_PROBERS.contains(&name)
+}
+
+/// The name of a running port prober (ModemManager, brltty), looked up within
+/// [`OWNER_LOOKUP_BUDGET`]. Linux only: process names in `/proc/*/comm` are
+/// readable for every process, root's included. `None` elsewhere, or when
+/// none runs.
+pub fn running_port_prober() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        find_prober_in_proc(
+            std::path::Path::new("/proc"),
+            std::time::Instant::now() + OWNER_LOOKUP_BUDGET,
+        )
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
+/// Log a warning when ModemManager runs on this host and udev does not tell it
+/// to ignore the port at `path`: it runs as root, so `TIOCEXCL` does not keep
+/// it from opening the port and taking the bytes the device sends (#7440).
+/// Linux only; a no-op elsewhere.
+pub fn warn_if_port_prober_may_open(path: &str) {
+    #[cfg(target_os = "linux")]
+    {
+        if running_port_prober().as_deref() != Some("ModemManager") {
+            return;
+        }
+        if modem_manager_ignores(path) {
+            return;
+        }
+        tracing::warn!(
+            port = path,
+            "ModemManager is running and may open this serial port (it runs as root, so the \
+             exclusive lock does not keep it out); bytes the device sends while it probes \
+             can be lost. Set ENV{{ID_MM_DEVICE_IGNORE}}=\"1\" for the device in a udev rule"
+        );
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = path;
+    }
+}
+
+/// Whether udev marked the character device at `path` with
+/// `ID_MM_DEVICE_IGNORE=1`, read from `/run/udev/data/c<major>:<minor>`.
+#[cfg(target_os = "linux")]
+fn modem_manager_ignores(path: &str) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    let (major, minor) = linux_dev_major_minor(meta.rdev());
+    std::fs::read_to_string(format!("/run/udev/data/c{major}:{minor}"))
+        .is_ok_and(|data| udev_data_ignores_modem_manager(&data))
+}
+
+/// Whether a udev database entry carries `E:ID_MM_DEVICE_IGNORE=1`.
+#[cfg(any(target_os = "linux", test))]
+fn udev_data_ignores_modem_manager(data: &str) -> bool {
+    data.lines()
+        .any(|line| line.trim() == "E:ID_MM_DEVICE_IGNORE=1")
+}
+
+/// Split a Linux `dev_t` into major and minor, as glibc's `major()` /
+/// `minor()` do.
+#[cfg(any(target_os = "linux", test))]
+fn linux_dev_major_minor(dev: u64) -> (u64, u64) {
+    let major = ((dev >> 8) & 0xfff) | ((dev >> 32) & !0xfff);
+    let minor = (dev & 0xff) | ((dev >> 12) & !0xff);
+    (major, minor)
+}
+
+/// The first process under `proc_root` whose `comm` is a known port prober.
+/// Stops at `deadline`.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+fn find_prober_in_proc(
+    proc_root: &std::path::Path,
+    deadline: std::time::Instant,
+) -> Option<String> {
+    for entry in std::fs::read_dir(proc_root).ok()?.flatten() {
+        if std::time::Instant::now() >= deadline {
+            return None;
+        }
+        let is_pid = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|n| n.parse::<u32>().is_ok());
+        if !is_pid {
+            continue;
+        }
+        let Ok(comm) = std::fs::read_to_string(entry.path().join("comm")) else {
+            continue;
+        };
+        let name = comm.trim();
+        if is_port_prober(name) {
+            return Some(name.to_string());
+        }
+    }
+    None
 }
 
 /// Scan `<proc_root>/<pid>/fd/*` for a descriptor pointing at `target` and

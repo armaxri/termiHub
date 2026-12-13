@@ -35,6 +35,12 @@
 //! waits for as long as the session lives. Only a real open error on a present
 //! port counts toward the policy's limit.
 //!
+//! A busy port is such an error. Right after a replug a port prober such as
+//! ModemManager may hold the new port for a few seconds (#7440); the open then
+//! fails with "in use" and the next attempt follows on the policy's backoff,
+//! so a short probe only delays the reopen and the retry stays bounded by the
+//! policy's limit. No extra busy retry is layered on top.
+//!
 //! At the policy's attempt limit the loop publishes `gaveUp`, records the
 //! [`SessionEndCause::DeviceGone`] end cause (#5783) and closes the session
 //! output, so the daemon ends the session and the desktop ends its tab with
