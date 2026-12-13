@@ -6,7 +6,10 @@ machine is configured, in a gitignored ``product-run.local.json`` at the repo
 root (template: ``product-run.local.json.example``):
 
 * ``raspberry_pi`` — an SSH host: ``host``, ``user``, optional ``port`` and
-  ``key_path``.
+  ``key_path``; optional ``serial_device`` (a USB-serial adapter on the Pi with
+  TX and RX bridged, e.g. ``/dev/ttyUSB0``) and ``serial_replug`` (``auto`` /
+  ``sysfs`` / ``manual``: how its unplug steps run, see
+  :mod:`.raspberry_pi`).
 * ``serial`` — a serial device: ``device``, optional ``baud``.
 * ``rdp`` / ``vnc`` — a remote desktop host: ``host``, optional ``port`` and
   ``user``.
@@ -32,7 +35,7 @@ CONFIG_ENV = "TERMIHUB_PRODUCT_RUN_CONFIG"
 
 #: The inputs the run understands, each with its required and optional keys.
 SECTIONS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
-    "raspberry_pi": (("host", "user"), ("port", "key_path")),
+    "raspberry_pi": (("host", "user"), ("port", "key_path", "serial_device", "serial_replug")),
     "serial": (("device",), ("baud",)),
     "rdp": (("host",), ("port", "user")),
     "vnc": (("host",), ("port",)),
