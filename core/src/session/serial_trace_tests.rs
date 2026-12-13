@@ -296,3 +296,22 @@ fn registry_is_bounded_and_prunes_closed_sessions() {
     assert!(stale.get("old").is_none());
     assert!(stale.is_empty(), "a closed session is pruned on lookup");
 }
+
+#[test]
+fn only_a_named_debug_or_trace_directive_requests_the_trace() {
+    assert!(directive_requests_trace("info,serial_trace=debug"));
+    assert!(directive_requests_trace(
+        " russh=warn , serial_trace=TRACE "
+    ));
+    assert!(directive_requests_trace(
+        "serial_trace=off,serial_trace=debug"
+    ));
+    assert!(!directive_requests_trace(
+        "serial_trace=debug,serial_trace=info"
+    ));
+    assert!(!directive_requests_trace("debug"));
+    assert!(!directive_requests_trace("trace,russh=warn"));
+    assert!(!directive_requests_trace("info,serial_trace_other=debug"));
+    assert!(!directive_requests_trace("info,serial_trace=info"));
+    assert!(!directive_requests_trace(""));
+}

@@ -539,6 +539,13 @@ what it saw at the start of the session: `core::session::serial_trace`. It is of
   (`termihub-agent-stdio-<pid>.log`, `termihub-agent-daemon-<pid>.log`). Remove the file afterwards.
 - **Cost when off.** No trace is allocated; the per-session registry the worker and the desktop
   use stays empty and answers from one atomic load.
+- **Checking it is on.** Each process logs the filter its file keeps at startup: the desktop's
+  `application log file filter filter=…` line, the agent's `agent log file at … filter=…` line.
+  The desktop's global filter caps every sink, so a by-name request in `TERMIHUB_FILE_LOG` also
+  lets `serial_trace` through it (and so into the in-app Log Viewer). The agent installs only the
+  layers a role uses: an empty `Option` layer makes `tracing::enabled!` answer yes for every
+  target, which reads as a blanket `debug` and keeps the trace off. Tests over the real init of
+  each process guard both (`boot::logging` tests, `termihub-agent`'s `real_init_…` tests).
 
 ### Level 3: ConnectionType Architecture
 
