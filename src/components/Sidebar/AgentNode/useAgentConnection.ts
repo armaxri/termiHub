@@ -1,0 +1,230 @@
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { toast } from "@/components/ui";
+import { useAppStore } from "@/store/appStore";
+import { useAgentSetupStatus } from "@/store/agentSetupStatus";
+import { frontendLog } from "@/utils/frontendLog";
+import { RemoteAgentDefinition } from "@/types/connection";
+import { cancelConnectAgent } from "@/services/api";
+import { classifyAgentError, ClassifiedAgentError } from "@/utils/classifyAgentError";
+import { agentFailureReason } from "../agentFailureReason";
+import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
+import { connectAgentWithCredentials } from "@/utils/connectAgent";
+import { errorMessage } from "@/utils/errorMessage";
+import {
+  agentRowPresentation,
+  nextAgentRowFailureState,
+  type AgentRowFailureState,
+} from "./agentRowPresentation";
+
+/**
+ * An agent row's connection lifecycle (#5621): connect, abort, disconnect and
+ * stop reconnecting, the local failure state the row reads, the setup it may
+ * offer and the error dialog's state.
+ */
+export function useAgentConnection(agent: RemoteAgentDefinition) {
+  const connectRemoteAgent = useAppStore((s) => s.connectRemoteAgent);
+  const disconnectRemoteAgent = useAppStore((s) => s.disconnectRemoteAgent);
+  const requestPassword = useAppStore((s) => s.requestPassword);
+  const [connecting, setConnecting] = useState(false);
+  const [setupDialogOpen, setSetupDialogOpen] = useState(false);
+  // An agent too old to connect opens the same dialog as "Update agent" (#7127).
+  const [setupDialogMode, setSetupDialogMode] = useState<"setup" | "update">("setup");
+  const openSetupDialog = useCallback((mode: "setup" | "update" = "setup") => {
+    setSetupDialogMode(mode);
+    setSetupDialogOpen(true);
+  }, []);
+  const [connectionError, setConnectionError] = useState<ClassifiedAgentError | null>(null);
+  const [errorDialogOpen, setErrorDialogOpen] = useState(false);
+  const isConnected = agent.connectionState === "connected";
+  // Never-connected vs failed (#5621): adjust the local failure state while
+  // rendering when the connection state changes (React's "adjusting state on a
+  // prop change" pattern), so a drop is caught on the render that shows it.
+  const [rowFailure, setRowFailure] = useState<AgentRowFailureState>(() => ({
+    prev: agent.connectionState,
+    failed: false,
+    userEnded: false,
+    notInstalled: false,
+  }));
+  if (rowFailure.prev !== agent.connectionState) {
+    setRowFailure(nextAgentRowFailureState(rowFailure, agent.connectionState));
+  }
+  // A connect the user canceled ends in a rejected attempt, not a failure.
+  const connectCanceledRef = useRef(false);
+  const markUserEnded = useCallback(
+    () => setRowFailure((s) => ({ ...s, userEnded: true, failed: false })),
+    []
+  );
+  // A disconnect request that failed leaves the agent up: forget the intent so
+  // a later real drop is not mistaken for it.
+  const clearUserEnded = useCallback(() => setRowFailure((s) => ({ ...s, userEnded: false })), []);
+  // A stored "no agent on the host" error keeps the row neutral across a
+  // remount, like the local flag does right after the failed connect (#5851).
+  const lastErrorNotInstalled = useMemo(
+    () => !!agent.lastError && classifyAgentError(agent.lastError).category === "agent-missing",
+    [agent.lastError]
+  );
+  // A setup running on (or just finished on) this agent's host (#5906).
+  const setupPhase = useAgentSetupStatus((s) => s.phases[agent.id]);
+  const clearSetupPhase = useAgentSetupStatus((s) => s.clear);
+  // Once the agent connects, the finished setup has served its purpose: a
+  // later drop must read as a failure again.
+  useEffect(() => {
+    if (isConnected && (setupPhase === "installed" || setupPhase === "unknown")) {
+      clearSetupPhase(agent.id);
+    }
+  }, [isConnected, setupPhase, clearSetupPhase, agent.id]);
+  // The running setup's clock (#6692): elapsed time beside "Installing…",
+  // and a way out once it has gone quiet.
+  const setupElapsed = useAgentSetupElapsed(agent.id);
+  const rowPresentation = agentRowPresentation(
+    agent.connectionState,
+    rowFailure.failed || !!agent.lastError,
+    rowFailure.notInstalled || lastErrorNotInstalled,
+    setupPhase
+  );
+
+  const handleConnect = useCallback(async () => {
+    // Nor while a setup installs it (a double-click): the row says "Installing…" (#5518).
+    if (connecting || setupPhase === "installing") return;
+    connectCanceledRef.current = false;
+
+    try {
+      await connectAgentWithCredentials(agent, {
+        requestPassword,
+        connectRemoteAgent,
+        onAttempt: () => {
+          // A new attempt decides the row's state from here on, not the setup
+          // that preceded it (#5906).
+          useAgentSetupStatus.getState().clear(agent.id);
+          setConnecting(true);
+        },
+      });
+    } catch (err) {
+      const classified = classifyAgentError(err);
+      setConnectionError(classified);
+      // A failed attempt (not one the user canceled) turns the row red (#5621);
+      // a host without the agent yet is a next step, not a failure (#5851).
+      if (!connectCanceledRef.current) {
+        const notInstalled = classified.category === "agent-missing";
+        setRowFailure((s) => ({ ...s, failed: !notInstalled, notInstalled }));
+        // No dialog opens by itself (#6184): the row says why with the next
+        // step, and a failure also toasts, naming the agent, with Show error
+        // for the full error (#6526). A host without the agent is no failure:
+        // its row offers Set up agent.
+        if (!notInstalled) {
+          toast.failure({
+            title: `Couldn't connect to ${agent.name}`,
+            reason: agentFailureReason(classified, agent.config.host).text,
+            action: {
+              label: "Show error",
+              onClick: () => {
+                setConnectionError(classified);
+                setErrorDialogOpen(true);
+              },
+            },
+          });
+        }
+      }
+    } finally {
+      setConnecting(false);
+    }
+  }, [agent, connectRemoteAgent, requestPassword, connecting, setupPhase]);
+
+  const handleSetupFromError = useCallback(() => {
+    setErrorDialogOpen(false);
+    openSetupDialog(connectionError?.category === "agent-outdated" ? "update" : "setup");
+  }, [connectionError, openSetupDialog]);
+
+  const handleForceReconnect = useCallback(async () => {
+    // A reconnect follows at once, so the hosted tabs wait to resume their
+    // sessions instead of ending (#4309).
+    markUserEnded();
+    try {
+      await disconnectRemoteAgent(agent.id, { endHostedSessions: false });
+    } catch (err) {
+      // The store action rejects and leaves the feedback to us (#5278). The
+      // reconnect still runs: it is what the user asked for, and it reports its
+      // own outcome. The store action has already logged the failure.
+      toast.failure({ title: `Couldn't disconnect agent`, reason: err });
+    }
+    void handleConnect();
+  }, [agent.id, disconnectRemoteAgent, handleConnect, markUserEnded]);
+
+  // Disconnect — drop the transport but leave persistent daemon-backed
+  // remote sessions running so they re-list on the next connect (G9, #1237).
+  // The store action rejects on failure without toasting (#5278): report it
+  // once here and re-throw, so the header Button (`errorToast={false}`) lands
+  // in its error state.
+  const handleDisconnect = useCallback(async () => {
+    markUserEnded();
+    try {
+      await disconnectRemoteAgent(agent.id);
+    } catch (err) {
+      clearUserEnded();
+      // The store action has already logged the failure.
+      toast.failure({ title: `Couldn't disconnect agent`, reason: err });
+      throw err;
+    }
+  }, [agent.id, disconnectRemoteAgent, markUserEnded, clearUserEnded]);
+
+  // The context menu has no error state, so the re-throw (already toasted) ends here.
+  const handleDisconnectFromMenu = useCallback(() => {
+    handleDisconnect().catch((err: unknown) => {
+      frontendLog("agent_node", `Disconnect from the menu failed: ${errorMessage(err)}`);
+    });
+  }, [handleDisconnect]);
+
+  // Cancel an in-flight connect (G1, #1235). Fires cancel_connect_agent, which
+  // aborts the blocking SSH + initialize handshake; the backend then emits
+  // `disconnected` (single writer), so the state dot returns on its own — no
+  // optimistic write here. The prompt-driven `connecting` local state (set by
+  // handleConnect) also clears when connectRemoteAgent's promise rejects.
+  const handleCancelConnect = useCallback(async () => {
+    connectCanceledRef.current = true;
+    markUserEnded();
+    try {
+      await cancelConnectAgent(agent.id);
+    } catch (err) {
+      frontendLog("agent_node", `Failed to abort agent connect: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't abort the connect to ${agent.name}`, reason: err });
+    }
+  }, [agent.id, agent.name, markUserEnded]);
+
+  // Stop a running reconnect (#7125): a Disconnect, which the backend lets
+  // supersede the reconnect loop. The row then reads Not connected, as after
+  // any Disconnect, and the agent's open tabs end.
+  const handleStopReconnecting = useCallback(async () => {
+    markUserEnded();
+    try {
+      await disconnectRemoteAgent(agent.id);
+    } catch (err) {
+      clearUserEnded();
+      toast.failure({ title: `Couldn't stop reconnecting to ${agent.name}`, reason: err });
+    }
+  }, [agent.id, agent.name, disconnectRemoteAgent, markUserEnded, clearUserEnded]);
+
+  return {
+    setupDialogOpen,
+    setSetupDialogOpen,
+    setupDialogMode,
+    openSetupDialog,
+    connectionError,
+    setConnectionError,
+    errorDialogOpen,
+    setErrorDialogOpen,
+    setupPhase,
+    setupElapsed,
+    rowPresentation,
+    markUserEnded,
+    clearUserEnded,
+    handleConnect,
+    handleSetupFromError,
+    handleForceReconnect,
+    handleDisconnectFromMenu,
+    handleCancelConnect,
+    handleStopReconnecting,
+  };
+}
+
+/** What {@link useAgentConnection} returns. */
+export type AgentConnection = ReturnType<typeof useAgentConnection>;

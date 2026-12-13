@@ -1,0 +1,108 @@
+import { useCallback, useMemo } from "react";
+import { useAppStore } from "@/store/appStore";
+import { RemoteAgentDefinition } from "@/types/connection";
+import { classifyAgentError } from "@/utils/classifyAgentError";
+import { agentFailureReason, type AgentFailureStepId } from "../agentFailureReason";
+import { copyCommand } from "@/components/Terminal/ConnectFailure";
+import { focusRequestForFailure } from "@/utils/connectFailureActions";
+import { type AgentConnection } from "./useAgentConnection";
+
+/**
+ * Why an agent's last connect failed and the next steps its reason line and
+ * error dialog offer (#6160, #6591, #6833).
+ */
+export function useAgentFailureSteps(agent: RemoteAgentDefinition, connection: AgentConnection) {
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
+  const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
+  const {
+    connectionError,
+    setConnectionError,
+    setErrorDialogOpen,
+    rowPresentation,
+    handleConnect,
+    handleForceReconnect,
+    openSetupDialog,
+  } = connection;
+  // Why the last connect failed, in its row with the next step (#6160): the
+  // latest attempt's error, or the stored one. Only while the row reads as a
+  // failure or as "not installed" — never while it connects, installs or runs.
+  const failedError = useMemo(
+    () => connectionError ?? (agent.lastError ? classifyAgentError(agent.lastError) : null),
+    [connectionError, agent.lastError]
+  );
+  const failureReason =
+    failedError && (rowPresentation.action === "reconnect" || rowPresentation.action === "setup")
+      ? agentFailureReason(failedError, agent.config.host)
+      : null;
+  // The reason line's "Set up agent" is the row's one Set up action; the icon
+  // stands in only when no reason line offers it (#6721).
+  const reasonOffersSetup = !!failureReason?.steps.some((step) => step.id === "setup");
+  // Edit connection opens the agent's settings on the field the failure
+  // points at: the port for a refused connect, the user name for a rejected
+  // sign-in, the key path for an unusable key, else the host (#6591).
+  const handleEditForFailure = useCallback(() => {
+    openConnectionEditorTab(
+      agent.id,
+      undefined,
+      failedError ? focusRequestForFailure(failedError.kind, "ssh") : undefined
+    );
+  }, [agent.id, openConnectionEditorTab, failedError]);
+  // The agent's host is reached over SSH from this computer, so the tool
+  // runs here too, prefilled with the host (#6833).
+  const handleNetworkStep = useCallback(
+    (tool: "ping" | "dns-lookup") => openNetworkDiagnosticTab(tool, agent.config.host),
+    [agent.config.host, openNetworkDiagnosticTab]
+  );
+  const handleFailureStep = useCallback(
+    (step: AgentFailureStepId) => {
+      switch (step) {
+        case "edit":
+          handleEditForFailure();
+          return;
+        // Connecting again asks about the host key again (#6591).
+        case "review-key":
+          void handleConnect();
+          return;
+        case "copy-command":
+          if (failedError?.hint?.command) void copyCommand(failedError.hint.command);
+          return;
+        case "setup":
+        case "update":
+          openSetupDialog(step);
+          return;
+        case "force-reconnect":
+          void handleForceReconnect();
+          return;
+        // A host that is not there is pinged or looked up from here (#6833).
+        case "ping":
+        case "dns-lookup":
+          handleNetworkStep(step);
+          return;
+        case "details":
+          setConnectionError(failedError);
+          setErrorDialogOpen(true);
+      }
+    },
+    [
+      handleEditForFailure,
+      handleConnect,
+      handleForceReconnect,
+      handleNetworkStep,
+      failedError,
+      openSetupDialog,
+      setConnectionError,
+      setErrorDialogOpen,
+    ]
+  );
+
+  return {
+    failureReason,
+    reasonOffersSetup,
+    handleEditForFailure,
+    handleNetworkStep,
+    handleFailureStep,
+  };
+}
+
+/** What {@link useAgentFailureSteps} returns. */
+export type AgentFailureSteps = ReturnType<typeof useAgentFailureSteps>;

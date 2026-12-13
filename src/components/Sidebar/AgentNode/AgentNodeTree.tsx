@@ -1,0 +1,229 @@
+import { RefreshCw } from "lucide-react";
+import { useAppStore } from "@/store/appStore";
+import { RemoteAgentDefinition } from "@/types/connection";
+import { AgentSessionInfo, AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
+import { AgentListEmptyHint } from "../AgentListEmptyHint";
+import { InlineFolderInput } from "../InlineFolderInput";
+import { agentReconnectingLine } from "../agentReconnectingLine";
+import { ICON_SIZE } from "@/components/ui/iconSize";
+import { AgentConnectionItem } from "./AgentConnectionItem";
+import { AgentFolderNode } from "./AgentFolderNode";
+import type { AgentListLoad } from "@/store/agentListLoad";
+import type { AgentDefinitionActions } from "./useAgentDefinitionActions";
+import type { AgentSessionActions } from "./useAgentSessionActions";
+import type { AgentTree } from "./useAgentTree";
+import type { AgentSessionGroups as SessionGroups } from "../splitAgentSessions";
+import { AgentSessionGroups } from "./AgentSessionGroups";
+
+/** Props of {@link AgentNodeTree}. */
+export interface AgentNodeTreeProps {
+  agent: RemoteAgentDefinition;
+  isReconnecting: boolean;
+  /** Why the link dropped, while the agent reconnects (#7125). */
+  reconnectCause: string | undefined;
+  agentSessions: AgentSessionInfo[];
+  agentDefinitions: AgentDefinitionInfo[];
+  agentFolders: AgentFolderInfo[];
+  /** The agent's sessions, split into live and ended ones (#7484). */
+  sessionGroups: SessionGroups;
+  sessionLabels: ReadonlyMap<string, string>;
+  sessionNames: readonly string[];
+  openSessionTabs: ReadonlyMap<string, string>;
+  /** The normalized query the rows highlight (#6848). */
+  highlightQuery: string;
+  /** Whether the saved connections have loaded since the latest connect (#7453). */
+  listLoad: AgentListLoad | undefined;
+  /** The root New Folder input is open. */
+  creatingFolder: boolean;
+  setCreatingFolder: (creating: boolean) => void;
+  tree: AgentTree;
+  sessionActions: AgentSessionActions;
+  definitionActions: AgentDefinitionActions;
+}
+
+/**
+ * A connected (or reconnecting) agent's tree: the reconnecting line, its
+ * session groups, then its saved connections, with the no-match and empty
+ * states.
+ */
+export function AgentNodeTree({
+  agent,
+  isReconnecting,
+  reconnectCause,
+  agentSessions,
+  agentDefinitions,
+  agentFolders,
+  sessionGroups,
+  sessionLabels,
+  sessionNames,
+  openSessionTabs,
+  highlightQuery,
+  listLoad,
+  creatingFolder,
+  setCreatingFolder,
+  tree,
+  sessionActions,
+  definitionActions,
+}: AgentNodeTreeProps) {
+  const createAgentFolder = useAppStore((s) => s.createAgentFolder);
+  const refreshAgentSessions = useAppStore((s) => s.refreshAgentSessions);
+  const {
+    filter,
+    treeBuckets,
+    visibleRootFolders,
+    visibleRootDefinitions,
+    hasFilterMatches,
+    rootNames,
+    selectedDefIds,
+    dragSelection,
+    activeIndex,
+    getNodeIndex,
+    getRowRef,
+    handleTreeKeyDown,
+    handleRowFocus,
+    treeNav,
+    agentFolderTargets,
+    stableOpenDefinition,
+    stableNewConnection,
+    stableEditDefinition,
+    stableDuplicateDefinition,
+    stableNetworkTool,
+    stableDefClick,
+    stableStartPersistent,
+    stableAttachPersistent,
+    stableStopPersistent,
+    stableMoveDefinitionToFolder,
+    stableTreeKeyDown,
+  } = tree;
+  const { handleAttachSession, handleReconnectSessionTab } = sessionActions;
+  const { handleNewConnection, handleStopActiveSession } = definitionActions;
+  const hasContent =
+    agentSessions.length > 0 || agentDefinitions.length > 0 || agentFolders.length > 0;
+  return (
+    <>
+      {/* Reconnecting banner */}
+      {isReconnecting && (
+        <div
+          className="agent-node__hint agent-node__hint--reconnecting"
+          style={{ paddingLeft: 24 }}
+        >
+          <RefreshCw size={ICON_SIZE.xs} />
+          <span data-testid={`agent-reconnecting-line-${agent.id}`}>
+            {agentReconnectingLine(reconnectCause)}
+          </span>
+        </div>
+      )}
+
+      <AgentSessionGroups
+        agentId={agent.id}
+        groups={sessionGroups}
+        sessionLabels={sessionLabels}
+        sessionNames={sessionNames}
+        openSessionTabs={openSessionTabs}
+        activeIndex={activeIndex}
+        getNodeIndex={getNodeIndex}
+        getRowRef={getRowRef}
+        onTreeKeyDown={handleTreeKeyDown}
+        onRowFocus={handleRowFocus}
+        onAttach={handleAttachSession}
+        onReconnect={handleReconnectSessionTab}
+        onStop={handleStopActiveSession}
+      />
+
+      {/* Saved connections section label (only when sessions also exist) */}
+      {agentSessions.length > 0 && (agentDefinitions.length > 0 || agentFolders.length > 0) && (
+        <div className="agent-node__section-label" style={{ paddingLeft: 24 }}>
+          Saved connections
+        </div>
+      )}
+
+      {/* Inline folder creation at root */}
+      {creatingFolder && (
+        <InlineFolderInput
+          depth={1}
+          onConfirm={(name) => {
+            createAgentFolder(agent.id, name, null);
+            setCreatingFolder(false);
+          }}
+          onCancel={() => setCreatingFolder(false)}
+        />
+      )}
+
+      {/* Root folders */}
+      {visibleRootFolders.map((folder) => (
+        <AgentFolderNode
+          key={folder.id}
+          agentId={agent.id}
+          folder={folder}
+          buckets={treeBuckets}
+          siblingNames={rootNames}
+          depth={1}
+          selectedDefIds={selectedDefIds}
+          dragSelection={dragSelection}
+          onOpenDefinition={stableOpenDefinition}
+          onNewConnection={stableNewConnection}
+          onEditDefinition={stableEditDefinition}
+          onDuplicateDefinition={stableDuplicateDefinition}
+          onNetworkTool={stableNetworkTool}
+          onDefinitionClick={stableDefClick}
+          onStartPersistent={stableStartPersistent}
+          onAttachPersistent={stableAttachPersistent}
+          onStopPersistent={stableStopPersistent}
+          folderTargets={agentFolderTargets}
+          onMoveDefinitionToFolder={stableMoveDefinitionToFolder}
+          {...treeNav}
+        />
+      ))}
+
+      {/* Root connections (no folder) */}
+      {visibleRootDefinitions.map((def) => {
+        const defIndex = getNodeIndex(def.id);
+        return (
+          <AgentConnectionItem
+            key={def.id}
+            agentId={agent.id}
+            definition={def}
+            depth={1}
+            siblingNames={rootNames}
+            highlightQuery={highlightQuery}
+            isSelected={selectedDefIds.has(def.id)}
+            dragSelection={dragSelection}
+            onOpen={stableOpenDefinition}
+            onEdit={stableEditDefinition}
+            onDuplicate={stableDuplicateDefinition}
+            onNetworkTool={stableNetworkTool}
+            onConnectionClick={stableDefClick}
+            onStartPersistent={stableStartPersistent}
+            onAttachPersistent={stableAttachPersistent}
+            onStopPersistent={stableStopPersistent}
+            folderTargets={agentFolderTargets}
+            onMoveToFolder={stableMoveDefinitionToFolder}
+            rowIndex={defIndex}
+            tabStop={defIndex === activeIndex}
+            getRowRef={getRowRef}
+            onTreeKeyDown={stableTreeKeyDown}
+            onRowFocus={handleRowFocus}
+          />
+        );
+      })}
+
+      {/* No-match state while filtering */}
+      {filter && !hasFilterMatches && agentSessions.length === 0 && (
+        <p className="agent-node__hint" role="status" style={{ paddingLeft: 32 }}>
+          No connections match “{filter.query}”.
+        </p>
+      )}
+
+      {/* Empty state, said only once a load came back empty (#7453). */}
+      {!hasContent && !filter && (
+        <AgentListEmptyHint
+          agentId={agent.id}
+          load={listLoad}
+          isReconnecting={isReconnecting}
+          onNewConnection={() => handleNewConnection(null)}
+          onRetry={() => void refreshAgentSessions(agent.id)}
+        />
+      )}
+    </>
+  );
+}

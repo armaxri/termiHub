@@ -160,7 +160,12 @@ export const RETIRED_CONNECTION_STATE_WORDS = [
  */
 export const CONNECTION_STATE_SURFACES = [
   // Sidebar
-  "components/Sidebar/AgentNode.tsx",
+  "components/Sidebar/AgentNode/agentRowPresentation.ts",
+  "components/Sidebar/AgentNode/AgentHeaderInlineActions.tsx",
+  "components/Sidebar/AgentNode/AgentHeaderMenu.tsx",
+  "components/Sidebar/AgentNode/AgentNodeIdleHint.tsx",
+  "components/Sidebar/AgentNode/AgentSessionGroups.tsx",
+  "components/Sidebar/AgentNode/AgentSessionRow.tsx",
   "components/Sidebar/ConnectionPathDialog.tsx",
   "components/Sidebar/FavoritesGroup.tsx",
   // Tabs and the terminal's overlays
