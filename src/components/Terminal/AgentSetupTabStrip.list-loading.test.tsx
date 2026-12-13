@@ -15,6 +15,7 @@ import { withTooltip } from "@/test/tooltip";
 import { useAppStore } from "@/store/appStore";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { agentListLoad, resetAgentListLoadsForTest } from "@/store/agentListLoad";
+import { resetAgentConnectTransitionsForTest } from "@/store/agentConnectTransition";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
 import type { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
@@ -80,6 +81,7 @@ describe("AgentSetupTabStrip Connect — list loading (#7483)", () => {
 
   beforeEach(() => {
     resetAgentListLoadsForTest();
+    resetAgentConnectTransitionsForTest();
     vi.clearAllMocks();
     host = document.createElement("div");
     document.body.appendChild(host);

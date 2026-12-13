@@ -30,6 +30,7 @@ import type { ConnectionUpdateParams } from "@/types/generated/ConnectionUpdateP
 import type { FolderUpdateParams } from "@/types/generated/FolderUpdateParams";
 import type { RemoteAgentConfig } from "@/types/terminal";
 import { currentAgentsView, mirrorAgentIntent } from "@/store/agentsBridge";
+import { takeAgentConnectTransition } from "@/store/agentConnectTransition";
 import {
   markAgentListFailed,
   markAgentListLoaded,
@@ -636,8 +637,9 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
     // Guarding on the previous state keeps a redundant/duplicate "connected"
     // event from triggering a second refresh, and it also covers the
     // reconnect path (reconnecting → connected) which never runs
-    // `connectRemoteAgent`.
-    if (connectionState === "connected" && previous !== "connected") {
+    // `connectRemoteAgent`. The region alone cannot tell the transition: the
+    // backend's fold often has it at "connected" before this event (#7483).
+    if (takeAgentConnectTransition(agentId, connectionState, previous)) {
       // Until the refresh returns, the row says the list is loading rather than
       // "No connections yet" (#7453).
       markAgentListLoading(agentId);
