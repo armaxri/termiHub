@@ -5,6 +5,7 @@ import { listSerialPortInfos } from "@/services/api";
 import type { SettingsField } from "@/types/schema";
 import { DynamicField } from "./DynamicField";
 import { SERIAL_PORT_RESCAN_INTERVAL_MS } from "./useSerialPortRescan";
+import { readSerialPortPaths } from "@/test/serialPortList";
 
 vi.mock("@/services/api", () => ({ listSerialPortInfos: vi.fn() }));
 
@@ -24,10 +25,9 @@ function query(testId: string): HTMLElement | null {
   return container.querySelector(`[data-testid="${testId}"]`);
 }
 
+/** The detected ports, read by opening the field's list (#7455). */
 function optionValues(): string[] {
-  const input = query("field-port") as HTMLInputElement;
-  const datalist = container.querySelector(`#${input.getAttribute("list")}`) as HTMLDataListElement;
-  return Array.from(datalist.options).map((o) => o.value);
+  return readSerialPortPaths();
 }
 
 async function settle(): Promise<void> {

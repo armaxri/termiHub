@@ -11,6 +11,7 @@ import { ConnectionEditor } from "./ConnectionEditor";
 import { TooltipProvider } from "@/components/ui";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { DEFAULT_AGENT_SETTINGS } from "@/types/connection";
+import { readSerialPortPaths } from "@/test/serialPortList";
 
 // ---------------------------------------------------------------------------
 // The Port field of an agent-hosted serial definition rescans the agent's
@@ -33,10 +34,6 @@ const mockedInvoke = vi.mocked(invoke);
 
 let container: HTMLDivElement;
 let root: Root;
-
-function q(testId: string): HTMLElement | null {
-  return container.querySelector(`[data-testid="${testId}"]`);
-}
 
 async function flush(): Promise<void> {
   await act(async () => {
@@ -125,10 +122,9 @@ function serialCalls(cmd: string): unknown[][] {
   return mockedInvoke.mock.calls.filter(([c]) => c === cmd);
 }
 
+/** The detected ports, read by opening the field's list (#7455). */
 function portOptions(): string[] {
-  const input = q("field-port") as HTMLInputElement;
-  const list = container.querySelector(`#${input.getAttribute("list")}`) as HTMLDataListElement;
-  return Array.from(list.options).map((o) => o.value);
+  return readSerialPortPaths();
 }
 
 setupSettingsRegion();

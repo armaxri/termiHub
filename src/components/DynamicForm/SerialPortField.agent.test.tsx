@@ -25,10 +25,9 @@ function query(testId: string): HTMLElement | null {
   return container.querySelector(`[data-testid="${testId}"]`);
 }
 
+/** The detected ports, read by opening the field's list (#7455). */
 function optionValues(): string[] {
-  const input = query("field-port") as HTMLInputElement;
-  const datalist = container.querySelector(`#${input.getAttribute("list")}`) as HTMLDataListElement;
-  return Array.from(datalist.options).map((o) => o.value);
+  return readSerialPortPaths();
 }
 
 async function settle(): Promise<void> {

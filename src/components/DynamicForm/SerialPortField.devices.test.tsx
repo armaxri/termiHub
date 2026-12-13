@@ -12,6 +12,7 @@ import type { SettingsField } from "@/types/schema";
 import type { SerialPortInfo } from "@/types/generated/SerialPortInfo";
 import { SerialPortField } from "./SerialPortField";
 import { forgetSerialDevices } from "@/utils/serialPorts";
+import { readSerialPortList } from "@/test/serialPortList";
 
 vi.mock("@/services/api", () => ({ listSerialPortInfos: vi.fn(), listAgentSerialPorts: vi.fn() }));
 
@@ -63,10 +64,9 @@ function query(testId: string): HTMLElement | null {
   return container.querySelector(`[data-testid="${testId}"]`);
 }
 
+/** Each listed port's path and the device line under it (#7455). */
 function optionLabels(): [string, string | null][] {
-  const input = query("field-port") as HTMLInputElement;
-  const datalist = container.querySelector(`#${input.getAttribute("list")}`) as HTMLDataListElement;
-  return Array.from(datalist.options).map((o) => [o.value, o.getAttribute("label")]);
+  return readSerialPortList().map((o) => [o.value, o.description]);
 }
 
 async function render(value: string, props: { agentId?: string; availablePorts?: string[] } = {}) {
@@ -105,19 +105,57 @@ describe("SerialPortField lists devices (#6932)", () => {
     lister.mockResolvedValue(MACOS);
     await render("");
     expect(optionLabels()).toEqual([
-      ["/dev/cu.usbmodem14201", "STM32 STLink — /dev/cu.usbmodem14201"],
-      ["/dev/cu.usbserial-110", "CP2102 USB to UART Bridge Controller — /dev/cu.usbserial-110"],
+      ["/dev/cu.usbmodem14201", "STM32 STLink"],
+      ["/dev/cu.usbserial-110", "CP2102 USB to UART Bridge Controller"],
     ]);
     expect(query("field-port-count")?.textContent).toBe("2 ports found");
+  });
+
+  it("opens the port list from a visible chevron: path first, device under it (#7455)", async () => {
+    lister.mockResolvedValue(LINUX);
+    await render("");
+    const toggle = query("field-port-toggle") as HTMLButtonElement;
+    expect(toggle).toBeTruthy();
+    expect(toggle.disabled).toBe(false);
+    expect(toggle.getAttribute("aria-label")).toBe("Show detected serial ports");
+    expect(query("field-port")?.getAttribute("role")).toBe("combobox");
+    expect(readSerialPortList()).toEqual([
+      { value: "/dev/ttyACM0", label: "/dev/ttyACM0", description: "Arduino Uno" },
+      { value: "/dev/ttyS0", label: "/dev/ttyS0", description: null },
+      { value: "/dev/ttyUSB0", label: "/dev/ttyUSB0", description: "FT232R USB UART" },
+    ]);
+  });
+
+  it("puts the picked port into the field", async () => {
+    lister.mockResolvedValue(LINUX);
+    const onChange = vi.fn();
+    await act(async () => {
+      root.render(
+        <SerialPortField
+          field={field}
+          value=""
+          onChange={onChange}
+          a11y={{ id: "port", invalid: false }}
+          testIdBase="field-port"
+        />
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    act(() => (query("field-port-toggle") as HTMLButtonElement).click());
+    const usb = document.querySelector('[role="option"][data-value="/dev/ttyUSB0"]') as HTMLElement;
+    act(() => usb.click());
+    expect(onChange).toHaveBeenLastCalledWith("/dev/ttyUSB0");
+    expect(document.querySelector('[data-testid="field-port-listbox"]')).toBeNull();
   });
 
   it("labels Linux USB devices and leaves a built-in UART bare", async () => {
     lister.mockResolvedValue(LINUX);
     await render("/dev/ttyUSB0");
     expect(optionLabels()).toEqual([
-      ["/dev/ttyACM0", "Arduino Uno — /dev/ttyACM0"],
+      ["/dev/ttyACM0", "Arduino Uno"],
       ["/dev/ttyS0", null],
-      ["/dev/ttyUSB0", "FT232R USB UART — /dev/ttyUSB0"],
+      ["/dev/ttyUSB0", "FT232R USB UART"],
     ]);
     expect(query("field-port-count")?.textContent).toBe("3 ports found");
     expect(query("field-port-device")?.textContent).toBe("FT232R USB UART");
@@ -166,7 +204,7 @@ describe("SerialPortField lists devices (#6932)", () => {
       details: [{ path: "/dev/ttyUSB0", description: "CP2102" }],
     });
     await render("", { agentId: "agent-1", availablePorts: [] });
-    expect(optionLabels()).toEqual([["/dev/ttyUSB0", "CP2102 — /dev/ttyUSB0"]]);
+    expect(optionLabels()).toEqual([["/dev/ttyUSB0", "CP2102"]]);
     expect(lister).not.toHaveBeenCalled();
 
     act(() => root.unmount());

@@ -3,6 +3,7 @@ import { act } from "react";
 import { listSerialPortInfos } from "@/services/api";
 import { createRoot, Root } from "react-dom/client";
 import { withTooltip } from "@/test/tooltip";
+import { readSerialPortPaths } from "@/test/serialPortList";
 import type { SettingsField } from "@/types/schema";
 import { DynamicField } from "./DynamicField";
 import { fieldPlatformLimitation } from "@/utils/platformFieldSupport";
@@ -581,13 +582,6 @@ describe("DynamicField", () => {
       });
     }
 
-    /** The datalist the port input is wired to via its `list` attribute. */
-    function datalistFor(input: HTMLInputElement): HTMLDataListElement {
-      const listId = input.getAttribute("list");
-      expect(listId).toBeTruthy();
-      return container.querySelector(`#${listId}`) as HTMLDataListElement;
-    }
-
     it("renders an editable text input (not a select)", async () => {
       await act(async () => {
         renderField(serialPortField, "/dev/ttyUSB0", vi.fn());
@@ -597,12 +591,11 @@ describe("DynamicField", () => {
       expect(input.value).toBe("/dev/ttyUSB0");
     });
 
-    it("offers detected ports as datalist suggestions", async () => {
+    it("offers detected ports in the list its chevron opens (#7455)", async () => {
       await act(async () => {
         renderField(serialPortField, "", vi.fn());
       });
-      const datalist = datalistFor(query("field-port") as HTMLInputElement);
-      const optionValues = Array.from(datalist.options).map((o) => o.value);
+      const optionValues = readSerialPortPaths();
       expect(optionValues).toContain("/dev/ttyUSB0");
       expect(optionValues).toContain("/dev/ttyS0");
     });
@@ -665,8 +658,7 @@ describe("DynamicField", () => {
       expect((listSerialPortInfos as ReturnType<typeof vi.fn>).mock.calls.length).toBe(
         callCountBefore
       );
-      const datalist = datalistFor(query("field-port") as HTMLInputElement);
-      const optionValues = Array.from(datalist.options).map((o) => o.value);
+      const optionValues = readSerialPortPaths();
       expect(optionValues).toContain("/dev/ttyAMA0");
       expect(optionValues).toContain("/dev/ttyAMA1");
       expect(optionValues).not.toContain("/dev/ttyUSB0");
