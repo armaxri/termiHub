@@ -276,6 +276,8 @@ MACHINERY_CATEGORIES = frozenset(
         # test_smoke_selection.py bounds the post-merge smoke subset (#7310).
         "smoke_selection",
         "store_versions",
+        # test_stress_repeat.py: the stress-repeat driver and its loads (#6361).
+        "stress_repeat",
         "system_timing_script",
         "testid_drift",
         "throttle_proxy",
