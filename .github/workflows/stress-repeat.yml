@@ -1,0 +1,365 @@
+name: Stress Repeat
+
+# Reproduces a rare nightly flake on demand (#6361, #6364): builds the app
+# ONCE and runs a chosen set of system tests N times on one runner, each
+# repeat a fresh pytest session (a fresh app launch, as the nightly's
+# class-scoped fixtures give), NEVER with reruns or retries, so every failure
+# counts. The nightly runs a test once and absorbs a flake with --reruns 2, so
+# it cannot say how often a test fails or prove a fix; this lane can.
+#
+# The driver is tests/system/termihub_harness/stress_repeat.py (the recipe
+# lives in the tree, not here). Per shard it writes stress-results.json (pass /
+# fail / skip / retyped counts per test, updated after every repeat), keeps the
+# failure bundles of the first `keep_failures` failing repeats (screenshot,
+# terminal text, app log, and their `Sending input` byte lines from #6365) and
+# deletes the rest. The `summary` job merges the shards into one table in the
+# job summary and one machine-readable stress-results-merged.json.
+#
+# Optional background load during all repeats (`load`):
+#   none           nothing
+#   sftp-transfer  uploads a large file over SFTP to the native sshd fixture
+#                  again and again (nightly 47037918720 lost a typed key while
+#                  a transfer ran; on macOS/Windows the SSH suites log in to
+#                  that same sshd)
+#   cpu            busy-loop processes on half the cores
+# `retype: off` (default) also turns off the harness' one MSYS retype
+# (TERMIHUB_STRESS_NO_RETYPE, #6361), so a lost key fails instead of being
+# typed past; `on` keeps the nightly's behaviour and counts each retype.
+#
+# DISPATCH ONLY (maintainer stance: no automated jobs): no schedule, no push,
+# no pull_request trigger. Usage and cost: docs/testing.md -> "Stress repeat".
+
+on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: "Runner"
+        type: choice
+        options: [windows-latest, ubuntu-latest, macos-latest]
+        default: windows-latest
+      tests:
+        description: >-
+          pytest selection, relative to tests/system: node ids separated by
+          spaces, or `-k "expr"` (shell quoting). No --reruns.
+        type: string
+        required: true
+      repeat:
+        description: "Repeats in total (1-200), split over the shards"
+        type: number
+        default: 50
+      load:
+        description: "Background load during all repeats"
+        type: choice
+        options: [none, sftp-transfer, cpu]
+        default: none
+      retype:
+        description: "The #6361 MSYS retype: off = every lost key fails; on = as the nightly"
+        type: choice
+        options: ["off", "on"]
+        default: "off"
+      workers:
+        description: "xdist workers per repeat (2 = the nightly's macOS/Windows contention)"
+        type: choice
+        options: ["1", "2"]
+        default: "1"
+      shards:
+        description: "Runners to split the repeats over (each builds the app once)"
+        type: choice
+        options: ["1", "2", "3", "4"]
+        default: "1"
+      keep_failures:
+        description: "Failure bundles kept per shard (the first failing repeats)"
+        type: number
+        default: 5
+      ref:
+        description: "Commit, branch or tag to test (empty = the ref the run was dispatched on)"
+        type: string
+        default: ""
+
+# Least-privilege token: checkout, build, test and upload artifacts only.
+permissions:
+  contents: read
+
+jobs:
+  # Validate the inputs and split the repeats over the shards.
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.split.outputs.shards }}
+    steps:
+      - id: split
+        shell: bash
+        env:
+          REPEAT: ${{ inputs.repeat }}
+          SHARDS: ${{ inputs.shards }}
+          TESTS: ${{ inputs.tests }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$REPEAT" =~ ^[0-9]+$ ]] || [ "$REPEAT" -lt 1 ] || [ "$REPEAT" -gt 200 ]; then
+            echo "::error::repeat must be 1..200, got '$REPEAT'"
+            exit 1
+          fi
+          if [ -z "${TESTS//[[:space:]]/}" ]; then
+            echo "::error::tests is empty"
+            exit 1
+          fi
+          if [ "$SHARDS" -gt "$REPEAT" ]; then SHARDS="$REPEAT"; fi
+          json="["
+          for i in $(seq 1 "$SHARDS"); do
+            count=$(( REPEAT / SHARDS + (i <= REPEAT % SHARDS ? 1 : 0) ))
+            json="${json}{\"shard\":$i,\"count\":$count},"
+          done
+          json="${json%,}]"
+          echo "shards=$json" >> "$GITHUB_OUTPUT"
+          echo "repeats per shard: $json"
+
+  stress:
+    needs: setup
+    name: Stress repeat (${{ inputs.os }} · shard ${{ matrix.shard }} · ${{ matrix.count }}x)
+    runs-on: ${{ inputs.os }}
+    # Build (~15-25 min) + repeats. The driver stops starting repeats 20 min
+    # before this limit (--stop-at), so a slow test leaves counts and bundles
+    # instead of a cancelled job.
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.setup.outputs.shards) }}
+    env:
+      # Same headless knobs as the nightly lane (system-integration.yml);
+      # WebKitGTK-only, inert on macOS/Windows.
+      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+      WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+      NO_AT_BRIDGE: "1"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      GALLIUM_DRIVER: "llvmpipe"
+      TERMIHUB_LIVE_AGENT: ${{ inputs.os != 'windows-latest' && '1' || '' }}
+      TERMIHUB_STRESS_NO_RETYPE: ${{ inputs.retype == 'off' && '1' || '' }}
+    steps:
+      - name: Note the job start (for the repeat time budget)
+        shell: bash
+        run: echo "STRESS_JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Docker Hub resilience (mirror + pre-pulled images)
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/docker-hub-mirror
+        with:
+          fixture-images: "true"
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          cache: "true"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          # Restore only: a dispatched lane never writes the shared cache.
+          save-if: false
+
+      - name: Setup uv
+        uses: ./.github/actions/setup-uv
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: tests/system/uv.lock
+
+      - name: Make apt retry downloads
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/apt-retries
+
+      - name: Install system dependencies (Tauri + headless display)
+        # The nightly's Linux list (system-integration.yml) minus what only its
+        # OS-input, Wayland and keyring grades need.
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev build-essential curl wget libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev patchelf libgl1-mesa-dri \
+            dbus-x11 xvfb socat libasound2-dev
+
+      - name: Relax AppArmor unprivileged-userns restriction (#2646)
+        if: runner.os == 'Linux'
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+
+      - name: Keep the macOS crash dialog off the test desktop (#6367)
+        if: runner.os == 'macOS'
+        run: defaults write com.apple.CrashReporter DialogType -string none
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the desktop app (debug)
+        # The same recipe as the nightly (test bridge, mock remote desktop).
+        shell: bash
+        run: scripts/internal/build-system-test-app.sh --debug
+
+      - name: Bring up the Docker SSH/telnet fixtures (Linux)
+        # The profile-less fixtures the Linux SSH suites log in to; the
+        # profile-gated ones come up on demand inside the tests.
+        if: runner.os == 'Linux'
+        env:
+          COMPOSE_PROJECT_NAME: termihub
+        run: docker compose -f tests/docker/docker-compose.yml up -d --build
+
+      - name: Provision the native sshd fixture
+        # macOS/Windows: exactly as the nightly, and the SSH suites log in to
+        # it (TERMIHUB_SYSTEM_SSH_TARGET=native). Linux: only as the target of
+        # the sftp-transfer load (unprivileged, scratch HOME); the suites keep
+        # the Docker fixtures.
+        if: runner.os != 'Linux' || inputs.load == 'sftp-transfer'
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture=scripts/internal/native-sshd-fixture.sh
+          case "$RUNNER_OS" in
+            macOS) "$fixture" up --github-env --password-login --jump-host >/dev/null ;;
+            Windows)
+              "$fixture" up --github-env --password-login --jump-host --default-shell bash >/dev/null
+              ;;
+            *) "$fixture" up --github-env --scratch-home >/dev/null ;;
+          esac
+          if [ "$RUNNER_OS" != Linux ]; then
+            echo "TERMIHUB_SYSTEM_SSH_TARGET=native" >>"$GITHUB_ENV"
+          fi
+
+      - name: Warm up the WebView2 runtime (Windows)
+        # #6437: keep the first repeat's launch off a cold runtime.
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: bash
+        working-directory: tests/system
+        run: uv run --frozen python -m termihub_harness.webview_warmup
+
+      - name: Run the repeats
+        shell: bash
+        working-directory: tests/system
+        env:
+          STRESS_TESTS: ${{ inputs.tests }}
+          STRESS_COUNT: ${{ matrix.count }}
+          STRESS_LOAD: ${{ inputs.load }}
+          STRESS_WORKERS: ${{ inputs.workers }}
+          STRESS_KEEP: ${{ inputs.keep_failures }}
+          STRESS_LABEL: shard ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          # Stop starting repeats 20 min before the job's 330 min limit.
+          stop_at=$(( STRESS_JOB_START + 310 * 60 ))
+          run=(uv run --frozen python -m termihub_harness.stress_repeat run
+            --repeat "$STRESS_COUNT" --out "$GITHUB_WORKSPACE/stress-out"
+            --keep-failures "$STRESS_KEEP" --load "$STRESS_LOAD"
+            --workers "$STRESS_WORKERS" --stop-at "$stop_at" --label "$STRESS_LABEL"
+            --tests "$STRESS_TESTS")
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a dbus-run-session -- "${run[@]}"
+          else
+            "${run[@]}"
+          fi
+
+      - name: Write the shard summary
+        if: always()
+        shell: bash
+        working-directory: tests/system
+        env:
+          STRESS_TITLE: Stress repeat (${{ inputs.os }} · shard ${{ matrix.shard }})
+        run: >-
+          uv run --frozen python -m termihub_harness.stress_repeat summarize
+          "$GITHUB_WORKSPACE/stress-out" --markdown "$GITHUB_STEP_SUMMARY" --title "$STRESS_TITLE"
+
+      - name: Upload the shard counts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: stress-results-${{ inputs.os }}-shard-${{ matrix.shard }}
+          path: stress-out/stress-results.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload the kept failure bundles
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: stress-failures-${{ inputs.os }}-shard-${{ matrix.shard }}
+          path: stress-out/repeat-*/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Tear down the native sshd fixture
+        if: always() && (runner.os != 'Linux' || inputs.load == 'sftp-transfer')
+        shell: bash
+        run: scripts/internal/native-sshd-fixture.sh down
+
+      - name: Tear down the Docker fixtures (Linux)
+        if: always() && runner.os == 'Linux'
+        env:
+          COMPOSE_PROJECT_NAME: termihub
+        run: docker compose -f tests/docker/docker-compose.yml --profile all down -v
+
+  # One table and one JSON over every shard.
+  summary:
+    needs: [setup, stress]
+    if: always() && needs.setup.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout the harness
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ inputs.ref }}
+          sparse-checkout: |
+            .github/actions
+            .github/uv-version
+            tests/system
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Setup uv
+        uses: ./.github/actions/setup-uv
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: tests/system/uv.lock
+
+      - name: Download the shard counts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: stress-results-*
+          path: shards
+
+      - name: Merge the shards
+        shell: bash
+        working-directory: tests/system
+        env:
+          STRESS_TITLE: Stress repeat (${{ inputs.os }}, all shards)
+        run: >-
+          uv run --frozen python -m termihub_harness.stress_repeat summarize
+          "$GITHUB_WORKSPACE/shards" --json "$GITHUB_WORKSPACE/stress-results-merged.json"
+          --markdown "$GITHUB_STEP_SUMMARY" --title "$STRESS_TITLE"
+
+      - name: Upload the merged counts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: stress-results-merged-${{ inputs.os }}
+          path: stress-results-merged.json
+          if-no-files-found: warn
+          retention-days: 14
