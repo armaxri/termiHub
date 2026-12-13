@@ -96,6 +96,7 @@ import { closeTabAfterShellExit } from "@/utils/closeTabOnExit";
 import { connectOverlayIdentity } from "@/utils/connectStages";
 import { createTerminalScrollbar, type TerminalScrollbarController } from "./terminalScrollbar";
 import { applyAgentSpawnFailure } from "./agentStateHandlers";
+import { closeAgentTabSession } from "./agentTabClose";
 import { parseOsc7Cwd, parseOsc9Cwd, routeTerminalKeyEvent } from "./terminalInputRouting";
 import { watchDevicePixelRatio } from "./devicePixelRatioWatch";
 import { fitIfSafe, isFitReady, isGridSettled, isProposedFitSafe, MIN_FIT_PX } from "./safeFit";
@@ -144,6 +145,7 @@ import { SyntaxHighlightingEngine } from "@/services/syntaxHighlighting";
 import { resolveHighlightingConfig, resolveActiveRules } from "@/services/syntaxHighlightingConfig";
 import {
   currentSessionView,
+  effectiveExited,
   isTabEvicted,
   onSessionView,
   sessionEndStripUp,
@@ -1738,13 +1740,13 @@ export function Terminal({
                   useAppStore.getState().clearMovingSession(sid);
                   return;
                 }
-                fireAndForget(
-                  closeTerminal(sid).then(() => {
-                    // The ended session leaves its agent's list too (#5907).
-                    if (agentId) void useAppStore.getState().refreshAgentSessions(agentId);
-                  }),
-                  `close session ${sid} on teardown`
-                );
+                if (agentId) {
+                  // Tells the user when the agent did not confirm the close
+                  // (#7410) and refreshes its list (#5907).
+                  void closeAgentTabSession(sid, agentId);
+                } else {
+                  fireAndForget(closeTerminal(sid), `close session ${sid} on teardown`);
+                }
               }
             });
           }
@@ -1973,7 +1975,7 @@ export function Terminal({
     xtermTextarea?.addEventListener("paste", suppressNativePaste, true);
 
     // Tag xterm's hidden input so the system-test bridge can key this terminal
-    // directly — e.g. Enter in view mode raising the reconnect prompt (MT-SSH-25);
+    // directly — e.g. Enter in view mode reconnecting the tab (MT-SSH-25, #7439);
     // xterm only handles keydown on this textarea. Rendered per tab as
     // data-testid={`terminal-input-${tabId}`} so split panes stay addressable.
     xtermTextarea?.setAttribute("data-testid", `terminal-input-${tabId}`);
@@ -2122,7 +2124,7 @@ export function Terminal({
         isViewMode: isViewModeRef.current,
         passthroughEnabled: currentSettingsView().terminalKeyPassthrough !== false,
         hasCommandMarks: () => commandMarks.hasMarks(),
-        showReconnectPrompt: () => useAppStore.getState().showTerminalReconnectPrompt(tabId),
+        isViewModeBannerUp: () => effectiveExited(currentSessionView()[tabId]),
         isSessionEndStripUp: () => sessionEndStripUp(currentSessionView()[tabId]),
         runSessionEndAction: () => {
           markTerminalRefocusPending(tabId);

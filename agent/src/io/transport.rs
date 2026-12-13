@@ -7,6 +7,7 @@ use futures_util::stream::{FuturesUnordered, StreamExt};
 use termihub_core::protocol::methods::SSH_KEYBOARD_INTERACTIVE_RESPOND;
 use zeroize::Zeroize;
 
+use crate::io::connect_cancels::{ConnectCancels, Peeked};
 use crate::io::in_flight::{InFlight, RequestScope, Route};
 use crate::io::notification_queue::NotificationQueues;
 use crate::io::request_lanes::{RequestLanes, Waiting, MAX_PENDING};
@@ -37,6 +38,15 @@ pub trait RequestHandler {
     /// `connection.create` starts, so the loop can tell the session it
     /// creates from the ones whose notifications keep flowing (#7301).
     fn session_ids(&self) -> impl std::future::Future<Output = Vec<String>>;
+
+    /// A `service.stop` of `instance_id` was just read (#7429). It waits in
+    /// its lane behind a `service.start` of that instance in flight; this
+    /// cancels that start so the stop does not wait it out. Must not wait for
+    /// the start's teardown: the loop calls it before reading on.
+    fn cancel_service_start(&self, instance_id: &str) -> impl std::future::Future<Output = ()> {
+        let _ = instance_id;
+        std::future::ready(())
+    }
 }
 
 /// Run the NDJSON transport loop over arbitrary async reader/writer.
@@ -98,6 +108,14 @@ where
 ///   in flight (#3375).
 /// - An `ssh.keyboard_interactive.respond` is dispatched at once, ahead of
 ///   every lane: it only resolves a waiting prompt.
+/// - A `request.cancel` is answered at once by the loop itself (#7397): it
+///   fires the cancel signal of the `connection.create` it names, which then
+///   tears its half-made connection down and answers `REQUEST_CANCELLED`.
+///   `agent.shutdown` and the desktop going away (end of input) cancel every
+///   create in flight the same way, instead of waiting for, say, a one-time
+///   code nobody will type. See [`ConnectCancels`].
+/// - A `service.stop` first cancels a `service.start` of its instance in
+///   flight (#7429), which its lane would otherwise make it wait out.
 ///
 /// Respond requests carry secrets: they are never logged and their line
 /// buffers are zeroized once dispatched.
@@ -138,15 +156,23 @@ where
     // progress exactly where the serial loop ran it; dropped with the loop,
     // which abandons them as the serial loop abandoned its one request.
     let mut calls = FuturesUnordered::new();
+    // The creates that `request.cancel`, `agent.shutdown` and the end of
+    // input cancel (#7397).
+    let mut connects = ConnectCancels::default();
+    let mut closing = false;
 
     loop {
         while let Some(Waiting { line, mut scope }) = lanes.start_next() {
+            let mut cancel = None;
             if scope.creates_a_session() {
                 scope.set_existing_sessions(handler.session_ids().await);
+                if let Peeked::Create(key) = Peeked::of(line.trim()) {
+                    cancel = connects.token(&key).map(|token| (key, token));
+                }
             }
             let route = scope.route().clone();
             let token = in_flight.start(scope);
-            calls.push(call(handler, line, route, token));
+            calls.push(call(handler, line, route, token, cancel));
         }
         if reader_eof && lanes.is_idle() {
             debug!("Reader closed (EOF), exiting transport loop");
@@ -170,8 +196,16 @@ where
             }
 
             Some(done) = calls.next(), if !calls.is_empty() => {
+                // A prompt the request withdrew on its way out (a cancelled
+                // connect, #7397) is written ahead of its answer.
+                while let Ok(notification) = priority_rx.try_recv() {
+                    write_notification(writer, &notification).await?;
+                }
                 debug!("Sending: {}", done.response);
                 write_line(writer, &done.response).await?;
+                if let Some(key) = &done.cancel_key {
+                    connects.finished(key);
+                }
                 // What waited for this response goes out before anything
                 // queued later.
                 queues.requeue_front(in_flight.finish(done.token, &done.response));
@@ -190,7 +224,13 @@ where
                 if !reader_eof && lanes.pending() < MAX_PENDING =>
             {
                 match result? {
-                    LineOutcome::Eof => reader_eof = true,
+                    LineOutcome::Eof => {
+                        reader_eof = true;
+                        // Nobody reads the answer of a connect in flight, or
+                        // can type the code it may wait for (#7397).
+                        closing = true;
+                        connects.cancel_all();
+                    }
                     LineOutcome::TooLarge => {
                         warn!("Message exceeds {} byte limit; rejecting", MAX_LINE_SIZE);
                         write_line(writer, SIZE_LIMIT_ERROR).await?;
@@ -205,6 +245,21 @@ where
                             line.zeroize();
                             write_line(writer, &response).await?;
                         } else {
+                            match Peeked::of(line.trim()) {
+                                Peeked::Cancel { id, params } => {
+                                    write_line(writer, &connects.answer(id, params)).await?;
+                                    continue;
+                                }
+                                Peeked::Create(key) => connects.register(key, closing),
+                                Peeked::Shutdown => {
+                                    closing = true;
+                                    connects.cancel_all();
+                                }
+                                Peeked::ServiceStop(instance_id) => {
+                                    handler.cancel_service_start(&instance_id).await;
+                                }
+                                Peeked::Other => {}
+                            }
                             let scope = RequestScope::of(line.trim());
                             lanes.push(line, scope);
                         }
@@ -244,16 +299,39 @@ struct Done {
     route: Route,
     /// What [`InFlight::start`] returned for it.
     token: u64,
+    /// Its key in [`ConnectCancels`], for a `connection.create`.
+    cancel_key: Option<String>,
 }
 
-/// Run one request to its response.
-async fn call<H: RequestHandler>(handler: &H, line: String, route: Route, token: u64) -> Done {
-    let (response, should_shutdown) = handler.call_raw(line.trim()).await;
+/// Run one request to its response; a `connection.create` runs with its
+/// cancel signal (#7397) and its JSON-RPC id, which every keyboard-interactive
+/// round its connect asks carries to the desktop (#7409).
+async fn call<H: RequestHandler>(
+    handler: &H,
+    line: String,
+    route: Route,
+    token: u64,
+    cancel: Option<(String, CancellationToken)>,
+) -> Done {
+    let (cancel_key, cancel) = cancel.unzip();
+    let request = handler.call_raw(line.trim());
+    let (response, should_shutdown) = match (cancel, cancel_key.as_deref()) {
+        (Some(cancel), Some(key)) => {
+            let request = crate::session::connect_cancel::scope(cancel, request);
+            // The key is the id's JSON text (see `ConnectCancels`).
+            match serde_json::from_str::<serde_json::Value>(key) {
+                Ok(id) => crate::ki_prompt::with_create_id(id, request).await,
+                Err(_) => request.await,
+            }
+        }
+        _ => request.await,
+    };
     Done {
         response,
         should_shutdown,
         route,
         token,
+        cancel_key,
     }
 }
 

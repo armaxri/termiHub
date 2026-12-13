@@ -289,3 +289,110 @@ fn a_stop_owed_before_a_restart_shows_as_stopping() {
         HttpMonitorStatus::Stopping
     );
 }
+
+// ─── A start cancelled by a stop (#7429) ─────────────────────────────────────
+
+/// Stop pressed while the agent starts the monitor, then the start fails: the
+/// row reads stopped, not "could not start it".
+#[test]
+fn a_failed_start_stopped_meanwhile_is_not_a_refusal() {
+    let monitors = AgentMonitors::with(HostedServices::default());
+    monitors.list(on_edge("m"));
+    let ticket = monitors.hosted.begin("m").expect("not busy");
+    assert_eq!(monitors.hosted.stop("m"), StopPlan::StartWillStop);
+    let error = TerminalError::RemoteError("Service start failed: boom".into());
+    assert_eq!(monitors.start_failed(ticket, &error), None);
+}
+
+/// From protocol 0.61.0 an agent answers a start that a stop cancelled with
+/// `REQUEST_CANCELLED`, read as `Cancelled` (another client stopped it): the
+/// row reads stopped, with no reason.
+#[test]
+fn a_start_the_agent_cancelled_is_not_a_refusal() {
+    let monitors = AgentMonitors::with(HostedServices::default());
+    monitors.list(on_edge("m"));
+    let ticket = monitors.hosted.begin("m").expect("not busy");
+    assert_eq!(
+        monitors.start_failed(ticket, &TerminalError::Cancelled),
+        None
+    );
+    assert!(!monitors.hosted.any(), "nothing runs there");
+    assert!(monitors.hosted.begin("m").is_ok(), "it can start again");
+}
+
+/// Any other failure still says why on the row.
+#[test]
+fn a_start_the_agent_refused_is_a_refusal() {
+    let monitors = AgentMonitors::with(HostedServices::default());
+    monitors.list(on_edge("m"));
+    let ticket = monitors.hosted.begin("m").expect("not busy");
+    let error = TerminalError::RemoteError("Service start failed: boom".into());
+    let reason = monitors.start_failed(ticket, &error).expect("a refusal");
+    assert!(reason.contains("could not start it"), "{reason}");
+}
+
+// ─── Stop acts at once on a start in flight (#7432) ──────────────────────────
+
+/// Stop while the start request is out to the agent sends the stop at once;
+/// the agent cancels the start and the row reads stopped, with no reason.
+#[test]
+fn a_stop_during_a_start_in_flight_is_sent_at_once() {
+    let machine = Arc::new(Machine::default());
+    let agent = machine.agent();
+    let monitors = AgentMonitors::with(HostedServices::default());
+    monitors.list(on_edge("m"));
+    let ticket = monitors.hosted.begin("m").expect("not busy");
+    assert!(monitors.hosted.sending(&ticket, "edge"));
+    assert_eq!(
+        monitors.hosted.stop("m"),
+        StopPlan::StopThere("edge".into())
+    );
+    assert!(monitors
+        .hosted
+        .send_owed_stop(agent.as_ref(), "edge", "m", Instant::now()));
+    let stops = agent
+        .requests()
+        .iter()
+        .filter(|(m, _)| m == SERVICE_STOP)
+        .count();
+    assert_eq!(stops, 1, "sent before the start answered");
+    assert_eq!(
+        monitors.start_failed(ticket, &TerminalError::Cancelled),
+        None
+    );
+    let state = state(&monitors, "m");
+    assert_eq!(state.status, HttpMonitorStatus::Stopped);
+    assert!(!monitors.hosted.any(), "nothing runs or is owed");
+}
+
+/// The start ran on the agent before the stop reached it: it is stopped there
+/// once more, and ends stopped.
+#[test]
+fn a_stop_racing_a_monitor_start_that_ran_ends_stopped() {
+    let machine = Arc::new(Machine::default());
+    let agent = machine.agent();
+    let monitors = AgentMonitors::with(HostedServices::default());
+    monitors.list(on_edge("m"));
+    let ticket = monitors.hosted.begin("m").expect("not busy");
+    assert!(monitors.hosted.sending(&ticket, "edge"));
+    assert_eq!(
+        monitors.hosted.stop("m"),
+        StopPlan::StopThere("edge".into())
+    );
+    assert!(monitors
+        .hosted
+        .send_owed_stop(agent.as_ref(), "edge", "m", Instant::now()));
+    // The agent ran the start meanwhile.
+    machine.running.lock().unwrap().insert("m".into());
+    let outcome = Outcome::Started {
+        agent_id: "edge".into(),
+        state: None,
+    };
+    let finished = monitors.hosted.finish(ticket, outcome, Instant::now());
+    let again = AgentMonitors::finished(finished).expect("stopped there again");
+    assert!(monitors
+        .hosted
+        .send_owed_stop(agent.as_ref(), &again, "m", Instant::now()));
+    assert!(!machine.checks("m"));
+    assert_eq!(state(&monitors, "m").status, HttpMonitorStatus::Stopped);
+}

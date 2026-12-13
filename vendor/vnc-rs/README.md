@@ -308,5 +308,12 @@ block is added, other PEM sections are skipped, a malformed block is
 `VncError::Tls("invalid CA PEM: ...")`, and a bundle without certificates is
 still rejected. Tests: `src/client/vencrypt.rs`.
 
+## Upstreaming
+
+The plan for retiring this fork (a map of every delta to its upstream route, three
+prepared patches against upstream `main` in [`upstream/`](upstream/), their pull-request
+texts and the retirement steps) is in [`UPSTREAM.md`](UPSTREAM.md). Nothing has been
+submitted upstream yet.
+
 Everything else is upstream `0.5.3`, under the original MIT/Apache-2.0 licenses
 (`LICENSE-MIT`, `LICENSE-APACHE`).

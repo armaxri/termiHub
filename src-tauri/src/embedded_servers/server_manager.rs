@@ -736,6 +736,13 @@ impl<R: Runtime> EmbeddedServerManager<R> {
             };
         }
 
+        // From here a stop is sent at once (#7432); one pressed before ends
+        // the start here.
+        if !self.hosted.sending(&ticket, agent_id) {
+            self.finish(ticket, Outcome::Failed, server_id);
+            self.announce();
+            return Ok(());
+        }
         let agent = agent_id.to_string();
         // Without its passwords: only what a save can change is compared.
         self.lock_applied()
@@ -760,6 +767,13 @@ impl<R: Runtime> EmbeddedServerManager<R> {
                 if !self.finish(ticket, outcome, server_id) {
                     return Ok(());
                 }
+            }
+            // The agent cancelled the start because a stop of it arrived
+            // (protocol 0.61.0, #7429): stopped, not failed.
+            Err(TerminalError::Cancelled) => {
+                self.finish(ticket, Outcome::Failed, server_id);
+                self.announce();
+                return Ok(());
             }
             Err(e) => {
                 let reason = agent_start_error(&e);
@@ -1894,3 +1908,7 @@ mod host_tests;
 #[cfg(test)]
 #[path = "server_manager_state_tests.rs"]
 mod state_tests;
+
+#[cfg(test)]
+#[path = "server_manager_cancel_tests.rs"]
+mod cancel_tests;

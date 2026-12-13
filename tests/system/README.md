@@ -74,6 +74,15 @@ near no-op once the env is in sync. It requires `uv` on your `PATH` (install:
 pick a specific base interpreter with `UV_PYTHON=3.12` (a version) or a full
 path. Every `uv run pytest …` command below can be written as `./pytest.sh …`.
 
+Most tests run on only one nightly leg, so a missing import would otherwise
+surface there as a `NameError`. Per-PR CI and `scripts/check.sh` lint the harness
+for undefined and unused names with the ruff pinned in `uv.lock` (#7396). Run it
+from `tests/system/`:
+
+```bash
+uv run --frozen --only-group lint ruff check
+```
+
 ## One command — `scripts/test-system-py.sh`
 
 `pytest.sh` only runs pytest; an **integration** test additionally needs the app

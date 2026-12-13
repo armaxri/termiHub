@@ -5,6 +5,9 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  /* The panes stack when the view is too narrow for two readable ones (#7426). */
+  container-type: inline-size;
+  container-name: transfer-view;
   background-color: var(--bg-primary);
 }
 
@@ -25,6 +28,30 @@
   flex-direction: column;
   justify-content: center;
   gap: var(--spacing-sm);
+}
+
+/* #7426: side by side, each pane needs 240px to keep its names readable; with
+   the padding, the gaps and the copy buttons' column that is about 530px of
+   view. Narrower (an 800px window with the sidebar open), the remote pane
+   moves below the local one, each at the view's full width, and the copy
+   buttons sit in a row between them, their arrows pointing down and up. */
+@container transfer-view (max-width: 559px) {
+  .transfer-view__panes {
+    flex-direction: column;
+  }
+
+  /* Each pane shares the height and scrolls its own list. */
+  .transfer-view__panes > .transfer-pane {
+    min-height: 0;
+  }
+
+  .transfer-view__actions {
+    flex-direction: row;
+  }
+
+  .transfer-view__actions svg {
+    transform: rotate(90deg);
+  }
 }
 
 .transfer-view__transfers {

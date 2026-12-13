@@ -28,6 +28,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use termihub_core::connection::ConnectionType;
+use termihub_core::errors::SessionError;
 use termihub_core::session::pump::OutputFlowGate;
 use tokio::sync::{watch, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 use tracing::{info, warn};
@@ -140,11 +141,15 @@ impl Drop for TurnGuard {
 /// backend is told to interrupt that I/O ([`ConnectionType::interrupt_io`]:
 /// the local shell kills its child, telnet shuts its socket down), and the
 /// deferred disconnect follows as soon as the write fails (#4394).
+///
+/// Returns the inline disconnect's error — for an agent session, a
+/// `connection.close` the agent refused or never answered (#7410). A deferred
+/// disconnect cannot report to the caller; its error is logged.
 pub(super) async fn disconnect_removed(
     session_id: &str,
     connection: Arc<dyn ConnectionType>,
     io: SessionIo,
-) {
+) -> Result<(), SessionError> {
     match io.gate.clone().try_write_owned() {
         Ok(gate) => disconnect_exclusive(session_id, connection, gate).await,
         Err(_) => {
@@ -156,10 +161,46 @@ pub(super) async fn disconnect_removed(
             let session_id = session_id.to_string();
             tokio::spawn(async move {
                 let gate = io.gate.clone().write_owned().await;
-                disconnect_exclusive(&session_id, connection, gate).await;
+                if let Err(e) = disconnect_exclusive(&session_id, connection, gate).await {
+                    warn!(session_id, "Deferred disconnect failed: {e}");
+                }
             });
+            Ok(())
         }
     }
+}
+
+/// What a session close reports, given its disconnect result (#7410).
+///
+/// An agent session (`agent_route` = agent id and remote session id) whose
+/// `connection.close` failed may still run on the host: that is reported, so
+/// the caller does not claim the session ended. The desktop side is released
+/// either way. Any other backend's disconnect error is only logged, as before:
+/// nothing outlives the closed tab there.
+pub(super) fn close_outcome(
+    session_id: &str,
+    agent_route: Option<(String, String)>,
+    disconnected: Result<(), SessionError>,
+) -> Result<(), TerminalError> {
+    let Err(e) = disconnected else {
+        return Ok(());
+    };
+    let Some((agent_id, remote_session_id)) = agent_route else {
+        warn!(session_id, "Disconnect on close failed: {e}");
+        return Ok(());
+    };
+    let cause = match e {
+        SessionError::ConnectionFailed(cause) => cause,
+        other => other.to_string(),
+    };
+    warn!(
+        session_id,
+        agent_id, remote_session_id, "Agent did not confirm the close: {cause}"
+    );
+    Err(TerminalError::RemoteError(format!(
+        "Session {remote_session_id} may still be running on agent {agent_id}: \
+         closing it there failed ({cause})"
+    )))
 }
 
 /// How long a write waits for room in a backend's full input queue (#7294)
@@ -214,17 +255,18 @@ async fn disconnect_exclusive(
     session_id: &str,
     mut connection: Arc<dyn ConnectionType>,
     _gate: OwnedRwLockWriteGuard<()>,
-) {
+) -> Result<(), SessionError> {
     match Arc::get_mut(&mut connection) {
-        Some(connection) => {
-            connection.disconnect().await.ok();
-        }
+        Some(connection) => connection.disconnect().await,
         // Not reachable while every shared clone is an `IoHandle`: holding the
         // gate's write half means none is left. Dropping still releases the
         // backend through its `Drop` once the last clone goes.
-        None => warn!(
-            session_id,
-            "Connection still shared at close; dropped without disconnect"
-        ),
+        None => {
+            warn!(
+                session_id,
+                "Connection still shared at close; dropped without disconnect"
+            );
+            Ok(())
+        }
     }
 }

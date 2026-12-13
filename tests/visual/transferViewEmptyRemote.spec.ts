@@ -113,3 +113,34 @@ for (const theme of ["dark", "light"] as const) {
       .toBe(true);
   });
 }
+
+// #7426: an 800x600 window with the sidebar open left each pane 216px side by
+// side. The view now stacks them, each at least 240px wide and inside the window.
+test("an 800x600 window stacks the panes, each wide enough to read (#7426)", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await page.addInitScript((sc) => {
+    window.__VISUAL_SCENARIO__ = sc;
+  }, SCENARIO);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await tid(page, "connection-item-tv-files").waitFor();
+  await page.evaluate(() => {
+    const state = window.__visual.store.getState() as unknown as {
+      openTransferViewTab(meta: { remoteTabId: string | null }): void;
+    };
+    state.openTransferViewTab({ remoteTabId: null });
+  });
+  await tid(page, "transfer-view").waitFor();
+  const local = (await tid(page, "transfer-pane-local").boundingBox())!;
+  const remote = (await tid(page, "transfer-pane-remote").boundingBox())!;
+  for (const pane of [local, remote]) {
+    expect(pane.width).toBeGreaterThanOrEqual(240);
+    expect(pane.x + pane.width).toBeLessThanOrEqual(801);
+    expect(pane.y + pane.height).toBeLessThanOrEqual(601);
+  }
+  // Stacked: the remote pane starts below the local one.
+  expect(remote.y).toBeGreaterThanOrEqual(local.y + local.height - 1);
+  await shot(page, testInfo, "narrow-800x600", "the transfer view in an 800x600 window");
+});

@@ -11,6 +11,8 @@ pub mod serial_lock;
 pub mod serial_port_info;
 #[cfg(feature = "serial")]
 pub mod serial_reconnect;
+#[cfg(feature = "serial")]
+pub mod serial_trace;
 pub mod shell;
 pub mod shell_start;
 pub mod ssh;

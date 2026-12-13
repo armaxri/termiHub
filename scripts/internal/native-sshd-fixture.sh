@@ -369,6 +369,11 @@ recorded_sshd_pid() {
   pid="$(tr -dc '0-9' <"$pid_file")"
   [ -n "$pid" ] || return 1
   args="$(ps -o args= -p "$pid" 2>/dev/null || true)"
+  # Linux: the kernel's own copy of the (setproctitle-rewritten) command line
+  # too, should ps print it differently (#7310).
+  if [ -r "/proc/$pid/cmdline" ]; then
+    args="$args $(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null || true)"
+  fi
   case "$args" in
     *sshd*" -f $config "* | *sshd*" -f $config") echo "$pid" ;;
     *) return 1 ;;
@@ -456,7 +461,41 @@ start_sshd() {
   ${SUDO[@]+"${SUDO[@]}"} rm -f "$pid_file"
   # Without -D sshd daemonizes and writes PidFile; -E keeps its log with the state.
   ${SUDO[@]+"${SUDO[@]}"} "$sshd" -f "$config" -E "$log_file"
-  wait_listening "$port" "$pid_file"
+  wait_listening "$port" "$pid_file" || return 1
+  # sshd binds its port BEFORE it writes PidFile, so "listening" can come
+  # first; a caller that checks the PID right away then fails, and a later
+  # stop finds no PID and leaves sshd running (#7310). Wait for the PID too.
+  local i
+  for i in $(seq 1 50); do
+    recorded_sshd_pid "$pid_file" "$config" >/dev/null && return 0
+    sleep 0.1
+  done
+  log "warning: sshd listens on $port but $pid_file does not name it yet"
+  return 0
+}
+
+# describe_pid_file PID_FILE: what the PID file holds and what that process
+# is, for an error message.
+describe_pid_file() {
+  local pid
+  if [ ! -f "$1" ]; then
+    echo "no PID file $1"
+    return 0
+  fi
+  pid="$(tr -dc '0-9' <"$1")"
+  echo "PID file $1 holds '$pid': $(ps -o args= -p "$pid" 2>/dev/null || echo 'no such process')"
+}
+
+# verify_stopped PORT PID_FILE WHAT: fail loudly when a stop left the port
+# open. A stop whose PID check missed used to report success with sshd still
+# serving, and a test expecting "connection refused" met a live server (#7310).
+verify_stopped() {
+  local port="$1" pid_file="$2" what="$3" i
+  for i in $(seq 1 50); do
+    port_in_use "$port" || return 0
+    sleep 0.1
+  done
+  die "$what still listens on 127.0.0.1:$port after stop ($(describe_pid_file "$pid_file"))"
 }
 
 # stop_sshd PID_FILE CONFIG
@@ -972,7 +1011,7 @@ cmd_variant_up() {
   { start_sshd "$config" "$vdir/sshd.pid" "$vdir/sshd.log" "$port" &&
     recorded_sshd_pid "$vdir/sshd.pid" "$config" >/dev/null; } || {
     [ -f "$vdir/sshd.log" ] && ${SUDO[@]+"${SUDO[@]}"} sed 's/^/  | /' "$vdir/sshd.log" >&2
-    die "variant $VARIANT did not start on 127.0.0.1:$port"
+    die "variant $VARIANT did not start on 127.0.0.1:$port ($(describe_pid_file "$vdir/sshd.pid"))"
   }
   echo "$port" >"$vdir/port"
   echo "$home" >"$vdir/home_path"
@@ -1031,7 +1070,9 @@ case "$ACTION" in
   stop)
     require_state
     load_mode
+    describe="$(describe_pid_file "$PID_FILE")"
     stop_sshd "$PID_FILE" "$CONFIG"
+    verify_stopped "$PORT" "$PID_FILE" "sshd [$describe]"
     log "sshd stopped (state kept in $STATE_DIR)"
     ;;
   jump-start)
@@ -1045,7 +1086,10 @@ case "$ACTION" in
   jump-stop)
     require_jump
     load_mode
+    jump="$(cat "$JUMP_PORT_FILE")"
+    describe="$(describe_pid_file "$JUMP_PID_FILE")"
     stop_sshd "$JUMP_PID_FILE" "$JUMP_CONFIG"
+    verify_stopped "$jump" "$JUMP_PID_FILE" "the bastion sshd [$describe]"
     log "bastion sshd stopped (state kept in $STATE_DIR)"
     ;;
   env)

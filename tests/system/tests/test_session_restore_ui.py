@@ -110,6 +110,7 @@ class TestSessionRestoreUi(
         self.wait(lambda: self.driver.get_state("activeTabGroupId") == origin,
                   what="the first tab group to be active again")
 
+    @pytest.mark.smoke
     def test_tabs_split_and_groups_are_restored_after_restart(self):
         previous_mode = self._restore_mode()
         self._set_restore_mode("always")

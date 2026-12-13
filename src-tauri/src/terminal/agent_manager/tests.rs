@@ -346,6 +346,8 @@ fn capabilities_round_trip_serialization() {
         connection_description: false,
         serial_port_rescan: false,
         file_truncate: false,
+        file_replace: false,
+        request_cancel: false,
         host_addresses: false,
         agent_version: String::new(),
         available_shells: vec!["/bin/sh".to_string()],
@@ -972,6 +974,8 @@ fn make_agent_connection_with_tx(command_tx: UnboundedSender<AgentIoCommand>) ->
             connection_description: false,
             serial_port_rescan: false,
             file_truncate: false,
+            file_replace: false,
+            request_cancel: false,
             host_addresses: false,
             agent_version: String::new(),
         }
@@ -1182,6 +1186,8 @@ pub(super) fn make_wedged_agent_connection() -> (AgentConnection, tokio::task::J
             connection_description: false,
             serial_port_rescan: false,
             file_truncate: false,
+            file_replace: false,
+            request_cancel: false,
             host_addresses: false,
             agent_version: String::new(),
         }
@@ -1571,6 +1577,7 @@ async fn send_request_excluding_prompts_times_out_as_agent_timeout() {
                 termihub_core::protocol::methods::CONNECTIONS_LIST,
                 serde_json::json!({}),
                 std::time::Duration::from_millis(200),
+                None,
             )
         })
         .await
@@ -2257,6 +2264,22 @@ fn agent_update_refusals_reach_the_ipc_code() {
     }
 }
 
+/// #7397: a create cancelled in flight is shown as cancelled, not failed.
+#[test]
+fn a_cancelled_request_maps_to_cancelled() {
+    let cancelled = AgentRpcFailure {
+        code: Some(termihub_core::protocol::errors::REQUEST_CANCELLED),
+        message: "Connect cancelled".into(),
+        connect_failure: None,
+        file_failure: None,
+        transport_closed: false,
+    };
+    assert!(matches!(
+        cancelled.into_terminal_error(),
+        TerminalError::Cancelled
+    ));
+}
+
 #[test]
 fn relayed_prompt_outcomes_map_to_typed_errors() {
     use termihub_core::protocol::errors::{AUTH_CANCELLED, SECOND_FACTOR_FAILED};
@@ -2459,6 +2482,7 @@ fn reconnect_backlog_drops_requests_whose_caller_gave_up() {
             method: method.to_string(),
             params: json!({}),
             response_tx,
+            sent_id: None,
         };
         (cmd, response_rx)
     };
@@ -3412,5 +3436,97 @@ fn a_replay_start_is_recorded_where_it_lands_in_the_stream() {
     assert_eq!(
         rx.iter().collect::<Vec<_>>().concat(),
         b"livelive+morelive+more"
+    );
+}
+
+/// A `connection.close` for a session the agent no longer has is the session
+/// already ended (#7410); any other failure is reported.
+#[test]
+fn close_reply_treats_only_session_not_found_as_closed() {
+    use termihub_core::protocol::errors;
+
+    let answered = |code: i64| {
+        Err(AgentRequestFailure::Agent(AgentRpcFailure {
+            code: Some(code),
+            message: "Session not found".to_string(),
+            connect_failure: None,
+            file_failure: None,
+            transport_closed: false,
+        }))
+    };
+    assert!(close_reply(Ok(Value::Null)).is_ok());
+    assert!(close_reply(answered(errors::SESSION_NOT_FOUND)).is_ok());
+    assert!(close_reply(answered(errors::INTERNAL_ERROR)).is_err());
+    assert!(
+        close_reply(Err(AgentRequestFailure::Local(TerminalError::Timeout(
+            "no reply".to_string()
+        ))))
+        .is_err()
+    );
+}
+
+/// A serial session's agent output is traced on arrival, routed or not, and
+/// other sessions are not traced at all (#7440).
+#[test]
+fn handle_notification_traces_serial_first_bytes_routed_or_not() {
+    use termihub_core::session::serial_trace;
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::Layer as _;
+
+    let capture = super::tracing_capture::CaptureLayer::default();
+    let subscriber = tracing_subscriber::registry().with(capture.clone().with_filter(
+        tracing_subscriber::EnvFilter::new("info,serial_trace=debug"),
+    ));
+    let _guard = crate::utils::log_capture::test_support::set_scoped_subscriber(subscriber);
+
+    let serial = "trace-7440-serial";
+    let unrouted = "trace-7440-unrouted";
+    serial_trace::sessions().begin(serial).expect("trace on");
+    serial_trace::sessions().begin(unrouted).expect("trace on");
+
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let mut session_outputs: HashMap<String, OutputSender> = HashMap::new();
+    let monitoring_outputs: HashMap<String, MonitoringRoute> = HashMap::new();
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    session_outputs.insert(serial.to_string(), tx.into());
+    session_outputs.insert(
+        "trace-7440-shell".to_string(),
+        std::sync::mpsc::channel().0.into(),
+    );
+
+    for sid in [serial, unrouted, "trace-7440-shell"] {
+        let params = json!({ "session_id": sid, "data": b64.encode(b"hello1\r") });
+        handle_notification(
+            "connection.output",
+            &params,
+            &session_outputs,
+            &monitoring_outputs,
+            &b64,
+        );
+    }
+    assert_eq!(rx.try_recv().expect("delivered"), b"hello1\r".to_vec());
+
+    let traced: Vec<(String, String, String)> = capture
+        .events()
+        .iter()
+        .filter(|e| e.field("point").is_some())
+        .map(|e| {
+            (
+                e.field("session").unwrap_or("").to_string(),
+                e.field("point").unwrap_or("").to_string(),
+                e.field("bytes").unwrap_or("").to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        traced,
+        vec![
+            (serial.into(), "desktop.output".into(), "hello1\\r".into()),
+            (
+                unrouted.into(),
+                "desktop.output_unrouted".into(),
+                "hello1\\r".into()
+            ),
+        ]
     );
 }

@@ -37,7 +37,7 @@ use crate::agent_service::hosted::{
     is_unanswered, HostedServices, Outcome, Sample, StopPlan, Target,
 };
 use crate::agent_service::{
-    agent_for_start, agent_start_error, stopping_reason, AgentStatusPollDelegate, AgentStatusPoller,
+    agent_for_start, stopping_reason, AgentStatusPollDelegate, AgentStatusPoller,
 };
 use crate::app_tasks::AppTasks;
 use crate::connection::recovery::RecoveryWarning;
@@ -534,6 +534,15 @@ impl NetworkManager {
         };
         let params = serde_json::to_value(params)
             .map_err(|e| TerminalError::NetworkError(format!("build service.start params: {e}")))?;
+        // From here a stop is sent at once (#7432); one pressed before ends
+        // the start here.
+        if !monitors.hosted.sending(&ticket, agent_id) {
+            monitors
+                .hosted
+                .finish(ticket, Outcome::Failed, Instant::now());
+            self.announce_monitors();
+            return Ok(id);
+        }
         let outcome = match client.send_request(
             agent_id,
             termihub_core::protocol::methods::SERVICE_START,
@@ -551,10 +560,14 @@ impl NetworkManager {
                 }
             }
             Err(e) => {
-                monitors
-                    .hosted
-                    .finish(ticket, Outcome::Failed, Instant::now());
-                return refuse(agent_start_error(&e).text);
+                return match monitors.start_failed(ticket, &e) {
+                    Some(reason) => refuse(reason),
+                    // Stopped while it started (#7429): stopped, not refused.
+                    None => {
+                        self.announce_monitors();
+                        Ok(id)
+                    }
+                };
             }
         };
         let finished = monitors.hosted.finish(ticket, outcome, Instant::now());

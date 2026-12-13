@@ -601,7 +601,10 @@ pub async fn close_terminal(
     // the ventilator hot path, so it waits for the resilient-reconnect signal.
     let killed_tab_id = killed_disconnect_tab_id(intentional, manager.tab_id_for(&session_id));
     let result = manager.close_session(&session_id).await;
-    if let (Ok(()), Some(tab_id)) = (&result, &killed_tab_id) {
+    // The desktop side is gone even when the agent did not confirm the close
+    // (#7410): the kill still folds; the error tells the caller the session may
+    // still run on the host.
+    if let Some(tab_id) = &killed_tab_id {
         fold_session_transition(&app_handle, |store| store.disconnect(tab_id));
     }
     result

@@ -10,14 +10,24 @@
 //! order, and hands out the ones that may run beside what is in flight:
 //!
 //! - **One resource, one lane.** Requests that name the same session, forward
-//!   stream, monitored host or tool run ([`Route::Resource`]) run one at a
+//!   stream, monitored host or tool run ([`Lane::Resource`]) run one at a
 //!   time, in the order they were read. Input to a session and the bytes of
 //!   a forward stream so reach their target in the order they were sent.
-//! - **One lane for the rest.** Requests that name no resource
-//!   ([`Route::General`]: the saved-connection store, files, services,
-//!   tunnels, settings, listings) run one at a time, in order, as before.
+//! - **One lane for each thing a session-less request works on (#7365):**
+//!   the files or processes reached through one connection, one tunnel, one
+//!   service instance, the saved-connection store. A slow file listing on
+//!   one connection so delays no other connection, tunnel or service.
+//! - **Readers share a lane.** A request that only reads
+//!   ([`Access::Shared`]) runs beside the other readers of its lane. A
+//!   request that changes something ([`Access::Exclusive`]) runs after every
+//!   earlier request of the lane, and every later request of the lane waits
+//!   for it: no request ever passes an earlier one it could affect or be
+//!   affected by.
+//! - **One lane for the rest** ([`Lane::General`]: settings, updates, methods
+//!   the agent does not know), one at a time, in order, as before.
 //! - **Independent requests** ([`Route::Independent`]: `connection.create`,
-//!   `tool.run`) run beside anything.
+//!   `tool.run`, listings that read what no session-less request changes)
+//!   run beside anything.
 //! - **A request that concerns the whole agent** ([`Route::Alone`]:
 //!   `initialize`, `agent.shutdown`, a line that cannot be read) starts when
 //!   everything read before it has finished, and nothing read after it
@@ -28,9 +38,9 @@
 //! reading. A line is at most 1 MiB, so the lanes hold what the loop's
 //! read-ahead held before.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 
-use super::in_flight::{RequestScope, Route};
+use super::in_flight::{Access, Lane, RequestScope, Route};
 
 /// The most requests held at once, running or waiting. Past it the loop
 /// stops reading until one finishes: the one in flight plus the 256 lines
@@ -46,13 +56,22 @@ pub(super) struct Waiting {
     pub(super) scope: RequestScope,
 }
 
+/// What runs on a lane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Holders {
+    /// This many requests that only read. Never zero.
+    Readers(usize),
+    /// One request that changes something.
+    Writer,
+}
+
 /// The requests read but not finished.
 #[derive(Default)]
 pub(super) struct RequestLanes {
     /// Read but not started, in arrival order.
     waiting: VecDeque<Waiting>,
-    /// The lanes with a request in flight.
-    busy: HashSet<Route>,
+    /// The lanes with a request in flight: how many readers, or one writer.
+    busy: HashMap<Lane, Holders>,
     /// How many requests are in flight.
     running: usize,
     /// Whether the request in flight runs alone.
@@ -94,8 +113,15 @@ impl RequestLanes {
         match next.scope.route() {
             Route::Alone => self.alone = true,
             Route::Independent => {}
-            lane => {
-                self.busy.insert(lane.clone());
+            Route::Ordered(lane, Access::Exclusive) => {
+                self.busy.insert(lane.clone(), Holders::Writer);
+            }
+            Route::Ordered(lane, Access::Shared) => {
+                match self.busy.entry(lane.clone()).or_insert(Holders::Readers(0)) {
+                    Holders::Readers(readers) => *readers += 1,
+                    // `startable` never starts a reader beside a writer.
+                    Holders::Writer => debug_assert!(false, "a reader beside a writer"),
+                }
             }
         }
         Some(next)
@@ -107,9 +133,12 @@ impl RequestLanes {
         match route {
             Route::Alone => self.alone = false,
             Route::Independent => {}
-            lane => {
-                self.busy.remove(lane);
-            }
+            Route::Ordered(lane, _) => match self.busy.get_mut(lane) {
+                Some(Holders::Readers(readers)) if *readers > 1 => *readers -= 1,
+                _ => {
+                    self.busy.remove(lane);
+                }
+            },
         }
         self.changed = true;
     }
@@ -119,18 +148,31 @@ impl RequestLanes {
         if self.alone || self.running >= MAX_IN_FLIGHT {
             return None;
         }
-        // Lanes with an older request still waiting: order within a lane.
-        let mut behind: HashSet<&Route> = HashSet::new();
+        // Lanes with an older request still waiting, and whether one of
+        // those changes something: order within a lane.
+        let mut behind: HashMap<&Lane, Access> = HashMap::new();
         for (index, waiting) in self.waiting.iter().enumerate() {
             match waiting.scope.route() {
                 // After everything read before it; nothing passes it.
                 Route::Alone => return (index == 0 && self.running == 0).then_some(index),
                 Route::Independent => return Some(index),
-                lane => {
-                    if !self.busy.contains(lane) && !behind.contains(lane) {
+                Route::Ordered(lane, access) => {
+                    let older = behind.get(lane).copied();
+                    let free = match (access, self.busy.get(lane), older) {
+                        // A writer waits for everything older on its lane.
+                        (Access::Exclusive, None, None) => true,
+                        (Access::Exclusive, _, _) => false,
+                        // A reader waits for the older writers only.
+                        (Access::Shared, Some(Holders::Writer), _) => false,
+                        (Access::Shared, _, Some(Access::Exclusive)) => false,
+                        (Access::Shared, _, _) => true,
+                    };
+                    if free {
                         return Some(index);
                     }
-                    behind.insert(lane);
+                    if older != Some(Access::Exclusive) {
+                        behind.insert(lane, *access);
+                    }
                 }
             }
         }

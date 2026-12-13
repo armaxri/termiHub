@@ -17,7 +17,6 @@ app (normal lane).
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest

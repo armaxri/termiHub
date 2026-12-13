@@ -7,14 +7,16 @@
 //! mapping, and the kill-result classification are all provided by the shared
 //! [`ExecProcessManager`](crate::monitoring::ExecProcessManager).
 //!
-//! The exec channel is opened on a dedicated SSH session cached behind an
+//! The exec channel runs on the tab's own connection when the shell lent it
+//! (#7424), so a one-time-code host is never asked for a second code.
+//! Otherwise it is opened on a dedicated SSH session cached behind an
 //! `Arc<Mutex<Option<…>>>` (mirroring [`SftpFileBrowser`](super::SftpFileBrowser)):
 //! the first list/kill connects, and subsequent operations reuse the same
 //! authenticated session so a 5-second process-table refresh does not re-run the
 //! SSH handshake (and never re-prompts for credentials) each tick. A transport
 //! failure drops the cached session and reconnects once.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use tokio::sync::Mutex;
 
@@ -23,48 +25,34 @@ use crate::errors::CoreError;
 use crate::monitoring::{ExecProcessManager, ProcessCommandOutput, ProcessExecSource};
 
 use super::exec::ssh_exec_with_stdin;
-use super::handler::{ForwardedChannelRegistry, SshSession};
-use super::jump_host::{connect_target, GatewayHold};
+use super::handler::SshSession;
+use super::side_session::{unattended_side_login, LentSession, OwnLogin};
 
-/// A connected SSH session for process operations, plus the resources that must
-/// outlive it (the pooled jump-host gateway and forwarded-channel registry keep
-/// a ProxyJump chain open, #939).
-struct Connected {
-    session: SshSession,
-    _registry: ForwardedChannelRegistry,
-    _gateway: Option<GatewayHold>,
-}
-
-/// A [`ProcessExecSource`] that runs commands over a cached SSH exec channel.
+/// A [`ProcessExecSource`] that runs commands over the tab's own connection
+/// when it is lent one (#7424), else over a cached login of its own.
 struct SshProcessExecSource {
     config: SshConfig,
-    state: Arc<Mutex<Option<Connected>>>,
+    state: Arc<Mutex<Option<OwnLogin>>>,
     /// The connection name scoped around the connect that built this source
     /// (#5943): its own later login's host-key prompt names it.
     prompt_connection_name: Option<String>,
+    /// The tab's own authenticated connection, when the shell lent it.
+    lent: Option<LentSession>,
 }
 
 impl SshProcessExecSource {
-    fn new(config: SshConfig) -> Self {
+    fn new(config: SshConfig, session: Option<Weak<SshSession>>) -> Self {
         Self {
             config,
             state: Arc::new(Mutex::new(None)),
             prompt_connection_name: super::prompt_owner::current_prompt_connection_name(),
+            lent: session.map(LentSession::new),
         }
     }
 
-    /// Establish a fresh session from the stored config.
-    async fn connect(&self) -> Result<Connected, CoreError> {
-        let (session, registry, gateway) = super::prompt_owner::with_prompt_connection_name(
-            self.prompt_connection_name.as_deref(),
-            connect_target(&self.config, None),
-        )
-        .await?;
-        Ok(Connected {
-            session,
-            _registry: registry,
-            _gateway: gateway,
-        })
+    /// Establish a login of its own, never prompting (#7424).
+    async fn connect(&self) -> Result<OwnLogin, CoreError> {
+        unattended_side_login(&self.config, self.prompt_connection_name.as_deref(), None).await
     }
 }
 
@@ -81,6 +69,12 @@ fn to_command_output(output: super::exec::SshExecOutput) -> ProcessCommandOutput
 #[async_trait::async_trait]
 impl ProcessExecSource for SshProcessExecSource {
     async fn exec(&self, command: &str) -> Result<ProcessCommandOutput, CoreError> {
+        // The tab's own connection: no login at all, and none once it ended.
+        if let Some(lent) = &self.lent {
+            let session = lent.get()?;
+            let output = ssh_exec_with_stdin(&session, command, "").await?;
+            return Ok(to_command_output(output));
+        }
         let mut guard = self.state.lock().await;
 
         // Connect lazily on first use so opening a session costs nothing until
@@ -112,11 +106,14 @@ impl ProcessExecSource for SshProcessExecSource {
 
 /// Build the SSH process manager for a connected host.
 ///
-/// Called from [`Ssh::connect`](super::Ssh) with a clone of the SSH config,
-/// mirroring how the monitoring provider and file browser are wired. The
+/// Called from [`Ssh::connect`](super::Ssh) with a clone of the SSH config and
+/// the tab's own connection (#7424), mirroring how the monitoring provider and file browser are wired. The
 /// returned manager connects lazily on the first list/kill.
-pub(crate) fn ssh_process_manager(config: SshConfig) -> ExecProcessManager {
-    ExecProcessManager::new(Arc::new(SshProcessExecSource::new(config)))
+pub(crate) fn ssh_process_manager(
+    config: SshConfig,
+    session: Option<Weak<SshSession>>,
+) -> ExecProcessManager {
+    ExecProcessManager::new(Arc::new(SshProcessExecSource::new(config, session)))
 }
 
 #[cfg(test)]
@@ -129,11 +126,11 @@ mod prompt_name_tests {
     async fn the_source_remembers_the_connection_name_it_was_built_under() {
         let named =
             crate::backends::ssh::prompt_owner::with_prompt_connection_name(Some("prod"), async {
-                SshProcessExecSource::new(SshConfig::default())
+                SshProcessExecSource::new(SshConfig::default(), None)
             })
             .await;
         assert_eq!(named.prompt_connection_name.as_deref(), Some("prod"));
-        let unnamed = SshProcessExecSource::new(SshConfig::default());
+        let unnamed = SshProcessExecSource::new(SshConfig::default(), None);
         assert_eq!(unnamed.prompt_connection_name, None);
     }
 }

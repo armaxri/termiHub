@@ -23,7 +23,8 @@ use crate::projection::{
 };
 use crate::test_support::{ClientCache, RecordingSink};
 use crate::transfers_projection::projection::{
-    fold_transfer_progress, publish_transfers, seed_target_is_live, TRANSFERS_REGION,
+    apply_client_seed, fold_transfer_progress, publish_transfers, seed_target_is_live,
+    TRANSFERS_REGION,
 };
 use crate::transfers_projection::store::{
     TransferProgress, TransferQueueState, TransferSeed, TransferStore,
@@ -84,9 +85,7 @@ fn registry_for(store: Arc<TransferStore>) -> HandlerRegistry {
     registry.route("transfer.seed", move |intent, projector| {
         let seed: TransferSeed = parse_field(intent, "seed")?;
         // No `TransferRegistry` is managed here, so the liveness gate admits it.
-        if seed_target_is_live(None, &seed.id) {
-            s.seed(&seed, NOW);
-        }
+        apply_client_seed(&s, None, &seed, NOW);
         Ok(publish_transfers(projector, &s))
     });
     let s = store.clone();
@@ -786,8 +785,36 @@ fn a_late_seed_after_completion_and_removal_does_not_resurrect_the_row() {
     registry.drop_entry("t1");
     store.remove("t1");
 
-    if seed_target_is_live(Some(&registry), "t1") {
-        store.seed(&seed("t1"), NOW);
-    }
+    apply_client_seed(&store, Some(&registry), &seed("t1"), NOW);
     assert!(store.get("t1").is_none(), "no stuck queued row");
+}
+
+/// #7310: a small download finishes, its terminal fold makes the row, and only
+/// then does the seed land. The engine no longer runs it, so the seed may not
+/// insert a row, but it still gives the finished row its local destination so
+/// the file browser offers "Open in File Manager".
+#[test]
+fn a_late_seed_after_completion_still_gives_the_row_its_local_destination() {
+    let registry = registry_with("t1");
+    let store = TransferStore::new();
+    store.progress(&progress("t1", "completed", 1000), NOW);
+    let handle = registry.get("t1").expect("live");
+    handle.transition(crate::files::transfer::TransferEvent::Activate);
+    handle.transition(crate::files::transfer::TransferEvent::Complete);
+    assert!(!seed_target_is_live(Some(&registry), "t1"));
+
+    let mut late = seed("t1");
+    late.local_path = Some("/home/me/Downloads/data.csv".to_string());
+    apply_client_seed(&store, Some(&registry), &late, NOW + 1);
+
+    let entry = store.get("t1").expect("the finished row stays");
+    assert_eq!(entry.state, TransferQueueState::Completed);
+    assert_eq!(
+        entry.local_path.as_deref(),
+        Some("/home/me/Downloads/data.csv")
+    );
+    assert_eq!(
+        store.snapshot()["queue"]["t1"]["localPath"],
+        json!("/home/me/Downloads/data.csv")
+    );
 }

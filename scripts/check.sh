@@ -120,6 +120,19 @@ else
 fi
 
 echo ""
+echo "=== System-test harness: undefined names (ruff) ==="
+# Pyflakes checks over tests/system with the ruff pinned in its uv.lock (#7396).
+if command -v uv >/dev/null 2>&1; then
+    if (cd tests/system && uv run --frozen --only-group lint ruff check --no-cache); then
+        echo "PASS"
+    else
+        FAILED=1
+    fi
+else
+    echo "SKIP: uv not installed (https://docs.astral.sh/uv/); CI runs this check"
+fi
+
+echo ""
 echo "=== cross-rs pin consistency ==="
 # .github/cross-version is the only cross-rs pin; CI installs via setup-cross (#4360).
 if node scripts/internal/check-cross-version.mjs; then

@@ -118,7 +118,9 @@ class TestOsMacAppLifecycle(
         # Each window that would lose a live session answers for itself.
         for driver in (second, self.driver):
             self.wait(lambda d=driver: d.exists(CLOSE_DIALOG), what="the quit dialog")
-            driver.click(CLOSE_DIALOG_END)
+            # The last confirm quits the app, which may close the socket
+            # before the click's reply is sent.
+            driver.click_ending_app(CLOSE_DIALOG_END)
         self._wait_quit()
         self.restart_app()
         self.ensure_terminal()
@@ -140,7 +142,7 @@ class TestOsMacAppLifecycle(
 
         osi.key("cmd+q")
         self._quit_dialog()
-        self.driver.click(CLOSE_DIALOG_END)
+        self.driver.click_ending_app(CLOSE_DIALOG_END)
         self._wait_quit()
 
         self.restart_app()
@@ -166,7 +168,7 @@ class TestOsMacAppLifecycle(
 
         self._send("quit")
         self._quit_dialog()
-        self.driver.click(CLOSE_DIALOG_END)
+        self.driver.click_ending_app(CLOSE_DIALOG_END)
         self._wait_quit()
 
         self.restart_app()

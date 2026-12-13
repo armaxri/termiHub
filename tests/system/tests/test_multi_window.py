@@ -276,7 +276,7 @@ class TestLastWindowQuitPolicy(ProjectionHarness, TerminalUi, SettingsUi, System
         assert not self.driver.exists(CLOSE_DIALOG_MOVE)
         # Without a move, the rows show the close outcome (#6474).
         assert self.driver.exists(CLOSE_DIALOG_TERMINATE_ROW), "local shell should read 'ended'"
-        self.driver.click(CLOSE_DIALOG_END)
+        self.driver.click_ending_app(CLOSE_DIALOG_END)
 
         self.driver.wait_until_closed()
         self.wait(lambda: not self.app.is_running(), what="the app process to exit")

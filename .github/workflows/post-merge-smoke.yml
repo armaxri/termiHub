@@ -1,0 +1,226 @@
+name: Post-merge Smoke (Linux)
+
+# A small real-app smoke after each merge (#7310, audit 2026-12 T-03;
+# maintainer decision 2026-12-11).
+#
+# Deliberate app changes kept breaking the real-app lanes, and each break was
+# found by a later nightly, never close to the change (#6691, #7036, ef6f6bb8a).
+# This lane runs the tests marked `smoke` (one or two per major surface, see
+# docs/testing.md -> "Post-merge smoke") against the app Dev Build already built
+# for the merged commit, so a drift shows within the hour with a short commit
+# range. It is not a per-PR check: that would need an app build on every PR
+# (lean PR lane).
+#
+# It builds nothing. dev-build.yml's `test-app-build` job stages the debug app
+# with the test bridge as the workflow artifact `test-app-linux-x64`, and its
+# `test-app-smoke-dispatch` job starts this workflow with that run's id. No
+# Docker fixture, no agent, no Rust or pnpm: about 10 runner-minutes.
+#
+# Triggers:
+#   * workflow_dispatch with `dev_build_run_id` — from Dev Build, after each
+#     develop push that changed app or test code.
+#   * workflow_dispatch without it — the daily dispatch of
+#     scheduled-dispatch.yml (registry: scripts/internal/scheduled-lanes.mjs),
+#     and a manual run. Takes the newest develop test app. It keeps the lane
+#     graded on a quiet day, and on a day when newer pushes cancelled every Dev
+#     Build before it could dispatch.
+#   * push (this file or the resolver changed) — registers the workflow with
+#     GitHub, which a dispatch of a file that is not on main needs (#4277), and
+#     proves the change against the newest test app. Before the first Dev Build
+#     with a test app has finished there is none: the run then does nothing and
+#     is green. Only dispatched runs count for the heartbeat.
+#
+# The test app is taken only from a `push` run of dev-build.yml on develop in
+# this repository (scripts/internal/test-app-artifact.mjs): this job executes
+# what it downloads. The job checks out the commit that app was built from, so
+# the harness always matches the app.
+on:
+  workflow_dispatch:
+    inputs:
+      dev_build_run_id:
+        description: "Dev Build run to take the test app from (empty = the newest on develop)"
+        type: string
+        default: ""
+  push:
+    branches: [develop]
+    paths:
+      - ".github/workflows/post-merge-smoke.yml"
+      - "scripts/internal/test-app-artifact.mjs"
+
+# Never cancelled: a newer dispatch replaces only a pending run, so every smoke
+# that started finishes and names its commit (CI strategy 2026-12-08).
+concurrency:
+  group: post-merge-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+# Report only: read the repository, write nothing.
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Real-app smoke (linux-x64)
+    # The SAME image as dev-build.yml's test-app-build: the app links that
+    # image's glibc and WebKitGTK (test-app-artifact.test.mjs pins the three).
+    runs-on: ubuntu-24.04
+    # About 10 minutes; the ceiling bounds a hung app (the harness' hang guard
+    # bounds each test phase).
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      # Reads Dev Build's runs and downloads its artifact.
+      actions: read
+
+    env:
+      # The headless WebKitGTK knobs of the nightly's Linux leg
+      # (system-integration.yml explains each, #2646).
+      WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+      WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+      NO_AT_BRIDGE: "1"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      GALLIUM_DRIVER: "llvmpipe"
+      WEBKIT_DEBUG: "Process"
+      G_MESSAGES_DEBUG: "all"
+
+    steps:
+      # develop's resolver first; the tree under test is checked out below.
+      - name: Checkout the resolver
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+
+      # Dependency-free script: no pnpm install needed.
+      - name: Find the test app
+        id: app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.dev_build_run_id }}
+          ALLOW_MISSING: ${{ github.event_name == 'push' && '--allow-missing' || '' }}
+        run: |
+          args=(--repo "$GITHUB_REPOSITORY" --branch develop)
+          if [ -n "$RUN_ID" ]; then args+=(--run-id "$RUN_ID"); fi
+          if [ -n "$ALLOW_MISSING" ]; then args+=("$ALLOW_MISSING"); fi
+          node scripts/internal/test-app-artifact.mjs resolve "${args[@]}"
+
+      - name: Checkout the commit the test app was built from
+        if: steps.app.outputs.found == 'true'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ steps.app.outputs.sha }}
+          persist-credentials: false
+
+      - name: Setup uv
+        if: steps.app.outputs.found == 'true'
+        # uv version comes from .github/uv-version (#1552, WA-CI-017).
+        uses: ./.github/actions/setup-uv
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: tests/system/uv.lock
+
+      - name: Make apt retry downloads
+        if: steps.app.outputs.found == 'true'
+        uses: ./.github/actions/apt-retries
+
+      # What the app needs to RUN headless, not to build: the WebKitGTK/GTK
+      # libraries (through the -dev packages, whose names are the same on every
+      # Ubuntu release), software GL, a virtual display and a session bus.
+      # gnome-keyring + libsecret-tools back the one OS credential store test.
+      - name: Install the app's runtime dependencies
+        if: steps.app.outputs.found == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libasound2-dev \
+            libgl1-mesa-dri \
+            dbus-x11 \
+            xvfb \
+            gnome-keyring \
+            libsecret-tools
+
+      # WebKitGTK's sandbox needs an unprivileged user namespace, which the
+      # image's AppArmor policy blocks; without this the page never loads and
+      # every test fails with "no app connected to the bridge" (#2646).
+      - name: Relax AppArmor unprivileged-userns restriction (#2646)
+        if: steps.app.outputs.found == 'true'
+        run: |
+          set -euo pipefail
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          else
+            echo "kernel.apparmor_restrict_unprivileged_userns absent; nothing to relax"
+          fi
+
+      - name: Download the test app
+        if: steps.app.outputs.found == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: test-app-linux-x64
+          run-id: ${{ steps.app.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/test-app
+
+      # The archive keeps repository-relative paths, so the app lands at
+      # target/debug/termihub, where the harness looks for it.
+      - name: Unpack the test app
+        if: steps.app.outputs.found == 'true'
+        env:
+          APP_SHA: ${{ steps.app.outputs.sha }}
+        run: |
+          set -euo pipefail
+          tar --zstd -xf "$RUNNER_TEMP/test-app/test-app-linux-x64.tar.zst"
+          cat test-app-info.json
+          grep -q "\"sha\": \"$APP_SHA\"" test-app-info.json || {
+            echo "::error::the test app was not built from $APP_SHA"
+            exit 1
+          }
+          test -x target/debug/termihub
+
+      # -m "integration and smoke": the smoke subset only.
+      # Skip guard lane `smoke-linux`: its skip budget is 0, so a smoke test
+      # that skips (a missing tool, a fixture that crept in) fails the lane, as
+      # does a run that collected nothing.
+      # --reruns 1 with a rerun budget of 1 (tests/system/rerun-budget.d/): one
+      # test may pass on its single retry (Xvfb render timing); a second one
+      # fails the lane, and so does a test that fails twice.
+      # -n 1 --dist loadscope and dbus-run-session: as in the nightly's Linux
+      # leg (hang guard, #4315; session bus, #2646).
+      - name: Run the smoke (headless via Xvfb)
+        if: steps.app.outputs.found == 'true'
+        env:
+          TERMIHUB_SKIP_GUARD_LANE: smoke-linux
+        run: >-
+          xvfb-run -a dbus-run-session -- ./tests/system/pytest.sh
+          -m "integration and smoke" -n 1 --dist loadscope -v --durations=25
+          --reruns 1 --reruns-delay 1 -r aR --rerun-show-tracebacks
+
+      - name: Name the graded commit
+        if: always() && steps.app.outputs.found == 'true'
+        env:
+          APP_SHA: ${{ steps.app.outputs.sha }}
+          APP_RUN: ${{ steps.app.outputs.run_id }}
+        run: |
+          {
+            echo "### Post-merge smoke"
+            echo ""
+            echo "- Commit: [\`${APP_SHA::7}\`]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$APP_SHA)"
+            echo "- Test app: [Dev Build run $APP_RUN]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$APP_RUN)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload failure artifacts
+        if: failure() && steps.app.outputs.found == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: post-merge-smoke-artifacts
+          path: tests/system/artifacts/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -15,7 +15,11 @@
 //!
 //! Each round is attributed to the **owner** (the desktop `connect_id`) of the
 //! `connection.create` it belongs to (#3437, see
-//! [`AgentPromptActivity::begin_owned_create`]) and shown under that owner, so
+//! [`AgentPromptActivity::begin_owned_create`]): the create the round names by
+//! its JSON-RPC id (`createId`, #7409) — creates run side by side on the agent,
+//! so with two connects waiting the round shows on the tab whose connect asked
+//! — or, from an agent that names none, the earliest create in flight. It is
+//! shown under that owner, so
 //! closing the connecting tab cancels it through
 //! [`SshKeyboardInteractivePrompter::cancel_owned_by`](crate::session::ssh_keyboard_interactive::SshKeyboardInteractivePrompter::cancel_owned_by)
 //! — which answers the agent with `responses: null` and the agent aborts the
@@ -48,6 +52,11 @@ use crate::session::ssh_keyboard_interactive::with_prompt_owner;
 
 /// The answer to send back: one response per prompt, or `None` = cancel.
 pub(crate) type KiResponses = Option<Vec<Zeroizing<String>>>;
+
+/// The JSON-RPC id a request went out with, set by the agent I/O task when it
+/// writes the request; `0` until then. Lets the desktop cancel an owned
+/// `connection.create` by its id (`request.cancel`, #7397).
+pub(crate) type SentRequestId = Arc<AtomicU64>;
 
 /// Where the relay sends an answer (the agent I/O task's command channel in
 /// production; a recorder in tests).
@@ -96,6 +105,7 @@ impl AgentPromptActivity {
     /// before the request is sent, so a round it raises finds its owner.
     pub(crate) fn begin_owned_create(self: &Arc<Self>, owner: &str) -> OwnedCreateGuard {
         let seq = self.next_create.fetch_add(1, Ordering::SeqCst);
+        let sent_id = SentRequestId::default();
         self.owned_creates
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -103,20 +113,53 @@ impl AgentPromptActivity {
                 seq,
                 owner: owner.to_string(),
                 cancelled: false,
+                sent_id: sent_id.clone(),
             });
         OwnedCreateGuard {
             activity: self.clone(),
             seq,
+            sent_id,
         }
     }
 
-    /// The owner of the round the agent is raising now: the **earliest**
-    /// in-flight owned create (#3437). The agent's transport loop runs one
-    /// request at a time (only `ssh.keyboard_interactive.respond` is let past
-    /// an in-flight request), so the create it is executing — the one whose
-    /// SSH connect asks for a code — is the oldest one still awaiting its
-    /// response. `None` when no owned create is in flight (the round is left
-    /// unowned, never mis-attributed to a tab).
+    /// The JSON-RPC ids of the in-flight creates owned by `owner` that have
+    /// gone out to the agent (#7397), for `request.cancel`.
+    pub(crate) fn sent_ids_of(&self, owner: &str) -> Vec<u64> {
+        self.owned_creates
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .filter(|c| c.owner == owner)
+            .map(|c| c.sent_id.load(Ordering::SeqCst))
+            .filter(|id| *id != 0)
+            .collect()
+    }
+
+    /// The owner of a round that names the `connection.create` it belongs to
+    /// by its JSON-RPC id (#7409): the in-flight owned create sent with that
+    /// id. `None` when no owned create went out with it — an unowned create
+    /// (a probe) or one already answered — so the round is left unowned,
+    /// never attributed to another tab.
+    pub(crate) fn owner_of_create(&self, create_id: &Value) -> Option<RoundOwner> {
+        let id = create_id.as_u64().filter(|id| *id != 0)?;
+        self.owned_creates
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|c| c.sent_id.load(Ordering::SeqCst) == id)
+            .map(|c| RoundOwner {
+                owner: c.owner.clone(),
+                cancelled: c.cancelled,
+            })
+    }
+
+    /// The owner of the round an agent that does not name the create raises
+    /// (before protocol 0.60.0): the **earliest** in-flight owned create
+    /// (#3437). Exact for an agent that runs one request at a time, where the
+    /// create it executes is the oldest one still awaiting its response; a
+    /// best guess for one that runs creates side by side, which is why newer
+    /// agents name the create ([`owner_of_create`](Self::owner_of_create)).
+    /// `None` when no owned create is in flight (the round is left unowned).
     pub(crate) fn current_owner(&self) -> Option<RoundOwner> {
         self.owned_creates
             .lock()
@@ -131,7 +174,9 @@ impl AgentPromptActivity {
     /// Mark every in-flight create owned by `owner` cancelled (#3437), so a
     /// round it raises after the tab closed — the prompt notification may still
     /// be on the wire — is answered `null` instead of opening a dialog. Returns
-    /// whether such a create was in flight.
+    /// whether such a create was in flight. An agent that serves
+    /// `request.cancel` is also sent one per [`sent_ids_of`](Self::sent_ids_of)
+    /// (#7397), which ends the connect itself.
     pub(crate) fn cancel_owner(&self, owner: &str) -> bool {
         let mut found = false;
         for c in self
@@ -171,6 +216,8 @@ struct OwnedCreate {
     /// The owning connect was cancelled (its tab closed): any further round
     /// this create raises is answered `null` at once instead of shown.
     cancelled: bool,
+    /// The id the create went out with (#7397).
+    sent_id: SentRequestId,
 }
 
 /// The owner a relayed round is attributed to (#3437).
@@ -186,6 +233,14 @@ pub(crate) struct RoundOwner {
 pub(crate) struct OwnedCreateGuard {
     activity: Arc<AgentPromptActivity>,
     seq: u64,
+    sent_id: SentRequestId,
+}
+
+impl OwnedCreateGuard {
+    /// Where the I/O task records the id this create goes out with (#7397).
+    pub(crate) fn sent_id(&self) -> SentRequestId {
+        self.sent_id.clone()
+    }
 }
 
 impl Drop for OwnedCreateGuard {
@@ -312,7 +367,11 @@ impl AgentKiPromptRelay {
         );
         // Attribute the round to the connect it belongs to (#3437) so closing
         // that tab cancels it; the prompter records it via the task-local scope.
-        let owner = self.activity.current_owner();
+        // A round naming its create goes to that create's tab (#7409).
+        let owner = match &n.create_id {
+            Some(create_id) => self.activity.owner_of_create(create_id),
+            None => self.activity.current_owner(),
+        };
         if owner.as_ref().is_some_and(|o| o.cancelled) {
             debug!(host = %request.host, "agent-relayed prompt of a cancelled connect; cancelling");
             (self.respond)(request_id, None);

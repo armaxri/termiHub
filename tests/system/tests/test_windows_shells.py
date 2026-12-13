@@ -52,6 +52,7 @@ from termihub_harness import timing
 from termihub_harness.git_bash import detect_git_bash
 from termihub_harness.output_stream import consecutive_runs
 from termihub_harness.shell import is_absolute_path
+from termihub_harness.ui.files import drive_letter_of, is_drive_root
 from termihub_harness.wsl import detect_wsl_distros
 
 pytestmark = pytest.mark.integration

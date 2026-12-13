@@ -507,6 +507,39 @@ graph LR
 
 The agent was recently refactored into a **thin proxy** over the core `ConnectionType` registry. All session lifecycle methods now use the `connection.*` JSON-RPC namespace (`connection.create`, `connection.attach`, `connection.detach`, `connection.input`, `connection.resize`, `connection.close`, `connection.list`). The agent's dispatcher routes these generically through the registry — no connection-type-specific dispatch code. See [Remote Protocol](remote-protocol.md) for the full specification and [Agent Concept](concepts/implemented/agent.html) for the design vision.
 
+#### Serial first-bytes trace
+
+To find where the first bytes of an agent-hosted serial session get lost (#7440), each hop can log
+what it saw at the start of the session: `core::session::serial_trace`. It is off unless asked for.
+
+- **What is logged.** Per serial session and trace point: the first 128 bytes, in at most 16
+  records, during the first 3 s after the hop opened the session. Each record is one `debug` event
+  on the target `serial_trace` with `point`, `dir` (`in` towards the port, `out` from it),
+  `session`, `t_ms` (since the hop opened the session), `offset`, `len`, `shown` and `bytes`.
+  Printable ASCII is logged as is; everything else is escaped (`\r`, `\n`, `\xNN`).
+- **Points.** `core.port_write` / `core.port_read` (the port's file descriptor; `session` is the
+  port path). `daemon.input`, `daemon.output` (pushed to the ring buffer), `daemon.live`
+  (forwarded to the attached worker), `daemon.replay`. `worker.input`, `worker.output`,
+  `worker.replay`. `desktop.input`, `desktop.input_dropped` (the agent transport was
+  reconnecting), `desktop.output`, `desktop.output_unrouted` (no route for the session yet),
+  `desktop.pump`. Output in `daemon.output` but not in `daemon.live` came while no worker was
+  attached. The agent and desktop records use the agent's session id.
+- **Passwords.** Serial input can carry passwords (a console login typed right after the port
+  opens). So the trace runs only when a filter names the target at `debug` on top of a quieter
+  default, e.g. `info,serial_trace=debug`. A blanket `debug` (the Settings log level,
+  `TERMIHUB_FILE_LOG=debug`) does not turn it on. Turn it on only for a diagnostic run, and treat
+  those logs as holding up to 128 bytes of what was typed per session.
+- **Switching it on.** Desktop: start the app with `TERMIHUB_FILE_LOG=info,serial_trace=debug`;
+  records land in `termihub.log` in the app's log dir (`$TERMIHUB_LOG_DIR` when set). Agent: the
+  desktop starts it over SSH exec without an environment, so the agent's file sink also reads its
+  filter from `<config-dir>/log-filter` (first line that is not blank or a `#` comment) when
+  `TERMIHUB_AGENT_FILE_LOG` is unset. Write `info,serial_trace=debug` to
+  `~/.config/termihub-agent/log-filter` before the agent connects; the worker and each session
+  daemon started after that log to their own `~/.config/termihub-agent/logs/` files
+  (`termihub-agent-stdio-<pid>.log`, `termihub-agent-daemon-<pid>.log`). Remove the file afterwards.
+- **Cost when off.** No trace is allocated; the per-session registry the worker and the desktop
+  use stays empty and answers from one atomic load.
+
 ### Level 3: ConnectionType Architecture
 
 The core abstraction is the `ConnectionType` trait in `termihub-core`. Every connection backend — local shell, SSH, serial, telnet, Docker, WSL — implements this trait. The desktop and agent both populate a `ConnectionTypeRegistry` at startup with factory functions for each available type. The frontend never hardcodes knowledge of specific backends; it discovers available types via the registry's schemas and renders forms dynamically.
@@ -3234,15 +3267,34 @@ STREAM` and `MDTM` are supported, and `SIZE` + `MDTM` fingerprint the remote
   `core/src/backends/ssh/sftp_replace.rs`) after copying the replaced file's
   mode onto it; FTP uses `RNFR`/`RNTO` when the server lets `RNTO` replace an
   existing file (probed once per server, `core/src/backends/ftp/replace.rs`).
+  An agent-hosted end does it through the agent (#7361): the ranged executor
+  asks `RangedTransferTarget::plan_replace` before the first byte and
+  `replace` after the last, which the desktop sends as
+  `connection.files.rename` with `replace` (protocol 0.57.0, capability
+  `fileReplace`); on its own host the agent answers from
+  `core/src/files/replace.rs`, a `rename(2)` within the destination's folder
+  that keeps the replaced file's mode. For an SSH session the agent itself
+  opens to another machine (#7370) the agent forwards both calls to the
+  session daemon (`replace_plan` / `replace` in
+  `agent/src/daemon/files_rpc.rs`, advertised by the daemon's
+  `CAP2_FILE_REPLACE` bit), where the session's SFTP browser answers them
+  with the same posix-rename plan as a direct SFTP upload.
   A Docker container does it with two `docker exec` scripts (#7360,
   `core/src/backends/docker/transfer.rs`): one plans the upload before any
   byte is written (it creates the partial to prove the folder allows it), the
   other copies the replaced file's mode (and, where allowed, its owner) onto
-  the partial and `mv -f`s it over the destination.
+  the partial and `mv -f`s it over the destination (`core/src/files/replace_sh.rs`).
+  A Docker session an agent opens answers the session daemon with the same
+  two scripts, and a WSL session runs them inside its distribution with
+  `wsl.exe --exec sh` (#7375): the `\\wsl$` share the partial is written
+  through reports no hard-link count, so only the distribution can tell a
+  file with a second name apart.
   Where that is not possible — no posix-rename, a symlinked or hard-linked
-  destination, a folder that refuses the partial, an FTP server that will not
-  rename over a file, an agent-hosted end (the agent protocol has no
-  replacing rename yet) — the transfer writes in place as before, its row is
+  destination, a file that is not writable on an agent host, a folder that
+  refuses the partial, an FTP server that will not rename over a file, an
+  agent without `fileReplace`, an FTP session the agent itself opens to
+  another machine, a WSL distribution that cannot be asked, or a session daemon started by an agent from
+  before #7370 — the transfer writes in place as before, its row is
   flagged `inPlace`, and its Cancel control says the remote file may be left
   partly written. Either way a cancel removes only what the transfer created
   (the partial, or a destination that was not there), never the user's file.
@@ -3380,7 +3432,10 @@ stateDiagram-v2
   tunnel that comes back. It starts only the machine the service is stored for. A start the user
   presses is refused with the reason instead.
 - **A stop wins.** It is owed until the agent confirms it, across a move or a delete of the service,
-  and nothing that starts by itself undoes it. A stop during a start is honoured when it ends.
+  and nothing that starts by itself undoes it. A stop during a start of a server or HTTP monitor
+  whose request is out to the agent is sent at once (#7432): the agent cancels the start, or stops
+  what it started, and the desktop stops it there once more when the start ran. Otherwise (a tunnel,
+  or a stop before the request goes out) it is honoured when the start ends.
 - **One start at a time.** A start, a wait and what may run there exclude each other, under one
   lock. An answer about an earlier run of the same service is dropped by its sequence number.
 - **A start without an answer** may have worked. `running: false` ends that doubt only after 30 s.
@@ -3507,7 +3562,8 @@ flowchart LR
   process holds never surfaces. Pre-binding 16k ports per server was not viable on a desktop.
   The libunftp-side range leaves out the public control port, because libunftp tells control
   from data connections by the PROXY destination port.
-- **EPSV.** libunftp answers `EPSV` with `502` in proxy mode. So the relay sends libunftp `PASV`
+- **EPSV.** The relay reads the reserved port from libunftp's `227` reply (and libunftp before
+  0.27.1 answered `EPSV` with `502` in proxy mode). So the relay sends libunftp `PASV`
   for a bare `EPSV` (or `EPSV 1`/`EPSV 2`) and turns the resulting `227` into a `229`. IPv6 clients
   need EPSV, as RFC 2428 requires. `EPSV ALL` is passed through unchanged. PROXY v1 headers
   carry only `TCP4` in libunftp, so an IPv6 client's header carries `0.0.0.0`.
@@ -3521,8 +3577,8 @@ flowchart LR
   relay binds each session's loopback listener itself and hands it to libunftp
   (`Server::listen_with_listener`, upstream since libunftp 0.26.0), so no other process can take
   the port between picking and binding it. And libunftp only serves connections whose peer
-  address the relay recorded (`ServerBuilder::proxy_protocol_peer_filter`, the vendored fork's
-  only delta since the 0.27.0 re-base, #7282). The relay's `BackendDialer`
+  address the relay recorded (`ServerBuilder::proxy_protocol_peer_filter`, upstream since libunftp
+  0.27.1, which retired the vendored fork, #7442). The relay's `BackendDialer`
   binds each outbound socket (control and data) to an ephemeral loopback port, records that
   address, and only then connects. The filter allows each recorded address once. Any other
   connection is closed before libunftp reads a byte, and is logged (`CONTROL` / `rejected`,
@@ -3550,9 +3606,9 @@ fresh TLS) to libunftp on loopback. Passing TLS through to libunftp would lose t
   could in principle bind the same address in the microseconds between the relay's bind and its
   connect. It would also have to connect first, and it needs code execution on the host (as the
   same user, under Windows' default socket security). Each recorded address is allowed once.
-- libunftp 0.23.1's PROXY header reader spun on a connection that closes before a newline. The
-  vendored fork ended it at EOF (#4099), and upstream released the same fix in 0.24.0, which
-  the fork is now based on (#5119). Since #4100, only relay-opened connections reach the header
+- libunftp 0.23.1's PROXY header reader spun on a connection that closes before a newline. A
+  since-retired vendored fork ended it at EOF (#4099), and upstream released the same fix in
+  0.24.0 (#5119). Since #4100, only relay-opened connections reach the header
   reader at all.
 
 ---

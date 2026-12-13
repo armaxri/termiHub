@@ -310,7 +310,41 @@ use termihub_core::monitoring::{
 /// name one session, forward stream, monitored host or tool run stay in
 /// order, and so do each resource's notifications. A desktop of any version
 /// matches responses by id.
-const AGENT_PROTOCOL_VERSION: &str = "0.56.0";
+/// Bumped to 0.57.0 for the additive `replace` / `plan` params of
+/// `connection.files.rename` and the matching `capabilities.fileReplace`
+/// flag (#7361): an upload writes a hidden partial and the agent moves it
+/// over the destination in one step, so a stopped upload never leaves the
+/// file half written. An older desktop never sends them; an older agent is
+/// never sent them and its uploads write in place.
+/// Bumped to 0.58.0 for a behaviour change with no new message (#7365):
+/// requests that name no session, forward stream, monitored host or tool
+/// run no longer share one lane. Each waits only for the earlier requests
+/// that work on the same thing — one connection's files or processes, one
+/// tunnel, one service instance, the saved connections — and read-only
+/// listings run beside anything. No request passes an earlier one of its
+/// own lane, and responses were already matched by id. The same version
+/// forwards the `replace` / `plan` of `connection.files.rename` to session
+/// daemons (#7370), so an SSH session the agent hosts stages uploads; the
+/// request is 0.57.0's.
+/// Bumped to 0.59.0 for the additive `request.cancel` and the matching
+/// `capabilities.requestCancel` flag (#7397): the desktop cancels a
+/// `connection.create` in flight — one waiting for a one-time code, say — and
+/// the agent tears the half-made connection down and answers the create with
+/// `REQUEST_CANCELLED`. `agent.shutdown`, and the desktop going away, cancel
+/// every connect in flight instead of waiting for it. An older desktop never
+/// sends the request; an older agent is never sent it.
+/// Bumped to 0.60.0 for the additive `createId` of
+/// `ssh.keyboard_interactive.prompt` (#7409): a round that a
+/// `connection.create`'s connect asks names that create by its JSON-RPC id, so
+/// with creates running side by side the desktop shows it on the tab that
+/// asked. An older desktop ignores the member; with an older agent the desktop
+/// keeps attributing a round to its earliest create in flight.
+/// Bumped to 0.61.0 for a behaviour change (#7429): a slow `service.start`
+/// no longer holds up requests for other service instances, a
+/// `service.status` of an instance still starting reports `starting`, and a
+/// `service.stop` cancels a start of its instance in flight instead of
+/// waiting for it; the start answers `REQUEST_CANCELLED`. No new message.
+const AGENT_PROTOCOL_VERSION: &str = "0.61.0";
 
 /// The chmod / chown / symlink operations the agent host's own file system
 /// performs (#4601) — exactly what [`LocalFileBrowser`] answers, which backs
@@ -732,6 +766,14 @@ impl crate::io::transport::RequestHandler for AgentHandler {
             .map(|session| session.id)
             .collect()
     }
+
+    async fn cancel_service_start(&self, instance_id: &str) {
+        // Only for a connection that may stop services: an uninitialized one's
+        // stop is refused, so it must not cancel anything either.
+        if self.services_attached.load(Ordering::Acquire) {
+            self.service_registry.cancel_start(instance_id).await;
+        }
+    }
 }
 
 // ── Error helpers ──────────────────────────────────────────────────
@@ -972,6 +1014,7 @@ async fn get_tunnel_registry(
 fn register_all(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<()> {
     register_initialize(module)?;
     register_connection_create(module)?;
+    register_request_cancel(module)?;
     register_connection_list(module)?;
     register_connection_list_host_sessions(module)?;
     register_connection_close(module)?;
@@ -1226,6 +1269,8 @@ fn register_initialize(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
                 serial_port_rescan: true,
                 host_addresses: true,
                 file_truncate: true,
+                file_replace: true,
+                request_cancel: true,
             },
         };
         result.to_wire_value(&negotiated_version).map_err(|e| {
@@ -1239,6 +1284,19 @@ fn register_initialize(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::R
 }
 
 // ── connection.* ──────────────────────────────────────────────────
+
+/// `request.cancel` (#7397) is answered by the transport loop, which holds
+/// the cancel signals of the creates in flight. A call that reaches the
+/// dispatcher (a test, a direct call) has nothing in flight to cancel.
+fn register_request_cancel(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<()> {
+    module.register_method(pm::REQUEST_CANCEL, |params, _ctx, _ext| {
+        let _: pm::RequestCancelParams = params
+            .parse()
+            .map_err(|e| invalid_params(pm::REQUEST_CANCEL, e))?;
+        Ok::<_, ErrorObjectOwned>(json!(pm::RequestCancelResult { cancelled: false }))
+    })?;
+    Ok(())
+}
 
 fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<()> {
     module.register_async_method(pm::CONNECTION_CREATE, |params, ctx, _ext| async move {
@@ -1296,6 +1354,12 @@ fn register_connection_create(module: &mut RpcModule<Mutex<HandlerState>>) -> an
                     rpc_err(errors::SECOND_FACTOR_FAILED, msg)
                 }
                 SessionCreateError::ConnectFailed(failure) => connect_failed_err(failure),
+                // Cancelled in flight (#7397): its own code, so the desktop
+                // shows the connect as cancelled rather than failed.
+                SessionCreateError::Cancelled => rpc_err(
+                    errors::REQUEST_CANCELLED,
+                    SessionCreateError::Cancelled.to_string(),
+                ),
             })?;
 
         // The join line: pairs the desktop's correlation id with the agent's
@@ -2314,8 +2378,15 @@ fn register_files_rename(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow:
                 .map_err(|e| invalid_params("connection.files.rename", e))?;
 
             let browser =
-                resolve_file_browser(&session_manager, &connection_store, p.connection_id).await?;
+                resolve_file_browser(&session_manager, &connection_store, p.connection_id.clone())
+                    .await?;
 
+            if p.replace {
+                return file_ranges::replace(browser.as_ref(), &p).await;
+            }
+            if p.plan {
+                return Err(rpc_err(errors::INVALID_PARAMS, "plan needs replace"));
+            }
             browser
                 .rename(&p.old_path, &p.new_path)
                 .await
@@ -2768,7 +2839,13 @@ fn register_service_start(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow
         let snapshot = registry
             .start(&p.instance_id, &p.service_id, p.config)
             .await
-            .map_err(|e| rpc_err(errors::SERVICE_START_FAILED, e.to_string()))?;
+            .map_err(|e| match e {
+                // Stopped while it started (#7429): cancelled, not failed.
+                termihub_core::service::ServiceError::Cancelled(_) => {
+                    rpc_err(errors::REQUEST_CANCELLED, e.to_string())
+                }
+                e => rpc_err(errors::SERVICE_START_FAILED, e.to_string()),
+            })?;
         to_result_value(&ServiceStartResult {
             status: snapshot.status,
             state: snapshot.state,
@@ -4386,11 +4463,17 @@ mod tests {
     /// and 0.52.0 the optional `details` of `serial.list_ports` (#6932),
     /// 0.53.0 the optional `waiting_for_device` of `connection.reconnect` (#7111),
     /// 0.54.0 `agent.cancel_deferred_update` (#7126), 0.55.0 session
-    /// output written while a request is in flight (#7301), and 0.56.0
-    /// requests served side by side (#7343, #7344).
+    /// output written while a request is in flight (#7301), 0.56.0
+    /// requests served side by side (#7343, #7344), 0.57.0 the
+    /// replacing `connection.files.rename` with its `fileReplace`
+    /// capability (#7361), 0.58.0 session-less requests ordered only
+    /// with what they work on (#7365), 0.59.0 `request.cancel` with its
+    /// `requestCancel` capability (#7397), 0.60.0 the `createId` of a
+    /// relayed prompt round (#7409), and 0.61.0 a `service.stop` that cancels
+    /// a start in flight (#7429).
     #[tokio::test]
     async fn the_protocol_version_advertises_the_coordinated_update() {
-        assert_eq!(AGENT_PROTOCOL_VERSION, "0.56.0");
+        assert_eq!(AGENT_PROTOCOL_VERSION, "0.61.0");
     }
 
     /// #3051: a 0.24.0+ client gets the camelCase `initialize` envelope and
@@ -7379,6 +7462,7 @@ mod tests {
                     SessionCreateError::ConnectFailed(f) => {
                         SessionCreateError::ConnectFailed(f.clone())
                     }
+                    SessionCreateError::Cancelled => SessionCreateError::Cancelled,
                 });
             }
             let snapshot = SessionSnapshot {
@@ -7640,6 +7724,32 @@ mod tests {
             monitoring_manager as Arc<dyn MonitoringManagerApi>,
         )
         .unwrap()
+    }
+
+    /// #7397: a create cancelled in flight answers its own code, so the
+    /// desktop shows it as cancelled, not failed.
+    #[tokio::test]
+    async fn mock_session_create_cancelled_returns_request_cancelled() {
+        let handler = make_mock_handler_failing(SessionCreateError::Cancelled);
+        dispatch(&handler, "initialize", init_params(), 1).await;
+
+        let result = dispatch(
+            &handler,
+            "connection.create",
+            json!({"type": "local", "config": {}}),
+            2,
+        )
+        .await;
+        assert_eq!(result["error"]["code"], errors::REQUEST_CANCELLED);
+        assert_eq!(result["error"]["message"], "Connect cancelled");
+    }
+
+    /// #7397: the agent advertises `request.cancel`.
+    #[tokio::test]
+    async fn initialize_advertises_request_cancel() {
+        let handler = make_handler();
+        let result = dispatch(&handler, "initialize", init_params(), 1).await;
+        assert_eq!(result["result"]["capabilities"]["requestCancel"], true);
     }
 
     #[tokio::test]

@@ -24,6 +24,7 @@ from termihub_harness import skip_guard as sg
 from termihub_harness.artifacts import ARTIFACT_ROOT_ENV
 
 _WORKFLOW = Path(rb.__file__).resolve().parents[3] / ".github/workflows/system-integration.yml"
+_SMOKE_WORKFLOW = _WORKFLOW.with_name("post-merge-smoke.yml")
 
 
 def _report(nodeid, outcome, when="call", longrepr=None):
@@ -110,6 +111,9 @@ def _workflow_lanes() -> set[str]:
     for line in _WORKFLOW.read_text(encoding="utf-8").splitlines():
         if f"{sg.LANE_ENV}:" in line:
             lanes.update(re.findall(r"(?:&&|\|\|) '([a-z0-9-]+)'", line))
+    # The post-merge smoke (#7310) names its one lane as a plain value.
+    for line in _SMOKE_WORKFLOW.read_text(encoding="utf-8").splitlines():
+        lanes.update(re.findall(rf"^\s*{sg.LANE_ENV}: ([a-z0-9-]+)\s*$", line))
     return lanes
 
 
@@ -124,6 +128,8 @@ def test_the_committed_budgets_name_only_workflow_lanes_and_cover_the_rerun_lane
         "bulk-linux-arm64",
         "bulk-macos",
         "bulk-windows",
+        # --reruns 1 (post-merge-smoke.yml, #7310).
+        "smoke-linux",
     }
     assert rerun_lanes <= workflow
     assert budget.lanes == rerun_lanes

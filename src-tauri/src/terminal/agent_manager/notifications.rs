@@ -27,6 +27,7 @@ use termihub_core::protocol::methods::{
     ConnectionEvictedNotification, ConnectionOutputNotification, MonitoringData,
     MonitoringStatusNotification, UpdateAvailableNotification,
 };
+use termihub_core::session::serial_trace::{self, TracePoint};
 
 use super::files_only::{route_files_only_notification, FilesOnlyRoutes};
 use super::reconnect_notice::handle_session_reconnect_notification;
@@ -299,7 +300,17 @@ pub(super) fn handle_notification(
             let Ok(data) = b64.decode(&n.data) else {
                 return;
             };
-            if let Some(output_tx) = session_outputs.get(&n.session_id) {
+            let routed = session_outputs.get(&n.session_id);
+            serial_trace::sessions().record(
+                &n.session_id,
+                if routed.is_some() {
+                    TracePoint::DesktopOutput
+                } else {
+                    TracePoint::DesktopOutputUnrouted
+                },
+                &data,
+            );
+            if let Some(output_tx) = routed {
                 // Never dropped, never blocking (#4416): the route is unbounded,
                 // so this only fails once the session's receiver is gone. The
                 // receiving side backpressures, and a paused terminal pauses the

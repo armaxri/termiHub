@@ -38,6 +38,7 @@ class TestSplitViews(TerminalUi, TabsUi, LayoutUi, SystemTest):
         self.ensure_terminal()
         self.wait(lambda: self.leaf_count() == 1, what="a single panel")
 
+    @pytest.mark.smoke
     def test_split_creates_a_second_panel(self):
         self._reset_to_single_terminal()
         assert self.leaf_count() == 1

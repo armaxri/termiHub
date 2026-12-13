@@ -34,6 +34,7 @@ use crate::protocol::methods::{
 use crate::session::output_budget::OutputBudget;
 use crate::transport::{charged, to_params};
 use termihub_core::connection::{SessionEndCause, SshNegotiatedAlgorithms};
+use termihub_core::session::serial_trace::{self, TracePoint};
 
 /// How long to wait for the Ready frame after connecting.
 ///
@@ -362,6 +363,7 @@ impl FeatureChannels {
         self.files.set_ranges_supported(false);
         self.files.set_realpath_supported(false);
         self.files.set_truncate_supported(false);
+        self.files.set_replace_supported(false);
         self.files.fail_all();
         self.serial_line.set_supported(false);
         self.serial_line.fail_all();
@@ -389,6 +391,11 @@ impl FeatureChannels {
             flags & CAP_FILES != 0
                 && flags & CAP_FILE_RANGES != 0
                 && flags2 & CAP2_FILE_TRUNCATE != 0,
+        );
+        self.files.set_replace_supported(
+            flags & CAP_FILES != 0
+                && flags & CAP_FILE_RANGES != 0
+                && flags2 & CAP2_FILE_REPLACE != 0,
         );
         self.serial_line
             .set_supported(flags2 & CAP2_SERIAL_LINE != 0);
@@ -1838,6 +1845,7 @@ pub(crate) fn send_output_notification(
     data: &[u8],
     budget: Option<&OutputBudget>,
 ) {
+    serial_trace::sessions().record(session_id, TracePoint::WorkerOutput, data);
     send_output_chunks(tx, session_id, data, budget, None);
 }
 
@@ -1850,6 +1858,7 @@ fn send_replay_notification(
     replay_id: u64,
     budget: Option<&OutputBudget>,
 ) {
+    serial_trace::sessions().record(session_id, TracePoint::WorkerReplay, data);
     send_output_chunks(tx, session_id, data, budget, Some(replay_id));
 }
 

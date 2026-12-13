@@ -25,10 +25,16 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
-from typing import Iterable, Optional
+from typing import Callable, Iterable, Optional
 
 #: A real remote host to deploy the agent to and open sessions on (any OS/arch).
 REAL_AGENT_HOST_ENV = "TERMIHUB_REAL_AGENT_HOST"
+#: How the harness authenticates to ``TERMIHUB_REAL_AGENT_HOST``: ``password``
+#: (the default; the operator answers the prompt) or ``key`` (#7377).
+REAL_AGENT_AUTH_ENV = "TERMIHUB_REAL_AGENT_AUTH"
+#: The private key file for ``TERMIHUB_REAL_AGENT_HOST`` (``~/.ssh/id_ed25519``).
+#: Setting it alone selects key auth; the app reads the file in place (#7377).
+REAL_AGENT_KEY_ENV = "TERMIHUB_REAL_AGENT_KEY"
 #: A real Windows host running the agent, with Docker Desktop (Linux containers).
 WINDOWS_AGENT_HOST_ENV = "TERMIHUB_WINDOWS_AGENT_HOST"
 #: A physical serial device path (``/dev/ttyUSB0``, ``/dev/cu.usbserial-…``, ``COM3``).
@@ -87,6 +93,70 @@ def host_from_env(
     """The :class:`HostSpec` named by ``var``, or ``None`` when it is unset/blank."""
     value = (os.environ if environ is None else environ).get(var, "").strip()
     return parse_host_spec(value, default_port=default_port) if value else None
+
+
+#: The default keys ``TERMIHUB_REAL_AGENT_AUTH=key`` tries, in ``ssh``'s order,
+#: when ``TERMIHUB_REAL_AGENT_KEY`` is unset.
+DEFAULT_AGENT_KEY_NAMES = ("id_ed25519", "id_ecdsa", "id_rsa")
+
+
+@dataclass(frozen=True)
+class AgentAuth:
+    """How a guided test saves its real-host agent: ``password`` or ``key``."""
+
+    method: str = "password"
+    key_path: Optional[str] = None
+
+    def __str__(self) -> str:
+        return f"key {self.key_path}" if self.method == "key" else "password"
+
+
+def agent_auth_from_env(
+    *,
+    environ: Optional[dict] = None,
+    home: Optional[str] = None,
+    exists: Callable[[str], bool] = os.path.isfile,
+) -> AgentAuth:
+    """The auth for ``TERMIHUB_REAL_AGENT_HOST`` named by the environment (#7377).
+
+    - Neither variable set: password auth, the operator answers the prompt.
+    - ``TERMIHUB_REAL_AGENT_KEY=<path>``: key auth with that file (``~`` expands).
+    - ``TERMIHUB_REAL_AGENT_AUTH=key`` without a key path: key auth with the
+      first of ``~/.ssh/id_ed25519``, ``id_ecdsa``, ``id_rsa`` that exists.
+    - ``TERMIHUB_REAL_AGENT_AUTH=password``: password auth, even with a key set.
+
+    Raises ``ValueError`` with a fix-it message for an unknown method, a key
+    file that does not exist, or ``key`` with no key to find, so a typo fails
+    before the app is launched rather than as a confusing connect error. Only
+    checks the file exists; the app reads it in place. ``home`` and ``exists``
+    are injectable so the rules are unit-tested without a real ``~/.ssh``.
+    """
+    env = os.environ if environ is None else environ
+    method = env.get(REAL_AGENT_AUTH_ENV, "").strip().lower()
+    key = env.get(REAL_AGENT_KEY_ENV, "").strip()
+    if method not in ("", "password", "key"):
+        raise ValueError(
+            f"{REAL_AGENT_AUTH_ENV} must be 'password' or 'key', got "
+            f"{env.get(REAL_AGENT_AUTH_ENV)!r}"
+        )
+    if method == "password" or (not method and not key):
+        return AgentAuth("password")
+    base = home if home is not None else os.path.expanduser("~")
+    if key:
+        path = key
+        if key.startswith(("~/", "~\\")):
+            path = os.path.join(base, key[2:])
+        if not exists(path):
+            raise ValueError(f"{REAL_AGENT_KEY_ENV} names no file: {path!r}")
+        return AgentAuth("key", path)
+    for name in DEFAULT_AGENT_KEY_NAMES:
+        path = os.path.join(base, ".ssh", name)
+        if exists(path):
+            return AgentAuth("key", path)
+    raise ValueError(
+        f"{REAL_AGENT_AUTH_ENV}=key found no default key in {os.path.join(base, '.ssh')} "
+        f"({', '.join(DEFAULT_AGENT_KEY_NAMES)}); set {REAL_AGENT_KEY_ENV}=<path>"
+    )
 
 
 def missing_env_reason(var: str, example: str, purpose: str) -> str:

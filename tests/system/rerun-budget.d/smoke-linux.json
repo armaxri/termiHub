@@ -1,0 +1,7 @@
+{
+  "why": "budget for smoke-linux (#7310): the post-merge smoke runs --reruns 1, so one test may pass on its single retry (Xvfb render timing on a hosted runner) without a false alarm after a merge; a second absorbed rerun in the same run fails the lane",
+  "max_reruns": {
+    "smoke-linux": 1
+  },
+  "_seed": "2026-12-11: not measured yet (the lane is new). The nightly's bulk-linux lane absorbs 0-2 reruns over about 2,000 tests; the smoke runs 19. Lower it to 0 (delete this file and drop --reruns) if the first weeks absorb none."
+}

@@ -498,6 +498,7 @@ def test_the_conftest_hook_reds_a_run_with_an_unexpected_skip(
 
 
 _WORKFLOW = Path(sg.__file__).resolve().parents[3] / ".github/workflows/system-integration.yml"
+_SMOKE_WORKFLOW = _WORKFLOW.with_name("post-merge-smoke.yml")
 
 
 def _workflow_lanes() -> set[str]:
@@ -506,6 +507,9 @@ def _workflow_lanes() -> set[str]:
     for line in _WORKFLOW.read_text(encoding="utf-8").splitlines():
         if f"{sg.LANE_ENV}:" in line:
             lanes.update(re.findall(r"(?:&&|\|\|) '([a-z0-9-]+)'", line))
+    # The post-merge smoke (#7310) names its one lane as a plain value.
+    for line in _SMOKE_WORKFLOW.read_text(encoding="utf-8").splitlines():
+        lanes.update(re.findall(rf"^\s*{sg.LANE_ENV}: ([a-z0-9-]+)\s*$", line))
     return lanes
 
 
@@ -513,7 +517,7 @@ def test_every_workflow_lane_is_known_and_no_fragment_names_an_unknown_lane():
     """A lane typo in a fragment would silently admit or budget nothing; a
     workflow lane no fragment names would run with a budget of 0 by accident."""
     workflow = _workflow_lanes()
-    assert {"bulk-linux", "bulk-windows", "os-input-macos", "display-linux"} <= workflow
+    assert {"bulk-linux", "bulk-windows", "os-input-macos", "display-linux", "smoke-linux"} <= workflow
     assert sg.load_allowlist().lanes == workflow
 
 
@@ -881,14 +885,14 @@ def _vnc_no_runtime_skips(count: int) -> list:
 
 
 @pytest.mark.parametrize("lane", ["bulk-macos", "bulk-windows"])
-def test_the_vnc_container_cap_admits_the_8_skips_left_after_the_scripted_server(lane):
+def test_the_vnc_container_cap_admits_the_6_skips_left_after_the_scripted_server(lane):
     """#6565: #6483's two TestVncLinkedSshFileRoute suites raised the VNC
     no-container skips to 14 on macOS and Windows. #7323 runs the render (3),
-    resize (1) and reconnect (2) suites against the scripted server there, so
-    8 are left; the 9th fails."""
+    resize (1), reconnect (2) and Tight JPEG (2) suites against the scripted
+    server there, so 6 are left; the 7th fails."""
     allowlist = sg.load_allowlist()
-    verdict = sg.evaluate(lane, collected=500, skips=_vnc_no_runtime_skips(8), allowlist=allowlist)
+    verdict = sg.evaluate(lane, collected=500, skips=_vnc_no_runtime_skips(6), allowlist=allowlist)
     assert verdict.ok, verdict.problems
-    verdict = sg.evaluate(lane, collected=500, skips=_vnc_no_runtime_skips(9), allowlist=allowlist)
+    verdict = sg.evaluate(lane, collected=500, skips=_vnc_no_runtime_skips(7), allowlist=allowlist)
     assert not verdict.ok
     assert any("5176-no-linux-containers-vnc.json" in problem for problem in verdict.problems)

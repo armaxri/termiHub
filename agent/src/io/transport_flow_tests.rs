@@ -7,6 +7,9 @@
 //! `"wait": "<gate>"` (or, positionally, `["wait"]`) stays in flight until the
 //! test opens that gate, the way a `connection.create` waits for the user's
 //! one-time code. `"creates": "<id>"` makes the response name a new session.
+//! `"asks": true` makes the request ask a keyboard-interactive round through
+//! the agent's prompt hub first, on its own task, as an in-process SSH connect
+//! does (#7409).
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -19,11 +22,16 @@ use tokio_util::sync::CancellationToken;
 use super::*;
 use crate::io::request_lanes::MAX_IN_FLIGHT;
 use crate::protocol::methods::{
-    AGENT_FORWARD_CLOSE, AGENT_FORWARD_CONNECT, AGENT_FORWARD_DATA, AGENT_SHUTDOWN,
-    CONNECTIONS_LIST, CONNECTION_ATTACH, CONNECTION_CREATE, CONNECTION_EXIT, CONNECTION_LIST,
+    AGENT_FORWARD_CLOSE, AGENT_FORWARD_CONNECT, AGENT_FORWARD_DATA, AGENT_REQUEST_UPDATE,
+    AGENT_SETTINGS_UPDATE, AGENT_SHUTDOWN, CONNECTIONS_CREATE, CONNECTIONS_LIST, CONNECTION_ATTACH,
+    CONNECTION_CREATE, CONNECTION_EXIT, CONNECTION_FILES_LIST, CONNECTION_FILES_READ,
+    CONNECTION_FILES_RENAME, CONNECTION_FILES_STAT, CONNECTION_FILES_WRITE_RANGE, CONNECTION_LIST,
     CONNECTION_MONITORING_DATA, CONNECTION_MONITORING_SUBSCRIBE, CONNECTION_OUTPUT,
-    CONNECTION_WRITE, TOOL_EVENT, TOOL_START,
+    CONNECTION_WRITE, HEALTH_CHECK, REQUEST_CANCEL, SERVICE_START, SERVICE_STATUS, SERVICE_STOP,
+    TOOL_EVENT, TOOL_START, TUNNEL_START, TUNNEL_STATUS, TUNNEL_STOP,
 };
+use termihub_core::protocol::errors::REQUEST_CANCELLED;
+use termihub_core::protocol::methods::SSH_KEYBOARD_INTERACTIVE_PROMPT;
 
 /// How long anything may take. Only a failing run waits this long.
 const BOUND: Duration = Duration::from_secs(10);
@@ -37,6 +45,8 @@ const GATE: &str = "";
 /// A handler whose `"wait"` requests stay in flight until their gate opens.
 struct ScriptedHandler {
     sessions: Vec<String>,
+    /// The prompt hub `"asks"` requests ask through.
+    hub: Arc<crate::ki_prompt::KiPromptHub>,
     /// The ids of the requests that reached the handler, in order.
     started: Arc<Mutex<Vec<u64>>>,
     open: tokio::sync::watch::Receiver<HashSet<String>>,
@@ -49,6 +59,27 @@ impl RequestHandler for ScriptedHandler {
             self.started.lock().expect("started").push(id);
         }
         let params = &request["params"];
+        if params["asks"] == true {
+            use termihub_core::backends::ssh::keyboard_interactive::{
+                KbdInteractivePrompt, KbdInteractiveRequest, KeyboardInteractivePrompter,
+            };
+            let round = KbdInteractiveRequest {
+                host: "otp.example".into(),
+                port: 22,
+                username: "alice".into(),
+                name: String::new(),
+                instructions: String::new(),
+                prompts: vec![KbdInteractivePrompt {
+                    prompt: "Verification code: ".into(),
+                    echo: false,
+                }],
+                round: 1,
+                via: None,
+            };
+            crate::ki_prompt::HubPrompter(self.hub.clone())
+                .prompt(&round)
+                .await;
+        }
         let gate = match &params["wait"] {
             Value::String(gate) => Some(gate.clone()),
             Value::Bool(true) => Some(GATE.to_owned()),
@@ -56,8 +87,21 @@ impl RequestHandler for ScriptedHandler {
             _ => None,
         };
         if let Some(gate) = gate {
+            // Like the session manager, a waiting create gives up when its
+            // cancel signal fires (#7397).
+            let cancel = crate::session::connect_cancel::current();
             let mut open = self.open.clone();
-            let _ = open.wait_for(|open| open.contains(&gate)).await;
+            tokio::select! {
+                _ = open.wait_for(|open| open.contains(&gate)) => {}
+                () = cancel.cancelled() => {
+                    let response = json!({
+                        "jsonrpc": "2.0",
+                        "id": request["id"],
+                        "error": {"code": REQUEST_CANCELLED, "message": "Connect cancelled"},
+                    });
+                    return (response.to_string(), false);
+                }
+            }
         }
         let result = match params["creates"].as_str() {
             Some(session) => json!({"session_id": session}),
@@ -77,6 +121,7 @@ struct Wire {
     lines: tokio::io::Lines<BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>>,
     writer: tokio::io::WriteHalf<tokio::io::DuplexStream>,
     notify: NotificationSender,
+    hub: Arc<crate::ki_prompt::KiPromptHub>,
     started: Arc<Mutex<Vec<u64>>>,
     open: tokio::sync::watch::Sender<HashSet<String>>,
     shutdown: CancellationToken,
@@ -88,8 +133,11 @@ impl Wire {
         let (notify, mut notification_rx) = tokio::sync::mpsc::unbounded_channel();
         let (open, open_rx) = tokio::sync::watch::channel(HashSet::new());
         let started = Arc::new(Mutex::new(Vec::new()));
+        let hub = crate::ki_prompt::KiPromptHub::new();
+        hub.attach_client(notify.clone());
         let handler = ScriptedHandler {
             sessions: sessions.iter().map(|s| (*s).to_owned()).collect(),
+            hub: hub.clone(),
             started: started.clone(),
             open: open_rx,
         };
@@ -113,6 +161,7 @@ impl Wire {
             lines: BufReader::new(client_rd).lines(),
             writer,
             notify,
+            hub,
             started,
             open,
             shutdown,
@@ -478,20 +527,20 @@ async fn two_creates_run_side_by_side_and_each_holds_its_own_session() {
     assert_eq!(next_labels(&mut wire, 2).await, ["response:2", "out:two:0"]);
 }
 
-/// Requests that name no resource keep their order among themselves, and do
-/// not keep a session's input waiting.
+/// Requests that name no resource and have no lane of their own (settings,
+/// updates) keep their order among themselves, and do not keep a session's
+/// input waiting.
 #[tokio::test]
-async fn requests_without_a_resource_stay_serial_beside_session_input() {
+async fn requests_without_a_lane_stay_serial_beside_session_input() {
     let mut wire = Wire::start(&["a"]);
-    wire.request_in_flight(1, CONNECTION_LIST, json!({"wait": true}))
+    wire.request_in_flight(1, AGENT_SETTINGS_UPDATE, json!({"wait": true}))
         .await;
-    wire.send(2, CONNECTIONS_LIST, json!({})).await;
+    wire.send(2, AGENT_REQUEST_UPDATE, json!({})).await;
     wire.send(3, CONNECTION_WRITE, json!({"session_id": "a"}))
         .await;
 
     assert_eq!(label(&wire.next().await), "response:3");
-    wire.expect_quiet("the second listing waits for the first")
-        .await;
+    wire.expect_quiet("the update waits for the settings").await;
 
     wire.release();
     assert_eq!(
@@ -500,17 +549,203 @@ async fn requests_without_a_resource_stay_serial_beside_session_input() {
     );
 }
 
+/// A large file read on one connection delays nothing but that connection
+/// (#7365): a listing in another file-browser pane, the saved connections,
+/// the session list, a health check, a tunnel and a service are answered
+/// while it runs. The read's own connection keeps its order.
+#[tokio::test]
+async fn a_slow_file_read_delays_only_its_own_connection() {
+    let mut wire = Wire::start(&[]);
+    wire.request_in_flight(
+        1,
+        CONNECTION_FILES_READ,
+        json!({"connection_id": "c", "path": "/big", "wait": true}),
+    )
+    .await;
+    wire.send(
+        2,
+        CONNECTION_FILES_LIST,
+        json!({"connection_id": "c", "path": "/"}),
+    )
+    .await;
+    wire.send(
+        3,
+        CONNECTION_FILES_LIST,
+        json!({"connection_id": "d", "path": "/"}),
+    )
+    .await;
+    wire.send(4, CONNECTION_FILES_LIST, json!({"path": "/"}))
+        .await;
+    wire.send(5, CONNECTIONS_LIST, json!({})).await;
+    wire.send(6, CONNECTION_LIST, json!({})).await;
+    wire.send(7, HEALTH_CHECK, json!({})).await;
+    wire.send(8, TUNNEL_STATUS, json!({"tunnelId": "t"})).await;
+    wire.send(9, SERVICE_STATUS, json!({"instanceId": "i"}))
+        .await;
+
+    let mut answered = next_labels(&mut wire, 7).await;
+    answered.sort();
+    assert_eq!(
+        answered,
+        [
+            "response:3",
+            "response:4",
+            "response:5",
+            "response:6",
+            "response:7",
+            "response:8",
+            "response:9"
+        ]
+    );
+    wire.expect_quiet("the listing of the read's own connection waits for it")
+        .await;
+    assert!(!wire.started().contains(&2));
+
+    wire.release();
+    assert_eq!(
+        next_labels(&mut wire, 2).await,
+        ["response:1", "response:2"]
+    );
+}
+
+/// On the agent host a slow listing does not delay other reads, but a write
+/// waits for it and every later request of the host waits for the write: the
+/// chunks of an upload and the rename that ends it are applied in order.
+#[tokio::test]
+async fn a_host_write_waits_for_the_reads_before_it_and_holds_those_after() {
+    let mut wire = Wire::start(&[]);
+    wire.request_in_flight(
+        1,
+        CONNECTION_FILES_LIST,
+        json!({"path": "/huge", "wait": "listing"}),
+    )
+    .await;
+    wire.send(2, CONNECTION_FILES_STAT, json!({"path": "/f"}))
+        .await;
+    assert_eq!(
+        label(&wire.next().await),
+        "response:2",
+        "a read runs beside the slow listing"
+    );
+
+    wire.send(
+        3,
+        CONNECTION_FILES_WRITE_RANGE,
+        json!({"path": "/f", "offset": 0, "data": "", "wait": "write"}),
+    )
+    .await;
+    wire.send(
+        4,
+        CONNECTION_FILES_RENAME,
+        json!({"old_path": "/f", "new_path": "/g"}),
+    )
+    .await;
+    wire.send(5, CONNECTION_FILES_STAT, json!({"path": "/g"}))
+        .await;
+    wire.expect_quiet("the write waits for the listing").await;
+    assert_eq!(wire.started(), [1, 2]);
+
+    wire.open("listing");
+    assert_eq!(label(&wire.next().await), "response:1");
+    wire.expect_quiet("the rename and the stat wait for the write")
+        .await;
+    assert_eq!(wire.started(), [1, 2, 3]);
+
+    wire.open("write");
+    assert_eq!(
+        next_labels(&mut wire, 3).await,
+        ["response:3", "response:4", "response:5"]
+    );
+    assert_eq!(wire.started(), [1, 2, 3, 4, 5]);
+}
+
+/// A slow `tunnel.start` or `service.start` delays the later requests of
+/// that tunnel or service only, and a change to the saved connections is
+/// seen by the listing sent after it.
+#[tokio::test]
+async fn a_slow_start_delays_only_its_own_tunnel_or_service() {
+    let mut wire = Wire::start(&[]);
+    wire.request_in_flight(1, TUNNEL_START, json!({"tunnelId": "t", "wait": "tunnel"}))
+        .await;
+    wire.request_in_flight(
+        2,
+        SERVICE_START,
+        json!({"instanceId": "i", "wait": "service"}),
+    )
+    .await;
+    wire.request_in_flight(3, CONNECTIONS_CREATE, json!({"name": "n", "wait": "store"}))
+        .await;
+    wire.send(4, TUNNEL_STOP, json!({"tunnelId": "t"})).await;
+    wire.send(5, SERVICE_STOP, json!({"instanceId": "i"})).await;
+    wire.send(6, CONNECTIONS_LIST, json!({})).await;
+    wire.send(7, TUNNEL_STATUS, json!({"tunnelId": "u"})).await;
+    wire.send(8, SERVICE_STATUS, json!({"instanceId": "j"}))
+        .await;
+
+    let mut answered = next_labels(&mut wire, 2).await;
+    answered.sort();
+    assert_eq!(answered, ["response:7", "response:8"]);
+    wire.expect_quiet("each stop and the listing wait for their own lane")
+        .await;
+
+    wire.open("store");
+    assert_eq!(
+        next_labels(&mut wire, 2).await,
+        ["response:3", "response:6"]
+    );
+    wire.open("service");
+    assert_eq!(
+        next_labels(&mut wire, 2).await,
+        ["response:2", "response:5"]
+    );
+    wire.open("tunnel");
+    assert_eq!(
+        next_labels(&mut wire, 2).await,
+        ["response:1", "response:4"]
+    );
+}
+
+/// The lanes keep the loop's bounds: with more readers of one lane than may
+/// run, at most the bound is in flight, the loop stops reading past what it
+/// may hold, and every request is answered.
+#[tokio::test]
+async fn readers_of_one_lane_keep_the_bounds() {
+    let mut wire = Wire::start(&[]);
+    let total = 400;
+    for id in 0..total {
+        wire.send(
+            id,
+            CONNECTION_FILES_LIST,
+            json!({"path": "/", "wait": true}),
+        )
+        .await;
+    }
+    tokio::time::sleep(QUIET).await;
+    assert_eq!(wire.started().len(), MAX_IN_FLIGHT);
+
+    wire.release();
+    let mut answered = HashSet::new();
+    for _ in 0..total {
+        answered.insert(wire.next().await["id"].as_u64().expect("a response"));
+    }
+    assert_eq!(answered.len() as u64, total, "every request is answered");
+}
+
 /// A request that concerns the whole agent runs alone: after everything read
 /// before it, and before everything read after it.
 #[tokio::test]
 async fn a_shutdown_waits_for_what_is_in_flight_and_nothing_passes_it() {
     let mut wire = Wire::start(&["a"]);
-    wire.request_in_flight(1, CONNECTION_CREATE, waiting_create())
-        .await;
+    wire.request_in_flight(
+        1,
+        CONNECTION_WRITE,
+        json!({"session_id": "a", "wait": true}),
+    )
+    .await;
     wire.send(2, AGENT_SHUTDOWN, json!({})).await;
     wire.send(3, CONNECTION_WRITE, json!({"session_id": "a"}))
         .await;
-    wire.expect_quiet("the shutdown waits for the create").await;
+    wire.expect_quiet("the shutdown waits for the write").await;
     assert_eq!(wire.started(), [1]);
 
     wire.release();
@@ -756,4 +991,156 @@ async fn an_agent_notice_waits_only_for_the_requests_it_was_emitted_during() {
 
     wire.open("second");
     assert_eq!(label(&wire.next().await), "response:2");
+}
+
+// ── Cancelling a connect in flight (#7397) ──────────────────────────
+
+/// `request.cancel` is answered at once, while the create it names waits
+/// for a one-time code; the create then answers `REQUEST_CANCELLED`. Another
+/// create waiting beside it is untouched.
+#[tokio::test]
+async fn request_cancel_ends_only_the_create_it_names() {
+    let mut wire = Wire::start(&[]);
+    wire.request_in_flight(1, CONNECTION_CREATE, waiting_create())
+        .await;
+    wire.request_in_flight(2, CONNECTION_CREATE, waiting_create())
+        .await;
+
+    wire.send(3, REQUEST_CANCEL, json!({"id": 1})).await;
+    let mut lines = [wire.next().await, wire.next().await];
+    lines.sort_by_key(|line| line["id"].as_u64());
+    assert_eq!(lines[0]["id"], 1);
+    assert_eq!(lines[0]["error"]["code"], REQUEST_CANCELLED);
+    assert_eq!(
+        lines[1],
+        json!({"jsonrpc": "2.0", "id": 3, "result": {"cancelled": true}})
+    );
+    wire.expect_quiet("the other create still waits").await;
+
+    // A late cancel of the answered create is not an error.
+    wire.send(4, REQUEST_CANCEL, json!({"id": 1})).await;
+    assert_eq!(wire.next().await["result"]["cancelled"], false);
+
+    wire.release();
+    assert_eq!(next_labels(&mut wire, 1).await, ["response:2"]);
+    // The cancel requests never reached the handler.
+    assert_eq!(wire.started(), [1, 2]);
+}
+
+/// #7409: two creates wait side by side and the **second** one's connect
+/// asks for a one-time code. The round names that create, not the first one
+/// still in flight, so the desktop shows it on the second tab.
+#[tokio::test]
+async fn a_round_names_the_create_that_asks_not_the_earliest() {
+    let mut wire = Wire::start(&[]);
+    wire.request_in_flight(1, CONNECTION_CREATE, waiting_create())
+        .await;
+    wire.request_in_flight(2, CONNECTION_CREATE, json!({"type": "ssh", "asks": true}))
+        .await;
+
+    let prompt = wire.next().await;
+    assert_eq!(prompt["method"], SSH_KEYBOARD_INTERACTIVE_PROMPT);
+    assert_eq!(prompt["params"]["createId"], 2, "{prompt}");
+    let request_id = prompt["params"]["requestId"].as_str().expect("request id");
+    assert!(wire.hub.respond(request_id, None));
+    assert_eq!(next_labels(&mut wire, 1).await, ["response:2"]);
+
+    // A request that is no create never names one.
+    wire.request_in_flight(3, HEALTH_CHECK, json!({"asks": true}))
+        .await;
+    let prompt = wire.next().await;
+    assert_eq!(prompt["method"], SSH_KEYBOARD_INTERACTIVE_PROMPT);
+    assert!(prompt["params"].get("createId").is_none(), "{prompt}");
+    let request_id = prompt["params"]["requestId"].as_str().expect("request id");
+    assert!(wire.hub.respond(request_id, None));
+    assert_eq!(next_labels(&mut wire, 1).await, ["response:3"]);
+
+    wire.release();
+    assert_eq!(next_labels(&mut wire, 1).await, ["response:1"]);
+}
+
+/// A create still waiting to start (past the running bound) that is
+/// cancelled answers `REQUEST_CANCELLED` once it starts, without waiting.
+#[tokio::test]
+async fn a_create_cancelled_before_it_starts_never_waits() {
+    let mut wire = Wire::start(&[]);
+    let running = MAX_IN_FLIGHT as u64;
+    for id in 0..running {
+        wire.send(
+            id,
+            CONNECTION_CREATE,
+            json!({"type": "ssh", "wait": "never"}),
+        )
+        .await;
+    }
+    wire.send(running, CONNECTION_CREATE, waiting_create())
+        .await;
+    tokio::time::sleep(QUIET).await;
+    assert!(!wire.started().contains(&running), "past the running bound");
+
+    wire.send(running + 1, REQUEST_CANCEL, json!({"id": running}))
+        .await;
+    assert_eq!(wire.next().await["result"]["cancelled"], true);
+    wire.send(running + 2, REQUEST_CANCEL, json!({"id": 0}))
+        .await;
+    let mut lines = [wire.next().await, wire.next().await];
+    lines.sort_by_key(|line| line["id"].as_u64());
+    assert_eq!(lines[0]["id"], 0);
+    assert_eq!(lines[0]["error"]["code"], REQUEST_CANCELLED);
+    assert_eq!(lines[1]["result"]["cancelled"], true);
+    // The freed slot starts the cancelled create, which answers at once.
+    let line = wire.next().await;
+    assert_eq!(line["id"], running);
+    assert_eq!(line["error"]["code"], REQUEST_CANCELLED);
+}
+
+/// `agent.shutdown` cancels a create that waits for a one-time code instead
+/// of waiting for it, then runs alone; nothing read after it passes it.
+#[tokio::test]
+async fn a_shutdown_cancels_a_create_in_flight() {
+    let mut wire = Wire::start(&["a"]);
+    wire.request_in_flight(1, CONNECTION_CREATE, waiting_create())
+        .await;
+    wire.send(2, AGENT_SHUTDOWN, json!({})).await;
+    wire.send(3, CONNECTION_CREATE, waiting_create()).await;
+
+    let cancelled = wire.next().await;
+    assert_eq!(cancelled["id"], 1);
+    assert_eq!(cancelled["error"]["code"], REQUEST_CANCELLED);
+    assert_eq!(next_labels(&mut wire, 1).await, ["response:2"]);
+    let end = tokio::time::timeout(BOUND, wire.lines.next_line()).await;
+    assert!(
+        matches!(end, Ok(Ok(None))),
+        "the loop stops after the shutdown response: {end:?}"
+    );
+    assert_eq!(wire.started(), [1, 2]);
+}
+
+/// The desktop going away (end of input) cancels a create that waits for a
+/// code nobody can type, so the loop ends instead of waiting for it.
+#[tokio::test]
+async fn the_end_of_input_cancels_a_create_in_flight() {
+    let mut wire = Wire::start(&[]);
+    wire.request_in_flight(1, CONNECTION_CREATE, waiting_create())
+        .await;
+    wire.writer.shutdown().await.expect("close the input");
+
+    let cancelled = wire.next().await;
+    assert_eq!(cancelled["id"], 1);
+    assert_eq!(cancelled["error"]["code"], REQUEST_CANCELLED);
+    let end = tokio::time::timeout(BOUND, wire.lines.next_line()).await;
+    assert!(matches!(end, Ok(Ok(None))), "the loop ends: {end:?}");
+}
+
+/// A `request.cancel` without the id of the request to cancel is refused.
+#[tokio::test]
+async fn a_request_cancel_without_an_id_is_refused() {
+    let mut wire = Wire::start(&[]);
+    wire.send(1, REQUEST_CANCEL, json!({})).await;
+    let line = wire.next().await;
+    assert_eq!(line["id"], 1);
+    assert_eq!(
+        line["error"]["code"],
+        termihub_core::protocol::errors::INVALID_PARAMS
+    );
 }

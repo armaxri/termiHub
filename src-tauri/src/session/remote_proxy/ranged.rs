@@ -13,15 +13,21 @@
 //! shortens a crashed upload's remote partial back to its last checkpoint
 //! through `connection.files.truncate`, so the relaunched upload resumes there
 //! instead of restarting from zero.
+//!
+//! An agent that advertises `fileReplace` (protocol 0.57.0, #7361) moves a
+//! finished partial over the destination in one step through
+//! `connection.files.rename` with `replace`, so a queued upload is staged
+//! like an SFTP one: a cancel or a failure never leaves the destination half
+//! written. An older agent is never asked and its uploads write in place.
 
 use termihub_core::errors::FileError;
 use termihub_core::files::paste_guard::PathCanonicalizer;
 use termihub_core::files::transfer::ranged::RangedTransferTarget;
-use termihub_core::files::{FileBrowser, FileEntry, RangedFileAccess};
+use termihub_core::files::{FileBrowser, FileEntry, RangedFileAccess, ReplacePlan};
 use termihub_core::protocol::methods::{
-    FilesReadRangeParams, FilesReadRangeResult, FilesTruncateParams, FilesTruncateResult,
-    FilesWriteRangeParams, CONNECTION_FILES_READ_RANGE, CONNECTION_FILES_TRUNCATE,
-    CONNECTION_FILES_WRITE_RANGE,
+    FilesReadRangeParams, FilesReadRangeResult, FilesRenameParams, FilesReplacePlanResult,
+    FilesTruncateParams, FilesTruncateResult, FilesWriteRangeParams, CONNECTION_FILES_READ_RANGE,
+    CONNECTION_FILES_RENAME, CONNECTION_FILES_TRUNCATE, CONNECTION_FILES_WRITE_RANGE,
 };
 
 use super::{base64_decode, RemoteFileBrowserProxy};
@@ -46,6 +52,14 @@ pub(crate) fn confirm_truncated(
             "{path} holds {size} bytes after the trim, expected {len}"
         )))
     }
+}
+
+/// Read the reply to a `connection.files.rename` plan (#7361): how the
+/// upload writes its destination.
+pub(crate) fn replace_plan(reply: serde_json::Value) -> Result<ReplacePlan, FileError> {
+    serde_json::from_value::<FilesReplacePlanResult>(reply)
+        .map(ReplacePlan::from)
+        .map_err(|e| FileError::OperationFailed(format!("unexpected replace plan reply: {e}")))
 }
 
 /// The `connection.files.truncate` params for `path` on `connection_id`
@@ -161,6 +175,31 @@ impl RangedTransferTarget for RemoteFileBrowserProxy {
         .await
         .map_err(|e| FileError::OperationFailed(format!("spawn_blocking join: {e}")))??;
         confirm_truncated(reply, path, len)
+    }
+
+    /// `connection.files.rename` with `replace` and `plan` (protocol 0.57.0,
+    /// #7361): the agent says whether it can move a partial over `dest`, and
+    /// creates the partial. An agent that does not advertise `fileReplace`
+    /// is never asked (it would ignore `replace` and rename), and a session
+    /// whose backend cannot rename over a file answers `-32013`: either way
+    /// the upload writes in place.
+    async fn plan_replace(&self, dest: &str, partial: &str) -> Result<ReplacePlan, FileError> {
+        if !self.file_replace {
+            return Err(FileError::NotSupported);
+        }
+        let session = Some(self.remote_session_id.clone());
+        let params = FilesRenameParams::replace_plan(session, dest, partial);
+        replace_plan(self.rpc(CONNECTION_FILES_RENAME, params).await?)
+    }
+
+    /// Move the finished partial over `dest` in one step (#7361).
+    async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        if !self.file_replace {
+            return Err(FileError::NotSupported);
+        }
+        let session = Some(self.remote_session_id.clone());
+        let params = FilesRenameParams::replace(session, partial, dest);
+        self.rpc(CONNECTION_FILES_RENAME, params).await.map(|_| ())
     }
 
     /// `connection.files.realpath` (#5333): the same-session copy guard sees

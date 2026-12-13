@@ -8,17 +8,29 @@ import time
 
 import pytest
 
+from termihub_harness import vnc_server
 from termihub_harness.vnc_server import (
     DEFAULT_FORMAT,
+    JPEG_COPY_TARGET,
+    JPEG_GRADIENT_FILE,
+    JPEG_GRADIENT_SIZE,
+    JPEG_GREY,
     PixelFormat,
     ScriptedVncServer,
     ScriptedVncTarget,
     active_target,
+    compact_length,
+    copy_rect,
     encode_pixel,
+    is_scripted_port,
+    jpeg_gradient,
+    jpeg_gradient_pixel,
     parse_pixel_format,
     quadrant_at,
     raw_rect,
     set_active_target,
+    tight_jpeg_rect,
+    wants_jpeg,
 )
 
 
@@ -249,13 +261,19 @@ def test_the_vnc_suites_that_run_without_a_container_use_the_fixtures_port():
     from pathlib import Path
 
     tree = ast.parse((Path(__file__).parent / "test_vnc.py").read_text(encoding="utf-8"))
-    scripted = {"TestVncRender", "TestVncResize", "TestVncReconnect"}
+    scripted = {
+        "TestVncRender": "vnc_server_fixtures",
+        "TestVncResize": "vnc_server_fixtures",
+        "TestVncReconnect": "vnc_server_fixtures",
+        "TestVncJpegPassThrough": "vnc_jpeg_server_fixtures",
+    }
     seen = set()
     for node in tree.body:
         if isinstance(node, ast.ClassDef) and node.name in scripted:
             seen.add(node.name)
             names = {sub.id for sub in ast.walk(node) if isinstance(sub, ast.Name)}
-            assert "VNC_PORT" not in names, f"{node.name} names VNC_PORT; use self.vnc_port()"
+            for port, helper in (("VNC_PORT", "vnc_port"), ("VNC_JPEG_PORT", "vnc_jpeg_port")):
+                assert port not in names, f"{node.name} names {port}; use self.{helper}()"
             assert "ContainerControl" not in names, (
                 f"{node.name} names ContainerControl; use self.vnc_server_control()"
             )
@@ -266,8 +284,8 @@ def test_the_vnc_suites_that_run_without_a_container_use_the_fixtures_port():
                 for arg in deco.args
                 if isinstance(arg, ast.Constant)
             ]
-            assert fixtures == ["vnc_server_fixtures"], (node.name, fixtures)
-    assert seen == scripted
+            assert fixtures == [scripted[node.name]], (node.name, fixtures)
+    assert seen == set(scripted)
 
 
 def test_a_set_desktop_size_request_is_ignored_and_the_session_stays():
@@ -290,3 +308,211 @@ def test_a_set_desktop_size_request_is_ignored_and_the_session_stays():
         assert "key #1 0x61 down" in server.events()
     finally:
         server.close()
+
+
+# ── The JPEG desktop (#7323) ─────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("length", "want"),
+    [
+        (0, b"\x00"),
+        (127, b"\x7f"),
+        (128, b"\x80\x01"),
+        (16383, b"\xff\x7f"),
+        (16384, b"\x80\x80\x01"),
+        ((1 << 22) - 1, b"\xff\xff\xff"),
+    ],
+)
+def test_compact_length(length, want):
+    assert compact_length(length) == want
+
+
+@pytest.mark.parametrize("length", [-1, 1 << 22])
+def test_compact_length_out_of_range_is_refused(length):
+    with pytest.raises(ValueError):
+        compact_length(length)
+
+
+def test_tight_jpeg_and_copy_rect_bytes():
+    data = tight_jpeg_rect(1, 2, 3, 4, b"\xff\xd8xyz")
+    assert struct.unpack(">HHHHi", data[:12]) == (1, 2, 3, 4, 7)
+    assert data[12:] == b"\x90\x05\xff\xd8xyz"
+    assert copy_rect(512, 384, 10, 20, src_x=5, src_y=6) == struct.pack(
+        ">HHHHiHH", 512, 384, 10, 20, 1, 5, 6
+    )
+
+
+def test_jpeg_is_sent_only_for_tight_with_a_quality_level():
+    assert wants_jpeg([7, 16, -24, 1, 0])  # the app's encodings for quality "high"
+    assert not wants_jpeg([7, 16, 1, 0])  # lossless: Tight but no quality level
+    assert not wants_jpeg([-24, 1, 0])  # a quality level without Tight
+    assert not wants_jpeg([1, 0, -223])
+
+
+def _jpeg_size(data: bytes) -> tuple[int, int, int]:
+    """(width, height, components) from the baseline SOF0 marker; fails on any
+    other frame type (the webview and the backend decode baseline JPEG)."""
+    assert data[:2] == b"\xff\xd8", "no JPEG SOI marker"
+    assert data[-2:] == b"\xff\xd9", "no JPEG EOI marker"
+    i = 2
+    while i < len(data):
+        assert data[i] == 0xFF, f"bad marker at {i}"
+        marker = data[i + 1]
+        (seg_len,) = struct.unpack(">H", data[i + 2 : i + 4])
+        assert marker not in (0xC1, 0xC2, 0xC3), f"not baseline: SOF {marker:#x}"
+        if marker == 0xC0:
+            height, width, comps = struct.unpack(">HHB", data[i + 5 : i + 10])
+            return width, height, comps
+        i += 2 + seg_len
+    raise AssertionError("no SOF0 marker")
+
+
+def test_the_committed_jpeg_is_the_baseline_gradient_size():
+    assert _jpeg_size(jpeg_gradient()) == (*JPEG_GRADIENT_SIZE, 3)
+    assert JPEG_GRADIENT_FILE.read_bytes() == jpeg_gradient()
+
+
+def test_the_jpeg_desktop_matches_what_test_vnc_grades():
+    """The scripted JPEG desktop and the grades of TestVncJpegPassThrough
+    describe the same picture: gradient size, copy target, grey and formula."""
+    import ast
+    from pathlib import Path
+
+    tree = ast.parse((Path(__file__).parent / "test_vnc.py").read_text(encoding="utf-8"))
+    values = {
+        node.targets[0].id: ast.literal_eval(node.value)
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id in ("JPEG_GRADIENT_SIZE", "JPEG_COPY_TARGET", "JPEG_GREY")
+    }
+    assert values == {
+        "JPEG_GRADIENT_SIZE": JPEG_GRADIENT_SIZE,
+        "JPEG_COPY_TARGET": JPEG_COPY_TARGET,
+        "JPEG_GREY": JPEG_GREY,
+    }
+    assert jpeg_gradient_pixel(0, 0) == (0, 0, 160)
+    assert jpeg_gradient_pixel(511, 383) == (255, 255, 160)
+    assert jpeg_gradient_pixel(256, 192) == (127, 127, 160)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"desktop": "photo"}, {"desktop": "jpeg", "width": 800, "height": 600}],
+)
+def test_a_bad_desktop_is_refused(kwargs):
+    with pytest.raises(ValueError):
+        ScriptedVncServer(**kwargs)
+
+
+def _jpeg_session(port: int, encodings: list[int]) -> socket.socket:
+    sock = socket.create_connection(("127.0.0.1", port), timeout=10)
+    assert _recv(sock, 12) == b"RFB 003.008\n"
+    sock.sendall(b"RFB 003.008\n")
+    _recv(sock, 2)
+    sock.sendall(bytes([1]))
+    _recv(sock, 4)
+    sock.sendall(bytes([1]))
+    _recv(sock, 4 + 16)
+    (name_len,) = struct.unpack(">I", _recv(sock, 4))
+    _recv(sock, name_len)
+    sock.sendall(
+        struct.pack(">BxH", 2, len(encodings)) + struct.pack(f">{len(encodings)}i", *encodings)
+    )
+    sock.sendall(struct.pack(">BBHHHH", 3, 0, 0, 0, 1024, 768))
+    return sock
+
+
+def _read_rect(sock: socket.socket) -> tuple[tuple[int, int, int, int, int], bytes]:
+    """One rectangle of an update: its header and its payload (32 bpp)."""
+    x, y, w, h, encoding = struct.unpack(">HHHHi", _recv(sock, 12))
+    if encoding == 0:
+        return (x, y, w, h, encoding), _recv(sock, w * h * 4)
+    if encoding == 1:
+        return (x, y, w, h, encoding), _recv(sock, 4)
+    assert encoding == 7, encoding
+    control = _recv(sock, 1)
+    assert control == b"\x90", control
+    length = 0
+    for shift in (0, 7, 14):
+        byte = _recv(sock, 1)[0]
+        length |= (byte & (0x7F if shift < 14 else 0xFF)) << shift
+        if shift == 14 or not byte & 0x80:
+            break
+    return (x, y, w, h, encoding), _recv(sock, length)
+
+
+def test_the_jpeg_desktop_sends_tight_jpeg_then_one_copy_rect(monkeypatch):
+    monkeypatch.setattr(vnc_server, "COPY_DELAY", 0.0)
+    server = ScriptedVncServer(width=1024, height=768, desktop="jpeg")
+    try:
+        with _jpeg_session(server.port, [7, 16, -24, -255, 1, 0]) as sock:
+            assert struct.unpack(">BxH", _recv(sock, 4)) == (0, 3)
+            header, payload = _read_rect(sock)
+            assert header == (0, 0, 512, 384, 7)
+            assert payload == jpeg_gradient()
+            grey = encode_pixel(JPEG_GREY, PixelFormat())
+            for want in ((512, 0, 512, 384, 0), (0, 384, 1024, 384, 0)):
+                header, payload = _read_rect(sock)
+                assert header == want
+                assert payload == grey * (want[2] * want[3])
+            # The next incremental request brings the copy, the one after nothing.
+            sock.sendall(struct.pack(">BBHHHH", 3, 1, 0, 0, 1024, 768))
+            assert struct.unpack(">BxH", _recv(sock, 4)) == (0, 1)
+            header, payload = _read_rect(sock)
+            assert header == (512, 384, 512, 384, 1)
+            assert struct.unpack(">HH", payload) == (0, 0)
+            sock.sendall(struct.pack(">BBHHHH", 3, 1, 0, 0, 1024, 768))
+            assert struct.unpack(">BxH", _recv(sock, 4)) == (0, 0)
+            # A full refresh after the copy repaints the copy too.
+            sock.sendall(struct.pack(">BBHHHH", 3, 0, 0, 0, 1024, 768))
+            assert struct.unpack(">BxH", _recv(sock, 4)) == (0, 4)
+            headers = [_read_rect(sock)[0] for _ in range(4)]
+            assert headers[-1] == (512, 384, 512, 384, 1)
+        events = server.events()
+        assert "frame #1 1024x768" in events
+        assert f"jpeg #1 {len(jpeg_gradient())} bytes" in events
+        assert "copy-rect #1 512x384 to (512, 384)" in events
+    finally:
+        server.close()
+
+
+def test_the_jpeg_desktop_sends_raw_pixels_to_a_client_that_asked_for_no_jpeg():
+    """Lossless quality: no JPEG quality level, so the gradient goes as Raw."""
+    server = ScriptedVncServer(width=1024, height=768, desktop="jpeg")
+    try:
+        with _jpeg_session(server.port, [7, 16, 1, 0]) as sock:
+            assert struct.unpack(">BxH", _recv(sock, 4)) == (0, 3)
+            header, payload = _read_rect(sock)
+            assert header == (0, 0, 512, 384, 0)
+            fmt = PixelFormat()
+            for x, y in ((0, 0), (511, 0), (100, 383), (256, 192)):
+                offset = (y * 512 + x) * 4
+                assert payload[offset : offset + 4] == encode_pixel(jpeg_gradient_pixel(x, y), fmt)
+        assert not any(e.startswith("jpeg #") for e in server.events())
+    finally:
+        server.close()
+
+
+def test_active_targets_are_kept_per_desktop():
+    quadrants = ScriptedVncTarget(width=8, height=4)
+    jpeg = ScriptedVncTarget(width=1024, height=768, desktop="jpeg")
+    try:
+        set_active_target(quadrants)
+        set_active_target(jpeg, "jpeg")
+        assert active_target() is quadrants
+        assert active_target("jpeg") is jpeg
+        assert is_scripted_port(quadrants.port) and is_scripted_port(jpeg.port)
+        set_active_target(None)
+        assert active_target() is None and active_target("jpeg") is jpeg
+        assert not is_scripted_port(quadrants.port)
+        with pytest.raises(ValueError):
+            set_active_target(jpeg, "photo")
+    finally:
+        set_active_target(None)
+        set_active_target(None, "jpeg")
+        quadrants.close()
+        jpeg.close()
+    assert active_target("jpeg") is None

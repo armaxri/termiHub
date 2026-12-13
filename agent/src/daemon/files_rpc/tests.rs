@@ -851,3 +851,96 @@ async fn a_detached_writer_fails_as_a_lost_connection() {
     let err = browser.list_dir("/").await.expect_err("detached");
     assert_eq!(err.kind(), FileErrorKind::ConnectionLost, "{err}");
 }
+
+/// The replacing rename's frames as they cross the daemon socket (#7370):
+/// a worker and a daemon of different agent versions read these spellings.
+#[test]
+fn the_replace_frames_keep_their_wire_shape() {
+    let plan = FileRequest {
+        id: 7,
+        op: FileOp::ReplacePlan {
+            dest: "/a".into(),
+            partial: "/.a.t.termihub-part".into(),
+        },
+    };
+    assert_eq!(
+        serde_json::to_value(&plan).unwrap(),
+        serde_json::json!({
+            "id": 7, "op": "replace_plan", "dest": "/a", "partial": "/.a.t.termihub-part"
+        })
+    );
+    let replace = FileRequest {
+        id: 8,
+        op: FileOp::Replace {
+            partial: "/.a.t.termihub-part".into(),
+            dest: "/a".into(),
+        },
+    };
+    assert_eq!(
+        serde_json::to_value(&replace).unwrap(),
+        serde_json::json!({
+            "id": 8, "op": "replace", "partial": "/.a.t.termihub-part", "dest": "/a"
+        })
+    );
+    // Neither moves file contents: both get the metadata timeout.
+    assert!(!plan.op.is_transfer() && !replace.op.is_transfer());
+    assert_eq!(plan.op.upload_size(), None);
+
+    let planned = FileResponse {
+        id: 7,
+        outcome: FileOutcome::Planned {
+            staged: false,
+            existed: true,
+        },
+    };
+    assert_eq!(
+        serde_json::to_value(&planned).unwrap(),
+        serde_json::json!({
+            "id": 7, "outcome": {"status": "planned", "staged": false, "existed": true}
+        })
+    );
+}
+
+/// A backend without ranged access answers both replace requests
+/// `NotSupported`, like every other ranged request.
+#[tokio::test]
+async fn a_backend_without_ranges_cannot_replace() {
+    let browser = MemBrowser::default();
+    for op in [
+        FileOp::ReplacePlan {
+            dest: "/a".into(),
+            partial: "/p".into(),
+        },
+        FileOp::Replace {
+            partial: "/p".into(),
+            dest: "/a".into(),
+        },
+    ] {
+        let (outcome, _) = serve(&browser, op, Vec::new()).await;
+        assert!(
+            matches!(
+                outcome,
+                FileOutcome::Failed {
+                    error: WireFileError::NotSupported
+                }
+            ),
+            "{outcome:?}"
+        );
+    }
+    // With ranged access but no rename-over (the trait's default): the same.
+    let (outcome, _) = serve(
+        &MemBrowser::ranged(),
+        FileOp::ReplacePlan {
+            dest: "/a".into(),
+            partial: "/p".into(),
+        },
+        Vec::new(),
+    )
+    .await;
+    assert!(matches!(
+        outcome,
+        FileOutcome::Failed {
+            error: WireFileError::NotSupported
+        }
+    ));
+}

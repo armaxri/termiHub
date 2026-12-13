@@ -252,6 +252,8 @@ struct StatAgent {
     writes: Mutex<Vec<Value>>,
     /// Advertises `fileTruncate` (#5736); a truncate answers the length.
     file_truncate: bool,
+    /// Advertises `fileReplace` (#7361); a plan answers "staged".
+    file_replace: bool,
 }
 
 impl AgentRequests for StatAgent {
@@ -274,6 +276,14 @@ impl AgentRequests for StatAgent {
         if method == termihub_core::protocol::methods::CONNECTION_FILES_TRUNCATE {
             self.writes.lock().unwrap().push(params.clone());
             return Ok(serde_json::json!({ "size": params["length"] }));
+        }
+        if method == termihub_core::protocol::methods::CONNECTION_FILES_RENAME {
+            let plan = params["plan"] == true;
+            self.writes.lock().unwrap().push(params);
+            return Ok(match plan {
+                true => serde_json::json!({ "staged": true, "existed": true }),
+                false => serde_json::json!({}),
+            });
         }
         if method != CONNECTION_FILES_STAT {
             return Ok(serde_json::json!({}));
@@ -298,6 +308,10 @@ impl AgentRequests for StatAgent {
 
     fn supports_file_truncate(&self, _agent_id: &str) -> bool {
         self.file_truncate
+    }
+
+    fn supports_file_replace(&self, _agent_id: &str) -> bool {
+        self.file_replace
     }
 }
 
@@ -475,5 +489,55 @@ async fn agent_host_files_truncate_only_on_an_agent_that_advertises_it() {
     assert_eq!(
         agent.writes.lock().unwrap().clone(),
         vec![serde_json::json!({ "connection_id": null, "path": "/d/a.bin", "length": 4 })]
+    );
+}
+
+/// The agent host's own files stage an upload through
+/// `connection.files.rename` with `replace` and no `connection_id` (#7361) —
+/// but only on an agent that advertises `fileReplace`; an older one would
+/// ignore `replace` and rename, so it is never asked.
+#[tokio::test]
+async fn agent_host_files_replace_only_on_an_agent_that_advertises_it() {
+    use termihub_core::files::transfer::ranged::RangedTransferTarget;
+    use termihub_core::files::ReplacePlan;
+
+    let (agent, files) = agent_files(StatAgent::default());
+    assert!(matches!(
+        files.plan_replace("/d/a.bin", "/d/.a.bin.t1.part").await,
+        Err(FileError::NotSupported)
+    ));
+    assert!(matches!(
+        files.replace("/d/.a.bin.t1.part", "/d/a.bin").await,
+        Err(FileError::NotSupported)
+    ));
+    assert!(agent.methods.lock().unwrap().is_empty(), "never asked");
+
+    let (agent, files) = agent_files(StatAgent {
+        file_replace: true,
+        ..StatAgent::default()
+    });
+    let plan = files.plan_replace("/d/a.bin", "/d/.a.bin.t1.part").await;
+    assert_eq!(plan.unwrap(), ReplacePlan::Staged);
+    files
+        .replace("/d/.a.bin.t1.part", "/d/a.bin")
+        .await
+        .unwrap();
+    assert_eq!(
+        agent.writes.lock().unwrap().clone(),
+        vec![
+            serde_json::json!({
+                "connection_id": null,
+                "old_path": "/d/.a.bin.t1.part",
+                "new_path": "/d/a.bin",
+                "replace": true,
+                "plan": true,
+            }),
+            serde_json::json!({
+                "connection_id": null,
+                "old_path": "/d/.a.bin.t1.part",
+                "new_path": "/d/a.bin",
+                "replace": true,
+            }),
+        ]
     );
 }

@@ -33,8 +33,8 @@ export interface StoppableAgentSession {
 
 /**
  * End `session` on `agentId`. Rejects when the agent refuses or cannot be
- * reached, so the caller can report it; the background-session path reports
- * its own failures to the log and resolves.
+ * reached, so the caller can report it — on the background-session path too
+ * (#7407).
  */
 export async function stopAgentSession(
   agentId: string,
@@ -44,7 +44,8 @@ export async function stopAgentSession(
     const key = `${agentId}:${session.definitionId}`;
     const entry = useAppStore.getState().persistentSessions[key];
     if (entry && LIVE.has(entry.state)) {
-      await useAppStore.getState().stopPersistentSession(key);
+      const failure = await useAppStore.getState().stopPersistentSession(key);
+      if (failure) throw failure;
       return;
     }
   }

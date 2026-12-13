@@ -36,6 +36,9 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf};
 
 use super::file_browser::{check_exec_exit_code, exec_command, with_c_locale, DockerFileBrowser};
 use crate::errors::FileError;
+use crate::files::replace_sh::{
+    parse_replace_outcome, parse_replace_plan, PLAN_UPLOAD_SCRIPT, REPLACE_SCRIPT,
+};
 use crate::files::transfer::SourceFingerprint;
 use crate::files::FileBrowser;
 
@@ -130,69 +133,10 @@ pub(crate) fn parse_resolved_path(output: &str) -> Option<String> {
     path.starts_with('/').then(|| path.to_string())
 }
 
-/// Decide how an upload writes the container file `$1` (#7360), before any
-/// byte is written, and print one token:
-///
-/// - `staged`: `$1` is missing or a plain file with one name, and the partial
-///   `$2` beside it could be created (it is kept, not truncated, so a resumed
-///   upload continues it);
-/// - `inplace-new`: nothing is at `$1`, but the partial cannot be used;
-/// - `inplace-existing`: `$1` is a symbolic link (a move would replace the
-///   link, not the file it points at), not a plain file, has more than one
-///   hard link (a move would split it from its other names), or its folder
-///   does not let us create the partial.
-///
-/// The link count comes from `stat -c %h` (GNU, busybox) or `stat -f %l`
-/// (BSD); a container that offers neither is taken at one link.
-const PLAN_UPLOAD_SCRIPT: &str = r#"if [ -L "$1" ]; then echo inplace-existing; exit 0; fi
-e=new
-if [ -e "$1" ]; then
-  [ -f "$1" ] || { echo inplace-existing; exit 0; }
-  n=$(stat -c %h -- "$1" 2>/dev/null || stat -f %l -- "$1" 2>/dev/null)
-  case $n in ''|*[!0-9]*) ;; *) [ "$n" -gt 1 ] && { echo inplace-existing; exit 0; } ;; esac
-  e=existing
-fi
-command -v mv >/dev/null 2>&1 || { echo "inplace-$e"; exit 0; }
-if [ -L "$2" ] || { [ -e "$2" ] && [ ! -f "$2" ]; }; then echo "inplace-$e"; exit 0; fi
-if ( : >> "$2" ) 2>/dev/null; then echo staged; else echo "inplace-$e"; fi
-exit 0"#;
-
-/// Move the finished partial `$1` over `$2` in one step (#7360). The partial
-/// first takes the permission bits and, where allowed, the owner of the plain
-/// file it replaces (a file written in place would have kept them); both are
-/// best-effort. `mv` within one folder is a `rename`, so `$2` holds either the
-/// old file or the new one, never a mix.
-const REPLACE_SCRIPT: &str = r#"if [ -f "$2" ] && [ ! -L "$2" ]; then
-  m=$(stat -c %a -- "$2" 2>/dev/null || stat -f %Lp -- "$2" 2>/dev/null)
-  case $m in ''|*[!0-7]*) ;; *) chmod "$m" "$1" 2>/dev/null ;; esac
-  o=$(stat -c %u:%g -- "$2" 2>/dev/null || stat -f %u:%g -- "$2" 2>/dev/null)
-  case $o in ''|*[!0-9:]*) ;; *) chown "$o" "$1" 2>/dev/null ;; esac
-fi
-exec mv -f "$1" "$2""#;
-
-/// How an upload writes a container file (#7360).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UploadPlan {
-    /// Write the partial beside the destination, then
-    /// [`replace_with`](DockerTransferTarget::replace_with) it over the
-    /// destination.
-    Staged,
-    /// Write the destination itself. `existed`: something was there when the
-    /// upload was planned, so a stopped upload may leave it partly written
-    /// and a cancel must not remove it.
-    InPlace { existed: bool },
-}
-
-/// Parse [`PLAN_UPLOAD_SCRIPT`] output. Anything unexpected writes in place
-/// over a file taken to exist, so nothing is ever moved over it or removed.
-/// Pure.
-fn parse_upload_plan(output: &str) -> UploadPlan {
-    match output.trim() {
-        "staged" => UploadPlan::Staged,
-        "inplace-new" => UploadPlan::InPlace { existed: false },
-        _ => UploadPlan::InPlace { existed: true },
-    }
-}
+/// How an upload writes a container file (#7360): the plan every staged
+/// upload shares ([`ReplacePlan`](crate::files::ReplacePlan)), decided inside
+/// the container by [`plan_upload`](DockerTransferTarget::plan_upload).
+pub type UploadPlan = crate::files::ReplacePlan;
 
 /// Upper bound on the stderr kept per exec for error reporting.
 const STDERR_CAP: usize = 16 * 1024;
@@ -764,7 +708,7 @@ impl DockerTransferTarget {
                 .run(&["sh", "-c", PLAN_UPLOAD_SCRIPT, "sh", dest, partial])
                 .await
             {
-                Ok(out) if parse_upload_plan(&out) == UploadPlan::Staged => {
+                Ok(out) if parse_replace_plan(&out) == UploadPlan::Staged => {
                     return UploadPlan::Staged
                 }
                 Ok(_) => {}
@@ -780,12 +724,15 @@ impl DockerTransferTarget {
 
     /// Move the finished `partial` over `dest` in one step (#7360), giving it
     /// the mode (and, where allowed, the owner) of the file it replaces
-    /// first. On any error `dest` is unchanged and `partial` is still there.
+    /// first. A `dest` that has since become a symbolic link, a directory, a
+    /// special file or a file with another hard link is refused with
+    /// [`FileError::NotSupported`] (#7375). On any error `dest` is unchanged
+    /// and `partial` is still there.
     pub async fn replace_with(&self, partial: &str, dest: &str) -> Result<(), FileError> {
         self.exec
             .run(&["sh", "-c", REPLACE_SCRIPT, "sh", partial, dest])
             .await
-            .map(|_| ())
+            .and_then(|out| parse_replace_outcome(&out))
     }
 
     /// Start streaming `path` from byte `offset` (needs
@@ -905,6 +852,28 @@ impl crate::files::RangedFileAccess for DockerFileBrowser {
         }
         target.truncate_file(path, len).await?;
         Ok(len)
+    }
+
+    /// How an upload through an agent writes `dest` (#7375): what the session
+    /// daemon of an agent-hosted Docker session answers a
+    /// `connection.files.rename` plan with. The decision a direct Docker
+    /// upload takes ([`DockerTransferTarget::plan_upload`]): staged when
+    /// `dest` is missing or a plain file with one name and its folder takes
+    /// the partial, in place otherwise. Never fails: what the container
+    /// cannot answer writes in place over a file taken to exist.
+    async fn replace_plan(
+        &self,
+        dest: &str,
+        partial: &str,
+    ) -> Result<crate::files::ReplacePlan, FileError> {
+        Ok(self.transfer_target().plan_upload(dest, partial).await)
+    }
+
+    /// Move the finished partial over `dest` with `mv -f` inside the
+    /// container (#7375), keeping the mode and, where allowed, the owner of
+    /// the file it replaces. On any error `dest` is unchanged.
+    async fn replace_file(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        self.transfer_target().replace_with(partial, dest).await
     }
 }
 
@@ -1030,37 +999,30 @@ mod tests {
         }
     }
 
-    #[test]
-    fn upload_plan_output_is_parsed_conservatively() {
-        assert_eq!(parse_upload_plan("staged\n"), UploadPlan::Staged);
-        assert_eq!(
-            parse_upload_plan("inplace-new\n"),
-            UploadPlan::InPlace { existed: false }
-        );
-        for other in ["inplace-existing\n", "", "sh: mv: not found"] {
-            assert_eq!(
-                parse_upload_plan(other),
-                UploadPlan::InPlace { existed: true },
-                "{other:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn staging_scripts_reference_paths_only_as_quoted_positionals() {
-        for script in [PLAN_UPLOAD_SCRIPT, REPLACE_SCRIPT] {
-            for (i, _) in script.match_indices('$') {
-                let rest = &script[i + 1..];
-                // A quoted positional, or one of the scripts' own variables
-                // (`$n`, `$m`, `$o`, `$e`) — never a path byte.
-                let quoted =
-                    (rest.starts_with('1') || rest.starts_with('2')) && script[..i].ends_with('"');
-                let own = ["n", "m", "o", "e", "("]
-                    .iter()
-                    .any(|v| rest.starts_with(v));
-                assert!(quoted || own, "{script}");
-            }
-        }
+    /// An agent-hosted Docker session plans and swaps through its browser
+    /// (#7375). A container it cannot reach answers the plan with an in-place
+    /// write over a file taken to exist, so a cancel never removes what may
+    /// be the user's file, and the swap fails without being "not supported".
+    #[tokio::test]
+    async fn the_browser_plans_in_place_over_an_existing_file_when_unreachable() {
+        use crate::files::{RangedFileAccess, ReplacePlan};
+        let client = bollard::Docker::connect_with_http(
+            "http://127.0.0.1:1",
+            1,
+            bollard::API_DEFAULT_VERSION,
+        )
+        .expect("client");
+        let browser = DockerFileBrowser::new(client, "c".to_string());
+        let plan = browser
+            .replace_plan("/srv/a.txt", "/srv/.a.txt.t.termihub-part")
+            .await
+            .expect("the plan never fails");
+        assert_eq!(plan, ReplacePlan::InPlace { existed: true });
+        let err = browser
+            .replace_file("/srv/.a.txt.t.termihub-part", "/srv/a.txt")
+            .await
+            .expect_err("nothing to run the swap in");
+        assert!(!matches!(err, FileError::NotSupported), "{err}");
     }
 
     #[test]

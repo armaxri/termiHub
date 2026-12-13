@@ -596,6 +596,9 @@ gh run watch  # Interactive watch
 
 **If a build fails**: Check logs with `gh run view <run-id> --log-failed`.
 Fix on a hotfix branch, merge to main, delete the tag, re-tag, re-push.
+See [Hotfix Process](contributing.md#hotfix-process); if the fix goes through
+`release-cut.sh prepare` and cannot wait for its entry conditions, see
+[6.6 Emergency override](#66-emergency-override).
 
 **How to stop/resume**: The CI runs automatically. You can close your
 laptop and check back later with `gh run list`.
@@ -621,6 +624,31 @@ only `false` turns it into a pre-release (see the release runbook in
 [contributing.md](contributing.md)).
 
 This avoids version string mismatches between the tag and the binary.
+
+### 6.6 Emergency override
+
+**Decision (maintainer, 2026-12-11)**: `release-cut.sh prepare` refuses to cut
+without a fresh green release dry run, a green nightly System Integration and a
+green Update Rehearsal on `develop`. When a release cannot wait for them (a
+hotfix, a security fix while the nightly is red on an unrelated flake), cut with
+a recorded reason:
+
+```bash
+scripts/internal/release-cut.sh prepare X.Y.Z --dry-run --override "<why this cannot wait>"
+scripts/internal/release-cut.sh prepare X.Y.Z --override "<why this cannot wait>"
+```
+
+- It prints each entry condition it overrides.
+- The release PR body gets an **Override** section with the reason, the list of
+  overridden conditions and an unticked reviewer box. Review it before merging.
+- A reason is required: a bare `--override` or an empty reason is refused.
+- It never overrides the correctness checks: a clean tree, `develop` equal to
+  `origin/develop`, `main` ancestry, consolidated fragments, consistent version
+  sources, the `CHANGELOG.md` section, and the pre-push hook (commitlint and the
+  quick checks). `gate` still requires all six lanes on the merge commit.
+
+Details: [Cutting a release](contributing.md#cutting-a-release-in-three-commands)
+and [Hotfix Process](contributing.md#hotfix-process).
 
 ---
 

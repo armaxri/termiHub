@@ -48,6 +48,7 @@ from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.agent_deploy import AgentDeployUi, reap_agents_under
 from termihub_harness.product_run.agent_rows import (
     ExpandedState,
+    RowExpander,
     expand_agent_row,
     expanded_row_ready,
     expanded_row_wait_label,
@@ -215,6 +216,42 @@ def test_collapsed_not_installed_row_is_expanded_first():
     assert not expanded_row_ready(bare, "a1", state="not-installed")
 
 
+class _Clock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_row_expander_re_expands_a_row_that_came_back_collapsed():
+    # #7310: the connect re-render collapsed the row after the first click.
+    row = _FakeRows("a1", expanded=False, shown={"agent-name", "agent-empty"})
+    clock = _Clock()
+    ready = RowExpander(row, "a1", clock=clock)
+    assert not ready()  # the first poll clicks the toggle
+    assert ready()  # the next one sees the expanded row and its empty line
+    assert row.clicks == ["agent-name-a1"]
+    row.expanded = False  # the re-render
+    clock.now = 0.5
+    assert not ready()  # too soon after the last click: no second toggle yet
+    assert row.clicks == ["agent-name-a1"]
+    clock.now = 2.5
+    assert not ready()  # the retry click
+    assert ready()
+    assert row.clicks == ["agent-name-a1", "agent-name-a1"]
+
+
+def test_row_expander_never_collapses_an_expanded_row():
+    waiting = _FakeRows("a1", expanded=True, shown={"agent-name"})
+    clock = _Clock()
+    ready = RowExpander(waiting, "a1", clock=clock)
+    for step in range(5):
+        clock.now = step * 3.0
+        assert not ready()
+    assert waiting.clicks == []
+
+
 def test_expanded_row_in_other_states_still_waits_for_its_empty_line():
     waiting = _FakeRows("a1", expanded=True, shown={"agent-name"})
     assert not expanded_row_ready(waiting, "a1", state="empty")
@@ -300,8 +337,8 @@ class TestProductRunAgentRows(
         Its empty line; for a not-installed agent its reason line, which has
         no empty line under it (#7262).
         """
-        expand_agent_row(self.driver, agent_id)
-        self.wait(lambda: expanded_row_ready(self.driver, agent_id, state=state),
+        # Re-expands a row a connect re-render collapsed again (#7310).
+        self.wait(RowExpander(self.driver, agent_id, state=state),
                   what=expanded_row_wait_label(state))
 
     def test_10_name_gets_the_width(self):

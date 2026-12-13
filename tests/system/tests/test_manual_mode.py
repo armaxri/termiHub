@@ -93,6 +93,8 @@ def _scripted(answers):
 
     def input_fn(prompt: str) -> str:
         captured.append(prompt)
+        if not pending:
+            raise EOFError  # the operator closed the stream
         return pending.pop(0)
 
     prompter = ManualPrompter(input_fn=input_fn, output=captured.append)
@@ -290,6 +292,38 @@ class TestManualUiBehavior:
         with pytest.raises(pytest.skip.Exception):
             ui.manual_step("do it", "works")
         assert ui._manual_session.records[-1].status == "skip"
+
+    def test_optional_step_pass_returns_true(self):
+        ui = self._ui(["y"])
+        assert ui.manual_step_optional("plug B", "refused", skip_reason="no B") is True
+        rec = ui._manual_session.records[-1]
+        assert rec.status == "pass" and rec.note is None
+
+    def test_optional_step_skip_continues_with_default_reason(self):
+        # #7378: a skipped optional step must not end the test; Enter keeps the
+        # test's reason, recorded as "not tested".
+        ui = self._ui(["s", "", "y"])
+        assert ui.manual_step_optional("plug B", "refused", skip_reason="no B") is False
+        rec = ui._manual_session.records[-1]
+        assert rec.status == "skip" and rec.note == "not tested: no B"
+        ui.manual_step("plug A back", "live again")  # the walk goes on
+        assert [r.status for r in ui._manual_session.records] == ["skip", "pass"]
+
+    def test_optional_step_skip_records_the_operators_reason(self):
+        ui = self._ui(["s", "adapter in the post"])
+        assert ui.manual_step_optional("plug B", "refused", skip_reason="no B") is False
+        assert ui._manual_session.records[-1].note == "not tested: adapter in the post"
+
+    def test_optional_step_skip_on_eof_keeps_default_reason(self):
+        ui = self._ui(["s"])  # the reason read hits EOF
+        assert ui.manual_step_optional("plug B", "refused", skip_reason="no B") is False
+        assert ui._manual_session.records[-1].note == "not tested: no B"
+
+    def test_optional_step_fail_still_raises(self):
+        ui = self._ui(["n", "opened it"])
+        with pytest.raises(AssertionError, match="opened it"):
+            ui.manual_step_optional("plug B", "refused", skip_reason="no B")
+        assert ui._manual_session.records[-1].status == "fail"
 
     def test_confirm_records_and_returns(self):
         ui = self._ui(["y"])

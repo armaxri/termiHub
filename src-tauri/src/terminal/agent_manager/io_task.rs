@@ -128,6 +128,10 @@ pub(super) fn filter_reconnect_backlog(drained: Vec<AgentIoCommand>) -> Vec<Agen
                 // An answer for a round of the dropped agent connection: that
                 // round is gone, and secrets are never replayed (#3375).
             }
+            AgentIoCommand::CancelRequest { .. } => {
+                // Names a request id of the dropped agent connection; a create
+                // still awaited is replayed under a new id (#7397).
+            }
             AgentIoCommand::AgentForwardAck { .. } => {
                 // Credit for a stream of the dropped connection: every forward
                 // stream ended with it (#4284).
@@ -386,10 +390,14 @@ pub(super) async fn agent_io_task<R: Runtime>(
                             // send what nobody waits for (#7318).
                             info!(method = %method, "request not sent: its caller gave up");
                         }
-                        AgentIoCommand::Request { method, params, response_tx } => {
+                        AgentIoCommand::Request { method, params, response_tx, sent_id } => {
                             request_id += 1;
                             match serialize_request(request_id, &method, params) {
                                 Ok(line) => {
+                                    // Cancellable by this id from now on (#7397).
+                                    if let Some(sent_id) = &sent_id {
+                                        sent_id.store(request_id, std::sync::atomic::Ordering::SeqCst);
+                                    }
                                     // Failed by the write's own arm if it fails.
                                     pending_responses.insert(request_id, response_tx);
                                     sending_request = Some(request_id);
@@ -480,6 +488,24 @@ pub(super) async fn agent_io_task<R: Runtime>(
                                 if let Ok(line) = serialize_request(
                                     request_id,
                                     termihub_core::protocol::methods::AGENT_FORWARD_ACK,
+                                    params,
+                                ) {
+                                    start_write(&mut sending, &channel, line);
+                                }
+                            }
+                        }
+                        AgentIoCommand::CancelRequest { id } => {
+                            // Fire-and-forget like resize; the cancelled create
+                            // answers on its own (#7397).
+                            request_id += 1;
+                            if let Ok(params) = serde_json::to_value(
+                                termihub_core::protocol::methods::RequestCancelParams {
+                                    id: id.into(),
+                                },
+                            ) {
+                                if let Ok(line) = serialize_request(
+                                    request_id,
+                                    termihub_core::protocol::methods::REQUEST_CANCEL,
                                     params,
                                 ) {
                                     start_write(&mut sending, &channel, line);

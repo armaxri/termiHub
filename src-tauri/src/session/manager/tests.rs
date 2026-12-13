@@ -3935,6 +3935,12 @@ mod reattach_output;
 /// Two attaches of one persistent session at the same time (#6033).
 mod concurrent_attach;
 
+/// Stopping a background agent session after an agent disconnect (#7407).
+mod persistent_stop;
+
+/// Closing an agent tab reports a close the agent did not confirm (#7410).
+mod agent_close_failure;
+
 /// A direct SSH tab reports the remote shell's exit status (#5801).
 mod ssh_exit_status;
 mod ssh_input_after_resize;

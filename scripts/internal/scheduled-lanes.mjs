@@ -188,6 +188,22 @@ export const LANES = [
     sources: [DEVELOP_DISPATCH, DEVELOP_PUSH],
   },
   {
+    // The post-merge smoke (#7310): the `smoke`-marked real-app tests against
+    // the test app Dev Build stages, about 10 minutes, nothing built. Dev Build
+    // dispatches it after each develop push that changed app or test code, so
+    // on a normal day this cron finds a fresh run and adds one more. It is here
+    // for the other days: no relevant push, or every Dev Build cancelled by a
+    // newer push before it could dispatch. Dispatched without inputs it takes
+    // the newest develop test app. Its self-path push run may find no test app
+    // and do nothing, so only dispatched runs count. No schedule of its own.
+    file: "post-merge-smoke.yml",
+    cadence: "daily",
+    cron: "23 7 * * *",
+    dispatch: true,
+    ownSchedule: false,
+    sources: [DEVELOP_DISPATCH],
+  },
+  {
     // The upstream-drift job runs only on dispatch; the path-filtered push
     // runs do not exercise it, so they do not count. Dispatched only (#4847):
     // the register it checks is kept current on develop, so it keeps no
@@ -253,6 +269,19 @@ export const LANES = [
       "src-tauri/tauri*.conf.json",
       "scripts/internal/release-*",
     ],
+  },
+  {
+    // The full product run on Linux (#7310): every unattended product-run
+    // step against the newest Dev Build test app under Xvfb, about an hour.
+    // Dispatch-only until its first green run (49017163391, 2026-12-12); now
+    // weekly, in the Saturday slot with the release dry run. No schedule or
+    // push trigger of its own.
+    file: "product-run.yml",
+    cadence: "weekly",
+    cron: "11 8 * * 6",
+    dispatch: true,
+    ownSchedule: false,
+    sources: [DEVELOP_DISPATCH],
   },
 ];
 

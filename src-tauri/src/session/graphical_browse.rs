@@ -305,6 +305,7 @@ impl FileBrowser for AgentHostFiles {
                 connection_id: None,
                 old_path: from.to_string(),
                 new_path: to.to_string(),
+                ..FilesRenameParams::default()
             },
         )
         .await

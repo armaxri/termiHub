@@ -1289,3 +1289,7 @@ async fn a_full_disk_reaches_the_desktop_typed() {
     assert_eq!(r["error"]["message"], "/f: no space left", "{r}");
     assert_eq!(r["error"]["data"]["file_failure"], "disk_full", "{r}");
 }
+
+/// `connection.files.rename` with `replace` (#7361).
+#[path = "files_replace_tests.rs"]
+mod replace_tests;

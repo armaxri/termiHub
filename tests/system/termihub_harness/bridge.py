@@ -411,6 +411,22 @@ class Driver:
             command["force"] = True
         self._call(command)
 
+    def click_ending_app(self, test_id: str) -> None:
+        """Click a control whose action quits the app (a quit dialog's confirm).
+
+        The quit can finish before the click's reply leaves the app: the
+        teardown takes milliseconds, and the window's socket then closes with
+        the reply unsent ("bridge connection closed", nightly 2026-12-11,
+        MT-WIN-04). That lost reply is the expected outcome, not a failure, so
+        it is swallowed; any other refusal (a covered or missing target) still
+        raises. The caller then waits for the process to exit.
+        """
+        try:
+            self.click(test_id)
+        except BridgeError as exc:
+            if "bridge connection closed" not in str(exc):
+                raise
+
     def double_click(self, test_id: str, force: bool = False) -> None:
         """Double-click the element with ``test_id`` — the "activate" gesture.
 

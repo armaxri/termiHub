@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  hostTransferSummary,
+  isTransferSummaryHosted,
   isTransferSummaryShown,
   resetTransferSummaries,
   showTransferSummary,
@@ -65,5 +67,25 @@ describe("transferSummaryVisibility (#5859)", () => {
     act(() => second());
     expect(renders).toBe(base + 2);
     act(() => root.unmount());
+  });
+
+  it("counts a hosted session for the toast without marking its line shown (#7425)", () => {
+    const leave = hostTransferSummary("s1");
+    expect(isTransferSummaryHosted("s1")).toBe(true);
+    expect(isTransferSummaryHosted("s2")).toBe(false);
+    expect(isTransferSummaryShown("s1")).toBe(false);
+    const second = hostTransferSummary("s1");
+    leave();
+    leave();
+    expect(isTransferSummaryHosted("s1")).toBe(true);
+    second();
+    expect(isTransferSummaryHosted("s1")).toBe(false);
+  });
+
+  it("treats a shown line as hosted too", () => {
+    const hide = showTransferSummary("s1");
+    expect(isTransferSummaryHosted("s1")).toBe(true);
+    hide();
+    expect(isTransferSummaryHosted("s1")).toBe(false);
   });
 });

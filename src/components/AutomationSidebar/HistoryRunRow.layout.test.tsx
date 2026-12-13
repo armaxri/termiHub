@@ -16,6 +16,9 @@ import { fileURLToPath } from "url";
 import { withTooltip } from "@/test/tooltip";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import { HistoryRunRow } from "./HistoryRunRow";
+import { freezeDate } from "@/test/frozenDate";
+
+freezeDate();
 
 const CSS = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "HistorySection.css"),

@@ -31,6 +31,15 @@
 //! It never extends a file, never follows a symlink in the path's place and
 //! refuses directories and special files; a backend that cannot shorten
 //! answers `-32013`, and a resumed upload then restarts from zero.
+//!
+//! `connection.files.rename` with `replace: true` (protocol 0.57.0, #7361)
+//! is the last step of a staged upload ([`replace`]): the hidden partial the
+//! upload wrote is moved over the destination in one step
+//! ([`RangedFileAccess::replace_file`]). With `plan: true` nothing moves; the
+//! agent answers whether that is possible
+//! ([`RangedFileAccess::replace_plan`]) before the first byte is written. A
+//! backend that cannot rename over a file answers `-32013`, and the upload
+//! writes in place.
 
 use base64::Engine;
 use jsonrpsee::core::server::RpcModule;
@@ -40,8 +49,8 @@ use tokio::sync::Mutex;
 
 use termihub_core::files::{FileBrowser, RangedFileAccess, MAX_RANGE_BYTES};
 use termihub_core::protocol::methods::{
-    FilesReadRangeParams, FilesReadRangeResult, FilesTruncateParams, FilesTruncateResult,
-    FilesWriteRangeParams,
+    FilesReadRangeParams, FilesReadRangeResult, FilesRenameParams, FilesReplacePlanResult,
+    FilesTruncateParams, FilesTruncateResult, FilesWriteRangeParams,
 };
 
 use super::{
@@ -70,6 +79,27 @@ fn ranged(
              if it was started before the agent was updated, reopen it",
         )
     })
+}
+
+/// `connection.files.rename` with `replace: true` (#7361): plan the staged
+/// upload, or move its finished partial (`old_path`) over `new_path`.
+pub(super) async fn replace(
+    browser: &(dyn FileBrowser + Send + Sync),
+    p: &FilesRenameParams,
+) -> Result<Value, ErrorObjectOwned> {
+    let access = ranged(browser)?;
+    if p.plan {
+        let plan = access
+            .replace_plan(&p.new_path, &p.old_path)
+            .await
+            .map_err(map_file_error)?;
+        return to_result_value(&FilesReplacePlanResult::from(plan));
+    }
+    access
+        .replace_file(&p.old_path, &p.new_path)
+        .await
+        .map_err(map_file_error)?;
+    Ok(json!({}))
 }
 
 fn register_read_range(module: &mut RpcModule<Mutex<HandlerState>>) -> anyhow::Result<()> {

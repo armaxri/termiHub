@@ -30,8 +30,10 @@
 #   --previous DIR   the merged run to loop from (default: the newest graded run)
 #   --dry-run        with --loop: print the decision and the selected tests, run nothing
 #
-# Triggered by hand only: never scheduled, never part of per-PR or nightly CI
-# (tests marked product_run are deselected without --product-run).
+# Triggered by hand only: never part of per-PR or nightly CI (tests marked
+# product_run are deselected without --product-run). A runner can execute it on
+# dispatch: .github/workflows/product-run.yml runs it with --unattended --no-open
+# under Xvfb, on the test app Dev Build staged (#7310).
 #
 # Output: tests/system/artifacts/product-run/<run id>/ with index.html (the page),
 # status.json, results.json, shots/<step>.png and shots/manifest.json, and the

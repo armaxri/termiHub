@@ -1,9 +1,14 @@
 # Upstreaming the macOS pseudo-terminal baud fallback
 
-Prepared submission of this fork's only code delta to
+Submission of this fork's only code delta to
 [de-vri-es/serial2-rs](https://github.com/de-vri-es/serial2-rs), so the fork can be
-retired (#3704). Nothing has been submitted yet: a maintainer opens the upstream issue
-and pull request (see [How to submit](#how-to-submit)).
+retired (#3704).
+
+- **Submitted:** 2026-12-12 as pull request
+  [de-vri-es/serial2-rs#72](https://github.com/de-vri-es/serial2-rs/pull/72), against
+  upstream `main` at `6c6e660` (`v0.2.40`), with the title, description and patch below.
+  Open, not merged yet. When it is merged and released, follow
+  [Retiring the fork](#retiring-the-fork).
 
 - **Base:** upstream `v0.2.40`, commit `6c6e66002a4a1d818f8e77acaff6e6bb2511955e` (also the
   tip of upstream `main` on 2026-12-10). Prepared against `v0.2.38` on 2026-09-27 and re-based
@@ -191,6 +196,9 @@ index 7020d16..c183006 100644
 
 ## How to submit
 
+Done on 2026-12-12 (#72); kept as the record of how the pull request was made, and for a
+re-submission if upstream asks for changes.
+
 1. Fork `de-vri-es/serial2-rs` and branch from `main` (check that `main` still has no
    equivalent fix; if upstream moved, re-apply by hand, since the delta is two small hunks).
 2. Save the diff above as `iossiospeed-fallback.patch` and apply it with
@@ -201,7 +209,7 @@ index 7020d16..c183006 100644
 4. Open the pull request with the title and description above, and add a line to
    upstream's `CHANGELOG` if the maintainer asks for it.
 5. Record the pull request link in `vendor/vendored-forks.json` (the delta's `refs`) and
-   in `docs/supply-chain.md` → "Upstreaming status".
+   in `docs/supply-chain.md` → "Upstreaming status" (done for #72).
 
 ## Retiring the fork
 

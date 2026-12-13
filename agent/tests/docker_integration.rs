@@ -891,3 +891,167 @@ async fn test_docker_session_browses_inside_the_container() {
     assert_eq!(outcome["status"], "read", "{outcome}");
     assert!(bytes == upload, "the multi-chunk upload reads back intact");
 }
+
+// ── Staged uploads through the daemon (#7375) ─────────────────────
+
+/// Send `request` and return its outcome (no data either way).
+async fn file_op(
+    reader: &mut FrameReader,
+    writer: &mut tokio::net::unix::OwnedWriteHalf,
+    request: serde_json::Value,
+) -> serde_json::Value {
+    file_call(reader, writer, request, &[]).await.0
+}
+
+/// Read `path` inside the container through the daemon.
+async fn read_back(
+    reader: &mut FrameReader,
+    writer: &mut tokio::net::unix::OwnedWriteHalf,
+    id: u64,
+    path: &str,
+) -> Vec<u8> {
+    let (outcome, bytes) = file_call(
+        reader,
+        writer,
+        serde_json::json!({"id": id, "op": "read", "path": path}),
+        &[],
+    )
+    .await;
+    assert_eq!(outcome["status"], "read", "{outcome}");
+    bytes
+}
+
+/// An upload into an agent-hosted Docker session is staged (#7375): the
+/// daemon plans it in the hidden partial, a cancel (the partial removed)
+/// keeps the original byte for byte, a completed upload is swapped into place
+/// with `mv -f` and keeps the replaced file's mode, and a destination with a
+/// second hard link or a symbolic link keeps the in-place write.
+#[tokio::test]
+#[ignore = "docker: real-daemon test (TIN-008); lane: system-integration.yml#agent-docker-integration"]
+async fn test_docker_session_stages_uploads_and_a_cancel_keeps_the_original() {
+    if !docker_ready() {
+        return;
+    }
+    let args = [
+        "/bin/sh",
+        "-c",
+        "mkdir -p /srv && printf original > /srv/a.txt && chmod 640 /srv/a.txt \
+         && printf x > /srv/b.txt && ln /srv/b.txt /srv/b2.txt \
+         && ln -s a.txt /srv/link.txt && touch /srv/ready && sleep 300",
+    ];
+    let Some(container) = start_container("staged", ALPINE_LATEST, &args) else {
+        test_fixtures::missing(
+            test_fixtures::REQUIRE_DOCKER_ENV,
+            "could not start an alpine container",
+            DOCKER_HINT,
+        );
+        return;
+    };
+    let (_dir, socket_path) = temp_socket_path("docker-staged");
+    let _daemon =
+        spawn_existing_container_daemon("docker-staged", &socket_path, &container.0, "/bin/sh");
+    assert!(
+        wait_for_socket(&socket_path, Duration::from_secs(30)).await,
+        "Daemon socket did not appear"
+    );
+    let (mut r, mut w, flags) = connect_with_capabilities(&socket_path).await;
+    assert_ne!(flags & CAP_FILES, 0, "the daemon serves file browsing");
+
+    // Wait for the container's startup command to lay out its files.
+    let mut ready = false;
+    for attempt in 1..=40u64 {
+        let outcome = file_op(
+            &mut r,
+            &mut w,
+            serde_json::json!({"id": attempt, "op": "stat", "path": "/srv/ready"}),
+        )
+        .await;
+        if outcome["status"] == "stat" {
+            ready = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    assert!(ready, "the container's files are in place");
+
+    const DEST: &str = "/srv/a.txt";
+    const PARTIAL: &str = "/srv/.a.txt.t7375.termihub-part";
+    let plan = serde_json::json!({
+        "id": 100, "op": "replace_plan", "dest": DEST, "partial": PARTIAL
+    });
+    let outcome = file_op(&mut r, &mut w, plan.clone()).await;
+    assert_eq!(outcome["status"], "planned", "{outcome}");
+    assert_eq!(outcome["staged"], true, "{outcome}");
+
+    // Cancel: the partial is written, then removed; the original stays.
+    let (outcome, _) = file_call(
+        &mut r,
+        &mut w,
+        serde_json::json!({"id": 101, "op": "write", "path": PARTIAL, "size": 4}),
+        b"half",
+    )
+    .await;
+    assert_eq!(outcome["status"], "done", "{outcome}");
+    let outcome = file_op(
+        &mut r,
+        &mut w,
+        serde_json::json!({"id": 102, "op": "delete", "path": PARTIAL}),
+    )
+    .await;
+    assert_eq!(outcome["status"], "done", "{outcome}");
+    assert_eq!(read_back(&mut r, &mut w, 103, DEST).await, b"original");
+
+    // Completed: the partial is swapped into place and keeps the mode.
+    let outcome = file_op(&mut r, &mut w, plan).await;
+    assert_eq!(outcome["staged"], true, "{outcome}");
+    let upload: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+    let (outcome, _) = file_call(
+        &mut r,
+        &mut w,
+        serde_json::json!({"id": 104, "op": "write", "path": PARTIAL, "size": upload.len()}),
+        &upload,
+    )
+    .await;
+    assert_eq!(outcome["status"], "done", "{outcome}");
+    let outcome = file_op(
+        &mut r,
+        &mut w,
+        serde_json::json!({"id": 105, "op": "replace", "partial": PARTIAL, "dest": DEST}),
+    )
+    .await;
+    assert_eq!(outcome["status"], "done", "{outcome}");
+    assert!(read_back(&mut r, &mut w, 106, DEST).await == upload);
+    let outcome = file_op(
+        &mut r,
+        &mut w,
+        serde_json::json!({"id": 107, "op": "stat", "path": DEST}),
+    )
+    .await;
+    assert_eq!(outcome["entry"]["permissions"], "rw-r-----", "{outcome}");
+    let outcome = file_op(
+        &mut r,
+        &mut w,
+        serde_json::json!({"id": 108, "op": "stat", "path": PARTIAL}),
+    )
+    .await;
+    assert_eq!(
+        outcome["status"], "failed",
+        "the partial is gone: {outcome}"
+    );
+
+    // A second hard link and a symbolic link keep the in-place write.
+    for (id, name) in [(109u64, "b.txt"), (110, "link.txt")] {
+        let outcome = file_op(
+            &mut r,
+            &mut w,
+            serde_json::json!({
+                "id": id, "op": "replace_plan",
+                "dest": format!("/srv/{name}"),
+                "partial": format!("/srv/.{name}.t7375.termihub-part"),
+            }),
+        )
+        .await;
+        assert_eq!(outcome["staged"], false, "{name}: {outcome}");
+        assert_eq!(outcome["existed"], true, "{name}: {outcome}");
+    }
+}

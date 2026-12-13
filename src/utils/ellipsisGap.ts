@@ -18,6 +18,12 @@ import { ceilToLayoutUnit, textMeasurer, textWidthIn } from "./textMeasure";
 
 export { textWidthIn } from "./textMeasure";
 
+/**
+ * How much wider than a laid-out "…" the shaped one may be (#6484: about
+ * 0.1px); more means the canvas measured another font (#7426).
+ */
+const MAX_SHAPED_ELLIPSIS_EXTRA = 0.5;
+
 /** Ellipsis widths by font, measured once each (#6484). */
 const ellipsisWidths = new Map<string, number>();
 
@@ -45,6 +51,10 @@ export function ellipsisWidthIn(el: HTMLElement): number {
     // A font still loading measures in its fallback: measure it again later.
     if (document.fonts?.status === "loaded") ellipsisWidths.set(font, shaped);
   }
+  // A canvas that cannot draw the page's font (a web font WebKitGTK's
+  // OffscreenCanvas does not see, #7426) measures some other face's "…": the
+  // shaped "…" is only ever a fraction of a pixel wider than the laid-out one.
+  if (shaped - laidOut > MAX_SHAPED_ELLIPSIS_EXTRA) return laidOut;
   return Math.max(laidOut, shaped);
 }
 
@@ -59,12 +69,42 @@ function codePointEnds(text: string): number[] {
 }
 
 /**
+ * How far a head's text may reach past its box and still count as fitting
+ * (#7426): a few layout units, the rounding of a box sized to its text.
+ */
+const OVERFLOW_SLACK = 4 / 64;
+
+/**
+ * Whether `head`'s text really overflows its box (#7426). `scrollWidth` and
+ * `clientWidth` are whole pixels, rounded each its own way: WebKitGTK reports
+ * a head sized to its text (37.4px) as 38 scrolled in 37, so a whole name
+ * read as overflowing and was cut (`report.txt` drawn `repo…txt`) in a pane
+ * with room to spare. Where the layout can be measured, the text's own
+ * extent decides, to the fraction of a pixel; elsewhere (jsdom) the integer
+ * widths do.
+ */
+export function headOverflows(head: HTMLElement): boolean {
+  if (head.scrollWidth <= head.clientWidth) return false;
+  const node = head.firstChild;
+  if (!node || node.nodeType !== Node.TEXT_NODE || node.nextSibling) return true;
+  if (typeof document.createRange !== "function") return true;
+  const range = document.createRange();
+  if (typeof range.getBoundingClientRect !== "function") return true;
+  const length = node.textContent?.length ?? 0;
+  if (length === 0) return true;
+  range.setStart(node, 0);
+  range.setEnd(node, length);
+  const box = head.getBoundingClientRect();
+  return range.getBoundingClientRect().right - box.left > box.width + OVERFLOW_SLACK;
+}
+
+/**
  * How far the drawn "…" in `head` ends short of the head's box, in CSS
  * pixels: `0` when the head is not ellipsized or the layout cannot be
  * measured (jsdom). `head` must hold a single text node.
  */
 export function ellipsisGap(head: HTMLElement): number {
-  if (head.scrollWidth <= head.clientWidth) return 0;
+  if (!headOverflows(head)) return 0;
   const node = head.firstChild;
   if (!node || node.nodeType !== Node.TEXT_NODE || node.nextSibling) return 0;
   if (typeof document.createRange !== "function") return 0;
@@ -106,7 +146,7 @@ export function ellipsisGap(head: HTMLElement): number {
  * is not cut or the layout cannot be measured (jsdom).
  */
 export function headTooNarrowForEllipsis(head: HTMLElement): boolean {
-  if (head.scrollWidth <= head.clientWidth) return false;
+  if (!headOverflows(head)) return false;
   const node = head.firstChild;
   if (!node || node.nodeType !== Node.TEXT_NODE || node.nextSibling) return false;
   if (typeof document.createRange !== "function") return false;
@@ -232,7 +272,7 @@ function measureHeadCut(head: HTMLElement): HeadCut | null {
   if (!node || node.nodeType !== Node.TEXT_NODE || node.nextSibling) return null;
   if (typeof document.createRange !== "function") return null;
   if (typeof document.createRange().getBoundingClientRect !== "function") return null;
-  if (head.scrollWidth <= head.clientWidth) return null;
+  if (!headOverflows(head)) return null;
   const text = node.textContent ?? "";
   const ends = codePointEnds(text);
   const prefixWidth = prefixMeter(head, node);
@@ -319,7 +359,7 @@ export function onTailRoom(tail: HTMLElement, room: TailRoom | null): void {
  * whichever its split) or the layout cannot be measured (jsdom).
  */
 export function tailWithHeadRoom(head: HTMLElement, tails: readonly string[]): number {
-  if (tails.length < 2 || head.scrollWidth <= head.clientWidth) return 0;
+  if (tails.length < 2 || !headOverflows(head)) return 0;
   const room = head.parentElement?.clientWidth ?? 0;
   if (room <= 0) return 0;
   return firstTailWithHeadRoom(head.textContent ?? "", tails, room, textMeasurer(head));

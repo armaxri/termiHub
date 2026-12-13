@@ -282,15 +282,19 @@ describe("appStore — persistent sessions", () => {
       expect(mockStopPersistentSession).toHaveBeenCalledWith("nonexistent:x");
     });
 
-    it("swallows an API rejection (logged, never thrown)", async () => {
+    it("resolves to the API rejection (never throws) and rolls 'stopping' back (#7407)", async () => {
       seedRunningEntry();
       mockStopPersistentSession.mockRejectedValueOnce(new Error("backend down"));
 
-      await expect(
-        useAppStore.getState().stopPersistentSession(CONNECTION_ID)
-      ).resolves.toBeUndefined();
-      // The optimistic 'stopping' transition remains — the store does not roll it back.
-      expect(useAppStore.getState().persistentSessions[CONNECTION_ID].state).toBe("stopping");
+      const failure = await useAppStore.getState().stopPersistentSession(CONNECTION_ID);
+      expect(failure?.message).toBe("backend down");
+      // The session still runs, so the row returns to its prior state.
+      expect(useAppStore.getState().persistentSessions[CONNECTION_ID].state).toBe("running");
+    });
+
+    it("resolves to null once stopped", async () => {
+      seedRunningEntry();
+      await expect(useAppStore.getState().stopPersistentSession(CONNECTION_ID)).resolves.toBeNull();
     });
   });
 

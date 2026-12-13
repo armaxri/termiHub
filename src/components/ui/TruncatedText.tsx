@@ -12,6 +12,7 @@ import {
   splitNameForMiddleTruncation,
   type MiddleTruncationParts,
 } from "@/utils/middleTruncation";
+import { headOverflows } from "@/utils/ellipsisGap";
 import { splitNameAmongSiblingsCached } from "@/utils/siblingSplitCache";
 import {
   matchHiddenInHead,
@@ -228,7 +229,7 @@ export function CutName({
   // Only the head is clipped, so it is what the tooltip measures.
   const isCut = useCallback(() => {
     const head = ref.current?.querySelector<HTMLElement>(".ui-truncate__head");
-    return !!head && head.scrollWidth > head.clientWidth;
+    return !!head && headOverflows(head);
   }, []);
   const handlePointerEnter = useCallback(() => {
     if (tooltip !== false && !armed && isCut()) setArmed(true);

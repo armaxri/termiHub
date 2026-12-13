@@ -67,8 +67,13 @@ export interface PersistentSessionsSlice {
   ) => Promise<void>;
   /** Attach a new terminal tab to an already-running persistent session. */
   attachPersistentSession: (connectionId: string, panelId?: string) => Promise<void>;
-  /** Gracefully stop the background process for a persistent connection. */
-  stopPersistentSession: (connectionId: string) => Promise<void>;
+  /**
+   * Gracefully stop the background process for a persistent connection.
+   * Resolves to `null` once stopped, or to the error when the stop failed —
+   * e.g. the agent hosting it could not be reached (#7407). A failed stop puts
+   * the entry back in the state it had, since the session still runs.
+   */
+  stopPersistentSession: (connectionId: string) => Promise<Error | null>;
   /** Update the store entry for a persistent session (called from event listener). */
   setPersistentSessionEntry: (connectionId: string, patch: Partial<PersistentSessionEntry>) => void;
   /** Transition a persistent session to the error state (called when process dies unexpectedly). */
@@ -215,6 +220,7 @@ export const createPersistentSessionsSlice: StateCreator<
   },
 
   stopPersistentSession: async (connectionId) => {
+    const before = get().persistentSessions[connectionId]?.state;
     set((state) => {
       const existing = state.persistentSessions[connectionId];
       if (!existing) return state;
@@ -227,11 +233,23 @@ export const createPersistentSessionsSlice: StateCreator<
     });
     try {
       await apiStopPersistentSession(connectionId);
+      return null;
     } catch (err) {
-      frontendLog(
-        "app_store",
-        `stop_persistent_session failed for ${connectionId}: ${errorMessage(err)}`
-      );
+      const message = errorMessage(err);
+      frontendLog("app_store", `stop_persistent_session failed for ${connectionId}: ${message}`);
+      // The session still runs (#7407): undo "stopping" so the row stays live
+      // and a retry takes the same path.
+      set((state) => {
+        const existing = state.persistentSessions[connectionId];
+        if (!existing || existing.state !== "stopping" || !before) return state;
+        return {
+          persistentSessions: {
+            ...state.persistentSessions,
+            [connectionId]: { ...existing, state: before, errorMessage: message },
+          },
+        };
+      });
+      return err instanceof Error ? err : new Error(message);
     }
   },
 

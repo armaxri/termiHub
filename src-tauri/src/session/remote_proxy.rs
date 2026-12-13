@@ -65,6 +65,7 @@ use termihub_core::protocol::methods::{
     MonitoringSubscribeParams, MonitoringUnsubscribeParams, ProcessesListResult,
     SshAlgorithmsParams, SshAlgorithmsResult, CONNECTION_SSH_ALGORITHMS,
 };
+use termihub_core::session::serial_trace::{self, TracePoint};
 
 use crate::session::ssh_keyboard_interactive::current_prompt_owner;
 use crate::terminal::agent_manager::{AgentRpcClient, SessionEndSlot};
@@ -374,6 +375,7 @@ impl ConnectionType for RemoteProxy {
 
     async fn disconnect(&mut self) -> Result<(), SessionError> {
         let remote_sid = self.remote_session_id();
+        let mut close_failure: Option<String> = None;
 
         if let Some(sid) = remote_sid {
             // Unregister monitoring channel if monitoring was active.
@@ -392,8 +394,15 @@ impl ConnectionType for RemoteProxy {
             // to keep `oneshot::Receiver::blocking_recv` off a tokio worker.
             let mgr = self.agent_manager.clone();
             let agent_id_owned = self.agent_id.clone();
-            let _ =
-                tokio::task::spawn_blocking(move || mgr.close_session(&agent_id_owned, &sid)).await;
+            let closed =
+                tokio::task::spawn_blocking(move || mgr.close_session(&agent_id_owned, &sid))
+                    .await
+                    .map_err(|e| e.to_string())
+                    .and_then(|r| r.map_err(|e| e.to_string()));
+            // A close the agent refused or never answered leaves the session
+            // running on the host (#7410): report it, after the local state
+            // below is released all the same (this desktop is done with it).
+            close_failure = closed.err();
         }
 
         // Clear local state.
@@ -410,7 +419,10 @@ impl ConnectionType for RemoteProxy {
 
         self.connected.store(false, Ordering::SeqCst);
         debug!(agent_id = self.agent_id(), "Remote proxy disconnected");
-        Ok(())
+        match close_failure {
+            Some(cause) => Err(SessionError::ConnectionFailed(cause)),
+            None => Ok(()),
+        }
     }
 
     fn is_connected(&self) -> bool {
@@ -447,10 +459,12 @@ impl ConnectionType for RemoteProxy {
         // reader), so the backlog waits in the unbounded std channel — never
         // dropped — while the agent itself is paused (#4416).
         let std_rx = self.std_output_rx.lock().ok().and_then(|mut r| r.take());
+        let remote_sid = self.remote_session_id().unwrap_or_default();
 
         if let Some(std_rx) = std_rx {
             std::thread::spawn(move || {
                 while let Ok(data) = std_rx.recv() {
+                    serial_trace::sessions().record(&remote_sid, TracePoint::DesktopPump, &data);
                     if tokio_tx.blocking_send(data).is_err() {
                         break;
                     }
@@ -756,6 +770,12 @@ impl RemoteProxy {
 
         let remote_sid = session_info.session_id.clone();
         self.directory_fallback = session_info.directory_fallback.clone();
+        // Trace a serial session's first bytes through the desktop (#7440),
+        // from before the output route and the attach. A no-op unless the
+        // `serial_trace` target is asked for by name.
+        if session_type == "serial" {
+            serial_trace::sessions().begin(&remote_sid);
+        }
 
         // Set up output channel: an unbounded std channel the agent I/O task
         // never blocks or drops on (#4416, see `OutputSender`), bridged into the
@@ -846,6 +866,12 @@ pub struct RemoteFileBrowserProxy {
     ///
     /// [`RangedTransferTarget::truncate`]: termihub_core::files::transfer::ranged::RangedTransferTarget::truncate
     file_truncate: bool,
+    /// The agent renames over a file (`fileReplace`, protocol 0.57.0,
+    /// #7361), so a queued upload is staged in a partial and moved into
+    /// place when it is done (see [`RangedTransferTarget::plan_replace`]).
+    ///
+    /// [`RangedTransferTarget::plan_replace`]: termihub_core::files::transfer::ranged::RangedTransferTarget::plan_replace
+    file_replace: bool,
     /// The agent-side saved connection definition the session was opened
     /// from, if any — with `agent_id`, the identity a queued transfer records
     /// so a relaunch after a restart can find the reopened session (#4114).
@@ -953,7 +979,7 @@ pub(crate) fn hosted_attribute_ops(
 mod ranged;
 mod serial_line;
 mod session_caps;
-pub(crate) use ranged::{confirm_truncated, truncate_params};
+pub(crate) use ranged::{confirm_truncated, replace_plan, truncate_params};
 use session_caps::RemoteSessionTarget;
 
 /// Message of the `agent_outdated` file-browser failure (#3242).
@@ -1051,6 +1077,7 @@ mod files_params {
             connection_id: Some(connection_id.to_string()),
             old_path: from.to_string(),
             new_path: to.to_string(),
+            ..FilesRenameParams::default()
         }
     }
 
@@ -2368,6 +2395,33 @@ mod tests {
         // is_connected checks both local flag and mock.is_connected()
         // After disconnect the local flag is false.
         assert!(!proxy.is_connected());
+    }
+
+    /// A `connection.close` the agent refuses is reported, not swallowed
+    /// (#7410): the session may still run on the host. The proxy still lets go
+    /// of it locally.
+    #[tokio::test]
+    async fn disconnect_reports_a_refused_close() {
+        let mut proxy = RemoteProxy::new(
+            "agent-1".to_string(),
+            Arc::new(
+                proxy_agent(serde_json::Value::Null)
+                    .on("close_session", Step::fail("close refused")),
+            ),
+        );
+        proxy
+            .connect(json!({ "type": "local", "config": {} }))
+            .await
+            .expect("connect");
+
+        let err = proxy
+            .disconnect()
+            .await
+            .expect_err("a refused close must be reported");
+
+        assert!(err.to_string().contains("close refused"), "{err}");
+        assert!(!proxy.is_connected());
+        assert_eq!(proxy.remote_session_id(), None);
     }
 
     #[tokio::test]
@@ -3862,6 +3916,9 @@ mod tests {
 
     /// Crashed agent-hosted uploads trimmed back to their checkpoint (#5736).
     mod truncate_tests;
+
+    /// A staged upload through an agent that renames over a file (#7361).
+    mod replace_tests;
 
     /// The negotiated SSH algorithms of agent-hosted sessions (#5896).
     mod ssh_algorithms_tests;

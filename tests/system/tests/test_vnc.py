@@ -26,8 +26,12 @@ Windows nightly legs have no Linux Docker daemon (TIN-007 / CI-020). There
 (``termihub_harness/vnc_server.py``, #7323), so the render, status-bar, resize
 and reconnect suites run in WKWebView and WebView2; they read the server's port
 and its stop/start control through ``_VncSuite.vnc_port()`` and
-``vnc_server_control()``. The Tight-JPEG and VeNCrypt suites need what only the
-container servers speak and still skip there.
+``vnc_server_control()``. ``vnc_jpeg_server_fixtures`` does the same for the
+Tight-JPEG suite: the scripted server's ``desktop="jpeg"`` sends the container's
+gradient as one Tight JPEG rectangle and then copies it with a CopyRect, so the
+JPEG pass-through decode is graded there too (port: ``vnc_jpeg_port()``). The
+VeNCrypt suite needs what only the container server speaks and still skips
+there.
 """
 
 from __future__ import annotations
@@ -38,7 +42,7 @@ from typing import Optional
 import pytest
 
 from termihub_harness.ui.remote_desktop import color_matches
-from termihub_harness.vnc_server import active_target
+from termihub_harness.vnc_server import active_target, is_scripted_port
 from termihub_harness import (
     LIVE_CONNECT_REQUEST_TIMEOUT,
     VNC_CONTAINER_SUFFIX,
@@ -96,19 +100,26 @@ class _VncSuite(
         return target.port if target is not None else VNC_PORT
 
     @staticmethod
+    def vnc_jpeg_port() -> int:
+        """Port of the ``vnc_jpeg_server_fixtures`` server: the JPEG container's,
+        or the scripted JPEG desktop's where no container runtime exists (#7323)."""
+        target = active_target("jpeg")
+        return target.port if target is not None else VNC_JPEG_PORT
+
+    @staticmethod
     def vnc_server_control():
         """``stop()`` / ``start()`` for the ``vnc_server_fixtures`` server."""
         return active_target() or ContainerControl(VNC_CONTAINER_SUFFIX)
 
-    def _answer_password_prompt(self) -> None:
+    def _answer_password_prompt(self, port: int) -> None:
         """Answer the VNC password prompt.
 
-        The container server asks for a password (VncAuth), so the prompt is
-        raised and must be answered. The scripted server offers security type
+        The container servers ask for a password (VncAuth), so the prompt is
+        raised and must be answered. The scripted servers offer security type
         None: the app may connect with no prompt, so wait for whichever comes
         first, the prompt or the session.
         """
-        if active_target() is None:
+        if not is_scripted_port(port):
             self.handle_password_prompt(VNC_PASSWORD)
             return
         first = self.wait(
@@ -154,7 +165,7 @@ class _VncSuite(
             quality=quality,
             auto_reconnect=auto_reconnect,
         )
-        self._answer_password_prompt()
+        self._answer_password_prompt(port)
         self.wait(lambda: self.find_tab(name), what="the VNC tab to open")
         self.wait(
             lambda: self.remote_desktop_session_id() is not None,
@@ -285,7 +296,7 @@ def jpeg_gradient_points() -> list[tuple[int, int]]:
     ]
 
 
-@pytest.mark.usefixtures("vnc_jpeg_fixtures")
+@pytest.mark.usefixtures("vnc_jpeg_server_fixtures")
 class TestVncJpegPassThrough(_VncSuite):
     """VNC-UI-05: Tight JPEG rects reach the webview compressed (#4424 / #4821).
 
@@ -297,6 +308,9 @@ class TestVncJpegPassThrough(_VncSuite):
     decode would not trip the fallback. The fixture also copies the gradient
     server-side (an RFB CopyRect, proven bit-exact against the backend's shadow by
     ``core/tests/vnc_jpeg.rs`` VNC-18); the copy must show the gradient too.
+
+    Off Linux the scripted server's JPEG desktop stands in (#7323): the same
+    gradient, one Tight JPEG rectangle, then one CopyRect of it.
     """
 
     def _gradient_matches(self, origin: tuple[int, int]) -> bool:
@@ -312,7 +326,7 @@ class TestVncJpegPassThrough(_VncSuite):
         return int(self.driver.get_attribute(self.CANVAS, "data-jpeg-rects") or 0)
 
     def test_jpeg_rects_are_decoded_in_the_webview(self):
-        self.open_vnc_tab("vnc-jpeg", VNC_JPEG_PORT, scale_mode="pixel", quality="high")
+        self.open_vnc_tab("vnc-jpeg", self.vnc_jpeg_port(), scale_mode="pixel", quality="high")
         self.wait(
             lambda: self.remote_resolution() == FB_SIZE,
             timeout=PAINT_TIMEOUT,
@@ -332,8 +346,9 @@ class TestVncJpegPassThrough(_VncSuite):
         assert all(color_matches(rgba, JPEG_GREY) for rgba in grey), grey
 
     def test_copy_rect_over_the_jpeg_area_shows_the_gradient(self):
-        # Same tab as the previous method. The fixture fills the target grey and
-        # copies the gradient onto it every 4 s; wait for a copied state.
+        # Same tab as the previous method. The container fills the target grey
+        # and copies the gradient onto it every 4 s, the scripted server copies
+        # it once after the first frame; wait for a copied state.
         self.wait(
             lambda: self._gradient_matches(JPEG_COPY_TARGET),
             timeout=PAINT_TIMEOUT,

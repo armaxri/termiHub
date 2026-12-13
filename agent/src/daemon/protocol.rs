@@ -282,6 +282,14 @@ pub const CAP2_FILE_TRUNCATE: u8 = 0x01;
 /// hides the serial line rows for that session.
 pub const CAP2_SERIAL_LINE: u8 = 0x02;
 
+/// Second [`MSG_CAPABILITIES`] flag byte: the daemon also serves the
+/// `replace_plan` and `replace` file requests in [`MSG_FILE_REQUEST`]
+/// (#7370): whether a finished upload's partial can be moved over its
+/// destination in one step, and that move. A daemon from before it would
+/// drop the unknown requests, so the worker answers "not supported" without
+/// asking and the upload writes its destination in place, as before.
+pub const CAP2_FILE_REPLACE: u8 = 0x04;
+
 /// Maximum allowed frame payload size (16 MiB).
 const MAX_PAYLOAD_SIZE: u32 = 16 * 1024 * 1024;
 

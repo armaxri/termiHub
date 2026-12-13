@@ -102,10 +102,56 @@ impl AgentRole {
     }
 }
 
+/// File in the agent's config directory that sets the file sink's filter when
+/// [`FILE_LOG_ENV`] is not set (#7440): its first line that is neither blank
+/// nor a `#` comment, e.g. `info,serial_trace=debug`.
+///
+/// The desktop starts the agent over SSH exec with no way to pass it an
+/// environment, so this is how a diagnostic run raises one target on a
+/// remote host: write the file, then connect. It is read once per process at
+/// startup, so every role (worker, session daemons, registry) started after
+/// it was written follows it. Overrides keep the shared russh clamp.
+pub const FILE_LOG_FILTER_FILE: &str = "log-filter";
+
+/// Most bytes of [`FILE_LOG_FILTER_FILE`] read.
+const FILE_LOG_FILTER_MAX_BYTES: u64 = 4096;
+
 /// Build the [`EnvFilter`] for the file sink: [`FILE_LOG_ENV`] (russh-clamped)
-/// when set, else INFO with russh at WARN.
+/// when set, else [`FILE_LOG_FILTER_FILE`] when present, else INFO with russh
+/// at WARN.
 pub fn file_env_filter() -> EnvFilter {
-    shared::file_env_filter(std::env::var(FILE_LOG_ENV).ok().as_deref())
+    let directive = file_log_directive(
+        std::env::var(FILE_LOG_ENV).ok(),
+        &crate::state::persistence::AgentState::config_dir(),
+    );
+    shared::file_env_filter(directive.as_deref())
+}
+
+/// The file sink's override directive: a non-blank `env` value, else the
+/// directive in `config_dir`'s [`FILE_LOG_FILTER_FILE`].
+fn file_log_directive(env: Option<String>, config_dir: &Path) -> Option<String> {
+    env.filter(|d| !d.trim().is_empty())
+        .or_else(|| read_filter_file(&config_dir.join(FILE_LOG_FILTER_FILE)))
+}
+
+/// The directive in a [`FILE_LOG_FILTER_FILE`], if it exists and holds one.
+fn read_filter_file(path: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut text = String::new();
+    File::open(path)
+        .ok()?
+        .take(FILE_LOG_FILTER_MAX_BYTES)
+        .read_to_string(&mut text)
+        .ok()?;
+    parse_filter_file(&text)
+}
+
+/// The first line of `text` that is neither blank nor a `#` comment.
+fn parse_filter_file(text: &str) -> Option<String> {
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_string)
 }
 
 /// Resolve the directory the agent logs are written to.

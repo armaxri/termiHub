@@ -50,6 +50,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::Deserialize;
 
 use crate::protocol::messages::JsonRpcNotification;
+use crate::protocol::methods as pm;
 use crate::protocol::methods::{AGENT_SHUTDOWN, CONNECTION_CREATE, INITIALIZE, TOOL_RUN};
 
 /// The top-level params fields that name a resource, in lane order: a
@@ -72,6 +73,39 @@ impl ResourceKey {
     }
 }
 
+/// The top-level params field that names the connection a file or process
+/// request works on. Absent (or `null`) for the agent host itself.
+const CONNECTION_FIELD: &str = "connection_id";
+
+/// The field that names an agent-hosted tunnel.
+const TUNNEL_FIELD: &str = "tunnelId";
+
+/// The fields that name an agent-hosted service instance: `service.*` calls
+/// it `instanceId`, `embedded_server.*` calls the same id `serverId`.
+const SERVICE_FIELDS: [&str; 2] = ["instanceId", "serverId"];
+
+/// The id a session-less request carries in one of the lane fields.
+#[derive(Debug, Default, PartialEq, Eq)]
+enum LaneId {
+    /// The field is absent or `null`.
+    #[default]
+    Absent,
+    Id(String),
+    /// Not a string: the request is not sorted by it.
+    Unreadable,
+}
+
+impl<'de> Deserialize<'de> for LaneId {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // A line is at most 1 MiB, which bounds a value that is not an id.
+        Ok(match serde_json::Value::deserialize(deserializer)? {
+            serde_json::Value::String(id) => LaneId::Id(id),
+            serde_json::Value::Null => LaneId::Absent,
+            _ => LaneId::Unreadable,
+        })
+    }
+}
+
 /// The parts of a request line that say what it concerns.
 #[derive(Deserialize)]
 struct Peek {
@@ -82,8 +116,15 @@ struct Peek {
 }
 
 /// A request's by-name params, of which only the resource ids matter here.
+#[derive(Default)]
 struct PeekParams {
     keys: Vec<ResourceKey>,
+    /// [`CONNECTION_FIELD`].
+    connection: LaneId,
+    /// [`TUNNEL_FIELD`].
+    tunnel: LaneId,
+    /// The first of [`SERVICE_FIELDS`] the request carries.
+    service: LaneId,
 }
 
 impl<'de> Deserialize<'de> for PeekParams {
@@ -104,22 +145,35 @@ impl<'de> Deserialize<'de> for PeekParams {
                 self,
                 mut map: A,
             ) -> Result<PeekParams, A::Error> {
-                let mut keys = Vec::new();
+                let mut params = PeekParams::default();
+                // The position in SERVICE_FIELDS of the field `service` holds.
+                let mut service_field = SERVICE_FIELDS.len();
                 while let Some(name) = map.next_key::<std::borrow::Cow<'de, str>>()? {
-                    match RESOURCE_FIELDS.iter().find(|field| **field == name) {
-                        Some(field) => {
-                            if let Some(id) = map.next_value::<Option<String>>()? {
-                                keys.push(ResourceKey { field, id });
-                            }
+                    if let Some(field) = RESOURCE_FIELDS.iter().find(|field| **field == name) {
+                        if let Some(id) = map.next_value::<Option<String>>()? {
+                            params.keys.push(ResourceKey { field, id });
                         }
-                        None => {
-                            map.next_value::<serde::de::IgnoredAny>()?;
+                    } else if name == CONNECTION_FIELD {
+                        params.connection = map.next_value()?;
+                    } else if name == TUNNEL_FIELD {
+                        params.tunnel = map.next_value()?;
+                    } else if let Some(position) =
+                        SERVICE_FIELDS.iter().position(|field| *field == name)
+                    {
+                        let id: LaneId = map.next_value()?;
+                        if position < service_field && id != LaneId::Absent {
+                            service_field = position;
+                            params.service = id;
                         }
+                    } else {
+                        map.next_value::<serde::de::IgnoredAny>()?;
                     }
                 }
                 // In lane order, whatever order the request spelled them in.
-                keys.sort_by_key(|key| RESOURCE_FIELDS.iter().position(|f| *f == key.field));
-                Ok(PeekParams { keys })
+                params
+                    .keys
+                    .sort_by_key(|key| RESOURCE_FIELDS.iter().position(|f| *f == key.field));
+                Ok(params)
             }
         }
 
@@ -127,17 +181,142 @@ impl<'de> Deserialize<'de> for PeekParams {
     }
 }
 
+/// What a request is ordered with: the requests of the same lane.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Lane {
+    /// A session, forward stream, monitored host or tool run.
+    Resource(ResourceKey),
+    /// The files reached through one connection; `None` is the agent host's
+    /// own file system.
+    Files(Option<String>),
+    /// The processes reached through one connection; `None` is the agent host.
+    Processes(Option<String>),
+    /// One agent-hosted tunnel.
+    Tunnel(String),
+    /// One agent-hosted service instance.
+    Service(String),
+    /// The saved connections and folders.
+    Store,
+    /// Everything else that names no resource: settings, updates, and every
+    /// method this module does not know.
+    General,
+}
+
+/// How a request uses its lane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Access {
+    /// It only reads: it runs beside the other readers of the lane, after
+    /// every earlier request that changes something.
+    Shared,
+    /// It changes something (or may): it runs after every earlier request of
+    /// the lane, and nothing of the lane runs beside it.
+    Exclusive,
+}
+
 /// Which requests a request must not run beside.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Route {
     /// Alone: after everything read before it, before everything read after.
     Alone,
-    /// In order with the other requests of one resource.
-    Resource(ResourceKey),
-    /// In order with the other requests that name no resource.
-    General,
+    /// In order with the other requests of one lane.
+    Ordered(Lane, Access),
     /// Beside anything: it depends on no other request.
     Independent,
+}
+
+impl Route {
+    /// The lane of the requests that name no resource and are not sorted
+    /// into a lane of their own.
+    fn general() -> Self {
+        Route::Ordered(Lane::General, Access::Exclusive)
+    }
+
+    /// The route of a request that names no session, forward stream,
+    /// monitored host or tool run (#7365).
+    ///
+    /// Only what must be ordered is: the requests that work on the same
+    /// thing. A request that changes nothing on the agent runs beside
+    /// anything. A method this table does not list, and a request whose lane
+    /// id cannot be read, stay on the general lane, one at a time.
+    fn session_less(method: &str, params: &PeekParams) -> Self {
+        use Access::{Exclusive, Shared};
+
+        // A connection's requests are served one at a time: a session daemon
+        // serves its file and process requests in order and refuses more
+        // than it can queue. The agent host's own readers run side by side.
+        let by_connection =
+            |lane: fn(Option<String>) -> Lane, access: Access| match &params.connection {
+                LaneId::Absent => Route::Ordered(lane(None), access),
+                LaneId::Id(id) => Route::Ordered(lane(Some(id.clone())), Exclusive),
+                LaneId::Unreadable => Route::general(),
+            };
+        let by_id = |id: &LaneId, lane: fn(String) -> Lane, access: Access| match id {
+            LaneId::Id(id) => Route::Ordered(lane(id.clone()), access),
+            LaneId::Absent | LaneId::Unreadable => Route::general(),
+        };
+
+        match method {
+            pm::CONNECTION_FILES_LIST
+            | pm::CONNECTION_FILES_READ
+            | pm::CONNECTION_FILES_READ_RANGE
+            | pm::CONNECTION_FILES_STAT
+            | pm::CONNECTION_FILES_REALPATH => by_connection(Lane::Files, Shared),
+            pm::CONNECTION_FILES_WRITE
+            | pm::CONNECTION_FILES_WRITE_RANGE
+            | pm::CONNECTION_FILES_TRUNCATE
+            | pm::CONNECTION_FILES_DELETE
+            | pm::CONNECTION_FILES_RENAME
+            | pm::CONNECTION_FILES_MKDIR
+            | pm::CONNECTION_FILES_SET_PERMISSIONS
+            | pm::CONNECTION_FILES_SET_OWNER
+            | pm::CONNECTION_FILES_CREATE_SYMLINK
+            | pm::CONNECTION_FILES_COPY => by_connection(Lane::Files, Exclusive),
+
+            pm::CONNECTION_PROCESSES_LIST => by_connection(Lane::Processes, Shared),
+            pm::CONNECTION_PROCESSES_KILL => by_connection(Lane::Processes, Exclusive),
+
+            pm::TUNNEL_STATUS => by_id(&params.tunnel, Lane::Tunnel, Shared),
+            pm::TUNNEL_START | pm::TUNNEL_STOP => by_id(&params.tunnel, Lane::Tunnel, Exclusive),
+
+            pm::SERVICE_STATUS | pm::EMBEDDED_SERVER_ACTIVITY => {
+                by_id(&params.service, Lane::Service, Shared)
+            }
+            pm::SERVICE_START
+            | pm::SERVICE_STOP
+            | pm::SERVICE_PAUSE
+            | pm::SERVICE_RESUME
+            | pm::EMBEDDED_SERVER_CLEAR_ACTIVITY => {
+                by_id(&params.service, Lane::Service, Exclusive)
+            }
+
+            pm::CONNECTIONS_LIST => Route::Ordered(Lane::Store, Shared),
+            pm::CONNECTIONS_CREATE
+            | pm::CONNECTIONS_UPDATE
+            | pm::CONNECTIONS_DELETE
+            | pm::CONNECTIONS_FOLDERS_CREATE
+            | pm::CONNECTIONS_FOLDERS_UPDATE
+            | pm::CONNECTIONS_FOLDERS_DELETE => Route::Ordered(Lane::Store, Exclusive),
+
+            // They read what no session-less request changes.
+            pm::HEALTH_CHECK
+            | pm::CONNECTION_LIST
+            | pm::CONNECTION_LIST_HOST_SESSIONS
+            | pm::CONNECTION_TYPES
+            | pm::AGENT_LIST_CONNECTIONS
+            | pm::AGENT_CRASH_REPORTS_LIST
+            | pm::AGENT_CRASH_REPORTS_READ
+            | pm::AGENT_LOGS_LIST
+            | pm::AGENT_LOGS_READ
+            | pm::TOOL_LIST
+            | pm::SERVICE_LIST
+            | pm::DOCKER_LIST_CONTAINERS
+            | pm::SERIAL_LIST_PORTS
+            | pm::HOST_ADDRESSES => Route::Independent,
+
+            // Settings, updates, and whatever this agent does not know.
+            _ => Route::general(),
+        }
+    }
 }
 
 /// Which notifications a request in flight holds.
@@ -175,7 +354,8 @@ impl RequestScope {
         let Ok(peek) = serde_json::from_str::<Peek>(line) else {
             return Self::alone();
         };
-        let keys = peek.params.map(|p| p.keys).unwrap_or_default();
+        let mut params = peek.params.unwrap_or_default();
+        let keys = std::mem::take(&mut params.keys);
         match peek.method.as_deref() {
             None | Some(INITIALIZE | AGENT_SHUTDOWN) => Self::alone(),
             Some(CONNECTION_CREATE) => Self {
@@ -187,10 +367,11 @@ impl RequestScope {
                 route: Route::Independent,
                 concerns: Concerns::Resources(keys),
             },
-            Some(_) => Self {
-                route: keys
-                    .first()
-                    .map_or(Route::General, |key| Route::Resource(key.clone())),
+            Some(method) => Self {
+                route: match keys.first() {
+                    Some(key) => Route::Ordered(Lane::Resource(key.clone()), Access::Exclusive),
+                    None => Route::session_less(method, &params),
+                },
                 concerns: Concerns::Resources(keys),
             },
         }

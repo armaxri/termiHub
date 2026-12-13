@@ -5,6 +5,9 @@ import {
   scheduleSummary,
   type ScheduleSummaryInput,
 } from "./scheduleSummary";
+import { freezeDate } from "@/test/frozenDate";
+
+freezeDate();
 
 const tomorrow = new Date();
 tomorrow.setDate(tomorrow.getDate() + 1);

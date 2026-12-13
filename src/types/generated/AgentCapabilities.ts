@@ -116,6 +116,21 @@ serialPortRescan?: boolean,
  */
 fileTruncate?: boolean, 
 /**
+ * Whether the agent moves a finished partial over a file in one step
+ * (`connection.files.rename` with `replace`, protocol 0.57.0, #7361),
+ * which an agent-hosted upload stages its bytes for. `false` for older
+ * agents, whose uploads write the destination in place.
+ */
+fileReplace?: boolean, 
+/**
+ * Whether the agent cancels a `connection.create` in flight on
+ * `request.cancel` and on `agent.shutdown` (protocol 0.59.0, #7397), so
+ * closing a tab that waits for a one-time code tears its half-made
+ * connection down. `false` for older agents, whose open prompts are
+ * answered with a cancel instead.
+ */
+requestCancel?: boolean, 
+/**
  * Whether the agent lists its host's network addresses (`host.addresses`,
  * protocol 0.46.0, #6086), which the file server editor offers to choose
  * from. `false` for older agents, for which the address is typed.

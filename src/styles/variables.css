@@ -383,7 +383,7 @@
   --z-elevated: 4; /* in-view cover overlay: remote-desktop connecting/error state */
   --z-layer: 5; /* in-view side layer: terminal scroll gutter, remote-desktop clipboard */
   --z-float: 10; /* in-view floating chrome: search bar, disconnect/view-mode banners, drop zone */
-  --z-float-top: 11; /* in-view floating chrome atop its siblings: reconnect prompt */
+  --z-float-top: 11; /* in-view floating chrome atop its siblings: held-command / imported-tab notices */
 
   /* App-level surfaces */
   --z-dropdown: 50; /* low, in-layout dropdown (recent-sessions sidebar) */

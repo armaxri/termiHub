@@ -142,6 +142,11 @@ class ManualPrompter:
         self._print(f"  ❓ {question}")
         return self._read_choice("  → [y]es / [n]o: ", ("y", "n"), default="n") == "y"
 
+    def reason(self, question: str, default: str) -> str:
+        """Ask why, free text; Enter (or EOF / Ctrl-C) keeps ``default``."""
+        line = self._read_line(f"  {question} (Enter = {default}): ")
+        return (line or "").strip() or default
+
     # -- internals -----------------------------------------------------------
     def _read_line(self, prompt: str) -> Optional[str]:
         """Read one line; ``None`` signals EOF / Ctrl-C (operator gave up)."""

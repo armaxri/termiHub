@@ -17,6 +17,7 @@ import { setSessionTransportForTest, stopSessionSubscription } from "@/store/ses
 import { FakeSessionTransport } from "@/test/sessionLifecycleRegionTestHarness";
 import { seedAgentsRegion, setupAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { DEFAULT_AGENT_SETTINGS } from "@/types/connection";
+import { toast } from "@/components/ui";
 
 vi.mock("@xterm/xterm", async () => {
   const { createMockXtermModule } = await import("@/test/mockXterm");
@@ -181,6 +182,29 @@ describe("Terminal — the agent's session list follows its tabs (#5907)", () =>
 
     expect(mockCloseTerminal).toHaveBeenCalledWith("session-1");
     expect(refreshAgentSessions).toHaveBeenCalledWith(AGENT_ID);
+    root = createRoot(container);
+  });
+
+  it("tells the user when the agent did not confirm the close (#7410)", async () => {
+    const failure = vi.spyOn(toast, "failure").mockReturnValue("t");
+    mockCreateTerminal.mockResolvedValue("session-1");
+    mockCloseTerminal.mockRejectedValueOnce(
+      new Error("Session remote-1 may still be running on agent agent-1: closing it there failed")
+    );
+    mount({ type: "remote-session", config: { agentId: AGENT_ID, sessionType: "shell" } });
+    await settle();
+    refreshAgentSessions.mockClear();
+
+    act(() => root.unmount());
+    await settle();
+
+    expect(failure).toHaveBeenCalledTimes(1);
+    const shown = failure.mock.calls[0][0];
+    expect(shown.title).toBe("Couldn't end the session on Test Agent");
+    expect(shown.next).toMatch(/may still be running.*Active sessions/);
+    // The session that may still run is listed under Active sessions.
+    expect(refreshAgentSessions).toHaveBeenCalledWith(AGENT_ID);
+    failure.mockRestore();
     root = createRoot(container);
   });
 

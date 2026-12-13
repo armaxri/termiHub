@@ -71,6 +71,7 @@ class TestLocalShell(
         # The bridge can read the buffer, so prove the shell actually started.
         self.wait(self.has_terminal, what="the shell to be readable")
 
+    @pytest.mark.smoke
     def test_terminal_runs_commands(self):
         self.close_all_tabs()
         name = unique_name("baseline-cmd")

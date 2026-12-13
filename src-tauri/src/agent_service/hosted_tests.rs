@@ -776,3 +776,116 @@ fn a_stop_the_poller_confirmed_meanwhile_counts_as_confirmed() {
     );
     assert_eq!(view(&services), None);
 }
+
+// ─── A stop during a start whose request is out (#7432) ──────────────────────
+
+/// The start request is out to the agent; Stop sends the stop at once. The
+/// agent cancels the start (protocol 0.61.0): it ends stopped, nothing owed.
+#[test]
+fn a_stop_while_the_start_request_is_out_is_sent_at_once() {
+    let (agent, _) = agent();
+    let services = Services::default();
+    let ticket = services.begin("a").unwrap();
+    assert!(services.sending(&ticket, "edge"));
+    assert_eq!(services.stop("a"), StopPlan::StopThere("edge".into()));
+    assert_eq!(view(&services), stopping());
+    assert!(services.send_owed_stop(agent.as_ref(), "edge", "a", Instant::now()));
+    assert_eq!(stops_sent(&agent), 1, "sent before the start ended");
+    assert_eq!(view(&services), stopping(), "until the start answers");
+    assert_eq!(
+        services.finish(ticket, Outcome::Failed, Instant::now()),
+        Finished::Stopped
+    );
+    assert_eq!(view(&services), None);
+    assert!(!services.any(), "nothing runs or is owed");
+}
+
+/// The start fails before the stop is confirmed: that stop is not owed any
+/// more, since nothing runs because of the start.
+#[test]
+fn a_stop_still_out_when_the_start_fails_is_not_owed_any_more() {
+    let services = Services::default();
+    let ticket = services.begin("a").unwrap();
+    assert!(services.sending(&ticket, "edge"));
+    assert_eq!(services.stop("a"), StopPlan::StopThere("edge".into()));
+    assert_eq!(
+        services.finish(ticket, Outcome::Failed, Instant::now()),
+        Finished::Stopped
+    );
+    assert!(services.targets().is_empty(), "no stop is sent again");
+    assert_eq!(view(&services), None);
+}
+
+/// The start ran on the agent before the stop reached it: the start ends with
+/// one more stop there, and that settles it.
+#[test]
+fn a_stop_racing_a_start_that_ran_ends_stopped() {
+    let (agent, _) = agent();
+    let services = Services::default();
+    let ticket = services.begin("a").unwrap();
+    assert!(services.sending(&ticket, "edge"));
+    assert_eq!(services.stop("a"), StopPlan::StopThere("edge".into()));
+    assert!(services.send_owed_stop(agent.as_ref(), "edge", "a", Instant::now()));
+    let outcome = Outcome::Started {
+        agent_id: "edge".into(),
+        state: 0,
+    };
+    assert_eq!(
+        services.finish(ticket, outcome, Instant::now()),
+        Finished::StopThere("edge".into())
+    );
+    assert_eq!(view(&services), stopping());
+    assert!(services.send_owed_stop(agent.as_ref(), "edge", "a", Instant::now()));
+    assert_eq!(stops_sent(&agent), 2);
+    assert_eq!(view(&services), None);
+    assert!(!services.is_running("a"));
+    assert!(!services.any());
+}
+
+/// A stop pressed before the request goes out ends the start before it is
+/// sent.
+#[test]
+fn a_start_stopped_before_its_request_goes_out_is_not_sent() {
+    let services = Services::default();
+    let ticket = services.begin("a").unwrap();
+    assert_eq!(services.stop("a"), StopPlan::StartWillStop);
+    assert!(!services.sending(&ticket, "edge"));
+    assert_eq!(
+        services.finish(ticket, Outcome::Failed, Instant::now()),
+        Finished::Stopped
+    );
+    assert!(!services.any());
+}
+
+/// Without a stop, a start whose request went out runs as before, and a stop
+/// afterwards stops it there.
+#[test]
+fn a_start_and_stop_without_overlap_still_work() {
+    let (agent, _) = agent();
+    let services = Services::default();
+    let ticket = services.begin("a").unwrap();
+    assert!(services.sending(&ticket, "edge"));
+    let outcome = Outcome::Started {
+        agent_id: "edge".into(),
+        state: 0,
+    };
+    assert_eq!(
+        services.finish(ticket, outcome, Instant::now()),
+        Finished::Done
+    );
+    assert_eq!(view(&services), running(0));
+    assert_eq!(services.stop("a"), StopPlan::StopThere("edge".into()));
+    assert!(services.send_owed_stop(agent.as_ref(), "edge", "a", Instant::now()));
+    assert_eq!(view(&services), None);
+}
+
+/// "Keep running" has nothing to take back while a start is under way.
+#[test]
+fn a_stop_during_a_start_cannot_be_taken_back() {
+    let services = Services::default();
+    let ticket = services.begin("a").unwrap();
+    assert!(services.sending(&ticket, "edge"));
+    services.stop("a");
+    assert!(!services.keep("edge", "a"));
+    let _ = services.finish(ticket, Outcome::Failed, Instant::now());
+}

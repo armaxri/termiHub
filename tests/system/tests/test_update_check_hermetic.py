@@ -106,6 +106,7 @@ class TestUpdateCheckAgainstALoopbackFeed(SettingsUi, SystemTest):
             return ""
         return self.driver.get_text("update-latest-version").strip()
 
+    @pytest.mark.smoke
     def test_no_automatic_check_then_check_now_reads_the_feed(self):
         if self.feed.paths:
             # A rerun in the same app: grade a fresh launch against a clean

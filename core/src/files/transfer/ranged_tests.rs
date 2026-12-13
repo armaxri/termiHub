@@ -50,6 +50,26 @@ struct MemTarget {
     park_read_from: AtomicUsize,
     /// Called with the (1-based) index of every `read_range` (#7299).
     on_read: Mutex<Option<ReadHook>>,
+    /// What `plan_replace` answers (#7361); `None` is the trait's default,
+    /// an agent that cannot replace a file.
+    replace_plan: Mutex<Option<PlanAnswer>>,
+    /// Every `plan_replace`, as `(dest, partial)`.
+    plans: Mutex<Vec<(String, String)>>,
+    /// Every `replace`, as `(partial, dest)`.
+    replaces: Mutex<Vec<(String, String)>>,
+    /// Park every `write_range` call from this (1-based) index on forever
+    /// (#7361). `0` never parks.
+    park_write_from: AtomicUsize,
+}
+
+/// What [`MemTarget`] answers a `plan_replace` (#7361).
+#[derive(Clone, Copy)]
+enum PlanAnswer {
+    Plan(ReplacePlan),
+    /// The request fails (a dropped link, an agent error).
+    Fails,
+    /// The far side creates the partial, and its answer never arrives.
+    CreatesThenParks,
 }
 
 /// A test's hook into [`MemTarget::read_range`].
@@ -109,6 +129,10 @@ impl RangedFileAccess for MemTarget {
         if Self::should_fail(&self.fail_write_call, calls) {
             return Err(FileError::OperationFailed("link dropped".into()));
         }
+        let park_from = self.park_write_from.load(Ordering::SeqCst);
+        if park_from != 0 && calls >= park_from {
+            std::future::pending::<()>().await;
+        }
         let mut files = self.files.lock().unwrap();
         if offset == 0 {
             files.insert(path.into(), data.to_vec());
@@ -165,6 +189,49 @@ impl RangedTransferTarget for MemTarget {
             .get_mut(path)
             .ok_or_else(|| FileError::NotFound(path.into()))?;
         file.truncate(len as usize);
+        Ok(())
+    }
+
+    /// As an agent that renames over a file does: a staged plan creates the
+    /// partial, keeping one a resumed upload already wrote.
+    async fn plan_replace(&self, dest: &str, partial: &str) -> Result<ReplacePlan, FileError> {
+        let Some(answer) = *self.replace_plan.lock().unwrap() else {
+            return Err(FileError::NotSupported);
+        };
+        self.plans
+            .lock()
+            .unwrap()
+            .push((dest.into(), partial.into()));
+        match answer {
+            PlanAnswer::Plan(plan) => {
+                if plan == ReplacePlan::Staged {
+                    let mut files = self.files.lock().unwrap();
+                    files.entry(partial.into()).or_default();
+                }
+                Ok(plan)
+            }
+            PlanAnswer::Fails => Err(FileError::OperationFailed("link dropped".into())),
+            PlanAnswer::CreatesThenParks => {
+                self.files
+                    .lock()
+                    .unwrap()
+                    .entry(partial.into())
+                    .or_default();
+                std::future::pending().await
+            }
+        }
+    }
+
+    async fn replace(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        self.replaces
+            .lock()
+            .unwrap()
+            .push((partial.into(), dest.into()));
+        let mut files = self.files.lock().unwrap();
+        let data = files
+            .remove(partial)
+            .ok_or_else(|| FileError::NotFound(partial.into()))?;
+        files.insert(dest.into(), data);
         Ok(())
     }
 }
@@ -870,3 +937,7 @@ async fn a_paused_replacing_download_keeps_the_original_and_resumes() {
         "the resume continues from the paused offset"
     );
 }
+
+/// A staged upload through an agent that renames over a file (#7361).
+#[path = "ranged_replace_tests.rs"]
+mod replace_tests;

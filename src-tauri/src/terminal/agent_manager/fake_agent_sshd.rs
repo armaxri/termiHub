@@ -90,6 +90,9 @@ pub(super) enum InitBehavior {
     /// handshake times out (#4404). Unix-only, like the transport sever.
     #[cfg(unix)]
     StallOnReconnect,
+    /// Answer straight away as a protocol 0.59.0 agent advertising
+    /// `requestCancel` (#7397).
+    AnswerWithRequestCancel,
     /// No agent installed: the exec "succeeds", the remote shell prints
     /// `not found` on stderr, exits 127 and closes the channel (#5608).
     NotInstalled,
@@ -216,6 +219,7 @@ impl FakeAgentSshd {
                     requests: task_requests.clone(),
                     sessions_created: AtomicUsize::new(0),
                     deferred: Vec::new(),
+                    held_creates: Vec::new(),
                 };
                 let config = config.clone();
                 let stream = full_duplex(stream);
@@ -337,6 +341,21 @@ fn initialize_answer_rich(id: u64) -> String {
     }))
 }
 
+/// An `initialize` answer from a protocol 0.59.0 agent advertising
+/// `requestCancel` (#7397).
+fn initialize_answer_with_request_cancel(id: u64) -> String {
+    ndjson_line(&serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "result": {
+            "protocolVersion": "0.59.0",
+            "agentVersion": "0.0.0-fake",
+            "clientId": "fake-client",
+            "capabilities": { "connectionTypes": [], "maxSessions": 20, "requestCancel": true },
+        },
+    }))
+}
+
 /// [`initialize_answer`] reporting `agent_version`.
 fn initialize_answer_with_version(id: u64, agent_version: &str) -> String {
     let mut line = serde_json::json!({
@@ -365,6 +384,10 @@ struct FakeAgentHandler {
     sessions_created: AtomicUsize,
     /// `fake.defer` requests not answered yet: id and params (#7343).
     deferred: Vec<(u64, serde_json::Value)>,
+    /// Ids of `connection.create` requests held open — their config carries
+    /// `"fakeHold": true`, like a connect waiting for a one-time code — until
+    /// a `request.cancel` names them (#7397).
+    held_creates: Vec<u64>,
 }
 
 /// Queue `bytes` on `channel` one byte per SSH data message.
@@ -412,6 +435,12 @@ impl FakeAgentHandler {
             }
             InitBehavior::AnswerWithOutputFlow => {
                 let _ = session.data(channel, initialize_answer_with_output_flow(id).into_bytes());
+            }
+            InitBehavior::AnswerWithRequestCancel => {
+                let _ = session.data(
+                    channel,
+                    initialize_answer_with_request_cancel(id).into_bytes(),
+                );
             }
             InitBehavior::AnswerInOneByteChunks => {
                 let answer = initialize_answer_with_version(id, SPLIT_AGENT_VERSION);
@@ -507,6 +536,31 @@ impl russh::server::Handler for FakeAgentHandler {
                 }
                 // Enough of a session host for `SessionManager` to open one
                 // agent-hosted session through the real proxy (#4404).
+                Some("connection.create") if params["config"]["fakeHold"] == true => {
+                    self.held_creates.push(id);
+                }
+                // Cancels a held create (#7397): answers the cancel, then the
+                // create with `REQUEST_CANCELLED`, as a 0.59.0 agent does.
+                Some("request.cancel") => {
+                    let target = params["id"].as_u64();
+                    let held = self.held_creates.iter().position(|h| Some(*h) == target);
+                    let reply = serde_json::json!({
+                        "jsonrpc": "2.0", "id": id, "result": { "cancelled": held.is_some() },
+                    });
+                    let _ = session.data(channel, ndjson_line(&reply).into_bytes());
+                    if let Some(pos) = held {
+                        let create = self.held_creates.remove(pos);
+                        let reply = serde_json::json!({
+                            "jsonrpc": "2.0",
+                            "id": create,
+                            "error": {
+                                "code": termihub_core::protocol::errors::REQUEST_CANCELLED,
+                                "message": "Connect cancelled",
+                            },
+                        });
+                        let _ = session.data(channel, ndjson_line(&reply).into_bytes());
+                    }
+                }
                 Some("connection.create") => {
                     let n = self.sessions_created.fetch_add(1, Ordering::SeqCst) + 1;
                     let reply = serde_json::json!({

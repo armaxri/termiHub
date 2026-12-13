@@ -104,6 +104,7 @@ class TestEditor(TerminalUi, TabsUi, SidebarUi, FilesUi, EditorUi, ShellFsUi, Sy
         assert self.find_tab(name) is not None
         assert self.editor_status() is not None
 
+    @pytest.mark.smoke
     def test_dirty_dot_appears_on_edit_and_clears_on_save(self):
         name = self._open_editor()
         tab = self.find_tab(name)

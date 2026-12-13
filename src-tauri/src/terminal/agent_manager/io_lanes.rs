@@ -122,6 +122,7 @@ pub(crate) fn lane_of(cmd: &AgentIoCommand) -> Lane {
         // forward ack (#4284) likewise: it frees the agent's side of a stream,
         // so it must not wait behind data that may itself be waiting on it.
         AgentIoCommand::Request { .. }
+        | AgentIoCommand::CancelRequest { .. }
         | AgentIoCommand::SessionOutputFlow { .. }
         | AgentIoCommand::AgentForwardAck { .. }
         | AgentIoCommand::RegisterSession { .. }

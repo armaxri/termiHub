@@ -770,6 +770,26 @@ impl super::RangedFileAccess for LocalFileBrowser {
         let path = expand_tilde_only(path);
         super::ranged::fs_shorten(path.clone().into(), path, len).await
     }
+
+    /// Whether `dest` can be replaced by a rename, creating `partial` to
+    /// prove it (#7361): what the agent's `connection.files.rename` with
+    /// `replace` and `plan` runs on for the agent host.
+    async fn replace_plan(
+        &self,
+        dest: &str,
+        partial: &str,
+    ) -> Result<super::ReplacePlan, FileError> {
+        let dest = expand_tilde_only(dest);
+        let partial = expand_tilde_only(partial);
+        Ok(super::replace::fs_replace_plan(dest.into(), partial.into()).await)
+    }
+
+    /// `rename(2)` over `dest`, keeping its mode (#7361).
+    async fn replace_file(&self, partial: &str, dest: &str) -> Result<(), FileError> {
+        let dest = expand_tilde_only(dest);
+        let partial = expand_tilde_only(partial);
+        super::replace::fs_replace_file(partial.into(), dest.clone().into(), dest).await
+    }
 }
 
 /// Apply Unix permission bits to a local path (Unix only).

@@ -225,6 +225,14 @@ pub const SSH_KEYBOARD_INTERACTIVE_RESPOND: &str = "ssh.keyboard_interactive.res
 /// out, or the connect that asked was abandoned (#3375). Params:
 /// [`KbdInteractiveClosedNotification`]. The desktop closes the dialog.
 pub const SSH_KEYBOARD_INTERACTIVE_CLOSED: &str = "ssh.keyboard_interactive.closed";
+/// Request (desktop → agent): cancel a [`CONNECTION_CREATE`] still in flight,
+/// named by its JSON-RPC request id (protocol 0.59.0, #7397). Params:
+/// [`RequestCancelParams`]; result: [`RequestCancelResult`]. The agent tears
+/// the half-made connection down — its session daemon, its prompt relay, its
+/// reserved slot — and answers the create with
+/// [`REQUEST_CANCELLED`](super::errors::REQUEST_CANCELLED). Sent only to an
+/// agent that advertises [`Capabilities::request_cancel`].
+pub const REQUEST_CANCEL: &str = "request.cancel";
 
 // Notification methods (agent → desktop; no id, no response).
 pub const CONNECTION_OUTPUT: &str = "connection.output";
@@ -454,6 +462,18 @@ pub struct Capabilities {
     /// 0.46.0, #6086). Absent (read as `false`) on older agents, for which the
     /// address is typed.
     pub host_addresses: bool,
+    /// Whether [`CONNECTION_FILES_RENAME`] honors
+    /// [`FilesRenameParams::replace`]: moving a finished partial over a file
+    /// in one step, so an agent-hosted upload never leaves its destination
+    /// half written (protocol 0.57.0, #7361). Absent (read as `false`) on
+    /// older agents, which would ignore the unknown field: the desktop never
+    /// sends it to them and their uploads write in place.
+    pub file_replace: bool,
+    /// Whether the agent serves [`REQUEST_CANCEL`] for a `connection.create`
+    /// in flight, and cancels every connect in flight on `agent.shutdown`
+    /// (protocol 0.59.0, #7397). Absent (read as `false`) on older agents:
+    /// the desktop answers their open prompts with a cancel instead.
+    pub request_cancel: bool,
 }
 
 /// One prompt of a [`KbdInteractivePromptNotification`] round.
@@ -468,7 +488,7 @@ pub struct KbdInteractivePromptItem {
 
 /// `ssh.keyboard_interactive.prompt` params (#3375): one info-request round of
 /// an SSH connection the agent authenticates.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct KbdInteractivePromptNotification {
     /// Correlates the desktop's [`SSH_KEYBOARD_INTERACTIVE_RESPOND`].
@@ -476,6 +496,14 @@ pub struct KbdInteractivePromptNotification {
     /// Agent session being created, when the round belongs to one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    /// The JSON-RPC `id` of the [`CONNECTION_CREATE`] whose connect asks this
+    /// round, exactly as the desktop sent it (protocol 0.60.0, #7409). With
+    /// several creates in flight at once the desktop shows the round on the
+    /// tab that sent this one. Absent for a round no create asks (a tunnel,
+    /// monitoring) and from older agents, where the desktop falls back to
+    /// its earliest create in flight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub create_id: Option<serde_json::Value>,
     /// Host being authenticated to (for a jump-host hop: that hop).
     pub host: String,
     pub port: u16,
@@ -526,6 +554,22 @@ pub struct KbdInteractiveRespondResult {
     /// `false` when no round with that id was waiting (already answered, timed
     /// out, or abandoned) — a stale reply, not an error.
     pub accepted: bool,
+}
+
+/// `request.cancel` params (protocol 0.59.0, #7397).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RequestCancelParams {
+    /// The JSON-RPC `id` of the request to cancel, as the desktop sent it.
+    pub id: serde_json::Value,
+}
+
+/// `request.cancel` result (protocol 0.59.0, #7397).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RequestCancelResult {
+    /// `true` when a cancellable request with that id was in flight; it then
+    /// answers with `REQUEST_CANCELLED`. `false` for an id that is unknown,
+    /// already answered or not cancellable — a late cancel, not an error.
+    pub cancelled: bool,
 }
 
 /// `ssh.keyboard_interactive.closed` params (#3375).
@@ -1483,11 +1527,93 @@ pub struct FilesDeleteParams {
     pub is_directory: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Params for [`CONNECTION_FILES_RENAME`].
+///
+/// With [`replace`](Self::replace) (protocol 0.57.0, #7361) the rename is the
+/// last step of a staged upload: `old_path` is the hidden partial the upload
+/// wrote, `new_path` the file it takes the place of.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FilesRenameParams {
     pub connection_id: Option<String>,
     pub old_path: String,
     pub new_path: String,
+    /// Move `old_path` over `new_path` in one step, keeping the permission
+    /// bits of the file it replaces (protocol 0.57.0, #7361). The agent
+    /// answers `-32013` without touching anything when that is not the same
+    /// as writing `new_path`: it is a symbolic link, has another hard link or
+    /// is not a regular file, or the session cannot rename over a file.
+    /// Omitted when `false`, so the request is unchanged for older agents;
+    /// send it only to an agent that advertises
+    /// [`Capabilities::file_replace`], since an older one ignores it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replace: bool,
+    /// With `replace`: move nothing, only answer whether the replace is
+    /// possible ([`FilesReplacePlanResult`]), creating `old_path` (empty, or
+    /// kept as it is) to prove its folder takes it. Asked before the first
+    /// byte of an upload is written.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plan: bool,
+}
+
+impl FilesRenameParams {
+    /// Ask whether an upload to `dest` can be staged in `partial` (#7361).
+    pub fn replace_plan(connection_id: Option<String>, dest: &str, partial: &str) -> Self {
+        Self {
+            plan: true,
+            ..Self::replace(connection_id, partial, dest)
+        }
+    }
+
+    /// Move the finished `partial` over `dest` in one step (#7361).
+    pub fn replace(connection_id: Option<String>, partial: &str, dest: &str) -> Self {
+        Self {
+            connection_id,
+            old_path: partial.to_string(),
+            new_path: dest.to_string(),
+            replace: true,
+            plan: false,
+        }
+    }
+}
+
+/// Result of [`CONNECTION_FILES_RENAME`] with `replace` and `plan` (#7361):
+/// how the upload writes its destination.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FilesReplacePlanResult {
+    /// The partial is ready and can be moved over the destination when the
+    /// upload is done. `false`: write the destination itself.
+    pub staged: bool,
+    /// A file is at the destination now, so a cancelled in-place upload must
+    /// not remove it.
+    pub existed: bool,
+}
+
+impl From<crate::files::ReplacePlan> for FilesReplacePlanResult {
+    fn from(plan: crate::files::ReplacePlan) -> Self {
+        use crate::files::ReplacePlan;
+        match plan {
+            ReplacePlan::Staged => Self {
+                staged: true,
+                existed: true,
+            },
+            ReplacePlan::InPlace { existed } => Self {
+                staged: false,
+                existed,
+            },
+        }
+    }
+}
+
+impl From<FilesReplacePlanResult> for crate::files::ReplacePlan {
+    fn from(result: FilesReplacePlanResult) -> Self {
+        if result.staged {
+            Self::Staged
+        } else {
+            Self::InPlace {
+                existed: result.existed,
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -3196,6 +3322,8 @@ mod tests {
                 serial_port_rescan: true,
                 file_truncate: true,
                 host_addresses: true,
+                file_replace: true,
+                request_cancel: true,
                 available_shells: vec!["/bin/bash".to_string(), "/bin/zsh".to_string()],
                 available_serial_ports: vec!["/dev/ttyUSB0".to_string()],
                 docker_available: false,
@@ -3240,6 +3368,9 @@ mod tests {
         assert_eq!(v["capabilities"]["hostAddresses"], true);
         // #5736: the agent serves `connection.files.truncate`.
         assert_eq!(v["capabilities"]["fileTruncate"], true);
+        assert_eq!(v["capabilities"]["fileReplace"], true);
+        // #7397: `request.cancel` for a connect in flight.
+        assert_eq!(v["capabilities"]["requestCancel"], true);
         assert!(v["capabilities"]["availableDockerImages"]
             .as_array()
             .unwrap()
@@ -4367,6 +4498,56 @@ mod tests {
         let params: FilesRenameParams = serde_json::from_value(json).unwrap();
         assert_eq!(params.old_path, "/a.txt");
         assert_eq!(params.new_path, "/b.txt");
+        assert!(!params.replace && !params.plan, "absent reads as false");
+        // A plain rename is unchanged on the wire for older agents.
+        assert_eq!(
+            serde_json::to_value(&params).unwrap()["replace"],
+            Value::Null
+        );
+    }
+
+    #[test]
+    fn files_rename_replace_wire_shape() {
+        let v = serde_json::to_value(FilesRenameParams::replace_plan(
+            Some("sess-1".into()),
+            "/srv/a.txt",
+            "/srv/.a.txt.t1.termihub-part",
+        ))
+        .unwrap();
+        assert_eq!(
+            v,
+            json!({
+                "connection_id": "sess-1",
+                "old_path": "/srv/.a.txt.t1.termihub-part",
+                "new_path": "/srv/a.txt",
+                "replace": true,
+                "plan": true,
+            })
+        );
+        let v = serde_json::to_value(FilesRenameParams::replace(None, "/p", "/d")).unwrap();
+        assert_eq!(
+            v,
+            json!({"connection_id": null, "old_path": "/p", "new_path": "/d", "replace": true})
+        );
+    }
+
+    #[test]
+    fn files_replace_plan_result_maps_to_the_plan() {
+        use crate::files::ReplacePlan;
+        for plan in [
+            ReplacePlan::Staged,
+            ReplacePlan::InPlace { existed: true },
+            ReplacePlan::InPlace { existed: false },
+        ] {
+            let wire = serde_json::to_value(FilesReplacePlanResult::from(plan)).unwrap();
+            let back: FilesReplacePlanResult = serde_json::from_value(wire).unwrap();
+            assert_eq!(ReplacePlan::from(back), plan);
+        }
+        let v = serde_json::to_value(FilesReplacePlanResult::from(ReplacePlan::InPlace {
+            existed: false,
+        }))
+        .unwrap();
+        assert_eq!(v, json!({"staged": false, "existed": false}));
     }
 
     #[test]
@@ -4633,6 +4814,21 @@ mod tests {
         );
     }
 
+    // ── Request cancellation (#7397) ─────────────────────────────────
+
+    #[test]
+    fn request_cancel_wire_shape() {
+        assert_eq!(REQUEST_CANCEL, "request.cancel");
+        let numeric: RequestCancelParams = serde_json::from_value(json!({"id": 7})).unwrap();
+        assert_eq!(numeric.id, json!(7));
+        let text: RequestCancelParams = serde_json::from_value(json!({"id": "c-1"})).unwrap();
+        assert_eq!(text.id, json!("c-1"));
+        assert_eq!(
+            serde_json::to_value(RequestCancelResult { cancelled: true }).unwrap(),
+            json!({"cancelled": true})
+        );
+    }
+
     #[test]
     fn initialize_params_without_client_capabilities_default_to_none() {
         let p: InitializeParams = serde_json::from_value(json!({
@@ -4661,6 +4857,7 @@ mod tests {
         let n = KbdInteractivePromptNotification {
             request_id: "r1".into(),
             session_id: None,
+            create_id: None,
             host: "bastion".into(),
             port: 22,
             username: "alice".into(),
@@ -4675,10 +4872,33 @@ mod tests {
         let v = serde_json::to_value(&n).unwrap();
         assert_eq!(v["requestId"], "r1");
         assert!(v.get("sessionId").is_none(), "absent session id is omitted");
+        assert!(v.get("createId").is_none(), "absent create id is omitted");
         assert_eq!(v["prompts"][0]["prompt"], "Verification code: ");
         assert_eq!(v["prompts"][0]["echo"], false);
         let back: KbdInteractivePromptNotification = serde_json::from_value(v).unwrap();
         assert_eq!(back, n);
+    }
+
+    /// #7409: the create a round belongs to travels as `createId`, the
+    /// request id verbatim; a prompt without one (an older agent) parses.
+    #[test]
+    fn ki_prompt_notification_carries_the_create_id() {
+        let v = json!({
+            "requestId": "r1",
+            "createId": 7,
+            "host": "h",
+            "port": 22,
+            "username": "u",
+            "prompts": [],
+            "round": 1,
+        });
+        let n: KbdInteractivePromptNotification = serde_json::from_value(v.clone()).unwrap();
+        assert_eq!(n.create_id, Some(json!(7)));
+        assert_eq!(serde_json::to_value(&n).unwrap()["createId"], 7);
+        let mut old = v;
+        old.as_object_mut().unwrap().remove("createId");
+        let n: KbdInteractivePromptNotification = serde_json::from_value(old).unwrap();
+        assert_eq!(n.create_id, None);
     }
 
     #[test]

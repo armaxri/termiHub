@@ -155,6 +155,7 @@ class TestWorkflowRun(WorkflowUi, TerminalUi, SettingsUi, SidebarUi, SystemTest)
         # step left open would sit over the rerun's New click (#4834).
         self.dismiss_modals(*WORKFLOW_MODALS)
 
+    @pytest.mark.smoke
     def test_send_command_reaches_terminal(self):
         name = unique_name("wf-run")
         marker = unique_name("WF_MARK").replace("-", "_")
