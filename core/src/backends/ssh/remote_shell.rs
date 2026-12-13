@@ -1049,6 +1049,133 @@ pub fn setup_trace(t0: Instant, event: &str, data: &[u8]) {
     }
 }
 
+/// Whether the gate reads the line a host's login output ends on before it
+/// types the setup ([`SetupGate::check_prompt_line`], #7461): a POSIX shell,
+/// fish or PowerShell on Linux/macOS, whose output is a plain terminal
+/// stream. Not a Windows host: ConPTY redraws its screen with cursor moves,
+/// so the line it ends on cannot be read from the stream, and those hosts
+/// keep their settle-only gate. An undetected shell is typed nothing.
+pub fn checks_prompt_line(shell: RemoteShell) -> bool {
+    match shell {
+        RemoteShell::Posix | RemoteShell::UnixPowerShell => true,
+        RemoteShell::Fish { windows, .. } => !windows,
+        RemoteShell::WindowsPosix
+        | RemoteShell::PowerShell
+        | RemoteShell::Cmd
+        | RemoteShell::Unknown => false,
+    }
+}
+
+/// What the line a login's output ends on says, once it has gone quiet
+/// ([`first_prompt_state`], #7461).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FirstPrompt {
+    /// Text the cursor waits after, and no question: the shell's prompt.
+    Prompt,
+    /// A question that reads typed input as its answer
+    /// ([`looks_like_login_question`]).
+    Question,
+    /// The cursor waits at the start of a line: a banner or `Last login: …`
+    /// printed, the rc files may still be running.
+    NotYet,
+}
+
+/// Classify the line `output` (a login's output so far, at a terminal `cols`
+/// wide) ends on: a question, a prompt, or nothing yet (#7461).
+pub fn first_prompt_state(output: &[u8], cols: u16) -> FirstPrompt {
+    if looks_like_login_question(&last_line_text(output)) {
+        FirstPrompt::Question
+    } else if super::cmd_hook::cursor_column(output, usize::from(cols)) == 0 {
+        FirstPrompt::NotYet
+    } else {
+        FirstPrompt::Prompt
+    }
+}
+
+/// The text of the line `output` ends on: what follows its last CR or LF,
+/// without escape sequences (CSI, OSC and other string controls, two-byte
+/// ESC) or other control characters.
+fn last_line_text(output: &[u8]) -> String {
+    let raw = String::from_utf8_lossy(output);
+    let mut line = String::new();
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\r' | '\n' => line.clear(),
+            '\x1b' => match chars.next() {
+                Some('[') => {
+                    for c in chars.by_ref() {
+                        if ('\x40'..='\x7e').contains(&c) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | '_' | '^' | 'X') => {
+                    while let Some(c) = chars.next() {
+                        if c == '\x07' || (c == '\x1b' && chars.next_if_eq(&'\\').is_some()) {
+                            break;
+                        }
+                    }
+                }
+                Some('(' | ')' | '#' | '%') => {
+                    chars.next();
+                }
+                _ => {}
+            },
+            '\x08' => {
+                line.pop();
+            }
+            c if c.is_control() => {}
+            c => line.push(c),
+        }
+    }
+    line
+}
+
+/// Whether `line`, the line a login's quiet output ends on, asks a question
+/// that would read typed input as its answer (#7461):
+///
+/// - it ends with `?` (`Would you like to update?`, `Continue?`);
+/// - it ends with a yes/no choice in brackets or parentheses, optionally
+///   followed by `:` or `?` (`[Y/n]`, `(y/N)`, `[yes/no]:`, `[Y/n/q]`);
+/// - it ends with `:` and asks for a password or passphrase (a `sudo` or
+///   `ssh-add` in the rc files).
+///
+/// Prompts end with `$`, `#`, `%`, `>` or a symbol of their own, so they are
+/// none of these.
+pub fn looks_like_login_question(line: &str) -> bool {
+    let line = line.trim_end();
+    if line.ends_with('?') {
+        return true;
+    }
+    let lower = line.to_ascii_lowercase();
+    if lower.ends_with(':') && (lower.contains("password") || lower.contains("passphrase")) {
+        return true;
+    }
+    let body = lower.trim_end_matches([':', '?']).trim_end();
+    let Some((open, close)) = (if body.ends_with(']') {
+        Some(('[', ']'))
+    } else if body.ends_with(')') {
+        Some(('(', ')'))
+    } else {
+        None
+    }) else {
+        return false;
+    };
+    let inner = body.trim_end_matches(close);
+    let Some(start) = inner.rfind(open) else {
+        return false;
+    };
+    let choices: Vec<&str> = inner[start + 1..].split('/').map(str::trim).collect();
+    choices.len() >= 2
+        && choices
+            .iter()
+            .all(|c| !c.is_empty() && c.len() <= 8 && c.chars().all(|ch| ch.is_alphanumeric()))
+        && choices
+            .iter()
+            .any(|c| matches!(*c, "y" | "n" | "yes" | "no"))
+}
+
 /// How long the shell's output must stay quiet after it printed something
 /// before its first prompt counts as up ([`SetupGate`]).
 pub const SETUP_GATE_SETTLE: Duration = Duration::from_millis(300);
@@ -1087,6 +1214,11 @@ enum Phase {
         deadline: Instant,
         last_output: Option<Instant>,
     },
+    /// The login is waiting on a question of its own (#7461), such as
+    /// oh-my-zsh's update `[Y/n]`: nothing is typed until it has been
+    /// answered, and the user's new input passes, so they can answer it.
+    /// Its next output goes back to waiting for the first prompt.
+    AwaitAnswer,
     /// The setup has been typed; the user's input waits until it has run.
     AwaitSetup {
         deadline: Instant,
@@ -1139,6 +1271,9 @@ pub struct SetupGate {
     /// The output before the first prompt settled, kept (up to
     /// [`CMD_PROMPT_OUTPUT_CAP`] bytes) to find the prompt's column.
     before_prompt: Vec<u8>,
+    /// The terminal's width when the line the shell's output ends on is
+    /// checked before the setup is typed ([`check_prompt_line`](Self::check_prompt_line)).
+    prompt_line: Option<u16>,
 }
 
 /// How much output before the first prompt [`SetupGate::join_cmd_setup`]
@@ -1167,7 +1302,31 @@ impl SetupGate {
             pass_replies: false,
             cmd_join: None,
             before_prompt: Vec::new(),
+            prompt_line: None,
         }
+    }
+
+    /// Check the line the shell's output ends on before typing the setup at
+    /// a terminal `cols` wide (#7461), see [`first_prompt_state`]. Quiet
+    /// output alone does not tell a prompt from a login-time question that
+    /// reads typed input as its answer (oh-my-zsh's update `[Y/n]`, a key's
+    /// passphrase), nor from a login that went quiet after its banner while
+    /// its rc files still run. So:
+    ///
+    /// - A question is never typed into: the gate waits until the question
+    ///   has printed more (it was answered), letting the user's new input
+    ///   through meanwhile so they can answer it. Input held from before
+    ///   (typeahead, a connection's initial command) stays held for the
+    ///   shell, after the setup.
+    /// - Output that ends at the start of a line (a banner, `Last login: …`)
+    ///   is no prompt yet: the gate waits for more, typing at
+    ///   [`SETUP_GATE_CAP`] as before if no prompt comes.
+    ///
+    /// For hosts whose output is a plain terminal stream (see
+    /// [`checks_prompt_line`]); a Windows host's ConPTY redraws by cursor
+    /// moves, so its line is not read.
+    pub fn check_prompt_line(&mut self, cols: u16) {
+        self.prompt_line = Some(cols);
     }
 
     /// Join the setup lines into one cmd.exe line when they are typed, at a
@@ -1217,6 +1376,10 @@ impl SetupGate {
     pub fn write(&mut self, data: Vec<u8>) -> Option<Vec<u8>> {
         match self.phase {
             Phase::Open => Some(data),
+            Phase::AwaitAnswer => {
+                setup_trace(self.started, "gate: input passed to a login question", &[]);
+                Some(data)
+            }
             _ if self.pass_replies && super::terminal_reply::is_terminal_reply(&data) => {
                 setup_trace(self.started, "gate: terminal reply passed", &[]);
                 Some(data)
@@ -1234,14 +1397,16 @@ impl SetupGate {
             Phase::Open => {}
             Phase::AwaitPrompt { last_output, .. } => {
                 *last_output = Some(now);
-                if self.cmd_join.is_some() {
-                    self.before_prompt.extend_from_slice(data);
-                    let excess = self
-                        .before_prompt
-                        .len()
-                        .saturating_sub(CMD_PROMPT_OUTPUT_CAP);
-                    self.before_prompt.drain(..excess);
-                }
+                self.keep_before_prompt(data);
+            }
+            Phase::AwaitAnswer => {
+                // The question was answered (or gave up): the login goes on.
+                setup_trace(self.started, "gate: login question answered", &[]);
+                self.keep_before_prompt(data);
+                self.phase = Phase::AwaitPrompt {
+                    deadline: now + SETUP_GATE_CAP,
+                    last_output: Some(now),
+                };
             }
             Phase::AwaitSetup {
                 last_output, marks, ..
@@ -1256,10 +1421,25 @@ impl SetupGate {
         }
     }
 
-    /// When the gate should next be polled, while holding.
+    /// Keep `data`, output before the first prompt, when the prompt's column
+    /// or line is read from it.
+    fn keep_before_prompt(&mut self, data: &[u8]) {
+        if self.cmd_join.is_none() && self.prompt_line.is_none() {
+            return;
+        }
+        self.before_prompt.extend_from_slice(data);
+        let excess = self
+            .before_prompt
+            .len()
+            .saturating_sub(CMD_PROMPT_OUTPUT_CAP);
+        self.before_prompt.drain(..excess);
+    }
+
+    /// When the gate should next be polled, while holding; `None` when it is
+    /// open or waits on output only (a login question, #7461).
     pub fn next_check(&self) -> Option<Instant> {
         match &self.phase {
-            Phase::Open => None,
+            Phase::Open | Phase::AwaitAnswer => None,
             Phase::AwaitPrompt {
                 deadline,
                 last_output,
@@ -1287,20 +1467,42 @@ impl SetupGate {
     /// reported back (type it again), or the setup has run or the cap passed
     /// (open, releasing the user's held input).
     pub fn poll(&mut self, now: Instant) -> Vec<Vec<u8>> {
-        let Some(due) = self.next_check() else {
+        match self.next_check() {
+            // Waiting on a login question's answer (#7461): nothing is due.
+            None if matches!(self.phase, Phase::AwaitAnswer) => return Vec::new(),
             // Open — possibly just opened by a prompt mark in `on_output`.
-            return std::mem::take(&mut self.held);
-        };
-        if now < due {
-            return Vec::new();
+            None => return std::mem::take(&mut self.held),
+            Some(due) if now < due => return Vec::new(),
+            Some(_) => {}
         }
         match &mut self.phase {
             Phase::Open => std::mem::take(&mut self.held),
-            Phase::AwaitPrompt { .. } => {
+            Phase::AwaitAnswer => Vec::new(),
+            Phase::AwaitPrompt {
+                deadline,
+                last_output,
+            } => {
                 if self.setup.is_empty() {
                     setup_trace(self.started, "gate: first prompt, no setup -> open", &[]);
                     self.phase = Phase::Open;
                     return std::mem::take(&mut self.held);
+                }
+                if let Some(cols) = self.prompt_line {
+                    match first_prompt_state(&self.before_prompt, cols) {
+                        FirstPrompt::Question => {
+                            debug!("the login asks a question; holding the session setup");
+                            setup_trace(self.started, "gate: login question -> await answer", &[]);
+                            self.phase = Phase::AwaitAnswer;
+                            return Vec::new();
+                        }
+                        FirstPrompt::NotYet if now < *deadline => {
+                            // Wait for more output; the cap still types.
+                            setup_trace(self.started, "gate: no prompt on the line yet", &[]);
+                            *last_output = None;
+                            return Vec::new();
+                        }
+                        FirstPrompt::NotYet | FirstPrompt::Prompt => {}
+                    }
                 }
                 setup_trace(
                     self.started,
@@ -2570,6 +2772,165 @@ mod tests {
         );
         assert!(!gate.is_holding());
         assert_eq!(gate.write(b"pwd\r".to_vec()), Some(b"pwd\r".to_vec()));
+    }
+
+    // ── Login-time questions (#7461) ────────────────────────────────────
+
+    const OMZ_QUESTION: &[u8] = b"[oh-my-zsh] Would you like to update? [Y/n] ";
+
+    #[test]
+    fn login_questions_are_told_from_prompts() {
+        for question in [
+            "[oh-my-zsh] Would you like to update? [Y/n] ",
+            "Continue? ",
+            "Proceed [y/N]: ",
+            "Overwrite (yes/no)",
+            "Upgrade now [Y/n/q]",
+            "Enter passphrase for /home/pi/.ssh/id_ed25519: ",
+            "[sudo] password for pi: ",
+        ] {
+            assert!(looks_like_login_question(question), "{question:?}");
+        }
+        for prompt in [
+            "pi@host:~$ ",
+            "[pi@host ~]$ ",
+            "pi@host ~ % ",
+            "~/src (main) ❯ ",
+            "[feature/login]",
+            "(main/dev) ",
+            "PS /home/pi> ",
+            "root@host:/# ",
+            "password-store % ",
+            "",
+        ] {
+            assert!(!looks_like_login_question(prompt), "{prompt:?}");
+        }
+    }
+
+    #[test]
+    fn the_first_prompt_state_reads_the_last_line() {
+        assert_eq!(
+            first_prompt_state(
+                &[b"Last login: today\r\n".as_slice(), OMZ_QUESTION].concat(),
+                80
+            ),
+            FirstPrompt::Question
+        );
+        assert_eq!(
+            first_prompt_state(b"Last login: today\r\n", 80),
+            FirstPrompt::NotYet
+        );
+        assert_eq!(
+            first_prompt_state(b"Last login: today\r\npi@host:~$ ", 80),
+            FirstPrompt::Prompt
+        );
+        // zsh's PROMPT_SP mark and a coloured prompt with bracketed paste on.
+        assert_eq!(
+            first_prompt_state(
+                b"\x1b[1m\x1b[7m%\x1b[27m\x1b[1m\x1b[0m   \r \r\x1b[32mpi\x1b[0m ~ % \x1b[?2004h",
+                80
+            ),
+            FirstPrompt::Prompt
+        );
+        // A right prompt drawn, then the cursor moved back after the left one.
+        assert_eq!(
+            first_prompt_state(b"pi ~ %                   10:00\r\x1b[7C", 80),
+            FirstPrompt::Prompt
+        );
+        // A question in colour, its title set over OSC.
+        assert_eq!(
+            first_prompt_state(b"\x1b]0;pi@host\x07\x1b[33mContinue?\x1b[0m ", 80),
+            FirstPrompt::Question
+        );
+    }
+
+    /// Only plain-stream hosts read their line; Windows ones keep settling.
+    #[test]
+    fn only_unix_hosts_check_the_prompt_line() {
+        assert!(checks_prompt_line(RemoteShell::Posix));
+        assert!(checks_prompt_line(RemoteShell::UnixPowerShell));
+        assert!(checks_prompt_line(FISH3));
+        assert!(checks_prompt_line(FISH4));
+        assert!(!checks_prompt_line(WIN_FISH3));
+        assert!(!checks_prompt_line(RemoteShell::WindowsPosix));
+        assert!(!checks_prompt_line(RemoteShell::PowerShell));
+        assert!(!checks_prompt_line(RemoteShell::Cmd));
+        assert!(!checks_prompt_line(RemoteShell::Unknown));
+    }
+
+    /// #7461: a login question's quiet output is not the first prompt. The
+    /// setup waits, the user's answer passes (their earlier typeahead stays
+    /// held for the shell), and the setup is typed once the prompt follows.
+    #[test]
+    fn the_setup_is_never_typed_into_a_login_question() {
+        let t0 = Instant::now();
+        let mut gate = SetupGate::new(true, SetupDone::OutputSettled, t0);
+        gate.check_prompt_line(80);
+        gate.setup(b" export A='1'\n".to_vec());
+        assert_eq!(gate.write(b"ls\n".to_vec()), None, "typeahead is held");
+        gate.on_output(t0, b"Last login: today\r\n");
+        gate.on_output(t0 + ms(10), OMZ_QUESTION);
+
+        let t1 = t0 + ms(10) + SETUP_GATE_SETTLE;
+        assert!(gate.poll(t1).is_empty(), "nothing typed into the question");
+        assert_eq!(gate.next_check(), None, "waits on output, not a timer");
+        assert!(
+            gate.poll(t1 + SETUP_GATE_CAP * 2).is_empty(),
+            "not even at the cap"
+        );
+        assert!(gate.is_holding());
+        assert_eq!(gate.write(b"n".to_vec()), Some(b"n".to_vec()), "the answer");
+
+        let t2 = t1 + SETUP_GATE_CAP * 2;
+        gate.on_output(t2, b"n\r\npi@host:~$ ");
+        assert!(gate.poll(t2 + SETUP_GATE_SETTLE - ms(1)).is_empty());
+        assert_eq!(
+            gate.poll(t2 + SETUP_GATE_SETTLE),
+            vec![b" export A='1'\n".to_vec()]
+        );
+        let t3 = t2 + SETUP_GATE_SETTLE;
+        gate.on_output(t3, b"pi@host:~$ ");
+        assert_eq!(
+            gate.poll(t3 + SETUP_GATE_SETTLE),
+            vec![b"ls\n".to_vec()],
+            "the typeahead follows the setup"
+        );
+    }
+
+    /// #7461: a login that printed its banner and went quiet while its rc
+    /// files run (an update check over the network) is not at its prompt.
+    #[test]
+    fn a_login_quiet_after_its_banner_is_not_at_its_prompt() {
+        let t0 = Instant::now();
+        let mut gate = SetupGate::new(true, SetupDone::OutputSettled, t0);
+        gate.check_prompt_line(80);
+        gate.setup(b"setup\n".to_vec());
+        gate.on_output(t0, b"Last login: today\r\n");
+        assert!(gate.poll(t0 + SETUP_GATE_SETTLE).is_empty());
+        let t1 = t0 + ms(900);
+        gate.on_output(t1, OMZ_QUESTION);
+        assert!(gate.poll(t1 + SETUP_GATE_SETTLE).is_empty());
+        assert_eq!(gate.next_check(), None, "waiting on the answer");
+
+        // No prompt and no question at all: the cap types it, as before.
+        let mut silent = SetupGate::new(true, SetupDone::OutputSettled, t0);
+        silent.check_prompt_line(80);
+        silent.setup(b"setup\n".to_vec());
+        silent.on_output(t0, b"banner\r\n");
+        assert!(silent.poll(t0 + SETUP_GATE_SETTLE).is_empty());
+        assert_eq!(silent.next_check(), Some(t0 + SETUP_GATE_CAP));
+        assert_eq!(silent.poll(t0 + SETUP_GATE_CAP), vec![b"setup\n".to_vec()]);
+    }
+
+    /// Without the line check (a Windows host) a question-shaped line still
+    /// settles as before: the change is confined to plain-stream hosts.
+    #[test]
+    fn without_the_line_check_the_gate_settles_as_before() {
+        let t0 = Instant::now();
+        let mut gate = SetupGate::new(true, SetupDone::OutputSettled, t0);
+        gate.setup(b"setup\r".to_vec());
+        gate.on_output(t0, OMZ_QUESTION);
+        assert_eq!(gate.poll(t0 + SETUP_GATE_SETTLE), vec![b"setup\r".to_vec()]);
     }
 
     /// #5094: fish 4 waits for the terminal's Device Attributes answer

@@ -859,6 +859,12 @@ impl SshConnector for RusshSshConnector {
         );
         // fish 4 waits for the terminal's answer to its queries (#5094).
         gate.pass_terminal_replies(is_fish);
+        // A login-time question (oh-my-zsh's update `[Y/n]`) must not take
+        // the setup as its answer, and a login still running its rc files
+        // after a banner is not at its prompt yet (#7461).
+        if remote_shell::checks_prompt_line(remote_shell) {
+            gate.check_prompt_line(config.cols);
+        }
         // A cmd.exe host gets its setup as one line that erases its own echo
         // and leaves no history entry (#5109) — with the (opt-in) hook's
         // PROMPT, or without the hook just its env / X11 lines (#5131). The
