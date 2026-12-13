@@ -1936,9 +1936,11 @@ const en = {
   "agent.shutdown.failed": "Couldn't shut down the agent on “{agent}”",
   // Stopping background sessions from the agent's lists (#7124).
   "agent.session.open": "Open in a tab",
-  // The marker on an Active sessions row an open tab shows (#5960, #7452).
+  // The marker on an Active sessions row an open tab shows (#5960).
   "agent.session.inTab": "Open in a tab",
-  "agent.session.inDisconnectedTab": "Open in a disconnected tab",
+  // The heading over an agent's live sessions; sessions whose tab ended list
+  // under the shared "Session ended" word instead (#7484).
+  "agent.sessions.active": "Active sessions",
   "agent.session.stop": "Stop session…",
   "agent.session.stopFailed": "Couldn't stop “{name}”",
   "agent.sessions.stopFailed.one": "Couldn't stop 1 session on “{agent}”",

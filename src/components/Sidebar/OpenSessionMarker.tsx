@@ -1,4 +1,4 @@
-import { AppWindow, Unplug } from "lucide-react";
+import { AppWindow } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t } from "@/i18n/catalog";
 
@@ -6,19 +6,15 @@ import { t } from "@/i18n/catalog";
 export interface OpenSessionMarkerProps {
   /** The agent's session id of the row. */
   sessionId: string;
-  /** Whether the tab showing the session is disconnected (#7452). */
-  disconnected: boolean;
 }
 
 /**
- * The icon on an "Active sessions" row whose session an open tab shows
- * (#5960). When that tab is disconnected — an agent Disconnect ended it while
- * the agent runs the session on — it says so (#7452), so the row and the tab
- * agree; the tab's Reconnect resumes the session.
+ * The icon on an "Active sessions" row whose session a live tab shows
+ * (#5960). A session whose tab is disconnected is not active: it lists under
+ * "Session ended" with a status dot and the word instead (#7452, #7484).
  */
-export function OpenSessionMarker({ sessionId, disconnected }: OpenSessionMarkerProps) {
-  const label = disconnected ? t("agent.session.inDisconnectedTab") : t("agent.session.inTab");
-  const Icon = disconnected ? Unplug : AppWindow;
+export function OpenSessionMarker({ sessionId }: OpenSessionMarkerProps) {
+  const label = t("agent.session.inTab");
   return (
     <span
       className="agent-node__open-marker"
@@ -26,9 +22,8 @@ export function OpenSessionMarker({ sessionId, disconnected }: OpenSessionMarker
       aria-label={label}
       title={label}
       data-testid={`agent-session-open-${sessionId}`}
-      data-disconnected={disconnected ? "true" : undefined}
     >
-      <Icon size={ICON_SIZE.xs} aria-hidden="true" />
+      <AppWindow size={ICON_SIZE.xs} aria-hidden="true" />
     </span>
   );
 }
