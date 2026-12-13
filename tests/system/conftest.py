@@ -30,9 +30,11 @@ from termihub_harness.os_input.session import stop_on_environment_refusal
 from termihub_harness.manual import (
     ManualSession,
     detect_platform,
+    manual_preflight_problem,
     manual_skip_reason,
     write_manual_report,
 )
+from termihub_harness.orchestrator import app_binary_path
 
 from termihub_harness import (
     NATIVE_SSH_TARGET,
@@ -228,7 +230,39 @@ def pytest_collection_modifyitems(config, items):
             # win and report a reason the skip guard does not count as
             # guided-manual (#6985). Prepending puts the gate ahead of them all.
             item.add_marker(pytest.mark.skipif(True, reason=reason), append=False)
+    _manual_preflight(config, items, enabled, interactive, selected)
     native_ssh.apply_markers(items, NATIVE_SSH_TARGET)
+
+
+def _manual_preflight(config, items, enabled, interactive, selected):
+    """Stop a ``--manual`` run that could not show one prompt, saying why (#5093)."""
+    if not enabled:
+        return
+    guided = sum(
+        1
+        for item in items
+        if item.get_closest_marker("manual") is not None
+        and manual_skip_reason(
+            enabled=True,
+            interactive=True,
+            selected_platform=selected,
+            platforms=item.get_closest_marker("manual").kwargs.get("platforms"),
+        )
+        is None
+    )
+    app_problem = None
+    try:
+        app_binary_path()
+    except FileNotFoundError as exc:
+        app_problem = str(exc)
+    problem = manual_preflight_problem(
+        enabled=enabled,
+        interactive=interactive,
+        guided_selected=guided,
+        app_problem=app_problem,
+    )
+    if problem:
+        raise pytest.UsageError(problem)
 
 
 # ── On-demand product run (#5518) ─────────────────────────────────────────────
