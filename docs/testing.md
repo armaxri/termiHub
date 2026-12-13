@@ -918,10 +918,15 @@ The `Rendered Visual Checks` job in `code-quality.yml` runs post-merge only
 `develop` run is the alarm and is fixed right away. It runs as one job that
 uploads the complete `visual-check-screenshots` artifact and reports stale
 allowlist entries. Run `pnpm test:visual` locally before pushing a UI change, or
-dispatch Code Quality on the branch. The suite itself takes a few
-minutes on the two CI workers; the sidebar row and overflow checks (#4954) are
-the slowest part, because they hover every row and boot a fresh app per
-overflow action.
+dispatch Code Quality on the branch. The suite takes about an hour on the two
+CI workers (56-83 minutes for the 1821 tests in December 2026); the sidebar row
+and overflow checks (#4954) are the slowest part, because they hover every row
+and boot a fresh app per overflow action. The run is time-bounded (#7475): a
+degraded runner once made every test ~5x slower, which would have held develop's
+Code Quality for over six hours. Playwright's CI `globalTimeout` (100 minutes)
+ends the run with a report, the step stops at 105 and the job at 120 minutes,
+and the screenshots are still uploaded. Raise all three together if the suite
+outgrows them.
 `scripts/ci-local.sh` runs the same check as the
 `Frontend: rendered visual checks` gate.
 
