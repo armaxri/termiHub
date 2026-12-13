@@ -1,7 +1,8 @@
 /**
  * Waiting for an unplugged serial device (#7111): the strip says which device
  * it waits for and that plugging it in is the step, shows no countdown, no
- * attempt count and no Retry now, and keeps Stop reconnecting.
+ * attempt count and no Retry now, and keeps Stop reconnecting. The reason
+ * leads, in at most two lines, with no agent-reattach wording (#7454).
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -17,6 +18,8 @@ import { projectedToAutoReconnect, type ProjectedSessionLifecycle } from "@/stor
 import type { TerminalTab } from "@/types/terminal";
 import { layoutState, seedLayoutState } from "@/test/layoutState";
 import { connectionVerb } from "@/utils/connectionStateCopy";
+import { setAgentsViewForTest, EMPTY_AGENTS_VIEW } from "@/store/agentsBridge";
+import type { RemoteAgentDefinition } from "@/types/connection";
 
 const TAB = "tab-device-wait";
 const PORT = "/dev/ttyUSB0";
@@ -81,6 +84,7 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    setAgentsViewForTest(EMPTY_AGENTS_VIEW);
   });
 
   async function renderWith(life: ProjectedSessionLifecycle): Promise<void> {
@@ -93,19 +97,37 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
 
   const byTestId = (id: string) => container.querySelector<HTMLElement>(`[data-testid='${id}']`);
 
-  it("names the device and asks to plug it in, with no countdown or attempt count", async () => {
+  it("leads with the device and why it waits, with no countdown or attempt count", async () => {
     seedSerialTab();
     await renderWith(waitingForDevice());
+    const strip = byTestId("terminal-disconnect-overlay");
+    expect(strip?.querySelector(".terminal-reconnect-strip__heading")?.textContent).toBe(
+      "Waiting for ttyUSB0"
+    );
+    expect(strip?.getAttribute("aria-label")).toBe("Waiting for ttyUSB0");
     const status = byTestId("terminal-auto-reconnect-countdown");
-    expect(status?.textContent).toBe("Waiting for ttyUSB0 — plug it in");
+    expect(status?.textContent).toBe("It is not present on this computer.");
     expect(status?.getAttribute("title")).toBe(PORT);
     const text = container.textContent ?? "";
     expect(text).not.toMatch(/Retrying in|Attempt \d/);
-    expect(text).toContain("It reconnects as soon as the device is back");
-    expect(byTestId("terminal-reconnect-after-last")?.textContent).not.toMatch(/After attempt/);
     expect(byTestId("terminal-reconnect-strip-announcement")?.textContent).toContain(
-      "Waiting for ttyUSB0 — plug it in."
+      "Waiting for ttyUSB0. It is not present on this computer."
     );
+  });
+
+  it("says it in two lines: the reason, then what happens next (#7454)", async () => {
+    seedSerialTab();
+    await renderWith(waitingForDevice());
+    const lines = container.querySelectorAll(".terminal-reconnect-strip__line");
+    expect(lines).toHaveLength(2);
+    expect(lines[1].textContent).toBe(
+      "termiHub reopens it when you plug it back in. Typing is paused."
+    );
+    // The port's absence is the status line: no repeated "Last attempt" line.
+    expect(byTestId("terminal-reconnect-last-attempt-reason")).toBeNull();
+    const text = container.textContent ?? "";
+    expect(text).not.toContain("Scrollback is kept");
+    expect(text).not.toContain("however long that takes");
   });
 
   it("offers Stop reconnecting and no Retry now", async () => {
@@ -124,12 +146,42 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
     ).toBe(true);
   });
 
-  it("says the same for an agent-hosted serial tab", async () => {
+  it("names the agent for an agent-hosted serial tab, with no agent-reattach text (#7454)", async () => {
+    setAgentsViewForTest({
+      ...EMPTY_AGENTS_VIEW,
+      remoteAgents: [{ id: "a1", name: "pi" } as RemoteAgentDefinition],
+    });
+    seedSerialTab(true);
+    await renderWith(waitingForDevice());
+    expect(container.querySelector(".terminal-reconnect-strip__heading")?.textContent).toBe(
+      "Waiting for ttyUSB0"
+    );
+    expect(byTestId("terminal-auto-reconnect-countdown")?.textContent).toBe(
+      'It is not present on "pi".'
+    );
+    const text = container.textContent ?? "";
+    expect(text).not.toMatch(/remote agent reattaches|Reconnecting/);
+    expect(container.querySelectorAll(".terminal-reconnect-strip__line")).toHaveLength(2);
+  });
+
+  it("says the remote agent when the agent is not known", async () => {
+    setAgentsViewForTest(EMPTY_AGENTS_VIEW);
     seedSerialTab(true);
     await renderWith(waitingForDevice());
     expect(byTestId("terminal-auto-reconnect-countdown")?.textContent).toBe(
-      "Waiting for ttyUSB0 — plug it in"
+      "It is not present on the remote agent."
     );
+  });
+
+  it("reads an agent-hosted device drop as a device drop, not an agent reattach (#7454)", async () => {
+    seedSerialTab(true);
+    await renderWith({
+      ...reconnecting({ phase: "waiting", attempt: 1, delayMs: 2_000 }),
+      endCause: "device_gone",
+    });
+    const detail = byTestId("terminal-reconnect-detail")?.textContent ?? "";
+    expect(detail).toBe("Scrollback is kept. Waiting for ttyUSB0 to come back.");
+    expect(container.textContent).not.toContain("remote agent reattaches");
   });
 
   it("goes back to the countdown once a real open error backs off", async () => {

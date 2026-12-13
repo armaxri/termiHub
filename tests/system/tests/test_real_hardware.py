@@ -569,9 +569,9 @@ class TestRealHardware(
         self.manual_step(
             f"Unplug the adapter at {device} now. Keep it unplugged.",
             "Within a few seconds the tab shows the reconnect strip saying "
-            f"\"Waiting for {device.rsplit('/', 1)[-1]} — plug it in\", with no countdown "
-            "and no attempt count, and the app stays responsive (the harness checks "
-            "both next).",
+            f"\"Waiting for {device.rsplit('/', 1)[-1]}\" and \"It is not present on this "
+            "computer.\", with no countdown and no attempt count, and the app stays "
+            "responsive (the harness checks both next).",
         )
         self.wait(
             lambda: self.terminal_session_lifecycle(tab["id"]).get("waitingForDevice") == device,

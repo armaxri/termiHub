@@ -175,11 +175,12 @@ function subheadingFor(
     case "installed":
       if (link === "connecting" || link === "reconnecting") {
         const state = connectionStateWord(link);
-        return `${tf("agentSetup.strip.agentState", { agent: agentName, state })} ${SCROLLBACK_KEPT}`;
+        return tf("agentSetup.strip.agentState", { agent: agentName, state });
       }
+      // Nothing dropped here, so no "Scrollback is kept." (#7454).
       return link === "connected"
-        ? `"${agentName}" is connected. ${SCROLLBACK_KEPT}`
-        : `"${agentName}" is ready to connect. ${SCROLLBACK_KEPT}`;
+        ? `"${agentName}" is connected.`
+        : `"${agentName}" is ready to connect.`;
     case "failed":
       return `The output below says what went wrong. ${SCROLLBACK_KEPT}`;
     case "cancelled":
