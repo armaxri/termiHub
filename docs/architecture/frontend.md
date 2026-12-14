@@ -33,7 +33,7 @@ graph LR
     STORE --> EV
     PC <-->|projection_subscribe / intents| BE[(Rust backend)]
     API <-->|invoke| BE
-    EV <--|Tauri events| BE
+    BE -->|Tauri events| EV
 ```
 
 | Area                 | Location                                                                                                                                        | Responsibility                                                                                                                                                                                 |
@@ -103,7 +103,7 @@ sequenceDiagram
   contexts (16 in WebKit and WebView2), so `webglRenderer.ts` pools them: a hidden (parked)
   terminal releases its context and falls back to the DOM renderer, and the least recently shown
   holder is evicted first. `@xterm/addon-fit` sizes the terminal to its panel.
-- Output arrives as coalesced chunks (see [Output streaming](sessions.md#output-streaming)) and
+- Output arrives as coalesced chunks (see [Output streaming](sessions.md#output)) and
   is written in `requestAnimationFrame` batches.
 - Canvas rendering hides cell contents from the DOM, so tests read the buffer through the test
   bridge instead (see [Testing](../testing.md)).

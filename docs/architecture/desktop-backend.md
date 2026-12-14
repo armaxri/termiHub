@@ -26,7 +26,7 @@ projection region (see [Projection model](projection.md)), and talks to remote a
 | **Agent service**        | `src-tauri/src/agent_service.rs`, `agent_service/`                                                 | "Desktop controls a service hosted on an agent" (tunnels, embedded servers, tools)                                                                                                       |
 | **Run location**         | `src-tauri/src/run_location.rs`                                                                    | Routes a service or tool to the local registry or an agent                                                                                                                               |
 | **Workspace**            | `src-tauri/src/workspace/`                                                                         | Workspace save/restore, per-workspace settings, last session, import trust (see [Workspaces, settings and backup](workspaces.md))                                                        |
-| **Automations**          | `src-tauri/src/automations/`, `schedules/`, `macros/`, `workflows/`                                | The automation model, store, run history and schedules; `macros/` and `workflows/` read the stored files of older builds for migration (see [Automations](automations.md))               |
+| **Automations**          | `src-tauri/src/automations/`, `schedules/`, `macros/`, `workflows/`                                | The automation model, store, run history and schedules; `macros/` and `workflows/` convert standalone macro and workflow files into automations (see [Automations](automations.md))      |
 | **Session history**      | `src-tauri/src/session_history/`                                                                   | Persisted history of opened sessions (Recent sessions view)                                                                                                                              |
 | **Backup**               | `src-tauri/src/backup/`                                                                            | Unified backup and restore of all app data                                                                                                                                               |
 | **Window**               | `src-tauri/src/window/`                                                                            | Multi-window management, chrome and boot theme script, geometry, quit flow                                                                                                               |
@@ -102,7 +102,7 @@ Three channels connect the WebView and the backend:
 The shell integration (`src-tauri/src/spawn/`, concept
 [`shell-context-menu-integration.html`](../concepts/implemented/shell-context-menu-integration.html))
 lets a file-manager context-menu entry or `termiHub spawn --location <path>` open a session tab in
-the running window, or start the app if none runs. Decision record: [ADR-13](../architecture.md#adr-13-multi-instance-with-a-spawn-ipc-rendezvous).
+the running window, or start the app if none runs. Decision record: [ADR-13](../architecture.md#adr-13-single-instance-per-installation-with-a-spawn-ipc-rendezvous).
 
 ```mermaid
 sequenceDiagram

@@ -92,7 +92,7 @@ At most one managed X server exists per termiHub instance, shared across session
 ```mermaid
 stateDiagram-v2
     [*] --> Absent
-    Absent --> Adopted: external server<br/>reachable on :6000
+    Absent --> Adopted: external server<br/>reachable on port 6000
     Absent --> Running: spawn managed<br/>(Windows / provider)
     Absent --> Failed: no server + typed<br/>per-platform error
     Adopted --> Adopted: sessions acquire / release<br/>(never terminated)

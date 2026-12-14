@@ -55,11 +55,11 @@ sequenceDiagram
     TM->>Pool: get_or_create_session(sshConnectionId)
     Pool-->>TM: pooled SSH session
     alt local
-        TM->>TM: bind local port; forward each connection via direct-tcpip
+        TM->>TM: bind local port, forward each connection via direct-tcpip
     else remote
-        TM->>SSH: tcpip-forward request; forward incoming connections locally
+        TM->>SSH: tcpip-forward request, forward incoming connections locally
     else dynamic
-        TM->>TM: bind local SOCKS listener; one direct-tcpip channel per request
+        TM->>TM: bind local SOCKS listener, one direct-tcpip channel per request
     end
     TM-->>UI: status + stats diffs on the tunnels region
 ```
