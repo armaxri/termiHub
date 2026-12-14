@@ -13,7 +13,12 @@
     "             only reports what lies beyond. Default: equal to base_*.",
     "acknowledged_advisories = advisory ids (RUSTSEC-/GHSA-) against the upstream base version that",
     "             were checked and do not apply to the fork (fixed locally, code path removed). Each",
-    "             entry carries a reason."
+    "             entry carries a reason.",
+    "",
+    "watched    = non-forked crates consumed from crates.io whose upstream is watched the same way (no",
+    "             path, base or deltas): new releases after reviewed_version and upstream commits under",
+    "             upstream_path after reviewed_commit. reviewed_version must sit on the semver line the",
+    "             lockfile locks. pending = known upstream fixes not yet in a release; drop one once adopted."
   ],
   "forks": [
     {
@@ -143,6 +148,289 @@
         "osv_ecosystem": "crates.io"
       },
       "acknowledged_advisories": []
+    }
+  ],
+  "watched": [
+    {
+      "crate": "ironrdp-async",
+      "consumed_by": "rdp-sidecar/Cargo.lock, transitive via ironrdp-tokio",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-async",
+      "reviewed_version": "0.12.0",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-async"
+      }
+    },
+    {
+      "crate": "ironrdp-bulk",
+      "consumed_by": "rdp-sidecar/Cargo.lock, transitive via ironrdp-dvc, ironrdp-session",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-bulk",
+      "reviewed_version": "0.2.0",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-bulk"
+      }
+    },
+    {
+      "crate": "ironrdp-cliprdr",
+      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-cliprdr",
+      "reviewed_version": "0.9.1",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-cliprdr"
+      }
+    },
+    {
+      "crate": "ironrdp-connector",
+      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "Connector fixes on upstream master are not in 0.12.0 and are pending a release for #5139 (see pending); also the RDP connection sequence from RDP servers (#7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-connector",
+      "reviewed_version": "0.12.0",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-connector"
+      },
+      "pending": [
+        {
+          "summary": "Reject out-of-range server desktop sizes (the sidecar keeps its own check_desktop_size guard until released)",
+          "upstream_commit": "9409486b6fbec130b7f90fa907d0ec64c1aa873f",
+          "refs": [
+            "https://github.com/Devolutions/IronRDP/pull/2084",
+            "https://github.com/armaxri/termiHub/issues/5139"
+          ]
+        },
+        {
+          "summary": "Answer Auto-Detect Requests that arrive after the connect-time phase",
+          "upstream_commit": "905c28b3a4e67b15fac274c5d808ef3cef0eb813",
+          "refs": [
+            "https://github.com/Devolutions/IronRDP/pull/2128",
+            "https://github.com/armaxri/termiHub/issues/5139"
+          ]
+        },
+        {
+          "summary": "Redact credentials and smart-card PINs from Debug output (latent: the sidecar never logs the connector config)",
+          "upstream_commit": "fedaf9474b2d91f7ba37655899111e9eb501d91b",
+          "refs": [
+            "https://github.com/Devolutions/IronRDP/pull/2266",
+            "https://github.com/armaxri/termiHub/issues/5139"
+          ]
+        }
+      ]
+    },
+    {
+      "crate": "ironrdp-core",
+      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-core",
+      "reviewed_version": "0.3.1",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-core"
+      }
+    },
+    {
+      "crate": "ironrdp-displaycontrol",
+      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-displaycontrol",
+      "reviewed_version": "0.11.0",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-displaycontrol"
+      }
+    },
+    {
+      "crate": "ironrdp-dvc",
+      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-dvc",
+      "reviewed_version": "0.10.1",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-dvc"
+      }
+    },
+    {
+      "crate": "ironrdp-egfx",
+      "consumed_by": "rdp-sidecar/Cargo.lock, transitive via ironrdp-session",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-egfx",
+      "reviewed_version": "0.5.1",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-egfx"
+      }
+    },
+    {
+      "crate": "ironrdp-error",
+      "consumed_by": "rdp-sidecar/Cargo.lock, transitive via ironrdp-core, ironrdp-connector, ironrdp-pdu, ironrdp-session",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-error",
+      "reviewed_version": "0.2.1",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-error"
+      }
+    },
+    {
+      "crate": "ironrdp-graphics",
+      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-graphics",
+      "reviewed_version": "0.11.1",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-graphics"
+      }
+    },
+    {
+      "crate": "ironrdp-pdu",
+      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-pdu",
+      "reviewed_version": "0.11.1",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-pdu"
+      }
+    },
+    {
+      "crate": "ironrdp-rdpei",
+      "consumed_by": "rdp-sidecar/Cargo.lock, transitive via ironrdp-session",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-rdpei",
+      "reviewed_version": "0.3.1",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-rdpei"
+      }
+    },
+    {
+      "crate": "ironrdp-rdpsnd",
+      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-rdpsnd",
+      "reviewed_version": "0.11.1",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-rdpsnd"
+      }
+    },
+    {
+      "crate": "ironrdp-session",
+      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-session",
+      "reviewed_version": "0.14.0",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-session"
+      }
+    },
+    {
+      "crate": "ironrdp-svc",
+      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-svc",
+      "reviewed_version": "0.10.1",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-svc"
+      }
+    },
+    {
+      "crate": "ironrdp-tls",
+      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-tls",
+      "reviewed_version": "0.3.1",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-tls"
+      }
+    },
+    {
+      "crate": "ironrdp-tokio",
+      "consumed_by": "rdp-sidecar/Cargo.toml dependency (crates.io)",
+      "lockfile": "rdp-sidecar/Cargo.lock",
+      "reason": "RDP client path in the sidecar, decoding bytes from RDP servers; cargo update stays on the locked line, so client-path fixes on upstream master and breaking minors are only seen here (#5139, #7511)",
+      "upstream_repo": "https://github.com/Devolutions/IronRDP",
+      "upstream_branch": "master",
+      "upstream_path": "crates/ironrdp-tokio",
+      "reviewed_version": "0.12.0",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
+      "watch": {
+        "crates_io": "ironrdp-tokio"
+      }
     }
   ]
 }

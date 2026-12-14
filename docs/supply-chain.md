@@ -243,13 +243,38 @@ bump `reviewed_version` / `reviewed_commit` to the upstream state you reviewed, 
 reports only what is newer. The long-term fix is upstreaming the deltas so a fork can be retired
 and the crate consumed by version range again.
 
+**Watched upstream crates (not forked).** The register's `watched` array lists crates termiHub
+does _not_ fork but whose upstream it watches the same way (#7511): today every `ironrdp-*` crate
+in `rdp-sidecar/Cargo.lock` that is not forked (`ironrdp-async`, `-bulk`, `-cliprdr`, `-connector`,
+`-core`, `-displaycontrol`, `-dvc`, `-egfx`, `-error`, `-graphics`, `-pdu`, `-rdpei`, `-rdpsnd`,
+`-session`, `-svc`, `-tls`, `-tokio`). They come from crates.io, so `cargo audit` and `cargo deny`
+already see their advisories, but `cargo update` stays on the locked semver line: nothing else says
+when IronRDP lands a client-path fix on master or releases a breaking `0.y` minor (#5117 and #5139
+found such fixes only because someone looked). Each entry carries `crate`, `consumed_by`,
+`lockfile`, `reason`, the upstream (`upstream_repo`, `upstream_branch`, `upstream_path`), the
+reviewed state (`reviewed_version`, `reviewed_commit`) and `watch.crates_io`, and no path, base or
+deltas. An optional `pending` list names known upstream fixes not yet in a release, with the
+upstream commit and links: `ironrdp-connector` 0.12.0 lacks three master fixes (#5139). The drift
+job checks crates.io and the upstream commits under `upstream_path` for them, skips OSV, and
+reports them in a separate **Watched upstream crates** section of the same report and tracking
+issue.
+
+To acknowledge a watched crate, read the listed releases and commits, adopt a fix that matters by
+bumping the crate in `rdp-sidecar/Cargo.toml` (a new `0.y` minor is breaking: port the sidecar
+code), then bump the entry's `reviewed_version` / `reviewed_commit` to the upstream state you
+reviewed and drop a `pending` fix once an adopted release contains it. When a fix cannot wait for a
+release, fork the crate instead: move its entry from `watched` to `forks`.
+
 **Consistency check (per change).**
 [`scripts/internal/check-vendored-forks.mjs`](../scripts/internal/check-vendored-forks.mjs) runs
 offline in the same workflow whenever `vendor/**`, `rdp-sidecar/vendor/**`, a lockfile or this page
 changes. It fails when a vendored directory has no register entry (or an entry has no directory),
 when an entry lacks its upstream, base, reviewed state or delta links, when the fork's
 `Cargo.toml` name/version drifts from the register, or when a fork README does not record its base
-version, base commit and upstream URL. It also validates the watchlist below.
+version, base commit and upstream URL. For the watched crates it fails when an entry lacks a
+required field or carries fork fields, when its `reviewed_version` is not on the semver line its
+lockfile locks (a manifest bump must re-review the crate), or when an `ironrdp-*` crate in
+`rdp-sidecar/Cargo.lock` is neither forked nor watched. It also validates the watchlist below.
 
 ### Upstreaming status
 

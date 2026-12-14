@@ -6,6 +6,8 @@ import {
   lockedVersions,
   isValidLine,
   onLine,
+  compatibleLine,
+  watchedProblems,
   watchlistRows,
   findProblems,
   loadRepo,
@@ -71,11 +73,41 @@ const LOCK = [
   'version = "11.0.0"',
 ].join("\n");
 
-const SIDECAR_LOCK = ["[[package]]", 'name = "suppaftp"', 'version = "11.2.0"'].join("\n");
+const SIDECAR_LOCK = [
+  "[[package]]",
+  'name = "suppaftp"',
+  'version = "11.2.0"',
+  "",
+  "[[package]]",
+  'name = "ironrdp-connector"',
+  'version = "0.12.0"',
+  'source = "registry+https://github.com/rust-lang/crates.io-index"',
+].join("\n");
+
+const WATCHED_SHA = "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f";
+
+const WATCHED = {
+  crate: "ironrdp-connector",
+  consumed_by: "rdp-sidecar/Cargo.toml dependency (crates.io)",
+  lockfile: "rdp-sidecar/Cargo.lock",
+  reason: "connector fixes pending a release (#5139)",
+  upstream_repo: "https://github.com/Devolutions/IronRDP",
+  upstream_branch: "master",
+  upstream_path: "crates/ironrdp-connector",
+  reviewed_version: "0.12.0",
+  reviewed_commit: WATCHED_SHA,
+  watch: { crates_io: "ironrdp-connector" },
+  pending: [
+    {
+      summary: "reject out-of-range server desktop sizes",
+      refs: ["https://github.com/Devolutions/IronRDP/pull/2084"],
+    },
+  ],
+};
 
 function repo(overrides = {}) {
   return {
-    manifest: { forks: [FORK] },
+    manifest: { forks: [FORK], watched: [WATCHED] },
     vendorDirs: ["vendor/vnc-rs"],
     forkFiles: new Map([["vendor/vnc-rs", { cargoToml: CARGO_TOML, readme: README }]]),
     doc: DOC,
@@ -116,6 +148,85 @@ describe("isValidLine / onLine", () => {
     expect(onLine("11.0.0", "11")).toBe(true);
     expect(onLine("1.0.0", "11")).toBe(false);
     expect(onLine("0.7.0-rc.10", "0.7")).toBe(true);
+  });
+});
+
+describe("compatibleLine", () => {
+  it("maps a version to the semver line cargo update stays on", () => {
+    expect(compatibleLine("0.12.0")).toBe("0.12");
+    expect(compatibleLine("0.12.7")).toBe("0.12");
+    expect(compatibleLine("1.4.2")).toBe("1");
+    expect(compatibleLine("0.0.3")).toBe("0.0.3");
+    expect(compatibleLine("0.7.0-rc.10")).toBe("0.7");
+    expect(compatibleLine("0.12")).toBeNull();
+  });
+});
+
+describe("watchedProblems", () => {
+  const locks = repo().locks;
+
+  it("passes a consistent watched entry", () => {
+    expect(watchedProblems([WATCHED], [FORK], locks)).toEqual([]);
+  });
+
+  it("accepts a reviewed_version ahead of the lock on the same line", () => {
+    const entry = { ...WATCHED, reviewed_version: "0.12.3" };
+    expect(watchedProblems([entry], [FORK], locks)).toEqual([]);
+  });
+
+  it("flags a lockfile that moved to a new line", () => {
+    const entry = { ...WATCHED, reviewed_version: "0.11.0" };
+    expect(watchedProblems([entry], [FORK], locks)).toEqual([
+      expect.stringContaining(
+        "reviewed_version 0.11.0 (line 0.11), but rdp-sidecar/Cargo.lock locks 0.12.0"
+      ),
+    ]);
+  });
+
+  it("flags missing fields, short shas, fork fields and link-less pending fixes", () => {
+    const { reason: _reason, watch: _watch, ...rest } = WATCHED;
+    const entry = {
+      ...rest,
+      reviewed_commit: "0db28d5",
+      path: "rdp-sidecar/vendor/ironrdp-connector",
+      deltas: [],
+      pending: [{ summary: "x", refs: [] }],
+    };
+    expect(watchedProblems([entry], [FORK], locks)).toEqual([
+      expect.stringContaining('missing "reason"'),
+      expect.stringContaining('"reviewed_commit" must be a full 40-hex'),
+      expect.stringContaining('missing "watch.crates_io"'),
+      expect.stringContaining('"path" is a fork field'),
+      expect.stringContaining('"deltas" is a fork field'),
+      expect.stringContaining('"pending" fix needs'),
+    ]);
+  });
+
+  it("flags duplicates and a crate that is also forked", () => {
+    const forked = { ...FORK, crate: "ironrdp-connector" };
+    expect(watchedProblems([WATCHED, WATCHED], [forked], locks)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("listed twice"),
+        expect.stringContaining("also registered as a fork"),
+      ])
+    );
+  });
+
+  it("flags an unknown lockfile and a crate the lockfile does not lock", () => {
+    expect(watchedProblems([{ ...WATCHED, lockfile: "nope.lock" }], [], locks)).toEqual(
+      expect.arrayContaining([expect.stringContaining('unknown lockfile "nope.lock"')])
+    );
+    expect(watchedProblems([{ ...WATCHED, crate: "ironrdp-gone" }], [], locks)).toEqual(
+      expect.arrayContaining([expect.stringContaining("not in rdp-sidecar/Cargo.lock")])
+    );
+  });
+
+  it("flags an ironrdp crate in the sidecar lock that is neither forked nor watched", () => {
+    expect(watchedProblems([], [FORK], locks)).toEqual([
+      expect.stringContaining("`ironrdp-connector` is locked in rdp-sidecar/Cargo.lock"),
+    ]);
+    const forked = { ...FORK, crate: "ironrdp-connector" };
+    expect(watchedProblems([], [forked], locks)).toEqual([]);
   });
 });
 
@@ -219,6 +330,21 @@ describe("findProblems", () => {
     expect(findProblems(repo({ doc }))).toEqual([
       expect.stringContaining("registered fork `vnc-rs` has no watchlist row"),
     ]);
+  });
+
+  it("flags a watched entry that drifted from the lockfile", () => {
+    const manifest = {
+      forks: [FORK],
+      watched: [{ ...WATCHED, reviewed_version: "0.11.2" }],
+    };
+    expect(findProblems(repo({ manifest }))).toEqual([
+      expect.stringContaining("watched `ironrdp-connector`: reviewed_version 0.11.2"),
+    ]);
+  });
+
+  it("flags a non-array watched list", () => {
+    const problems = findProblems(repo({ manifest: { forks: [FORK], watched: {} } }));
+    expect(problems).toEqual(expect.arrayContaining([expect.stringContaining('"watched" must')]));
   });
 
   it("flags a missing watchlist section", () => {
