@@ -75,6 +75,7 @@ export function ImportMigrationSettings() {
   const { mobaxterm: discovery, sshHostCount, puttySessionCount } = useDetectedImportSources();
   const [sshImportOpen, setSshImportOpen] = useState(false);
   const [fleetRows, setFleetRows] = useState<InventoryHost[] | null>(null);
+  const [fleetPath, setFleetPath] = useState<string | undefined>(undefined);
 
   /**
    * Pick a CSV / inventory file and open the fleet-onboard dialog with its
@@ -94,6 +95,7 @@ export function ImportMigrationSettings() {
         toast.info(noHostsText(selected));
         return;
       }
+      setFleetPath(selected);
       setFleetRows(hosts);
     } catch (err) {
       // The backend's reason, in the toast and the LogViewer (#6813).
@@ -407,6 +409,7 @@ export function ImportMigrationSettings() {
         }}
         rows={fleetRows ?? []}
         sourceLabel="a CSV inventory"
+        sourcePath={fleetPath}
       />
     </div>
   );

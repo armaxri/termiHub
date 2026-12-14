@@ -14,6 +14,7 @@ import { buildTemplatedConnections, isHostTemplate } from "@/services/fleetOnboa
 import { compareNames } from "@/utils/locale";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
+import { pathBaseName } from "@/services/importLocalPaths";
 import "./BulkSshImportDialog.css";
 import "./FleetOnboardDialog.css";
 
@@ -24,6 +25,8 @@ interface FleetOnboardDialogProps {
   rows: InventoryHost[];
   /** Where the rows came from, shown in the dialog copy (e.g. "CSV inventory"). */
   sourceLabel: string;
+  /** The file the rows were read from, named above the list (import-1, #7524). */
+  sourcePath?: string;
 }
 
 /** One-line summary of a row's per-host overrides, or "" when it inherits all. */
@@ -61,6 +64,7 @@ export function FleetOnboardDialog({
   onOpenChange,
   rows,
   sourceLabel,
+  sourcePath,
 }: FleetOnboardDialogProps) {
   const { connections, folders } = useProjectedConnections();
   const bulkAddConnections = useAppStore((s) => s.bulkAddConnections);
@@ -69,6 +73,9 @@ export function FleetOnboardDialog({
   const [templateId, setTemplateId] = useState<string>("");
   const [folderId, setFolderId] = useState<string>(ROOT_FOLDER_VALUE);
   const [dedupe, setDedupe] = useState(true);
+  // Rows the user unticked, by index (import-1, #7524): every row starts
+  // ticked, like the other importers' preview lists.
+  const [unticked, setUnticked] = useState<ReadonlySet<number>>(new Set());
 
   const templateCandidates = useMemo(
     () => connections.filter((c) => isHostTemplate(c, connectionTypes)),
@@ -95,6 +102,7 @@ export function FleetOnboardDialog({
     if (open && !wasOpen.current) {
       setFolderId(ROOT_FOLDER_VALUE);
       setDedupe(true);
+      setUnticked(new Set());
       // No default: the user must pick the template explicitly, so hosts are
       // never silently stamped from whichever connection happens to be first.
       setTemplateId("");
@@ -107,7 +115,8 @@ export function FleetOnboardDialog({
   // The import as it would run now (#6698): the count, the Add label and the
   // row marks follow the skip filter, so a host already in the folder is
   // named before the user commits, not counted as one to add.
-  const preview = useMemo(
+  // The skip marks cover every row, ticked or not; Add counts the ticked ones.
+  const marks = useMemo(
     () =>
       template
         ? buildTemplatedConnections(rows, template, resolveImportFolderId(folderId), connections, {
@@ -116,17 +125,44 @@ export function FleetOnboardDialog({
         : null,
     [rows, template, folderId, connections, dedupe]
   );
-  const skippedHosts = useMemo(
-    () => new Set(preview?.skipped.map((row) => row.host) ?? []),
-    [preview]
+  const skippedHosts = useMemo(() => new Set(marks?.skipped.map((row) => row.host) ?? []), [marks]);
+  const chosenRows = useMemo(() => rows.filter((_, i) => !unticked.has(i)), [rows, unticked]);
+  const preview = useMemo(
+    () =>
+      template
+        ? buildTemplatedConnections(
+            chosenRows,
+            template,
+            resolveImportFolderId(folderId),
+            connections,
+            { dedupe }
+          )
+        : null,
+    [chosenRows, template, folderId, connections, dedupe]
   );
-  const addCount = preview ? preview.connections.length : rows.length;
-  const canImport = !!template && rows.length > 0;
+  const addCount = preview ? preview.connections.length : chosenRows.length;
+  // Skipped rows cannot be ticked into the import; the box ticks the rest.
+  const tickable = rows.flatMap((row, i) => (skippedHosts.has(row.host) ? [] : [i]));
+  const tickedCount = tickable.filter((i) => !unticked.has(i)).length;
+  const allTicked = tickable.length > 0 && tickedCount === tickable.length;
+  // Nothing ticked adds nothing. When every host is skipped, Add still says
+  // why, as before.
+  const canImport =
+    !!template && chosenRows.length > 0 && (tickedCount > 0 || tickable.length === 0);
+
+  const toggleRow = (index: number) =>
+    setUnticked((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  const toggleAll = () => setUnticked(allTicked ? new Set(tickable) : new Set());
 
   const handleImport = () => {
     if (!template) return;
     const { connections: built, skipped } = buildTemplatedConnections(
-      rows,
+      chosenRows,
       template,
       resolveImportFolderId(folderId),
       connections,
@@ -197,6 +233,11 @@ export function FleetOnboardDialog({
         />
       ) : (
         <div className="bulk-ssh-import">
+          {sourcePath && (
+            <p className="fleet-onboard__source" data-testid="fleet-onboard-source">
+              Reading hosts from <span title={sourcePath}>{pathBaseName(sourcePath)}</span>
+            </p>
+          )}
           <div className="bulk-ssh-import__folder">
             <label className="bulk-ssh-import__folder-label" htmlFor="fleet-onboard-template">
               Template connection
@@ -237,6 +278,13 @@ export function FleetOnboardDialog({
           </label>
 
           <div className="bulk-ssh-import__selectall">
+            <Checkbox
+              checked={allTicked ? true : tickedCount > 0 ? "indeterminate" : false}
+              onCheckedChange={toggleAll}
+              disabled={tickable.length === 0}
+              aria-label="Select all hosts"
+              data-testid="fleet-onboard-select-all"
+            />
             <span className="bulk-ssh-import__selectall-label" data-testid="fleet-onboard-count">
               {onboardSummary(rows.length, addCount, skippedHosts.size)}
             </span>
@@ -245,19 +293,29 @@ export function FleetOnboardDialog({
           <ul className="ssh-config-import__list" data-testid="fleet-onboard-list">
             {rows.map((row, i) => {
               const overrides = overrideSummary(row);
+              const skipped = skippedHosts.has(row.host);
               return (
                 <li key={`${row.host}-${i}`}>
-                  <div
-                    className="fleet-onboard__row"
+                  {/* A skipped row is muted, so it never reads as one to add. */}
+                  <label
+                    className={`bulk-ssh-import__row${skipped ? " fleet-onboard__row--skipped" : ""}`}
                     data-testid={`fleet-onboard-host-${row.host}`}
+                    data-skipped={skipped || undefined}
                   >
+                    <Checkbox
+                      checked={!skipped && !unticked.has(i)}
+                      onCheckedChange={() => toggleRow(i)}
+                      disabled={skipped}
+                      aria-label={`Onboard ${row.label}`}
+                      data-testid={`fleet-onboard-check-${row.host}`}
+                    />
                     <span className="ssh-config-import__row-text">
                       <span className="ssh-config-import__row-name">{row.label}</span>
                       <span className="ssh-config-import__row-chain">
                         {row.host}
                         {overrides ? ` · ${overrides}` : ""}
                       </span>
-                      {skippedHosts.has(row.host) && (
+                      {skipped && (
                         <span
                           className="bulk-ssh-import__present"
                           data-testid={`fleet-onboard-skipped-${row.host}`}
@@ -266,7 +324,7 @@ export function FleetOnboardDialog({
                         </span>
                       )}
                     </span>
-                  </div>
+                  </label>
                 </li>
               );
             })}

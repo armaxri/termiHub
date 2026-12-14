@@ -62,7 +62,7 @@ describe("FleetOnboardDialog preview (#6698)", () => {
     container.remove();
   });
 
-  async function render() {
+  async function render(sourcePath?: string) {
     seedConnectionsRegion({ connections: [ssh("template", "web.internal")], folders: [] });
     await act(async () =>
       root.render(
@@ -73,6 +73,7 @@ describe("FleetOnboardDialog preview (#6698)", () => {
             onOpenChange: () => {},
             rows: ROWS,
             sourceLabel: "a CSV inventory",
+            sourcePath,
           }),
         })
       )
@@ -104,5 +105,45 @@ describe("FleetOnboardDialog preview (#6698)", () => {
     expect(text("fleet-onboard-import")).toBe("Add 3");
     expect(text("fleet-onboard-count")).toBe("3 hosts to onboard");
     expect(q("fleet-onboard-skipped-web.internal")).toBeNull();
+  });
+
+  it("ticks every host, and adds only the ticked ones (import-1, #7524)", async () => {
+    const onboard = vi.fn();
+    useAppStore.setState({ bulkAddConnections: onboard });
+    await render();
+    pickTemplate("template");
+    // The skipped host is muted and cannot be ticked into the import.
+    expect(q("fleet-onboard-host-web.internal").dataset.skipped).toBe("true");
+    expect(q("fleet-onboard-check-web.internal").hasAttribute("disabled")).toBe(true);
+    expect(q("fleet-onboard-check-db1.internal").getAttribute("aria-checked")).toBe("true");
+    expect(q("fleet-onboard-select-all").getAttribute("aria-checked")).toBe("true");
+
+    act(() => q("fleet-onboard-check-db2.internal").click());
+    expect(q("fleet-onboard-check-db2.internal").getAttribute("aria-checked")).toBe("false");
+    expect(q("fleet-onboard-select-all").getAttribute("aria-checked")).toBe("mixed");
+    expect(text("fleet-onboard-import")).toBe("Add 1");
+
+    act(() => q("fleet-onboard-import").click());
+    expect(onboard).toHaveBeenCalledOnce();
+    const added = onboard.mock.calls[0][0] as SavedConnection[];
+    expect(added.map((c) => (c.config.config as { host: string }).host)).toEqual(["db1.internal"]);
+  });
+
+  it("unticks and reticks every host with the select-all box", async () => {
+    await render();
+    pickTemplate("template");
+    act(() => q("fleet-onboard-select-all").click());
+    expect(q("fleet-onboard-check-db1.internal").getAttribute("aria-checked")).toBe("false");
+    expect((q("fleet-onboard-import") as HTMLButtonElement).disabled).toBe(true);
+    act(() => q("fleet-onboard-select-all").click());
+    expect(text("fleet-onboard-import")).toBe("Add 2");
+  });
+
+  it("names the source file, its full path in the tooltip", async () => {
+    await render("/home/me/inventory/hosts.csv");
+    expect(text("fleet-onboard-source")).toBe("Reading hosts from hosts.csv");
+    expect(q("fleet-onboard-source").querySelector("span")?.getAttribute("title")).toBe(
+      "/home/me/inventory/hosts.csv"
+    );
   });
 });

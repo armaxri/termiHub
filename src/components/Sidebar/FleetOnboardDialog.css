@@ -10,19 +10,27 @@
   cursor: pointer;
 }
 
-.fleet-onboard__row {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm-md);
-  width: 100%;
-  padding: var(--spacing-sm) var(--spacing-sm-md);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+/* Rows use the shared preview row (.bulk-ssh-import__row) with a checkbox,
+   like the ssh-config and MobaXterm importers (import-1, #7524). */
+
+/* Where the hosts come from (import-1, #7524). */
+.fleet-onboard__source {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
 }
 
-.fleet-onboard__row:hover {
-  /* #5249: secondary text here sits on --bg-hover / --bg-active. */
-  --text-secondary: var(--text-secondary-on-selection);
-  background: var(--bg-hover);
-  border-color: var(--border-primary);
+.fleet-onboard__source > span {
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}
+
+/* A host the skip filter drops reads as left out, not as one to add. */
+.fleet-onboard__row--skipped {
+  cursor: default;
+}
+
+.fleet-onboard__row--skipped .ssh-config-import__row-name {
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-normal);
 }
