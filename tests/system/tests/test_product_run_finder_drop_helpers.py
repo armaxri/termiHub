@@ -9,6 +9,14 @@ from __future__ import annotations
 
 import pytest
 
+from termihub_harness.os_input import (
+    ForeignAppAlive,
+    GlobalInjectionRefused,
+    HostUnavailable,
+    InjectionNotAllowed,
+    OsInputUnavailable,
+)
+from termihub_harness.os_input.macos import lsappinfo_pid
 from termihub_harness.product_run.finder_drop import (
     AxNode,
     accessibility_reason,
@@ -16,6 +24,7 @@ from termihub_harness.product_run.finder_drop import (
     app_width_for,
     cleanup_action,
     display_containing,
+    environment_reason,
     frame_center,
     name_matches,
     pick_item,
@@ -146,3 +155,40 @@ def test_cleanup_never_closes_a_window_the_user_had_open():
 def test_quote_path_matches_the_app():
     assert quote_path("/tmp/retina finder drop") == "'/tmp/retina finder drop'"
     assert quote_path("/tmp/it's") == "'/tmp/it'\\''s'"
+
+
+def test_lsappinfo_pid_reads_both_formats():
+    # macOS up to 26.
+    assert lsappinfo_pid('"pid"=727\n') == 727
+    # macOS 27 (the format that made every frontmost check answer None).
+    out = (
+        "[ NULL ]  [ NULL ]  \n    bundleID=[ NULL ] \n"
+        "    pid = 727 !cgsConnection !signalled type=[ NULL ]\n"
+    )
+    assert lsappinfo_pid(out) == 727
+    assert lsappinfo_pid('"parentpid"=1 ') is None
+    assert lsappinfo_pid("") is None
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        OsInputUnavailable(
+            "no window of PID 76803 received the calibration pointer move\n  miss: ..."
+        ),
+        HostUnavailable("pyobjc missing"),
+        InjectionNotAllowed("global OS input is refused"),
+        ForeignAppAlive("another termiHub process is alive"),
+        GlobalInjectionRefused("frontmost window belongs to PID 1"),
+    ],
+)
+def test_os_refusals_are_not_tested_never_failed(exc):
+    reason = environment_reason(exc)
+    assert reason is not None and reason.startswith("not tested: ")
+    assert "\n" not in reason
+
+
+@pytest.mark.parametrize("exc", [AssertionError("the left pane received the drop"),
+                                 RuntimeError("Finder showed no window")])
+def test_drop_failures_stay_failures(exc):
+    assert environment_reason(exc) is None

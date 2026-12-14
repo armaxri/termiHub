@@ -218,6 +218,24 @@ def cleanup_action(new_window: bool, front_title: Optional[str], folder: str) ->
     return "none"
 
 
+def environment_reason(exc: BaseException) -> Optional[str]:
+    """The *not tested* reason when ``exc`` says the OS would not take real input.
+
+    Real pointer input that the OS refuses or does not deliver is a property of
+    the machine, not of the app: global input not allowed, another termiHub
+    alive, an Accessibility permission that does not reach the posting
+    process, a frontmost app the harness cannot read, or a calibration move
+    that never arrived (#5093). Those are recorded *not tested*; anything
+    else (an assertion about the drop itself) stays a failure.
+    """
+    from ..os_input import GlobalInjectionRefused, OsInputUnavailable  # noqa: PLC0415
+
+    if not isinstance(exc, (OsInputUnavailable, GlobalInjectionRefused)):
+        return None
+    first = (str(exc).strip().splitlines() or [type(exc).__name__])[0]
+    return f"not tested: the OS did not take the real pointer here: {first}"
+
+
 def quote_path(path: str) -> str:
     """Mirror of ``src/utils/quotePath.ts`` for a POSIX path (as a drop inserts it)."""
     return "'" + path.replace("'", "'\\''") + "'"

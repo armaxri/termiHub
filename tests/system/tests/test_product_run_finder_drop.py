@@ -32,7 +32,6 @@ import pytest
 
 from termihub_harness import LayoutUi, OsInputUi, SystemTest, TabsUi, TerminalUi
 from termihub_harness.os_input import (
-    EnvironmentRefusal,
     ScreenMapper,
     global_injection_allowed,
     shared_session_reason,
@@ -46,6 +45,7 @@ from termihub_harness.product_run.finder_drop import (
     app_width_for,
     display_containing,
     display_frames,
+    environment_reason,
     frame_center,
     quote_path,
     retina_monitor,
@@ -252,8 +252,12 @@ class TestProductRunFinderDrop(ProductRunUi, OsInputUi, LayoutUi, TerminalUi, Ta
                         finder.close()
                         for note in finder.notes:
                             self.evidence(note)
-            except EnvironmentRefusal as exc:
-                raise pytest.skip.Exception(f"not tested: {exc}") from None
+            except Exception as exc:  # noqa: BLE001 — classified, else re-raised
+                reason = environment_reason(exc)
+                if reason is None:
+                    raise
+                self.evidence(str(exc))
+                raise pytest.skip.Exception(reason) from None
 
     def _drag(self, finder: FinderReveal, dropped: Path) -> None:
         left, left_panel, right, right_panel = self.state["panes"]
