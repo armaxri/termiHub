@@ -280,6 +280,61 @@ describe("parseWorkflowJobs", () => {
     expect(jobs.get("d")).toMatchObject({ needs: ["a", "c"], if: "always()" });
   });
 
+  // #7561: the old parser counted indentation (jobs at 2, keys at 4).
+  it("reads a 4-space-indented workflow the same as a 2-space one", () => {
+    const wide = SAMPLE.replace(/^ +/gm, (s) => s + s);
+    expect(parseWorkflowJobs(wide)).toEqual(parseWorkflowJobs(SAMPLE));
+    expect(parseWorkflowJobs(wide).size).toBe(4);
+  });
+
+  it("keeps a quoted job id and its own name", () => {
+    const text = [
+      "jobs:",
+      "  build:",
+      "    name: Build",
+      '  "quoted-job":',
+      "    name: Q",
+      "  'single':",
+      "    needs: [build]",
+    ].join("\n");
+    const jobs = parseWorkflowJobs(text);
+    expect([...jobs.keys()]).toEqual(["build", "quoted-job", "single"]);
+    expect(jobs.get("build").name).toBe("Build");
+    expect(jobs.get("quoted-job").name).toBe("Q");
+    expect(jobs.get("single").needs).toEqual(["build"]);
+  });
+
+  it("reads quoted needs, a literal if and flow-mapping jobs", () => {
+    const text = [
+      "jobs:",
+      "  a: { name: A, timeout-minutes: 5 }",
+      "  b:",
+      "    needs:",
+      '      - "a"',
+      "    needs-not: x",
+      "    if: |",
+      "      always() &&",
+      "      needs.a.result == 'success'",
+      "    continue-on-error: ${{ matrix.x }}",
+      "    timeout-minutes: ${{ inputs.t }}",
+      "  c:",
+      "    needs: { }",
+    ].join("\n");
+    const jobs = parseWorkflowJobs(text);
+    expect(jobs.get("a")).toMatchObject({ name: "A", timeoutMinutes: 5, needs: [] });
+    expect(jobs.get("b")).toMatchObject({
+      needs: ["a"],
+      if: "always() && needs.a.result == 'success'",
+      continueOnError: false,
+      timeoutMinutes: "${{ inputs.t }}",
+    });
+    expect(jobs.get("c").needs).toEqual([]);
+  });
+
+  it("throws on YAML it cannot parse instead of reading no jobs", () => {
+    expect(() => parseWorkflowJobs("jobs:\n  a:\n    name: [unclosed\n")).toThrow();
+  });
+
   it("computes the expected gate needs", () => {
     const jobs = parseWorkflowJobs(SAMPLE.replace("  d:", `  ${GATE_JOB_ID}:`));
     expect(expectedGateNeeds(jobs, { c: "advisory" })).toEqual(["a", "b"]);

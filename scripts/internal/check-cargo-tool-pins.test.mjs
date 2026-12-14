@@ -75,6 +75,17 @@ describe("findInstallSteps", () => {
     expect(findInstallSteps(text)).toEqual([{ line: 2, ref: SHA, tool: null }]);
   });
 
+  // #7561: forms the indentation-counting reader got wrong.
+  it("reads a flow-mapping with: block", () => {
+    const text = `jobs:\n  a:\n    steps:\n      - uses: taiki-e/install-action@${SHA}\n        with: { tool: cargo-deny@0.20.2 }\n`;
+    expect(findInstallSteps(text)).toEqual([{ line: 4, ref: SHA, tool: "cargo-deny@0.20.2" }]);
+  });
+
+  it("does not read an install-action uses: inside a run: script", () => {
+    const text = `jobs:\n  a:\n    steps:\n      - run: |\n          uses: taiki-e/install-action@main\n`;
+    expect(findInstallSteps(text)).toEqual([]);
+  });
+
   it("works with CRLF line endings", () => {
     expect(findInstallSteps(workflow("cargo-deny@0.20.2").replaceAll("\n", "\r\n"))).toHaveLength(
       1

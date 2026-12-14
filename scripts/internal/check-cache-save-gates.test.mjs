@@ -63,6 +63,48 @@ describe("collectSteps", () => {
     ].join("\n");
     expect(collectSteps({ "a.yml": text })[0].inputs).toEqual({});
   });
+  // #7561: forms the indentation-counting reader got wrong.
+  it("reads a flow-mapping with: block", () => {
+    const text = workflow(
+      `uses: Swatinem/rust-cache@${SHA}`,
+      "with: { shared-key: x, save-if: false }"
+    );
+    expect(collectSteps({ "a.yml": text })[0].inputs).toEqual({
+      "shared-key": "x",
+      "save-if": "false",
+    });
+    expect(findProblems({ "a.yml": text })).toEqual([]);
+  });
+
+  it("reads a 4-space-indented workflow with the uses: line as its location", () => {
+    const text = [
+      "jobs:",
+      "    a:",
+      "        steps:",
+      "            -   name: Cache",
+      `                uses: actions/cache@${SHA}`,
+      `                if: ${GATE}`,
+    ].join("\n");
+    const [step] = collectSteps({ "a.yml": text });
+    expect(step).toMatchObject({ action: "actions/cache", where: "a.yml:5", keys: { if: GATE } });
+  });
+
+  it("does not read a uses: line inside a run: script", () => {
+    const text = workflow("run: |", `  uses: actions/cache@${SHA}`);
+    expect(collectSteps({ "a.yml": text })).toEqual([]);
+  });
+
+  it("reads composite action steps", () => {
+    const text = [
+      "runs:",
+      "  using: composite",
+      "  steps:",
+      `    - uses: actions/cache/save@${SHA}`,
+    ].join("\n");
+    expect(collectSteps({ "action.yml": text })).toMatchObject([
+      { action: "actions/cache/save", where: "action.yml:4" },
+    ]);
+  });
 });
 
 describe("findProblems", () => {
