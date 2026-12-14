@@ -226,10 +226,12 @@ describe("StatusBar — monitoring states and host menu (#5840)", () => {
     await renderStatusBar();
     expect(q("monitoring-unsupported")).not.toBeNull();
     expect(q("monitoring-unavailable")).toBeNull();
-    // What is missing, in a few words (states-1): the stats probe, not a
-    // shell, which the open terminal shows is there (#6696).
+    // What the user loses, in plain words (states-1, monitoring-1): no
+    // "stats probe" jargon, and not "no shell", which the open terminal
+    // shows is there (#6696).
     const text = q("monitoring-unsupported")!.textContent ?? "";
-    expect(text).toContain("the stats probe cannot run on this host");
+    expect(text).toContain("this host can't report CPU, memory and disk (no sh for exec)");
+    expect(text).not.toMatch(/probe/i);
     expect(text).not.toMatch(/no shell/i);
     expect(q("monitoring-unsupported-icon")!.getAttribute("data-tone")).toBe("muted");
     // A permanent cause: no Retry, which could only fail the same way (#6696).
