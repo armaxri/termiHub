@@ -182,7 +182,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   const cancelTransfer = useAppStore((s) => s.cancelTransfer);
   const tabGroups = useLayoutTabGroups();
   const activeTabGroupId = useActiveTabGroupId();
-  // Every monitored host with a live backend subscription (#1231, audit gap G6);
+  // Every monitored host with a live backend subscription (#1231);
   // each renders its own killable row. Derived from the keyed `monitors` map,
   // sourced from the authoritative `system-monitors` region (#2224).
   const { monitors } = useProjectedMonitors();
@@ -1449,7 +1449,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
           </Section>
         )}
 
-        {/* Monitoring — one row per monitored host (#1231, audit gap G6). */}
+        {/* Monitoring — one row per monitored host (#1231). */}
         {openMonitors.length > 0 && (
           <Section
             title="Monitoring"

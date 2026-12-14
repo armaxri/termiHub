@@ -1,5 +1,5 @@
 /**
- * Regression tests for GAP G3 from the workspace save/restore audit (#1146) —
+ * Regression tests from the workspace save/restore audit (#1146) —
  * the launch side.
  *
  * `launchWorkspace` treated a failed load (catch → console.error) and an

@@ -29,8 +29,8 @@ const REPO_ROOT = path.resolve(path.dirname(SCRIPT), "..", "..");
 const on = (flags) => Object.keys(flags).filter((k) => flags[k]);
 
 describe("classify", () => {
-  it("runs nothing for an audit-notes-only PR (#2726)", () => {
-    expect(on(classify(["audit/2026-09/notes.md", "audit/findings.json"]))).toEqual([]);
+  it("runs nothing for an editor and agent config only PR", () => {
+    expect(on(classify([".vscode/settings.json", "graft/index.json"]))).toEqual([]);
   });
 
   it("runs only the markdown checks for a docs-only PR", () => {

@@ -163,7 +163,7 @@ const FRONTEND_FILES = new Set([
 
 // Files that change nothing any CI job checks (commit-lint always runs on a PR
 // regardless, so commitlint.config.js needs no area of its own).
-const INERT_ROOTS = ["audit/", ".claude/", ".agents/", ".vscode/", "graft/"];
+const INERT_ROOTS = [".claude/", ".agents/", ".vscode/", "graft/"];
 const INERT_FILES = new Set([
   ".gitignore",
   ".ignore",

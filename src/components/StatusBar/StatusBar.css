@@ -346,7 +346,7 @@
 }
 
 /*
-  Stale (issue 1229, audit gap G1): the transport dropped mid-stream, so the
+  Stale (issue 1229): the transport dropped mid-stream, so the
   numbers are frozen at their last-known values. Mute them (like the priming
   placeholder) so they never read as live, overriding the severity colour.
   The stale element always carries the base `monitoring-status__stat` class too,

@@ -1,5 +1,5 @@
 /**
- * Regression test for GAP G6 from the workspace save/restore audit (#1146).
+ * Regression test from the workspace save/restore audit (#1146).
  *
  * `launchWorkspace` had no in-flight guard. Because it awaits several
  * multi-second phases (credential unlock, agent connects), a second

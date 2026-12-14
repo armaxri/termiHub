@@ -676,7 +676,7 @@ function MonitoringStatus() {
   // no tab is active (an empty key never matches a session, so `exited` is false).
   const activeTabExited = useProjectedSessionLifecycle(activeTabId ?? "").exited;
 
-  // Per-host keying (#1231, audit gap G6): the status bar renders the entry for
+  // Per-host keying (#1231): the status bar renders the entry for
   // the active tab's monitor key — the owning terminal session id (#1232).
   // Switching tabs just changes which entry we show — other hosts keep
   // monitoring independently.
@@ -755,7 +755,7 @@ function MonitoringStatus() {
     if (useAppStore.getState().stoppedMonitorKeys[key]) return;
 
     // Already monitoring this session (connected or in flight) → nothing to do.
-    // Switching tabs no longer tears down other hosts (#1231, audit gap G6). The
+    // Switching tabs no longer tears down other hosts (#1231). The
     // monitor state is read from the authoritative `system-monitors` region (#2224).
     const existing = currentMonitorsView().monitors[key];
     if (existing && (existing.monitorSessionId || existing.loading)) return;
@@ -787,14 +787,13 @@ function MonitoringStatus() {
     monitoringEnabled,
     monitoringStopped,
     activeTabExited,
-    // Re-run auto-connect when the user hits Retry (audit gaps G7 + G9).
+    // Re-run auto-connect when the user hits Retry.
     retryNonce,
   ]);
 
   /**
    * Retry auto-connect after a failure. Clears the failed-host latch and the
-   * stale error, then bumps the nonce so the auto-connect effect fires again
-   * (audit gaps G7 + G9).
+   * stale error, then bumps the nonce so the auto-connect effect fires again.
    */
   const handleRetry = useCallback(() => {
     frontendLog("monitoring", "user retrying monitoring auto-connect");
@@ -891,7 +890,7 @@ function MonitoringStatus() {
   if (!monitoringConnected && !isReconnectingWithCache) {
     // Monitoring auto-connects for every monitorable tab, so the disconnected
     // arm only ever surfaces transient feedback: the connecting spinner, or a
-    // failed-connect error with a reachable Retry (audit gaps G7 + G9). When
+    // failed-connect error with a reachable Retry. When
     // there is nothing to show, render nothing and let auto-connect run.
     if (!monitoringLoading && !monitoringError) return null;
 
@@ -970,7 +969,7 @@ function MonitoringStatus() {
 
   // Connected (or reconnecting with cached stats): show compact stats.
   // A "stale" status (mid-stream drop) dims the numbers and shows a warning
-  // badge so frozen data is never rendered as live (#1229, audit gap G1).
+  // badge so frozen data is never rendered as live (#1229).
   //
   // Exactly one status badge shows at a time, by the shared precedence
   // offline > reconnecting > stale > paused (#3730, `monitorStatusBadge`): a link
@@ -1071,7 +1070,7 @@ function MonitoringStatus() {
         <>
           {/*
             A mid-stream transport drop moves the collector loop to "stale"
-            (#1229, audit gap G1). The last-known numbers are kept but dimmed and
+            (#1229). The last-known numbers are kept but dimmed and
             prefixed with a warning badge so frozen data is never shown as live.
             Recovery flips the status back to "live" and un-dims them.
           */}
@@ -1108,7 +1107,7 @@ function MonitoringStatus() {
           */}
           {/*
             The remote collectors report CPU 0% on the first sample because there
-            is no prior delta to compute a rate from (audit gap G10). Until the
+            is no prior delta to compute a rate from. Until the
             second sample arrives the CPU item is hidden (#5563) — a fake 0% would
             mislead, and a "CPU —" placeholder read as an error rather than "not
             yet measured". Memory and disk are correct on the first sample and

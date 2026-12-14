@@ -1,5 +1,5 @@
 /**
- * Regression tests for GAP 7 from the SSH tunnel audit (#1141), carried across
+ * Regression tests from the SSH tunnel audit (#1141), carried across
  * the projection migration (#2150).
  *
  * The store's `deleteTunnel` previously swallowed errors with a bare

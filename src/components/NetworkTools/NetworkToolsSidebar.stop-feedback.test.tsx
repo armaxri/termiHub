@@ -1,5 +1,5 @@
 /**
- * Regression test for gap #10 from the HTTP monitor audit (#1147).
+ * Regression test from the HTTP monitor audit (#1147).
  *
  * The sidebar's stop path previously only logged failures via frontendLog and
  * gave no feedback at all on success. These tests pin that stopping a monitor

@@ -1,5 +1,5 @@
 /**
- * Regression test for HTTP monitor audit gap #11.
+ * Regression test for HTTP monitor staleness in the sidebar.
  *
  * The sidebar dot only refreshes on check events, so for a long-interval
  * monitor it can show a stale "up" for minutes after the endpoint died. The

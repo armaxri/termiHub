@@ -1,10 +1,9 @@
 """App-quit leaves no orphaned server-side SSH/SFTP connection — session path (#2430).
 
-Re-establishes the invariant the retired ``test_sftp_close_all_on_quit.py`` covered
-(audit gap L2 in ``docs/audits/sftp-file-browser-state-machine.md``): after termiHub
-quits, **no orphaned server-side SSH/SFTP connection survives**. That test drove the
-standalone UUID ``SftpManager`` and asserted its ``close_all`` app-quit path; both
-were removed in #2314. SSH file browsing now resolves its core
+Re-establishes the invariant the retired ``test_sftp_close_all_on_quit.py`` covered:
+after termiHub quits, **no orphaned server-side SSH/SFTP connection survives**. That
+test drove the standalone UUID ``SftpManager`` and asserted its ``close_all`` app-quit
+path; both were removed in #2314. SSH file browsing now resolves its core
 [``SftpFileBrowser``] from the ``ConnectionType`` / session path, and a session's
 connections are torn down with their owning session by **``SessionManager``** rather
 than by a standalone SFTP registry (see the app-quit teardown note in

@@ -1,5 +1,5 @@
 /**
- * Regression tests for #4313 (audit-2026-10 FES2-002 / FES2-007): per-tab and
+ * Regression tests for #4313: per-tab and
  * per-session state must be torn down when a tab leaves a window — whether it is
  * closed or moved to another window — and when a tab's session is replaced.
  *

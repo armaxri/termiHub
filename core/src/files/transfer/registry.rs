@@ -281,7 +281,7 @@ impl TransferRegistry {
     ///
     /// A poisoned lock here is always cleanup-adjacent (register/cancel/drop),
     /// so recovering the guard and continuing is correct — mirrors the
-    /// poison-safe draining in `SftpManager` (audit GAP C1, #1143/#1244).
+    /// poison-safe draining in `SftpManager` (#1143/#1244).
     fn lock(&self) -> std::sync::MutexGuard<'_, RegistryState> {
         self.state
             .lock()

@@ -39,7 +39,7 @@ impl SessionManager {
     /// channels and folds each sample into the store, fanning the
     /// system-monitor region diff out to subscribers. The status stream lets the
     /// UI surface an explicit `Stale` arm on a mid-stream drop instead of
-    /// rendering frozen stats as live (#1229, audit gap G1). Call
+    /// rendering frozen stats as live (#1229). Call
     /// [`stop_session_monitoring`](Self::stop_session_monitoring) to cancel the
     /// task and unsubscribe.
     pub async fn start_session_monitoring<R: tauri::Runtime>(

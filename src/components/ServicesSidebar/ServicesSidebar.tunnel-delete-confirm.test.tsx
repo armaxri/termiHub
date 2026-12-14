@@ -1,5 +1,5 @@
 /**
- * Regression tests for GAP 7 from the SSH tunnel audit (#1141).
+ * Regression tests from the SSH tunnel audit (#1141).
  *
  * Deleting an ACTIVE (connecting / connected / reconnecting) tunnel silently
  * killed it with no chance to reconsider. These tests pin that the sidebar

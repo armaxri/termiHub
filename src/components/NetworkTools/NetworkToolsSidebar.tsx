@@ -69,7 +69,7 @@ import { NETWORK_TOOL_QUICK_ACTIONS } from "@/utils/networkToolActions";
  * How often the sidebar re-evaluates monitor ages/staleness. The backend poller
  * only emits on each check, so without this tick a long-interval monitor's
  * "checked N ago" tooltip line would freeze and it would never flip to overdue between
- * polls (audit gap #11).
+ * polls.
  */
 const STALENESS_TICK_MS = 5_000;
 
@@ -412,7 +412,7 @@ export function NetworkToolsSidebar() {
 
   // A ticking "now" so relative ages and the overdue flag refresh on their own
   // between check events — otherwise a long-interval monitor's dot would stay a
-  // stale "up" until the next poll (audit gap #11).
+  // stale "up" until the next poll.
   const [now, setNow] = useState(() => clock.now());
 
   // Load monitors on mount.

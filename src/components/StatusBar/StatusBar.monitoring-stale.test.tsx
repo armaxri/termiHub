@@ -1,5 +1,5 @@
 /**
- * Tests for the status-bar Stale indicator (issue #1229, audit gap G1).
+ * Tests for the status-bar Stale indicator (issue #1229).
  *
  * When the monitoring transport drops mid-stream the collector loop reports a
  * `stale` status. The status bar must stop rendering the frozen numbers as

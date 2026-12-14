@@ -252,8 +252,9 @@ drift.
 
 A skipped check reports as **skipped**, which is a pass. The classifier is
 **fail-open**: an unrecognised path, any `.github/` change, or a failure of the
-detection job itself runs every per-PR job. An `audit/**`-only PR runs only
-commit-lint; a docs-only PR runs commit-lint plus the Markdown checks.
+detection job itself runs every per-PR job. A PR that touches only editor and agent
+config (`.claude/`, `.agents/`, `.vscode/`, `graft/`) runs only commit-lint; a
+docs-only PR runs commit-lint plus the Markdown checks.
 
 **Comment-only Rust changes (#3903).** A workspace `.rs` file whose changed lines
 (added and removed) are **all** whole-line `//`, `///` or `//!` comments counts

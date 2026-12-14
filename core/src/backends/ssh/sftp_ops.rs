@@ -14,7 +14,7 @@
 //!   `sudo -S` a fixed `/bin/sh` script that rewrites the destination in place,
 //!   classified into a typed [`ElevatedWriteResult`].
 //! * [`realpath`] — resolve a remote path to its canonical absolute form via SFTP
-//!   `realpath` (audit GAP C2, #1143).
+//!   `realpath` (#1143).
 //!
 //! Both the core [`FileBrowser`](crate::files::FileBrowser) path and the desktop
 //! `SftpSession` now consume these once, so the security-sensitive `sudo`
@@ -103,8 +103,7 @@ pub async fn check_writable(sftp: &RusshSftp, remote_path: &str) -> Writability 
 /// Resolve a remote path to its canonical absolute form via SFTP realpath.
 ///
 /// Passing `"."` yields the session's home directory, avoiding the fragile
-/// `/home/<user>` guess that breaks on non-Linux layouts (audit GAP C2,
-/// issue #1143).
+/// `/home/<user>` guess that breaks on non-Linux layouts (#1143).
 pub async fn realpath(sftp: &RusshSftp, path: &str) -> Result<String, FileError> {
     sftp.canonicalize(path)
         .await

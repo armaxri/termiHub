@@ -97,10 +97,6 @@
             <a href="https://github.com/armaxri/termiHub/issues/1137">#1137</a>)</span
           >
           <span
-            >Audit:
-            <code>docs/audits/remote-system-monitoring-state-machine.md</code></span
-          >
-          <span
             ><code>docs/concepts/implemented/remote-monitoring-lifecycle-redesign.html</code></span
           >
         </div>
@@ -124,9 +120,8 @@
       <section>
         <h2 id="overview">Overview <a class="anchor" href="#overview">#</a></h2>
         <p>
-          termiHub can show live CPU / memory / disk / load for a remote host in the status bar. The
-          audit
-          (<code>docs/audits/remote-system-monitoring-state-machine.md</code>) found that this is
+          termiHub can show live CPU / memory / disk / load for a remote host in the status bar. Its
+          state-machine audit found that this is
           served by <strong>two independent state machines that share one global store slice</strong>:
           a <em>legacy pull-based</em> desktop-SSH path (<code>monitoring_open</code> /
           <code>monitoring_fetch_stats</code>, polled every 5&nbsp;s from

@@ -2,7 +2,7 @@ import { formatRelativeAgo } from "@/utils/formatters";
 import { clock } from "@/utils/clock";
 
 /**
- * Staleness helpers for HTTP monitors (audit gap #11).
+ * Staleness helpers for HTTP monitors.
  *
  * The backend poller emits a check result only once per `intervalMs`, so the
  * sidebar dot can keep showing a stale "up" for the whole interval (minutes, if

@@ -1,5 +1,5 @@
 /**
- * Regression test for GAP G5 from the workspace save/restore audit (#1146).
+ * Regression test from the workspace save/restore audit (#1146).
  *
  * During (and right after) a restore/launch, a manual tab action or an in-flight
  * per-tab connect mutates `rootPanel`/`tabGroups` and fires the App auto-save

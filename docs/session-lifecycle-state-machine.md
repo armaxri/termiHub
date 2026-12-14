@@ -7,11 +7,8 @@
 >
 > The authority is the backend projection store — the stateless-UI / reducer
 > inversion (#2283) made the `session-lifecycle` region authoritative and removed
-> the former frontend `appStore` lifecycle reducers. The point-in-time audit
-> snapshots under [`docs/audits/`](./audits/) (SSH tunnel, remote-agent
-> lifecycle, etc.) predate that inversion and carry "Historical" banners; they
-> are **not** current. Prefer this document (and the cited code) for session
-> lifecycle behavior.
+> the former frontend `appStore` lifecycle reducers. Prefer this document (and
+> the cited code) for session lifecycle behavior.
 
 ## 1. Where the state lives
 
@@ -304,9 +301,3 @@ so the backend redrive never double-drives a transport already being re-establis
 
 - [`architecture.md`](./architecture.md) — full arc42 architecture.
 - [`remote-protocol.md`](./remote-protocol.md) — desktop↔agent JSON-RPC (agent session semantics).
-- [`docs/audits/`](./audits/) — **Historical** point-in-time state-machine audit
-  snapshots (SSH tunnel, remote-agent lifecycle, credential store, embedded
-  servers, HTTP monitor, remote system monitoring, SFTP, workspace). These predate
-  the stateless-UI inversion (#2283) and are superseded for session lifecycle by
-  this document. The closest in subject is
-  [`remote-agent-lifecycle-state-machine.md`](./audits/remote-agent-lifecycle-state-machine.md).

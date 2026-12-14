@@ -1033,8 +1033,7 @@ pub trait SftpAdvancedOps: Send {
     /// Resolve a remote path to its canonical absolute form via SFTP realpath.
     ///
     /// Passing `"."` yields the session's home directory, avoiding the fragile
-    /// `/home/<user>` guess that breaks on non-Linux layouts (audit GAP C2,
-    /// #1143).
+    /// `/home/<user>` guess that breaks on non-Linux layouts (#1143).
     async fn realpath(&self, path: &str) -> Result<String, FileError>;
 
     /// Write `content` to `remote_path` with `sudo`-elevated privileges (#1328).

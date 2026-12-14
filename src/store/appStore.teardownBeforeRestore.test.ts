@@ -1,5 +1,5 @@
 /**
- * Regression tests for GAP G1 from the workspace save/restore audit (#1146).
+ * Regression tests from the workspace save/restore audit (#1146).
  *
  * `launchWorkspace` and `restoreLastSession` placed the new `tabGroups` /
  * `rootPanel` with a single `set(...)` WITHOUT first tearing down the currently

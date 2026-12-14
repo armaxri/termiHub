@@ -1,5 +1,5 @@
 /**
- * Regression tests for GAP 4 from the SSH tunnel audit (#1141), carried across
+ * Regression tests from the SSH tunnel audit (#1141), carried across
  * the projection migration (#2150).
  *
  * Neither `startTunnel` nor `stopTunnel` in the store guarded against being
