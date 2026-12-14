@@ -94,10 +94,12 @@ describe("AgentSetupTabStrip reachability (#7546)", () => {
   );
 
   it("an agent whose connection failed reads as the sidebar row does, not green", () => {
+    // A connect attempt clears the setup phase, as the row's Connect does (#5906).
+    useAgentSetupStatus.setState({ phases: {} });
     const { strip, icon } = renderWith({ connectionState: "disconnected", lastError: "timeout" });
     expect(icon.classList).not.toContain(SUCCESS);
     expect(icon.classList).toContain(WARNING);
-    const row = agentRowPresentation("disconnected", true, false, "installed");
+    const row = agentRowPresentation("disconnected", true, false, undefined);
     expect(icon.getAttribute("data-reachability")).toBe(row.tone);
     expect(strip.textContent).toContain(`"build-box": ${row.label}.`);
     expect(strip.textContent).not.toContain("ready to connect");

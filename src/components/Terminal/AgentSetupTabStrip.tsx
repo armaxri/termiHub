@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CircleHelp,
   Plug,
+  RefreshCw,
   RotateCcw,
   SquareTerminal,
   X,
@@ -15,6 +16,10 @@ import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { revealAgentRow, useConnectAgent } from "@/hooks/useConnectAgent";
 import { connectionStateWord, connectionVerb } from "@/utils/connectionStateCopy";
 import { AgentSetupDialog } from "@/components/Sidebar/AgentSetupDialog";
+import {
+  agentRowPresentation,
+  type AgentRowPresentation,
+} from "@/components/Sidebar/AgentNode/agentRowPresentation";
 import { getComposedLayout } from "@/store/layoutHelpers";
 import { useAgentSetupStatus, type AgentSetupTab } from "@/store/agentSetupStatus";
 import { findLeafByTab } from "@/utils/panelTree";
@@ -161,6 +166,27 @@ const SCROLLBACK_KEPT = t("drop.overlay.scrollbackKept");
 type AgentLinkState = "connected" | "connecting" | "reconnecting" | "idle";
 
 /**
+ * How an installed agent's strip reads its reachability (#7546): from the
+ * agent's sidebar row presentation, so the strip, the row's dot and the status
+ * bar never disagree. Only an agent that is up, or freshly installed and not
+ * connected yet, keeps the green check; one that is (re)connecting or whose
+ * connection failed reads amber.
+ */
+function installedIcon(row: AgentRowPresentation | undefined): {
+  Icon: LucideIcon;
+  tone: "success" | "warning";
+} {
+  switch (row?.tone) {
+    case "connecting":
+      return { Icon: RefreshCw, tone: "warning" };
+    case "disconnected":
+      return { Icon: AlertTriangle, tone: "warning" };
+    default:
+      return { Icon: CheckCircle2, tone: "success" };
+  }
+}
+
+/**
  * The strip's line under the heading. An installed agent's next step is the
  * strip's own Connect (#7249), so the line no longer sends the user to the
  * sidebar; an agent already up needs no connect, and one on its way up says
@@ -169,13 +195,18 @@ type AgentLinkState = "connected" | "connecting" | "reconnecting" | "idle";
 function subheadingFor(
   notice: AgentSetupTabNotice,
   agentName: string,
-  link: AgentLinkState
+  link: AgentLinkState,
+  row: AgentRowPresentation | undefined
 ): string {
   switch (notice.kind) {
     case "installed":
       if (link === "connecting" || link === "reconnecting") {
         const state = connectionStateWord(link);
         return tf("agentSetup.strip.agentState", { agent: agentName, state });
+      }
+      // A connection that failed reads as the agent's row does (#7546).
+      if (row?.tone === "disconnected") {
+        return tf("agentSetup.strip.agentState", { agent: agentName, state: row.label });
       }
       // Nothing dropped here, so no "Scrollback is kept." (#7454).
       return link === "connected"
@@ -240,9 +271,17 @@ export function AgentSetupTabStrip({
     agent?.connectionState === "reconnecting"
       ? agent.connectionState
       : "idle";
-  const setupRunning = useAgentSetupStatus((s) =>
-    agentId ? s.phases[agentId] === "installing" : false
-  );
+  const setupPhase = useAgentSetupStatus((s) => (agentId ? s.phases[agentId] : undefined));
+  const setupRunning = setupPhase === "installing";
+  // The agent's sidebar row presentation: the one reachability source (#7546).
+  const row = agent
+    ? agentRowPresentation(
+        agent.connectionState ?? "disconnected",
+        !!agent.lastError,
+        false,
+        setupPhase
+      )
+    : undefined;
   // Mounted from the first Set up again on, so a setup started from it keeps
   // its dialog's report after the dialog closed.
   const [setupDialog, setSetupDialog] = useState<"unopened" | "open" | "closed">("unopened");
@@ -303,9 +342,9 @@ export function AgentSetupTabStrip({
 
   const heading = HEADINGS[notice.kind];
   const reason = "reason" in notice ? notice.reason : "";
-  const Icon = ICONS[notice.kind];
-  const iconTone =
-    notice.kind === "failed" ? "error" : notice.kind === "installed" ? "success" : "ended";
+  const installed = notice.kind === "installed" ? installedIcon(row) : undefined;
+  const Icon = installed?.Icon ?? ICONS[notice.kind];
+  const iconTone = installed?.tone ?? (notice.kind === "failed" ? "error" : "ended");
 
   return (
     <DisconnectStrip
@@ -321,10 +360,11 @@ export function AgentSetupTabStrip({
           <Icon
             size={ICON_SIZE.md}
             className={`terminal-disconnect-overlay__icon terminal-disconnect-overlay__icon--${iconTone}`}
+            data-reachability={row?.tone}
           />
         }
         heading={heading}
-        subheading={subheadingFor(notice, agentName, link)}
+        subheading={subheadingFor(notice, agentName, link, row)}
         announce={notice.kind === "failed" ? "assertive" : "polite"}
         announcement={reason ? `${heading}. ${reason}` : undefined}
         describedBy={reason ? reasonId : undefined}
