@@ -22,6 +22,7 @@
 mod shared_build;
 
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -51,7 +52,7 @@ fn build_package(package: &str) -> PathBuf {
     let (args, profile) = profile_args();
     let target_dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{package}-{profile}"));
     shared_build::build_once(&target_dir, || {
-        let status = Command::new(env!("CARGO"))
+        let status = shared_build::cargo_command()
             .current_dir(workspace_root())
             .args(["build", "-p", package, "--target-dir"])
             .arg(&target_dir)
