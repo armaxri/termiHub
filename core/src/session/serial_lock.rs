@@ -108,6 +108,27 @@ impl SerialPortLock {
 }
 
 impl SerialPortLock {
+    /// Discard the bytes queued for the device on this tty (`tcflush(TCOFLUSH)`),
+    /// keeping what the device sent (#7509). The output queue belongs to the
+    /// tty, so the lock's own descriptor flushes the session's queue too.
+    ///
+    /// This does not go through serial2-tokio: its `discard_output_buffer`
+    /// (0.1.27) calls `discard_input_buffer`, so it flushes the input queue.
+    ///
+    /// # Errors
+    ///
+    /// The `tcflush` error, e.g. `ENOTTY` for a device that is not a tty.
+    #[cfg(unix)]
+    pub fn discard_output(&self) -> std::io::Result<()> {
+        use std::os::fd::AsRawFd;
+        // SAFETY: the descriptor is open for the lifetime of `self`.
+        if unsafe { libc::tcflush(self.fd.as_raw_fd(), libc::TCIFLUSH) } == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+
     /// The tty's queue depths now (#7509), for the serial first-bytes trace.
     /// The queues belong to the tty, so the lock's own descriptor reads the
     /// same ones as the session's. `None` where the platform does not tell.
