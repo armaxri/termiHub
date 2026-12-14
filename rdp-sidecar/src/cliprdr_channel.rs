@@ -30,6 +30,7 @@ use std::borrow::Cow;
 use std::ops::{Deref, DerefMut};
 
 use ironrdp_cliprdr::backend::CliprdrBackend;
+use ironrdp_cliprdr::pdu::ClipboardPdu;
 use ironrdp_cliprdr::{Client as CliprdrRole, CliprdrClient, CliprdrSvcMessages};
 use ironrdp_core::impl_as_any;
 use ironrdp_pdu::gcc::{ChannelName, ChannelOptions};
@@ -37,6 +38,8 @@ use ironrdp_pdu::PduResult;
 use ironrdp_svc::{
     CompressionCondition, SvcClientProcessor, SvcMessage, SvcProcessor, SvcProcessorMessages,
 };
+
+use tracing::trace;
 
 use crate::clipboard::SidecarClipboardBackend;
 
@@ -56,7 +59,9 @@ impl SidecarCliprdr {
     /// Re-type messages the inner channel built (`initiate_copy`,
     /// `submit_file_contents`, ...) for this channel, which is what the session
     /// looks the channel up by when encoding them.
-    pub fn channel_messages(messages: CliprdrSvcMessages<CliprdrRole>) -> SvcProcessorMessages<Self> {
+    pub fn channel_messages(
+        messages: CliprdrSvcMessages<CliprdrRole>,
+    ) -> SvcProcessorMessages<Self> {
         SvcProcessorMessages::new(Vec::<SvcMessage>::from(messages))
     }
 
@@ -67,10 +72,33 @@ impl SidecarCliprdr {
             .is_some_and(SidecarClipboardBackend::clip_data_locking)
     }
 
+    /// `payload` with the `clipDataId` of a File Contents Request dropped when
+    /// locking was not negotiated; any other payload, and one that does not
+    /// decode (IronRDP then refuses it as before), unchanged.
     fn normalize<'a>(&self, payload: &'a [u8]) -> Cow<'a, [u8]> {
-        Cow::Borrowed(payload)
+        if payload.get(..2) != Some(&CB_FILECONTENTS_REQUEST.to_le_bytes()[..])
+            || self.locking_negotiated()
+        {
+            return Cow::Borrowed(payload);
+        }
+        match ironrdp_core::decode::<ClipboardPdu<'_>>(payload) {
+            Ok(ClipboardPdu::FileContentsRequest(mut request)) if request.data_id.is_some() => {
+                trace!(
+                    stream_id = request.stream_id,
+                    clip_data_id = ?request.data_id,
+                    "dropping the clipDataId of a file-contents request; locking was not negotiated"
+                );
+                request.data_id = None;
+                ironrdp_core::encode_vec(&ClipboardPdu::FileContentsRequest(request))
+                    .map_or(Cow::Borrowed(payload), Cow::Owned)
+            }
+            _ => Cow::Borrowed(payload),
+        }
     }
 }
+
+/// `msgType` of a File Contents Request ([MS-RDPECLIP] 2.2.1, `CB_FILECONTENTS_REQUEST`).
+const CB_FILECONTENTS_REQUEST: u16 = 0x0008;
 
 impl Deref for SidecarCliprdr {
     type Target = CliprdrClient;

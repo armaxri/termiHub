@@ -28,7 +28,16 @@ fn xrdp_range_request(stream_id: u32, index: u32, position: u32, len: u32) -> Ve
     out.extend_from_slice(&CB_FILECONTENTS_REQUEST.to_le_bytes());
     out.extend_from_slice(&0u16.to_le_bytes());
     out.extend_from_slice(&28u32.to_le_bytes());
-    for field in [stream_id, index, CB_FILECONTENTS_RANGE, position, 0, len, 0, 0] {
+    for field in [
+        stream_id,
+        index,
+        CB_FILECONTENTS_RANGE,
+        position,
+        0,
+        len,
+        0,
+        0,
+    ] {
         out.extend_from_slice(&field.to_le_bytes());
     }
     out
@@ -47,12 +56,18 @@ fn serving_channel(
     let mut channel = SidecarCliprdr::new(Box::new(backend));
 
     let caps = Capabilities::new(ClipboardProtocolVersion::V2, server_flags);
-    channel.process(&encode(&ClipboardPdu::Capabilities(caps))).unwrap();
-    channel.process(&encode(&ClipboardPdu::MonitorReady)).unwrap();
+    channel
+        .process(&encode(&ClipboardPdu::Capabilities(caps)))
+        .unwrap();
+    channel
+        .process(&encode(&ClipboardPdu::MonitorReady))
+        .unwrap();
     assert_eq!(rx.try_recv(), Ok(ClipboardEvent::AdvertiseLocal));
     channel.initiate_copy(&[]).unwrap();
     channel
-        .process(&encode(&ClipboardPdu::FormatListResponse(FormatListResponse::Ok)))
+        .process(&encode(&ClipboardPdu::FormatListResponse(
+            FormatListResponse::Ok,
+        )))
         .unwrap();
     let files = match rx.try_recv() {
         Ok(ClipboardEvent::AdvertiseFiles(files)) => files,
