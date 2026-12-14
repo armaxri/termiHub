@@ -487,6 +487,28 @@ impl WriteTrace {
     }
 }
 
+/// Settings key that marks a connect as the **reopen** of a port that dropped
+/// (#7509). The reconnect paths set it ([`mark_reopen_after_drop`]): the agent's
+/// in-place reopen and the desktop's direct-serial redrive. It is never shown or
+/// saved; [`Serial::connect`](ConnectionType::connect) reads it to flush the
+/// output queue of the reopened port (see [`flush_output_after_reopen`]).
+pub const REOPEN_AFTER_DROP_KEY: &str = "reopenAfterDrop";
+
+/// Mark `settings` as the reopen of a port that dropped (#7509).
+pub fn mark_reopen_after_drop(settings: &mut serde_json::Value) {
+    if let Some(map) = settings.as_object_mut() {
+        map.insert(REOPEN_AFTER_DROP_KEY.to_string(), true.into());
+    }
+}
+
+/// Whether `settings` mark a reopen after a drop (#7509).
+pub fn is_reopen_after_drop(settings: &serde_json::Value) -> bool {
+    settings
+        .get(REOPEN_AFTER_DROP_KEY)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+}
+
 /// Settings key of the serial "Local echo" switch (#7110).
 pub const LOCAL_ECHO_KEY: &str = "localEcho";
 
@@ -2306,6 +2328,58 @@ mod tests {
             let mut rx = serial.subscribe_output();
             assert_eq!(recv_output_exact(&mut rx, 7).await, b"hello1\r");
             serial.disconnect().await.expect("disconnect");
+        }
+
+        /// Bytes already in the port's output queue (written to the tty, not
+        /// read by the device yet) when the backend opens the port.
+        fn queue_stale_output(pty: &CookedPty) {
+            let mut slave = std::fs::File::from(pty.slave.try_clone().expect("clone slave fd"));
+            slave.write_all(b"stale").expect("queue stale output");
+        }
+
+        /// #7509: a reopen after a drop flushes the port's output queue before
+        /// anything is written (Linux's FTDI driver otherwise loses the first
+        /// write after the reopen). On a pty the flush shows as the queued
+        /// bytes never reaching the device.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn a_reopen_after_a_drop_flushes_the_output_queue() {
+            let pty = open_cooked_pty();
+            queue_stale_output(&pty);
+            let mut settings = serde_json::json!({ "port": pty.path, "baudRate": 115200 });
+            mark_reopen_after_drop(&mut settings);
+            let mut serial = Serial::new();
+            serial.connect(settings).await.expect("reopen the pty");
+            serial.write(b"fresh").expect("backend write");
+            assert_eq!(
+                read_master_exact(&pty.master, 5).await,
+                b"fresh",
+                "the reopen must flush what was queued before it"
+            );
+            serial.disconnect().await.expect("disconnect");
+        }
+
+        /// A first open does not flush (#7509): only a reopen after a drop
+        /// needs it.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn a_first_open_keeps_the_output_queue() {
+            let pty = open_cooked_pty();
+            queue_stale_output(&pty);
+            let mut serial = Serial::new();
+            serial
+                .connect(serde_json::json!({ "port": pty.path, "baudRate": 115200 }))
+                .await
+                .expect("open the pty");
+            serial.write(b"fresh").expect("backend write");
+            assert_eq!(read_master_exact(&pty.master, 10).await, b"stalefresh");
+            serial.disconnect().await.expect("disconnect");
+        }
+
+        #[test]
+        fn the_reopen_mark_is_read_back() {
+            let mut settings = serde_json::json!({ "port": "/dev/ttyUSB0" });
+            assert!(!is_reopen_after_drop(&settings));
+            mark_reopen_after_drop(&mut settings);
+            assert!(is_reopen_after_drop(&settings));
         }
     }
 }
