@@ -22,8 +22,8 @@ import { describe, expect, it } from "vitest";
  *   command (directories only), never the plugin's `open_path` / reveal.
  *
  * The allow-list below is the reviewed sign-off for every permission the
- * capability carries (recorded in docs/architecture.md → "Content-Security-Policy
- * & capability scoping"). A new permission fails this test until it is added
+ * capability carries (recorded in docs/architecture/security.md → "Content-Security-Policy
+ * and capability scoping"). A new permission fails this test until it is added
  * here **with a reason** and documented.
  */
 

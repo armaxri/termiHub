@@ -14,7 +14,7 @@
 //!
 //! Keeping these in one place is what lets the registry inherit the
 //! survives-a-binary-swap property that ADR-11 leans on, rather than
-//! re-deriving it (see ADR-11's amendment in `docs/architecture.md`).
+//! re-deriving it (see ADR-11 in `docs/architecture.md`).
 
 /// Point a to-be-spawned daemon's stderr at `log`, or discard it.
 ///
