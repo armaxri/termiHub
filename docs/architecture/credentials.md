@@ -1,13 +1,15 @@
-# credentials
+# Credentials
 
-## Credential Storage
+Decision record: [ADR-6](../architecture.md#adr-6-credential-storage-modes).
+
+## Storage modes
 
 termiHub provides optional credential storage with three modes (`StorageMode` in
 `src-tauri/src/credential/types.rs`):
 
 - **Master password** — Encrypts all credentials into a single `credentials.enc` file using Argon2id key derivation and AES-256-GCM authenticated encryption. Supports auto-lock after a configurable inactivity timeout, and optional biometric unlock (see below).
-- **OS keychain** — Stores each credential as an entry in the native OS credential store (macOS Keychain, Windows Credential Manager, Linux Secret Service) through the `keyring` crate (`src-tauri/src/credential/os_keychain.rs`). There is no in-app lock: the OS protects the entries with the login session. Because termiHub can read its own entries without an OS prompt, exporting them requires a fresh [OS user verification](#os-user-verification-and-biometric-unlock). See [ADR-6](#adr-6-credential-storage-evolved) for the trade-offs.
-  - **Key index** (#3434, #3844). The native stores cannot be enumerated through `keyring`, so
+- **OS keychain** — Stores each credential as an entry in the native OS credential store (macOS Keychain, Windows Credential Manager, Linux Secret Service) through the `keyring` crate (`src-tauri/src/credential/os_keychain.rs`). There is no in-app lock: the OS protects the entries with the login session. Because termiHub can read its own entries without an OS prompt, exporting them requires a fresh [OS user verification](#os-user-verification-and-biometric-unlock). See [ADR-6](../architecture.md#adr-6-credential-storage-modes) for the trade-offs.
+  - **Key index.** The native stores cannot be enumerated through `keyring`, so
     termiHub keeps `keychain-index.json` in the config directory: the **names** of the keys it has
     written (`<owner-id>:<type>`), never their values (`src-tauri/src/credential/keychain_index.rs`).
     A key is added once its keychain write succeeded and removed only once its keychain delete
@@ -15,23 +17,22 @@ termiHub provides optional credential storage with three modes (`StorageMode` in
     whose item has gone (deleted outside termiHub) is pruned by the read that finds it missing.
     Keys only an agent's listing reveals (`agent-graphical:*`) are recorded by name as
     _candidates_ when the definitions are listed, again without reading the keychain. **Seeding is
-    lazy:** right before a vault export or a store switch, termiHub probes every derivable key —
+    lazy:** right before a backup with passwords or a store switch, termiHub probes every derivable key —
     saved connections (file-scoped and legacy bare ids) and agents, embedded servers and shared
     named credentials, each with every credential type — plus the recorded candidates, and indexes
     the items it finds. Probing reads the keychain, and on a build with another code signature
     macOS may ask for access, so **keychain access prompts can appear only when the user exports credentials or
     switches the credential store**, never at startup. The export and the switch then carry, or
     (for a switch to `none`) remove, per-connection, graphical and host-label secrets alike.
-    **Limitation:** a keychain item that was never indexed and whose key cannot be derived (e.g. a
-    file-editor sudo password saved under a host label by a build that predates the index) cannot
+    **Limitation:** a keychain item that was never indexed and whose key cannot be derived cannot
     be discovered; re-saving it records it.
-  - **Items another build wrote** (#5514, #5527). On macOS a keychain item trusts the app that
-    wrote it by its designated requirement (DR). An ad-hoc signed build's DR is its build hash, so
-    every ad-hoc build (each dev rebuild, and every release before #5545) is a stranger to the
-    items of the one before. Once it is set up, release builds are signed with the project's self-signed identity
-    (#5545; [Contributing → macOS Signing Identity](contributing.md#macos-signing-identity)),
-    whose DR names the certificate and stays the same across updates, so an updated release reads
-    its predecessor's items silently. A stranger's read is `errSecAuthFailed`, or an access
+  - **Items another build wrote.** On macOS a keychain item trusts the app that wrote it by its
+    designated requirement (DR). An ad-hoc signed build's DR is its build hash, so every ad-hoc
+    build (each dev rebuild) is a stranger to the items of the one before. Release builds are
+    signed with the project's self-signed identity
+    ([Contributing → macOS Signing Identity](../contributing.md#macos-signing-identity)), whose DR
+    names the certificate and stays the same across updates, so an updated release reads its
+    predecessor's items silently. A stranger's read is `errSecAuthFailed`, or an access
     prompt; "Always Allow" trusts only the build that asked. termiHub reads an unindexed one as absent and fails closed on an indexed one with
     a message that names the recovery (allow the prompt, or save the secret again). Saving
     replaces an item this build may not read: it is looked up by its attributes and deleted
@@ -56,7 +57,7 @@ passwords?", with the system store (named per platform, e.g. **macOS Keychain**)
 (`src/components/CredentialStorage/CredentialStorageChooser.tsx`). In portable mode
 **Master password** is pre-selected and badged instead, and the system store's card says its
 passwords stay on this computer; Settings → Passwords warns while a portable copy uses the system
-store and offers "Use Master password instead" (#7200).
+store and offers "Use Master password instead".
 
 - Choosing a store switches to it (`switch_credential_store`); Master password first asks for the
   new master password with the same setup fields as Settings → Passwords. Only then does the
@@ -68,36 +69,33 @@ store and offers "Use Master password instead" (#7200).
 
 The choice is persisted as the backend-owned `credentialStorageChosen` setting and reported as
 `storageChosen` on the credential-store status. Any store switch records it, and an install with
-a persisted storage mode or an active store counts as chosen (`storage_choice_made`), so existing
-users are never asked. The frontend's whole-document settings save never changes the storage
+a persisted storage mode or an active store counts as chosen (`storage_choice_made`), so an install
+that already chose is never asked. The frontend's whole-document settings save never changes the storage
 mode or the choice. Both stay changeable under Settings → Passwords → Credential storage.
 
-A later switch there that moves or deletes saved passwords asks first (#5837): the confirmation
+A later switch there that moves or deletes saved passwords asks first: the confirmation
 names how many and from where, using `count_saved_credentials`, which lists the current store's
 keys without reading a secret. A switch with nothing saved runs at once. An OS Keychain count
-comes from termiHub's key index, which can miss items saved before the index existed, so an
+comes from termiHub's key index, which can miss unindexed items, so an
 empty keychain count still asks before a switch to Don't save passwords.
 Settings → Backup & restore → Stored data deletes every saved password while the store is unlocked
-with `delete_all_saved_credentials` (#6814), removing each key through the store, so the mode and any
+with `delete_all_saved_credentials`, removing each key through the store, so the mode and any
 master password stay. On the OS Keychain it first probes every key derivable from saved state and
-adopts the items it finds into the key index, the same seed a store switch runs, so items saved
-before the index existed are deleted too (#6820). The confirmation's count comes from
+adopts the items it finds into the key index, the same seed a store switch runs, so unindexed items are deleted too. The confirmation's count comes from
 `count_all_saved_credentials`, which seeds the same way; both read the keychain, so they run only
 after the user asks to delete, and the row itself shows no keychain count. Only termiHub's own
 service and account names are looked up.
 
-### Credential vault export / import
+### Credential vault format and import
 
-Settings → Passwords → **Credential vault backup** exported every saved credential to an encrypted
-file and imported such a file into the **current** store (PROD-063, `src-tauri/src/credential/vault/`).
-Since #5860 there is one backup flow: passwords are backed up with everything else in Backup &
-restore, Security ▸ **Back up saved passwords** points there, and the export action is gone from the
-UI and the IPC surface (`export_credential_vault` is removed). A file an older termiHub
-exported still restores: Backup & restore ▸ **Restore passwords from an older export…**
-(`OlderPasswordImport.tsx`), whose dialog speaks of the chosen store, not of a vault.
-`tests/fixtures/credentials/older-export.json` is such a file; the vault tests open it.
+Saved passwords are backed up with everything else in **Backup & restore** (see
+[Workspaces, settings and backup](workspaces.md#unified-backup-and-restore)); its credentials section
+is a sealed credential vault (`src-tauri/src/credential/vault/`). A standalone vault file can be
+imported into the **current** store from Backup & restore ▸ **Restore passwords from an older
+export…** (`OlderPasswordImport.tsx`, `preview_credential_vault_import`,
+`import_credential_vault`). `tests/fixtures/credentials/older-export.json` is such a file.
 
-- **Export** requires re-authentication (in master-password mode the store must be unlocked and the
+- **Sealing** (the backup's credentials section) requires re-authentication (in master-password mode the store must be unlocked and the
   master password re-entered) and an **export passphrase** entered twice (minimum 12 characters,
   different from the master password, with a strength hint). In **OS-keychain mode** termiHub can
   read its own keychain items without a prompt, so every export instead requires a fresh **OS user
@@ -142,28 +140,26 @@ exported still restores: Backup & restore ▸ **Restore passwords from an older 
 
 ```mermaid
 sequenceDiagram
-    participant UI as Settings → Passwords
+    participant UI as Backup & restore
     participant BE as credential::vault
     participant Store as Current store
-    UI->>BE: export(master password, passphrase)
-    BE->>Store: verify master password, read all credentials
-    BE-->>UI: sealed file text (ciphertext only)
-    UI->>UI: save dialog → write file
+    UI->>BE: seal(master password or OS verification, passphrase)
+    BE->>Store: read all credentials
+    BE-->>UI: sealed section (ciphertext only)
     UI->>BE: preview(file, passphrase)
     BE-->>UI: counts + conflicts (no secrets)
     UI->>BE: import(file, passphrase, skip | overwrite)
     BE->>Store: set_many (atomic, rolled back on failure)
 ```
 
-The exported file object is self-contained, and the unified backup below embeds it verbatim as its
-credentials section.
+The sealed object is self-contained; the unified backup embeds it verbatim as its credentials
+section.
 
 ### Shared named credentials
 
 A **shared (named) credential** is one password or SSH key passphrase that several saved
 connections and remote agents use, so a shared bastion secret is stored and rotated in one place
-([#3557](https://github.com/armaxri/termiHub/issues/3557), PROD-065,
-`src-tauri/src/credential/named/`). Settings → Passwords → **Shared credentials** creates, renames,
+(`src-tauri/src/credential/named/`). Settings → Passwords → **Shared credentials** creates, renames,
 rotates and deletes them; a connection picks one in its Authentication settings (the picker offers
 only credentials of the kind its auth method needs and hides the connection's own password fields
 while one is chosen).
@@ -183,8 +179,7 @@ while one is chosen).
 
 **Resolution precedence.** A connection with a reference resolves **only** the named credential —
 never its own per-connection secret, even if one is still stored — so a rotated shared secret can
-never be shadowed by a stale per-connection copy. Without a reference, per-connection resolution is
-unchanged (old configs load and connect exactly as before; there is no forced migration). A
+never be shadowed by a stale per-connection copy. Without a reference, the connection's own secret is used. A
 reference to a missing credential, or to one of the other kind, resolves to nothing and the connect
 flow prompts as for a missing per-connection secret (the editor warns about the dangling
 reference). The same precedence applies in the backend jump-host resolver, so a referenced hop
@@ -212,24 +207,23 @@ requires a writable store, so the secret is removed together with the metadata.
 **Backup.** The unified backup carries the metadata as its **Shared credentials** section
 (`namedCredentials`, no secrets, no encryption required) and the secrets in the sealed credentials
 section, whose preview labels them "`<name>` (shared credential)". Restoring both brings every
-reference back. Older builds skip the unknown section and ignore `credentialRef` (they prompt), so
-a downgrade loses no secret.
+reference back.
 
-**Connection export / import** (#3564). The "Export connections" file adds a `namedCredentials`
+**Connection export / import.** The "Export connections" file adds a `namedCredentials`
 list (id, name, kind — no secret) of only the credentials the exported connections and agents
 reference, and — with an export password — their secrets in a separate `$namedCredentialSecrets`
 envelope sealed like the per-connection `$encrypted` one. Without a password only the references
 travel. An export with credentials re-authenticates through the same
 `credential::vault::authorize_export` rule as the vault export and the backup's credentials
-section: the master password is re-entered (and verified server-side) in master-password mode
-(#3598), and OS user verification is required in OS-keychain mode (fail closed, #3433). Before the connections are imported, each referenced
+section: the master password is re-entered (and verified server-side) in master-password mode,
+and OS user verification is required in OS-keychain mode (fail closed). Before the connections are imported, each referenced
 credential is mapped: the **same id** already present is kept untouched (only a missing local
 secret is filled in); a local credential with the **same name, kind and identical secret** is
 reused and the references re-pointed; otherwise it is **created** under its id with an
 `(imported)` name suffix on a clash — an existing credential is never silently overwritten.
 Without the secret it is created secret-less and connections prompt until it is rotated. With
 storage off the references are dropped with a warning (connections prompt); a locked store refuses
-the import. Older builds ignore both new fields.
+the import.
 
 ```mermaid
 flowchart LR
@@ -243,12 +237,12 @@ flowchart LR
 ### Per-connection credential keys and connection files
 
 A saved connection's secrets live under a credential **owner id** plus the credential type
-(`src-tauri/src/connection/credential_scope.rs`, #3591). Connection ids are tree paths
+(`src-tauri/src/connection/credential_scope.rs`). Connection ids are tree paths
 (`Folder/Name`) and only unique within one connection file, so the owner id is scoped by file:
 
 | Where the connection lives | Owner id                                    |
 | -------------------------- | ------------------------------------------- |
-| Main store (and agents)    | `<connection-id>` (unchanged)               |
+| Main store (and agents)    | `<connection-id>`                           |
 | External connection file   | `connection-file:<file-id>:<connection-id>` |
 
 The **file id** is a random UUID stored in the external file itself (`"fileId"`), so renaming or
@@ -265,9 +259,9 @@ Every place that reads, writes or deletes a per-connection secret uses the scope
 saving, renaming, moving (including between files, which changes the scope even when the id
 stays) and deleting connections, the jump-host resolver, and the vault / backup owner list. There
 is deliberately no command to delete a single connection secret: a secret the server rejects is
-kept until the user replaces it with one that connects (#5156).
+kept until the user replaces it with one that connects.
 
-**Migration.** Secrets saved before #3591 sit under the bare connection id. The first time an
+**Bare-id secrets.** A secret stored under the bare connection id (unscoped) is moved once. The first time an
 external file is seen with the store unlocked (at startup for the OS keychain, on unlock for the
 master-password store, or lazily on the next credential access), its connections' secrets are
 **copied** to the scoped keys in one batch; a scoped key that already holds a secret is kept. A bare
@@ -299,17 +293,16 @@ flowchart TD
 ### OS user verification and biometric unlock
 
 `src-tauri/src/credential/os_auth/` asks the operating system to confirm that the person at the
-keyboard is the logged-in user ([#3433](https://github.com/armaxri/termiHub/issues/3433),
-PROD-064). Every platform implements the `OsUserVerifier` trait; the contract is **fail closed** —
+keyboard is the logged-in user. Every platform implements the `OsUserVerifier` trait; the contract is **fail closed** —
 only an explicit OS confirmation is success, and cancel, failure, timeout and "not available" all
 refuse the operation.
 
-| Platform | Mechanism                                                                                                                                                                                                                                                                        | Enrollment binding                                                               |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| macOS    | LocalAuthentication `LAContext` (`objc2-local-authentication`): `deviceOwnerAuthentication` (Touch ID **or** login password) for export; `deviceOwnerAuthenticationWithBiometrics` (Touch ID only) for unlock                                                                    | SHA-256 of `evaluatedPolicyDomainState` (changes when a finger is added/removed) |
-| Windows  | Windows Hello `UserConsentVerifier` (face / fingerprint / PIN) via `IUserConsentVerifierInterop`, parented to the termiHub window (`windows` crate)                                                                                                                              | None — Windows exposes no enrollment state                                       |
-| Linux    | polkit ([#3535](https://github.com/armaxri/termiHub/issues/3535)): `CheckAuthorization` with `AllowUserInteraction` on the `com.termihub.app.reauthenticate` action (`zbus`); the session's polkit agent asks for the user's **own** password. Export only — no biometric unlock | None — password only                                                             |
-| Other    | **Unavailable** — verification always fails closed                                                                                                                                                                                                                               | —                                                                                |
+| Platform | Mechanism                                                                                                                                                                                                             | Enrollment binding                                                               |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| macOS    | LocalAuthentication `LAContext` (`objc2-local-authentication`): `deviceOwnerAuthentication` (Touch ID **or** login password) for export; `deviceOwnerAuthenticationWithBiometrics` (Touch ID only) for unlock         | SHA-256 of `evaluatedPolicyDomainState` (changes when a finger is added/removed) |
+| Windows  | Windows Hello `UserConsentVerifier` (face / fingerprint / PIN) via `IUserConsentVerifierInterop`, parented to the termiHub window (`windows` crate)                                                                   | None — Windows exposes no enrollment state                                       |
+| Linux    | polkit: `CheckAuthorization` with `AllowUserInteraction` on the `com.termihub.app.reauthenticate` action (`zbus`); the session's polkit agent asks for the user's **own** password. Export only — no biometric unlock | None — password only                                                             |
+| Other    | **Unavailable** — verification always fails closed                                                                                                                                                                    | —                                                                                |
 
 **Linux (polkit).** Linux has no per-user "confirm it is you" API, so termiHub ships a polkit
 action, `src-tauri/packaging/linux/com.termihub.app.policy`, installed to
@@ -340,8 +333,8 @@ file, not from termiHub at runtime.
 It is used for two things:
 
 - **OS-keychain export re-authentication** — `credential::vault::authorize_export` requires a
-  successful verification **immediately before every** vault export and every backup that includes
-  the credentials section. Nothing is cached: two exports prompt twice. The export passphrase is
+  successful verification **immediately before every** backup that includes the credentials
+  section and every connection export with secrets. Nothing is cached: two exports prompt twice. The export passphrase is
   validated first so a weak passphrase never costs a prompt. Master-password mode is unchanged
   (the master password is re-entered; OS verification cannot stand in for it).
 - **Biometric unlock of the master-password store** (opt-in, Settings → Passwords → Master password
@@ -359,10 +352,10 @@ sequenceDiagram
     participant V as credentials.enc
     UI->>M: unlock_credential_store_biometric
     M->>F: read bindings + protection, compare salt fingerprint with V (no prompt yet)
-    alt OS-enforced (#3534)
+    alt OS-enforced
         M->>KC: release key (Secure Enclave Touch ID sheet / Hello sign)
         KC-->>M: wrapping key (only after the OS verified the user)
-    else App-enforced (fallback / legacy)
+    else App-enforced (fallback)
         M->>OS: verify(BiometricUnlock)
         OS-->>M: ok + enrollment fingerprint
         M->>M: fingerprint == enrolled? (else delete enrollment)
@@ -380,23 +373,21 @@ termiHub seals a copy of the already-derived vault key with AES-256-GCM under a 
 key_ into `biometric-unlock.json` next to `credentials.enc`. The AEAD associated data binds the
 ciphertext to the vault's salt fingerprint, the enrollment fingerprint and the protection kind, so
 editing the file cannot re-bind it. Neither half alone reveals the key; the file never contains the
-vault key or the wrapping key. The wrapping key is held in one of two ways
-([#3534](https://github.com/armaxri/termiHub/issues/3534)), chosen at runtime by
+vault key or the wrapping key. The wrapping key is held in one of two ways, chosen at runtime by
 `credential/hw_key/` (`HardwareKeyProtector::probe`, which never prompts):
 
-| Protection                          | macOS                                                                                                                                                                                                                                                                                                                                      | Windows                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **OS-enforced** (preferred)         | Random key in the **data-protection keychain** with `SecAccessControl(.biometryCurrentSet)`, `WhenPasscodeSetThisDeviceOnly`. Reading it makes the Secure Enclave require Touch ID of a currently enrolled finger; an enrollment change makes the item unreadable. Needs a code-signed build with the `keychain-access-groups` entitlement | Windows Hello `KeyCredentialManager` key (`termiHub-biometric-unlock-v2`). Wrapping key = HKDF-SHA256 over the Hello signature of a fixed challenge, so it only exists after Hello verified the user. The key credential is created and signed **twice** on enable; differing signatures (a non-deterministic padding) fall back to app-enforced |
-| **App-enforced** (fallback, legacy) | Random key in the login Keychain (`termiHub-biometric-unlock`), read after termiHub's `LAContext` verification                                                                                                                                                                                                                             | Random key in Credential Manager (DPAPI), read after termiHub's `UserConsentVerifier` verification                                                                                                                                                                                                                                               |
+| Protection                  | macOS                                                                                                                                                                                                                                                                                                                                      | Windows                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **OS-enforced** (preferred) | Random key in the **data-protection keychain** with `SecAccessControl(.biometryCurrentSet)`, `WhenPasscodeSetThisDeviceOnly`. Reading it makes the Secure Enclave require Touch ID of a currently enrolled finger; an enrollment change makes the item unreadable. Needs a code-signed build with the `keychain-access-groups` entitlement | Windows Hello `KeyCredentialManager` key (`termiHub-biometric-unlock-v2`). Wrapping key = HKDF-SHA256 over the Hello signature of a fixed challenge, so it only exists after Hello verified the user. The key credential is created and signed **twice** on enable; differing signatures (a non-deterministic padding) fall back to app-enforced |
+| **App-enforced** (fallback) | Random key in the login Keychain (`termiHub-biometric-unlock`), read after termiHub's `LAContext` verification                                                                                                                                                                                                                             | Random key in Credential Manager (DPAPI), read after termiHub's `UserConsentVerifier` verification                                                                                                                                                                                                                                               |
 
 Runtime selection: on macOS the probe writes and removes a throwaway data-protection item without
 access control; `errSecMissingEntitlement` (every build without a Developer ID provisioning
-profile: ad hoc, and the self-signed releases of #5545, including the v0.1.0 beta) selects
-app-enforced. The entitlement is deliberately **not** added to unsigned builds —
+profile: ad hoc builds and the self-signed releases) selects app-enforced. The entitlement is deliberately **not** added to unsigned builds —
 `keychain-access-groups` is restricted and needs a provisioning profile, without which macOS refuses
 to launch the app. On Windows, `KeyCredentialManager::IsSupportedAsync` decides. While the unlock is
 on, Settings shows a note under the toggle (`BiometricUnlockStatus.protection` /
-`osEnforcedAvailable`, #5752): app-enforced reads "Less secure: other apps running as you could read
+`osEnforcedAvailable`): app-enforced reads "Less secure: other apps running as you could read
 the unlock key." with a warning icon; OS-enforced reads a short "Protected by the operating system"
 note. Nothing shows while the unlock is off.
 
@@ -408,8 +399,8 @@ signing replace `UserConsentVerifier`. `KeyCredentialManager` has no HWND intero
 `Credential Dialog Xaml Host` window and raises it with `SetForegroundWindow` (allowed because
 termiHub is the foreground process when the user clicked).
 
-**Migration.** Enrollments made before #3534 (metadata version 1, no `protection` field) and every
-app-enforced enrollment keep working. After the next **successful** biometric unlock, if
+**Upgrade to OS-enforced.** App-enforced enrollments (metadata version 1, no `protection` field)
+keep working. After the next **successful** biometric unlock, if
 OS-enforced protection is available, the vault key is transparently re-wrapped under a fresh
 OS-enforced key (metadata version 2) and the app-enforced key is deleted. On Windows this shows the
 Hello create/sign dialogs once. A cancelled or failed upgrade never fails the unlock: the old
@@ -422,25 +413,25 @@ gone), the wrapping key is missing or wrong, the OS-enforced key can no longer b
 build / device, the file is unreadable, or the unwrapped key no longer opens the vault. The
 enrollment is also deleted on a master-password change, a store reset, a switch away from
 master-password mode, and on opt-out. A cancelled or failed prompt does **not** delete it.
-Auto-lock applies unchanged — biometric unlock passes the same auto-lock fail-safe gate (WA-RS-004)
-as a password unlock.
+Auto-lock applies unchanged — biometric unlock passes the same auto-lock fail-safe gate as a
+password unlock.
 
 **Threat model.**
 
-| Threat                                                                   | Mitigation                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Someone at an unattended, unlocked session exports every keychain secret | OS verification is required for each export; cancel/failure refuses it; no verification window is cached                                                                                                                                                                                                                                                              |
-| Someone at an unattended session unlocks a locked master-password store  | Biometric unlock needs the enrolled finger/face (or Hello PIN on Windows); the master password still works                                                                                                                                                                                                                                                            |
-| A finger is enrolled later by someone who knows the login password       | macOS OS-enforced: the Secure Enclave invalidates the `.biometryCurrentSet` item → enrollment deleted. macOS app-enforced: enrollment fingerprint changes → enrollment deleted. Windows: not detectable (any Hello credential of the user, including the PIN, is accepted) — documented limitation                                                                    |
-| Master password changed or vault replaced                                | Salt fingerprint mismatch → enrollment deleted before any prompt                                                                                                                                                                                                                                                                                                      |
-| Metadata file tampered to re-bind the enrollment or downgrade protection | Bindings and the protection kind are AEAD associated data, and version-1 files are only accepted as app-enforced; any edit fails authentication → enrollment deleted                                                                                                                                                                                                  |
-| Offline theft of the config directory                                    | Without biometric unlock: Argon2id(master password) as before. With it, OS-enforced: the wrapping key never leaves the Secure Enclave-guarded keychain item / the Hello private key (TPM-backed where present). App-enforced: bounded by the user's login (Keychain / DPAPI), not by the master password — the accepted trade-off of opting in, stated in the setting |
-| Malware running as the logged-in user                                    | **OS-enforced:** cannot obtain the wrapping key without the OS showing its own Touch ID / Hello prompt; it can still read termiHub's memory while the store is unlocked, or keylog the master password. **App-enforced (unsigned builds, fallback):** not in scope — it can read the keychain item without a prompt; Settings says "Less secure: …"                   |
-| Unit tests popping real prompts or silently succeeding                   | Under `cfg(test)` the platform verifier and the OS-enforced protector are always the unavailable ones and the wrapping-key slot is in-memory; tests inject a scripted `MockVerifier` / `MockHwKey`                                                                                                                                                                    |
+| Threat                                                                   | Mitigation                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Someone at an unattended, unlocked session exports every keychain secret | OS verification is required for each export; cancel/failure refuses it; no verification window is cached                                                                                                                                                                                                                                                    |
+| Someone at an unattended session unlocks a locked master-password store  | Biometric unlock needs the enrolled finger/face (or Hello PIN on Windows); the master password still works                                                                                                                                                                                                                                                  |
+| A finger is enrolled later by someone who knows the login password       | macOS OS-enforced: the Secure Enclave invalidates the `.biometryCurrentSet` item → enrollment deleted. macOS app-enforced: enrollment fingerprint changes → enrollment deleted. Windows: not detectable (any Hello credential of the user, including the PIN, is accepted) — documented limitation                                                          |
+| Master password changed or vault replaced                                | Salt fingerprint mismatch → enrollment deleted before any prompt                                                                                                                                                                                                                                                                                            |
+| Metadata file tampered to re-bind the enrollment or downgrade protection | Bindings and the protection kind are AEAD associated data, and version-1 files are only accepted as app-enforced; any edit fails authentication → enrollment deleted                                                                                                                                                                                        |
+| Offline theft of the config directory                                    | Without biometric unlock: Argon2id(master password). With it, OS-enforced: the wrapping key never leaves the Secure Enclave-guarded keychain item / the Hello private key (TPM-backed where present). App-enforced: bounded by the user's login (Keychain / DPAPI), not by the master password — the accepted trade-off of opting in, stated in the setting |
+| Malware running as the logged-in user                                    | **OS-enforced:** cannot obtain the wrapping key without the OS showing its own Touch ID / Hello prompt; it can still read termiHub's memory while the store is unlocked, or keylog the master password. **App-enforced (unsigned builds, fallback):** not in scope — it can read the keychain item without a prompt; Settings says "Less secure: …"         |
+| Unit tests popping real prompts or silently succeeding                   | In test builds the platform verifier and the OS-enforced protector are always the unavailable ones and the wrapping-key slot is in-memory; tests inject a scripted `MockVerifier` / `MockHwKey`                                                                                                                                                             |
 
-**Known limitations.** The v0.1.0 beta has **no Developer ID** (self-signed, #5545), so on macOS every build uses the
-app-enforced path (Settings: "Less secure: …") until Developer ID signing with the `keychain-access-groups`
-entitlement lands (pre-v1.0); signed builds then upgrade existing enrollments on their next unlock.
+**Known limitations.** Release builds are self-signed, without a Developer ID, so on macOS every
+build uses the app-enforced path (Settings: "Less secure: …"). A build signed with a Developer ID
+and the `keychain-access-groups` entitlement would upgrade existing enrollments on their next
+unlock.
 Windows uses the OS-enforced Hello key wherever Hello key credentials are set up. Windows cannot
-detect a newly enrolled finger. Linux has no biometric unlock (polkit export only,
-[#3535](https://github.com/armaxri/termiHub/issues/3535)).
+detect a newly enrolled finger. Linux has no biometric unlock (polkit verifies export only).
