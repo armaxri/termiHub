@@ -38,7 +38,7 @@ COMPOSE_FILE = REPO_ROOT / "tests" / "docker" / "docker-compose.yml"
 
 # ── SSH fixture coordinates (mirror tests/docker/docker-compose.yml) ──────────
 # Ports honour the per-checkout offset (see ``termihub_harness.dev_local`` and
-# ``docs/testing.md`` → Parallel test isolation): each is ``base + test_port_offset``
+# ``docs/testing/parallel-isolation.md`` → Parallel test isolation): each is ``base + test_port_offset``
 # (or an explicit ``TERMIHUB_TEST_*_PORT`` env override), matching the port the
 # compose file publishes under this checkout's project, so parallel checkouts
 # never share a container.

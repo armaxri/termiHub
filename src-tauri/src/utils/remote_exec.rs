@@ -1415,7 +1415,7 @@ mod tests {
     /// (`termihub_core::test_fixtures`, #4338): an explicit
     /// `TERMIHUB_TEST_SSH_PASSWORD_PORT` wins; otherwise the base plus this
     /// checkout's offset (`TERMIHUB_TEST_PORT_OFFSET`, else `dev.local.json`,
-    /// else `0`) — see `docs/testing.md` → "Parallel test isolation".
+    /// else `0`) — see `docs/testing/parallel-isolation.md` → "Parallel test isolation".
     fn ssh_password_port() -> u16 {
         termihub_core::test_fixtures::fixture_port(
             "TERMIHUB_TEST_SSH_PASSWORD_PORT",

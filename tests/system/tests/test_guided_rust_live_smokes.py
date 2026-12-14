@@ -1,7 +1,7 @@
 """Guided-manual walks of ignored Rust live smokes that no CI runner can host (#5415).
 
 Some ``#[ignore]``'d Rust tests are bound to a manual id (``manual: MT-…``, see
-*Ignored tests: every ``#[ignore]`` is bound* in ``docs/testing.md``, #5177)
+*Ignored tests: every ``#[ignore]`` is bound* in ``docs/testing/rust.md``, #5177)
 because they need a host CI does not have. Defining the id in the docs is not
 enough: the release-gate manual run only walks what a ``manual``-marked test
 names. This suite is where those ids get walked.

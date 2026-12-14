@@ -10,7 +10,7 @@ same defaults, which reproduce the historical single-checkout behaviour exactly.
 
 Resolution precedence for every value: an explicit **environment variable** wins
 (so a caller / the shell resolver can override), then the ``dev.local.json`` key,
-then the built-in default. See ``docs/testing.md`` → *Parallel test isolation*.
+then the built-in default. See ``docs/testing/parallel-isolation.md`` → *Parallel test isolation*.
 
 Plain functions reading a JSON file — no app, no polling — so they stay
 unit-testable against a temp file in ``test_dev_local.py``.
@@ -30,7 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 #: Default Compose project name (historical container/network prefix).
 DEFAULT_PROJECT = "termihub"
 
-#: Step between checkouts' ``test_port_offset`` values (docs/testing.md →
+#: Step between checkouts' ``test_port_offset`` values (docs/testing/parallel-isolation.md →
 #: *Parallel test isolation*: dev0→0, dev1→1000, …). Used only by the
 #: self-consistency check below, never by the offset math itself.
 OFFSET_PER_SLOT = 1000
@@ -95,7 +95,7 @@ def _guard_silent_collision(repo_root: Path, path: Path, reason: str) -> None:
         f"dev*/termiHub tree. Defaulting to test_port_offset 0 / project '{DEFAULT_PROJECT}' "
         f"would silently collide with checkout 0's ports and containers (flaky "
         f"cross-checkout test failures). Create {path} with a distinct dev_name and "
-        f"test_port_offset (see docs/testing.md → 'Parallel test isolation'), or set "
+        f"test_port_offset (see docs/testing/parallel-isolation.md → 'Parallel test isolation'), or set "
         f"TERMIHUB_TEST_PORT_OFFSET / TERMIHUB_ALLOW_DEFAULT_DEV_LOCAL to opt out."
     )
 

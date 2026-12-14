@@ -6,7 +6,7 @@ name: Post-merge Smoke (Linux)
 # Deliberate app changes kept breaking the real-app lanes, and each break was
 # found by a later nightly, never close to the change (#6691, #7036, ef6f6bb8a).
 # This lane runs the tests marked `smoke` (one or two per major surface, see
-# docs/testing.md -> "Post-merge smoke") against the app Dev Build already built
+# docs/testing/ci.md -> "Post-merge smoke") against the app Dev Build already built
 # for the merged commit, so a drift shows within the hour with a short commit
 # range. It is not a per-PR check: that would need an app build on every PR
 # (lean PR lane).

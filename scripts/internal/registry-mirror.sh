@@ -25,7 +25,7 @@
 #                   (plus compose `image:` refs), one per line, for `pull`.
 #
 # Called by the .github/actions/docker-hub-mirror composite action and by
-# tests/docker/polkit/run.sh. Documented in docs/testing.md
+# tests/docker/polkit/run.sh. Documented in docs/testing/ci.md
 # ("Docker Hub resilience in CI").
 #
 # Usage:

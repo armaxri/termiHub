@@ -151,7 +151,7 @@ def test_dev_agent_port_does_not_collide_with_e2e_ssh_port():
 
 
 #: ``dev_agent_port`` of slot N in the documented per-checkout scheme
-#: (docs/testing.md "Parallel test isolation": 2222, step 10). It is NOT offset
+#: (docs/testing/parallel-isolation.md "Parallel test isolation": 2222, step 10). It is NOT offset
 #: by ``test_port_offset``, so it must avoid every slot's fixture ports.
 def _dev_agent_port(slot: int) -> int:
     return _committed_dev_agent_port() + 10 * slot

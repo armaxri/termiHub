@@ -41,7 +41,7 @@ Helper scripts for common development tasks. Each script has a `.sh` (Unix/macOS
 cp default.dev.local.json dev.local.json   # per-checkout config (gitignored)
 # Edit dev.local.json: distinct dev_port + compose_project + test_port_offset.
 # This also isolates the test environments (Docker, serial, E2E) so several
-# checkouts can run all tests at once — see docs/testing.md "Parallel test isolation".
+# checkouts can run all tests at once — see docs/testing/parallel-isolation.md "Parallel test isolation".
 
 # Before pushing
 ./scripts/format.sh
