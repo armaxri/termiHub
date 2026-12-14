@@ -823,7 +823,9 @@ class TestProductRunRaspberryPi(
         reconnect survives its first Stop (#7407): the stop is repeated each
         round until the agent no longer lists the session.
 
-        Also removes the agent ``log-filter`` the walk wrote (#7440).
+        Also removes the agent ``log-filter`` the walk wrote (#7440), and the
+        connections the walk saved on the agent (``sys-pr-pi-persist-*``,
+        ``sys-pr-pi-serial-*``), which otherwise pile up in its tree (#7524).
         """
         self._disable_serial_trace()
         if "sessions_before" not in self.state:
@@ -878,3 +880,24 @@ class TestProductRunRaspberryPi(
             again = {sid: n for sid, n in stops.items() if n > 1}
             if again:
                 print(f"[pi cleanup] still listed after a Stop, stopped again (#7407 if it ended only then): {again}")
+            self._delete_saved_definitions(agent_id)
+
+    def _delete_saved_definitions(self, agent_id: str) -> None:
+        """Delete the connections the walk saved on the agent (#7524).
+
+        Run after the sessions ended, so no background session holds one. A
+        definition that cannot be deleted is reported, not raised: the walk's
+        verdict is about the Pi, and the next run's names are unique anyway.
+        """
+        for key in ("persist", "serial"):
+            saved = self.state.get(key)
+            if not saved:
+                continue
+            def_id, name = saved
+            if all(d.get("id") != def_id for d in self.agent_definitions(agent_id)):
+                continue
+            try:
+                self.delete_agent_definition(agent_id, str(def_id))
+                print(f"[pi cleanup] deleted the saved connection {name}")
+            except (AssertionError, BridgeError) as exc:
+                print(f"[pi cleanup] could not delete the saved connection {name}: {exc}")
