@@ -68,28 +68,20 @@ def row_control_problems(
     if not dot_label:
         problems.append(f"{item}: the status dot has no accessible name")
     elif dot_label not in states:
-        problems.append(
-            f"{item}: the status dot reads {dot_label!r}, not a known state"
-        )
+        problems.append(f"{item}: the status dot reads {dot_label!r}, not a known state")
     if dot_title != dot_label:
-        problems.append(
-            f"{item}: the dot's tooltip {dot_title!r} differs from {dot_label!r}"
-        )
+        problems.append(f"{item}: the dot's tooltip {dot_title!r} differs from {dot_label!r}")
     labels = [label for label in primary_labels if label]
     if states.get(dot_label or "", "") is None:
         # Stop was pressed already: nothing to run.
         if labels:
-            problems.append(
-                f"{item}: a {dot_label!r} row offers {labels!r}, not nothing"
-            )
+            problems.append(f"{item}: a {dot_label!r} row offers {labels!r}, not nothing")
         return problems
     in_slot = dot_label not in WORD_CONTROL_STATES
     if in_slot and PRIMARY_ACTION_CLASS not in (row_class or "").split():
         problems.append(f"{item}: the run control is hover-only, not visible at rest")
     if len(labels) != 1:
-        problems.append(
-            f"{item}: expected one run control on the row, found {labels!r}"
-        )
+        problems.append(f"{item}: expected one run control on the row, found {labels!r}")
     elif dot_label in states and labels[0] != states[dot_label]:
         problems.append(
             f"{item}: a {dot_label!r} row offers {labels[0]!r}, not {states[dot_label]!r}"

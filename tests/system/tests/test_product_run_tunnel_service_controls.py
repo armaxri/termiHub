@@ -31,10 +31,7 @@ from termihub_harness import (
     unique_name,
 )
 from termihub_harness.product_run import ProductRunUi
-from termihub_harness.product_run.row_controls import (
-    PRIMARY_ACTION_CLASS,
-    row_control_problems,
-)
+from termihub_harness.product_run.row_controls import PRIMARY_ACTION_CLASS, row_control_problems
 
 ROW = f"sidebar-list-item {PRIMARY_ACTION_CLASS} sidebar-list-item--actions-visible"
 
@@ -90,26 +87,16 @@ def test_grade_giving_up_a_start_is_not_a_stop():
     assert _grade("server", "Starting", ["Cancel start"]) == []
     assert _grade("server", "Waiting", ["Don't start"]) == []
     # A word ends the state line, not the one-icon run slot (#6326).
-    assert (
-        _grade("tunnel", "Waiting", ["Don't start"], row_class="sidebar-list-item")
-        == []
-    )
-    assert (
-        _grade("server", "Starting", ["Cancel start"], row_class="sidebar-list-item")
-        == []
-    )
+    assert _grade("tunnel", "Waiting", ["Don't start"], row_class="sidebar-list-item") == []
+    assert _grade("server", "Starting", ["Cancel start"], row_class="sidebar-list-item") == []
     assert _grade("server", "Waiting", ["Cancel waiting"]) != []
     assert _grade("server", "Starting", ["Stop"]) != []
 
 
 def test_grade_not_reachable_stop_is_a_word():
     # The stop waits for the agent and says so, on the state line (#7524).
-    assert (
-        _grade(
-            "tunnel", "Not reachable", ["Stop when back"], row_class="sidebar-list-item"
-        )
-        == []
-    )
+    bare = "sidebar-list-item"
+    assert _grade("tunnel", "Not reachable", ["Stop when back"], row_class=bare) == []
     assert _grade("server", "Not reachable", ["Stop when back"]) == []
     assert _grade("server", "Not reachable", ["Stop"]) == [
         "row: a 'Not reachable' row offers 'Stop', not 'Stop when back'"
@@ -165,9 +152,7 @@ class TestProductRunTunnelServiceControls(
         )
         controls = [b.get("label") for b in buttons if b.get("visible")]
         row_class = self.driver.get_attribute(f"{kind}-item-{item_id}", "class")
-        self.evidence(
-            f"{kind} {item_id}: dot {label!r} (title {title!r}); controls {controls}"
-        )
+        self.evidence(f"{kind} {item_id}: dot {label!r} (title {title!r}); controls {controls}")
         problems = row_control_problems(
             kind,
             f"{kind} row",
@@ -193,16 +178,11 @@ class TestProductRunTunnelServiceControls(
             self.create_ssh_connection(
                 ssh, host="127.0.0.1", port=22, username="controls", connect=False
             )
-            self.wait(
-                lambda: self.find_connection(ssh) is not None, what="the SSH connection"
-            )
+            self.wait(lambda: self.find_connection(ssh) is not None, what="the SSH connection")
             name = f"Controls tunnel {t}"
             self.open_services_sidebar()
             self.choose_new_service("tunnel-local")
-            self.wait(
-                lambda: self.driver.exists("tunnel-editor-name"),
-                what="the tunnel editor",
-            )
+            self.wait(lambda: self.driver.exists("tunnel-editor-name"), what="the tunnel editor")
             self.driver.type("tunnel-editor-name", name)
             self.wait(
                 lambda: self._try_select("tunnel-editor-ssh-connection", ssh),
@@ -214,11 +194,7 @@ class TestProductRunTunnelServiceControls(
             self.driver.click("tunnel-editor-save")
             tunnel = self.wait(
                 lambda: next(
-                    (
-                        x
-                        for x in self.driver.get_state("tunnels") or []
-                        if x.get("name") == name
-                    ),
+                    (x for x in self.driver.get_state("tunnels") or [] if x.get("name") == name),
                     None,
                 ),
                 what="the tunnel to save",
@@ -244,26 +220,20 @@ class TestProductRunTunnelServiceControls(
             server = self.create_server(name, proto="http", port=self.free_port())
             sid = server["id"]
             self.ids["server"] = sid
-            self.wait(
-                lambda: self.driver.exists(f"server-item-{sid}"), what="the service row"
-            )
+            self.wait(lambda: self.driver.exists(f"server-item-{sid}"), what="the service row")
             assert self._grade_row("server", sid) == "Stopped"
             self.start_server(sid)
             self.wait(
-                lambda: (
-                    self.driver.get_attribute(f"server-status-{sid}", "aria-label")
-                    == "Running"
-                ),
+                lambda: self.driver.get_attribute(f"server-status-{sid}", "aria-label")
+                == "Running",
                 what="the dot to read Running",
             )
             assert self._grade_row("server", sid) == "Running"
             self.shot(label="service-running")
             self.stop_server(sid)
             self.wait(
-                lambda: (
-                    self.driver.get_attribute(f"server-status-{sid}", "aria-label")
-                    == "Stopped"
-                ),
+                lambda: self.driver.get_attribute(f"server-status-{sid}", "aria-label")
+                == "Stopped",
                 what="the dot to read Stopped",
             )
             assert self._grade_row("server", sid) == "Stopped"
