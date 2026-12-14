@@ -1,125 +1,119 @@
-# frontend
+# Frontend
 
-## Level 2: Frontend Components
+The frontend is a React 18 + TypeScript app (`src/`) rendered in Tauri's WebView. It owns
+presentation and UI-local state only: every piece of shared state (sessions, connections, layout,
+settings, transfers, …) is a backend projection region it mirrors and mutates through intents (see
+[Projection model](projection.md)).
+
+## Structure
 
 ```mermaid
 graph LR
-    subgraph "Frontend Components"
-        APP[App Root]
-        AB[Activity Bar]
-        SB[Sidebar]
-        TV[Terminal View]
-
-        APP --> AB
-        APP --> SB
-        APP --> TV
-        APP --> THEME[Theme Engine]
-
-        SB --> CL[Connection List]
-        SB --> CE[Connection Editor]
-        SB --> FB[File Browser]
-        SB --> TS[Tunnel Sidebar]
-
-        TV --> TL[Tab Layout]
-        TV --> SP[Split Panels]
-
-        TL --> TERM[Terminal Component]
-        TL --> FE[File Editor<br/>Monaco]
-        TL --> TE[Tunnel Editor]
-        SP --> TERM
+    subgraph "src/"
+        APP[App.tsx] --> AB[ActivityBar]
+        APP --> SBAR[Sidebar views]
+        APP --> SV[SplitView / panel tree]
+        APP --> SB[StatusBar]
+        SV --> TAB[Tabs]
+        TAB --> TERM[Terminal<br/>xterm.js]
+        TAB --> ED[FileEditor<br/>Monaco]
+        TAB --> RD[RemoteDesktop]
+        TAB --> SET[Settings]
+        TAB --> OTHER[Editors: connection,<br/>tunnel, service, automation]
     end
 
-    subgraph "Schema-Driven Forms"
-        DF[DynamicField]
-        CSF[ConnectionSettingsForm]
-        DF --> CSF
-    end
+    STORE[store/appStore.ts<br/>Zustand + slices]
+    PC[services/transport/<br/>ProjectionClient]
+    API[services/api.ts<br/>commands]
+    EV[services/events.ts<br/>events]
 
-    subgraph "Backend Services"
-        SM[Session Manager]
-        CM[Connection Manager]
-        FM[File Manager]
-        TUN[Tunnel Manager]
-
-        SM --> REG[ConnectionType Registry]
-        CM --> CONFIG[Config Storage]
-        FM --> SFTP[SFTP Client]
-    end
-
-    TERM <-.->|Tauri Events| SM
-    CL <-.->|Tauri Commands| CM
-    FB <-.->|Tauri Commands| FM
-    CE --> CSF
-    TS <-.->|Tauri Commands| TUN
+    APP --> STORE
+    STORE --> PC
+    STORE --> API
+    STORE --> EV
+    PC <-->|projection_subscribe / intents| BE[(Rust backend)]
+    API <-->|invoke| BE
+    EV <--|Tauri events| BE
 ```
 
-| Component             | Location                           | Responsibility                                                                                                                                                                                                                                                                                                                     |
-| --------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Activity Bar**      | `src/components/ActivityBar/`      | Icon navigation (Connections, File Browser, Tunnels, Settings) and the **Open Connections** panel trigger                                                                                                                                                                                                                          |
-| **Open Connections**  | `src/components/OpenConnections/`  | **Primary connection monitoring panel.** Modal listing all open connections across every subsystem (local sessions, agent connections, sessions on agents, SSH tunnels, SFTP, monitoring) with per-row Kill or Stop and per-section "Stop all…" buttons; Close has the initial focus (#6117). Opened from the settings wheel menu. |
-| **Sidebar**           | `src/components/Sidebar/`          | Connection list, agent nodes, file browser panels                                                                                                                                                                                                                                                                                  |
-| **Connection Editor** | `src/components/ConnectionEditor/` | Schema-driven connection editing using `ConnectionSettingsForm`                                                                                                                                                                                                                                                                    |
-| **Terminal View**     | `src/components/Terminal/`         | Tab bar, split panels, xterm.js terminal instances                                                                                                                                                                                                                                                                                 |
-| **File Editor**       | `src/components/FileEditor/`       | Monaco Editor for local and remote file editing                                                                                                                                                                                                                                                                                    |
-| **Tunnel Editor**     | `src/components/TunnelEditor/`     | Visual SSH tunnel configuration with diagram                                                                                                                                                                                                                                                                                       |
-| **Services Sidebar**  | `src/components/ServicesSidebar/`  | SSH tunnels and file servers in one list: groups, search, New by intent, rows (`ServiceListItem`)                                                                                                                                                                                                                                  |
-| **DynamicForm**       | `src/components/DynamicForm/`      | Generic schema-driven form renderer — renders `SettingsField` definitions as UI widgets (text, password, select, file picker, key-value list, etc.)                                                                                                                                                                                |
-| **Settings Panel**    | `src/components/Settings/`         | Two-panel settings with categories: General, Appearance, Terminal, External Files, Security, plus Customize Layout dialog                                                                                                                                                                                                          |
-| **Log Viewer**        | `src/components/LogViewer/`        | Backend + frontend log entries, ordered by their `timestampMs` epoch-ms key (backlog merged chronologically on mount) and shown as locale `HH:MM:SS.mmm`; saved/copied logs use ISO-8601 UTC, redacted like the export (#4536, #7017)                                                                                              |
-| **Theme Engine**      | `src/themes/`                      | Dark/Light/System theme management, CSS variable application, xterm.js live re-theming                                                                                                                                                                                                                                             |
-| **Design System**     | `src/components/ui/`               | Shared UI primitives (Button, Input, Field, Select, Modal, Toggle) + Toast feedback hub — token-driven skins over Radix / react-hook-form / sonner. All dialogs and forms compose from these.                                                                                                                                      |
-| **App Store**         | `src/store/appStore.ts`            | Zustand store for UI-local state plus the per-region mirror caches. Backend projection regions own shared state (ADR-14); the store renders from them and routes mutations back as intents                                                                                                                                         |
-| **API Service**       | `src/services/api.ts`              | Tauri command wrappers                                                                                                                                                                                                                                                                                                             |
-| **Event Service**     | `src/services/events.ts`           | Tauri event listeners and dispatcher                                                                                                                                                                                                                                                                                               |
+| Area                 | Location                                                                                                                                        | Responsibility                                                                                                                                                                                 |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Activity bar**     | `src/components/ActivityBar/`                                                                                                                   | View switcher (`activityBarItems.ts`): Connections, File browser, Recent sessions, Workspaces, Automations, Services, Network tools, Plugins; settings wheel menu (incl. **Open Connections**) |
+| **Open Connections** | `src/components/OpenConnections/`                                                                                                               | The one place to inspect and stop every open connection: local sessions, agent connections, sessions on agents, SSH tunnels, SFTP, monitoring. Per-row Kill/Stop and per-section "Stop all…"   |
+| **Sidebar views**    | `src/components/Sidebar/`, `ServicesSidebar/`, `WorkspaceSidebar/`, `AutomationSidebar/`, `RecentSessionsSidebar/`, `NetworkTools/`, `Plugins/` | Connection tree with agent nodes and favourites, file browser, services (tunnels + file servers), workspaces, automations, recent sessions, network tools, plugins                             |
+| **Split view**       | `src/components/SplitView/`                                                                                                                     | Renders the panel tree (`react-resizable-panels`) from the `layout@<clientId>` region; tab drag-and-drop via dnd-kit                                                                           |
+| **Terminal**         | `src/components/Terminal/`                                                                                                                      | xterm.js instances, search, recording, broadcast input                                                                                                                                         |
+| **File editor**      | `src/components/FileEditor/`                                                                                                                    | Monaco editor (Shiki highlighting) for local and remote files                                                                                                                                  |
+| **Remote desktop**   | `src/components/RemoteDesktop/`                                                                                                                 | VNC/RDP canvas view (see [Remote desktop and X11](remote-desktop.md))                                                                                                                          |
+| **Editors**          | `ConnectionEditor/`, `TunnelEditor/`, `ServiceEditor/`, `AutomationEditor/`, `WorkspaceEditor/`                                                 | Tab-hosted editors; connection settings forms are schema-driven via `DynamicForm/` (see [Core](core.md#schema-driven-connection-settings))                                                     |
+| **Settings**         | `src/components/Settings/`                                                                                                                      | Grouped settings categories (`settingsRegistry.ts`), see [Settings navigation](#settings-navigation)                                                                                           |
+| **Design system**    | `src/components/ui/`                                                                                                                            | Shared primitives, see [Design system](#design-system)                                                                                                                                         |
+| **Store**            | `src/store/appStore.ts`, `src/store/slices/`                                                                                                    | Zustand store: UI-local state, per-region mirror caches (`*Bridge.ts`, `useProjected*.ts`), and actions that route mutations to backend intents                                                |
+| **Services**         | `src/services/api.ts`, `events.ts`, `transport/`                                                                                                | Typed Tauri command wrappers, event listeners, and the `ProjectionClient` (Tauri, WebSocket and in-memory transports)                                                                          |
+| **Themes**           | `src/themes/`                                                                                                                                   | Theme engine and built-in themes, see [Theme system](#theme-system)                                                                                                                            |
+| **Frontend plugins** | `src/plugins/`                                                                                                                                  | Experimental JavaScript plugin host, sandboxed (see [Plugins](plugins.md))                                                                                                                     |
+| **Test bridge**      | `src/testbridge/`                                                                                                                               | WebSocket driver the Python system-test harness uses (test builds only, see [Test bridge](../test-bridge.md))                                                                                  |
+| **Log viewer**       | `src/components/LogViewer/`                                                                                                                     | Backend and frontend log entries; frontend code logs through `frontendLog` (`src/utils/frontendLog.ts`), never `console.*`                                                                     |
 
-## Design System
+## Design system
 
-The frontend is built on a shared **design system** (`src/components/ui/`) that keeps every screen visually and behaviorally consistent:
+Every screen composes from the shared design system in `src/components/ui/`:
 
-- **Primitives** — `Button`, `Input`, `Field`, `Select`, `Modal`, `Toggle`: thin, token-driven skins over installed libraries (Radix for `Modal`/`Select`, `@radix-ui/react-switch` for `Toggle`, `react-hook-form` + `zod` for forms). Dialogs and forms compose from these instead of hand-rolling CSS. Editors build their form with `useZodEditorForm` (`src/hooks/useZodEditorForm.ts`). It returns the form, a stable value snapshot, and per-path zod errors that update on the same render as the edit. Each error is wired into its field's `<Field error>`, so a disabled Save always shows its reason. A `Modal` holding unsaved input sets `dirty`, so Escape, a scrim click, the X and `ModalClose` buttons ask through the shared `UnsavedChangesDialog` before discarding.
-- **Feedback** — a `Toast` hub (`src/components/ui/Toast/`, over `sonner`) plus an async `Button` lifecycle (idle → pending → success/error). Every mutating/async action gives immediate feedback; nothing resolves silently.
-- **Tokens** — all visual values come from `src/styles/variables.css` (colors, spacing, radii, shadows, control heights, z-index, transitions). No raw hex, per-component overlays, or ad-hoc scrollbars.
-  - **Spacing scale** — `--spacing-xxs` 2 · `xs` 4 · `xs-sm` 6 · `sm` 8 · `sm-md` 10 · `md` 12 · `lg` 16 · `xl` 24 · `2xl` 32 px. Component `padding`/`margin`/`gap` must use these tokens (enforced by `src/styles/tokenDiscipline.test.ts`); true geometry such as icon clearance or indent alignment goes in a named, commented component custom property (e.g. `--password-toggle-space`).
+- **Primitives**: `Button`, `Input`, `Field`, `Select`, `Combobox`, `Modal`, `ConfirmDialog`,
+  `Toggle`, `Checkbox`, `RadioGroup`, `Menu`, `Tooltip`, `InlineStatus`, `EmptyState` and more.
+  They are thin, token-driven skins over installed libraries: Radix (`Modal`, `Select`, `Toggle`),
+  `react-hook-form` + `zod` (forms), `sonner` (toasts). Editors build their form with
+  `useZodEditorForm` (`src/hooks/useZodEditorForm.ts`): per-path zod errors update on the same
+  render as the edit and are wired into each `<Field error>`, so a disabled Save always shows its
+  reason. A `Modal` holding unsaved input sets `dirty`, so every way of closing it asks through the
+  shared `UnsavedChangesDialog` first.
+- **Feedback**: the changed screen is the feedback (the saved row, the flipped toggle, the async
+  `Button`'s success flash, an `InlineStatus` line). A toast (`src/components/ui/Toast/`) is used
+  only for failures, background events and undo offers; every success/info toast call carries a
+  `// toast-policy:` tag (`toastPolicy.test.ts`).
+- **Tokens**: all visual values come from `src/styles/variables.css`. Spacing uses the scale
+  `--spacing-xxs` 2 · `xs` 4 · `xs-sm` 6 · `sm` 8 · `sm-md` 10 · `md` 12 · `lg` 16 · `xl` 24 ·
+  `2xl` 32 px, enforced by `src/styles/tokenDiscipline.test.ts`.
 
-The system is authoritative: its concept lives at [`docs/concepts/implemented/ui-modernization.html`](concepts/implemented/ui-modernization.html), the rules are in `.claude/CLAUDE.md` (UI / Design System), and the `ui-design` subagent (`.claude/agents/ui-design.md`) enforces them. New UI must compose from the primitives and use tokens only.
+The concept [`ui-modernization.html`](../concepts/implemented/ui-modernization.html) is the source
+of truth; the rules are summarised in `.claude/CLAUDE.md` (UI / Design System).
 
-## Tab Drag-and-Drop Between Panels
+## Tab drag-and-drop between panels
+
+Layout is backend state (`layout@<clientId>`, owned by `LayoutStore` in `src-tauri/src/layout/`).
+A drop dispatches a granular layout intent; the store re-renders from the region's next version.
 
 ```mermaid
 sequenceDiagram
     participant User
-    participant DnD as DnD Kit
-    participant Store as Zustand Store
-    participant Tree as Panel Tree
+    participant DnD as dnd-kit
+    participant Store as layoutSlice
+    participant BE as LayoutStore (backend)
 
-    User->>DnD: Drag tab from Panel A
-    DnD->>DnD: Show ghost overlay + drop zones
-    User->>DnD: Drop on Panel B edge
-    DnD->>Store: moveTabToPanel(tabId, targetPanelId, edge)
-    Store->>Tree: Remove tab from source panel
-    Store->>Tree: Split target panel at edge
-    Store->>Tree: Insert tab in new panel
-    Tree-->>Store: Updated panel tree
-    Store-->>DnD: Re-render layout
+    User->>DnD: Drag tab from panel A, drop on panel B edge
+    DnD->>Store: move / split action
+    Store->>BE: intent (layout.split, layout.addTab, layout.reorderTabs, …)
+    BE-->>Store: layout@<clientId> diff
+    Store-->>DnD: re-render panel tree
 ```
 
-## Terminal Rendering
+## Terminal rendering
 
-- **xterm.js** renders to `<canvas>`, not DOM elements
-- **`@xterm/addon-fit`** handles terminal resize to fill container
-- **`requestAnimationFrame` batching** reduces rendering overhead for high-throughput output
-- Canvas rendering makes DOM-based testing impossible; see [Testing Strategy](testing.md)
+- xterm.js 6 renders through the WebGL addon while a terminal is visible. Engines cap live WebGL
+  contexts (16 in WebKit and WebView2), so `webglRenderer.ts` pools them: a hidden (parked)
+  terminal releases its context and falls back to the DOM renderer, and the least recently shown
+  holder is evicted first. `@xterm/addon-fit` sizes the terminal to its panel.
+- Output arrives as coalesced chunks (see [Output streaming](sessions.md#output-streaming)) and
+  is written in `requestAnimationFrame` batches.
+- Canvas rendering hides cell contents from the DOM, so tests read the buffer through the test
+  bridge instead (see [Testing](../testing.md)).
 
-## Theme System
+## Theme system
 
-termiHub supports three theme modes: **Dark** (VS Code Dark-inspired), **Light** (VS Code Light-inspired), and **System** (auto-detects OS `prefers-color-scheme`).
-
-**Default theme (#7229).** A brand-new profile starts on **System**; an existing profile keeps its look. The rule lives in `SettingsStorage` (`src-tauri/src/connection/settings.rs`):
-
-- A profile is **brand new** when its config dir has no `settings.json` and none of the files a used profile leaves behind (`connections.json`, `workspaces.json`, `last-session.json`, `session-history.json`, `tunnels.json`, `named_credentials.json`). It loads `AppSettings::first_run()` (`theme: "system"`), and the first boot saves it, so the explicit `"system"` is the first-run marker from then on.
-- An existing profile whose `theme` is unset keeps resolving that to **Dark** (frontend `resolveTheme`, backend `startup_appearance`); nothing rewrites it. An explicit choice is always kept.
-
-**No flash at startup (#7229).** A boot script (`boot_theme_script` in `src-tauri/src/window/chrome.rs`, injected into every webview before `index.html` renders) paints the page in the theme it last applied, kept in `localStorage` by `src/themes/bootTheme.ts`, or before that in the saved theme (System resolved through `prefers-color-scheme`). It sets `--boot-bg` (the `index.html` background) and `--bg-primary`; `main.tsx` then applies a System or built-in theme before React renders. On Windows and Linux the native window background and title bar follow the same saved theme (#7187).
+Built-in themes are Dark, Light, Solarized Dark, Solarized Light, High contrast dark and High
+contrast light (`src/themes/`), plus **System** (follows `prefers-color-scheme`) and user-defined
+custom themes (`customThemes.ts`, `ThemeEditor/`). Plugins can contribute themes
+(`pluginThemes.ts`).
 
 ```mermaid
 flowchart LR
@@ -130,73 +124,55 @@ flowchart LR
     D --> E
 ```
 
-The theme engine writes CSS custom properties directly to `:root` via JavaScript — no separate CSS files per theme. When "System" is selected, a `matchMedia` listener auto-switches between Dark and Light when the OS preference changes. The activity bar stays dark in Dark, Light and Solarized Dark (VS Code convention); Solarized Light paints it base2 with dark icons so it matches the cream sidebar and editor (#5853). The High contrast dark and High contrast light themes (#6569) also set `data-contrast="high"` on `:root`, which turns on the stronger chrome in `src/styles/high-contrast.css` (thicker focus ring, outlined hovered rows, a border on every button). They also raise the terminal's per-cell `minimumContrastRatio` floor from 3:1 to 7:1, the same floor Settings ▸ Accessibility ▸ Stronger terminal contrast sets for other themes (`terminalMinContrastRatio` in `src/components/Terminal/terminalContrast.ts`, #6636).
+- The engine (`src/themes/engine.ts`) writes CSS custom properties to `:root`; there are no
+  per-theme stylesheets. With System selected, a `matchMedia` listener switches live.
+- The high-contrast themes also set `data-contrast="high"` (stronger chrome from
+  `src/styles/high-contrast.css`) and raise the terminal's `minimumContrastRatio` floor from 3:1 to
+  7:1, the same floor the Accessibility ▸ Stronger terminal contrast setting applies
+  (`src/components/Terminal/terminalContrast.ts`).
+- **Default theme.** A brand-new profile (no `settings.json` and none of the files a used profile
+  leaves behind) loads `AppSettings::first_run()` with `theme: "system"` (`SettingsStorage`,
+  `src-tauri/src/connection/settings.rs`). A profile whose `theme` is unset resolves to Dark.
+- **No flash at startup.** `boot_theme_script` (`src-tauri/src/window/chrome.rs`) is injected into
+  every webview before `index.html` renders and paints the last applied theme (kept in
+  `localStorage` by `src/themes/bootTheme.ts`). On Windows and Linux the native window background
+  and title bar follow the saved theme.
 
-## Settings navigation (#5561, #5860)
+## Settings navigation
 
-The Settings tab lists its categories in groups by the object a setting is about
-(`CATEGORY_GROUPS` in `src/components/Settings/settingsRegistry.ts`):
+The Settings tab lists categories in groups by what a setting is about (`CATEGORY_GROUPS` in
+`src/components/Settings/settingsRegistry.ts`):
 
 | Group             | Categories                                                                                    |
 | ----------------- | --------------------------------------------------------------------------------------------- |
 | General           | General, Appearance, Accessibility, Keyboard, Open in termiHub, Plugins, Updates              |
 | Terminal          | Terminal, Sessions, Editor                                                                    |
 | Connections       | Connection defaults (SSH user and key, X11, file browser), Serial, Monitoring, External files |
-| Automation        | Schedules (opens the one list, in the Automations sidebar)                                    |
-| Security and data | Security, Safety prompts, Backup & restore, Import & migration                                |
+| Automation        | Schedules, Local programs                                                                     |
+| Security and data | Passwords, Trusted hosts, Safety prompts, Backup & restore, Import & migration                |
 | Advanced (folded) | X server, Portable mode                                                                       |
 
-A category id never changes when it moves between groups, so a deep link
-(`openSettingsTab({ category })`) keeps landing. Search reads `SETTINGS_REGISTRY` only; a setting
-that moved keeps its old home's word as a keyword (`general`, `advanced`, its old name), so it is
-found by its old and its new words. No setting key changed with the regrouping.
+Category ids are stable, so deep links (`openSettingsTab({ category })`) keep working. Search
+reads `SETTINGS_REGISTRY` only; a setting carries the words of related groups as keywords.
 
-## Experimental Features
+## Experimental features
 
-termiHub provides an opt-in mechanism for features that are under active development and not yet ready for general availability.
+One boolean setting, **Allow experimental features** (`experimentalFeaturesEnabled` in
+`AppSettings`, Settings ▸ General, off by default), gates features still under active
+development. They ship in releases without stability guarantees: they may change, break or be
+removed without a migration path.
 
-### Purpose
+- `useExperimentalFeatures()` (`src/hooks/useExperimentalFeatures.ts`) is the single read point.
+- A connection type reporting `capabilities.graphical` is experimental: `buildGatedTypeOptions()`
+  (`src/utils/experimentalTypes.ts`) hides it while the flag is off, and shows it with a "Preview"
+  badge and a note on its limits when on.
+- `EXPERIMENTAL_FEATURE_NAMES` in `src/utils/experimentalSetting.ts` is the list of what is gated
+  and must stay in step with the `useExperimentalFeatures()` callers. Currently:
 
-Experimental features allow work-in-progress functionality to ship in releases without stability guarantees. They may be:
+| Feature                               | Gated entry points                                                          |
+| ------------------------------------- | --------------------------------------------------------------------------- |
+| Remote agents                         | Agent nodes, agent search and agent setup in the Connections sidebar        |
+| RDP and VNC remote desktop            | Graphical connection types in the type picker and connection tree           |
+| The Run local process automation step | Every run entry point, the schedule editor and list (`localProcessGate.ts`) |
 
-- Completely redesigned before reaching stable status
-- Removed without replacement if the direction is abandoned
-- Broken across releases without migration paths
-
-Users opt in explicitly and accept these trade-offs.
-
-### How It Works
-
-A single boolean setting, **Allow experimental features** (`experimentalFeaturesEnabled` in `AppSettings`), gates all experimental UI. It is `false` by default and surfaced in **Settings → General**.
-
-The `useExperimentalFeatures()` hook (`src/hooks/useExperimentalFeatures.ts`) is the single read point for this flag across the frontend:
-
-```typescript
-const experimental = useExperimentalFeatures();
-if (!experimental) return null;
-```
-
-### Marking a Feature as Experimental
-
-**Activity Bar items** — set `experimental: true` on the item definition in `ActivityBar.tsx`. The item is automatically hidden when the flag is off and shown with a " — Experimental" suffix in the right-click context menu when enabled.
-
-**Connection type options** — a type that reports `capabilities.graphical` is experimental. `buildGatedTypeOptions()` in `src/utils/experimentalTypes.ts` omits it while the flag is off; with the flag on the type picker shows its plain name with a neutral "Preview" badge, and selecting it shows a one-line note on its known limits (`previewTypeNote()`, #5873).
-
-**Sidebar sections** — guard the render block with `experimental &&` in `ConnectionList.tsx`.
-
-**Other UI** — guard rendering with `useExperimentalFeatures()`.
-
-### Currently Experimental Features
-
-| Feature      | Entry points gated                                               |
-| ------------ | ---------------------------------------------------------------- |
-| Remote Agent | Connection type dropdown, agent nodes in the Connections sidebar |
-
-### Stability Contract
-
-| Status       | Guarantee                                                   |
-| ------------ | ----------------------------------------------------------- |
-| Stable       | Backward-compatible; breaking changes require deprecation   |
-| Experimental | No guarantees; may change, break, or be removed at any time |
-
-Experimental features may ship in public releases. The flag is not a hidden developer tool — it is a user-visible opt-in that makes the lack of guarantees explicit.
+Frontend (JavaScript) plugins have their own experimental opt-in in Settings ▸ Plugins.
