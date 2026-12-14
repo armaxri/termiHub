@@ -19,6 +19,8 @@ from termihub_harness.os_input import (
 from termihub_harness.os_input.macos import lsappinfo_pid
 from termihub_harness.product_run.finder_drop import (
     AxNode,
+    activation_point,
+    press_point,
     accessibility_reason,
     app_bundle_of,
     app_width_for,
@@ -192,3 +194,18 @@ def test_os_refusals_are_not_tested_never_failed(exc):
                                  RuntimeError("Finder showed no window")])
 def test_drop_failures_stay_failures(exc):
     assert environment_reason(exc) is None
+
+
+def test_press_point_is_the_row_icon_not_the_name():
+    path = ("AXWindow", "AXSplitGroup", "AXScrollArea", "AXOutline", "AXRow", "AXCell")
+    field = AxNode("AXTextField", ("drop",), (1207.0, 173.0, 112.0, 18.0), path)
+    assert press_point(field) == (1196.0, 182.0)
+    icon = AxNode("AXImage", ("drop",), (300.0, 240.0, 64.0, 64.0), ("AXWindow", "AXList"))
+    assert press_point(icon) == (332.0, 272.0)
+
+
+def test_activation_point_is_empty_list_space_below_the_item():
+    field = AxNode("AXTextField", ("drop",), (1207.0, 173.0, 112.0, 18.0), ("AXRow",))
+    assert activation_point(field, (960.0, 73.0, 520.0, 320.0)) == (1263.0, 251.0)
+    # A short window: stays inside it.
+    assert activation_point(field, (960.0, 73.0, 520.0, 160.0)) == (1263.0, 203.0)

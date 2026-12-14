@@ -159,6 +159,31 @@ def pick_item(nodes: Iterable[AxNode], file_name: str, window: Frame) -> Optiona
     return min(candidates, key=rank, default=None)
 
 
+#: Points left of a list row's name where its file icon sits.
+ROW_ICON_OFFSET = 11
+
+
+def press_point(item: AxNode) -> tuple[float, float]:
+    """Where to press to drag ``item`` without starting a rename.
+
+    A press on the name of a selected Finder row starts editing it (the real
+    run on 2026-12-14 left the name in rename mode and no drag began), so in
+    list view the press goes on the row's icon, just left of the name.
+    """
+    x, y, w, h = item.frame or (0.0, 0.0, 0.0, 0.0)
+    if "AXRow" in item.path and item.role in ("AXTextField", "AXStaticText"):
+        return x - ROW_ICON_OFFSET, y + h / 2
+    return frame_center((x, y, w, h))
+
+
+def activation_point(item: AxNode, window: Frame) -> tuple[float, float]:
+    """An empty spot of the Finder list below ``item``: a click there makes Finder
+    active without selecting the file (a selected name would go into rename)."""
+    x, y, w, h = item.frame or (0.0, 0.0, 0.0, 0.0)
+    wx, wy, ww, wh = window
+    return x + w / 2, min(y + h + 60, wy + wh - 30)
+
+
 def frame_center(frame: Frame) -> tuple[float, float]:
     x, y, w, h = frame
     return x + w / 2, y + h / 2

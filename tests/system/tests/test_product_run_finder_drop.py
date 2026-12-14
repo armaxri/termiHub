@@ -45,8 +45,9 @@ from termihub_harness.product_run.finder_drop import (
     app_width_for,
     display_containing,
     display_frames,
+    activation_point,
     environment_reason,
-    frame_center,
+    press_point,
     quote_path,
     retina_monitor,
     slot_beside,
@@ -169,11 +170,13 @@ class TestProductRunFinderDrop(ProductRunUi, OsInputUi, LayoutUi, TerminalUi, Ta
     def _arm_finder(
         self, finder: FinderReveal, left_tab: str
     ) -> tuple[tuple[float, float], ScreenMapper]:
-        """Click the left pane, then the Finder item, and wait for the press point.
+        """Click the left pane, then empty Finder list space; return the press point.
 
         The left pane keeps the keyboard focus, so a drop that went to the
-        focused pane instead of the one under the pointer fails. Clicking the
-        item is what a user does before dragging it; it makes Finder active.
+        focused pane instead of the one under the pointer fails. The click into
+        Finder makes it active without selecting the file: a press on a
+        selected name starts a rename, and no drag begins. The drag then
+        presses on the row's icon (:func:`press_point`).
         """
         osi = self.os_input()
         osi.allow_pid(finder.pid)  # Finder, by PID: the drag source the step opened
@@ -186,7 +189,7 @@ class TestProductRunFinderDrop(ProductRunUi, OsInputUi, LayoutUi, TerminalUi, Ta
         self.evidence(f"Finder window placed at {frame} beside the test window {win}")
         finder.list_view()
         item = finder.wait_item()
-        start = frame_center(item.frame)
+        start = press_point(item)
         owner = osi.owner_at(*start)
         if owner != finder.pid:
             raise pytest.skip.Exception(
@@ -195,7 +198,7 @@ class TestProductRunFinderDrop(ProductRunUi, OsInputUi, LayoutUi, TerminalUi, Ta
             )
         self.evidence(f"Finder item {item.role} {item.names[0]!r} at {item.frame}")
         self.os_click(f"terminal-renderer-{left_tab}", screen=screen)
-        osi.click(*start)
+        osi.click(*activation_point(item, finder.frame() or frame))
         owned = {osi.pid, finder.pid}
         since: list[float] = []
 
