@@ -10,6 +10,11 @@
  * - `services`: SSH tunnels and file servers in the Services sidebar;
  * - `command-palette`: the command palette over the workspace.
  *
+ * One short loop is built from real frames as well: `command-palette-demo`
+ * opens the palette, types a query one key at a time and runs the first match.
+ * Its frames are `frames/command-palette-demo-<theme>-<nn>.png`, which the
+ * script joins into `command-palette-demo-<theme>.gif` and then deletes.
+ *
  * As part of the visual suite, the shots land in
  * `test-results/screens/readme/` and only check that each surface still
  * renders. `scripts/internal/readme-screenshots.sh` runs this spec with
@@ -36,6 +41,9 @@ const OUT_DIR = (() => {
   if (!dir) return join(SCREENS, "readme");
   return isAbsolute(dir) ? dir : join(REPO_ROOT, dir);
 })();
+
+/** What the command palette demo types: it narrows the list to one connection. */
+const PALETTE_QUERY = "router";
 
 const STAMP = "2026-11-30T09:15:00Z";
 
@@ -393,6 +401,16 @@ async function bootWorkspace(
   await settle(page);
 }
 
+/** One frame of a loop: `frames/<name>-<theme>-<nn>.png`, joined into a GIF by the script. */
+async function frame(page: Page, name: string, theme: string, index: number): Promise<void> {
+  await settle(page);
+  await page.waitForTimeout(200);
+  const dir = join(OUT_DIR, "frames");
+  mkdirSync(dir, { recursive: true });
+  const nn = String(index).padStart(2, "0");
+  await page.screenshot({ path: join(dir, `${name}-${theme}-${nn}.png`) });
+}
+
 async function shoot(page: Page, name: string, theme: string): Promise<void> {
   await restPointer(page);
   await settle(page);
@@ -457,6 +475,31 @@ for (const theme of THEMES) {
       const palette = page.locator(id("command-palette"));
       await palette.waitFor();
       await shoot(page, "command-palette", theme);
+    });
+
+    test("command palette demo: type a query and run the first match", async ({ page }) => {
+      const demo = "command-palette-demo";
+      await bootWorkspace(page, theme);
+      await showSidebar(page, "connections");
+      await restPointer(page);
+      let index = 0;
+      await frame(page, demo, theme, index++);
+      await page.evaluate(() => {
+        const state = window.__visual.store.getState() as unknown as {
+          setCommandPaletteOpen(open: boolean): void;
+        };
+        state.setCommandPaletteOpen(true);
+      });
+      const palette = page.locator(id("command-palette"));
+      await palette.waitFor();
+      await frame(page, demo, theme, index++);
+      for (const key of PALETTE_QUERY) {
+        await page.keyboard.type(key);
+        await frame(page, demo, theme, index++);
+      }
+      await page.keyboard.press("Enter");
+      await expect(palette).toBeHidden();
+      await frame(page, demo, theme, index++);
     });
   });
 }
