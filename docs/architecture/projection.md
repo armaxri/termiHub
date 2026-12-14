@@ -1,47 +1,104 @@
-# projection
+# Projection Model
 
-## State Management
+All shared UI state lives in the backend as **projection regions**. The frontend renders from
+them and sends every mutation back as an **intent**. A WebView reload, a crash screen or a second
+window re-subscribes and sees the same truth. Decision record:
+[ADR-14](../architecture.md#adr-14-backend-projection-regions-are-the-single-source-of-ui-state).
 
-> **Authority note.** Frontend state authority has been **inverted onto backend projection regions**
-> (see [ADR-14](#adr-14-backend-projection-regions-as-the-single-source-of-ui-state-strangler-migration)).
-> The Zustand store below is now largely a **render cache** fed from server-authoritative projections
-> with mutations routed back as intents; it is no longer the source of truth for the migrated domains.
+```mermaid
+sequenceDiagram
+    participant UI as Component
+    participant Bridge as Region bridge<br/>(src/store/*Bridge.ts)
+    participant PC as ProjectionClient
+    participant Proj as Projector<br/>(src-tauri/src/projection)
+    participant Store as Domain store<br/>(ProjectedStore)
 
-The frontend uses a single **Zustand** store (`src/store/appStore.ts`) managing:
+    UI->>Bridge: subscribe
+    Bridge->>PC: subscribe(region)
+    PC->>Proj: projection_subscribe
+    Proj->>Store: snapshot()
+    Proj-->>PC: { version, view }
+    UI->>Bridge: action
+    Bridge->>Bridge: optimistic overlay (optional)
+    Bridge->>PC: dispatch(intent)
+    PC->>Proj: intent_dispatch
+    Proj->>Store: apply intent (region lock)
+    Proj-->>PC: IntentAck
+    Proj-->>PC: diff (version n → n+1) to every subscriber
+    PC->>Bridge: apply diff, drop overlay
+    Bridge-->>UI: re-render
+```
 
-- **Panel layout** — Recursive tree of horizontal/vertical splits with customizable layout (activity bar position, sidebar position, visibility, status bar)
-- **Tab state** — Active tab, dirty flags, per-tab colors, CWD tracking
-- **Connection/folder persistence** — Saved connections, folder hierarchy, and external connection file references
-- **Remote agents** — Agent definitions, connection state (disconnected/connecting/connected/reconnecting), capabilities
-- **Sidebar** — Active view, collapsed state
-- **SFTP sessions** — File browser state per SSH connection
-- **SSH tunnels** — Tunnel definitions, status, and statistics
-- **Connection types** — Registry of available `ConnectionTypeInfo` from the backend (schemas, capabilities)
-- **Theme** — Active theme (dark/light/system), resolved theme for OS auto-detection
-- **Credential store** — Storage mode (master password/none), lock state
+## Substrate
 
-`appStore.ts` is only the composition root (ARCH-001/FES-011, #2881). It spreads the domain slices
-from `src/store/slices/` into one store, keeps `reclaimSession` inline (the takeover audit pins that
-call site), and re-exports the shared helpers. The helpers live in their own modules:
-`layoutHelpers.ts`, `tabQueries.ts`, `windowHelpers.ts`, `restoreHelpers.ts` and
-`reconnectHelpers.ts`. The startup subscriptions live in `storeSubscriptions.ts`.
+- **Backend** (`src-tauri/src/projection/`): transport-neutral, no Tauri dependency. A domain
+  implements `ProjectedStore` (`region.rs`), a pure `snapshot()` of its render-ready view. The
+  projector applies an intent once under the region's own lock, bumps the region version once,
+  computes one RFC 6902 diff (`json_patch`) and fans it out to every subscriber. Intents are
+  routed through a `HandlerRegistry` built at boot (`register_all_projection_intents`).
+- **Commands** (`src-tauri/src/commands/projection.rs`): `projection_subscribe` (returns a
+  snapshot), `projection_unsubscribe`, `projection_resync`, `intent_dispatch` (returns an
+  `IntentAck`). Diffs arrive as events.
+- **Frontend** (`src/services/transport/`): `ProjectionClient` keeps `{ version, view }` per
+  region, applies diffs in order, detects a gap (`baseVersion !== version`) and resyncs. Its
+  transport is Tauri IPC (`TauriTransport`), a WebSocket (`WebSocketTransport`, for the test
+  bridge) or in memory (tests).
+- **Bridges** (`src/store/*Bridge.ts`, `useProjected*.ts`): one per domain; they hold the region
+  cache, expose it to components, and turn store actions into intents. An optimistic overlay lets
+  the dispatching client show its own change at once; the fold is version-gated and dropped when
+  the authoritative diff arrives, so nothing is applied twice.
 
-No slice imports `appStore.ts` at runtime, which `sliceImportCycle.test.ts` enforces. A helper
-that needs the live store reads it through `appStoreHandle.ts`, which `appStore.ts` binds right
-after `create`.
+## Regions
 
-## Projection client identity (window binding)
+| Region                      | Scope             | Owner                                          | Written by                                                         |
+| --------------------------- | ----------------- | ---------------------------------------------- | ------------------------------------------------------------------ |
+| `session-lifecycle`         | shared            | `src-tauri/src/session_projection/`            | `session.*` intents and backend events; owns the reconnect redrive |
+| `agents`                    | shared            | `src-tauri/src/agents_projection/`             | `agents.*` intents and agent-manager events                        |
+| `connections`               | shared            | `src-tauri/src/connections_projection/`        | The connection persist commands only (no intents), see below       |
+| `settings`                  | shared            | `src-tauri/src/settings_projection/`           | `settings.*` intents                                               |
+| `system-monitors`           | shared            | `src-tauri/src/system_monitor_projection/`     | The monitoring controller (stats and history)                      |
+| `transfers`                 | shared            | `src-tauri/src/transfers_projection/`          | Transfer progress events folded by the backend                     |
+| `tunnels`                   | shared            | `src-tauri/src/tunnel/projection.rs`           | Tunnel intents, status changes and the 1 Hz stats tick             |
+| `services`                  | shared            | `src-tauri/src/embedded_servers/projection.rs` | Embedded-server commands (see [Services](services.md))             |
+| `plugin-sandbox`            | shared, read-only | `src-tauri/src/plugin_sandbox_projection/`     | A publisher that re-snapshots the plugin host every second         |
+| `layout@<clientId>`         | per window        | `src-tauri/src/layout/` (`LayoutStore`)        | `layout.*` intents; the only writer of the panel tree              |
+| `restore-cohort@<clientId>` | per window        | `src-tauri/src/restore_cohort_projection/`     | Session-restore intents                                            |
+| `file-browser@<clientId>`   | per window        | `src-tauri/src/file_browser_projection/`       | File-browser intents                                               |
+| `broadcast@<clientId>`      | per window        | `src-tauri/src/broadcast_projection/`          | Broadcast-input intents                                            |
+| `workflow-run@<clientId>`   | per window        | `src-tauri/src/workflow_projection/`           | Automation-run intents and run events                              |
 
-Every projection intent and subscription carries a `clientId` — the fan-out / audit identity and
-the key of client-scoped regions such as `layout@<clientId>` (see ADR-14). That field is asserted by
-the webview, so on its own it proves nothing. Since multi-window (#1900), each window is a separate
-JavaScript context, and nothing in the payload would stop window B from dispatching an intent as
-window A's client or subscribing to A's private regions (audit finding TAURI-012, #3444).
+Shared regions are seeded at boot (`seed_projection_regions` in `src-tauri/src/boot/mod.rs`);
+client-scoped regions are created on first subscribe. Test builds also seed a `diag.counter`
+region. `scripts/internal/check-adr14-regions.mjs` checks the list in ADR-14 against the code.
 
-The backend therefore **binds each `clientId` to the calling principal** in
-`ClientIdentities` (`src-tauri/src/projection/identity.rs`). On desktop the principal is the invoking
-`WebviewWindow` label (`main`, `win-N`), supplied server-side by Tauri and not forgeable by page
-script; a future remote-client transport must supply the authenticated connection id instead.
+**`connections` has no intents.** The persist commands are its single writer: each writes
+`connections.json` and folds the disk view into the region inside one `commit` choke point
+(`commands/connection.rs`), whatever the outcome, so the region always equals disk. For instant
+feedback the bridge layers a client-local overlay (`persistWithOverlay`) that is dropped once the
+persist settles and `ProjectionClient.catchUp()` reaches the backend's version. An added row is
+previewed under a client id; `save_connection` echoes `optimistic id → persisted id` in the
+region's `savedAs` map in the same fold, so the overlay yields to the saved row whichever arrives
+first.
+
+## Frontend store
+
+`src/store/appStore.ts` is the composition root: it spreads the domain slices from
+`src/store/slices/` into one Zustand store and re-exports shared helpers (`layoutHelpers.ts`,
+`tabQueries.ts`, `windowHelpers.ts`, `restoreHelpers.ts`, `reconnectHelpers.ts`). Startup
+subscriptions live in `storeSubscriptions.ts`. No slice imports `appStore.ts` at runtime
+(`sliceImportCycle.test.ts`); a helper that needs the live store reads it through
+`appStoreHandle.ts`.
+
+The store holds only UI-local state (dialogs, focus, search, zoom, drafts, …) and the region
+caches. Anything another window or a reload must see belongs in a region.
+
+## Client identity and window binding
+
+Every intent and subscription carries a `clientId`: the fan-out and audit identity, and the key of
+client-scoped regions. It is asserted by the WebView, so the backend binds each `clientId` to the
+calling principal in `ClientIdentities` (`src-tauri/src/projection/identity.rs`). On the desktop
+the principal is the invoking `WebviewWindow` label (`main`, `win-N`), supplied by Tauri and not
+forgeable by page script.
 
 ```mermaid
 flowchart LR
@@ -51,79 +108,43 @@ flowchart LR
     C -->|"bound to another window"| R["reject: client_identity_mismatch<br/>(logged)"]
 ```
 
-- **Trust-on-first-use binding.** The frontend mints unguessable `client-<ulid>` ids per bridge; the
-  first window to use an id owns it. A window may mint any number of ids, but can only ever act as
-  its own.
-- **Enforcement points** (`src-tauri/src/commands/projection.rs`): `intent_dispatch` rejects an
-  intent whose `clientId` belongs to another window before any handler runs;
-  `projection_subscribe` requires the asserted `clientId` and, for a client-scoped region
-  (`<domain>@<clientId>`), the region's client to be the caller's; `projection_resync` and
-  `projection_unsubscribe` apply the same region rule, and unsubscribe detaches only the caller's
-  own subscriptions. A resubscribe with a reused subscription id replaces only the same client's
-  subscription, so one window cannot evict another's diff stream.
-- **Shared regions stay shared.** Regions without an `@` suffix (`connections`, `settings`,
-  `tunnels`, …) are app-wide authority that every window legitimately reads and mutates; windows are
-  the same trusted application code, so no per-window policy applies to them.
-- **Lifecycle.** When a window is destroyed its bindings are released and its subscriptions
-  detached.
-- **Wire compatibility.** The frontend still sends `clientId`; it is validated, not trusted.
-  Rejections surface as a rejected `IntentAck` or a `{ code, message }` command error.
+- **Trust on first use.** The frontend mints unguessable `client-<ulid>` ids; the first window to
+  use an id owns it. A window may mint many ids but can only act as itself.
+- **Enforcement** (`commands/projection.rs`): `intent_dispatch` rejects an intent whose `clientId`
+  belongs to another window before any handler runs; `projection_subscribe`, `projection_resync`
+  and `projection_unsubscribe` require a client-scoped region to belong to the caller.
+  Unsubscribing or resubscribing with a reused subscription id affects only the caller's own
+  subscriptions.
+- **Shared regions stay shared.** Regions without `@` are app-wide; every window reads and
+  mutates them.
+- **Lifecycle.** A destroyed window's bindings are released and its subscriptions detached.
 
-**Threat model.** The webview is trusted application code — this is not a defence against a
-compromised renderer, which could invoke any command. It guarantees that multiple windows cannot
-impersonate each other through the projection substrate. Frontend plugins run sandboxed in a Web
-Worker (#2136, default-off) with no Tauri IPC access; even code that reached IPC from inside a window
-would act only under that window's label and could not assume another window's identity. Before a
-remote-client transport ships, it must derive the principal from its authenticated session and add
-an authorization policy for shared regions — the substrate does not authenticate transports itself.
+**Threat model.** The WebView is trusted application code; this does not defend against a
+compromised renderer, which could invoke any command. It guarantees that windows cannot
+impersonate each other through the projection substrate. Frontend plugins run in a Web Worker with
+no IPC access (see [Plugins](plugins.md)). A future remote-client transport must derive the
+principal from its authenticated connection and add an authorization policy for shared regions.
 
-## Incremental projection publish (PERF-006)
+## Incremental publish
 
-The default publish re-serializes a whole region and diffs it against the last emitted view
-(`Projector::publish_with`) — O(region) per fold, so a per-entry stream over N entries is O(N²).
-Regions with a hot per-entry fold instead publish through `Projector::publish_delta`: the store
-tracks which entries each fold touched, the publish drains just those (inside the region lock,
-the pattern from #3788) and diffs a **reduced** view. This is correct only because the reduced diff is
-**byte-identical** to the whole-region diff: `json_patch` visits object keys in sorted order and each
-key's ops depend only on that key's own subtrees, so dropping untouched keys from both sides drops
-no ops and reorders none. Arrays are diffed index by index (an insert, remove or reorder shifts
-every later index), so an ordered array is never reduced.
+The default publish (`Projector::publish_with`) re-serializes the whole region and diffs it
+against the last emitted view, which is O(region) per change. Regions with a hot per-entry fold
+publish through `Projector::publish_delta` instead: the store tracks which entries a fold touched,
+and the publish diffs a reduced view of just those (inside the region lock).
 
-Every incremental region carries the same three-layer proof: a debug-build cross-check against the
-whole-region diff (a mismatch is logged, resynced to the whole diff, and panics under `cfg(test)`),
-equivalence tests over each fold shape, and the pre-existing projection tests.
+This is exact, not approximate: `json_patch` visits object keys in sorted order and each key's
+operations depend only on that key's subtree, so dropping untouched keys from both sides drops no
+operation and reorders none. Arrays are diffed by index, so an ordered array is never reduced.
+Each incremental region has a debug-build cross-check against the whole-region diff (a mismatch is
+logged, resynced, and panics in tests), plus equivalence tests over each fold shape.
 
-| Region              | Publish                     | Why                                                            |
-| ------------------- | --------------------------- | -------------------------------------------------------------- |
-| `system-monitors`   | incremental                 | keyed maps; the history ring is append-only (#3204)            |
-| `session-lifecycle` | incremental                 | one keyed map                                                  |
-| `transfers`         | incremental                 | one keyed map + a scalar                                       |
-| `agents`            | hybrid (#2888)              | keyed maps reduced per agent id; ordered `agents` list whole   |
-| `connections`       | whole-snapshot, by decision | single whole-view writer from disk; ordered arrays (see below) |
-| `plugin-sandbox`    | whole-snapshot, polled      | read-only; re-snapshots the plugin host every second (#4188)   |
-| `tunnels`           | hybrid (#4574)              | 1 Hz stats tick patches `states.<id>.stats`; rest whole        |
-| `services`          | whole-snapshot, by decision | a short list; 1 Hz only while a server runs (#6028)            |
-
-- **`agents` (hybrid).** The view holds the ordered `agents` list plus the `sessions`,
-  `definitions` and `folders` maps. The three maps are keyed by agent id, so a definition, folder
-  or session fold re-serializes and diffs only that agent's entries. The ordered `agents` list is carried and diffed
-  whole whenever a fold touches it (add, remove, reorder, status, settings), exactly as before.
-  Cross-entry folds stay inside one agent id (`delete_folder` reparents that agent's definitions),
-  and whole-list folds (`reflect_saved_agents`, `replace`) mark every old and new key.
-- **`connections` (whole-snapshot).** The region's only writer refolds the manager's whole unified
-  view from disk after every persist (#2831, #3960) and replaces the store. That fold never learns
-  which rows changed, so finding the change means comparing every row — which is the whole-region
-  diff. Both collections are ordered arrays, the `savedAs` echo map (#3961) is small and bounded,
-  the disk re-read dominates the in-memory diff, and the fold runs once per user-driven persist
-  rather than on a per-entry stream. Incrementalizing it would add risk for no measurable win.
-- **`tunnels` (hybrid).** Status and config changes rebuild and diff the whole view
-  (`publish_tunnels`). The 1 Hz live-stats tick (desktop stats emitter and agent `tunnel.status`
-  poller) changes only per-tunnel counters, so `publish_tunnel_stats` reads the samples under the
-  region lock and patches just `states.<id>.stats` for tunnels the view already shows as
-  `connected` — the only status that carries live stats — leaving everything else to the next
-  full publish.
-- **`plugin-sandbox` (polled whole-snapshot).** Each native plugin's sandbox status (isolation,
-  runner process state, recent bridge denials) lives in the plugin host and changes on runner
-  threads (a crash, a respawn, an idle reap, a denial). A background publisher re-snapshots the host
-  once a second and on every plugin command; the projector emits a diff only when the small view
-  changed, so an idle app sends nothing. The region has no intents.
+| Region              | Publish                | Why                                                                                                                 |
+| ------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `system-monitors`   | incremental            | Keyed maps; the history ring is append-only                                                                         |
+| `session-lifecycle` | incremental            | One keyed map                                                                                                       |
+| `transfers`         | incremental            | One keyed map and a scalar                                                                                          |
+| `agents`            | hybrid                 | `sessions`, `definitions` and `folders` maps reduced per agent id; the ordered `agents` list whole                  |
+| `tunnels`           | hybrid                 | The 1 Hz stats tick patches only `states.<id>.stats` of connected tunnels; the rest whole                           |
+| `connections`       | whole snapshot         | Its single writer refolds the whole view from disk after each persist, so the change set is unknown; ordered arrays |
+| `services`          | whole snapshot         | A short list; 1 Hz only while a server runs                                                                         |
+| `plugin-sandbox`    | whole snapshot, polled | Re-snapshotted every second; a diff is emitted only when the small view changed                                     |
