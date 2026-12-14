@@ -30,6 +30,7 @@ mod audio;
 mod cert;
 mod channel_limits;
 mod clipboard;
+mod cliprdr_channel;
 mod dib;
 mod drive;
 mod failure;

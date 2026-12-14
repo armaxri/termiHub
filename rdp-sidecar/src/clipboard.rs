@@ -389,6 +389,10 @@ pub struct SidecarClipboardBackend {
     /// negotiated; when the server declines, a remote file copy is not offered
     /// at all — its bytes could never be fetched (#4004).
     file_streams: bool,
+    /// Whether both peers set `CB_CAN_LOCK_CLIPDATA`, so a File Contents
+    /// Request's `clipDataId` names a real lock. The sidecar never advertises
+    /// it, so this stays `false`; [`crate::cliprdr_channel`] reads it (#7518).
+    clip_data_locking: bool,
     /// Files from the current remote copy still awaiting download.
     download_queue: VecDeque<PlannedDownload>,
     /// The single download currently in flight (one at a time keeps the memory
@@ -523,6 +527,7 @@ impl SidecarClipboardBackend {
                 queued_image_format: None,
                 download_dir,
                 file_streams: true,
+                clip_data_locking: false,
                 download_queue: VecDeque::new(),
                 active_download: None,
                 asked_early: Vec::new(),
@@ -540,6 +545,16 @@ impl SidecarClipboardBackend {
             },
             rx,
         )
+    }
+
+    /// Whether clipboard data locking was negotiated (#7518).
+    pub fn clip_data_locking(&self) -> bool {
+        self.clip_data_locking
+    }
+
+    #[cfg(test)]
+    pub fn set_clip_data_locking_for_test(&mut self, negotiated: bool) {
+        self.clip_data_locking = negotiated;
     }
 
     /// Enable (or disable) remote→host delayed rendering (#1793). When on, a
@@ -1453,6 +1468,8 @@ impl CliprdrBackend for SidecarClipboardBackend {
         trace!(?capabilities, "cliprdr negotiated capabilities");
         self.file_streams =
             capabilities.contains(ClipboardGeneralCapabilityFlags::STREAM_FILECLIP_ENABLED);
+        self.clip_data_locking =
+            capabilities.contains(ClipboardGeneralCapabilityFlags::CAN_LOCK_CLIPDATA);
         if self.uses_file_clipboard() && !self.file_streams {
             warn!("server declined CLIPRDR file streams; clipboard files are unavailable");
         }
