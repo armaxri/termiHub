@@ -418,7 +418,12 @@ pub fn save_settings<R: Runtime>(
     // Keep a copy for the live consumers that react to a saved setting.
     let applied = settings.clone();
     commit(&app, &[Fold::Settings], || {
-        manager.save_settings(settings).map_err(config_error)
+        manager.save_settings(settings).map_err(|e| {
+            // The toast shows only the outer context ("Failed to persist
+            // settings"); log the whole chain, down to the OS error (#6353).
+            tracing::warn!("Saving settings failed: {e:#}");
+            config_error(e)
+        })
     })?;
     // "Stop X Server When Idle" takes effect immediately (#4326).
     crate::terminal::xserver::apply_settings(&app, &applied);
