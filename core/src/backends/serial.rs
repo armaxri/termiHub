@@ -489,9 +489,10 @@ impl WriteTrace {
 
 /// Settings key that marks a connect as the **reopen** of a port that dropped
 /// (#7509). The reconnect paths set it ([`mark_reopen_after_drop`]): the agent's
-/// in-place reopen and the desktop's direct-serial redrive. It is never shown or
-/// saved; [`Serial::connect`](ConnectionType::connect) reads it to flush the
-/// output queue of the reopened port (see [`flush_output_after_reopen`]).
+/// in-place reopen and the desktop's direct-serial redrive. It is not part of
+/// the settings schema, so no form shows it; [`Serial::connect`](ConnectionType::connect)
+/// reads it to flush the reopened port's output queue before the first write
+/// (a Linux FTDI driver workaround, see `prepare_opened_port`).
 pub const REOPEN_AFTER_DROP_KEY: &str = "reopenAfterDrop";
 
 /// Mark `settings` as the reopen of a port that dropped (#7509).
