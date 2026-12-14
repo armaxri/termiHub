@@ -253,6 +253,29 @@ describe("TransferView with no remote open (#7328)", () => {
     );
     expect(q("transfer-view-connect-list")).toBeNull();
   });
+
+  it("offers a new connection when nothing is open or saved to browse (#7547)", async () => {
+    seedConnectionsRegion({ connections: [shell] });
+    const original = useAppStore.getState().openConnectionEditorTab;
+    const openConnectionEditorTab = vi.fn();
+    useAppStore.setState({ openConnectionEditorTab });
+    await render();
+    const button = q("transfer-view-new-connection") as HTMLButtonElement;
+    expect(button.textContent).toBe("New connection…");
+    await act(async () => button.click());
+    useAppStore.setState({ openConnectionEditorTab: original });
+    expect(openConnectionEditorTab).toHaveBeenCalledWith("new");
+    // Off, the arrows say why in their names (#7547).
+    expect(q("transfer-view-copy-to-remote")?.getAttribute("aria-label")).toBe(
+      "Copy selected local items to the remote folder: Open a remote connection first"
+    );
+  });
+
+  it("offers no new connection while saved connections can be connected", async () => {
+    await render();
+    expect(q("transfer-view-connect-list")).not.toBeNull();
+    expect(q("transfer-view-new-connection")).toBeNull();
+  });
 });
 
 describe("setTransferViewRemote (#7071)", () => {

@@ -47,6 +47,7 @@ from termihub_harness.product_run.december_features import (
     NARROW_WINDOW,
     conflict_prompt_problems,
     empty_remote_problems,
+    idle_copy_arrow_problems,
     pane_fit_problems,
 )
 from termihub_harness.product_run.ssh_steps import SshPhaseUi
@@ -56,7 +57,9 @@ NO_REMOTE = "transfer-view-no-remote"
 REMOTE_PICKER = "transfer-view-remote-picker"
 CONNECT_REMOTE = "transfer-view-connect-remote"
 CONNECT_LIST = "transfer-view-connect-list"
+NEW_CONNECTION = "transfer-view-new-connection"
 COPY_TO_REMOTE = "transfer-view-copy-to-remote"
+COPY_TO_LOCAL = "transfer-view-copy-to-local"
 REPLACE_DIALOG = "transfer-view-replace-dialog"
 REPLACE_CONFIRM = "transfer-view-replace-confirm"
 REPLACE_CANCEL = "transfer-view-replace-cancel"
@@ -113,6 +116,18 @@ def test_grade_the_empty_remote_says_what_to_do():
     assert empty_remote_problems(notice, local_rows=4, has_action=True) == []
     problems = empty_remote_problems(None, local_rows=0, has_action=False)
     assert len(problems) == 3
+
+
+def test_grade_idle_copy_arrows_are_off_and_say_why():
+    reason = "Copy selected local items to the remote folder: Open a remote connection first"
+    assert idle_copy_arrow_problems({"→": (True, reason)}) == []
+    problems = idle_copy_arrow_problems(
+        {"→": (False, "Copy selected local items to the remote folder"), "←": (True, "Copy")}
+    )
+    assert problems == [
+        "the → arrow is enabled with nothing to copy to",
+        "the ← arrow is off but does not say why: 'Copy'",
+    ]
 
 
 def test_grade_the_conflict_prompt_names_the_file_and_can_be_cancelled():
@@ -185,6 +200,9 @@ class TestProductRunTransferView(
             what=f"the {side} pane to enter {target.name}",
         )
 
+    def _is_disabled(self, testid: str) -> bool:
+        return self.driver.get_attribute(testid, "disabled") is not None
+
     def _dialog_text(self) -> Optional[str]:
         if not self.driver.exists(REPLACE_DIALOG):
             return None
@@ -217,12 +235,23 @@ class TestProductRunTransferView(
             self.wait_for_transfer_pane_row("local", CONFLICT_FILE)
             self.clear_transfer_pane_filter("local")
             notice = self.driver.get_text(NO_REMOTE)
+            # A disabled picker offers nothing to click (#7547).
             actions = [
-                t for t in (REMOTE_PICKER, CONNECT_REMOTE, CONNECT_LIST) if self.driver.exists(t)
+                t
+                for t in (REMOTE_PICKER, CONNECT_REMOTE, CONNECT_LIST, NEW_CONNECTION)
+                if self.driver.exists(t)
+                and not (t == REMOTE_PICKER and self._is_disabled(REMOTE_PICKER))
             ]
+            arrows = {
+                name: (self._is_disabled(tid), self.driver.get_attribute(tid, "aria-label"))
+                for name, tid in (("→", COPY_TO_REMOTE), ("←", COPY_TO_LOCAL))
+            }
             rows = self._local_rows()
-            self.evidence(f"notice: {notice!r}; actions: {actions}; local rows: {rows}")
+            self.evidence(
+                f"notice: {notice!r}; actions: {actions}; arrows: {arrows}; local rows: {rows}"
+            )
             problems = empty_remote_problems(notice, local_rows=rows, has_action=bool(actions))
+            problems += idle_copy_arrow_problems(arrows)
             assert not problems, problems
         self.close_all_tabs()
 

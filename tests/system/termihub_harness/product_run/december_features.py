@@ -157,6 +157,22 @@ def empty_remote_problems(notice: Optional[str], *, local_rows: int, has_action:
     return problems
 
 
+def idle_copy_arrow_problems(arrows: Mapping[str, tuple[bool, Optional[str]]]) -> list[str]:
+    """Without a remote each copy arrow is off and its name says why (#7547).
+
+    ``arrows`` maps an arrow's name to ``(disabled, aria_label)``. The label of
+    an arrow that is off carries the reason after a colon, like the remote
+    desktop's Files button (#7527).
+    """
+    problems = []
+    for name, (disabled, label) in arrows.items():
+        if not disabled:
+            problems.append(f"the {name} arrow is enabled with nothing to copy to")
+        elif not label or ":" not in label or not label.split(":", 1)[1].strip():
+            problems.append(f"the {name} arrow is off but does not say why: {label!r}")
+    return problems
+
+
 def conflict_prompt_problems(
     message: Optional[str], name: str, *, has_replace: bool, has_cancel: bool
 ) -> list[str]:
