@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { Tooltip } from "@/components/ui/Tooltip";
+import { Tooltip, TooltipProvider } from "@/components/ui/Tooltip";
 import { StatusDot } from "@/components/ui/StatusDot";
 import type { Attention } from "@/utils/attention";
 import { SettingsNavStrip, type CategoryItem } from "./SettingsNavStrip";
@@ -154,8 +154,22 @@ export function SettingsNav<T extends string = string>({
     );
     // A labelled tab says its name already; its tooltip would only repeat it.
     // Kept mounted (closed) rather than disabled, so the tab keeps its focus.
-    return isCompact && !overflowed ? (
-      <Tooltip key={cat.id} content={cat.label} side="bottom" open={labelled ? false : undefined}>
+    if (isCompact && !overflowed) {
+      return (
+        <Tooltip
+          key={cat.id}
+          content={mark ? `${cat.label} · ${mark.label}` : cat.label}
+          side="bottom"
+          open={labelled && !mark ? false : undefined}
+        >
+          {tab}
+        </Tooltip>
+      );
+    }
+    // A wide tab shows its name, but the dot alone does not say what waits
+    // (settings-1, #7524): its tooltip names the mark.
+    return mark && !overflowed ? (
+      <Tooltip key={cat.id} content={mark.label} side="right">
         {tab}
       </Tooltip>
     ) : (
@@ -179,16 +193,20 @@ export function SettingsNav<T extends string = string>({
   }
 
   if (!grouped) {
+    // Own provider, as the compact strip has: the wide tabs' mark tooltips
+    // (#7524) must not depend on the host mounting one.
     return (
-      <div
-        className="settings-nav"
-        role="tablist"
-        aria-label="Settings categories"
-        ref={navRef as React.RefObject<HTMLDivElement>}
-        data-testid="settings-category-nav"
-      >
-        {categories.map((cat) => renderItem(cat))}
-      </div>
+      <TooltipProvider>
+        <div
+          className="settings-nav"
+          role="tablist"
+          aria-label="Settings categories"
+          ref={navRef as React.RefObject<HTMLDivElement>}
+          data-testid="settings-category-nav"
+        >
+          {categories.map((cat) => renderItem(cat))}
+        </div>
+      </TooltipProvider>
     );
   }
 
@@ -202,74 +220,76 @@ export function SettingsNav<T extends string = string>({
     });
 
   return (
-    <nav
-      className="settings-nav settings-nav--grouped"
-      aria-label="Settings categories"
-      ref={navRef}
-      data-testid="settings-category-nav"
-    >
-      {groups.map((group) => {
-        const open = isGroupOpen(group);
-        const items = group.categories.flatMap((id) => {
-          const cat = byId.get(id);
-          return cat ? [cat] : [];
-        });
-        if (items.length === 0) return null;
-        const headingId = `settings-navgroup-${group.id}`;
-        // Forced open (active or matched item inside): the toggle cannot fold it.
-        const forced = open && !openedGroups.has(group.id);
-        return (
-          <div key={group.id} className="settings-nav__group">
-            {group.collapsible ? (
-              <button
-                type="button"
-                id={headingId}
-                className="settings-nav__group-label settings-nav__group-toggle"
-                aria-expanded={open}
-                aria-disabled={forced || undefined}
-                onClick={() => !forced && toggleGroup(group.id)}
-                data-testid={`settings-navgroup-${group.id}-toggle`}
-              >
-                <ChevronRight
-                  size={ICON_SIZE.xs}
-                  aria-hidden="true"
-                  className={`settings-nav__group-chevron ${open ? "settings-nav__group-chevron--open" : ""}`}
-                />
-                <span className="settings-nav__group-name">
+    <TooltipProvider>
+      <nav
+        className="settings-nav settings-nav--grouped"
+        aria-label="Settings categories"
+        ref={navRef}
+        data-testid="settings-category-nav"
+      >
+        {groups.map((group) => {
+          const open = isGroupOpen(group);
+          const items = group.categories.flatMap((id) => {
+            const cat = byId.get(id);
+            return cat ? [cat] : [];
+          });
+          if (items.length === 0) return null;
+          const headingId = `settings-navgroup-${group.id}`;
+          // Forced open (active or matched item inside): the toggle cannot fold it.
+          const forced = open && !openedGroups.has(group.id);
+          return (
+            <div key={group.id} className="settings-nav__group">
+              {group.collapsible ? (
+                <button
+                  type="button"
+                  id={headingId}
+                  className="settings-nav__group-label settings-nav__group-toggle"
+                  aria-expanded={open}
+                  aria-disabled={forced || undefined}
+                  onClick={() => !forced && toggleGroup(group.id)}
+                  data-testid={`settings-navgroup-${group.id}-toggle`}
+                >
+                  <ChevronRight
+                    size={ICON_SIZE.xs}
+                    aria-hidden="true"
+                    className={`settings-nav__group-chevron ${open ? "settings-nav__group-chevron--open" : ""}`}
+                  />
+                  <span className="settings-nav__group-name">
+                    {group.label}
+                    {/* Folded, it says what it holds (#5860, G-007). */}
+                    {!open && (
+                      <span
+                        className="settings-nav__group-contents"
+                        data-testid={`settings-navgroup-${group.id}-contents`}
+                      >
+                        {items.map((c) => c.label).join(", ")}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              ) : (
+                <div
+                  id={headingId}
+                  className="settings-nav__group-label"
+                  data-testid={`settings-navgroup-${group.id}`}
+                >
                   {group.label}
-                  {/* Folded, it says what it holds (#5860, G-007). */}
-                  {!open && (
-                    <span
-                      className="settings-nav__group-contents"
-                      data-testid={`settings-navgroup-${group.id}-contents`}
-                    >
-                      {items.map((c) => c.label).join(", ")}
-                    </span>
-                  )}
-                </span>
-              </button>
-            ) : (
+                </div>
+              )}
               <div
-                id={headingId}
-                className="settings-nav__group-label"
-                data-testid={`settings-navgroup-${group.id}`}
+                role="tablist"
+                aria-orientation="vertical"
+                aria-labelledby={headingId}
+                className="settings-nav__group-items"
+                hidden={!open}
               >
-                {group.label}
+                {items.map((cat) => renderItem(cat, { id: group.id, collapsed: !open }))}
               </div>
-            )}
-            <div
-              role="tablist"
-              aria-orientation="vertical"
-              aria-labelledby={headingId}
-              className="settings-nav__group-items"
-              hidden={!open}
-            >
-              {items.map((cat) => renderItem(cat, { id: group.id, collapsed: !open }))}
             </div>
-          </div>
-        );
-      })}
-    </nav>
+          );
+        })}
+      </nav>
+    </TooltipProvider>
   );
 }
 
