@@ -29,6 +29,7 @@ on:
       - 'docs/supply-chain.md'
       - 'scripts/internal/check-vendored-forks.mjs'
       - 'scripts/internal/vendored-fork-drift.mjs'
+      - 'scripts/internal/toml-doc.mjs'
       - '.github/workflows/vendored-forks.yml'
   push:
     branches: [ main, develop ]
@@ -40,6 +41,7 @@ on:
       - 'docs/supply-chain.md'
       - 'scripts/internal/check-vendored-forks.mjs'
       - 'scripts/internal/vendored-fork-drift.mjs'
+      - 'scripts/internal/toml-doc.mjs'
       - '.github/workflows/vendored-forks.yml'
   # No schedule of its own (#4847): scheduled-dispatch.yml dispatches it on
   # develop every Monday 06:17 UTC, which runs upstream-drift. A cron here would
@@ -80,12 +82,21 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          cache: "true"
+
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '22'
 
-      # Dependency-free script: no pnpm install needed.
+      # The check parses Cargo.toml / Cargo.lock with smol-toml (#7560).
+      # --ignore-scripts: nothing here needs a package's install script.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
       - name: Check fork register and parser watchlist
         run: node scripts/internal/check-vendored-forks.mjs
 
