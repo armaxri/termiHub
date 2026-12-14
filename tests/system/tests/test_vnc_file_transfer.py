@@ -513,8 +513,11 @@ class TestVncLinkedSshFileRoute(
             timeout=CONNECT_TIMEOUT,
             what="the Files button to report no file route",
         )
-        title = self.driver.get_attribute(FILES_BTN, "title") or ""
-        assert "link a saved SSH connection" in title, title
+        # The disabled button carries its reason in its accessible name; the
+        # visible reason is the shared tooltip on its anchor (#7524).
+        name = self.driver.get_attribute(FILES_BTN, "aria-label") or ""
+        assert name.startswith("Files: "), name
+        assert "link a saved SSH connection" in name, name
         assert self.remote_desktop_phase() == "active", "the session survived the lost route"
         self.close_all_tabs()
 
