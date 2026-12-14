@@ -38,7 +38,8 @@ import { existsSync, readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import path from "path";
 import { isMainModule } from "./is-main-module.mjs";
-import { STANDALONE_CRATES, tableBody, workspaceMembers } from "./check-rust-version.mjs";
+import { STANDALONE_CRATES, workspaceMembers } from "./check-rust-version.mjs";
+import { isTable, parseToml, stringArray, tableAt } from "./toml-doc.mjs";
 
 /** Repository root, derived from this file's location (scripts/internal/). */
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -54,19 +55,31 @@ export const MIRRORED_RELEASE_KEYS = ["overflow-checks", "strip", "debug"];
 export const NON_POLICY_PREFIXES = ["vendor/", "examples/", "tests/"];
 
 /**
- * Read a `key = value` literal from one TOML table, as its raw text.
+ * Render a parsed TOML value the way the gate reports it: strings quoted
+ * (`"debuginfo"`), booleans and numbers bare (`true`, `0`).
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+function renderValue(value) {
+  if (typeof value === "string" || isTable(value) || Array.isArray(value)) {
+    return JSON.stringify(value);
+  }
+  return String(value);
+}
+
+/**
+ * Read a `key = value` from one TOML table, rendered as TOML-like text.
  *
  * @param {string} toml - manifest text.
  * @param {string} table - table name without brackets, e.g. "profile.release".
  * @param {string} key - the key, e.g. "overflow-checks".
- * @returns {string | null} the raw value (`true`, `"debuginfo"`), or null.
+ * @returns {string | null} the value (`true`, `"debuginfo"`), or null.
  */
 export function tableValue(toml, table, key) {
-  const body = tableBody(toml, table);
-  if (body === null) return null;
-  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = body.match(new RegExp(`^\\s*${escaped}\\s*=\\s*([^#\\r\\n]*?)\\s*(?:#.*)?$`, "m"));
-  return match ? match[1] : null;
+  const body = tableAt(parseToml(toml), table);
+  if (body === null || !Object.hasOwn(body, key)) return null;
+  return renderValue(body[key]);
 }
 
 /**
@@ -104,17 +117,9 @@ export function hasNoPanicHeader(source) {
  * @returns {string[]} bin source paths relative to the crate directory.
  */
 export function binPaths(toml) {
-  const paths = [];
-  const lines = toml.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim() !== "[[bin]]") continue;
-    for (const line of lines.slice(i + 1)) {
-      if (/^\s*\[/.test(line)) break;
-      const match = line.match(/^\s*path\s*=\s*"([^"]+)"/);
-      if (match) paths.push(match[1]);
-    }
-  }
-  return paths;
+  const bins = parseToml(toml).bin;
+  if (!Array.isArray(bins)) return [];
+  return bins.filter((bin) => isTable(bin) && typeof bin.path === "string").map((bin) => bin.path);
 }
 
 /**
@@ -134,74 +139,142 @@ export function policyCrates(rootManifest) {
 export const RUNNER_PACKAGE = "termihub-plugin-runner";
 export const RUNNER_FEATURE = "runner";
 
-const NORMAL_DEPS_TABLE = /^(target\..+\.)?dependencies$/;
-const DOTTED_DEP_TABLE = /^((?:target\..+\.)?dependencies)\.(.+)$/;
+/**
+ * Map each `[table]` header's key path to its raw text, so problems name a
+ * table the way the manifest spells it. Header-looking lines inside strings
+ * can only add unused entries.
+ *
+ * @param {string} toml - manifest text.
+ * @returns {Map<string, string>} JSON key path -> header text without brackets.
+ */
+function headerSpellings(toml) {
+  const spellings = new Map();
+  for (const line of toml.split(/\r?\n/)) {
+    const header = line.match(/^\s*\[([^[\]]+)\]\s*(?:#.*)?$/);
+    if (!header) continue;
+    try {
+      const keys = [];
+      let node = parseToml(`[${header[1]}]`);
+      while (isTable(node) && Object.keys(node).length === 1) {
+        const [key] = Object.keys(node);
+        keys.push(key);
+        node = node[key];
+      }
+      spellings.set(JSON.stringify(keys), header[1].trim());
+    } catch {
+      // Not a header after all (e.g. text inside a multi-line string).
+    }
+  }
+  return spellings;
+}
+
+/** Spell one key path as a TOML table name (fallback when no header names it). */
+function spellPath(keys) {
+  return keys.map((key) => (/^[A-Za-z0-9_-]+$/.test(key) ? key : `'${key}'`)).join(".");
+}
+
+/**
+ * The normal (non-dev, non-build) dependency tables of a parsed manifest:
+ * `dependencies` and every `target.<cfg>.dependencies`.
+ *
+ * @param {Record<string, unknown>} doc - parsed manifest.
+ * @returns {{ keys: string[], deps: Record<string, unknown> }[]}
+ */
+function normalDependencyTables(doc) {
+  const tables = [];
+  if (isTable(doc.dependencies)) tables.push({ keys: ["dependencies"], deps: doc.dependencies });
+  if (isTable(doc.target)) {
+    for (const [cfg, platform] of Object.entries(doc.target)) {
+      if (isTable(platform) && isTable(platform.dependencies)) {
+        tables.push({ keys: ["target", cfg, "dependencies"], deps: platform.dependencies });
+      }
+    }
+  }
+  return tables;
+}
+
+/**
+ * Resolve a dependency entry to the package it names and its effective
+ * default-features / features, following `workspace = true` into the root's
+ * `[workspace.dependencies]` (whose `default-features` wins; features add up).
+ *
+ * @param {string} name - the dependency key (possibly a rename).
+ * @param {unknown} spec - the entry: a version string or a table.
+ * @param {Record<string, unknown>} workspaceDeps - root `[workspace.dependencies]`.
+ * @returns {{ pkg: string, defaultFeatures: boolean, features: string[] }}
+ */
+function resolveDependency(name, spec, workspaceDeps) {
+  const entry = isTable(spec) ? spec : {};
+  let source = entry;
+  if (entry.workspace === true) {
+    const inherited = workspaceDeps[name];
+    source = isTable(inherited) ? inherited : {};
+  }
+  return {
+    pkg: typeof source.package === "string" ? source.package : name,
+    defaultFeatures: source["default-features"] !== false,
+    features: [
+      ...(source === entry ? [] : (stringArray(source.features) ?? [])),
+      ...(stringArray(entry.features) ?? []),
+    ],
+  };
+}
 
 /**
  * Find every way a manifest turns on the runner's `runner` feature through a
  * normal (non-dev) dependency — policy rule 4.
  *
- * Understands inline entries (`termihub-plugin-runner = { … }`, a bare version
- * string, or a renamed `alias = { package = "termihub-plugin-runner", … }`),
- * dotted tables (`[dependencies.termihub-plugin-runner]`) and `[features]`
- * entries naming `termihub-plugin-runner/runner` (or `?/runner`).
+ * Reads the parsed manifest, so every TOML spelling counts: inline tables,
+ * dotted keys (`termihub-plugin-runner.features = [...]`), dotted tables
+ * (`[dependencies.termihub-plugin-runner]`), multi-line arrays, a bare version
+ * string, a rename (`alias = { package = "termihub-plugin-runner", … }`),
+ * `workspace = true` (resolved against `workspaceDeps`) and `[features]`
+ * entries naming `<dep>/runner` or `<dep>?/runner`.
  *
  * @param {string} toml - crate manifest text.
+ * @param {Record<string, unknown>} [workspaceDeps] - the root manifest's
+ *   `[workspace.dependencies]`, for entries that set `workspace = true`.
  * @returns {string[]} problems, without the crate prefix; empty when clean.
  */
-export function runnerFeatureLeaks(toml) {
+export function runnerFeatureLeaks(toml, workspaceDeps = {}) {
+  const doc = parseToml(toml);
+  const spellings = headerSpellings(toml);
   const problems = [];
-  const checkEntry = (where, body) => {
-    if (!/(^|[\s,{])default-features\s*=\s*false\b/m.test(body)) {
-      problems.push(
-        `${where}: a normal dependency on ${RUNNER_PACKAGE} must set \`default-features = false\` ` +
-          `(its default \`${RUNNER_FEATURE}\` feature is runner-only, ADR-19)`
-      );
-    }
-    const features = body.match(/(^|[\s,{])features\s*=\s*\[([^\]]*)\]/m);
-    if (features && features[2].includes(`"${RUNNER_FEATURE}"`)) {
-      problems.push(
-        `${where}: a normal dependency on ${RUNNER_PACKAGE} must not enable ` +
-          `\`${RUNNER_FEATURE}\` (ADR-19)`
-      );
-    }
-  };
+  const runnerNames = new Set([RUNNER_PACKAGE]);
 
-  const lines = toml.split(/\r?\n/).map((line) => line.replace(/#.*$/, ""));
-  let table = "";
-  let tableStart = -1;
-  const flushTable = (end) => {
-    const dotted = table.match(DOTTED_DEP_TABLE);
-    if (dotted && dotted[2].replace(/"/g, "").trim() === RUNNER_PACKAGE) {
-      checkEntry(`[${table}]`, lines.slice(tableStart + 1, end).join("\n"));
+  for (const { keys, deps } of normalDependencyTables(doc)) {
+    const table = spellings.get(JSON.stringify(keys)) ?? spellPath(keys);
+    for (const [name, spec] of Object.entries(deps)) {
+      const dep = resolveDependency(name, spec, workspaceDeps);
+      if (dep.pkg !== RUNNER_PACKAGE) continue;
+      runnerNames.add(name);
+      const dotted = spellings.get(JSON.stringify([...keys, name]));
+      const where = dotted === undefined ? `[${table}] ${name}` : `[${dotted}]`;
+      if (dep.defaultFeatures) {
+        problems.push(
+          `${where}: a normal dependency on ${RUNNER_PACKAGE} must set \`default-features = false\` ` +
+            `(its default \`${RUNNER_FEATURE}\` feature is runner-only, ADR-19)`
+        );
+      }
+      if (dep.features.includes(RUNNER_FEATURE)) {
+        problems.push(
+          `${where}: a normal dependency on ${RUNNER_PACKAGE} must not enable ` +
+            `\`${RUNNER_FEATURE}\` (ADR-19)`
+        );
+      }
     }
-  };
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const header = line.match(/^\s*\[([^[\]]+)\]\s*$/);
-    if (header) {
-      flushTable(i);
-      table = header[1].trim();
-      tableStart = i;
-      continue;
-    }
-    if (NORMAL_DEPS_TABLE.test(table)) {
-      const entry = line.match(/^\s*"?([A-Za-z0-9_-]+)"?\s*=\s*(.*)$/);
-      if (!entry) continue;
-      const [, name, value] = entry;
-      const renamed = value.includes(`"${RUNNER_PACKAGE}"`) && /\bpackage\s*=/.test(value);
-      if (name !== RUNNER_PACKAGE && !renamed) continue;
-      checkEntry(`[${table}] ${name}`, value.trim().startsWith("{") ? value : "");
-    } else if (table === "features") {
-      if (
-        line.includes(`"${RUNNER_PACKAGE}/${RUNNER_FEATURE}"`) ||
-        line.includes(`"${RUNNER_PACKAGE}?/${RUNNER_FEATURE}"`)
-      ) {
+  }
+
+  const forwards = new Set(
+    [...runnerNames].flatMap((n) => [`${n}/${RUNNER_FEATURE}`, `${n}?/${RUNNER_FEATURE}`])
+  );
+  for (const enables of Object.values(isTable(doc.features) ? doc.features : {})) {
+    for (const item of stringArray(enables) ?? []) {
+      if (forwards.has(item)) {
         problems.push(`[features]: must not enable ${RUNNER_PACKAGE}/${RUNNER_FEATURE} (ADR-19)`);
       }
     }
   }
-  flushTable(lines.length);
   return problems;
 }
 
@@ -267,9 +340,10 @@ export function findProblems(repo) {
     }
   }
 
+  const workspaceDeps = tableAt(parseToml(repo.rootManifest), "workspace.dependencies") ?? {};
   for (const [crate, manifest] of Object.entries(repo.memberManifests ?? {})) {
     if (manifest === null) continue; // reported by the crate-root rule
-    for (const problem of runnerFeatureLeaks(manifest)) {
+    for (const problem of runnerFeatureLeaks(manifest, workspaceDeps)) {
       problems.push(`${crate}/Cargo.toml ${problem}`);
     }
   }

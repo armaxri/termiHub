@@ -18,6 +18,7 @@ import { readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import path from "path";
 import { isMainModule } from "./is-main-module.mjs";
+import { lockPackages } from "./toml-doc.mjs";
 
 /** Repository root, derived from this file's location (scripts/internal/). */
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -47,12 +48,8 @@ export function parseCargoCrateVersion(cargoLock, crateName) {
   if (typeof cargoLock !== "string") {
     return null;
   }
-  // Cargo.lock lists each package as a [[package]] block with `name` followed
-  // by `version`. Match the exact name (anchored) then the next version line.
-  const escaped = crateName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp(`^name = "${escaped}"\\r?\\n\\s*version = "([^"]+)"`, "m");
-  const match = cargoLock.match(re);
-  return match ? match[1] : null;
+  const found = lockPackages(cargoLock).find((pkg) => pkg.name === crateName);
+  return found ? found.version : null;
 }
 
 /**
@@ -144,12 +141,12 @@ if (isMainModule(import.meta.url)) {
   }
   for (const p of skipped) {
     process.stdout.write(
-      `  skip  ${p.crate} (${p.crateVersion ?? "n/a"}) : ${p.npm} (${p.npmVersion ?? "not installed"})\n`,
+      `  skip  ${p.crate} (${p.crateVersion ?? "n/a"}) : ${p.npm} (${p.npmVersion ?? "not installed"})\n`
     );
   }
   for (const p of drift) {
     process.stdout.write(
-      `  DRIFT ${p.crate} (${p.crateVersion}) : ${p.npm} (${p.npmVersion}) — major/minor mismatch\n`,
+      `  DRIFT ${p.crate} (${p.crateVersion}) : ${p.npm} (${p.npmVersion}) — major/minor mismatch\n`
     );
   }
 
@@ -157,7 +154,7 @@ if (isMainModule(import.meta.url)) {
     process.stdout.write(
       "\nTauri npm packages and Rust crates have drifted apart. `pnpm tauri build` will\n" +
         "refuse to build until they are realigned. Bump the npm package(s) to match the\n" +
-        "crate major/minor (or pin the crate(s) down to the npm version).\n",
+        "crate major/minor (or pin the crate(s) down to the npm version).\n"
     );
     process.exit(1);
   }

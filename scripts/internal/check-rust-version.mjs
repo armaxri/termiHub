@@ -27,6 +27,7 @@ import { existsSync, readdirSync, readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import path from "path";
 import { isMainModule } from "./is-main-module.mjs";
+import { isTable, parseToml, stringArray, tableAt } from "./toml-doc.mjs";
 
 /** Repository root, derived from this file's location (scripts/internal/). */
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -47,26 +48,6 @@ export function parsePinnedVersion(text) {
 }
 
 /**
- * Return the body lines of one TOML table (up to the next table header).
- *
- * @param {string} toml - manifest text.
- * @param {string} table - table name without brackets, e.g. "workspace.package".
- * @returns {string | null} the table body, or null if the table is absent.
- */
-export function tableBody(toml, table) {
-  const lines = toml.split(/\r?\n/);
-  const header = `[${table}]`;
-  const start = lines.findIndex((line) => line.trim() === header);
-  if (start === -1) return null;
-  const body = [];
-  for (const line of lines.slice(start + 1)) {
-    if (/^\s*\[/.test(line)) break;
-    body.push(line);
-  }
-  return body.join("\n");
-}
-
-/**
  * Read a literal `rust-version = "..."` from a table.
  *
  * @param {string} toml - manifest text.
@@ -74,25 +55,20 @@ export function tableBody(toml, table) {
  * @returns {string | null} the declared version, or null if absent.
  */
 export function literalRustVersion(toml, table) {
-  const body = tableBody(toml, table);
-  if (body === null) return null;
-  const match = body.match(/^\s*rust-version\s*=\s*"([^"]*)"/m);
-  return match ? match[1] : null;
+  const value = tableAt(parseToml(toml), table)?.["rust-version"];
+  return typeof value === "string" ? value : null;
 }
 
 /**
- * Whether `[package]` inherits the workspace rust-version.
+ * Whether `[package]` inherits the workspace rust-version
+ * (`rust-version.workspace = true`, in any TOML spelling).
  *
  * @param {string} toml - member manifest text.
  * @returns {boolean}
  */
 export function inheritsRustVersion(toml) {
-  const body = tableBody(toml, "package");
-  if (body === null) return false;
-  return (
-    /^\s*rust-version\.workspace\s*=\s*true\b/m.test(body) ||
-    /^\s*rust-version\s*=\s*\{\s*workspace\s*=\s*true\s*\}/m.test(body)
-  );
+  const value = tableAt(parseToml(toml), "package")?.["rust-version"];
+  return isTable(value) && value.workspace === true;
 }
 
 /**
@@ -102,11 +78,7 @@ export function inheritsRustVersion(toml) {
  * @returns {string[]} member paths.
  */
 export function workspaceMembers(toml) {
-  const body = tableBody(toml, "workspace");
-  if (body === null) return [];
-  const match = body.match(/^\s*members\s*=\s*\[([\s\S]*?)\]/m);
-  if (!match) return [];
-  return [...match[1].replace(/#.*$/gm, "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  return stringArray(tableAt(parseToml(toml), "workspace")?.members) ?? [];
 }
 
 /**

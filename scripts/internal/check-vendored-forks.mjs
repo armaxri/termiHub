@@ -43,6 +43,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { fileURLToPath } from "url";
 import path from "path";
 import { isMainModule } from "./is-main-module.mjs";
+import { lockPackages, parseToml, tableAt } from "./toml-doc.mjs";
 
 /** Repository root, derived from this file's location (scripts/internal/). */
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -101,19 +102,11 @@ const REQUIRED_FIELDS = [
  * @returns {{ name: string | null, version: string | null }}
  */
 export function cargoPackage(toml) {
-  const out = { name: null, version: null };
-  let inPackage = false;
-  for (const raw of toml.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (line.startsWith("[")) {
-      inPackage = line === "[package]";
-      continue;
-    }
-    if (!inPackage) continue;
-    const match = /^(name|version)\s*=\s*"([^"]*)"/.exec(line);
-    if (match && out[match[1]] === null) out[match[1]] = match[2];
-  }
-  return out;
+  const pkg = tableAt(parseToml(toml), "package") ?? {};
+  return {
+    name: typeof pkg.name === "string" ? pkg.name : null,
+    version: typeof pkg.version === "string" ? pkg.version : null,
+  };
 }
 
 /**
@@ -124,24 +117,9 @@ export function cargoPackage(toml) {
  */
 export function lockedVersions(lockfile) {
   const out = new Map();
-  let name = null;
-  for (const raw of lockfile.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (line === "[[package]]") {
-      name = null;
-      continue;
-    }
-    const nameMatch = /^name = "([^"]+)"$/.exec(line);
-    if (nameMatch) {
-      name = nameMatch[1];
-      continue;
-    }
-    const versionMatch = /^version = "([^"]+)"$/.exec(line);
-    if (versionMatch && name !== null) {
-      if (!out.has(name)) out.set(name, []);
-      out.get(name).push(versionMatch[1]);
-      name = null;
-    }
+  for (const { name, version } of lockPackages(lockfile)) {
+    if (!out.has(name)) out.set(name, []);
+    out.get(name).push(version);
   }
   return out;
 }

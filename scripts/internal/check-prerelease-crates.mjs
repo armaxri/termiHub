@@ -30,6 +30,7 @@ import { existsSync, readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import path from "path";
 import { isMainModule } from "./is-main-module.mjs";
+import { lockPackages } from "./toml-doc.mjs";
 
 /** Repository root, derived from this file's location (scripts/internal/). */
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -61,26 +62,7 @@ export function isPrerelease(version) {
  * @returns {{ name: string, version: string }[]}
  */
 export function parseLockfile(text) {
-  const packages = [];
-  let current = null;
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (line === "[[package]]") {
-      if (current && current.name && current.version) packages.push(current);
-      current = {};
-      continue;
-    }
-    if (line.startsWith("[")) {
-      if (current && current.name && current.version) packages.push(current);
-      current = null;
-      continue;
-    }
-    if (!current) continue;
-    const match = /^(name|version)\s*=\s*"([^"]*)"$/.exec(line);
-    if (match) current[match[1]] = match[2];
-  }
-  if (current && current.name && current.version) packages.push(current);
-  return packages;
+  return lockPackages(text);
 }
 
 /**
