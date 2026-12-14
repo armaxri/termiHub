@@ -18,6 +18,8 @@ import {
   DropdownMenuRoot,
   DropdownMenuTrigger,
   MenuItem,
+  Tooltip,
+  TooltipProvider,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useKeepFocusFromMenuItem } from "@/components/ui/useKeepFocusFromMenuItem";
@@ -225,171 +227,187 @@ export function RemoteDesktopToolbar({
   }
 
   const shown = revealed || menuOpen;
+  // Icon-only actions name themselves in the shared Tooltip, shown on hover
+  // and focus (rd-tab-1, #7524); the toolbar mounts its own provider.
   return (
-    <div
-      ref={toolbarRef}
-      className={`rd-toolbar${shown ? " rd-toolbar--revealed" : ""}`}
-      data-testid="remote-desktop-toolbar"
-      data-revealed={revealed ? "true" : undefined}
-      data-fit={fitLevel}
-    >
-      <span className="rd-toolbar__host" title={host}>
-        <Monitor size={ICON_SIZE.sm} aria-hidden={fit.hostIconOnly || undefined} />
-        {fit.hostIconOnly ? <span className="sr-only">{host}</span> : host}
-      </span>
-      {!viewOnly && (
-        <RemoteDesktopToolbarHint
-          captured={captured}
-          releaseChord={releaseChord}
-          commandKey={commandKey}
-          compact={fit.compactHint}
-          hideCommandNote={fit.dropCommandNote}
-        />
-      )}
-      {resolution && !fit.hideResolution && (
-        <span className="rd-toolbar__res">
-          {resolution.width}×{resolution.height}
+    <TooltipProvider>
+      <div
+        ref={toolbarRef}
+        className={`rd-toolbar${shown ? " rd-toolbar--revealed" : ""}`}
+        data-testid="remote-desktop-toolbar"
+        data-revealed={revealed ? "true" : undefined}
+        data-fit={fitLevel}
+      >
+        <span className="rd-toolbar__host" title={host}>
+          <Monitor size={ICON_SIZE.sm} aria-hidden={fit.hostIconOnly || undefined} />
+          {fit.hostIconOnly ? <span className="sr-only">{host}</span> : host}
         </span>
-      )}
-      {!viewOnly && !fit.overflowActions && (
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          icon={<Keyboard size={ICON_SIZE.sm} />}
-          title="Send Ctrl+Alt+Del"
-          onClick={onSendCtrlAltDel}
-          data-testid="remote-desktop-cad"
-        />
-      )}
-      {showWindowsKey && !fit.overflowActions && (
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          icon={<Grid2x2 size={ICON_SIZE.sm} />}
-          title="Send Windows key (⌘ is sent as Ctrl)"
-          aria-label="Send Windows key"
-          onClick={onSendWindowsKey}
-          data-testid="remote-desktop-windows-key"
-        />
-      )}
-      <Button
-        variant="ghost"
-        size="sm"
-        iconOnly
-        icon={<Clipboard size={ICON_SIZE.sm} />}
-        title="Clipboard"
-        onClick={onToggleClipboard}
-        data-testid="remote-desktop-clipboard-btn"
-      />
-      {showFiles && (
-        <span className="rd-toolbar__files" title={filesTitle}>
-          <Button
-            ref={filesButtonRef}
-            variant="ghost"
-            size="sm"
-            iconOnly
-            icon={<FolderOpen size={ICON_SIZE.sm} />}
-            title={filesTitle}
-            aria-label="Files"
-            aria-pressed={filesOpen}
-            disabled={filesButton === "disabled"}
-            onClick={onToggleFiles}
-            data-testid="remote-desktop-files-btn"
-            data-state={filesButton}
+        {!viewOnly && (
+          <RemoteDesktopToolbarHint
+            captured={captured}
+            releaseChord={releaseChord}
+            commandKey={commandKey}
+            compact={fit.compactHint}
+            hideCommandNote={fit.dropCommandNote}
           />
-          {filesButton === "warning" && (
-            <span className="rd-toolbar__dot" data-testid="remote-desktop-files-warning" />
-          )}
-        </span>
-      )}
-      {!fit.overflowActions && (
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly={fit.iconOnlyScale}
-          icon={<Scaling size={ICON_SIZE.sm} />}
-          title={scaleTitle}
-          aria-label={scaleTitle}
-          onClick={onCycleScaleMode}
-          data-testid="remote-desktop-scale"
-          data-scale-mode={scaleMode}
-        >
-          {fit.iconOnlyScale ? undefined : scaleLabel}
-        </Button>
-      )}
-      {showMonitor && !fit.overflowMonitor && (
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Columns2 size={ICON_SIZE.sm} />}
-          title={monitorTitle}
-          aria-label={monitorTitle}
-          onClick={onCycleViewport}
-          data-testid="remote-desktop-monitor"
-        >
-          {monitorText}
-        </Button>
-      )}
-      {!fit.overflowActions && (
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          icon={<Maximize size={ICON_SIZE.sm} />}
-          title="Fullscreen"
-          onClick={onToggleFullscreen}
-          data-testid="remote-desktop-fullscreen"
-        />
-      )}
-      {overflow.length > 0 && (
-        <DropdownMenuRoot open={menuOpen} onOpenChange={setMenuOpen}>
-          <DropdownMenuTrigger asChild>
+        )}
+        {resolution && !fit.hideResolution && (
+          <span className="rd-toolbar__res">
+            {resolution.width}×{resolution.height}
+          </span>
+        )}
+        {!viewOnly && !fit.overflowActions && (
+          <Tooltip content="Send Ctrl+Alt+Del" side="bottom">
             <Button
               variant="ghost"
               size="sm"
               iconOnly
-              icon={<MoreHorizontal size={ICON_SIZE.sm} />}
-              title="More actions"
-              aria-label="More actions"
-              data-testid="remote-desktop-more"
+              icon={<Keyboard size={ICON_SIZE.sm} />}
+              aria-label="Send Ctrl+Alt+Del"
+              onClick={onSendCtrlAltDel}
+              data-testid="remote-desktop-cad"
             />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            sideOffset={4}
-            onCloseAutoFocus={menu.onCloseAutoFocus}
-            data-testid="remote-desktop-more-menu"
+          </Tooltip>
+        )}
+        {showWindowsKey && !fit.overflowActions && (
+          <Tooltip content="Send Windows key (⌘ is sent as Ctrl)" side="bottom">
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon={<Grid2x2 size={ICON_SIZE.sm} />}
+              aria-label="Send Windows key"
+              onClick={onSendWindowsKey}
+              data-testid="remote-desktop-windows-key"
+            />
+          </Tooltip>
+        )}
+        <Tooltip content="Clipboard" side="bottom">
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon={<Clipboard size={ICON_SIZE.sm} />}
+            aria-label="Clipboard"
+            onClick={onToggleClipboard}
+            data-testid="remote-desktop-clipboard-btn"
+          />
+        </Tooltip>
+        {showFiles && (
+          // The span anchors the tooltip, so a disabled button still says why
+          // (rd-tab-1, #7524); its name carries the reason for screen readers.
+          <Tooltip content={filesTitle} side="bottom">
+            <span className="rd-toolbar__files">
+              <Button
+                ref={filesButtonRef}
+                variant="ghost"
+                size="sm"
+                iconOnly
+                icon={<FolderOpen size={ICON_SIZE.sm} />}
+                aria-label={filesButton === "disabled" ? `Files: ${filesTitle}` : "Files"}
+                aria-pressed={filesOpen}
+                disabled={filesButton === "disabled"}
+                onClick={onToggleFiles}
+                data-testid="remote-desktop-files-btn"
+                data-state={filesButton}
+              />
+              {filesButton === "warning" && (
+                <span className="rd-toolbar__dot" data-testid="remote-desktop-files-warning" />
+              )}
+            </span>
+          </Tooltip>
+        )}
+        {!fit.overflowActions && (
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly={fit.iconOnlyScale}
+            icon={<Scaling size={ICON_SIZE.sm} />}
+            title={scaleTitle}
+            aria-label={scaleTitle}
+            onClick={onCycleScaleMode}
+            data-testid="remote-desktop-scale"
+            data-scale-mode={scaleMode}
           >
-            {overflow.map((action) => (
-              <MenuItem
-                key={action.id}
-                icon={action.icon}
-                onSelect={menu.select(action.onSelect)}
-                data-testid={action.testId}
-              >
-                {action.label}
-              </MenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenuRoot>
-      )}
-      <Button
-        variant="danger"
-        size="sm"
-        iconOnly
-        icon={<LogOut size={ICON_SIZE.sm} />}
-        title="Disconnect"
-        onClick={onDisconnect}
-        data-testid="remote-desktop-disconnect"
-      />
-      {viewOnly && (
-        <span className="rd-toolbar__badge" data-testid="remote-desktop-viewonly">
-          <EyeOff size={ICON_SIZE.sm} />
-          View only
-        </span>
-      )}
-    </div>
+            {fit.iconOnlyScale ? undefined : scaleLabel}
+          </Button>
+        )}
+        {showMonitor && !fit.overflowMonitor && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Columns2 size={ICON_SIZE.sm} />}
+            title={monitorTitle}
+            aria-label={monitorTitle}
+            onClick={onCycleViewport}
+            data-testid="remote-desktop-monitor"
+          >
+            {monitorText}
+          </Button>
+        )}
+        {!fit.overflowActions && (
+          <Tooltip content="Fullscreen" side="bottom">
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon={<Maximize size={ICON_SIZE.sm} />}
+              aria-label="Fullscreen"
+              onClick={onToggleFullscreen}
+              data-testid="remote-desktop-fullscreen"
+            />
+          </Tooltip>
+        )}
+        {overflow.length > 0 && (
+          <DropdownMenuRoot open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                icon={<MoreHorizontal size={ICON_SIZE.sm} />}
+                title="More actions"
+                aria-label="More actions"
+                data-testid="remote-desktop-more"
+              />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              sideOffset={4}
+              onCloseAutoFocus={menu.onCloseAutoFocus}
+              data-testid="remote-desktop-more-menu"
+            >
+              {overflow.map((action) => (
+                <MenuItem
+                  key={action.id}
+                  icon={action.icon}
+                  onSelect={menu.select(action.onSelect)}
+                  data-testid={action.testId}
+                >
+                  {action.label}
+                </MenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenuRoot>
+        )}
+        <Tooltip content="Disconnect" side="bottom">
+          <Button
+            variant="danger"
+            size="sm"
+            iconOnly
+            icon={<LogOut size={ICON_SIZE.sm} />}
+            aria-label="Disconnect"
+            onClick={onDisconnect}
+            data-testid="remote-desktop-disconnect"
+          />
+        </Tooltip>
+        {viewOnly && (
+          <span className="rd-toolbar__badge" data-testid="remote-desktop-viewonly">
+            <EyeOff size={ICON_SIZE.sm} />
+            View only
+          </span>
+        )}
+      </div>
+    </TooltipProvider>
   );
 }
