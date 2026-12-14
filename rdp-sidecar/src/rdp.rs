@@ -14,7 +14,7 @@
 //! active stage, `select!`-ing between server PDUs and host input events.
 
 use anyhow::{anyhow, bail, Context, Result};
-use ironrdp_cliprdr::{Client as CliprdrRole, CliprdrClient, CliprdrSvcMessages};
+use ironrdp_cliprdr::{Client as CliprdrRole, CliprdrSvcMessages};
 use ironrdp_connector::connection_activation::{
     ConnectionActivationSequence, ConnectionActivationState,
 };
@@ -62,6 +62,7 @@ use termihub_core::connection::{
 use crate::audio::RdpAudioBackend;
 use crate::channel_limits;
 use crate::clipboard::{ClipboardEvent, LocalClipboard, SidecarClipboardBackend};
+use crate::cliprdr_channel::SidecarCliprdr;
 use crate::drive::DriveRedirectBackend;
 use crate::failure;
 use crate::input;
@@ -395,7 +396,7 @@ where
     let mut connector = ClientConnector::new(connector_config.clone(), client_addr);
     channel_limits::bound_static_channels(&mut connector.static_channels);
     let mut connector = connector
-        .with_static_channel(CliprdrClient::new(Box::new(clipboard_backend)))
+        .with_static_channel(SidecarCliprdr::new(Box::new(clipboard_backend)))
         .with_static_channel(
             channel_limits::drdynvc_client()
                 .with_dynamic_channel(DisplayControlClient::new(|_caps| Ok(Vec::new()))),
@@ -1520,7 +1521,7 @@ where
                         // the on-demand, chunked CLIPRDR fetch through the backend
                         // (#1793). The backend queues the channel actions as
                         // ClipboardEvents, drained just below.
-                        if let Some(cliprdr) = stage.get_svc_processor_mut::<CliprdrClient>() {
+                        if let Some(cliprdr) = stage.get_svc_processor_mut::<SidecarCliprdr>() {
                             if let Some(backend) =
                                 cliprdr.downcast_backend_mut::<SidecarClipboardBackend>()
                             {
@@ -1825,7 +1826,7 @@ where
     T: FramedWrite,
     W: AsyncWrite + Unpin,
 {
-    if let Some(cliprdr) = stage.get_svc_processor_mut::<CliprdrClient>() {
+    if let Some(cliprdr) = stage.get_svc_processor_mut::<SidecarCliprdr>() {
         if let Some(backend) = cliprdr.downcast_backend_mut::<SidecarClipboardBackend>() {
             backend.readvertise_local_files();
         }
@@ -2155,7 +2156,7 @@ where
     T: FramedWrite,
 {
     let frame = stage
-        .process_svc_processor_messages(messages)
+        .process_svc_processor_messages(SidecarCliprdr::channel_messages(messages))
         .context("failed to encode cliprdr messages")?;
     transport
         .write_all(&frame)
@@ -2177,7 +2178,7 @@ where
     T: FramedWrite,
 {
     let formats = local_clipboard.formats();
-    let messages = match stage.get_svc_processor_mut::<CliprdrClient>() {
+    let messages = match stage.get_svc_processor_mut::<SidecarCliprdr>() {
         Some(cliprdr) => cliprdr
             .initiate_copy(&formats)
             .context("cliprdr initiate_copy failed")?,
@@ -2209,7 +2210,7 @@ where
                 advertise_local_clipboard(stage, transport, local_clipboard).await?;
             }
             ClipboardEvent::InitiatePaste(format) => {
-                let Some(cliprdr) = stage.get_svc_processor_mut::<CliprdrClient>() else {
+                let Some(cliprdr) = stage.get_svc_processor_mut::<SidecarCliprdr>() else {
                     warn!("cliprdr channel unavailable; cannot paste remote clipboard");
                     continue;
                 };
@@ -2226,7 +2227,7 @@ where
             }
             ClipboardEvent::ProvideData(format) => {
                 let response = local_clipboard.response(format);
-                let Some(cliprdr) = stage.get_svc_processor_mut::<CliprdrClient>() else {
+                let Some(cliprdr) = stage.get_svc_processor_mut::<SidecarCliprdr>() else {
                     warn!("cliprdr channel unavailable; cannot serve clipboard data");
                     continue;
                 };
@@ -2267,7 +2268,7 @@ where
                 // when the matching response arrives (#1765).
                 // A request the channel refuses (e.g. the server declined file
                 // streams) fails just that transfer, never the session (#4004).
-                let Some(cliprdr) = stage.get_svc_processor_mut::<CliprdrClient>() else {
+                let Some(cliprdr) = stage.get_svc_processor_mut::<SidecarCliprdr>() else {
                     warn!("cliprdr channel unavailable; cannot request file contents");
                     continue;
                 };
@@ -2290,7 +2291,7 @@ where
                 // them (#1778). A server that never negotiated file transfer
                 // makes this fail — log and carry on rather than tearing down the
                 // session.
-                match stage.get_svc_processor_mut::<CliprdrClient>() {
+                match stage.get_svc_processor_mut::<SidecarCliprdr>() {
                     Some(cliprdr) => match cliprdr.initiate_file_copy(files) {
                         Ok(messages) => write_cliprdr_messages(stage, transport, messages).await?,
                         Err(e) => {
@@ -2303,7 +2304,7 @@ where
             ClipboardEvent::ProvideFileContents(response) => {
                 // Serve a size/byte range of a locally offered file the remote is
                 // pasting (#1778).
-                let Some(cliprdr) = stage.get_svc_processor_mut::<CliprdrClient>() else {
+                let Some(cliprdr) = stage.get_svc_processor_mut::<SidecarCliprdr>() else {
                     warn!("cliprdr channel unavailable; cannot serve file contents");
                     continue;
                 };

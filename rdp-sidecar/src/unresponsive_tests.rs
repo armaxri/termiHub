@@ -15,7 +15,7 @@ fn stage_with_clipboard() -> (
     let (backend, rx) = SidecarClipboardBackend::new(None, false);
     let tx = backend.event_sender();
     let mut channels = ironrdp_svc::StaticChannelSet::new();
-    channels.insert(CliprdrClient::new(Box::new(backend)));
+    channels.insert(SidecarCliprdr::new(Box::new(backend)));
     let stage = ActiveStageBuilder {
         static_channels: channels,
         user_channel_id: TEST_USER_CHANNEL,
@@ -56,7 +56,7 @@ async fn an_early_clipboard_request_does_not_end_the_session() {
 
     // The data is provided once the channel is ready.
     let cliprdr = stage
-        .get_svc_processor_mut::<CliprdrClient>()
+        .get_svc_processor_mut::<SidecarCliprdr>()
         .expect("clipboard channel");
     let backend = cliprdr
         .downcast_backend_mut::<SidecarClipboardBackend>()

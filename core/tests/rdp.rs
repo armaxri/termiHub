@@ -1417,6 +1417,39 @@ fn copy_files_on_server(nonce: &str, label: &str) {
     xrdp_session_exec(&format!("{copy} >/dev/null 2>&1 &"), label);
 }
 
+/// What the session's CLIPBOARD offers and every chansrv log line since
+/// `since`, for an RDP-14 failure message: they tell an X-side copy that never
+/// happened from one chansrv never offered over CLIPRDR (#7518).
+fn remote_copy_diagnostics(since: &str, label: &str) -> String {
+    let targets = xrdp_session_exec(
+        "timeout 3 xclip -o -selection clipboard -t TARGETS 2>&1 || true",
+        label,
+    );
+    let log = common::docker_cli(&[
+        "exec",
+        &common::fixture_container("rdp"),
+        "sh",
+        "-c",
+        "cat /home/testuser/.local/share/xrdp/xrdp-chansrv.*.log 2>/dev/null || true",
+    ])
+    .unwrap_or_else(|e| format!("<chansrv log unavailable: {e}>"));
+    let lines: Vec<&str> = log
+        .lines()
+        .filter(|line| {
+            line.strip_prefix('[')
+                .and_then(|l| l.get(..since.len()))
+                .is_some_and(|stamp| stamp >= since)
+        })
+        .collect();
+    let tail = &lines[lines.len().saturating_sub(60)..];
+    format!(
+        "clipboard TARGETS: {targets:?}\nchansrv since {since} ({} lines, last {}):\n{}",
+        lines.len(),
+        tail.len(),
+        tail.join("\n")
+    )
+}
+
 /// Poll the session's surfaced remote file list until it has `want` entries
 /// (re-copying on the server every few seconds while CLIPRDR initialises), or
 /// `secs` pass. Returns the last list seen.
@@ -1503,11 +1536,15 @@ async fn rdp_14_remote_clipboard_files_are_listed_and_fetched_on_paste() {
             let files = wait_for_remote_files(graphical, &nonce, 3, 45, label).await;
             let mut names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
             names.sort_unstable();
-            assert_eq!(
-                names,
-                ["grüße.txt", "report.txt", "report.txt"],
-                "{label}: the surfaced list"
-            );
+            // An empty list once failed CI with nothing to go on (#7518): name
+            // what the server's clipboard offered and what chansrv logged.
+            let expected = ["grüße.txt", "report.txt", "report.txt"];
+            let context = if names == expected {
+                String::new()
+            } else {
+                remote_copy_diagnostics(&since, label)
+            };
+            assert_eq!(names, expected, "{label}: the surfaced list\n{context}");
             let mut contents = Vec::new();
             for file in &files {
                 assert!(!file.is_dir, "{label}: {} is a file", file.name);
