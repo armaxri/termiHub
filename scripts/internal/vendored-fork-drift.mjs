@@ -15,6 +15,14 @@
 //                   GHSA) affect the upstream crate at our `base_version`? Minus
 //                   the ones listed in `acknowledged_advisories`.
 //
+// The register's "watched" array lists non-forked crates whose upstream is
+// watched too (#7511): the `ironrdp-*` crates the RDP sidecar takes from
+// crates.io. `cargo update` stays on the locked semver line, so nothing else
+// says when upstream lands a client-path fix on master or releases a breaking
+// minor. For them the script asks (1) and (2) only, and reports them in their
+// own section; OSV is skipped because cargo-audit / cargo-deny already see
+// non-forked crates in rdp-sidecar/Cargo.lock.
+//
 // It needs no build and no Cargo toolchain. It writes a Markdown report and, on
 // GitHub Actions, the outputs `attention` (true/false) and `digest` (stable hash
 // of the findings, for idempotent issue updates) to $GITHUB_OUTPUT. The Vendored
@@ -37,6 +45,12 @@ const USER_AGENT = "termiHub-vendored-fork-drift (https://github.com/armaxri/ter
 
 /** Commits listed per fork in the report; the count is always complete. */
 const MAX_LISTED_COMMITS = 30;
+
+/**
+ * Commits listed per watched crate. Lower than for forks: about 17 IronRDP
+ * crates share one report, which is also the tracking-issue body (64 KiB cap).
+ */
+const MAX_LISTED_WATCHED_COMMITS = 10;
 
 /**
  * Compare two semver versions by their numeric core; a pre-release sorts below
@@ -112,19 +126,56 @@ export function evaluateFork(fork, { latestVersion, commits, advisories }) {
 }
 
 /**
+ * Decide what needs attention for one watched (non-forked) crate: a crates.io
+ * release newer than `reviewed_version`, or upstream commits under
+ * `upstream_path` after `reviewed_commit`. No advisories: cargo-audit and
+ * cargo-deny already cover crates consumed from crates.io.
+ *
+ * @param {object} entry - one vendored-forks.json "watched" entry.
+ * @param {object} upstream
+ * @param {string | null} upstream.latestVersion - newest stable crates.io version.
+ * @param {Array<{ sha: string, date: string, message: string, url: string }>} upstream.commits
+ */
+export function evaluateWatched(entry, { latestVersion, commits }) {
+  const newRelease =
+    latestVersion !== null && compareVersions(latestVersion, entry.reviewed_version) > 0
+      ? latestVersion
+      : null;
+  const reasons = [];
+  if (newRelease) reasons.push(`upstream released ${newRelease}`);
+  if (commits.length > 0) reasons.push(`${commits.length} new upstream commit(s)`);
+  return {
+    entry,
+    latestVersion,
+    newRelease,
+    commits,
+    attention: reasons.length > 0,
+    reasons,
+  };
+}
+
+/**
  * Stable digest of the findings (not of timestamps), so the tracking issue is
  * only rewritten when something actually changed.
  *
  * @param {ReturnType<typeof evaluateFork>[]} results
+ * @param {ReturnType<typeof evaluateWatched>[]} [watched] - watched-crate results.
  * @returns {string}
  */
-export function findingsDigest(results) {
+export function findingsDigest(results, watched = []) {
   const identity = results.map((r) => ({
     crate: r.fork.crate,
     release: r.newRelease,
     commits: r.commits.map((c) => c.sha),
     advisories: r.openAdvisories.map((a) => a.id).sort(),
   }));
+  for (const w of watched) {
+    identity.push({
+      watched: w.entry.crate,
+      release: w.newRelease,
+      commits: w.commits.map((c) => c.sha),
+    });
+  }
   return createHash("sha256").update(JSON.stringify(identity)).digest("hex").slice(0, 16);
 }
 
@@ -133,11 +184,14 @@ export function findingsDigest(results) {
  *
  * @param {ReturnType<typeof evaluateFork>[]} results
  * @param {{ generatedAt: string, runUrl?: string | null, digest: string, repoUrl?: string }} meta
+ * @param {ReturnType<typeof evaluateWatched>[]} [watched] - watched-crate results, rendered in
+ *   their own section.
  * @returns {string}
  */
 export function renderReport(
   results,
-  { generatedAt, runUrl = null, digest, repoUrl = "https://github.com/armaxri/termiHub" }
+  { generatedAt, runUrl = null, digest, repoUrl = "https://github.com/armaxri/termiHub" },
+  watched = []
 ) {
   const attention = results.filter((r) => r.attention);
   const out = [];
@@ -202,6 +256,7 @@ export function renderReport(
       }
     }
   }
+  out.push(...renderWatchedSection(watched));
   if (attention.length > 0) {
     out.push("");
     out.push("### How to resolve");
@@ -220,11 +275,104 @@ export function renderReport(
         "a reason. The next weekly run closes this issue once nothing is left."
     );
   }
+  if (watched.some((w) => w.attention)) {
+    out.push("");
+    out.push("### How to resolve (watched crates)");
+    out.push("");
+    out.push(
+      "1. Read the listed releases and commits. A fix that matters is adopted by bumping the " +
+        "crate in `rdp-sidecar/Cargo.toml` (a new 0.y minor is a breaking release: port the " +
+        "sidecar code), or by a fork if it cannot wait for a release."
+    );
+    out.push(
+      "2. Bump `reviewed_version` / `reviewed_commit` of the `watched` entry in " +
+        "`vendor/vendored-forks.json` to the upstream state you reviewed, and drop a `pending` " +
+        "fix once a release you adopted contains it."
+    );
+  }
   out.push("");
   out.push(`_Generated ${generatedAt}${runUrl ? ` by [this run](${runUrl})` : ""}._`);
   out.push("");
   out.push(`<!-- vendored-fork-drift digest: ${digest} -->`);
   return `${out.join("\n")}\n`;
+}
+
+/**
+ * The report section for the watched (non-forked) crates. Empty when the
+ * register watches none.
+ *
+ * @param {ReturnType<typeof evaluateWatched>[]} watched
+ * @returns {string[]} report lines.
+ */
+export function renderWatchedSection(watched) {
+  if (watched.length === 0) return [];
+  const attention = watched.filter((w) => w.attention);
+  const out = [];
+  out.push("");
+  out.push("## Watched upstream crates (not forked)");
+  out.push("");
+  out.push(
+    attention.length > 0
+      ? `**${attention.length} of ${watched.length} watched crate(s) moved upstream.**`
+      : `All ${watched.length} watched crate(s) are level with the reviewed upstream state.`
+  );
+  out.push("");
+  out.push(
+    "Consumed from crates.io, so cargo-audit and cargo-deny cover their advisories; but " +
+      "`cargo update` stays on the locked line and never reports a fix on upstream master or a " +
+      "breaking minor release (#7511)."
+  );
+  out.push("");
+  out.push(
+    "| Crate | Reviewed up to | Latest on crates.io | New upstream commits | Pending fixes |"
+  );
+  out.push("| --- | --- | --- | --- | --- |");
+  for (const w of watched) {
+    const e = w.entry;
+    const pending = Array.isArray(e.pending) ? e.pending.length : 0;
+    out.push(
+      `| \`${e.crate}\` | ${e.reviewed_version} (\`${e.reviewed_commit.slice(0, 9)}\`) | ` +
+        `${w.latestVersion ?? "?"}${w.newRelease ? " ⚠" : ""} | ` +
+        `${w.commits.length}${w.commits.length ? " ⚠" : ""} | ${pending} |`
+    );
+  }
+  for (const w of attention) {
+    const e = w.entry;
+    out.push("");
+    out.push(`### Watched \`${e.crate}\` — ${w.reasons.join("; ")}`);
+    out.push("");
+    out.push(`Upstream: ${e.upstream_repo}${e.upstream_path ? ` (\`${e.upstream_path}\`)` : ""}`);
+    out.push("");
+    out.push(`Why it is watched: ${e.reason}`);
+    if (Array.isArray(e.pending) && e.pending.length > 0) {
+      out.push("");
+      out.push("**Pending upstream fixes** (check whether this release carries them):");
+      out.push("");
+      for (const fix of e.pending) {
+        const commit = fix.upstream_commit ? ` (\`${fix.upstream_commit.slice(0, 9)}\`)` : "";
+        out.push(`- ${fix.summary}${commit}`);
+      }
+    }
+    if (w.newRelease) {
+      out.push("");
+      out.push(
+        `**New release:** ${e.crate} ${w.newRelease} ` +
+          `(https://crates.io/crates/${e.watch.crates_io}/${w.newRelease}); reviewed up to ${e.reviewed_version}.`
+      );
+    }
+    if (w.commits.length > 0) {
+      out.push("");
+      out.push(`**Upstream commits after \`${e.reviewed_commit.slice(0, 9)}\`:**`);
+      out.push("");
+      for (const c of w.commits.slice(0, MAX_LISTED_WATCHED_COMMITS)) {
+        out.push(`- [\`${c.sha.slice(0, 9)}\`](${c.url}) ${c.date.slice(0, 10)} — ${c.message}`);
+      }
+      if (w.commits.length > MAX_LISTED_WATCHED_COMMITS) {
+        out.push(`- … and ${w.commits.length - MAX_LISTED_WATCHED_COMMITS} more`);
+      }
+    }
+  }
+  return out;
 }
 
 async function getJson(url, init = {}, attempts = 3) {
@@ -261,13 +409,28 @@ export async function fetchLatestVersion(crate) {
   return data.crate?.max_stable_version ?? data.crate?.max_version ?? null;
 }
 
-/** Upstream commits touching the forked crate after `reviewed_commit`. */
+/**
+ * Committer dates of reviewed commits, keyed by "owner/repo@sha". Every watched
+ * IronRDP crate shares one reviewed commit; look it up once per run.
+ */
+const reviewedDates = new Map();
+
+/**
+ * Upstream commits touching the forked (or watched) crate after `reviewed_commit`.
+ *
+ * @param {{ upstream_repo: string, upstream_branch: string, upstream_path?: string,
+ *   reviewed_commit: string }} fork - a "forks" or "watched" register entry.
+ */
 export async function fetchNewCommits(fork) {
   const slug = githubSlug(fork.upstream_repo);
   const api = `https://api.github.com/repos/${slug}`;
   const headers = githubHeaders();
-  const reviewed = await getJson(`${api}/commits/${fork.reviewed_commit}`, { headers });
-  const since = reviewed.commit.committer.date;
+  const key = `${slug}@${fork.reviewed_commit}`;
+  if (!reviewedDates.has(key)) {
+    const reviewed = await getJson(`${api}/commits/${fork.reviewed_commit}`, { headers });
+    reviewedDates.set(key, reviewed.commit.committer.date);
+  }
+  const since = reviewedDates.get(key);
   const commits = [];
   for (let page = 1; page <= 10; page++) {
     const params = new URLSearchParams({
@@ -345,13 +508,25 @@ async function main(argv) {
       errors.push(`${fork.path}: ${err.message}`);
     }
   }
+  const watched = [];
+  // Sequential: one crates.io request at a time (its crawler policy), and the
+  // watched crates all share one GitHub repository.
+  for (const entry of manifest.watched ?? []) {
+    try {
+      const latestVersion = await fetchLatestVersion(entry.watch.crates_io);
+      const commits = await fetchNewCommits(entry);
+      watched.push(evaluateWatched(entry, { latestVersion, commits }));
+    } catch (err) {
+      errors.push(`watched ${entry.crate}: ${err.message}`);
+    }
+  }
   if (errors.length > 0) {
     // Never report "all clear" on a partial picture: fail the run instead.
     console.error("Upstream query failed:\n" + errors.map((e) => `  - ${e}`).join("\n"));
     return 1;
   }
 
-  const digest = findingsDigest(results);
+  const digest = findingsDigest(results, watched);
   const runUrl =
     process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
       ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
@@ -360,18 +535,25 @@ async function main(argv) {
     process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY
       ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}`
       : undefined;
-  const report = renderReport(results, {
-    generatedAt: new Date().toISOString(),
-    runUrl,
-    digest,
-    repoUrl,
-  });
+  const report = renderReport(
+    results,
+    {
+      generatedAt: new Date().toISOString(),
+      runUrl,
+      digest,
+      repoUrl,
+    },
+    watched
+  );
   if (outPath) writeFileSync(outPath, report);
   else process.stdout.write(report);
 
-  const attention = results.some((r) => r.attention);
+  const attention = results.some((r) => r.attention) || watched.some((w) => w.attention);
   for (const r of results) {
     console.error(`${r.fork.crate}: ${r.attention ? r.reasons.join("; ") : "no drift"}`);
+  }
+  for (const w of watched) {
+    console.error(`${w.entry.crate} (watched): ${w.attention ? w.reasons.join("; ") : "no drift"}`);
   }
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `attention=${attention}\ndigest=${digest}\n`);

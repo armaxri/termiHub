@@ -160,8 +160,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-async",
       "reviewed_version": "0.12.0",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-async"
       }
@@ -175,8 +175,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-bulk",
       "reviewed_version": "0.2.0",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-bulk"
       }
@@ -190,8 +190,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-cliprdr",
       "reviewed_version": "0.9.1",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-cliprdr"
       }
@@ -205,8 +205,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-connector",
       "reviewed_version": "0.12.0",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-connector"
       },
@@ -246,8 +246,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-core",
       "reviewed_version": "0.3.1",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-core"
       }
@@ -261,8 +261,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-displaycontrol",
       "reviewed_version": "0.11.0",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-displaycontrol"
       }
@@ -276,8 +276,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-dvc",
       "reviewed_version": "0.10.1",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-dvc"
       }
@@ -291,8 +291,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-egfx",
       "reviewed_version": "0.5.1",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-egfx"
       }
@@ -306,8 +306,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-error",
       "reviewed_version": "0.2.1",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-error"
       }
@@ -321,8 +321,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-graphics",
       "reviewed_version": "0.11.1",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-graphics"
       }
@@ -336,8 +336,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-pdu",
       "reviewed_version": "0.11.1",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-pdu"
       }
@@ -351,8 +351,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-rdpei",
       "reviewed_version": "0.3.1",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-rdpei"
       }
@@ -366,8 +366,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-rdpsnd",
       "reviewed_version": "0.11.1",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-rdpsnd"
       }
@@ -381,8 +381,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-session",
       "reviewed_version": "0.14.0",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-session"
       }
@@ -396,8 +396,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-svc",
       "reviewed_version": "0.10.1",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-svc"
       }
@@ -411,8 +411,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-tls",
       "reviewed_version": "0.3.1",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-tls"
       }
@@ -426,8 +426,8 @@
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-tokio",
       "reviewed_version": "0.12.0",
-      "reviewed_commit": "e16c983308897170cb5f70053d9afa5122499753",
-      "reviewed_commit_note": "IronRDP master at the 2026-12-11 releases",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
+      "reviewed_commit_note": "IronRDP master head after the 2026-12-11 releases (tag commit e16c9833 sits on a release branch, not master), as reviewed for #5139",
       "watch": {
         "crates_io": "ironrdp-tokio"
       }

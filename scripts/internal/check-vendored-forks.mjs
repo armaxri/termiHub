@@ -25,6 +25,17 @@
 //   7. a registered fork is missing from the watchlist (every fork parses
 //      untrusted input — that is why it is tracked).
 //
+// Watched upstream crates (the register's "watched" array: non-forked crates
+// whose upstream the drift job watches, #7511). Fails if:
+//
+//   8. an entry is missing a required field, has a short sha, carries fork-only
+//      fields (path, base_*, deltas), duplicates another entry or a fork, or a
+//      "pending" fix lacks a summary or link;
+//   9. its `reviewed_version` is not on the semver-compatible line its lockfile
+//      locks (a manifest bump must re-review the crate and move the entry);
+//  10. a crate of a watched family (every `ironrdp-*` crate in
+//      rdp-sidecar/Cargo.lock) is neither forked nor watched.
+//
 // Usage: node scripts/internal/check-vendored-forks.mjs [--root <repo-dir>]
 // The pure helpers are exported for unit testing (check-vendored-forks.test.mjs).
 
@@ -50,6 +61,27 @@ export const WATCHLIST_HEADING = "## Untrusted-input parser watchlist";
 
 /** Lockfiles a watchlist row may name. */
 export const LOCKFILES = ["Cargo.lock", "rdp-sidecar/Cargo.lock"];
+
+/**
+ * Crate families whose every locked crate must be forked or watched: the
+ * IronRDP crates the RDP sidecar consumes (#7511).
+ */
+export const WATCHED_FAMILIES = [{ lockfile: "rdp-sidecar/Cargo.lock", prefix: "ironrdp-" }];
+
+const WATCHED_REQUIRED_FIELDS = [
+  "crate",
+  "consumed_by",
+  "lockfile",
+  "reason",
+  "upstream_repo",
+  "upstream_branch",
+  "upstream_path",
+  "reviewed_version",
+  "reviewed_commit",
+];
+
+/** Fork-only fields a watched (non-forked) entry must not carry. */
+const FORK_ONLY_FIELDS = ["path", "base_version", "base_commit", "deltas"];
 
 const REQUIRED_FIELDS = [
   "path",
@@ -140,6 +172,121 @@ export function onLine(version, line) {
 }
 
 /**
+ * The semver-compatible line of a concrete version: `0.0.z` for 0.0.x crates,
+ * `0.y` before 1.0, the bare major from 1.0 on. Cargo treats every version on
+ * one line as compatible, so `cargo update` never leaves it.
+ *
+ * @param {string} version - e.g. "0.12.0", "1.4.2".
+ * @returns {string | null} null when the version is not `x.y.z`.
+ */
+export function compatibleLine(version) {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version);
+  if (!match) return null;
+  const [, major, minor, patch] = match;
+  if (major !== "0") return major;
+  if (minor !== "0") return `0.${minor}`;
+  return `0.0.${patch}`;
+}
+
+/**
+ * Problems in the register's "watched" array (non-forked crates whose upstream
+ * the drift job watches, #7511).
+ *
+ * @param {object[]} watched - the register's "watched" entries.
+ * @param {object[]} forks - the register's "forks" entries.
+ * @param {Map<string, Map<string, string[]>>} locks - lockfile path -> locked versions.
+ * @returns {string[]}
+ */
+export function watchedProblems(watched, forks, locks) {
+  const problems = [];
+  const forked = new Set(forks.map((fork) => fork.crate));
+  const seen = new Set();
+  for (const entry of watched) {
+    const label = `watched \`${entry?.crate ?? "(entry without crate)"}\``;
+    for (const field of WATCHED_REQUIRED_FIELDS) {
+      if (typeof entry?.[field] !== "string" || entry[field].trim() === "") {
+        problems.push(`${label}: register entry is missing "${field}".`);
+      }
+    }
+    if (
+      typeof entry?.reviewed_commit === "string" &&
+      !/^[0-9a-f]{40}$/.test(entry.reviewed_commit)
+    ) {
+      problems.push(`${label}: "reviewed_commit" must be a full 40-hex commit sha.`);
+    }
+    if (typeof entry?.watch?.crates_io !== "string" || entry.watch.crates_io === "") {
+      problems.push(`${label}: register entry is missing "watch.crates_io".`);
+    }
+    for (const field of FORK_ONLY_FIELDS) {
+      if (entry && field in entry) {
+        problems.push(
+          `${label}: "${field}" is a fork field; a watched crate is not forked ` +
+            `(move it to "forks" if it is).`
+        );
+      }
+    }
+    if (entry?.pending !== undefined) {
+      const pending = Array.isArray(entry.pending) ? entry.pending : null;
+      if (
+        pending === null ||
+        pending.some((fix) => !fix?.summary || !Array.isArray(fix.refs) || fix.refs.length === 0)
+      ) {
+        problems.push(
+          `${label}: every "pending" fix needs a "summary" and at least one link in "refs".`
+        );
+      }
+    }
+    if (typeof entry?.crate === "string") {
+      if (seen.has(entry.crate)) problems.push(`${label}: listed twice in "watched".`);
+      seen.add(entry.crate);
+      if (forked.has(entry.crate)) {
+        problems.push(`${label}: also registered as a fork; a crate is either forked or watched.`);
+      }
+    }
+
+    if (typeof entry?.lockfile !== "string" || typeof entry?.reviewed_version !== "string") {
+      continue;
+    }
+    const locked = locks.get(entry.lockfile);
+    if (!locked) {
+      problems.push(
+        `${label}: unknown lockfile "${entry.lockfile}" (expected ${LOCKFILES.join(" or ")}).`
+      );
+      continue;
+    }
+    const line = compatibleLine(entry.reviewed_version);
+    if (line === null) {
+      problems.push(`${label}: reviewed_version "${entry.reviewed_version}" is not x.y.z.`);
+      continue;
+    }
+    const versions = locked.get(entry.crate) ?? [];
+    if (versions.length === 0) {
+      problems.push(`${label}: not in ${entry.lockfile} — drop the entry or fix "lockfile".`);
+    } else if (!versions.some((version) => compatibleLine(version) === line)) {
+      problems.push(
+        `${label}: reviewed_version ${entry.reviewed_version} (line ${line}), but ` +
+          `${entry.lockfile} locks ${versions.join(", ")} — review the new line upstream and ` +
+          `move reviewed_version / reviewed_commit.`
+      );
+    }
+  }
+
+  for (const family of WATCHED_FAMILIES) {
+    const locked = locks.get(family.lockfile);
+    if (!locked) continue;
+    for (const crate of [...locked.keys()].sort()) {
+      if (crate.startsWith(family.prefix) && !forked.has(crate) && !seen.has(crate)) {
+        problems.push(
+          `watched: \`${crate}\` is locked in ${family.lockfile} but neither forked nor ` +
+            `watched — add a "watched" entry to ${MANIFEST}.`
+        );
+      }
+    }
+  }
+  return problems;
+}
+
+/**
  * Parse the watchlist table.
  *
  * Columns: Crate | Line | Lockfile | Parses | 1.0? | Hardening | Tests.
@@ -176,7 +323,7 @@ export function watchlistRows(markdown) {
  * Compute every problem in the register and the watchlist.
  *
  * @param {object} repo
- * @param {{ forks: object[] }} repo.manifest - parsed vendored-forks.json.
+ * @param {{ forks: object[], watched?: object[] }} repo.manifest - parsed vendored-forks.json.
  * @param {string[]} repo.vendorDirs - vendored crate dirs on disk (repo-relative).
  * @param {Map<string, { cargoToml: string | null, readme: string | null }>} repo.forkFiles
  *   per registered path: its Cargo.toml and README.md text (null when absent).
@@ -264,6 +411,12 @@ export function findProblems({ manifest, vendorDirs, forkFiles, doc, locks }) {
     }
   }
 
+  if (manifest?.watched !== undefined && !Array.isArray(manifest.watched)) {
+    problems.push(`${MANIFEST}: "watched" must be an array.`);
+  }
+  const watched = Array.isArray(manifest?.watched) ? manifest.watched : [];
+  problems.push(...watchedProblems(watched, forks, locks));
+
   const rows = watchlistRows(doc);
   if (rows === null) {
     problems.push(`${WATCHLIST_DOC} has no "${WATCHLIST_HEADING}" section.`);
@@ -309,9 +462,9 @@ export function findProblems({ manifest, vendorDirs, forkFiles, doc, locks }) {
     }
   }
 
-  const watched = new Set(rows.map((row) => row.crate));
+  const listed = new Set(rows.map((row) => row.crate));
   for (const fork of forks) {
-    if (fork.crate && !watched.has(fork.crate)) {
+    if (fork.crate && !listed.has(fork.crate)) {
       problems.push(`watchlist: registered fork \`${fork.crate}\` has no watchlist row.`);
     }
   }
