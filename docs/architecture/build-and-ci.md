@@ -1,19 +1,28 @@
-# build-and-ci
+# Build, Packaging and CI
 
-## Desktop Application
+Each installer bundles the desktop app with two sidecar executables, the RDP helper and the plugin
+runner. Agent binaries are separate release assets that the desktop deploys to remote hosts. How to
+build locally is in [Contributing → Building for Production](../contributing.md#building-for-production);
+third-party code and vendored forks are in [Supply chain](../supply-chain.md).
+
+## Artifacts
 
 ```mermaid
 graph TB
     subgraph "Developer Machine"
-        subgraph "termiHub Application"
+        subgraph "termiHub installation"
             WV[WebView / React UI]
-            RS[Rust Backend]
+            RS[termihub<br/>Rust backend]
+            RDP[termihub-rdp-helper]
+            PR[termihub-plugin-runner]
         end
 
         OS[Operating System]
         WV --> RS
+        RS --> RDP & PR
         RS --> OS
     end
+    RS -->|"deploy over SFTP"| AG["termihub-agent-&lt;os&gt;-&lt;arch&gt;<br/>on a remote host"]
 
     subgraph "Build Artifacts"
         WIN[Windows: .msi / .exe<br/>x64]
@@ -23,17 +32,20 @@ graph TB
     end
 ```
 
-| Platform | Architectures                      | Installer Formats           | Min OS Version            |
-| -------- | ---------------------------------- | --------------------------- | ------------------------- |
-| Windows  | x64                                | `.msi`, `.exe`              | Windows 10 1809+ (ConPTY) |
-| Linux    | x64                                | `.AppImage`, `.deb`, `.rpm` | WebKitGTK 4.1+            |
-| Linux    | ARM64                              | `.deb`, `.rpm`              | WebKitGTK 4.1+            |
-| macOS    | x64 (Intel), ARM64 (Apple Silicon) | `.dmg`                      | macOS 10.15+              |
+| Platform | Architectures                      | Installer Formats           | Min OS Version               |
+| -------- | ---------------------------------- | --------------------------- | ---------------------------- |
+| Windows  | x64                                | `.msi`, `.exe`              | Windows 10 1809+ (ConPTY)    |
+| Linux    | x64                                | `.AppImage`, `.deb`, `.rpm` | WebKitGTK 4.1+               |
+| Linux    | ARM64                              | `.deb`, `.rpm`              | WebKitGTK 4.1+               |
+| macOS    | x64 (Intel), ARM64 (Apple Silicon) | `.dmg`                      | macOS 10.13+ (Tauri default) |
 
 No AppImage is built for Linux ARM64: `linuxdeploy`, the AppImage tool, is
 x86_64-only, so the native ARM64 release runner produces `.deb` and `.rpm` only.
 
-**Package metadata (#7184).** The installers carry the project's metadata, not
+Agent binaries are built for `linux-x64`, `linux-arm64`, `linux-armv7`, `macos-x64`,
+`macos-arm64`, `windows-x64` and `windows-arm64` (`termihub-agent-<platform>[.exe]`).
+
+**Package metadata.** The installers carry the project's metadata, not
 Tauri's template values. `bundle` in `src-tauri/tauri.conf.json` sets the
 publisher (`termiHub`: the MSI Manufacturer and the Apps & features Publisher),
 copyright, homepage, license, category and the short and long descriptions (the
@@ -42,7 +54,7 @@ copyright, homepage, license, category and the short and long descriptions (the
 and its URL, never a person or an e-mail address. Tauri names the Linux package
 after the kebab-cased productName, so `src-tauri/tauri.linux.conf.json` sets
 productName to `termihub` on Linux only (`apt remove termihub`); the `.deb`
-conflicts with and replaces, and the rpm obsoletes, the old `termi-hub`. The
+conflicts with and replaces, and the rpm obsoletes, a `termi-hub` package. The
 launcher entry comes from `src-tauri/packaging/linux/termihub.desktop.hbs`,
 which keeps the menu name `termiHub` and sets
 `Categories=System;TerminalEmulator;Network;`. `dev-build.yml` and `release.yml`
@@ -50,7 +62,7 @@ run `scripts/internal/verify-package-metadata.sh` on every built `.deb`, `.rpm`
 and AppImage, and `release-windows-smoke.yml` checks the installed MSI's
 Publisher.
 
-**Windows ConPTY host (#4121).** The Windows installers ship Microsoft's
+**Windows ConPTY host.** The Windows installers ship Microsoft's
 `conpty.dll` + `OpenConsole.exe` (from the `Microsoft.Windows.Console.ConPTY`
 NuGet package, MIT) next to `termihub.exe`. `portable-pty` loads a `conpty.dll`
 from the executable's directory in preference to the inbox `kernel32` ConPTY,
@@ -69,13 +81,13 @@ test binaries, `scripts/dev.cmd` before a fetch, a portable copy that leaves the
 files behind — fall back to the inbox host, so the PTY code
 (`core/src/backends/local_shell.rs`, `conpty_cursor.rs`) supports both.
 
-**Windows Visual C++ runtime (#4172).** Release builds link the Visual C++ runtime
+**Windows Visual C++ runtime.** Release builds link the Visual C++ runtime
 statically, so the installers need no VC++ Redistributable; only the Universal CRT
 (`ucrtbase.dll`, part of Windows 10+) stays dynamic. `termihub.exe` gets it from
 tauri-build's static mode, enabled in `src-tauri/build.rs` for the release profile
 only: that mode writes a stub `msvcrt.lib` into the crate's `OUT_DIR` and adds it
 to the link search path, which cargo also hands to rustdoc for the doc tests of the
-other workspace crates, where the stub breaks linking (#4170). Debug and test builds
+other workspace crates, where the stub breaks linking. Debug and test builds
 therefore keep the dynamic runtime. The RDP helper and the plugin runner build with
 `-C target-feature=+crt-static` (`scripts/build-rdp-sidecar.*` /
 `scripts/build-plugin-runner.*` with a `*-windows-msvc` `--target`). `release.yml` /
@@ -84,8 +96,8 @@ therefore keep the dynamic runtime. The RDP helper and the plugin runner build w
 `termihub-plugin-runner.exe` is missing from it
 (`scripts/internal/verify-no-vcruntime.ps1`).
 
-**Plugin runner sidecar (#4202).** The out-of-process plugin host
-`termihub-plugin-runner` (#4182) ships like the RDP helper: the second Tauri
+**Plugin runner sidecar.** The out-of-process plugin host
+`termihub-plugin-runner` ships like the RDP helper: the second Tauri
 `externalBin` in `tauri.sidecar.conf.json`, staged as
 `src-tauri/binaries/termihub-plugin-runner-<triple>[.exe]` by
 `scripts/build-plugin-runner.* --tauri-externalbin` and installed next to the app
@@ -102,11 +114,12 @@ byte-identical and the digest still matches. `scripts/internal/verify-plugin-run
 checks that a bundle's runner starts and matches the digest the app embeds:
 `build.yml` (PR), `dev-build.yml` / `release.yml` (target dir, AppImage, `.deb`,
 re-signed `.app`), the release install smokes and `release-check`. Every build runs
-native plugins only through the runner (ADR-19, #4189); there is no in-process load
-path left to fall back to, and since #4373 the desktop's build does not even contain one
-(the loader's `dlopen` half is behind the runner-only `runner` feature).
+native plugins only through the runner
+([ADR-19](../architecture.md#adr-19-native-plugins-run-out-of-process-in-an-os-sandbox)); the
+desktop build contains no in-process load path (the loader's `dlopen` half is behind the
+runner-only `runner` feature).
 
-The Windows **agent** binaries (#4175: `termihub-agent-windows-x64.exe` /
+The Windows **agent** binaries (`termihub-agent-windows-x64.exe` /
 `-arm64.exe`) link it statically too, because the desktop deploys them to remote hosts
 that may lack the redistributable (Windows Server Core, a fresh VM). Their release
 builds add `-C target-feature=+crt-static` to `RUSTFLAGS` with an explicit
@@ -117,20 +130,31 @@ never build scripts or proc macros; the agent's `cargo test` builds stay dynamic
 `verify-no-vcruntime.ps1 -Exe`, and the Windows SSH-host lane
 (`scripts/internal/run-windows-ssh-host-suite.sh`) deploys a static build as well.
 
-## CI/CD Pipeline
+## CI/CD pipeline
 
-About 28 GitHub Actions workflows live in `.github/workflows/`. They form three lanes; the
-authoritative, per-job description is [Contributing → CI lanes](contributing.md#ci-lanes-what-a-green-pr-proves-and-what-it-does-not).
+The GitHub Actions workflows in `.github/workflows/` form four lanes. The authoritative per-job
+description is [Contributing → CI lanes](../contributing.md#ci-lanes-what-a-green-pr-proves-and-what-it-does-not).
 
-| Lane                    | Trigger                                                                 | Main workflows                                                                                                                                                                                                                                                                                                             |
-| ----------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Per-PR (lean)**       | PR to `develop` or `main`                                               | `code-quality.yml` and `build.yml` (plus the small path-filtered `security-audit.yml`, plugin and vendored-fork checks) — jobs gated on the changed areas (#5461), Linux only: the Rust tests in 2 shards and vitest in 2 (#5465)                                                                                          |
-| **Post-merge (full)**   | Push to `develop` or `main`                                             | `code-quality.yml` (incl. its Windows tests, clippy and serial live-agent jobs, #5465), `agent.yml`, `dev-build.yml` and the other push-triggered checks run the full matrix; path-filtered `develop` pushes also run `integration-fixtures.yml`, `wsl-live.yml` and `windows-ssh-host.yml`; `coverage.yml` runs on `main` |
-| **Nightly / scheduled** | Schedule (crons in `scripts/internal/scheduled-lanes.mjs`) and dispatch | `scheduled-dispatch.yml` fans out `code-quality.yml` (the full Windows/macOS grade, #5469), `system-integration.yml`, `integration-fixtures.yml`, `windows-ssh-host.yml`, `wsl-live.yml`, `plugin-sandbox-nightly.yml` and more                                                                                            |
-| **Release**             | Tag `v*.*.*` (`release.yml`) and manual RC dispatch                     | `release.yml`, `release-candidate.yml` and the per-platform `release-*-smoke.yml` workflows                                                                                                                                                                                                                                |
+```mermaid
+flowchart LR
+    PR[Pull request] --> L1["Per-PR: build.yml,<br/>code-quality.yml (Linux, change-gated)"]
+    L1 -->|merge| D[develop]
+    D --> L2["Post-merge: full code-quality.yml,<br/>agent.yml, dev-build.yml,<br/>path-filtered live lanes"]
+    S[Schedule / dispatch] --> L3["Nightly: scheduled-dispatch.yml →<br/>system-integration, fixtures,<br/>Windows/macOS grade, sandbox"]
+    T[Tag v*.*.*] --> L4["Release: release.yml →<br/>installers, agents, smokes"]
+```
 
-See [Releasing](contributing.md#release-process) for the full release process.
+| Lane                    | Trigger                                                                 | Main workflows                                                                                                                                                                                                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Per-PR (lean)**       | PR to `develop` or `main`                                               | `code-quality.yml` and `build.yml` (plus the small path-filtered `security-audit.yml`, plugin and vendored-fork checks); jobs are gated on the changed areas and run on Linux only, with the Rust tests and vitest each in 2 shards                                                 |
+| **Post-merge (full)**   | Push to `develop` or `main`                                             | `code-quality.yml` (incl. its Windows tests, clippy and serial live-agent jobs), `agent.yml`, `dev-build.yml`, `post-merge-smoke.yml`; path-filtered `develop` pushes also run `integration-fixtures.yml`, `wsl-live.yml` and `windows-ssh-host.yml`; `coverage.yml` runs on `main` |
+| **Nightly / scheduled** | Schedule (crons in `scripts/internal/scheduled-lanes.mjs`) and dispatch | `scheduled-dispatch.yml` fans out `code-quality.yml` (the full Windows/macOS grade), `system-integration.yml`, `integration-fixtures.yml`, `windows-ssh-host.yml`, `wsl-live.yml`, `plugin-sandbox-nightly.yml` and more; `stress-repeat.yml` repeats a suspected flake on dispatch |
+| **Release**             | Tag `v*.*.*` (`release.yml`) and manual RC dispatch                     | `release.yml`, `release-candidate.yml`, `update-rehearsal.yml` and the per-platform `release-*-smoke.yml` workflows                                                                                                                                                                 |
 
-## Development Scripts
+See [Releasing](../contributing.md#release-process) for the full release process.
 
-The `scripts/` directory provides cross-platform helper scripts (`.sh` + `.cmd` variants) for common tasks: setup, dev server, build, test, format, quality checks, and clean. These mirror the CI checks locally. See [scripts/README.md](../scripts/README.md) for the full list.
+## Development scripts
+
+The `scripts/` directory provides cross-platform helper scripts (`.sh` + `.cmd` variants) for
+setup, dev server, build, test, format, quality checks and clean. They mirror the CI checks
+locally. See [scripts/README.md](../../scripts/README.md) for the full list.
