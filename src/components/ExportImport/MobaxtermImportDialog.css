@@ -60,12 +60,20 @@
   list-style: none;
 }
 
+/* The standard inline warning: the icon beside the first line of a note that
+   may wrap, never at its bottom left (import-2, #7524). */
 .mobaxterm-import__note {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
   gap: var(--spacing-xs);
   font-size: var(--font-size-sm);
   color: var(--color-warning);
+}
+
+/* About centred on the first line of small text. */
+.mobaxterm-import__note > svg {
+  flex-shrink: 0;
+  margin-top: var(--spacing-xxs);
 }
 
 /* "N sessions use key files … Look for them in…" above the list (#7196). */

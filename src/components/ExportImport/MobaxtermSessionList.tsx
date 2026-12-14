@@ -150,20 +150,23 @@ export function MobaxtermSessionList({
                         {selected.has(session.key) ? PRESENT_COPY_LABEL : PRESENT_SKIPPED_LABEL}
                       </span>
                     )}
+                    {/* The icon beside the note's first line, the text in its own
+                        box, so a wrapped note keeps its icon at the top (#7524). */}
                     {session.notes.map((note) => (
                       <span key={note} className="mobaxterm-import__note">
                         <AlertTriangle size={ICON_SIZE.xs} aria-hidden />
-                        {note}
+                        <span>{note}</span>
                       </span>
                     ))}
                     {(session.missingLocal ?? []).map((missing) => (
                       <span
                         key={missing.setting}
                         className="mobaxterm-import__note"
+                        title={missing.path}
                         data-testid={`${testIdPrefix}-missing-${session.key}`}
                       >
                         <AlertTriangle size={ICON_SIZE.xs} aria-hidden />
-                        {missingLocalNote(missing)}
+                        <span>{missingLocalNote(missing)}</span>
                       </span>
                     ))}
                   </span>
