@@ -76,6 +76,15 @@ on:
         type: string
         default: ""
 
+  # Registration only: a dispatch-only workflow is not dispatchable until GitHub has
+  # seen it run once on a branch. This push trigger fires only when this file
+  # changes on develop, and every job is skipped for it (same pattern as
+  # product-run.yml / test-hygiene.yml). It never runs tests on its own.
+  push:
+    branches: [develop]
+    paths:
+      - ".github/workflows/stress-repeat.yml"
+
 # Least-privilege token: checkout, build, test and upload artifacts only.
 permissions:
   contents: read
@@ -83,6 +92,7 @@ permissions:
 jobs:
   # Validate the inputs and split the repeats over the shards.
   setup:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
