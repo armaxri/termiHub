@@ -26,12 +26,25 @@ name: Stress Repeat
 # (TERMIHUB_STRESS_NO_RETYPE, #6361), so a lost key fails instead of being
 # typed past; `on` keeps the nightly's behaviour and counts each retype.
 #
+# `kind: cargo` (#7520) repeats a Rust integration test instead (for example
+# the macOS plugin sandbox probe of #6122): the driver builds the test binary
+# ONCE (`cargo test -p <package> --test <test_target> --no-run`, with
+# `features`), then runs that binary `repeat` times, each a fresh process, with
+# `tests` as the libtest filter. No app build, no frontend, no fixtures (the
+# native sshd only for `load: sftp-transfer`); the same table, merged JSON and
+# failure bundles (`cargo-test.log`: the failed repeat's stdout and stderr).
+#
 # DISPATCH ONLY (maintainer stance: no automated jobs): no schedule, no push,
 # no pull_request trigger. Usage and cost: docs/testing.md -> "Stress repeat".
 
 on:
   workflow_dispatch:
     inputs:
+      kind:
+        description: "pytest = system tests (builds the app); cargo = one Rust integration test target"
+        type: choice
+        options: [pytest, cargo]
+        default: pytest
       os:
         description: "Runner"
         type: choice
@@ -39,14 +52,27 @@ on:
         default: windows-latest
       tests:
         description: >-
-          pytest selection, relative to tests/system: node ids separated by
-          spaces, or `-k "expr"` (shell quoting). No --reruns.
+          pytest: node ids relative to tests/system separated by spaces, or
+          `-k "expr"` (shell quoting), no --reruns. cargo: the libtest filter
+          (a test name; add --exact for an exact match).
         type: string
         required: true
       repeat:
         description: "Repeats in total (1-200), split over the shards"
         type: number
         default: 50
+      package:
+        description: "cargo only: the package (cargo test -p), e.g. termihub-core"
+        type: string
+        default: ""
+      test_target:
+        description: "cargo only: the integration test target (cargo test --test), e.g. plugin_runner_sandbox"
+        type: string
+        default: ""
+      features:
+        description: "cargo only: cargo features (comma-separated), e.g. plugin"
+        type: string
+        default: ""
       load:
         description: "Background load during all repeats"
         type: choice
@@ -104,8 +130,23 @@ jobs:
           REPEAT: ${{ inputs.repeat }}
           SHARDS: ${{ inputs.shards }}
           TESTS: ${{ inputs.tests }}
+          KIND: ${{ inputs.kind }}
+          PACKAGE: ${{ inputs.package }}
+          TEST_TARGET: ${{ inputs.test_target }}
+          FEATURES: ${{ inputs.features }}
         run: |
           set -euo pipefail
+          if [ "$KIND" = cargo ]; then
+            name='^[A-Za-z0-9_][A-Za-z0-9_.-]*$'
+            if ! [[ "$PACKAGE" =~ $name ]] || ! [[ "$TEST_TARGET" =~ $name ]]; then
+              echo "::error::kind=cargo needs a package and a test_target (letters, digits, _ . -)"
+              exit 1
+            fi
+            if ! [[ "$FEATURES" =~ ^[A-Za-z0-9_.,/\ -]*$ ]]; then
+              echo "::error::features may hold only feature names, commas and spaces"
+              exit 1
+            fi
+          fi
           if ! [[ "$REPEAT" =~ ^[0-9]+$ ]] || [ "$REPEAT" -lt 1 ] || [ "$REPEAT" -gt 200 ]; then
             echo "::error::repeat must be 1..200, got '$REPEAT'"
             exit 1
@@ -126,9 +167,9 @@ jobs:
 
   stress:
     needs: setup
-    name: Stress repeat (${{ inputs.os }} · shard ${{ matrix.shard }} · ${{ matrix.count }}x)
+    name: Stress repeat (${{ inputs.kind }} · ${{ inputs.os }} · shard ${{ matrix.shard }} · ${{ matrix.count }}x)
     runs-on: ${{ inputs.os }}
-    # Build (~15-25 min) + repeats. The driver stops starting repeats 20 min
+    # Build (~15-25 min; cargo: one test target, less) + repeats. The driver stops starting repeats 20 min
     # before this limit (--stop-at), so a slow test leaves counts and bundles
     # instead of a cancelled job.
     timeout-minutes: 330
@@ -158,17 +199,19 @@ jobs:
           persist-credentials: false
 
       - name: Docker Hub resilience (mirror + pre-pulled images)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && inputs.kind != 'cargo'
         uses: ./.github/actions/docker-hub-mirror
         with:
           fixture-images: "true"
 
       - name: Setup pnpm
+        if: inputs.kind != 'cargo'
         uses: ./.github/actions/setup-pnpm
         with:
           cache: "true"
 
       - name: Setup Node.js
+        if: inputs.kind != 'cargo'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "22"
@@ -216,17 +259,19 @@ jobs:
         run: defaults write com.apple.CrashReporter DialogType -string none
 
       - name: Install frontend dependencies
+        if: inputs.kind != 'cargo'
         run: pnpm install --frozen-lockfile
 
       - name: Build the desktop app (debug)
         # The same recipe as the nightly (test bridge, mock remote desktop).
+        if: inputs.kind != 'cargo'
         shell: bash
         run: scripts/internal/build-system-test-app.sh --debug
 
       - name: Bring up the Docker SSH/telnet fixtures (Linux)
         # The profile-less fixtures the Linux SSH suites log in to; the
         # profile-gated ones come up on demand inside the tests.
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && inputs.kind != 'cargo'
         env:
           COMPOSE_PROJECT_NAME: termihub
         run: docker compose -f tests/docker/docker-compose.yml up -d --build
@@ -235,12 +280,18 @@ jobs:
         # macOS/Windows: exactly as the nightly, and the SSH suites log in to
         # it (TERMIHUB_SYSTEM_SSH_TARGET=native). Linux: only as the target of
         # the sftp-transfer load (unprivileged, scratch HOME); the suites keep
-        # the Docker fixtures.
-        if: runner.os != 'Linux' || inputs.load == 'sftp-transfer'
+        # the Docker fixtures. kind=cargo: only for the sftp-transfer load.
+        if: (runner.os != 'Linux' && inputs.kind != 'cargo') || inputs.load == 'sftp-transfer'
         shell: bash
+        env:
+          STRESS_KIND: ${{ inputs.kind }}
         run: |
           set -euo pipefail
           fixture=scripts/internal/native-sshd-fixture.sh
+          if [ "$STRESS_KIND" = cargo ]; then
+            "$fixture" up --github-env --scratch-home >/dev/null
+            exit 0
+          fi
           case "$RUNNER_OS" in
             macOS) "$fixture" up --github-env --password-login --jump-host >/dev/null ;;
             Windows)
@@ -254,7 +305,7 @@ jobs:
 
       - name: Warm up the WebView2 runtime (Windows)
         # #6437: keep the first repeat's launch off a cold runtime.
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && inputs.kind != 'cargo'
         continue-on-error: true
         shell: bash
         working-directory: tests/system
@@ -270,6 +321,10 @@ jobs:
           STRESS_WORKERS: ${{ inputs.workers }}
           STRESS_KEEP: ${{ inputs.keep_failures }}
           STRESS_LABEL: shard ${{ matrix.shard }}
+          STRESS_KIND: ${{ inputs.kind }}
+          STRESS_PACKAGE: ${{ inputs.package }}
+          STRESS_TEST_TARGET: ${{ inputs.test_target }}
+          STRESS_FEATURES: ${{ inputs.features }}
         run: |
           set -euo pipefail
           # Stop starting repeats 20 min before the job's 330 min limit.
@@ -279,7 +334,12 @@ jobs:
             --keep-failures "$STRESS_KEEP" --load "$STRESS_LOAD"
             --workers "$STRESS_WORKERS" --stop-at "$stop_at" --label "$STRESS_LABEL"
             --tests "$STRESS_TESTS")
-          if [ "$RUNNER_OS" = Linux ]; then
+          if [ "$STRESS_KIND" = cargo ]; then
+            # Builds the test binary once, then runs it N times (#7520).
+            run+=(--kind cargo --package "$STRESS_PACKAGE"
+              --test-target "$STRESS_TEST_TARGET" --features "$STRESS_FEATURES")
+            "${run[@]}"
+          elif [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a dbus-run-session -- "${run[@]}"
           else
             "${run[@]}"
@@ -314,7 +374,7 @@ jobs:
           retention-days: 14
 
       - name: Tear down the native sshd fixture
-        if: always() && (runner.os != 'Linux' || inputs.load == 'sftp-transfer')
+        if: always() && ((runner.os != 'Linux' && inputs.kind != 'cargo') || inputs.load == 'sftp-transfer')
         shell: bash
         run: scripts/internal/native-sshd-fixture.sh down
 
