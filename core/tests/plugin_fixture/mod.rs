@@ -35,7 +35,6 @@
 mod shared_build;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -130,7 +129,7 @@ fn shared_artifact(variant: Variant) -> &'static Path {
     BUILT[variant.index()].get_or_init(|| {
         let target_dir = shared_target_dir(variant);
         shared_build::build_once(&target_dir, || {
-            let status = Command::new(env!("CARGO"))
+            let status = shared_build::cargo_command()
                 .arg("build")
                 .arg("--manifest-path")
                 .arg(fixture_manifest())

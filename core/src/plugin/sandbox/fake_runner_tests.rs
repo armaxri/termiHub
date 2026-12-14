@@ -142,7 +142,17 @@ fn fake_runner_binary() -> &'static Path {
         let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("core sits inside the workspace");
-        let status = std::process::Command::new(env!("CARGO"))
+        // Pin `RUSTC` to this toolchain's own `rustc` so the nested build never
+        // goes through the rustup proxy, which can sync the toolchain on a
+        // fresh runner and race itself (#6122; see
+        // `core/tests/shared_build/mod.rs`, `cargo_command`).
+        let cargo = Path::new(env!("CARGO"));
+        let mut command = std::process::Command::new(cargo);
+        let rustc = cargo.with_file_name(format!("rustc{}", std::env::consts::EXE_SUFFIX));
+        if std::env::var_os("RUSTC").is_none() && rustc.is_file() {
+            command.env("RUSTC", rustc);
+        }
+        let status = command
             .current_dir(workspace)
             .args(["build", "-p", "termihub-plugin-fake-runner", "--target-dir"])
             .arg(&target_dir)
