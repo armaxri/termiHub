@@ -11,7 +11,8 @@
 //!   bytes fsynced, then renamed over the target and the directory fsynced. A
 //!   crash leaves either the complete old file or the complete new one, and
 //!   two concurrent writers never share a temp file. A symlink is written
-//!   *through*, never replaced. [`write_atomic_keeping_mode`] is the variant
+//!   *through*, never replaced. On Windows a reader briefly holding the
+//!   target open is waited out instead of failing the write (#6353). [`write_atomic_keeping_mode`] is the variant
 //!   for a file the user owns (an external connection file): it keeps the
 //!   file's permissions and, where allowed, its owner and group.
 //! * [`read_version`] / [`check_version`] / [`guard_not_newer`] — the
@@ -144,11 +145,88 @@ fn write_atomic_with(path: &Path, contents: &[u8], keep_mode: bool) -> std::io::
     tmp.as_file()
         .sync_all()
         .map_err(step("failed to flush temporary file to disk"))?;
-    tmp.persist(target)
+    // Close the temp file before the rename and take over its clean-up: a
+    // replace must not fail on our own open handle, and the rename below is
+    // `std::fs::rename`, not `tempfile`'s, for its Windows semantics.
+    let tmp_path = tmp
+        .into_temp_path()
+        .keep()
         .map_err(|e| e.error)
         .map_err(step("failed to persist temporary file over target"))?;
+    if let Err(e) = retry_transient(
+        || std::fs::rename(&tmp_path, target),
+        is_transient_replace_error,
+        REPLACE_RETRY_DELAYS,
+        std::thread::sleep,
+    ) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(step("failed to persist temporary file over target")(e));
+    }
     sync_dir(parent);
     Ok(())
+}
+
+/// The pauses between attempts to rename a finished temp file over its target
+/// (#6353): about 1.3 s in all before the write gives up.
+const REPLACE_RETRY_DELAYS: &[std::time::Duration] = &[
+    std::time::Duration::from_millis(10),
+    std::time::Duration::from_millis(20),
+    std::time::Duration::from_millis(40),
+    std::time::Duration::from_millis(80),
+    std::time::Duration::from_millis(150),
+    std::time::Duration::from_millis(250),
+    std::time::Duration::from_millis(250),
+    std::time::Duration::from_millis(250),
+    std::time::Duration::from_millis(250),
+];
+
+/// Whether replacing a file failed only because someone else had it open
+/// for a moment (#6353).
+///
+/// On Windows a file cannot be renamed over while another process holds it
+/// open without `FILE_SHARE_DELETE`: an antivirus scan, the search indexer, a
+/// backup or sync tool, or a script reading the file. The rename then fails
+/// with `ERROR_ACCESS_DENIED` (5), `ERROR_SHARING_VIOLATION` (32) or
+/// `ERROR_LOCK_VIOLATION` (33) until that handle closes, usually within
+/// milliseconds. A Windows CI stress run lost a settings save to exactly this,
+/// 2 times in 50 ("Failed to persist settings"). `std::fs::rename` already
+/// replaces a file held open *with* `FILE_SHARE_DELETE` (POSIX rename
+/// semantics); waiting covers the rest. Other platforms replace an open file
+/// without complaint, so nothing there is transient.
+fn is_transient_replace_error(e: &std::io::Error) -> bool {
+    if cfg!(windows) {
+        const ERROR_ACCESS_DENIED: i32 = 5;
+        const ERROR_SHARING_VIOLATION: i32 = 32;
+        const ERROR_LOCK_VIOLATION: i32 = 33;
+        matches!(
+            e.raw_os_error(),
+            Some(ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION)
+        )
+    } else {
+        false
+    }
+}
+
+/// Run `op`; while it fails with an error `transient` accepts, sleep for the
+/// next of `delays` and try again. Returns the first success, the first error
+/// that is not transient, or the last error once `delays` are used up.
+fn retry_transient<T>(
+    mut op: impl FnMut() -> std::io::Result<T>,
+    transient: impl Fn(&std::io::Error) -> bool,
+    delays: &[std::time::Duration],
+    mut sleep: impl FnMut(std::time::Duration),
+) -> std::io::Result<T> {
+    let mut delays = delays.iter();
+    loop {
+        match op() {
+            Ok(value) => return Ok(value),
+            Err(e) if transient(&e) => match delays.next() {
+                Some(delay) => sleep(*delay),
+                None => return Err(e),
+            },
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 /// The file a symlink at `path` finally points at, or `None` when `path` is
@@ -431,6 +509,7 @@ pub fn prepare_overwrite<T: DeserializeOwned>(
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::time::Duration;
     use tempfile::TempDir;
 
     #[cfg(unix)]
@@ -602,6 +681,155 @@ mod tests {
             "the file is one writer's whole document"
         );
         assert_eq!(names_in(tmp.path()), vec!["state.json".to_owned()]);
+    }
+
+    fn transient_kind(e: &std::io::Error) -> bool {
+        e.kind() == ErrorKind::WouldBlock
+    }
+
+    /// #6353: a replace that fails while someone briefly holds the target is
+    /// tried again, after the given pauses, until it goes through.
+    #[test]
+    fn retry_transient_retries_until_the_operation_succeeds() {
+        let mut attempts = 0;
+        let mut slept = Vec::new();
+        let delays = [Duration::from_millis(1), Duration::from_millis(2)];
+        let out = retry_transient(
+            || {
+                attempts += 1;
+                if attempts < 3 {
+                    Err(std::io::Error::from(ErrorKind::WouldBlock))
+                } else {
+                    Ok(attempts)
+                }
+            },
+            transient_kind,
+            &delays,
+            |d| slept.push(d),
+        );
+        assert_eq!(out.unwrap(), 3);
+        assert_eq!(slept, delays);
+    }
+
+    #[test]
+    fn retry_transient_gives_up_with_the_last_error_when_the_pauses_run_out() {
+        let mut attempts = 0;
+        let out: std::io::Result<()> = retry_transient(
+            || {
+                attempts += 1;
+                Err(std::io::Error::from(ErrorKind::WouldBlock))
+            },
+            transient_kind,
+            &[Duration::ZERO, Duration::ZERO],
+            |_| {},
+        );
+        assert_eq!(out.unwrap_err().kind(), ErrorKind::WouldBlock);
+        assert_eq!(attempts, 3, "one attempt, then one per pause");
+    }
+
+    #[test]
+    fn retry_transient_does_not_retry_a_lasting_error() {
+        let mut attempts = 0;
+        let out: std::io::Result<()> = retry_transient(
+            || {
+                attempts += 1;
+                Err(std::io::Error::from(ErrorKind::NotFound))
+            },
+            transient_kind,
+            &[Duration::ZERO; 5],
+            |_| panic!("a lasting error must not wait"),
+        );
+        assert_eq!(out.unwrap_err().kind(), ErrorKind::NotFound);
+        assert_eq!(attempts, 1);
+    }
+
+    /// Only Windows' "the file is in use" errors are worth waiting out.
+    #[test]
+    fn only_windows_in_use_errors_are_transient() {
+        for code in [5, 32, 33] {
+            assert_eq!(
+                is_transient_replace_error(&std::io::Error::from_raw_os_error(code)),
+                cfg!(windows),
+                "os error {code}"
+            );
+        }
+        assert!(!is_transient_replace_error(&std::io::Error::from(
+            ErrorKind::NotFound
+        )));
+        assert!(!is_transient_replace_error(
+            &std::io::Error::from_raw_os_error(2)
+        ));
+    }
+
+    /// #6353: on Windows a reader that holds the file open without
+    /// `FILE_SHARE_DELETE` (antivirus, indexer, a script) blocks the rename
+    /// until it closes. The save waits for it instead of failing ("Failed to
+    /// persist settings", 2 in 50 Windows stress runs).
+    #[cfg(windows)]
+    #[test]
+    fn a_reader_holding_the_file_briefly_does_not_fail_the_write() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("settings.json");
+        write_atomic(&path, "old").unwrap();
+        let reader = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&path)
+            .unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            drop(reader);
+        });
+
+        write_atomic(&path, "new").unwrap();
+
+        release.join().unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        assert_eq!(names_in(tmp.path()), vec!["settings.json".to_owned()]);
+    }
+
+    /// A reader that shares delete access (as Rust's own `File::open` does)
+    /// does not block the replace at all on Windows, however long it stays.
+    #[cfg(windows)]
+    #[test]
+    fn a_reader_sharing_delete_access_does_not_block_the_write() {
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("settings.json");
+        write_atomic(&path, "old").unwrap();
+        let reader = std::fs::File::open(&path).unwrap();
+
+        write_atomic(&path, "new").unwrap();
+
+        drop(reader);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+    }
+
+    /// A reader that never lets go: the write gives up with the OS error and
+    /// leaves the previous file and no temp file behind.
+    #[cfg(windows)]
+    #[test]
+    fn a_reader_that_never_closes_fails_the_write_cleanly() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+
+        let tmp = TempDir::new().unwrap();
+        let path = tmp.path().join("settings.json");
+        write_atomic(&path, "old").unwrap();
+        let reader = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&path)
+            .unwrap();
+
+        let err = write_atomic(&path, "new").unwrap_err();
+
+        drop(reader);
+        assert!(err.to_string().contains("failed to persist"), "{err}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
+        assert_eq!(names_in(tmp.path()), vec!["settings.json".to_owned()]);
     }
 
     #[cfg(unix)]
