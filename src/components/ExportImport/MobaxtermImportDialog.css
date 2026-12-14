@@ -32,7 +32,11 @@
   color: var(--text-secondary);
 }
 
+/* A path is cut in its middle and keeps its file name (#7548); the hint that
+   shows without one still ellipsizes at its end. */
 .mobaxterm-import__source-path {
+  display: flex;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
   overflow: hidden;

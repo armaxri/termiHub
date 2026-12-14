@@ -203,6 +203,13 @@ describe("MobaxtermImportDialog", () => {
 
     expect(mockedPreview).toHaveBeenCalledWith("C:\\Users\\a\\MobaXterm.ini");
     expect(q("mobaxterm-import-source")?.textContent).toContain("MobaXterm.ini");
+    // Cut in the middle: the file name is the tail that always shows (#7548).
+    const path = q("mobaxterm-import-source-path")!;
+    expect(path.querySelector(".ui-truncate--middle")?.hasAttribute("data-full-text-tooltip")).toBe(
+      true
+    );
+    expect(path.querySelector(".ui-truncate__tail")?.textContent).toBe("\\MobaXterm.ini");
+    expect(path.querySelector(".ui-truncate__head")?.textContent).toBe("C:\\Users\\a");
     expect(q("mobaxterm-import-row-moba-0")?.textContent).toContain("SSH · netops@10.0.0.1 · Lab");
     expect(q("mobaxterm-import-row-moba-1")?.textContent).toContain("Mark/space parity");
     expect(q("mobaxterm-import-skip-moba-2")?.textContent).toContain("no Browser connection type");

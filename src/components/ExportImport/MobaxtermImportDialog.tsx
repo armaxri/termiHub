@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, FileSearch, FolderOpen } from "lucide-react";
-import { Button, EmptyState, Modal, Select, Spinner, toast } from "@/components/ui";
+import { Button, EmptyState, Modal, Select, Spinner, TruncatedText, toast } from "@/components/ui";
+import { pathTailStart } from "@/components/Sidebar/agentSetupPathCut";
 import type {
   AppSettings,
   ConnectionFolder,
@@ -296,8 +297,19 @@ export function MobaxtermImportDialog({
               <span className="mobaxterm-import__source-label">
                 {sourcePath ? "Reading sessions from" : "No MobaXterm configuration was found"}
               </span>
-              <span className="mobaxterm-import__source-path" title={sourcePath ?? undefined}>
-                {sourcePath ?? "Choose a MobaXterm.ini or an exported .mxtsessions file."}
+              <span
+                className="mobaxterm-import__source-path"
+                data-testid="mobaxterm-import-source-path"
+              >
+                {/* Cut in the middle, so the file name stays and the full path
+                    is in the tooltip, as the inventory importer (#7548). */}
+                {sourcePath ? (
+                  <TruncatedText tailStart={pathTailStart(sourcePath)} tooltip={sourcePath}>
+                    {sourcePath}
+                  </TruncatedText>
+                ) : (
+                  "Choose a MobaXterm.ini or an exported .mxtsessions file."
+                )}
               </span>
             </span>
             <Button
