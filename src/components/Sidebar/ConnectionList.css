@@ -241,28 +241,26 @@
   flex-shrink: 0;
 }
 
-/* A connected agent's "+" and "…" (R-033): over the row's end on hover and
-   focus, as a list row's actions are, so at rest they take no width from the
-   name. They stay in the DOM and focusable; an open menu keeps them shown. */
+/* A connected agent's "+" and "…" (R-033, #7548): at the row's end at rest,
+   muted, as a disconnected agent's Connect is, so they are there to find
+   without a hover; they brighten on hover and focus, and while the menu is
+   open. A long name ellipsizes before them, as on every other agent row. */
 .connection-list__group-row {
   position: relative;
 }
 
-.connection-list__group-header--agent .connection-list__group-actions--reveal {
-  position: absolute;
-  top: 0;
-  right: 0;
-  padding-left: var(--spacing-xs);
-  background: var(--sidebar-bg);
-  opacity: 0;
-  pointer-events: none;
+.connection-list__group-header--agent .connection-list__group-actions--muted .ui-btn {
+  color: var(--text-muted);
 }
 
-.connection-list__group-header--agent:hover .connection-list__group-actions--reveal,
-.connection-list__group-header--agent:focus-within .connection-list__group-actions--reveal,
-.connection-list__group-actions--reveal:has([data-state="open"]) {
-  opacity: 1;
-  pointer-events: auto;
+.connection-list__group-header--agent:hover .connection-list__group-actions--muted .ui-btn,
+.connection-list__group-header--agent:focus-within .connection-list__group-actions--muted .ui-btn,
+.connection-list__group-actions--muted .ui-btn[data-state="open"] {
+  color: var(--text-secondary);
+}
+
+.connection-list__group-header--agent .connection-list__group-actions--muted .ui-btn:hover {
+  color: var(--text-primary);
 }
 
 /* A state word in place of the row action, e.g. "Installing…" (#5906). */
