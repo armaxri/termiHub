@@ -44,7 +44,10 @@ _SECTION = re.compile(r"^---- (\S+) std(?:out|err) ----$", re.MULTILINE)
 
 #: A panic line: ``thread 'x' panicked at file:line:col:`` (message on the next
 #: line, Rust 1.73+) or ``... panicked at 'message', file:line:col`` (older).
-_PANIC = re.compile(r"thread '[^']*' panicked at (.*)$", re.MULTILINE)
+#: Newer toolchains print the OS thread id after the name,
+#: ``thread 'x' (35526) panicked at ...``; without the optional group every
+#: such failure read "no panic message" (#6122, stress run 49192848356).
+_PANIC = re.compile(r"thread '[^']*'(?: \(\d+\))? panicked at (.*)$", re.MULTILINE)
 
 
 @dataclass

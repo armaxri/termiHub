@@ -468,6 +468,22 @@ def test_an_old_style_panic_message_is_kept() -> None:
     assert entry["message"] == "panicked at 'boom', src/x.rs:1:2"
 
 
+def test_a_panic_line_with_a_thread_id_is_parsed() -> None:
+    # Rust 1.98 prints the OS thread id: the #6122 stress failure read
+    # "no panic message" because the pattern did not allow for it.
+    text = (
+        "test escape ... FAILED\n\nfailures:\n\n---- escape stdout ----\n\n"
+        "thread 'escape' (35526) panicked at core/tests/plugin_fixture/mod.rs:142:13:\n"
+        "building the fixture plugin failed (variant Escape)\n"
+        "stack backtrace:\n"
+    )
+    entry = sc.parse_libtest_output(text, "p::t")["tests"]["p::t::escape"]
+    assert entry["message"] == (
+        "panicked at core/tests/plugin_fixture/mod.rs:142:13: "
+        "building the fixture plugin failed (variant Escape)"
+    )
+
+
 def test_the_build_compiles_once_and_finds_the_test_executable() -> None:
     target = sc.CargoTarget("termihub-core", "plugin_runner_sandbox", "plugin")
     cmd = sc.build_command(target)
