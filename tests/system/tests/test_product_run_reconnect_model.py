@@ -49,7 +49,7 @@ TELNET_PASSWORD = "pr-telnet-pw"
 TELNET_CLOSED = (
     "Session ended The server closed the connection. Scrollback is kept. "
     "Auto-reconnect is off for this connection: telnet connections start with it off. "
-    "Turn it on with “Auto-reconnect” in the connection's settings. "
+    "Turn on auto-reconnect… "
     "Press Enter to reconnect. Reconnect"
 )
 
@@ -76,6 +76,20 @@ def _overlay(**overrides):
 
 def test_grade_a_telnet_server_close_with_its_cause_passes():
     assert _overlay() == []
+
+
+def test_grade_an_unsaved_connection_says_where_to_turn_it_on():
+    # No saved connection, no editor to open (#7545): the note names the setting.
+    text = TELNET_CLOSED.replace(
+        "Turn on auto-reconnect… ",
+        "Turn it on with “Auto-reconnect” in the connection's settings. ",
+    )
+    assert _overlay(text=text) == []
+
+
+def test_grade_an_auto_reconnect_note_without_a_way_to_turn_it_on_fails():
+    text = TELNET_CLOSED.replace("Turn on auto-reconnect… ", "")
+    assert any("where to turn it on" in p for p in _overlay(text=text))
 
 
 def test_grade_the_old_telnet_overlay_fails():

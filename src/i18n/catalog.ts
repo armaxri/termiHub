@@ -931,6 +931,12 @@ const en = {
     "Auto-reconnect is off for this connection. Turn it on with “Auto-reconnect” in the connection's settings.",
   "drop.autoReconnectOffTelnet":
     "Auto-reconnect is off for this connection: telnet connections start with it off. Turn it on with “Auto-reconnect” in the connection's settings.",
+  // With a saved connection, the note is followed by a link that opens its
+  // editor on the Auto-reconnect switch (#7545).
+  "drop.autoReconnectOffShort": "Auto-reconnect is off for this connection.",
+  "drop.autoReconnectOffTelnetShort":
+    "Auto-reconnect is off for this connection: telnet connections start with it off.",
+  "drop.turnOnAutoReconnect": "Turn on auto-reconnect…",
   "drop.retryNow": "Retry now",
   "drop.afterLastAttempt": "After attempt {max}, retrying stops and the tab offers Reconnect.",
   // Waiting for an unplugged serial device (#7111, #7454): the reason leads,

@@ -51,6 +51,20 @@ const NET_TYPE: ConnectionTypeInfo = {
           { key: "proxyHost", label: "Proxy host", fieldType: { type: "text" }, required: false },
         ],
       },
+      {
+        // SSH keeps its Auto-reconnect switch in the collapsed Advanced group.
+        key: "advanced",
+        label: "Advanced",
+        collapsed: true,
+        fields: [
+          {
+            key: "autoReconnect",
+            label: "Auto-reconnect",
+            fieldType: { type: "boolean" },
+            required: false,
+          },
+        ],
+      },
     ],
   },
   capabilities: { monitoring: false, fileBrowser: false, resize: true, persistent: false },
@@ -149,6 +163,19 @@ describe("ConnectionEditor — focus request (#5183)", () => {
     const toggle = container.querySelector('[data-testid="form-group-proxy-toggle"]');
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(field("proxyHost"));
+  });
+
+  it("lands on a collapsed Auto-reconnect switch for the session-ended link (#7545)", async () => {
+    render({
+      connectionId: CONN.id,
+      folderId: null,
+      focusRequest: { field: "autoReconnect", nonce: 1 },
+    });
+    await settle();
+    const toggle = container.querySelector('[data-testid="form-group-advanced-toggle"]');
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(field("autoReconnect")).not.toBeNull();
+    expect(document.activeElement).toBe(field("autoReconnect"));
   });
 
   it("keeps the name focused without a request", async () => {

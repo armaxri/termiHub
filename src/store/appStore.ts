@@ -93,6 +93,7 @@ export {
   onReconnectCommandForTabId,
   connectionIdentityForTabId,
   isAutoReconnectOffTabId,
+  savedConnectionIdForTabId,
 } from "./reconnectHelpers";
 
 export type SidebarView =

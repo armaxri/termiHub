@@ -95,6 +95,15 @@
   color: var(--text-primary);
 }
 
+/* The auto-reconnect-off note's "Turn on auto-reconnect…" link (#7545): it
+   reads as part of the sentence, in the note's size; primary text with the
+   underline keeps AA on the warning tint (#5744). */
+.terminal-disconnect-strip .terminal-disconnect-overlay__note-link {
+  font-size: inherit;
+  vertical-align: baseline;
+  color: var(--text-primary);
+}
+
 .terminal-disconnect-strip .terminal-disconnect-overlay__error-box {
   margin-top: var(--spacing-xxs);
 }
