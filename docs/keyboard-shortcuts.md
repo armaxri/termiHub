@@ -29,7 +29,7 @@ single-modifier readline / tmux range.
 
 ## Windows / Linux defaults vs. the keys termiHub avoids
 
-| termiHub action    | Default (Win/Linux)  | Was avoided                                                                      |
+| termiHub action    | Default (Win/Linux)  | Avoided                                                                          |
 | ------------------ | -------------------- | -------------------------------------------------------------------------------- |
 | Toggle sidebar     | `Ctrl+Shift+B`       | `Ctrl+B` — tmux default prefix                                                   |
 | Close tab          | `Ctrl+Shift+W`       | `Ctrl+W` — readline `delete-word-backward`, vim `<C-w>` window prefix            |
@@ -55,24 +55,22 @@ Bind it in Settings ▸ Keyboard if you want it.
 
 ### Chords termiHub keeps clear of
 
-- **Close tab group** moved from `Ctrl+Shift+Q` to `Ctrl+Shift+F4` (#5316).
+- **Close tab group is `Ctrl+Shift+F4`** on Windows/Linux, not `Ctrl+Shift+Q`.
   `Ctrl+Shift+Q` is the usual Linux "quit" chord, so pressing it out of habit
-  closed a whole tab group. If you saved your own binding for Close tab group,
-  it keeps working; only the default changed. macOS keeps `Cmd+Shift+W`.
-- **`Cmd+W` on macOS is Close tab only.** The stock macOS menu's
-  File ▸ Close Window and Window ▸ Close Window items no longer carry `Cmd+W`.
-  Close a window with the red title-bar button or either Close Window menu
-  item.
+  must not close a whole tab group. macOS uses `Cmd+Shift+W`.
+- **`Cmd+W` on macOS is Close tab only.** The File ▸ Close Window and
+  Window ▸ Close Window menu items have no accelerator. Close a window with the
+  red title-bar button or either Close Window menu item.
 - **`Alt+T` reaches the terminal** (readline `transpose-words`). The
-  notification list no longer grabs focus on `Alt+T`; jump into it with
-  `Cmd+Option+T` (macOS) or `Ctrl+Shift+F8` (Windows/Linux), or `Tab` to a
-  toast's close button.
+  notification list does not use it; jump into the list with `Cmd+Option+T`
+  (macOS) or `Ctrl+Shift+F8` (Windows/Linux), or `Tab` to a toast's close
+  button.
 
 ## Terminal text size and interface size
 
 As in other terminals, the plain zoom keys change the **text size of the focused
-terminal**; the **interface size** (sidebar, tabs, dialogs and terminals together)
-moved to the same keys with <kbd>Shift</kbd> (#6754):
+terminal**; the same keys with <kbd>Shift</kbd> change the **interface size**
+(sidebar, tabs, dialogs and terminals together):
 
 | Action                      | macOS         | Windows / Linux |
 | --------------------------- | ------------- | --------------- |
@@ -114,11 +112,6 @@ moved to the same keys with <kbd>Shift</kbd> (#6754):
 - **Numpad on every layout**: <kbd>Ctrl</kbd>+<kbd>Numpad +</kbd> /
   <kbd>Numpad -</kbd> change the terminal text size, and with <kbd>Shift</kbd> the
   interface size.
-- **Bindings saved before this change**: the actions keep their ids, so a key you
-  chose for Zoom in / Zoom out / Reset zoom now drives the interface size. A saved
-  binding that only repeated the old default (`Cmd/Ctrl+=`, `-`, `0`) is dropped,
-  so the action takes its new Shift default and the plain key reaches the text size.
-- **Toggle panel zoom** is now called **Maximize panel**; its key is unchanged.
 
 ## Terminal toolbar actions
 
@@ -321,13 +314,13 @@ Claude Code, `htop`, `vim` with `mouse=a`, or `tmux` with `mouse on`. While a
 program has mouse reporting on, a plain right-click is sent **to that program**
 and termiHub does not paste or open its menu. Otherwise the click would be
 handled twice: Claude Code, for example, pastes on right-click itself, so
-termiHub pasting as well inserted the text twice (#3801).
+termiHub pasting as well would insert the text twice.
 
 Hold `Shift` while right-clicking to get termiHub's own behavior (quick
 copy/paste or the context menu) in such a program. That click is not sent to
 the program. This is the same convention Windows Terminal, GNOME Terminal and
 iTerm2 use. When the program has mouse reporting off (a normal shell prompt),
-right-click behaves as before, with or without `Shift`.
+right-click behaves the same with or without `Shift`.
 
 ## Terminal-focus pass-through
 

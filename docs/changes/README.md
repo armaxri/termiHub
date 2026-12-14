@@ -1,9 +1,8 @@
 # Change Fragments
 
-This directory holds **per-branch changelog fragments**. It exists so that day-to-day
-work on `develop` does **not** touch the shared `CHANGELOG.md` — which used to be the
-single biggest source of merge conflicts (nearly every PR edited the same `[Unreleased]`
-lines, and each conflict resolution forced another push and another full CI run).
+This directory holds **per-branch changelog fragments**. Day-to-day work on `develop`
+does **not** touch the shared `CHANGELOG.md`: each branch writes its own fragment, so
+parallel PRs never edit the same `[Unreleased]` lines and never conflict there.
 
 ## How it works
 
@@ -90,8 +89,7 @@ they never reach the changelog:
 
 `python3 scripts/build-test-inventory.py --check-baseline` (the per-PR "Test inventory"
 gate) fails on an `### Added` fragment that has neither. Unit tests and the IPC-mock visual
-lane do not count: features that shipped on those alone were found broken only by reading
-the code (audit 2026-12, T-04, #7325). The fragments that predate the rule are listed under
+lane do not count: they do not prove the feature works in the real app. The fragments that predate the rule are listed under
 `untested_feature_fragments` in `tests/system/test-inventory-baseline.json` and leave it
 when they are consolidated.
 

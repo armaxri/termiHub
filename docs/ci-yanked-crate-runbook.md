@@ -1,51 +1,42 @@
-# Runbook: a yanked crate or fresh advisory reds every PR
+# Runbook: a yanked crate or fresh advisory reds the Security Audit
 
-The `Security Audit` CI job fails on _every_ open pull request — even PRs that
-changed no Rust code — in two related situations:
+The `Security Audit` workflow goes red with no code change to point at in two
+situations:
 
 - A **yanked crate** in `Cargo.lock`. The gate is `cargo deny check advisories`
-  with `yanked = "deny"` in [`deny.toml`](../deny.toml) — the deliberate guard
-  from #2074 against silently shipping a withdrawn dependency. The RDP sidecar's
-  own `rdp-sidecar/Cargo.lock` has the same gate
+  with `yanked = "deny"` in [`deny.toml`](../deny.toml), so a withdrawn
+  dependency never ships silently. The RDP sidecar's own
+  `rdp-sidecar/Cargo.lock` has the same gate
   ([`rdp-sidecar/deny.toml`](../rdp-sidecar/deny.toml)), run by the
-  **Security Audit (RDP sidecar)** job (#4357).
-- A **freshly-published RUSTSEC advisory** against any dependency. `cargo audit`
-  fetches a live advisory DB, so a real vulnerability disclosed upstream flips
-  the job red across all open PRs the moment it is published.
+  **Security Audit (RDP sidecar)** job.
+- A **freshly published RUSTSEC advisory** against any dependency. `cargo audit`
+  fetches a live advisory DB, so a vulnerability disclosed upstream turns the job
+  red the moment it is published.
 
-Both have happened repeatedly, and both are almost always fixed by a one-line
-lockfile bump (or, for a directly-declared crate, a compatible `Cargo.toml`
-minimum bump):
+Security Audit runs on every push to `develop`/`main`, daily on both branches,
+and on pull requests that change a dependency manifest, a lockfile or the gate's
+own config. A yank or advisory therefore shows up on `develop` within a day, and
+on any open PR that touches dependencies. That looks like a broken PR and is not
+one.
 
-| Crate       | Bump            | Reason                        | PR    |
-| ----------- | --------------- | ----------------------------- | ----- |
-| chacha20    | 0.10.0 → 0.10.2 | yanked                        | #2585 |
-| der         | 0.8.0 → 0.8.1   | yanked                        | #2636 |
-| libssh2-sys | 0.3.2 → 0.3.3   | yanked                        | #2642 |
-| ringbuf     | 0.5.0 → 0.5.2   | RUSTSEC-2026-0293 (real vuln) | —     |
+Both are almost always fixed by a one-line lockfile bump (or, for a
+directly declared crate, a compatible `Cargo.toml` minimum bump).
 
 **Real, fixable advisories are bumped, not suppressed.** A RUSTSEC advisory with
-an upstream fix (like the ringbuf double-free above) is cleared by upgrading to
-the fixed version — never by adding it to the `ignore` list in
-[`.cargo/audit.toml`](../.cargo/audit.toml) / [`deny.toml`](../deny.toml). That
-ignore list is reserved for non-actionable transitive `unmaintained`/`unsound`
-advisories with no fix available (the documented
-[accepted risks](supply-chain.md#accepted-risks-rust-advisories-and-pre-release-crates)); putting a
-fixable vulnerability there would silently ship it.
-
-The recurrence is the problem: a yank or advisory is published upstream at an
-arbitrary time, so the check flips red across all open PRs at once, with no code
-change to point at. That looks like a broken PR and is not one.
+an upstream fix is cleared by upgrading to the fixed version, never by adding it
+to the `ignore` list in [`.cargo/audit.toml`](../.cargo/audit.toml) /
+[`deny.toml`](../deny.toml). That ignore list is reserved for non-actionable
+transitive `unmaintained`/`unsound` advisories with no fix available (the
+documented
+[accepted risks](supply-chain.md#accepted-risks-rust-advisories-and-pre-release-crates));
+putting a fixable vulnerability there would silently ship it.
 
 ## Weekly report (no automatic updates)
 
-**No automated job updates dependencies.** Per the maintainer decision of
-2026-10-24 (restated 2026-10-26, #5011) no workflow or bot may create a
-dependency-update branch or PR, push, or merge. Checks only _report_; the
+**No automated job updates dependencies.** No workflow or bot creates a
+dependency-update branch or PR, pushes, or merges. Checks only _report_; the
 maintainer decides what to update and lands it by hand with the manual path
-below. (The former daily `Cargo Update Lockfile` chore, which opened a lockfile
-PR — #2645, #4357, #4465, #4912 — and the Dependabot github-actions config were
-removed in #5011.)
+below.
 
 The [`Dependency Report`](../.github/workflows/dependency-report.yml) workflow
 runs **weekly** (Mondays 06:17 UTC, dispatched on `develop` by
@@ -78,16 +69,9 @@ Notes for a hand-made lockfile update:
 - **A pre-release bump reds the tripwire.** If `cargo update` moves a pre-release
   crate (e.g. `rsa 0.10.0-rc.18` → `rc.19`), Rust Code Quality (at "Check
   pre-release crates are reviewed") fails on
-  `scripts/internal/check-prerelease-crates.mjs` (SUP-002). That is intended:
+  `scripts/internal/check-prerelease-crates.mjs`. That is intended:
   review the bump, then update the exact version in
   `.github/prerelease-allowlist.json` on the same PR.
-- **The russh -rc crypto stack is pinned.** `^0.14.0-rc.9` also matches
-  `0.14.0`, so `cargo update` moves an -rc crate to its first stable release on
-  its own. For `primefield` that broke the build (the -rc `p256`/`p384`/`p521`
-  do not compile against 0.14.0), so `core/Cargo.toml` pins `primefield`,
-  `aead`, `aes-gcm`, `argon2` and `blake2` with exact `=…-rc.N` requirements
-  (#4465). Lift those pins, with their allowlist entries, in a reviewed PR when
-  russh moves to a stable RustCrypto line.
 
 ## Fast manual fix
 
@@ -148,27 +132,18 @@ PR; the PR is fine.
 
    Their `Security Audit` job then goes green with no per-PR change.
 
-## Should the yanked check be a hard gate or a separate signal?
+## Why the yanked check is a hard gate
 
-Recommendation: **keep `yanked = "deny"` as a hard, blocking gate** — do not
-downgrade it to a warning.
+`yanked = "deny"` is a hard, blocking gate, not a warning.
 
-Rationale:
-
-- A yank is a real supply-chain signal (the author withdrew that exact version,
-  often for a soundness or security reason). For a safety-critical app, shipping
-  a withdrawn dependency unnoticed is the worse failure mode. The gate exists
-  precisely so that cannot happen silently (#2074).
-- The pain is **recurrence and simultaneity**, not the gate's strictness. Since
-  #3326 Security Audit no longer runs on every PR (a fresh finding surfaces
-  post-merge and on the daily lane), the weekly Dependency Report lists the
-  pending updates, and the manual path above makes a finding a ~5-minute fix
-  rather than a scramble. Weakening the gate would trade a loud,
-  actionable signal for a silent risk without removing the underlying churn.
-- If the interruption ever becomes intolerable, the
-  proportionate step is **not** to weaken the release gate but to split the
-  yanked check into its own non-fail-fast job (advisory on PRs, still blocking
-  on the `develop`/`main` push and release lanes) so a fresh yank surfaces
-  without gating unrelated PR work. That is a larger change with its own
-  trade-off (a yank could merge to `develop` before being noticed), so it is
-  recorded here as the fallback, not the default.
+- A yank is a real supply-chain signal: the author withdrew that exact version,
+  often for a soundness or security reason. For a safety-critical app, shipping
+  a withdrawn dependency unnoticed is the worse failure mode.
+- The cost is the timing, not the strictness: a finding appears upstream at an
+  arbitrary moment. Security Audit runs post-merge, daily and only on PRs that
+  change dependencies; the weekly Dependency Report lists the pending updates;
+  and the manual path above makes a finding a ~5-minute fix.
+- If that ever becomes intolerable, the proportionate step is to split the yanked
+  check into its own non-fail-fast job (advisory on PRs, still blocking on the
+  `develop`/`main` push and release lanes), not to weaken the release gate. Its
+  trade-off: a yank could merge to `develop` before anyone notices.

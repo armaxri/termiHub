@@ -1,9 +1,13 @@
 # Upstreaming the vnc-rs fork
 
 Prepared submission of this fork's deltas to [HsuJv/vnc-rs](https://github.com/HsuJv/vnc-rs),
-so the fork can eventually be retired and `vnc-rs` consumed from crates.io again. Nothing has
-been submitted: a maintainer opens the upstream pull requests (see [How to submit](#how-to-submit)).
-termiHub has not forked the upstream repository on GitHub yet.
+so the fork can eventually be retired and `vnc-rs` consumed from crates.io again.
+
+- **Status:** all three patches are open upstream, not merged:
+  [#37](https://github.com/HsuJv/vnc-rs/pull/37) (patch 2, Tight byte order and alpha),
+  [#38](https://github.com/HsuJv/vnc-rs/pull/38) (patch 1, Latin-1 cut-text) and
+  [#39](https://github.com/HsuJv/vnc-rs/pull/39) (patch 3, VeNCrypt). When they are merged and
+  released, follow [Retiring the fork](#retiring-the-fork).
 
 - **Base:** upstream `main` at
   [`74c3887`](https://github.com/HsuJv/vnc-rs/commit/74c388745b9ca22099277480c3c6f34522b2f1d4)
