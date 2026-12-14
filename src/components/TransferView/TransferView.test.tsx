@@ -196,6 +196,45 @@ describe("TransferView", () => {
     expect(q("transfer-view-copy-to-local")!.textContent).toBe("Copy to local");
   });
 
+  it("says why each arrow is off, in its name and its tooltip (#7547)", async () => {
+    await render({ remoteTabId: null });
+    const toRemote = q("transfer-view-copy-to-remote") as HTMLButtonElement;
+    const toLocal = q("transfer-view-copy-to-local") as HTMLButtonElement;
+    expect(toLocal.disabled).toBe(true);
+    expect(toRemote.getAttribute("aria-label")).toBe(
+      "Copy selected local items to the remote folder: Choose a remote connection first"
+    );
+    expect(toLocal.getAttribute("aria-label")).toBe(
+      "Copy selected remote items to the local folder: Choose a remote connection first"
+    );
+    // A disabled button opens no tooltip itself; its anchor does.
+    act(() => {
+      q("transfer-view-copy-to-remote-anchor")!.dispatchEvent(
+        new FocusEvent("focusin", { bubbles: true })
+      );
+    });
+    expect(document.querySelector(".ui-tooltip__content")?.textContent).toContain(
+      "Choose a remote connection first"
+    );
+  });
+
+  it("asks for a selection once the remote is there, and names the arrow when on", async () => {
+    await render({ remoteTabId: "tab-ssh" });
+    const toRemote = q("transfer-view-copy-to-remote") as HTMLButtonElement;
+    expect(toRemote.disabled).toBe(true);
+    expect(toRemote.getAttribute("aria-label")).toBe(
+      "Copy selected local items to the remote folder: Select items in the local pane first"
+    );
+    expect(q("transfer-view-copy-to-local")?.getAttribute("aria-label")).toBe(
+      "Copy selected remote items to the local folder: Select items in the remote pane first"
+    );
+    await click("transfer-pane-local-row-a.txt");
+    expect(toRemote.disabled).toBe(false);
+    expect(toRemote.getAttribute("aria-label")).toBe(
+      "Copy selected local items to the remote folder"
+    );
+  });
+
   it("copies the local selection to the remote folder", async () => {
     await render({ remoteTabId: "tab-ssh" });
     await click("transfer-pane-local-row-b.txt");

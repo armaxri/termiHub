@@ -114,6 +114,45 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
+// #7547: with nothing open and nothing saved that browses files, the pane
+// offers a new connection, and the arrows read as off and say why.
+test("with nothing to browse the pane offers a new connection (#7547)", async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(
+    (sc) => {
+      window.__VISUAL_SCENARIO__ = sc;
+    },
+    { populated: false, builtinTypes: true } satisfies VisualScenario
+  );
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.evaluate(() => {
+    const state = window.__visual.store.getState() as unknown as {
+      openTransferViewTab(meta: { remoteTabId: string | null }): void;
+    };
+    state.openTransferViewTab({ remoteTabId: null });
+  });
+  await tid(page, "transfer-view").waitFor();
+
+  await expect(tid(page, "transfer-view-new-connection")).toHaveText("New connection…");
+  const toRemote = tid(page, "transfer-view-copy-to-remote");
+  await expect(toRemote).toBeDisabled();
+  await expect(toRemote).toHaveAttribute(
+    "aria-label",
+    "Copy selected local items to the remote folder: Open a remote connection first"
+  );
+  await expect(tid(page, "transfer-view-copy-to-local")).toBeDisabled();
+  // A disabled arrow keeps no raised surface: it must not look clickable.
+  const background = await toRemote.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(background).toBe("rgba(0, 0, 0, 0)");
+  await tid(page, "transfer-view-copy-to-remote-anchor").hover();
+  await expect(page.locator(".ui-tooltip__content").first()).toContainText(
+    "Open a remote connection first"
+  );
+  await shot(page, testInfo, "no-connections", "the remote pane with nothing to browse");
+});
+
 // #7426: an 800x600 window with the sidebar open left each pane 216px side by
 // side. The view now stacks them, each at least 240px wide and inside the window.
 test("an 800x600 window stacks the panes, each wide enough to read (#7426)", async ({

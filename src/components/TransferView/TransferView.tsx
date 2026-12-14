@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DndContext, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
-import { ArrowLeft, ArrowRight } from "lucide-react";
-import { Button, ConfirmDialog, Select, TOAST_AVOID_PROPS, toast, Tooltip } from "@/components/ui";
+import { Plus } from "lucide-react";
+import { Button, ConfirmDialog, Select, TOAST_AVOID_PROPS, toast } from "@/components/ui";
 import { TransferEntryRow } from "@/components/TransferQueue";
 import { useTransferControls } from "@/hooks/useTransferControls";
 import { sessionSupportsTransferQueue } from "@/services/api";
@@ -19,6 +19,7 @@ import { fileBookmarkScope, LOCAL_BOOKMARK_SCOPE } from "@/utils/fileBookmarkSco
 import { frontendLog } from "@/utils/frontendLog";
 import { transferRemoteOptions } from "@/utils/transferViewRemotes";
 import { TransferConnectActions, useTransferConnectChoices } from "./TransferConnectActions";
+import { copyDisabledReason, TransferCopyButton, type CopyBlocker } from "./TransferCopyButton";
 import { TransferPane } from "./TransferPane";
 import { paneCollisionDetection, type PaneDragData, type PaneDropData } from "./paneDnd";
 import { usePaneListing } from "./usePaneListing";
@@ -77,6 +78,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   const connectionTypes = useAppStore((s) => s.connectionTypes);
   const removeTransfer = useAppStore((s) => s.removeTransfer);
   const setTransferViewRemote = useAppStore((s) => s.setTransferViewRemote);
+  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const { remoteAgents } = useProjectedAgents();
   const { queue } = useProjectedTransfers();
   const { handlePause, handleResume, handleCancel, handleRetry } = useTransferControls();
@@ -208,6 +210,14 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   const transfers = sessionId ? Object.values(queue).filter((t) => t.sessionId === sessionId) : [];
   const localToRemote = selectionOf("local");
   const remoteToLocal = selectionOf("remote");
+  // Why the arrows are off while the remote pane has no target (#7547).
+  const blocker: CopyBlocker = connected
+    ? { kind: "none" }
+    : waitingFor
+      ? { kind: "waiting", name: waitingConnection?.name ?? "its connection" }
+      : options.length > 0
+        ? { kind: "choose-remote" }
+        : { kind: "no-remote-open" };
 
   const remotePicker = (
     <Select
@@ -245,35 +255,16 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
             bookmarkScope={LOCAL_BOOKMARK_SCOPE}
           />
           <div className="transfer-view__actions" role="group" aria-label="Copy between panes">
-            <Tooltip content="Copy selection to the remote pane (F5)" side="top">
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<ArrowRight size={ICON_SIZE.sm} />}
-                aria-label="Copy selected local items to the remote folder"
-                aria-keyshortcuts="F5"
-                disabled={!connected || localToRemote.length === 0}
-                onClick={() => void requestCopy("local", localToRemote)}
-                data-testid="transfer-view-copy-to-remote"
-              >
-                {/* Shown only when the panes stack and the arrows turn (transfer-1). */}
-                <span className="transfer-view__copy-label">Copy to remote</span>
-              </Button>
-            </Tooltip>
-            <Tooltip content="Copy selection to the local pane (F5)" side="top">
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<ArrowLeft size={ICON_SIZE.sm} />}
-                aria-label="Copy selected remote items to the local folder"
-                aria-keyshortcuts="F5"
-                disabled={!connected || remoteToLocal.length === 0}
-                onClick={() => void requestCopy("remote", remoteToLocal)}
-                data-testid="transfer-view-copy-to-local"
-              >
-                <span className="transfer-view__copy-label">Copy to local</span>
-              </Button>
-            </Tooltip>
+            <TransferCopyButton
+              from="local"
+              disabledReason={copyDisabledReason("local", blocker, localToRemote.length)}
+              onCopy={() => void requestCopy("local", localToRemote)}
+            />
+            <TransferCopyButton
+              from="remote"
+              disabledReason={copyDisabledReason("remote", blocker, remoteToLocal.length)}
+              onCopy={() => void requestCopy("remote", remoteToLocal)}
+            />
           </div>
           <TransferPane
             side="remote"
@@ -312,6 +303,18 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
                 </Button>
               ) : !connected && !waitingFor && options.length === 0 && connectChoices.length > 0 ? (
                 <TransferConnectActions choices={connectChoices} onConnect={connectAndPair} />
+              ) : !connected && !waitingFor && options.length === 0 ? (
+                // Nothing open and nothing saved to browse: start one (#7547).
+                // Secondary: the sidebar's empty state holds the window's primary.
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Plus size={ICON_SIZE.sm} />}
+                  onClick={() => openConnectionEditorTab("new")}
+                  data-testid="transfer-view-new-connection"
+                >
+                  New connection…
+                </Button>
               ) : undefined
             }
           />
