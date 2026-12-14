@@ -60,7 +60,6 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn, Instrument};
 
-use termihub_core::backends::serial::mark_reopen_after_drop;
 use termihub_core::config::SerialConfig;
 use termihub_core::connection::{
     auto_reconnect_enabled_for, Capabilities, ConnectionType, EndCauseSlot, OutputReceiver,
@@ -141,14 +140,11 @@ fn configured_port(settings: &Value) -> Option<String> {
     (!port.is_empty()).then_some(port)
 }
 
-/// `settings` for a reopen: its `port` replaced (a reopen may follow a renamed
-/// port), and marked as a reopen after a drop, so the backend flushes the
-/// reopened port's output queue before the first write (#7509).
+/// `settings` with its `port` replaced, for a reopen that follows a renamed port.
 fn with_port(mut settings: Value, port: &str) -> Value {
     if let Some(map) = settings.as_object_mut() {
         map.insert("port".to_string(), Value::String(port.to_string()));
     }
-    mark_reopen_after_drop(&mut settings);
     settings
 }
 
