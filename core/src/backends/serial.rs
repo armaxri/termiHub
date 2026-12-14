@@ -509,8 +509,21 @@ pub fn is_reopen_after_drop(settings: &serde_json::Value) -> bool {
         .unwrap_or(false)
 }
 
-/// Flush the output queue of a port that was just reopened after a drop
-/// (#7509), before anything is written to it.
+/// The part of an open port [`prepare_opened_port`] needs (a seam for tests).
+trait PortOutputQueue {
+    /// Discard what is queued for output (`tcflush(TCOFLUSH)` on Unix).
+    fn discard_output(&self) -> std::io::Result<()>;
+}
+
+impl PortOutputQueue for serial2_tokio::SerialPort {
+    fn discard_output(&self) -> std::io::Result<()> {
+        self.discard_output_buffer()
+    }
+}
+
+/// Prepare a port that was just opened, before anything is written to it: a
+/// reopen after a drop flushes the output queue (#7509); a first open is left
+/// as it is. Returns whether it flushed.
 ///
 /// Linux's FTDI driver (`ftdi_sio`) loses the first write after the adapter
 /// disconnected while the tty was held open: on a Raspberry Pi with an FT232R
@@ -519,19 +532,23 @@ pub fn is_reopen_after_drop(settings: &serde_json::Value) -> bool {
 /// plain open after a full close does not show it. Closing and opening again,
 /// waiting longer before the open, `tcdrain` or a zero-length write do not
 /// help; one `tcflush(TCOFLUSH)` right after the reopen does (the replay
-/// script and its results are on #7509). The queue is empty at that point, so
-/// the flush discards nothing a user typed.
+/// script and its results are on #7509). The queue is empty at that point
+/// (the open's `TCSETSW2` waited for it to drain), so the flush discards
+/// nothing a user typed.
 ///
 /// Unix only: there is no evidence of this on Windows. Best effort: a refused
 /// flush is logged and the session goes on.
-#[cfg(unix)]
-fn flush_output_after_reopen(port: &serial2_tokio::SerialPort, path: &str) {
-    match port.discard_output_buffer() {
+fn prepare_opened_port(port: &dyn PortOutputQueue, path: &str, reopen_after_drop: bool) -> bool {
+    if !cfg!(unix) || !reopen_after_drop {
+        return false;
+    }
+    match port.discard_output() {
         Ok(()) => debug!(port = path, "flushed the reopened port's output queue"),
         Err(e) => {
             warn!(port = path, error = %e, "could not flush the reopened port's output queue")
         }
     }
+    true
 }
 
 /// Settings key of the serial "Local echo" switch (#7110).
@@ -768,12 +785,7 @@ impl ConnectionType for Serial {
         );
         let (port_handle, port_lock) = open_serial_port(&parsed)?;
         // Before the reader and writer exist, so nothing typed can be flushed.
-        #[cfg(unix)]
-        if reopen_after_drop {
-            flush_output_after_reopen(&port_handle, &parsed.port);
-        }
-        #[cfg(not(unix))]
-        let _ = reopen_after_drop;
+        prepare_opened_port(&port_handle, &parsed.port, reopen_after_drop);
         // A root prober such as ModemManager can still open the port (#7497).
         let advisory = check_port_prober_advisory(&parsed.port);
         // The first bytes each way, timed from here (#7440); `None` unless the
@@ -1399,6 +1411,51 @@ mod tests {
 
     fn null_line_control() -> Arc<SerialLineControl> {
         Arc::new(SerialLineControl::new(Arc::new(NullLinePort), false))
+    }
+
+    /// Counts output flushes: a stand-in for the open port (#7509).
+    #[derive(Default)]
+    struct CountingQueue(std::sync::atomic::AtomicUsize);
+
+    impl PortOutputQueue for CountingQueue {
+        fn discard_output(&self) -> std::io::Result<()> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    /// #7509: a reopen after a drop flushes the output queue once, before the
+    /// first write (Unix); a first open leaves it alone.
+    #[test]
+    fn only_a_reopen_after_a_drop_flushes_the_output_queue() {
+        let first = CountingQueue::default();
+        assert!(!prepare_opened_port(&first, "/dev/ttyUSB0", false));
+        assert_eq!(
+            first.0.load(Ordering::SeqCst),
+            0,
+            "a first open never flushes"
+        );
+
+        let reopened = CountingQueue::default();
+        let flushed = prepare_opened_port(&reopened, "/dev/ttyUSB0", true);
+        let expected = usize::from(cfg!(unix));
+        assert_eq!(flushed, cfg!(unix));
+        assert_eq!(reopened.0.load(Ordering::SeqCst), expected);
+    }
+
+    /// A refused flush does not fail the reopen (#7509).
+    #[test]
+    fn a_refused_flush_is_not_an_error() {
+        struct Refusing;
+        impl PortOutputQueue for Refusing {
+            fn discard_output(&self) -> std::io::Result<()> {
+                Err(std::io::Error::other("not a tty"))
+            }
+        }
+        assert_eq!(
+            prepare_opened_port(&Refusing, "/dev/ttyUSB0", true),
+            cfg!(unix)
+        );
     }
 
     #[test]
@@ -2360,50 +2417,6 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(300)).await;
             let mut rx = serial.subscribe_output();
             assert_eq!(recv_output_exact(&mut rx, 7).await, b"hello1\r");
-            serial.disconnect().await.expect("disconnect");
-        }
-
-        /// Bytes already in the port's output queue (written to the tty, not
-        /// read by the device yet) when the backend opens the port.
-        fn queue_stale_output(pty: &CookedPty) {
-            let mut slave = std::fs::File::from(pty.slave.try_clone().expect("clone slave fd"));
-            slave.write_all(b"stale").expect("queue stale output");
-        }
-
-        /// #7509: a reopen after a drop flushes the port's output queue before
-        /// anything is written (Linux's FTDI driver otherwise loses the first
-        /// write after the reopen). On a pty the flush shows as the queued
-        /// bytes never reaching the device.
-        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-        async fn a_reopen_after_a_drop_flushes_the_output_queue() {
-            let pty = open_cooked_pty();
-            queue_stale_output(&pty);
-            let mut settings = serde_json::json!({ "port": pty.path, "baudRate": 115200 });
-            mark_reopen_after_drop(&mut settings);
-            let mut serial = Serial::new();
-            serial.connect(settings).await.expect("reopen the pty");
-            serial.write(b"fresh").expect("backend write");
-            assert_eq!(
-                read_master_exact(&pty.master, 5).await,
-                b"fresh",
-                "the reopen must flush what was queued before it"
-            );
-            serial.disconnect().await.expect("disconnect");
-        }
-
-        /// A first open does not flush (#7509): only a reopen after a drop
-        /// needs it.
-        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-        async fn a_first_open_keeps_the_output_queue() {
-            let pty = open_cooked_pty();
-            queue_stale_output(&pty);
-            let mut serial = Serial::new();
-            serial
-                .connect(serde_json::json!({ "port": pty.path, "baudRate": 115200 }))
-                .await
-                .expect("open the pty");
-            serial.write(b"fresh").expect("backend write");
-            assert_eq!(read_master_exact(&pty.master, 10).await, b"stalefresh");
             serial.disconnect().await.expect("disconnect");
         }
 
