@@ -16,7 +16,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "fs";
-import { join, dirname, relative } from "path";
+import { join, dirname, relative, sep } from "path";
 import { fileURLToPath } from "url";
 
 const STYLES_DIR = dirname(fileURLToPath(import.meta.url));
@@ -50,7 +50,8 @@ interface Rule {
 function rules(file: string): Rule[] {
   const css = stripComments(read(file));
   return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
-    file: relative(SRC_DIR, file),
+    // POSIX separators, so the keys below match on Windows too (#7521).
+    file: relative(SRC_DIR, file).split(sep).join("/"),
     selector: m[1].replace(/\s+/g, " ").trim(),
     body: m[2],
   }));
