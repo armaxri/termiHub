@@ -9,6 +9,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
 import { StatusBarCount } from "./StatusBarLabel";
 import { backgroundSessionNames } from "./backgroundSessionNames";
+import { useConnectionsInView } from "./useConnectionsInView";
 
 /**
  * Background persistent-session count in the status bar (#1882).
@@ -22,10 +23,12 @@ import { backgroundSessionNames } from "./backgroundSessionNames";
  * A session whose tab shows its process exited is left out (#7495), from the
  * same state as the tab's "Process exited" mark.
  *
- * It reads "1 background session", not "1 in background" (#7498): the session
- * may well be the front tab; what makes it one is that it outlives its tab. The
- * tooltip lists the sessions by name. Clicking opens the Connections sidebar
- * where they can be attached or stopped. Renders nothing when none are running,
+ * A session with a tab in view is left out too (#7558): the front tab of a
+ * pane, the zoomed tab, or a tab another window shows. When every session is
+ * in view the chip disappears.
+ *
+ * It reads "1 background session" (#7498). The tooltip lists the sessions by name. Clicking opens the Connections sidebar
+ * where they can be attached or stopped. Renders nothing when none runs out of view,
  * keeping the bar uncluttered.
  */
 export function PersistentSessionsIndicator() {
@@ -37,16 +40,18 @@ export function PersistentSessionsIndicator() {
   // A session whose process exited runs no more, whatever its entry says
   // (#7495): its tab shows "Process exited", so the count leaves it out.
   const exited = useExitedPersistentConnections();
+  const inView = useConnectionsInView(persistentSessions);
   const running = useMemo(
     () =>
       Object.values(persistentSessions)
         .filter(
           (entry) =>
             (entry.state === "running" || entry.state === "attached") &&
-            !exited.has(entry.connectionId)
+            !exited.has(entry.connectionId) &&
+            !inView.has(entry.connectionId)
         )
         .map((entry) => entry.connectionId),
-    [persistentSessions, exited]
+    [persistentSessions, exited, inView]
   );
   const names = useMemo(
     () => backgroundSessionNames(running, connections, agentDefinitions),
