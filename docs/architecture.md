@@ -376,7 +376,7 @@ exponential-backoff retry. Each protocol plugs in as a producer (`sftp.rs`, `ftp
 `local.rs`, `remote_copy.rs`). The generic `transfer_pause` / `transfer_resume` /
 `transfer_cancel` / `transfer_retry` commands and one `transfer-progress` event stream drive it;
 the backend folds progress into the `transfers` region, which the protocol-agnostic panel
-(`src/components/TransferView/`, `TransferQueue/`) renders.
+(`src/components/TransferQueue/`) renders.
 
 **Why:** progress, pause, resume and retry are written once; the shared `TransferRegistry` and
 `tokio_util` `CancellationToken` plumbing is extended, never forked.
@@ -500,7 +500,8 @@ diagnosable.
 **Decision:**
 
 - **No network telemetry.** No crash reports, logs, usage data or analytics are uploaded. The
-  update check is the only network call made unprompted, and it can be turned off. Plugin
+  update check is the only network call made unprompted, and it can be turned off (see
+  [Privacy](privacy.md)). Plugin
   discovery fetches its index only when the user asks.
 - **Offline crash reports.** The desktop and agent panic hooks (`src-tauri/src/utils/panic_hook.rs`,
   `agent/src/panic_hook.rs`) write one small text report per crash into `crash-reports/` next to
