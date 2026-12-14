@@ -19,8 +19,9 @@ The grade, against the run's native sshd:
    shows an info icon and Enter runs Set up agent; the row stays neutral
    ("Agent not installed", Set up agent), its reason line names the host and
    says it once, with one Set up agent and no empty line under it (#7262);
-4. a connected agent with nothing saved: "+" and one "…" menu (New folder,
-   Disconnect, Shutdown in it), and "No connections yet. New connection".
+4. a connected agent with nothing saved (its auto-created "Default shell"
+   deleted first): "+" and one "…" menu (New folder, Disconnect, Shutdown in
+   it), and "No connections yet. New connection".
 
 The ``test_grade_*`` functions grade fixed readings without an app and run in
 the normal lane.
@@ -49,6 +50,7 @@ from termihub_harness.product_run.agent_deploy import AgentDeployUi, reap_agents
 from termihub_harness.product_run.agent_rows import (
     ExpandedState,
     RowExpander,
+    SavedListClearer,
     expand_agent_row,
     expanded_row_ready,
     expanded_row_wait_label,
@@ -292,6 +294,80 @@ def test_grade_connected_actions():
     assert any("lacks 'Disconnect'" in p for p in problems)
 
 
+class _FakeSavedRows(_FakeRows):
+    """A connected agent's row with saved connections a right-click menu deletes."""
+
+    def __init__(self, agent_id: str, *, defs: list[str], loading: bool = False) -> None:
+        super().__init__(agent_id, expanded=False, shown={"agent-name"})
+        self.defs = list(defs)
+        self.loading = loading
+        self.menu_for: str | None = None
+        self.confirming: str | None = None
+        self.menus: list[str] = []
+
+    def exists(self, test_id: str) -> bool:
+        if test_id == f"agent-loading-{self.agent_id}":
+            return self.expanded and self.loading
+        if test_id.startswith("agent-definition-"):
+            return self.expanded and test_id.removeprefix("agent-definition-") in self.defs
+        if test_id == "context-agent-def-delete":
+            return self.menu_for is not None
+        if test_id == "confirm-delete-confirm":
+            return self.confirming is not None
+        if test_id == f"agent-empty-{self.agent_id}":
+            return self.expanded and not self.loading and not self.defs
+        # Not super().exists(test_id): the testid-drift scan would take a
+        # method forwarding its argument to exists() for a testid builder.
+        return test_id in self.shown
+
+    def context_menu(self, test_id: str) -> None:
+        self.menus.append(test_id)
+        self.menu_for = test_id.removeprefix("agent-definition-")
+
+    def click(self, test_id: str) -> None:
+        if test_id == "context-agent-def-delete":
+            self.confirming, self.menu_for = self.menu_for, None
+        elif test_id == "confirm-delete-confirm":
+            self.defs.remove(self.confirming)
+            self.confirming = None
+        self.clicks.append(test_id)
+        if test_id == f"agent-name-{self.agent_id}":
+            self.expanded = not self.expanded
+
+
+def _poll(ready: Any, times: int = 20) -> bool:
+    return any(ready() for _ in range(times))
+
+
+def test_saved_list_clearer_deletes_the_agents_default_shell():
+    # A fresh agent saves "Default shell" on its first start, so its row never
+    # says "No connections yet" until that connection is gone.
+    row = _FakeSavedRows("a1", defs=["conn-default"])
+    clearer = SavedListClearer(row, "a1", lambda: list(row.defs))
+    assert _poll(clearer)
+    assert row.defs == []
+    assert row.menus == ["agent-definition-conn-default"]
+    assert clearer.deleted == ["conn-default"]
+    assert row.exists("agent-empty-a1")
+
+
+def test_saved_list_clearer_waits_for_the_list_to_load():
+    row = _FakeSavedRows("a1", defs=[], loading=True)
+    clearer = SavedListClearer(row, "a1", lambda: list(row.defs))
+    assert not _poll(clearer, 5)  # loading: neither empty nor anything to delete
+    row.loading, row.defs = False, ["conn-default"]
+    assert _poll(clearer)
+    assert clearer.deleted == ["conn-default"]
+
+
+def test_saved_list_clearer_ignores_definitions_not_on_screen():
+    # The store can still hold an id whose row already went away.
+    row = _FakeSavedRows("a1", defs=[])
+    clearer = SavedListClearer(row, "a1", lambda: ["conn-gone"])
+    assert _poll(clearer)
+    assert row.menus == [] and clearer.deleted == []
+
+
 # ── live grade ────────────────────────────────────────────────────────────
 @pytest.mark.product_run
 @pytest.mark.integration
@@ -466,7 +542,14 @@ class TestProductRunAgentRows(
             agent = self.deploy_and_connect_agent(f"Rows connected {self.tag}",
                                                   install_dir=INSTALL_DIR)
             agent_id = agent["id"]
-            self._expand(agent_id)
+            # A new agent saves "Default shell" on its first start; delete it
+            # so the row has nothing saved and says so (#7453).
+            clearer = SavedListClearer(
+                self.driver, agent_id,
+                lambda: [d["id"] for d in self.agent_definitions(agent_id) if d.get("id")],
+            )
+            self.wait(clearer, what="the agent's empty line after deleting its saved connections")
+            self.evidence(f"deleted the agent's saved connections {clearer.deleted}")
             row = read_agent_row(self.driver, agent_id)
             self.evidence(f"buttons {row['buttons']}; empty {row['empty_text']!r}")
             self.shot(label="row")

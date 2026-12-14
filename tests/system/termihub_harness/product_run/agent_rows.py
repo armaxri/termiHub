@@ -129,6 +129,62 @@ def expanded_row_wait_label(state: ExpandedState = "empty") -> str:
     return "the expanded row's reason line" if state == "not-installed" else "the agent's empty line"
 
 
+#: A saved agent connection's row, its context-menu Delete and the confirm button.
+DEFINITION_ROW = "agent-definition-{def_id}"
+DEFINITION_DELETE = "context-agent-def-delete"
+CONFIRM_DELETE = "confirm-delete-confirm"
+
+
+class SavedListClearer:
+    """A wait condition that empties a connected agent's saved list, then sees its empty line.
+
+    An agent creates a "Default shell" connection on its first start, so a
+    just-installed, connected agent is never empty: its row lists that
+    connection and no "No connections yet" line renders (#7453 made the line
+    wait for the loaded list instead of showing while it loaded). Called once
+    per poll, this expands the row like :class:`RowExpander`, then takes one
+    step: confirm an open delete dialog, or right-click the first saved
+    connection on screen and choose Delete. It is ready once the expanded row
+    shows its empty line. ``definition_ids`` returns the agent's saved
+    connection ids (re-read on every poll; ids no longer on screen are skipped).
+    """
+
+    def __init__(
+        self,
+        driver: Any,
+        agent_id: str,
+        definition_ids: Any,
+        *,
+        retry_after: float = 2.0,
+        clock: Any = time.monotonic,
+    ) -> None:
+        self._driver = driver
+        self._agent_id = agent_id
+        self._definition_ids = definition_ids
+        self._expander = RowExpander(driver, agent_id, retry_after=retry_after, clock=clock)
+        self._pending: Optional[str] = None
+        self.deleted: list[str] = []
+
+    def __call__(self) -> bool:
+        if not _is_expanded(self._driver, self._agent_id):
+            return self._expander()
+        if self._driver.exists(CONFIRM_DELETE):
+            self._driver.click(CONFIRM_DELETE)
+            if self._pending is not None:
+                self.deleted.append(self._pending)
+                self._pending = None
+            return False
+        for def_id in self._definition_ids():
+            row = DEFINITION_ROW.format(def_id=def_id)
+            if self._driver.exists(row):
+                self._driver.context_menu(row)
+                if self._driver.exists(DEFINITION_DELETE):
+                    self._driver.click(DEFINITION_DELETE)
+                    self._pending = def_id
+                return False
+        return expanded_row_ready(self._driver, self._agent_id)
+
+
 def read_agent_row(driver: Any, agent_id: str) -> dict[str, Any]:
     """Read agent ``agent_id``'s row: name and description boxes, buttons, state, empty line."""
     ids = _ids(agent_id)
