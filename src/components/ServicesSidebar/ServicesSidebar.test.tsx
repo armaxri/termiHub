@@ -470,7 +470,9 @@ describe("an offline agent", () => {
     ]);
     await render();
     const stop = q("tunnel-stop-a")!;
-    expect(stop.getAttribute("aria-label")).toBe("Stop");
+    // In words on the state line, not a bare square (services-1, #7524).
+    expect(stop.getAttribute("aria-label")).toBe("Stop when back");
+    expect(stop.textContent).toBe("Stop when back");
     await act(async () => stop.focus());
     await flushAsync();
     expect(document.querySelector("[role=tooltip]")?.textContent).toBe(

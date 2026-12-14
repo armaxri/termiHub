@@ -75,7 +75,7 @@ describe("EmbeddedServerItem — honest states (#6028)", () => {
 
   it.each<[ServerStatus, string, string]>([
     ["waiting", "Waiting", "Don't start"],
-    ["notReachable", "Not reachable", "Stop"],
+    ["notReachable", "Not reachable", "Stop when back"],
   ])("%s says so, says why, and can be stopped", (status, word, control) => {
     render(status);
     expect(q("server-status-srv-1")?.getAttribute("aria-label")).toBe(word);

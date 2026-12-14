@@ -301,9 +301,16 @@ function serviceActions(
 ): ServiceAction[] {
   return SERVICE_ACTION_ORDER.filter((id) => offered.has(id)).map((id) => {
     const cancels = id === "stop" && state === "starting";
-    const label = t(cancels ? "service.action.cancelStart" : ACTION_LABELS[id]);
-    // Its agent cannot be reached: the stop waits for it (#6888).
+    // Its agent cannot be reached: the stop waits for it (#6888), and says so
+    // in its label, not a bare square (services-1, #7524).
     const queues = id === "stop" && state === "notReachable";
+    const label = t(
+      cancels
+        ? "service.action.cancelStart"
+        : queues
+          ? "service.action.stop.whenBack"
+          : ACTION_LABELS[id]
+    );
     return {
       id,
       label,

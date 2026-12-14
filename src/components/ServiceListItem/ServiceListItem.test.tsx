@@ -164,7 +164,8 @@ describe("what the row says", () => {
   it("the state line says the state and why, nothing else (#6320)", () => {
     render(serverIn("notReachable", { host: { kind: "agent", agentId: "edge" } }));
     const line = q("server-kind-s")!;
-    expect(line.textContent).toBe("Not reachable · why");
+    // The queued stop ends the line in words (services-1, #7524).
+    expect(line.textContent).toBe("Not reachable · why Stop when back");
     expect(line.contains(q("server-reason-s"))).toBe(true);
     expect(line.textContent).not.toContain("Open a folder in a browser");
     expect(q("server-purpose-s")?.textContent).toBe("Open a folder in a browser");
