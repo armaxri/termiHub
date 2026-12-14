@@ -10,12 +10,17 @@
 //! removes the link, so the backend's reader sees the device go; plugging
 //! back opens a new pty behind the same link. The first bytes typed right
 //! after the `reconnected` step must come back, with no wait in between.
+//!
+//! A pty does not lose bytes, so the second test wraps the backend in a fake of
+//! the Linux FTDI driver (#7509): after a reopen, the first write is lost
+//! unless the reopen flushed the port's output queue, which a backend opened
+//! with the reopen mark does (`termihub_core::backends::serial`).
 
 use std::ffi::CStr;
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -23,9 +28,16 @@ use base64::Engine;
 use tokio::sync::mpsc;
 
 use crate::daemon::client::DaemonClient;
-use crate::daemon::serial_reopen::{ReopenStatusRx, SerialReopen};
+use crate::daemon::serial_reopen::{ConnectionFactory, ReopenStatusRx, SerialReopen};
 use crate::daemon::transport::{self, DaemonListener};
-use termihub_core::connection::ConnectionType;
+use termihub_core::backends::serial::{is_reopen_after_drop, Serial};
+use termihub_core::connection::{
+    Capabilities, ConnectionType, OutputReceiver, SerialLineControl, SerialPortAdvisory,
+    SessionEndCause, SettingsSchema,
+};
+use termihub_core::errors::SessionError;
+use termihub_core::files::FileBrowser;
+use termihub_core::monitoring::MonitoringProvider;
 use termihub_core::protocol::methods::SessionReconnectStatus;
 use termihub_core::reconnect_backoff::{BackoffConfig, RECONNECT_POLICY};
 use termihub_core::session::serial_reconnect::{SerialDeviceIdentity, SerialPortProbe};
@@ -182,17 +194,119 @@ async fn output_until(
     assert!(found.is_ok(), "{needle:?} never came back: {seen:?}");
 }
 
-#[test]
-fn the_first_echo_after_an_in_place_reopen_comes_back() {
+/// The real serial backend behind a fake of the Linux FTDI driver (#7509):
+/// after the adapter dropped while the port was open, the first write to the
+/// reopened port leaves the host and is lost, unless the reopen flushed the
+/// output queue. A connect after the first is a reopen; one whose settings
+/// carry the reopen mark flushes (the real backend does, on the real port).
+struct LosesFirstWriteAfterReopen {
+    inner: Serial,
+    opens: Arc<AtomicUsize>,
+    lose_next_write: AtomicBool,
+}
+
+impl LosesFirstWriteAfterReopen {
+    fn factory() -> ConnectionFactory {
+        let opens = Arc::new(AtomicUsize::new(0));
+        Arc::new(move || {
+            Box::new(Self {
+                inner: Serial::new(),
+                opens: Arc::clone(&opens),
+                lose_next_write: AtomicBool::new(false),
+            }) as Box<dyn ConnectionType>
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl ConnectionType for LosesFirstWriteAfterReopen {
+    fn type_id(&self) -> &str {
+        self.inner.type_id()
+    }
+    fn display_name(&self) -> &str {
+        self.inner.display_name()
+    }
+    fn settings_schema(&self) -> SettingsSchema {
+        self.inner.settings_schema()
+    }
+    fn capabilities(&self) -> Capabilities {
+        self.inner.capabilities()
+    }
+    async fn connect(&mut self, settings: serde_json::Value) -> Result<(), SessionError> {
+        let reopen = self.opens.fetch_add(1, Ordering::SeqCst) > 0;
+        let flushed = is_reopen_after_drop(&settings);
+        self.lose_next_write
+            .store(reopen && !flushed, Ordering::SeqCst);
+        self.inner.connect(settings).await
+    }
+    async fn disconnect(&mut self) -> Result<(), SessionError> {
+        self.inner.disconnect().await
+    }
+    fn is_connected(&self) -> bool {
+        self.inner.is_connected()
+    }
+    fn interrupt_io(&self) {
+        self.inner.interrupt_io();
+    }
+    fn write(&self, data: &[u8]) -> Result<(), SessionError> {
+        if self.lose_next_write.swap(false, Ordering::SeqCst) {
+            // Sent as far as the host can tell; the adapter never echoes it.
+            return Ok(());
+        }
+        self.inner.write(data)
+    }
+    fn resize(&self, cols: u16, rows: u16) -> Result<(), SessionError> {
+        self.inner.resize(cols, rows)
+    }
+    fn subscribe_output(&self) -> OutputReceiver {
+        self.inner.subscribe_output()
+    }
+    fn monitoring(&self) -> Option<&dyn MonitoringProvider> {
+        None
+    }
+    fn file_browser(&self) -> Option<&dyn FileBrowser> {
+        None
+    }
+    fn serial_line_control(&self) -> Option<Arc<SerialLineControl>> {
+        self.inner.serial_line_control()
+    }
+    fn serial_advisory(&self) -> Option<SerialPortAdvisory> {
+        self.inner.serial_advisory()
+    }
+    fn end_cause(&self) -> Option<SessionEndCause> {
+        self.inner.end_cause()
+    }
+}
+
+fn block_on(test: impl std::future::Future<Output = ()>) {
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .build()
         .expect("runtime")
-        .block_on(first_echo_after_reopen());
+        .block_on(test);
 }
 
-async fn first_echo_after_reopen() {
+#[test]
+fn the_first_echo_after_an_in_place_reopen_comes_back() {
+    block_on(first_echo_after_reopen(
+        "plain",
+        Arc::new(|| Box::new(Serial::new()) as Box<dyn ConnectionType>),
+    ));
+}
+
+/// #7509: on an adapter whose driver loses the first write after a reopen,
+/// the reopen flushes the output queue, so the first echo still comes back.
+#[test]
+fn the_first_echo_after_a_reopen_survives_a_driver_that_loses_it_unflushed() {
+    block_on(first_echo_after_reopen(
+        "lossy",
+        LosesFirstWriteAfterReopen::factory(),
+    ));
+}
+
+/// `name` keeps the endpoints of tests running side by side apart.
+async fn first_echo_after_reopen(name: &str, factory: ConnectionFactory) {
     let dir = tempfile::tempdir().expect("tempdir");
     let link = dir.path().join("ttyUSB0");
     let adapter = LoopbackAdapter::plug(&link);
@@ -205,9 +319,7 @@ async fn first_echo_after_reopen() {
         ..RECONNECT_POLICY
     };
     let mut connection = SerialReopen::with_policy(
-        Arc::new(|| {
-            Box::new(termihub_core::backends::serial::Serial::new()) as Box<dyn ConnectionType>
-        }),
+        factory,
         Arc::new(LinkProbe(link.clone())),
         policy,
         Box::new(|| 0.0),
@@ -218,7 +330,8 @@ async fn first_echo_after_reopen() {
         .connect(serde_json::json!({ "port": port, "baudRate": 115200 }))
         .await
         .expect("open the adapter");
-    let endpoint = transport::session_endpoint(&format!("itest-7509-{}", std::process::id()));
+    let endpoint =
+        transport::session_endpoint(&format!("itest-7509-{name}-{}", std::process::id()));
     let mut listener = DaemonListener::bind(&endpoint).await.expect("bind");
     let output_rx = connection.subscribe_output();
     let daemon = tokio::spawn(async move {

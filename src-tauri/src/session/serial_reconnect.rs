@@ -24,6 +24,7 @@
 //! step with `connection.reconnect` (#5396, `agent/src/daemon/serial_reopen.rs`).
 
 use serde_json::Value;
+use termihub_core::backends::serial::mark_reopen_after_drop;
 use termihub_core::config::SerialConfig;
 use termihub_core::session::serial_reconnect::{
     resolve_reconnect_port, ReconnectPortResolution, SerialDeviceIdentity, SerialPortProbe,
@@ -97,6 +98,9 @@ pub(crate) fn gate_serial_reconnect(
                     map.insert("port".to_string(), Value::String(port));
                 }
             }
+            // The backend flushes the reopened port's output queue before the
+            // first write (#7509).
+            mark_reopen_after_drop(&mut settings);
             Ok(settings)
         }
         other => Err(SerialDeviceWait {

@@ -487,6 +487,71 @@ impl WriteTrace {
     }
 }
 
+/// Settings key that marks a connect as the **reopen** of a port that dropped
+/// (#7509). The reconnect paths set it ([`mark_reopen_after_drop`]): the agent's
+/// in-place reopen and the desktop's direct-serial redrive. It is not part of
+/// the settings schema, so no form shows it; [`Serial::connect`](ConnectionType::connect)
+/// reads it to flush the reopened port's output queue before the first write
+/// (a Linux FTDI driver workaround, see `prepare_opened_port`).
+pub const REOPEN_AFTER_DROP_KEY: &str = "reopenAfterDrop";
+
+/// Mark `settings` as the reopen of a port that dropped (#7509).
+pub fn mark_reopen_after_drop(settings: &mut serde_json::Value) {
+    if let Some(map) = settings.as_object_mut() {
+        map.insert(REOPEN_AFTER_DROP_KEY.to_string(), true.into());
+    }
+}
+
+/// Whether `settings` mark a reopen after a drop (#7509).
+pub fn is_reopen_after_drop(settings: &serde_json::Value) -> bool {
+    settings
+        .get(REOPEN_AFTER_DROP_KEY)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// The part of an open port [`prepare_opened_port`] needs (a seam for tests).
+trait PortOutputQueue {
+    /// Discard what is queued for output (`tcflush(TCOFLUSH)` on Unix).
+    fn discard_output(&self) -> std::io::Result<()>;
+}
+
+impl PortOutputQueue for serial2_tokio::SerialPort {
+    fn discard_output(&self) -> std::io::Result<()> {
+        self.discard_output_buffer()
+    }
+}
+
+/// Prepare a port that was just opened, before anything is written to it: a
+/// reopen after a drop flushes the output queue (#7509); a first open is left
+/// as it is. Returns whether it flushed.
+///
+/// Linux's FTDI driver (`ftdi_sio`) loses the first write after the adapter
+/// disconnected while the tty was held open: on a Raspberry Pi with an FT232R
+/// TX↔RX loopback, the first bytes written after the in-place reopen left the
+/// host (`TIOCOUTQ` 0) and never came back, while every later write echoed. A
+/// plain open after a full close does not show it. Closing and opening again,
+/// waiting longer before the open, `tcdrain` or a zero-length write do not
+/// help; one `tcflush(TCOFLUSH)` right after the reopen does (the replay
+/// script and its results are on #7509). The queue is empty at that point
+/// (the open's `TCSETSW2` waited for it to drain), so the flush discards
+/// nothing a user typed.
+///
+/// Unix only: there is no evidence of this on Windows. Best effort: a refused
+/// flush is logged and the session goes on.
+fn prepare_opened_port(port: &dyn PortOutputQueue, path: &str, reopen_after_drop: bool) -> bool {
+    if !cfg!(unix) || !reopen_after_drop {
+        return false;
+    }
+    match port.discard_output() {
+        Ok(()) => debug!(port = path, "flushed the reopened port's output queue"),
+        Err(e) => {
+            warn!(port = path, error = %e, "could not flush the reopened port's output queue")
+        }
+    }
+    true
+}
+
 /// Settings key of the serial "Local echo" switch (#7110).
 pub const LOCAL_ECHO_KEY: &str = "localEcho";
 
@@ -703,6 +768,7 @@ impl ConnectionType for Serial {
         // baud/data-bits back to the default before the hardened
         // [`parse_serial_config`] gate ever saw it, mis-framing the port with no
         // error (#2351). `parse_serial_config` remains the final validation gate.
+        let reopen_after_drop = is_reopen_after_drop(&settings);
         let config: SerialConfig = serde_json::from_value(settings).map_err(|e| {
             SessionError::InvalidConfig(format!("invalid serial configuration: {e}"))
         })?;
@@ -719,6 +785,8 @@ impl ConnectionType for Serial {
             )),
         );
         let (port_handle, port_lock) = open_serial_port(&parsed)?;
+        // Before the reader and writer exist, so nothing typed can be flushed.
+        prepare_opened_port(&port_handle, &parsed.port, reopen_after_drop);
         // A root prober such as ModemManager can still open the port (#7497).
         let advisory = check_port_prober_advisory(&parsed.port);
         // The first bytes each way, timed from here (#7440); `None` unless the
@@ -1344,6 +1412,51 @@ mod tests {
 
     fn null_line_control() -> Arc<SerialLineControl> {
         Arc::new(SerialLineControl::new(Arc::new(NullLinePort), false))
+    }
+
+    /// Counts output flushes: a stand-in for the open port (#7509).
+    #[derive(Default)]
+    struct CountingQueue(std::sync::atomic::AtomicUsize);
+
+    impl PortOutputQueue for CountingQueue {
+        fn discard_output(&self) -> std::io::Result<()> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    /// #7509: a reopen after a drop flushes the output queue once, before the
+    /// first write (Unix); a first open leaves it alone.
+    #[test]
+    fn only_a_reopen_after_a_drop_flushes_the_output_queue() {
+        let first = CountingQueue::default();
+        assert!(!prepare_opened_port(&first, "/dev/ttyUSB0", false));
+        assert_eq!(
+            first.0.load(Ordering::SeqCst),
+            0,
+            "a first open never flushes"
+        );
+
+        let reopened = CountingQueue::default();
+        let flushed = prepare_opened_port(&reopened, "/dev/ttyUSB0", true);
+        let expected = usize::from(cfg!(unix));
+        assert_eq!(flushed, cfg!(unix));
+        assert_eq!(reopened.0.load(Ordering::SeqCst), expected);
+    }
+
+    /// A refused flush does not fail the reopen (#7509).
+    #[test]
+    fn a_refused_flush_is_not_an_error() {
+        struct Refusing;
+        impl PortOutputQueue for Refusing {
+            fn discard_output(&self) -> std::io::Result<()> {
+                Err(std::io::Error::other("not a tty"))
+            }
+        }
+        assert_eq!(
+            prepare_opened_port(&Refusing, "/dev/ttyUSB0", true),
+            cfg!(unix)
+        );
     }
 
     #[test]
@@ -2306,6 +2419,14 @@ mod tests {
             let mut rx = serial.subscribe_output();
             assert_eq!(recv_output_exact(&mut rx, 7).await, b"hello1\r");
             serial.disconnect().await.expect("disconnect");
+        }
+
+        #[test]
+        fn the_reopen_mark_is_read_back() {
+            let mut settings = serde_json::json!({ "port": "/dev/ttyUSB0" });
+            assert!(!is_reopen_after_drop(&settings));
+            mark_reopen_after_drop(&mut settings);
+            assert!(is_reopen_after_drop(&settings));
         }
     }
 }
