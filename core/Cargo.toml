@@ -327,6 +327,11 @@ proptest = "1"
 # state (e.g. the network-fault-proxy's `tc` qdisc) so the suite is parallel-safe
 # regardless of `--test-threads` (#864).
 serial_test = "3"
+# A full terminal-screen emulator for the setup-echo tests (#7562): they check
+# what the user would see after the filter, so the model must understand every
+# redraw sequence readline/ZLE/fish emit (CSI G/H/P/@, scroll regions, ...).
+# MIT, on alacritty's `vte`. Test-only — never in a shipping build.
+vt100 = "0.18"
 # Generate the TypeScript connection-config DTOs from their Rust source of truth,
 # killing the hand-duplicated TS↔Rust interfaces behind audit findings
 # DUP-030/MOCK-005 (ts-rs rollout, part of #3088). The `#[derive(TS)]` and
