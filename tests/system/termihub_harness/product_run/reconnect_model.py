@@ -50,6 +50,8 @@ STRIP_HEADINGS: dict[str, str] = {
 AUTO_RECONNECT_OFF = "Auto-reconnect is off for this connection"
 TELNET_DEFAULT_OFF = "telnet connections start with it off"
 WHERE_TO_TURN_ON = "Turn it on with “Auto-reconnect” in the connection's settings."
+#: A saved connection's note links to its Auto-reconnect switch instead (#7545).
+TURN_ON_LINK = "Turn on auto-reconnect…"
 AFTER_LAST_ATTEMPT = re.compile(r"After attempt \d+, retrying stops and the tab offers Reconnect\.")
 RETRY_NOW = "Retry now"
 
@@ -103,7 +105,9 @@ def notice_problems(
             problems.append("the overlay still asks to choose View scrollback to read it")
     if variant == "disconnected":
         if auto_reconnect_off:
-            if AUTO_RECONNECT_OFF not in flat or WHERE_TO_TURN_ON not in flat:
+            if AUTO_RECONNECT_OFF not in flat or (
+                WHERE_TO_TURN_ON not in flat and TURN_ON_LINK not in flat
+            ):
                 problems.append("the overlay does not say auto-reconnect is off and where to turn it on")
             if transport == "telnet" and TELNET_DEFAULT_OFF not in flat:
                 problems.append("the telnet overlay does not say why telnet did not retry")

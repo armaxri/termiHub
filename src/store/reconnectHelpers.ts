@@ -83,6 +83,14 @@ export function isAutoReconnectOffTabId(tabId: string): boolean {
 }
 
 /**
+ * The saved connection a tab was opened from (#7545), or `undefined` for a tab
+ * with no saved connection (an inline or spawned config) or a tab that is gone.
+ */
+export function savedConnectionIdForTabId(tabId: string): string | undefined {
+  return findTabById(tabId)?.connectionId;
+}
+
+/**
  * Whether a lost link (no exit code) on `tab` arms the resilient reconnect:
  * a resilient tab, unless its agent said the session's device is gone for good
  * (`device_gone`, #5783). An agent reopens its own serial port in place
