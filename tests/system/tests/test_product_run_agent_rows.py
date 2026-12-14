@@ -19,8 +19,9 @@ The grade, against the run's native sshd:
    shows an info icon and Enter runs Set up agent; the row stays neutral
    ("Agent not installed", Set up agent), its reason line names the host and
    says it once, with one Set up agent and no empty line under it (#7262);
-4. a connected agent with nothing saved: "+" and one "…" menu (New folder,
-   Disconnect, Shutdown in it), and "No connections yet. New connection".
+4. a connected agent with nothing saved (its auto-created "Default shell"
+   deleted first): "+" and one "…" menu (New folder, Disconnect, Shutdown in
+   it), and "No connections yet. New connection".
 
 The ``test_grade_*`` functions grade fixed readings without an app and run in
 the normal lane.
@@ -537,7 +538,14 @@ class TestProductRunAgentRows(
             agent = self.deploy_and_connect_agent(f"Rows connected {self.tag}",
                                                   install_dir=INSTALL_DIR)
             agent_id = agent["id"]
-            self._expand(agent_id)
+            # A new agent saves "Default shell" on its first start; delete it
+            # so the row has nothing saved and says so (#7453).
+            clearer = SavedListClearer(
+                self.driver, agent_id,
+                lambda: [d["id"] for d in self.agent_definitions(agent_id) if d.get("id")],
+            )
+            self.wait(clearer, what="the agent's empty line after deleting its saved connections")
+            self.evidence(f"deleted the agent's saved connections {clearer.deleted}")
             row = read_agent_row(self.driver, agent_id)
             self.evidence(f"buttons {row['buttons']}; empty {row['empty_text']!r}")
             self.shot(label="row")
