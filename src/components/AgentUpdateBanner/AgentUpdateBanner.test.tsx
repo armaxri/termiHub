@@ -265,8 +265,9 @@ describe("AgentUpdateBanner", () => {
       const strip = cssRule(".agent-update-banner");
       expect(strip["flex-direction"]).toBe("column");
       expect(strip.width).toBe("100%");
-      // The actions wrap on their own line rather than squeezing the text.
-      expect(cssRule(".agent-update-banner__actions")["flex-wrap"]).toBe("wrap");
+      // The actions keep one row of their own, or stack when narrow (#7524,
+      // AgentUpdateBanner.layout.test.ts), rather than squeezing the text.
+      expect(cssRule(".agent-update-banner__actions")["flex-wrap"]).toBe("nowrap");
       expect(cssRule(".agent-update-banner__title")["overflow-wrap"]).toBe("break-word");
       expect(cssRule(".agent-update-banner__title")["min-width"]).toBe("0");
     });

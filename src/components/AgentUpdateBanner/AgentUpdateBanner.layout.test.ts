@@ -1,0 +1,44 @@
+/**
+ * update-1 (#7524): in the narrow sidebar "Later" floated alone on a line
+ * above the primary. The actions share one row, and stack at full width (the
+ * primary on top) when the strip is too narrow for both. The sidebar's resize
+ * handle shows one highlight when focused, not a bar plus a ring.
+ *
+ * jsdom evaluates no container queries, so the stylesheets are read.
+ */
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const css = readFileSync("src/components/AgentUpdateBanner/AgentUpdateBanner.css", "utf8");
+const appCss = readFileSync("src/App.css", "utf8");
+
+/** The declarations of the first top-level rule for `selector` in `source`. */
+function rule(source: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return source.match(new RegExp(`\\n${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+}
+
+describe("agent update strip actions (update-1, #7524)", () => {
+  it("keeps Later and the primary on one row", () => {
+    expect(rule(css, ".agent-update-banner")).toMatch(
+      /container:\s*agent-update-banner\s*\/\s*inline-size/
+    );
+    expect(rule(css, ".agent-update-banner__actions")).toMatch(/flex-wrap:\s*nowrap/);
+  });
+
+  it("stacks them at full width, the primary on top, when narrow", () => {
+    const narrow = css.match(
+      /@container agent-update-banner \(max-width: \d+px\)\s*\{\s*\.agent-update-banner__actions\s*\{([^}]*)\}/
+    )?.[1];
+    expect(narrow).toBeDefined();
+    expect(narrow).toMatch(/flex-direction:\s*column-reverse/);
+    expect(narrow).toMatch(/align-items:\s*stretch/);
+  });
+});
+
+describe("sidebar resize handle focus (update-1, #7524)", () => {
+  it("draws no ring beside its lit bar", () => {
+    const rules = [...appCss.matchAll(/\n\.sidebar-resize-handle:focus-visible\s*\{([^}]*)\}/g)];
+    expect(rules.some((m) => /outline:\s*none/.test(m[1]))).toBe(true);
+  });
+});
