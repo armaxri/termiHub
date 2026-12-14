@@ -625,7 +625,10 @@ store, IPC commands, event flow, and both sidebar scopes now exist. One small mo
   below.</li>
 <li><strong>Status-bar background-session count</strong> — the <code>PersistentSessionsIndicator</code> in
   <code>StatusBar.tsx</code> shows the count of background sessions. Landed via
-  <a href="https://github.com/armaxri/termiHub/issues/1882">#1882</a> (closed).</li>
+  <a href="https://github.com/armaxri/termiHub/issues/1882">#1882</a> (closed). It counts only the
+  running sessions with <strong>no tab in view</strong> (maintainer decision,
+  <a href="https://github.com/armaxri/termiHub/issues/7558">#7558</a>): not the front tab of a pane, not the
+  zoomed tab, and not a session another window shows. When every one is in view, the chip disappears.</li>
 <li><strong>Persistence marker reserved for agent persistent shells</strong> — the <code>∞</code> is shown
   <strong>only</strong> on agent persistent shells (survives app close + machine restart), on the agent
   connection row (<code>AgentNode.tsx</code>) and agent-backed <code>remote-session</code> tabs

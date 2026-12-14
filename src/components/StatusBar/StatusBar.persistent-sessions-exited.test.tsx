@@ -31,6 +31,16 @@ function openPersistentTab(): string {
     );
 }
 
+/**
+ * A plain tab opened last, so it is the front tab and the persistent tabs sit
+ * behind it: a session in view is no background session (#7558).
+ */
+function openFrontTab(): void {
+  useAppStore
+    .getState()
+    .addTab("plain", "local", { type: "local", config: {} }, { contentType: "terminal" });
+}
+
 function lifecycle(sessions: Record<string, TerminalExitInfo | null>) {
   const view: Record<string, ProjectedSessionLifecycle> = {};
   for (const [tabId, exit] of Object.entries(sessions)) {
@@ -69,6 +79,7 @@ describe("StatusBar — exited persistent sessions leave the background count (#
 
   it("counts a persistent session whose tab still runs it", async () => {
     const tab = openPersistentTab();
+    openFrontTab();
     lifecycle({ [tab]: null });
     act(() => renderStatusBar(root));
     await flushAsync();
@@ -78,6 +89,7 @@ describe("StatusBar — exited persistent sessions leave the background count (#
 
   it("hides the count once the session's process exited", async () => {
     const tab = openPersistentTab();
+    openFrontTab();
     act(() => renderStatusBar(root));
     await flushAsync();
     expect(query()).not.toBeNull();
@@ -91,6 +103,7 @@ describe("StatusBar — exited persistent sessions leave the background count (#
   it("counts it again when another tab restarted the session", async () => {
     const exitedTab = openPersistentTab();
     const liveTab = openPersistentTab();
+    openFrontTab();
     lifecycle({ [exitedTab]: { code: 1, reason: "dropped" }, [liveTab]: null });
     act(() => renderStatusBar(root));
     await flushAsync();
