@@ -89,6 +89,16 @@ describe("parseHostQuery (#6685)", () => {
     ["root@192.168.1.10", { username: "root", host: "192.168.1.10" }],
     ["db01:2222", { host: "db01", port: 2222 }],
     ["my-host.local", { host: "my-host.local" }],
+    // #7564: IPv4-mapped and zoned IPv6 literals are valid addresses.
+    ["::ffff:192.0.2.1", { host: "::ffff:192.0.2.1" }],
+    ["::ffff:10.0.0.5", { host: "::ffff:10.0.0.5" }],
+    ["fe80::1%en0", { host: "fe80::1%en0" }],
+    ["admin@fe80::1%en0", { username: "admin", host: "fe80::1%en0" }],
+    ["[fe80::1%eth0]:2222", { host: "fe80::1%eth0", port: 2222 }],
+    ["[::1]:22", { host: "::1", port: 22 }],
+    ["root@[::ffff:192.0.2.1]:2200", { username: "root", host: "::ffff:192.0.2.1", port: 2200 }],
+    ["0.0.0.0", { host: "0.0.0.0" }],
+    ["255.255.255.255", { host: "255.255.255.255" }],
   ])("reads %j as a host", (input, expected) => {
     expect(parseHostQuery(input)).toEqual(expected);
   });
@@ -118,6 +128,17 @@ describe("parseHostQuery (#6685)", () => {
     "user name@host.com",
     "1:2:3:4:5:6:7:8:9",
     "1::2::3",
+    // #7564: still not addresses once ipaddr.js does the checking.
+    "999.1.1.1",
+    "256.1.1.1",
+    "01.2.3.4",
+    "0x7f.0.0.1",
+    "127.1",
+    "::ffff:999.1.1.1",
+    "fe80::1%",
+    "%en0",
+    "[fe80::1%]:22",
+    "gggg::1",
   ])("does not read %j as a host", (input) => {
     expect(parseHostQuery(input)).toBeNull();
   });
