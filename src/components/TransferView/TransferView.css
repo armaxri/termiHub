@@ -30,6 +30,18 @@
   gap: var(--spacing-sm);
 }
 
+/* Anchors an arrow's tooltip, which a disabled button cannot open (#7547). */
+.transfer-view__copy-anchor {
+  display: inline-flex;
+}
+
+/* An arrow with nothing to copy to reads as off (#7547): the shared disabled
+   secondary keeps the raised surface of a live one, so it looked enabled. */
+.transfer-view__actions .ui-btn--secondary[disabled] {
+  background: transparent;
+  color: var(--text-disabled);
+}
+
 /* Side by side the arrows point at the target pane; the label is only shown
    once the panes stack and the arrows turn to ↓/↑ (transfer-1, #7524). */
 .transfer-view__copy-label {
