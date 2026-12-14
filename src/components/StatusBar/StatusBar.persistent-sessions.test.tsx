@@ -20,6 +20,8 @@ import type {
 } from "@/types/connection";
 import { seedConnectionsRegion, setupConnectionsRegion } from "@/test/connectionsHarness";
 import { flushAsync } from "@/test/flushAsync";
+import { getComposedLayout } from "@/store/layoutHelpers";
+import { findLeafByTab } from "@/utils/panelTree";
 
 function renderStatusBar(root: Root) {
   root.render(React.createElement(TooltipProvider, null, React.createElement(StatusBar)));
@@ -159,5 +161,62 @@ describe("StatusBar — persistent-session count segment", () => {
     await flushAsync();
     const tooltip = document.querySelector('[data-testid="persistent-sessions-names"]');
     expect(tooltip?.textContent).toContain("Persisting Shell");
+  });
+  // #7558: the chip counts only the sessions with no tab in view.
+  describe("only sessions with no tab in view (#7558)", () => {
+    function openTab(persistentConnectionId?: string, sessionId: string | null = null): string {
+      return useAppStore.getState().addTab(
+        persistentConnectionId ?? "plain",
+        "local",
+        { type: "local", config: {} },
+        {
+          contentType: "terminal",
+          sessionId,
+          ...(persistentConnectionId ? { persistentConnectionId } : {}),
+        }
+      );
+    }
+
+    it("is hidden while the session's tab is the front tab", async () => {
+      setSessions({ a: entry("a", "attached") });
+      openTab("a");
+
+      act(() => renderStatusBar(root));
+      await flushAsync();
+
+      expect(query()).toBeNull();
+    });
+
+    it("counts the session once its tab is behind another tab, and drops it when shown again", async () => {
+      setSessions({ a: entry("a", "attached"), b: entry("b", "running") });
+      const persistentTab = openTab("a");
+      openTab();
+
+      act(() => renderStatusBar(root));
+      await flushAsync();
+      // "a" sits behind the plain tab; "b" has no tab at all.
+      expect(query()?.querySelector(".status-bar__count")?.textContent).toBe("2");
+
+      const panelId = findLeafByTab(
+        getComposedLayout(useAppStore.getState()).rootPanel,
+        persistentTab
+      )!.id;
+      act(() => useAppStore.getState().setActiveTab(persistentTab, panelId));
+      await flushAsync();
+      expect(query()?.querySelector(".status-bar__count")?.textContent).toBe("1");
+    });
+
+    it("leaves out a session another window shows", async () => {
+      setSessions({
+        a: { ...entry("a", "attached"), sessionId: "sess-a" },
+        b: { ...entry("b", "running"), sessionId: "sess-b" },
+      });
+      useAppStore.setState({ sessionOwners: { "sess-a": "win-1" } });
+
+      act(() => renderStatusBar(root));
+      await flushAsync();
+
+      expect(query()?.querySelector(".status-bar__count")?.textContent).toBe("1");
+    });
   });
 });
