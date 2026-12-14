@@ -87,122 +87,6 @@
       "acknowledged_advisories": []
     },
     {
-      "path": "rdp-sidecar/vendor/ironrdp-rdpsnd",
-      "crate": "ironrdp-rdpsnd",
-      "consumed_by": "rdp-sidecar/Cargo.toml [patch.crates-io]",
-      "parses": "RDP audio output virtual channel PDUs (MS-RDPEA)",
-      "upstream_repo": "https://github.com/Devolutions/IronRDP",
-      "upstream_branch": "master",
-      "upstream_path": "crates/ironrdp-rdpsnd",
-      "base_version": "0.11.0",
-      "base_commit": "b13befa0db86f48f523a0b2b007e399f9811e0ec",
-      "base_commit_note": "upstream tag ironrdp-rdpsnd-v0.11.0 (re-based from 0.9.0 for #5117)",
-      "reviewed_version": "0.11.0",
-      "reviewed_commit": "fc998f1c621d099c385479fdc2000681f98f989a",
-      "deltas": [
-        {
-          "summary": "Training Confirm echoes the server's wPackSize (whole PDU size) instead of the data length, so GNOME Remote Desktop sends audio; port of unreleased upstream f86e3c49 (IronRDP#2294). The 0.9.0 fork's other deltas (concrete AudioFormat in wave, server-chosen compressed formats, malformed-PDU tolerance, pre-v8 Wave playback) are upstream since 0.10.0; the sidecar handler uses upstream's choose_formats",
-          "refs": [
-            "https://github.com/armaxri/termiHub/issues/4923",
-            "https://github.com/armaxri/termiHub/issues/5117",
-            "https://github.com/Devolutions/IronRDP/commit/f86e3c49f349127b7e7f3c737ca10de49cc20f8d"
-          ],
-          "upstream_status": "Fixed on upstream master (f86e3c49, 2026-10-29), unreleased; the fork retires on the next ironrdp-rdpsnd release"
-        }
-      ],
-      "watch": {
-        "crates_io": "ironrdp-rdpsnd",
-        "osv_ecosystem": "crates.io"
-      },
-      "acknowledged_advisories": []
-    },
-    {
-      "path": "rdp-sidecar/vendor/ironrdp-pdu",
-      "crate": "ironrdp-pdu",
-      "consumed_by": "rdp-sidecar/Cargo.toml [patch.crates-io]",
-      "parses": "RDP PDUs from RDP servers (connection sequence, Share Control/Data headers, capability sets, fast-path/slow-path output)",
-      "upstream_repo": "https://github.com/Devolutions/IronRDP",
-      "upstream_branch": "master",
-      "upstream_path": "crates/ironrdp-pdu",
-      "base_version": "0.11.0",
-      "base_commit": "b13befa0db86f48f523a0b2b007e399f9811e0ec",
-      "base_commit_note": "upstream tag ironrdp-pdu-v0.11.0 (re-based from 0.9.0 for #5117)",
-      "reviewed_version": "0.11.0",
-      "reviewed_commit": "4a8058580e1968e0a0894ff292c39cafbbac9c26",
-      "deltas": [
-        {
-          "summary": "Licensing secrets, client user/machine names and certificate material withheld from Debug, so a debug/trace sidecar log can be shared; port of unreleased upstream 5c4dcfa7 (IronRDP#2344). The 0.9.0 fork's other deltas (6-byte Share Control Header, #4461 robustness fixes, licensing RSA modulus check) are all in 0.11.0",
-          "refs": [
-            "https://github.com/armaxri/termiHub/issues/4923",
-            "https://github.com/armaxri/termiHub/issues/5117",
-            "https://github.com/Devolutions/IronRDP/commit/5c4dcfa7b1160a64ec0578f71c947b3bce5982ef"
-          ],
-          "upstream_status": "Fixed on upstream master (5c4dcfa7, 2026-11-01), unreleased; the fork retires on the next ironrdp-pdu release"
-        },
-        {
-          "summary": "Slow-path pointer shape updates that VirtualBox VRDP declares with totalLength 24 decode when the shape fills the payload, port of unreleased upstream 6cdd9cc2 (IronRDP#1536; its ironrdp-session half is in the ironrdp-session fork, #6284); the Enhanced Security Server Redirection PDU is accepted with PDU version 1 as FreeRDP-based servers (gnome-remote-desktop) send it, port of unreleased upstream 8fa6bdea (IronRDP#2495)",
-          "refs": [
-            "https://github.com/armaxri/termiHub/issues/5809",
-            "https://github.com/Devolutions/IronRDP/commit/6cdd9cc206e8753b8462e0d045639215cc1bfb91",
-            "https://github.com/Devolutions/IronRDP/commit/8fa6bdea82f28b27dd39e86d5cd6d80a99685077",
-            "https://github.com/armaxri/termiHub/issues/6284"
-          ],
-          "upstream_status": "Fixed on upstream master (6cdd9cc2, 2026-11-15; 8fa6bdea, 2026-11-30), unreleased; the fork retires on the next ironrdp-pdu release"
-        },
-        {
-          "summary": "A Window List capability set with wndSupportLevel 3 (TS_WINDOW_LEVEL_SUPPORTED | TS_WINDOW_LEVEL_SUPPORTED_EX, sent by FreeRDP-based servers such as WSLg) decodes as the extended level instead of failing the capability exchange; port of unreleased upstream 0da9d48e (IronRDP#2570)",
-          "refs": [
-            "https://github.com/armaxri/termiHub/issues/6869",
-            "https://github.com/Devolutions/IronRDP/commit/0da9d48eccb560a8cab1e27cf527ddacdcb7aabf"
-          ],
-          "upstream_status": "Fixed on upstream master (0da9d48e, 2026-12-03), unreleased; the fork retires on the next ironrdp-pdu release"
-        }
-      ],
-      "watch": {
-        "crates_io": "ironrdp-pdu",
-        "osv_ecosystem": "crates.io"
-      },
-      "acknowledged_advisories": []
-    },
-    {
-      "path": "rdp-sidecar/vendor/ironrdp-session",
-      "crate": "ironrdp-session",
-      "consumed_by": "rdp-sidecar/Cargo.toml [patch.crates-io]",
-      "parses": "RDP active-session output from RDP servers (X.224/MCS Send Data Indications, concatenated Share Control PDUs, fast-path/slow-path graphics and pointer updates)",
-      "upstream_repo": "https://github.com/Devolutions/IronRDP",
-      "upstream_branch": "master",
-      "upstream_path": "crates/ironrdp-session",
-      "base_version": "0.13.0",
-      "base_commit": "0bd400f97fe01ef417e94aab846af84474ad88fb",
-      "base_commit_note": "upstream tag ironrdp-session-v0.13.0 (forked for #6284)",
-      "reviewed_version": "0.13.0",
-      "reviewed_commit": "b327c18c7bac00db8ab95397a067ff2608311e90",
-      "deltas": [
-        {
-          "summary": "x224::Processor keeps a slow-path pointer shape update that VirtualBox VRDP declares with totalLength 24 whole instead of splitting the MCS user data at byte 24 as concatenated PDUs, so a VirtualBox session survives its first pointer shape; port of the ironrdp-session half of unreleased upstream 6cdd9cc2 (IronRDP#1536), whose ironrdp-pdu half is in the ironrdp-pdu fork.",
-          "refs": [
-            "https://github.com/armaxri/termiHub/issues/6284",
-            "https://github.com/Devolutions/IronRDP/commit/6cdd9cc206e8753b8462e0d045639215cc1bfb91"
-          ],
-          "upstream_status": "Fixed on upstream master (6cdd9cc2, 2026-11-15), unreleased; the fork retires on the next ironrdp-session release"
-        },
-        {
-          "summary": "Server-supplied geometry no longer wraps u16: RemoteFX tile and clip rectangles are computed with checked u16 / u32 arithmetic, port of unreleased upstream 56d691e3 (IronRDP#2096); Set/Stream Surface Bits are placed at destLeft/destTop with the Extended Bitmap Data's size, so a zero or inverted destRight/destBottom no longer underflows, port of unreleased upstream 325dcd6e (IronRDP#2490). The sidecar builds with overflow-checks, so both were session-ending panics. The other upstream session commits up to 90d07834 are recorded as not needed in the fork README (#6289)",
-          "refs": [
-            "https://github.com/armaxri/termiHub/issues/6289",
-            "https://github.com/Devolutions/IronRDP/commit/56d691e3ff4f38b2ddd3c72b504a339f116f01d4",
-            "https://github.com/Devolutions/IronRDP/commit/325dcd6e80ac8d28df3fe2700ab4e2cb85d247b0"
-          ],
-          "upstream_status": "Fixed on upstream master (56d691e3, 2026-10-30; 325dcd6e, 2026-11-24), unreleased; the fork retires on the next ironrdp-session release"
-        }
-      ],
-      "watch": {
-        "crates_io": "ironrdp-session",
-        "osv_ecosystem": "crates.io"
-      },
-      "acknowledged_advisories": []
-    },
-    {
       "path": "rdp-sidecar/vendor/ironrdp-rdpdr",
       "crate": "ironrdp-rdpdr",
       "consumed_by": "rdp-sidecar/Cargo.toml [patch.crates-io]",
@@ -210,31 +94,20 @@
       "upstream_repo": "https://github.com/Devolutions/IronRDP",
       "upstream_branch": "master",
       "upstream_path": "crates/ironrdp-rdpdr",
-      "base_version": "0.9.0",
-      "base_commit": "b13befa0db86f48f523a0b2b007e399f9811e0ec",
-      "base_commit_note": "upstream tag ironrdp-rdpdr-v0.9.0 (re-based from 0.7.0 for #5117)",
-      "reviewed_version": "0.9.0",
-      "reviewed_commit": "90d07834c674981cb35b50ad3e8634cf978825cb",
+      "base_version": "0.9.1",
+      "base_commit": "e16c983308897170cb5f70053d9afa5122499753",
+      "base_commit_note": "upstream tag ironrdp-rdpdr-v0.9.1 (re-based from 0.9.0 for #5139; from 0.7.0 for #5117)",
+      "reviewed_version": "0.9.1",
+      "reviewed_commit": "0db28d5d2925fc6c4b2fbdb81d6d067d5f5a164f",
       "deltas": [
         {
-          "summary": "Drive Device Announce DeviceData as null-terminated 8-bit characters with the characters Windows refuses (MS-RDPEFS 2.2.1.3) and NUL replaced by _ and a name outside ASCII as its UTF-8 bytes, instead of 0.9.0's UTF-16LE, which Windows shows as the first letter only; port of unreleased upstream 4cd9d4506 (IronRDP#2342), which closed IronRDP#2075, and 16866d127 (IronRDP#2383), which replaced its _ for non-ASCII characters with UTF-8 as FreeRDP sends and Windows Server 2025 lists it",
-          "refs": [
-            "https://github.com/armaxri/termiHub/issues/4923",
-            "https://github.com/armaxri/termiHub/issues/5117",
-            "https://github.com/Devolutions/IronRDP/commit/4cd9d45060df01c731f5d814537ecd86d425190d",
-            "https://github.com/Devolutions/IronRDP/issues/2075",
-            "https://github.com/Devolutions/IronRDP/commit/16866d127221faa28605fd8e95592beea4e68cb7",
-            "https://github.com/armaxri/termiHub/issues/5809"
-          ],
-          "upstream_status": "Fixed on upstream master (4cd9d4506, 2026-11-03; 16866d127, 2026-11-16), unreleased"
-        },
-        {
-          "summary": "Device I/O Requests with a MajorFunction the crate does not know are completed with a header-only STATUS_UNSUCCESSFUL (MS-RDPEFS 3.1.5.2) for an announced, unrejected device, and ignored otherwise, instead of a decode error that ends the RDP session. The 0.7.0 fork's for_drive, unsupported-IRP (0f9154d2) and flush/security MajorFunction (d1c63ecd7b) deltas are in 0.9.0",
+          "summary": "Device I/O Requests with a MajorFunction the crate does not know are completed with a header-only STATUS_UNSUCCESSFUL (MS-RDPEFS 3.1.5.2) for an announced, unrejected device, and ignored otherwise, instead of a decode error that ends the RDP session. The earlier forks' other deltas are released: for_drive, unsupported-IRP (0f9154d2) and flush/security MajorFunction (d1c63ecd7b) in 0.9.0, the 8-bit/UTF-8 drive DeviceData (4cd9d4506, 16866d127) in 0.9.1 (#5139)",
           "refs": [
             "https://github.com/armaxri/termiHub/issues/5124",
-            "https://github.com/armaxri/termiHub/issues/5117"
+            "https://github.com/armaxri/termiHub/issues/5117",
+            "https://github.com/armaxri/termiHub/issues/5139"
           ],
-          "upstream_status": "Fork-only: upstream master still fails to decode an unknown MajorFunction; not submitted. Re-check before retiring the fork (UPSTREAM.md)"
+          "upstream_status": "Fork-only: 0.9.1 and upstream master (0db28d5d, 2026-12-11) still fail to decode an unknown MajorFunction; not submitted. Re-check before retiring the fork (UPSTREAM.md)"
         }
       ],
       "watch": {
