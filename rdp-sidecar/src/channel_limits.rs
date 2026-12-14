@@ -11,6 +11,12 @@
 //! surfaces as a session error: the session ends instead of buffering further.
 //! The caps sit well above any legitimate message, so only a misbehaving server
 //! hits them.
+//!
+//! Not yet capped: reassembly of a Display Control DVC message across carrier
+//! messages. `ironrdp-dvc` bounds that only through the DVC processor's own
+//! `max_message_size`, which `ironrdp-displaycontrol` 0.11's
+//! `DisplayControlClient` leaves unset, and a wrapper would break
+//! `ActiveStage`'s typed lookup for resizes (#7516).
 
 use ironrdp_dvc::DrdynvcClient;
 use ironrdp_svc::{StaticChannelSet, MAX_CHANNEL_CHUNK_LENGTH};
