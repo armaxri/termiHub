@@ -92,6 +92,34 @@ def manual_skip_reason(
     return None
 
 
+def manual_preflight_problem(
+    *, enabled: bool, interactive: bool, guided_selected: int, app_problem: Optional[str]
+) -> Optional[str]:
+    """Why a ``--manual`` run would end without one prompt, or ``None``.
+
+    The operator asked for guided tests, so a run that cannot ask anything must
+    say so up front instead of ending in a one-line skip summary: without the
+    test app every guided test skipped in a fraction of a second and the
+    operator saw no instruction at all (#5093). ``guided_selected`` counts the
+    selected guided tests that apply to this platform; ``app_problem`` is why
+    the test app cannot be found (``None`` when it can).
+    """
+    if not enabled or guided_selected == 0:
+        return None
+    if not interactive:
+        return (
+            "--manual needs an interactive terminal: stdin is not a TTY, so every guided "
+            "test would skip without a prompt. Run it in a terminal window, not through a "
+            "pipe, an IDE task or an agent."
+        )
+    if app_problem:
+        return (
+            f"--manual: {guided_selected} guided test(s) need the built test app, but "
+            f"{app_problem}. Or run scripts/run-guided-manual.sh, which builds it first."
+        )
+    return None
+
+
 # ── Operator prompts ─────────────────────────────────────────────────────────
 @dataclass
 class ManualResult:

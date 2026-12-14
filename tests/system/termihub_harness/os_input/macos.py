@@ -55,6 +55,22 @@ def fourcc(code: str) -> int:
     return int.from_bytes(data, "big")
 
 
+#: ``"pid"=727`` (macOS up to 26) or ``pid = 727`` (macOS 27) in ``lsappinfo info``.
+_LSAPPINFO_PID = re.compile(r'(?<![A-Za-z_])"?pid"?\s*=\s*(\d+)')
+
+
+def lsappinfo_pid(text: str) -> Optional[int]:
+    """The PID in ``lsappinfo info -only pid <asn>`` output, in either format.
+
+    macOS 27 prints ``pid = 727 !cgsConnection ...`` where older systems print
+    ``"pid"=727``. Reading only the quoted form made every frontmost check on
+    macOS 27 answer ``None``, so activation never saw the test app in front
+    and the calibration timed out (#5093).
+    """
+    match = _LSAPPINFO_PID.search(text or "")
+    return int(match.group(1)) if match else None
+
+
 def combo_flags(mods: Sequence[str], caps_lock: bool = False) -> int:
     flags = 0
     for mod in mods:
@@ -195,8 +211,20 @@ class MacOsInput(OsInput):
             ).stdout
         except (OSError, subprocess.SubprocessError):
             return None
-        match = re.search(r'"pid"\s*=\s*(\d+)', out)
-        return int(match.group(1)) if match else None
+        pid = lsappinfo_pid(out)
+        return pid if pid is not None else self._workspace_frontmost_pid()
+
+    @staticmethod
+    def _workspace_frontmost_pid() -> Optional[int]:
+        """The active app as AppKit reports it (fallback when ``lsappinfo`` says nothing)."""
+        try:
+            from AppKit import NSWorkspace  # noqa: PLC0415
+
+            app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        except Exception:  # noqa: BLE001 — a lookup, never fatal
+            return None
+        pid = int(app.processIdentifier()) if app is not None else 0
+        return pid if pid > 0 else None
 
     # ── Diagnostics (read-only) ──────────────────────────────────────────────
     def _safe_window_list(self) -> Optional[list[dict]]:

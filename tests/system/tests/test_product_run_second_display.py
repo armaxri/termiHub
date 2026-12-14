@@ -15,8 +15,8 @@ drop takes into the page, :class:`~termihub_harness.OsDropUi`), positioned
 the way macOS reports them (logical points). That grades the app's half at
 scale 1 and 2: the hit test of the drop position against the panes after a
 scale change. AppKit's own point conversion is not exercised; the real-drag
-grade of that half is ``test_os_file_drop_xdnd.py`` (X11) and needs the real
-pointer on macOS.
+grade of that half is ``test_os_file_drop_xdnd.py`` (X11) and, on macOS,
+``test_product_run_finder_drop.py`` (a real Finder drag on the Retina display, #5093).
 """
 
 from __future__ import annotations

@@ -25,7 +25,7 @@ from termihub_harness import (
     manual_skip_reason,
     write_manual_report,
 )
-from termihub_harness.manual import render_markdown
+from termihub_harness.manual import manual_preflight_problem, render_markdown
 
 
 # ── Skip decision ────────────────────────────────────────────────────────────
@@ -83,6 +83,31 @@ class TestManualSkipReason:
             )
             is None
         )
+
+
+# ── --manual preflight (#5093) ───────────────────────────────────────────────
+class TestManualPreflight:
+    def _problem(self, **kwargs):
+        args = dict(enabled=True, interactive=True, guided_selected=1, app_problem=None)
+        args.update(kwargs)
+        return manual_preflight_problem(**args)
+
+    def test_a_ready_run_has_no_problem(self):
+        assert self._problem() is None
+
+    def test_without_manual_or_guided_tests_nothing_is_checked(self):
+        assert self._problem(enabled=False, interactive=False, app_problem="gone") is None
+        assert self._problem(guided_selected=0, interactive=False, app_problem="gone") is None
+
+    def test_a_missing_tty_is_named(self):
+        problem = self._problem(interactive=False)
+        assert problem and "not a TTY" in problem
+
+    def test_a_missing_test_app_is_named_with_the_build_hint(self):
+        problem = self._problem(guided_selected=2, app_problem="built app not found — run X")
+        assert problem and "2 guided test(s) need the built test app" in problem
+        assert "built app not found — run X" in problem
+        assert "run-guided-manual.sh" in problem
 
 
 # ── Operator prompter ────────────────────────────────────────────────────────

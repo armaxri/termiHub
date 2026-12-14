@@ -167,7 +167,9 @@ FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     "terminal": ("terminal",),
     "sidebar": ("sidebar",),
     "shells (windows/wsl/git bash)": ("windows_shells", "wsl", "git_bash"),
-    "input routing": ("input_routing", "os_input_pointer", "os_file_drop"),
+    # product_run_finder_drop (#5093): a real Finder drag onto a split pane on
+    # the Retina display (and its pure helpers).
+    "input routing": ("input_routing", "os_input_pointer", "os_file_drop", "finder_drop"),
     "native dialogs": ("native_dialogs",),
     "external app": ("external_app",),
     # Areas the map did not know until the 2026-12 audit (T-04, #7325): each
