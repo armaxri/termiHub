@@ -100,10 +100,22 @@ jobs:
       - name: Fetch main
         run: git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
 
+      # Not needed by today's scripts; it must reach main's copy of this file
+      # before scheduled-lanes.mjs may parse YAML with the `yaml` devDependency
+      # (#7561 follow-up): a scheduled run executes MAIN's YAML with DEVELOP's
+      # scripts, so the install has to land a release ahead of the import.
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          cache: "true"
+
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "22"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Drift guard (scheduled workflows vs main)
         # Annotates drift (main lags develop between releases by design); fails

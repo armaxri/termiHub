@@ -1174,6 +1174,21 @@ jobs:
       - name: Check cross-rs pin consistency
         run: node scripts/internal/check-cross-version.mjs
 
+      # The two workflow gates below parse YAML with the `yaml` devDependency
+      # instead of counting indentation (#7561), so they need node_modules.
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          cache: "true"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
       # Fails if a taiki-e/install-action step installs a cargo tool without an
       # exact @X.Y.Z or with a version other than .github/cargo-tools.json's,
       # so the Security Audit and the release gate run the same tools (#4406).
