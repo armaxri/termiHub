@@ -305,6 +305,9 @@ export function MobaxtermImportDialog({
               size="sm"
               icon={<FolderOpen size={ICON_SIZE.sm} aria-hidden />}
               onClick={handleChooseFile}
+              // The new file's sessions are the feedback; the green success
+              // flash read as a stray outline variant (import-2, #7524).
+              successFlash={false}
               data-testid="mobaxterm-import-choose-file"
             >
               {sourcePath ? "Choose another file…" : "Choose file…"}

@@ -90,7 +90,7 @@ describe("a row under its offline agent's line (#6888)", () => {
     expect(model.stateLabel).toBe("Not reachable");
     expect(model.reason).toBeUndefined();
     const stop = model.actions.find((a) => a.id === "stop");
-    expect(stop?.label).toBe("Stop");
+    expect(stop?.label).toBe("Stop when back");
     expect(stop?.help).toBe("Stops it when the agent connects");
   });
 

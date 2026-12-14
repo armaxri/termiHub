@@ -141,6 +141,9 @@ describe("StatusBar — session chips (#5628)", () => {
     const badge = chip!.querySelector('[data-testid="status-bar-telnet-unencrypted"]');
     expect(badge?.textContent).toBe("Unencrypted");
     expect(container.querySelector('[data-testid="status-bar-ssh"]')).toBeNull();
+    // The telnet glyph of the tab and sidebar, not the terminal one (telnet-1, #7524).
+    expect(chip!.querySelector("svg.lucide-router")).not.toBeNull();
+    expect(chip!.querySelector("svg.lucide-square-terminal")).toBeNull();
   });
 
   it("shows no telnet chip or Unencrypted badge on an SSH tab (#5749)", async () => {

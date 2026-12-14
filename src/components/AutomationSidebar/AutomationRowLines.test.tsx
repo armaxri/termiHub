@@ -107,6 +107,27 @@ describe("RowLines (#6492)", () => {
     expect(toggle.getAttribute("data-state")).toBe("checked");
   });
 
+  it("names the switch and says its state in the tooltip (automation-1, #7524)", () => {
+    render({
+      triggers: {
+        on: true,
+        effective: true,
+        blocked: false,
+        text: "Triggers on · Hotkey F9",
+        triggersLength: "Hotkey F9".length,
+      },
+    });
+    const toggle = query("automation-arm-toggle-a")!;
+    expect(toggle.getAttribute("aria-label")).toBe("Turn off the triggers of Release");
+    act(() => {
+      toggle.focus();
+    });
+    const tip = document.querySelector(".ui-tooltip__content");
+    expect(tip?.textContent).toContain(
+      "Triggers on. Switches its triggers on or off. You can still run it yourself."
+    );
+  });
+
   it("has no warning mark while the triggers are off", () => {
     render({
       blocked: "Cannot run.",

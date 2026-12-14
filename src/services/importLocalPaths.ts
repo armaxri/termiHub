@@ -10,11 +10,21 @@
 
 import type { LocatedKeyFile, MissingLocalPath, MobaxtermSession } from "@/types/connection";
 
-/** The preview note for one missing file or device. A warning, never a blocker. */
+/** The last segment of a Windows or POSIX path: `C:\k\a.ppk` → `a.ppk`. */
+export function pathBaseName(path: string): string {
+  const parts = path.split(/[\\/]/).filter((part) => part.length > 0);
+  return parts[parts.length - 1] ?? path;
+}
+
+/**
+ * The preview note for one missing file or device. A warning, never a blocker.
+ * A key file is named by its file name: the folder is in the banner above the
+ * list, and the full path in the note's tooltip (import-2, #7524).
+ */
 export function missingLocalNote(missing: MissingLocalPath): string {
   switch (missing.kind) {
     case "keyFile":
-      return `Key file ${missing.path} isn't on this computer. Copy it here, then set the key path after import.`;
+      return `Key file ${pathBaseName(missing.path)} isn't on this computer. Copy it here, then set the key path after import.`;
     case "serialPort":
       return `Serial port ${missing.path} isn't on this computer. Pick a port after import.`;
     case "startFolder":

@@ -93,6 +93,16 @@ def test_grade_giving_up_a_start_is_not_a_stop():
     assert _grade("server", "Starting", ["Stop"]) != []
 
 
+def test_grade_not_reachable_stop_is_a_word():
+    # The stop waits for the agent and says so, on the state line (#7524).
+    bare = "sidebar-list-item"
+    assert _grade("tunnel", "Not reachable", ["Stop when back"], row_class=bare) == []
+    assert _grade("server", "Not reachable", ["Stop when back"]) == []
+    assert _grade("server", "Not reachable", ["Stop"]) == [
+        "row: a 'Not reachable' row offers 'Stop', not 'Stop when back'"
+    ]
+
+
 def test_grade_unlabelled_dot_fails():
     problems = row_control_problems(
         "tunnel",

@@ -162,9 +162,8 @@ describe("RestoreSafetyNoticeHost", () => {
   it("labels every action with the safety copy, delete last", async () => {
     vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
     await render();
-    const labels = Array.from(
-      container.querySelectorAll(".restore-safety__actions button"),
-      (b) => b.textContent
+    const labels = Array.from(container.querySelectorAll(".restore-safety button"), (b) =>
+      b.textContent?.trim()
     );
     expect(labels).toEqual([
       "Show safety copy",
@@ -173,6 +172,22 @@ describe("RestoreSafetyNoticeHost", () => {
       "Delete safety copy…",
     ]);
     expect(query("restore-safety-keep-hint")?.textContent).toBe(KEEP_HINT);
+  });
+
+  it("makes Undo restore the one primary action (undo-1, #7524)", async () => {
+    vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
+    await render();
+    const row = Array.from(container.querySelectorAll(".restore-safety__actions button"), (b) =>
+      b.textContent?.trim()
+    );
+    expect(row).toEqual(["Keep safety copy", "Undo restore"]);
+    expect(query("restore-safety-undo")!.className).toContain("ui-btn--primary");
+    expect(container.querySelectorAll(".restore-safety .ui-btn--primary")).toHaveLength(1);
+    // Show safety copy is a link; Delete has a row of its own.
+    expect(query("restore-safety-show-file")!.className).toContain("ui-btn--link");
+    const del = query("restore-safety-delete")!;
+    expect(del.closest(".restore-safety__danger-row")).not.toBeNull();
+    expect(del.closest(".restore-safety__actions")).toBeNull();
   });
 
   it("shows the safety copy's folder and keeps it on Keep safety copy", async () => {
@@ -257,7 +272,8 @@ describe("restore safety notice accessibility (#7172)", () => {
       await render();
       document.getElementById("terminal-toolbar")!.focus();
       expect(cycleLandmarkFocus(1)).toBe("restore-notice");
-      expect(document.activeElement).toBe(query("restore-safety-show-file"));
+      // F6 lands on the notice's primary action (undo-1, #7524).
+      expect(document.activeElement).toBe(query("restore-safety-undo"));
     } finally {
       main.remove();
     }

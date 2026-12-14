@@ -113,8 +113,12 @@ describe("PuttyImportDialog: files and ports not on this computer (#7196)", () =
     const { onImport } = renderDialog();
     await flush();
 
+    // The file name in the note, the full path in its tooltip (import-2, #7524).
     expect(q("putty-import-missing-putty-0")?.textContent).toBe(
-      "Key file C:\\Users\\me\\.ssh\\id.ppk isn't on this computer. Copy it here, then set the key path after import."
+      "Key file id.ppk isn't on this computer. Copy it here, then set the key path after import."
+    );
+    expect(q("putty-import-missing-putty-0")?.getAttribute("title")).toBe(
+      "C:\\Users\\me\\.ssh\\id.ppk"
     );
     expect(q("putty-import-missing-putty-9")?.textContent).toContain(
       "Serial port COM3 isn't on this computer."

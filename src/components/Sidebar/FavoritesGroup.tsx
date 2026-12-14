@@ -31,7 +31,7 @@ import { openAgentDefinition } from "@/utils/openAgentDefinition";
 import { handleTreeRowActionKey, treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { SidebarGroupHeader } from "./SidebarGroupHeader";
-import { TreeItemRow, TreeLabel, treeItemPaddingLeft } from "./TreeRow";
+import { TreeItemRow, TreeLabel, treeRowPaddingLeft } from "./TreeRow";
 
 /** Props of {@link FavoritesGroup}. */
 export interface FavoritesGroupProps {
@@ -231,7 +231,9 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
                       buttonRef={(el) => {
                         rows.current[index] = el;
                       }}
-                      indentPx={treeItemPaddingLeft(0)}
+                      // Flat, like Saved's root rows (#7500): they start in the
+                      // folder chevron column (favorites-2, #7524).
+                      indentPx={treeRowPaddingLeft(0)}
                       ariaLevel={1}
                       tabIndex={index === tabStop ? 0 : -1}
                       described={entry.kind === "agent"}

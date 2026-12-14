@@ -250,6 +250,10 @@ describe("MobaxtermImportDialog", () => {
     );
     expect(mockedPreview).toHaveBeenCalledWith("/home/a/export.mxtsessions");
     expect(q("mobaxterm-import-row-moba-0")).not.toBeNull();
+    // The list is the feedback: no green success flash on the secondary
+    // button (import-2, #7524).
+    expect(q("mobaxterm-import-choose-file")?.className).not.toContain("ui-btn--success");
+    expect(q("mobaxterm-import-choose-file")?.className).toContain("ui-btn--secondary");
   });
 
   it("treats a discovery failure like nothing found", async () => {

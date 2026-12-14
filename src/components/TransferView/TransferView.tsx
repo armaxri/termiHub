@@ -255,7 +255,10 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
                 disabled={!connected || localToRemote.length === 0}
                 onClick={() => void requestCopy("local", localToRemote)}
                 data-testid="transfer-view-copy-to-remote"
-              />
+              >
+                {/* Shown only when the panes stack and the arrows turn (transfer-1). */}
+                <span className="transfer-view__copy-label">Copy to remote</span>
+              </Button>
             </Tooltip>
             <Tooltip content="Copy selection to the local pane (F5)" side="top">
               <Button
@@ -267,7 +270,9 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
                 disabled={!connected || remoteToLocal.length === 0}
                 onClick={() => void requestCopy("remote", remoteToLocal)}
                 data-testid="transfer-view-copy-to-local"
-              />
+              >
+                <span className="transfer-view__copy-label">Copy to local</span>
+              </Button>
             </Tooltip>
           </div>
           <TransferPane

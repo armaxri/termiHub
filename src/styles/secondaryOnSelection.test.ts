@@ -21,7 +21,6 @@ const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROW_STATE_REDIRECTS: [string, string][] = [
   ["components/ConnectionEditor/SshConfigImportDialog.css", ".ssh-config-import__row:hover"],
   ["components/Sidebar/BulkSshImportDialog.css", ".bulk-ssh-import__row:hover"],
-  ["components/Sidebar/FleetOnboardDialog.css", ".fleet-onboard__row:hover"],
   ["components/Sidebar/AgentSetupDialog.css", ".agent-setup-dialog__source-option:hover"],
   ["components/LogViewer/LogViewer.css", ".log-viewer__entry:hover"],
   [

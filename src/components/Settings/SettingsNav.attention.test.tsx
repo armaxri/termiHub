@@ -5,6 +5,7 @@ import { Settings, KeyRound, Puzzle, RefreshCw, type LucideIcon } from "lucide-r
 import { SettingsNav, type SettingsNavGroup } from "./SettingsNav";
 import type { Attention } from "@/utils/attention";
 import { checkA11y } from "@/test/axe";
+import { TooltipProvider } from "@/components/ui/Tooltip";
 
 type CatId = "general" | "security" | "plugins" | "updates";
 
@@ -40,15 +41,17 @@ const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${
 function render(isCompact: boolean, attention = marks) {
   act(() => {
     root.render(
-      <SettingsNav<CatId>
-        categories={categories}
-        iconMap={iconMap}
-        groups={groups}
-        activeCategory="general"
-        onCategoryChange={vi.fn()}
-        isCompact={isCompact}
-        attention={attention}
-      />
+      <TooltipProvider delayDuration={0}>
+        <SettingsNav<CatId>
+          categories={categories}
+          iconMap={iconMap}
+          groups={groups}
+          activeCategory="general"
+          onCategoryChange={vi.fn()}
+          isCompact={isCompact}
+          attention={attention}
+        />
+      </TooltipProvider>
     );
   });
 }
@@ -88,6 +91,38 @@ describe("SettingsNav attention dots (#7141)", () => {
       "Updates, Security update available"
     );
     expect(q("settings-nav-general")?.getAttribute("aria-label")).toBe("General");
+  });
+
+  it("says what the dot means in the tab's tooltip (settings-1, #7524)", () => {
+    render(false);
+    const tab = q("settings-nav-security")!;
+    act(() => {
+      tab.focus();
+      tab.dispatchEvent(new FocusEvent("focus", { bubbles: true }));
+    });
+    const tip = document.querySelector(".ui-tooltip__content");
+    expect(tip?.textContent).toContain("Keychain unavailable");
+  });
+
+  it("adds the mark to the compact icon's tooltip", () => {
+    render(true);
+    const tab = q("settings-nav-updates")!;
+    act(() => {
+      tab.focus();
+      tab.dispatchEvent(new FocusEvent("focus", { bubbles: true }));
+    });
+    const tip = document.querySelector(".ui-tooltip__content");
+    expect(tip?.textContent).toContain("Updates · Security update available");
+  });
+
+  it("gives an unmarked wide tab no tooltip", () => {
+    render(false);
+    const tab = q("settings-nav-plugins")!;
+    act(() => {
+      tab.focus();
+      tab.dispatchEvent(new FocusEvent("focus", { bubbles: true }));
+    });
+    expect(document.querySelector(".ui-tooltip__content")).toBeNull();
   });
 
   it("shows no dot when nothing waits", () => {

@@ -52,11 +52,13 @@ export function isMonitorUnsupported(
 
 /**
  * Why monitoring is unavailable on a host, in a few words for the status bar
- * (states-1). It names what is missing, the stats probe, never "no shell": the
- * probe runs `sh` on its own command channel, so it can fail on a host whose
- * terminal shell works fine (#6696).
+ * (states-1). It says what the user loses, in plain words (monitoring-1,
+ * #7524), and names the cause as the missing `sh` on the command channel,
+ * never "no shell": the probe runs `sh` on its own exec channel, so it can
+ * fail on a host whose terminal shell works fine (#6696).
  */
-export const MONITOR_UNSUPPORTED_SHORT = "the stats probe cannot run on this host";
+export const MONITOR_UNSUPPORTED_SHORT =
+  "this host can't report CPU, memory and disk (no sh for exec)";
 
 /** Tooltip explaining why monitoring is unavailable on a host (#5628, #6696). */
 export function monitorUnsupportedTooltip(): string {

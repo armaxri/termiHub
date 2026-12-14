@@ -30,6 +30,12 @@
   gap: var(--spacing-sm);
 }
 
+/* Side by side the arrows point at the target pane; the label is only shown
+   once the panes stack and the arrows turn to ↓/↑ (transfer-1, #7524). */
+.transfer-view__copy-label {
+  display: none;
+}
+
 /* #7426: side by side, each pane needs 240px to keep its names readable; with
    the padding, the gaps and the copy buttons' column that is about 530px of
    view. Narrower (an 800px window with the sidebar open), the remote pane
@@ -51,6 +57,10 @@
 
   .transfer-view__actions svg {
     transform: rotate(90deg);
+  }
+
+  .transfer-view__copy-label {
+    display: inline;
   }
 }
 

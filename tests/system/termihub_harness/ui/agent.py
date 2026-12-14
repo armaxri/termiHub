@@ -107,6 +107,9 @@ class AgentUi(HarnessMixin):
 
     # Per-definition persistent-session action buttons (id suffix is the def id).
     CTX_DEF_START_PERSISTENT = "context-agent-def-start-persistent"
+    # A saved definition's row menu "Delete" and its confirmation (#7524).
+    CTX_DEF_DELETE = "context-agent-def-delete"
+    CONFIRM_DEF_DELETE = "confirm-delete-confirm"
 
     # A failed connect's reason row under the agent header (#6160) and its
     # next steps: setup, update, edit, force-reconnect, details (#6184).
@@ -475,6 +478,39 @@ class AgentUi(HarnessMixin):
     def agent_definitions(self, agent_id: str) -> list[dict[str, Any]]:
         """Saved connection definitions under ``agent_id`` (region ``definitions``)."""
         return self._agent_keyed_dicts("definitions", agent_id)
+
+    def delete_agent_definition(self, agent_id: str, def_id: str, *, timeout: float = 30.0) -> None:
+        """Delete a saved definition under a connected agent, the user's way (#7524).
+
+        Right-clicks its row, picks Delete and confirms, then waits until the
+        agent no longer lists it. A product run uses it to remove the agent-side
+        connections it saved, which otherwise pile up in the agent's tree.
+        """
+        row = f"agent-definition-{def_id}"
+
+        def opened_and_clicked() -> bool:
+            if not self.driver.exists(row):
+                return False
+            self.driver.press_key("Escape", row)
+            self.driver.scroll_into_view(row)
+            self.driver.context_menu(row)
+            if not self.driver.exists(self.CTX_DEF_DELETE):
+                return False
+            self.driver.click(self.CTX_DEF_DELETE)
+            return True
+
+        self.wait(opened_and_clicked, timeout=timeout, what=f"the Delete item of {def_id}")
+        self.wait(
+            lambda: self.driver.exists(self.CONFIRM_DEF_DELETE),
+            timeout=timeout,
+            what="the delete-connection confirm dialog",
+        )
+        self.driver.click(self.CONFIRM_DEF_DELETE)
+        self.wait(
+            lambda: all(d.get("id") != def_id for d in self.agent_definitions(agent_id)),
+            timeout=timeout,
+            what=f"the agent to drop the definition {def_id}",
+        )
 
     def create_agent_definition(
         self,

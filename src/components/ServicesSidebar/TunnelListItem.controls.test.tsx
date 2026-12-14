@@ -79,7 +79,7 @@ describe("TunnelListItem — run control and labelled dot (#5852)", () => {
     ["reconnecting", "Stop", "Reconnecting"],
     ["error", "Retry", "Error"],
     ["waiting", "Don't start", "Waiting"],
-    ["notReachable", "Stop", "Not reachable"],
+    ["notReachable", "Stop when back", "Not reachable"],
   ])("status %s: the run control is %s and the dot reads %s", (status, control, dot) => {
     render(status);
     expect(primaryLabels()).toEqual([control]);

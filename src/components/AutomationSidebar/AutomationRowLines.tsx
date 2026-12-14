@@ -234,12 +234,16 @@ export function RowLines({
           {/* It cannot run: the switch keeps its state and its usual colour, so
               it never reads as disabled; the line's warning mark says that the
               triggers cannot start it (#6448, #6492). */}
+          {/* The tooltip leads with the state the switch shows, since the row
+              line hides "Triggers on" (automation-1, #7524). */}
           <Tooltip
-            content={t(
+            content={`${t(
+              triggers.on ? "automation.triggers.onState" : "automation.triggers.offState"
+            )}. ${t(
               triggers.blocked
                 ? "automation.triggers.blockedHint"
                 : "automation.triggers.switchHint"
-            )}
+            )}`}
             side="top"
           >
             <span

@@ -191,6 +191,9 @@ describe("TransferView", () => {
     expect(q("transfer-view-no-remote")?.textContent).toContain("Choose a remote");
     expect(api.sessionListFiles).not.toHaveBeenCalled();
     expect((q("transfer-view-copy-to-remote") as HTMLButtonElement).disabled).toBe(true);
+    // The stacked layout's labels name the target pane (transfer-1, #7524).
+    expect(q("transfer-view-copy-to-remote")!.textContent).toBe("Copy to remote");
+    expect(q("transfer-view-copy-to-local")!.textContent).toBe("Copy to local");
   });
 
   it("copies the local selection to the remote folder", async () => {

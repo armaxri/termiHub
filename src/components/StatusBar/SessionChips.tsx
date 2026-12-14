@@ -1,4 +1,4 @@
-import { Cable, Route, Shield, ShieldAlert, ShieldCheck, TerminalSquare } from "lucide-react";
+import { Cable, Route, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { serialStatusChip, telnetStatusChip } from "@/utils/sessionStatusChips";
 import { sshSecurityChip, type SshTrustLevel } from "@/utils/sshSecurityChip";
@@ -223,15 +223,17 @@ export function SerialStatus() {
  */
 export function TelnetStatus() {
   const config = useAppStore((s) => getActiveTab(s)?.config ?? undefined);
+  const connectionId = useAppStore((s) => getActiveTab(s)?.connectionId);
   const chip = telnetStatusChip(config);
-  if (!chip) return null;
+  if (!chip || !config) return null;
   return (
     <span
       className="status-bar__item status-bar__item--with-icon"
       data-testid="status-bar-telnet"
       title={chip.tooltip}
     >
-      <TerminalSquare size={ICON_SIZE.xs} aria-hidden />
+      {/* The same glyph as the tab and sidebar (telnet-1, #7524), not `>_`. */}
+      <TabConnectionIcon tab={{ config, connectionId }} size={ICON_SIZE.xs} />
       <StatusBarName text={chip.label} host />
       <UnencryptedBadge data-testid="status-bar-telnet-unencrypted" />
     </span>

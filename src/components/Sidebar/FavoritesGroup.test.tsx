@@ -7,6 +7,7 @@
  * says why it failed. Each row has the tree's hover Connect button (#7307).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { treeRowPaddingLeft } from "./TreeRow";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui";
@@ -155,6 +156,11 @@ describe("FavoritesGroup — agent rows (#7230)", () => {
     const row = q("favorite-item-agent:x:d1")!;
     expect(row.textContent).toContain("bench shell");
     expect(q("favorite-agent-agent:x:d1")!.textContent).toBe("On Lab");
+  });
+
+  it("starts its rows where Saved's root rows start (favorites-2, #7524)", () => {
+    const row = q("favorite-item-agent:x:d1")!;
+    expect(row.style.paddingLeft).toBe(`${treeRowPaddingLeft(0)}px`);
   });
 
   it("opens on Enter", async () => {

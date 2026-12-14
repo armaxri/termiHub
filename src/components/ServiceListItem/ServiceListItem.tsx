@@ -112,11 +112,17 @@ function givesUp(action: ServiceAction, state: ServiceModel["state"]): boolean {
 }
 /**
  * Whether `action` is a control in words on the state line, not an icon in the
- * run slot: giving up (above), and Retry after an error, which otherwise sat as
- * an unlabelled icon beside the reason's labelled next step (#6734).
+ * run slot: giving up (above), Retry after an error, which otherwise sat as an
+ * unlabelled icon beside the reason's labelled next step (#6734), and a Stop
+ * that waits for an unreachable agent, which a bare square did not say
+ * (services-1, #7524).
  */
 function inWords(action: ServiceAction, state: ServiceModel["state"]): boolean {
-  return givesUp(action, state) || action.id === "retry";
+  return (
+    givesUp(action, state) ||
+    action.id === "retry" ||
+    (action.id === "stop" && state === "notReachable")
+  );
 }
 /** In the menu, a line goes before these. */
 const GROUP_STARTS: ReadonlySet<ServiceActionId> = new Set(["copyAddress", "edit", "delete"]);

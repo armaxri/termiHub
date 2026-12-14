@@ -19,10 +19,11 @@ from typing import Optional, Sequence
 #: The class that keeps the run control in the row's flow, visible at rest.
 PRIMARY_ACTION_CLASS = "sidebar-list-item--primary-action"
 
-#: States whose control is a word ("Cancel", "Don't start"): it ends the state
-#: line, in the same ``<kind>-primary-<id>`` wrapper, while the row's run slot
-#: holds one icon (#6326), so the row has no primary-action class.
-WORD_CONTROL_STATES = frozenset({"Starting", "Waiting"})
+#: States whose control is a word ("Cancel", "Don't start", "Stop when back"):
+#: it ends the state line, in the same ``<kind>-primary-<id>`` wrapper, while
+#: the row's run slot holds one icon (#6326, #7524), so the row has no
+#: primary-action class.
+WORD_CONTROL_STATES = frozenset({"Starting", "Waiting", "Not reachable"})
 
 #: Dot label → the run control the row must offer, per row kind.
 EXPECTED_CONTROL: dict[str, dict[str, Optional[str]]] = {
@@ -33,7 +34,7 @@ EXPECTED_CONTROL: dict[str, dict[str, Optional[str]]] = {
         "Reconnecting": "Stop",
         "Waiting": "Don't start",
         "Stopping": None,
-        "Not reachable": "Stop",
+        "Not reachable": "Stop when back",
         "Error": "Retry",
     },
     "server": {
@@ -42,7 +43,7 @@ EXPECTED_CONTROL: dict[str, dict[str, Optional[str]]] = {
         "Running": "Stop",
         "Stopping": None,
         "Waiting": "Don't start",
-        "Not reachable": "Stop",
+        "Not reachable": "Stop when back",
         "Error": "Retry",
     },
 }

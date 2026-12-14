@@ -935,6 +935,36 @@
   color: var(--text-accent);
 }
 
+/* A starred row shows its filled star at rest too (favorites-1, #7524), so
+   the Saved tree says which rows are favorites; its name keeps the star's
+   slot. Not in the Favorites group, where every row is one. */
+.connection-tree__item-row:not(.connection-list__favorites-tree *)
+  > .connection-tree__favorite-toggle--starred {
+  display: flex;
+}
+
+/* At rest Connect is hidden, so the star takes the row's end; on hover it
+   steps left of Connect as before. */
+.connection-tree__item-row:not(.connection-list__favorites-tree *):not(:hover, :focus-within)
+  > .connection-tree__favorite-toggle--starred {
+  right: var(--spacing-sm);
+}
+
+.connection-tree__item-row:not(.connection-list__favorites-tree *):has(
+    > .connection-tree__favorite-toggle--starred
+  ):not(:has(.connection-tree__item--persistent))
+  .connection-tree__label.ui-truncate--middle::after {
+  content: "";
+  flex: 0 0 var(--row-hover-reserve);
+}
+
+.connection-tree__item-row:not(.connection-list__favorites-tree *):has(
+    > .connection-tree__favorite-toggle--starred
+  ):not(:has(.connection-tree__item--persistent))
+  .connection-tree__label:not(.ui-truncate--middle) {
+  padding-right: var(--row-hover-reserve);
+}
+
 /* A narrow row keeps its name over a second hover action, as the agent row
    keeps its name over its marker (#6721): the star steps back while Connect
    shows, and stays in the row's menu and the palette. */

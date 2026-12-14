@@ -42,6 +42,12 @@
   background: var(--resize-handle-hover-color);
 }
 
+/* The lit bar is the focused handle's indicator: the focus ring around it drew
+   a second line beside it (update-1, #7524). Forced colors keep their ring. */
+.sidebar-resize-handle:focus-visible {
+  outline: none;
+}
+
 /* Extended hitbox for easier grabbing */
 .sidebar-resize-handle::before {
   content: "";

@@ -30,7 +30,7 @@ function row(
 describe("importLocalPaths (#7196)", () => {
   it("words a note for each kind", () => {
     expect(missingLocalNote({ kind: "keyFile", setting: "/keyPath", path: "C:\\k\\a.ppk" })).toBe(
-      "Key file C:\\k\\a.ppk isn't on this computer. Copy it here, then set the key path after import."
+      "Key file a.ppk isn't on this computer. Copy it here, then set the key path after import."
     );
     expect(missingLocalNote({ kind: "serialPort", setting: "/port", path: "COM3" })).toContain(
       "Serial port COM3"

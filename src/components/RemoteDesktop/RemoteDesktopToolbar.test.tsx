@@ -249,11 +249,35 @@ describe("RemoteDesktopToolbar", () => {
       render({ filesButton: "disabled", filesTitle: "Enable the SSH tunnel", onToggleFiles });
       const btn = query("remote-desktop-files-btn") as HTMLButtonElement;
       expect(btn.disabled).toBe(true);
-      expect(btn.closest(".rd-toolbar__files")?.getAttribute("title")).toBe(
+      // The reason is in its name and in the shared tooltip on its anchor,
+      // which a disabled button cannot open itself (rd-tab-1, #7524).
+      expect(btn.getAttribute("aria-label")).toBe("Files: Enable the SSH tunnel");
+      const anchor = btn.closest(".rd-toolbar__files") as HTMLElement;
+      act(() => {
+        anchor.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      });
+      expect(document.querySelector(".ui-tooltip__content")?.textContent).toContain(
         "Enable the SSH tunnel"
       );
       act(() => btn.click());
       expect(onToggleFiles).not.toHaveBeenCalled();
+    });
+
+    it("names each icon-only action in a tooltip (rd-tab-1, #7524)", () => {
+      render({ filesButton: "active", onToggleFiles: vi.fn() });
+      for (const [id, label] of [
+        ["remote-desktop-cad", "Send Ctrl+Alt+Del"],
+        ["remote-desktop-clipboard-btn", "Clipboard"],
+        ["remote-desktop-fullscreen", "Fullscreen"],
+        ["remote-desktop-disconnect", "Disconnect"],
+      ] as const) {
+        const btn = query(id)!;
+        expect(btn.getAttribute("aria-label")).toBe(label);
+        expect(btn.hasAttribute("title")).toBe(false);
+        act(() => btn.focus());
+        expect(document.querySelector(".ui-tooltip__content")?.textContent).toContain(label);
+        act(() => btn.blur());
+      }
     });
 
     it("carries a warning dot when the route's host refused", () => {
