@@ -13,6 +13,10 @@ name: Vendored Forks
 #                     the fork base, and keeps ONE tracking issue in sync.
 #                     A path/[patch] fork is invisible to cargo update,
 #                     cargo-audit and cargo-deny, so nothing else reports this.
+#                     It also watches the register's non-forked "watched"
+#                     crates (the sidecar's ironrdp-* crates, #7511) for new
+#                     releases and upstream commits; report-only, it never
+#                     opens branches or PRs.
 
 on:
   pull_request:
