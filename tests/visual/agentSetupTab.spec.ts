@@ -3,8 +3,8 @@
  * offers Connect as the primary action, with Close tab beside it, instead of
  * saying to connect "from the sidebar". #7326: a setup that failed offers Set up
  * again before Close tab, and an installed agent that is already reconnecting
- * says so instead of "ready to connect". At the default and the minimum
- * window, in dark and light, audited for layout.
+ * says so instead of "ready to connect", in amber rather than green (#7546).
+ * At the default and the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts agentSetupTab.spec --workers=1`.
  * The shots land in `test-results/screens/agent-setup-tab/`, named
@@ -124,6 +124,10 @@ for (const win of CAPTURE_WINDOWS) {
         const strip = page.locator(STRIP);
         await expect(strip).toContainText("Reconnecting.");
         await expect(strip).not.toContainText("ready to connect");
+        // #7546: no green check while the agent is not reachable, as its row says.
+        const icon = strip.locator(".terminal-disconnect-overlay__icon");
+        await expect(icon).toHaveAttribute("data-reachability", "connecting");
+        await expect(icon).not.toHaveClass(/__icon--success/);
         await expect(page.locator(id("agent-setup-tab-connect-btn"))).toHaveCount(0);
         await expect(page.locator(id("agent-setup-tab-close-btn"))).toHaveClass(/ui-btn--primary/);
         await restPointer(page);

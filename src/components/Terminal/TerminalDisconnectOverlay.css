@@ -156,6 +156,11 @@
   color: var(--color-success);
 }
 
+/* An installed agent that is not reachable right now (#7546). */
+.terminal-disconnect-overlay__icon--warning {
+  color: var(--color-warning);
+}
+
 /* Busy-state tone for the shared Spinner (which owns the rotation). */
 .terminal-disconnect-overlay__icon--busy {
   color: var(--text-accent);
