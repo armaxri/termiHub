@@ -9,9 +9,9 @@ name: Code Quality
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [ main, develop ]
   push:
-    branches: [main, develop]
+    branches: [ main, develop ]
   # Manual full run on any ref. Like a push, a dispatch runs every area on
   # every platform (detect-changes reports all on).
   workflow_dispatch:
@@ -632,7 +632,7 @@ jobs:
         if: env.FE_LINT == 'true'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: "22"
+          node-version: '22'
 
       - name: Install dependencies
         if: env.FE_LINT == 'true'
@@ -813,7 +813,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: "22"
+          node-version: '22'
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -877,7 +877,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: "22"
+          node-version: '22'
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -931,7 +931,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: "22"
+          node-version: '22'
 
       - name: Install dependencies
         # advisory: install failures are gated by the real build/test lanes.
@@ -1761,6 +1761,7 @@ jobs:
           fi
           echo "fetch-conpty smoke OK"
 
+
   # Run tests
   #
   # Per-PR matrix (#3325, computed by the `changes` job):
@@ -1830,7 +1831,7 @@ jobs:
           matrix.os != 'ubuntu-latest' && github.event_name != 'pull_request'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: "22"
+          node-version: '22'
 
       - name: Cache Rust dependencies
         if: needs.changes.outputs.rust != 'false'
@@ -1854,7 +1855,7 @@ jobs:
           # taken from the job id, because rust-cache-warm.yml saves the same
           # Linux key from its own job (#5469); ci-changes.test.mjs pins both.
           key: tests
-          add-job-id-key: "false"
+          add-job-id-key: 'false'
 
       # cargo-nextest runs the Rust tests with a per-test timeout (#5345). The
       # action checks the release archive's SHA-256 against its manifest;
@@ -2063,7 +2064,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: "22"
+          node-version: '22'
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -2075,7 +2076,7 @@ jobs:
       # 2026-12-08), and the instrumentation slows every shard.
       - name: Run frontend tests (shard)
         env:
-          TERMIHUB_VITEST_COVERAGE_SHARD: "1"
+          TERMIHUB_VITEST_COVERAGE_SHARD: '1'
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           BLOB: .vitest-reports/blob-${{ matrix.shard }}.json
           COVERAGE: ${{ github.event_name != 'pull_request' }}
@@ -2115,7 +2116,7 @@ jobs:
       ${{ !cancelled() && github.event_name != 'pull_request' &&
       needs.frontend-tests.result == 'success' }}
     env:
-      FRONTEND_TEST_SHARDS: "2"
+      FRONTEND_TEST_SHARDS: '2'
 
     steps:
       - name: Checkout code
@@ -2131,7 +2132,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: "22"
+          node-version: '22'
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
@@ -2250,8 +2251,8 @@ jobs:
       - name: Run live-agent tests serially
         shell: bash
         env:
-          TERMIHUB_TEST_TIMING: "1"
-          TERMIHUB_AGENT_TEST_MAX_CONCURRENT: "1"
+          TERMIHUB_TEST_TIMING: '1'
+          TERMIHUB_AGENT_TEST_MAX_CONCURRENT: '1'
         run: ./scripts/internal/ci-rust-tests.sh serial -p termihub-agent -p termihub-core
 
   # Python system-test harness — fast "machinery" suite (issue #801).
@@ -2288,7 +2289,7 @@ jobs:
         with:
           # Pin the interpreter for reproducibility; dependencies are resolved
           # from the committed tests/system/uv.lock (the wrapper uses --frozen).
-          python-version: "3.12"
+          python-version: '3.12'
           enable-cache: true
           cache-dependency-glob: tests/system/uv.lock
 
@@ -2322,7 +2323,7 @@ jobs:
       - name: Run machinery suite (forced contended, xdist)
         if: ${{ !cancelled() }}
         env:
-          TERMIHUB_FORCE_CONTENDED: "1"
+          TERMIHUB_FORCE_CONTENDED: '1'
         run: ./tests/system/pytest.sh -m "not integration" -q -n 4
 
       # Test inventory + coverage-gap report (#1950) and its ratchet (#3755,
@@ -2362,7 +2363,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: "22"
+          node-version: '22'
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

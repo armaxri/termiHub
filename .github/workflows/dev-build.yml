@@ -79,7 +79,7 @@ jobs:
             file_ext: .msi
             bundle_path: msi
             # Sideloaded ConPTY host next to termihub.exe (#4121).
-            extra_config: "--config src-tauri/tauri.conpty.conf.json"
+            extra_config: '--config src-tauri/tauri.conpty.conf.json'
 
           # Linux x64 — ubuntu-22.04, like release.yml (#7226): the binaries need
           # the build runner's glibc, and 22.04's 2.35 keeps Ubuntu 22.04, Debian 12
@@ -96,7 +96,7 @@ jobs:
             rust_target: aarch64-unknown-linux-gnu
             file_ext: .deb
             bundle_path: deb
-            extra_args: "--bundles deb,rpm"
+            extra_args: '--bundles deb,rpm'
 
     steps:
       - name: Checkout code
@@ -112,7 +112,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: "22"
+          node-version: '22'
 
       - name: Setup Rust
         uses: ./.github/actions/setup-rust
@@ -209,12 +209,12 @@ jobs:
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TERMIHUB_DEV_BUILD: "true"
+          TERMIHUB_DEV_BUILD: 'true'
           TERMIHUB_BUILD_BRANCH: ${{ needs.prepare-release.outputs.branch }}
         with:
-          tagName: ""
-          releaseName: ""
-          releaseBody: ""
+          tagName: ''
+          releaseName: ''
+          releaseBody: ''
           releaseDraft: false
           prerelease: false
           args: --config src-tauri/tauri.sidecar.conf.json --target ${{ matrix.rust_target }} ${{ matrix.extra_config }} ${{ matrix.extra_args }}
@@ -697,7 +697,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: "22"
+          node-version: '22'
 
       # Dependency-free script: no pnpm install needed.
       - name: Classify the push
@@ -735,7 +735,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: "22"
+          node-version: '22'
 
       - name: Setup Rust
         uses: ./.github/actions/setup-rust
@@ -849,7 +849,13 @@ jobs:
   publish-release:
     name: Publish Dev Release
     needs:
-      [prepare-release, build-app, build-agents-linux, build-agents-macos, build-agents-windows]
+      [
+        prepare-release,
+        build-app,
+        build-agents-linux,
+        build-agents-macos,
+        build-agents-windows,
+      ]
     runs-on: ubuntu-latest
     # Only when every needed job succeeded; never publish a partial dev build.
     if: ${{ success() }}
