@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - 'v*.*.*'  # Triggers on version tags like v0.1.0, v1.2.3, etc.
+      - "v*.*.*" # Triggers on version tags like v0.1.0, v1.2.3, etc.
   # Dry run (#4746): `gh workflow run release.yml --ref <branch> -f dry_run=true`
   # builds every release artifact under the stand-in version 0.0.0-dryrun and
   # checks the full asset set (check-release-assets), with read-only tokens
@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Dry run: build and check every release artifact, publish nothing (a dispatch is always a dry run)'
+        description: "Dry run: build and check every release artifact, publish nothing (a dispatch is always a dry run)"
         type: boolean
         required: true
         default: true
@@ -73,7 +73,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: '22'
+          node-version: "22"
 
       # The Tauri npm/crate drift check reads the INSTALLED @tauri-apps/*
       # versions from node_modules; without an install it skips every pair.
@@ -123,7 +123,7 @@ jobs:
       # failure here (re-run the job once the registry is back).
       - name: pnpm audit (production deps, strict)
         env:
-          AUDIT_STRICT: '1'
+          AUDIT_STRICT: "1"
         run: ./scripts/internal/pnpm-audit-prod-gate.sh
 
   # Release gate (#4282, CI2-003, SUP2-001, WA-CI2-002): the Rust supply-chain
@@ -324,7 +324,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-          fetch-depth: 0  # Get all history for changelog
+          fetch-depth: 0 # Get all history for changelog
 
       # Fail the release BEFORE anything is built or published when agent update
       # signing is not configured (AGT-005, #3213): a release-built agent refuses
@@ -404,7 +404,7 @@ jobs:
         # Gatekeeper still shows an "unverified developer" prompt on first open.
         # Document the one-time approval in every release body so the beta stays
         # turnkey for users. The text comes from scripts/internal/macos-first-launch.mjs,
-        # the single source README.md is checked against (#4279). Appended AFTER the
+        # the single source docs/installation.md is checked against (#4279). Appended AFTER the
         # security marker so the marker stays first (src-tauri/src/commands/update.rs
         # greps the body for it).
         run: node scripts/internal/macos-first-launch.mjs >> release_notes.md
@@ -414,7 +414,7 @@ jobs:
         # SmartScreen) and the Linux install steps (apt install ./ so dependencies
         # resolve, FUSE 2 for the AppImage) plus the system requirements, with the
         # Linux glibc floor. Single source: scripts/internal/install-first-launch.mjs,
-        # which README.md and CHANGELOG.md are checked against (#7212).
+        # which docs/installation.md and CHANGELOG.md are checked against (#7212).
         env:
           VERSION: ${{ steps.get_version.outputs.version }}
         run: node scripts/internal/install-first-launch.mjs --version "$VERSION" >> release_notes.md
@@ -485,10 +485,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: 'macos-x64'
-            rust_target: 'x86_64-apple-darwin'
-          - platform: 'macos-arm64'
-            rust_target: 'aarch64-apple-darwin'
+          - platform: "macos-x64"
+            rust_target: "x86_64-apple-darwin"
+          - platform: "macos-arm64"
+            rust_target: "aarch64-apple-darwin"
 
     steps:
       - name: Checkout code
@@ -499,7 +499,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: '22'
+          node-version: "22"
 
       - name: Setup Rust
         uses: ./.github/actions/setup-rust
@@ -665,15 +665,15 @@ jobs:
       matrix:
         include:
           # Windows
-          - platform: 'windows-x64'
+          - platform: "windows-x64"
             os: windows-latest
-            rust_target: 'x86_64-pc-windows-msvc'
-            file_ext: '.msi'
-            bundle_path: 'msi'
-            split_debuginfo: 'packed'
-            profile_strip: 'none'
+            rust_target: "x86_64-pc-windows-msvc"
+            file_ext: ".msi"
+            bundle_path: "msi"
+            split_debuginfo: "packed"
+            profile_strip: "none"
             # Sideloaded ConPTY host next to termihub.exe (#4121).
-            extra_config: '--config src-tauri/tauri.conpty.conf.json'
+            extra_config: "--config src-tauri/tauri.conpty.conf.json"
 
           # Linux x64
           # Built on ubuntu-22.04, not ubuntu-latest (#7226): the binaries link
@@ -681,27 +681,27 @@ jobs:
           # that lets them run on Ubuntu 22.04, Debian 12 and Raspberry Pi OS
           # Bookworm. LINUX_GLIBC_FLOOR in scripts/internal/install-first-launch.mjs
           # states it; change both together.
-          - platform: 'linux-x64'
+          - platform: "linux-x64"
             os: ubuntu-22.04
-            rust_target: 'x86_64-unknown-linux-gnu'
-            file_ext: '.AppImage'
-            bundle_path: 'appimage'
-            split_debuginfo: 'off'
-            profile_strip: 'none'
+            rust_target: "x86_64-unknown-linux-gnu"
+            file_ext: ".AppImage"
+            bundle_path: "appimage"
+            split_debuginfo: "off"
+            profile_strip: "none"
 
           # Linux ARM64 (Raspberry Pi)
           # Uses native ARM64 runner — no cross-compilation needed. ubuntu-22.04-arm
           # for the same glibc floor as linux-x64 (#7226).
           # AppImage is not supported on ARM64 (linuxdeploy is x86_64-only),
           # so we build .deb and .rpm only.
-          - platform: 'linux-arm64'
+          - platform: "linux-arm64"
             os: ubuntu-22.04-arm
-            rust_target: 'aarch64-unknown-linux-gnu'
-            file_ext: '.deb'
-            bundle_path: 'deb'
-            extra_args: '--bundles deb,rpm'
-            split_debuginfo: 'off'
-            profile_strip: 'none'
+            rust_target: "aarch64-unknown-linux-gnu"
+            file_ext: ".deb"
+            bundle_path: "deb"
+            extra_args: "--bundles deb,rpm"
+            split_debuginfo: "off"
+            profile_strip: "none"
 
     steps:
       - name: Checkout code
@@ -717,7 +717,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: '22'
+          node-version: "22"
 
       - name: Setup Rust
         uses: ./.github/actions/setup-rust
@@ -894,9 +894,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ''
-          releaseName: ''
-          releaseBody: ''
+          tagName: ""
+          releaseName: ""
+          releaseBody: ""
           releaseDraft: false
           prerelease: false
           args: --config src-tauri/tauri.sidecar.conf.json --config src-tauri/tauri.notices.conf.json --target ${{ matrix.rust_target }} ${{ matrix.extra_config }} ${{ steps.wix_version.outputs.config }} ${{ steps.symbols_hook.outputs.config }} ${{ steps.updater.outputs.config }} ${{ matrix.extra_args }} -- --locked
@@ -1203,22 +1203,22 @@ jobs:
       matrix:
         include:
           # macOS Intel
-          - platform: 'macos-x64'
+          - platform: "macos-x64"
             os: macos-latest
-            rust_target: 'x86_64-apple-darwin'
-            file_ext: '.dmg'
-            bundle_path: 'dmg'
-            split_debuginfo: 'packed'
-            profile_strip: 'debuginfo'
+            rust_target: "x86_64-apple-darwin"
+            file_ext: ".dmg"
+            bundle_path: "dmg"
+            split_debuginfo: "packed"
+            profile_strip: "debuginfo"
 
           # macOS Apple Silicon
-          - platform: 'macos-arm64'
+          - platform: "macos-arm64"
             os: macos-latest
-            rust_target: 'aarch64-apple-darwin'
-            file_ext: '.dmg'
-            bundle_path: 'dmg'
-            split_debuginfo: 'packed'
-            profile_strip: 'debuginfo'
+            rust_target: "aarch64-apple-darwin"
+            file_ext: ".dmg"
+            bundle_path: "dmg"
+            split_debuginfo: "packed"
+            profile_strip: "debuginfo"
 
     steps:
       - name: Checkout code
@@ -1234,7 +1234,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: '22'
+          node-version: "22"
 
       - name: Setup Rust
         uses: ./.github/actions/setup-rust
@@ -1331,9 +1331,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ''
-          releaseName: ''
-          releaseBody: ''
+          tagName: ""
+          releaseName: ""
+          releaseBody: ""
           releaseDraft: false
           prerelease: false
           args: --config src-tauri/tauri.sidecar.conf.json --config src-tauri/tauri.notices.conf.json --target ${{ matrix.rust_target }} ${{ steps.updater.outputs.config }} -- --locked
@@ -1434,7 +1434,8 @@ jobs:
   # release-updater-digest-macos for sign-updater. Read-only; runs in a dry run.
   sign-macos-app:
     name: Sign macOS App
-    needs: [verify-version, verify-supply-chain, release-version, sign-macos-helpers, build-app-macos]
+    needs:
+      [verify-version, verify-supply-chain, release-version, sign-macos-helpers, build-app-macos]
     runs-on: macos-latest
     environment: macos-signing
     permissions:
@@ -2451,7 +2452,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: '22'
+          node-version: "22"
 
       - name: Setup Rust
         uses: ./.github/actions/setup-rust
@@ -2481,7 +2482,14 @@ jobs:
   # versioned release-asset name, attested.
   upload-third-party-notices:
     name: Attest and Upload Third-Party Notices
-    needs: [verify-version, verify-supply-chain, create-release, check-release-assets, third-party-notices]
+    needs:
+      [
+        verify-version,
+        verify-supply-chain,
+        create-release,
+        check-release-assets,
+        third-party-notices,
+      ]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -2563,7 +2571,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: '22'
+          node-version: "22"
 
       - name: Setup Rust
         uses: ./.github/actions/setup-rust
@@ -2629,7 +2637,8 @@ jobs:
   # never share a runner with the generators.
   sbom:
     name: Attest and Upload SBOMs
-    needs: [verify-version, verify-supply-chain, create-release, check-release-assets, sbom-generate]
+    needs:
+      [verify-version, verify-supply-chain, create-release, check-release-assets, sbom-generate]
     runs-on: ubuntu-latest
     permissions:
       contents: write

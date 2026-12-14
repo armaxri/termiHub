@@ -18,7 +18,7 @@ pattern `termiHub-<version>-<platform>.<ext>` (for example,
 > **Beta note:** v0.1.0 binaries are **unsigned**. On macOS 15 and later, approve the first
 > launch in **System Settings → Privacy & Security → Open Anyway** (macOS 14 and earlier:
 > right-click the app → **Open** → **Open**). On Windows, choose **Keep** if the browser holds
-> the download back, and click **More info → Run anyway** if SmartScreen warns. See the README's Installation section for the full per-platform steps.
+> the download back, and click **More info → Run anyway** if SmartScreen warns. See the [installation guide](../installation.md) for the full per-platform steps.
 
 ### Option B — run from source (for contributors)
 
@@ -30,8 +30,8 @@ cd termiHub
 ```
 
 `./scripts/setup.sh` installs all frontend and Rust dependencies and does an initial build;
-`./scripts/dev.sh` launches the app in development mode. See the README's Development
-section for prerequisites (Node.js 20.19+, pnpm, Rust, and the Tauri v2 platform packages).
+`./scripts/dev.sh` launches the app in development mode. See [Development setup](../contributing.md#development-setup)
+for prerequisites (Node.js 20.19+, pnpm, Rust, and the Tauri v2 platform packages).
 
 > TODO(maintainer): screenshot of the freshly-launched empty window (activity bar +
 > sidebar + empty terminal view).
@@ -72,7 +72,7 @@ You now have a working terminal. To save it as a reusable connection, use the fl
 > ```
 >
 > Then set **Method → SSH Key** and **Key Path → `~/.ssh/id_ed25519`**. See the
-> README's SSH Configuration section for platform-specific agent/keychain setup.
+> [SSH guide](../ssh.md) for platform-specific agent/keychain setup.
 
 ## 4. Browse remote files
 
@@ -110,5 +110,5 @@ few protocol limits the editor calls out (an **FTP** badge in the editor toolbar
   DNS / HTTP monitor / Wake-on-LAN from the Network tools view, the command palette or a
   connection's right-click **Network tools** menu.
 
-For the full usage guide, SSH options, serial setup, and troubleshooting, see the main
-[README](../../README.md).
+For more, see the [user guide](../user-guide.md), the [SSH](../ssh.md) and
+[serial](../serial.md) guides, and [Logs and troubleshooting](../logs-and-troubleshooting.md).

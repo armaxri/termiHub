@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Prompt a README review when the plugin security model changes (MKT2-001, #4924).
+// Prompt a docs review when the plugin security model changes (MKT2-001, #4924).
 //
-// README.md's plugin trust warning restates what the plugin ADRs in
+// docs/features.md's plugin trust warning restates what the plugin ADRs in
 // docs/architecture.md and SECURITY.md's plugin sections promise. When one of
-// those sections changes in a PR and README.md does not, the README claim may
+// those sections changes in a PR and docs/features.md does not, the claim there may
 // now be wrong. This script never fails: it prints a GitHub `::warning`
 // annotation (and a step-summary note) naming the changed sections, so the
-// author re-reads the README warning.
+// author re-reads the warning.
 //
 // Watched sections:
 //   - docs/architecture.md: every `### ADR-…` whose heading mentions "plugin";
@@ -20,7 +20,7 @@ import { appendFileSync } from "fs";
 import { execFileSync } from "child_process";
 import { isMainModule } from "./is-main-module.mjs";
 
-export const README = "README.md";
+export const README = "docs/features.md";
 
 /**
  * Watched files → the heading level that delimits a section and the test a
@@ -97,8 +97,8 @@ export function findTriggers(changedFiles, diffOf, contentOf) {
 export function reviewNote({ sections, readmeChanged }) {
   if (sections.length === 0 || readmeChanged) return null;
   return (
-    `Plugin security sections changed without a README.md change: ${sections.join("; ")}. ` +
-    "Re-read README.md's plugin trust warning and update it if a claim no longer holds (#4924)."
+    `Plugin security sections changed without a docs/features.md change: ${sections.join("; ")}. ` +
+    "Re-read docs/features.md's plugin trust warning and update it if a claim no longer holds (#4924)."
   );
 }
 
@@ -122,15 +122,15 @@ if (isMainModule(import.meta.url)) {
     if (note === null) {
       console.log(
         result.sections.length
-          ? "Plugin security sections changed together with README.md."
+          ? "Plugin security sections changed together with docs/features.md."
           : "No plugin security section changed."
       );
     } else if (process.env.GITHUB_ACTIONS) {
-      console.log(`::warning title=Review README security claims::${note}`);
+      console.log(`::warning title=Review plugin security claims::${note}`);
       if (process.env.GITHUB_STEP_SUMMARY) {
         appendFileSync(
           process.env.GITHUB_STEP_SUMMARY,
-          `### Review README security claims\n\n${note}\n`
+          `### Review plugin security claims\n\n${note}\n`
         );
       }
     } else {

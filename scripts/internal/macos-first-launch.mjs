@@ -11,9 +11,9 @@
 //   - the release body: release.yml runs this script and appends its output;
 //   - the dev-build release body: dev-build.yml runs this script with
 //     --dev-build, which keeps the "Dev Build" framing (#4472);
-//   - README.md: the macOS install section embeds FIRST_LAUNCH_STEPS between
+//   - docs/installation.md: the macOS section embeds FIRST_LAUNCH_STEPS between
 //     the README_BEGIN / README_END markers.
-// macos-first-launch.test.mjs checks that README.md carries the current steps
+// macos-first-launch.test.mjs checks that docs/installation.md carries the current steps
 // and that release.yml and dev-build.yml call this script.
 //
 // Usage:
@@ -22,7 +22,7 @@
 
 import { isMainModule } from "./is-main-module.mjs";
 
-/** Marker lines that delimit the steps embedded in README.md. */
+/** Marker lines that delimit the steps embedded in docs/installation.md. */
 export const README_BEGIN = "<!-- macos-first-launch:begin -->";
 export const README_END = "<!-- macos-first-launch:end -->";
 

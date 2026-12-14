@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Keep README.md's descriptions of the UI in step with the app (MKT2-002/-004/-005, #4924).
+// Keep the user docs' descriptions of the UI in step with the app (MKT2-002/-004/-005, #4924).
 //
-// Three README passages restate facts that live in code, and each has drifted
+// Three passages in docs/user-guide.md and docs/ssh.md restate facts that live
+// in code, and each has drifted
 // before. This check reads the code lightly (regexes, no build) and fails with
 // a message naming the mismatch when:
 //
@@ -27,13 +28,15 @@ import { isMainModule } from "./is-main-module.mjs";
 /** Repository root, derived from this file's location (scripts/internal/). */
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-export const README = "README.md";
+/** The docs that restate the facts: the user guide and the SSH guide. */
+export const USER_GUIDE = "docs/user-guide.md";
+export const SSH_GUIDE = "docs/ssh.md";
 export const ACTIVITY_BAR = "src/components/ActivityBar/activityBarItems.ts";
 export const SSH_BACKEND = "core/src/backends/ssh/mod.rs";
 export const KEYBINDINGS = "src/services/keybindings.ts";
 
 /**
- * README shortcut-table rows → the binding actions they describe, in column
+ * User-guide shortcut-table rows → the binding actions they describe, in column
  * order (`Next / previous tab` lists next-tab, then prev-tab). `null` marks a
  * row that is not a configurable app action (Monaco's built-in save).
  */
@@ -60,7 +63,7 @@ export const SHORTCUT_ROWS = {
  * higher level.
  *
  * @param {string} text - Markdown.
- * @param {string} heading - the heading line, e.g. `### Keyboard Shortcuts`.
+ * @param {string} heading - the heading line, e.g. `## Keyboard Shortcuts`.
  * @returns {string[] | null} the section's body lines, or null when missing.
  */
 export function sectionLines(text, heading) {
@@ -94,20 +97,21 @@ export function parseProseList(list) {
 /**
  * Report the differences between two label lists.
  *
+ * @param {string} doc - the doc file, for the message.
  * @param {string} what - what is being compared, for the message.
- * @param {string[]} readme - what README.md says.
+ * @param {string[]} readme - what the doc says.
  * @param {string[]} code - what the code says.
  * @param {string} source - the code file, for the message.
  * @returns {string[]} problems.
  */
-function diffLists(what, readme, code, source) {
+function diffLists(doc, what, readme, code, source) {
   const problems = [];
   for (const item of code) {
-    if (!readme.includes(item)) problems.push(`${README}: ${what} misses "${item}" (in ${source})`);
+    if (!readme.includes(item)) problems.push(`${doc}: ${what} misses "${item}" (in ${source})`);
   }
   for (const item of readme) {
     if (!code.includes(item)) {
-      problems.push(`${README}: ${what} lists "${item}", which ${source} does not have`);
+      problems.push(`${doc}: ${what} lists "${item}", which ${source} does not have`);
     }
   }
   return problems;
@@ -128,9 +132,9 @@ export function parseActivityBarItems(source) {
 }
 
 /**
- * Check the README's "Activity Bar" bullet.
+ * Check the docs' "Activity Bar" bullet.
  *
- * @param {string} readme - README.md.
+ * @param {string} readme - the doc's Markdown.
  * @param {string} source - activityBarItems.ts.
  * @returns {string[]} problems.
  */
@@ -139,7 +143,7 @@ export function checkActivityBar(readme, source) {
   if (items.length === 0)
     return [`${ACTIVITY_BAR}: no ActivityBar items found — update the parser`];
   const bullet = readme.split(/\r?\n/).find((l) => l.startsWith("- **Activity Bar**"));
-  if (!bullet) return [`${README}: no "- **Activity Bar**" bullet found`];
+  if (!bullet) return [`${USER_GUIDE}: no "- **Activity Bar**" bullet found`];
   const always = bullet.match(/sidebar views: ([^.]+)\./);
   const experimental = bullet.match(/also shows ([^.]+)\./);
   const label = (exp) => items.filter((i) => i.experimental === exp).map((i) => i.label);
@@ -147,13 +151,20 @@ export function checkActivityBar(readme, source) {
   // sentence is only needed, and only allowed, while one is.
   if (!always || (!experimental && label(true).length > 0)) {
     return [
-      `${README}: the Activity Bar bullet must name its views as "sidebar views: A, B and C." ` +
+      `${USER_GUIDE}: the Activity Bar bullet must name its views as "sidebar views: A, B and C." ` +
         `and the experimental ones as "it also shows D and E."`,
     ];
   }
   return [
-    ...diffLists("Activity Bar views", parseProseList(always[1]), label(false), ACTIVITY_BAR),
     ...diffLists(
+      USER_GUIDE,
+      "Activity Bar views",
+      parseProseList(always[1]),
+      label(false),
+      ACTIVITY_BAR
+    ),
+    ...diffLists(
+      USER_GUIDE,
       "experimental Activity Bar views",
       experimental ? parseProseList(experimental[1]) : [],
       label(true),
@@ -188,9 +199,9 @@ export function parseAuthMethods(source) {
 }
 
 /**
- * Check the README's "Authentication Methods" bullets.
+ * Check the docs' "Authentication Methods" bullets.
  *
- * @param {string} readme - README.md.
+ * @param {string} readme - the doc's Markdown.
  * @param {string} source - core/src/backends/ssh/mod.rs.
  * @returns {string[]} problems.
  */
@@ -199,13 +210,14 @@ export function checkAuthMethods(readme, source) {
   if (!parsed || parsed.options.length === 0) {
     return [`${SSH_BACKEND}: no authMethod select options found — update the parser`];
   }
-  const lines = sectionLines(readme, "### Authentication Methods");
-  if (!lines) return [`${README}: no "### Authentication Methods" section found`];
+  const lines = sectionLines(readme, "## Authentication Methods");
+  if (!lines) return [`${SSH_GUIDE}: no "## Authentication Methods" section found`];
   const bullets = lines
     .map((l) => l.match(/^- \*\*(.+?)\*\*(\s*\(default\))?/))
     .filter(Boolean)
     .map((m) => ({ label: m[1], isDefault: Boolean(m[2]) }));
   const problems = diffLists(
+    SSH_GUIDE,
     "Authentication Methods",
     bullets.map((b) => b.label),
     parsed.options.map((o) => o.label),
@@ -214,7 +226,7 @@ export function checkAuthMethods(readme, source) {
   const marked = bullets.filter((b) => b.isDefault).map((b) => b.label);
   if (parsed.defaultLabel && (marked.length !== 1 || marked[0] !== parsed.defaultLabel)) {
     problems.push(
-      `${README}: Authentication Methods marks ${marked.length ? `"${marked.join('", "')}"` : "nothing"} ` +
+      `${SSH_GUIDE}: Authentication Methods marks ${marked.length ? `"${marked.join('", "')}"` : "nothing"} ` +
         `as (default), but ${SSH_BACKEND} defaults to "${parsed.defaultLabel}"`
     );
   }
@@ -345,7 +357,7 @@ export function formatBinding(binding) {
 }
 
 /**
- * Parse a README shortcut cell (`` `Cmd+P` / `Cmd+Shift+P` ``, `` `Cmd+K` `Cmd+S` ``)
+ * Parse a shortcut-table cell (`` `Cmd+P` / `Cmd+Shift+P` ``, `` `Cmd+K` `Cmd+S` ``)
  * into its alternatives; adjacent code spans form one chord.
  *
  * @param {string} cell - the table cell.
@@ -363,17 +375,17 @@ export function parseShortcutCell(cell) {
 }
 
 /**
- * Check the README's "Keyboard Shortcuts" table.
+ * Check the docs' "Keyboard Shortcuts" table.
  *
- * @param {string} readme - README.md.
+ * @param {string} readme - the doc's Markdown.
  * @param {string} source - src/services/keybindings.ts.
  * @returns {string[]} problems.
  */
 export function checkShortcuts(readme, source) {
   const bindings = parseBindings(source);
   if (bindings.size === 0) return [`${KEYBINDINGS}: no DEFAULT_BINDINGS found — update the parser`];
-  const lines = sectionLines(readme, "### Keyboard Shortcuts");
-  if (!lines) return [`${README}: no "### Keyboard Shortcuts" section found`];
+  const lines = sectionLines(readme, "## Keyboard Shortcuts");
+  if (!lines) return [`${USER_GUIDE}: no "## Keyboard Shortcuts" section found`];
   const rows = lines
     .filter((l) => l.startsWith("|") && !/^\|\s*-/.test(l))
     .map((l) =>
@@ -387,7 +399,7 @@ export function checkShortcuts(readme, source) {
   for (const [label, mac, other] of rows) {
     if (!(label in SHORTCUT_ROWS)) {
       problems.push(
-        `${README}: shortcut row "${label}" is unknown — map it to its actions in ` +
+        `${USER_GUIDE}: shortcut row "${label}" is unknown — map it to its actions in ` +
           `SHORTCUT_ROWS (scripts/internal/check-readme-parity.mjs)`
       );
       continue;
@@ -403,7 +415,7 @@ export function checkShortcuts(readme, source) {
         const b = bindings.get(action);
         if (!b || !b[def]) {
           problems.push(
-            `${README}: "${label}" cites \`${action}\`, which has no ${def} in ${KEYBINDINGS}`
+            `${USER_GUIDE}: "${label}" cites \`${action}\`, which has no ${def} in ${KEYBINDINGS}`
           );
           continue;
         }
@@ -412,7 +424,7 @@ export function checkShortcuts(readme, source) {
       const actual = parseShortcutCell(cell);
       if (expected.join(" / ") !== actual.join(" / ")) {
         problems.push(
-          `${README}: "${label}" (${column}) says ${actual.join(" / ") || "nothing"}, ` +
+          `${USER_GUIDE}: "${label}" (${column}) says ${actual.join(" / ") || "nothing"}, ` +
             `but ${KEYBINDINGS} defaults to ${expected.join(" / ")}`
         );
       }
@@ -434,14 +446,14 @@ export function checkRepo(root) {
     const abs = path.join(root, rel);
     return existsSync(abs) ? readFileSync(abs, "utf8") : null;
   };
-  const files = [README, ACTIVITY_BAR, SSH_BACKEND, KEYBINDINGS];
+  const files = [USER_GUIDE, SSH_GUIDE, ACTIVITY_BAR, SSH_BACKEND, KEYBINDINGS];
   const missing = files.filter((f) => read(f) === null);
   if (missing.length) return missing.map((f) => `${f} does not exist`);
-  const readme = read(README);
+  const userGuide = read(USER_GUIDE);
   return [
-    ...checkActivityBar(readme, read(ACTIVITY_BAR)),
-    ...checkAuthMethods(readme, read(SSH_BACKEND)),
-    ...checkShortcuts(readme, read(KEYBINDINGS)),
+    ...checkActivityBar(userGuide, read(ACTIVITY_BAR)),
+    ...checkAuthMethods(read(SSH_GUIDE), read(SSH_BACKEND)),
+    ...checkShortcuts(userGuide, read(KEYBINDINGS)),
   ];
 }
 
@@ -451,9 +463,11 @@ if (isMainModule(import.meta.url)) {
   const root = rootFlag !== -1 ? path.resolve(process.argv[rootFlag + 1]) : DEFAULT_ROOT;
   const problems = checkRepo(root);
   if (problems.length > 0) {
-    console.error("README / app drift (see scripts/internal/check-readme-parity.mjs):");
+    console.error("User docs / app drift (see scripts/internal/check-readme-parity.mjs):");
     for (const problem of problems) console.error(`  - ${problem}`);
     process.exit(1);
   }
-  console.log("README.md matches the Activity Bar, SSH auth methods and default shortcuts.");
+  console.log(
+    `${USER_GUIDE} and ${SSH_GUIDE} match the Activity Bar, SSH auth methods and default shortcuts.`
+  );
 }

@@ -1353,7 +1353,7 @@ termiHub builds for ARM64 Linux, covering Raspberry Pi 3 (64-bit OS), Pi 4, Pi 5
 **Prerequisites:**
 
 - 64-bit OS whose glibc is new enough for the release packages (Raspberry Pi OS Bookworm or newer;
-  Bullseye's is too old — see [README → System requirements](../README.md#system-requirements))
+  Bullseye's is too old — see [Installation → System requirements](installation.md#system-requirements))
 - At least 2GB RAM (4GB+ recommended)
 
 Verify your architecture:
@@ -2166,7 +2166,7 @@ artifacts, checks that used to be guided-manual release steps:
   `[csp] violation:` line (the frontend's CSP reporter logs each blocked resource at WARN).
 - **Gatekeeper (macOS).** [`release-smoke-gatekeeper.sh`](../scripts/internal/release-smoke-gatekeeper.sh)
   quarantines the DMG like a browser download, checks the drag-installed app stays
-  quarantined, is not "damaged" and is rejected by `spctl`, clears it with the README's
+  quarantined, is not "damaged" and is rejected by `spctl`, clears it with the install guide's
   `xattr -dr com.apple.quarantine`, then starts it through LaunchServices.
 - **Uninstall (Windows).** The Start menu shortcut points at the installed exe and is
   gone after the silent uninstall, with the uninstall entry and the binaries.

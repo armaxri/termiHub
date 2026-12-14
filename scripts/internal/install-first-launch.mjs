@@ -28,7 +28,7 @@
 //     after the macOS note;
 //   - the Dev Build release body: dev-build.yml runs this script with
 //     --dev-build, after the macOS note (#7327);
-//   - README.md: the Windows install steps between the WINDOWS_README_BEGIN /
+//   - docs/installation.md: the Windows install steps between the WINDOWS_README_BEGIN /
 //     WINDOWS_README_END markers and the system requirements between the
 //     REQUIREMENTS_README_BEGIN / REQUIREMENTS_README_END markers;
 //   - CHANGELOG.md: the [0.1.0] Known limitations line on the glibc floor.
@@ -60,11 +60,11 @@ export const LINUX_NO_WEBKIT41_DISTROS = "RHEL, Rocky Linux and AlmaLinux 9";
 /** Common distributions whose glibc is older than LINUX_GLIBC_FLOOR. */
 export const LINUX_TOO_OLD_DISTROS = "Ubuntu 20.04, Debian 11 and Raspberry Pi OS Bullseye";
 
-/** Marker lines that delimit the Windows install steps embedded in README.md. */
+/** Marker lines that delimit the Windows install steps embedded in docs/installation.md. */
 export const WINDOWS_README_BEGIN = "<!-- windows-first-launch:begin -->";
 export const WINDOWS_README_END = "<!-- windows-first-launch:end -->";
 
-/** Marker lines that delimit the system requirements embedded in README.md. */
+/** Marker lines that delimit the system requirements embedded in docs/installation.md. */
 export const REQUIREMENTS_README_BEGIN = "<!-- system-requirements:begin -->";
 export const REQUIREMENTS_README_END = "<!-- system-requirements:end -->";
 
@@ -174,7 +174,7 @@ export function renderDevBuildNote() {
 }
 
 /**
- * The blocks README.md embeds between its markers, for pasting after a change.
+ * The blocks docs/installation.md embeds between its markers, for pasting after a change.
  *
  * @returns {string} Markdown, ending in a newline.
  */

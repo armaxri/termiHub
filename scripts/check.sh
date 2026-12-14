@@ -196,8 +196,9 @@ else
 fi
 
 echo ""
-echo "=== README / app parity ==="
-# README.md's Activity Bar views, SSH auth methods and shortcut table match the code (#4924).
+echo "=== User docs / app parity ==="
+# docs/user-guide.md's Activity Bar views and shortcut table and docs/ssh.md's auth methods
+# match the code (#4924).
 if node scripts/internal/check-readme-parity.mjs; then
     echo "PASS"
 else

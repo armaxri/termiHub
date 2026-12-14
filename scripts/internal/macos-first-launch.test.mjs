@@ -1,5 +1,5 @@
 // Guards the macOS first-launch steps against drift between the release body,
-// dev-build.yml's release body and README.md (#4279, PKG2-005, #4472).
+// dev-build.yml's release body and docs/installation.md (#4279, PKG2-005, #4472).
 import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
@@ -18,7 +18,8 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const repoFile = (rel) => readFileSync(path.join(ROOT, rel), "utf8");
 
-const readme = repoFile("README.md");
+const readme = repoFile("docs/installation.md");
+const frontPage = repoFile("README.md");
 const releaseYml = repoFile(".github/workflows/release.yml");
 const devBuildYml = repoFile(".github/workflows/dev-build.yml");
 const quickstart = repoFile("docs/marketing/quickstart.md");
@@ -31,12 +32,17 @@ const dedent = (text) =>
     .join("\n")
     .trim();
 
-/** The steps README.md embeds between the markers. */
+/** The steps docs/installation.md embeds between the markers. */
 function readmeSteps() {
   const begin = readme.indexOf(README_BEGIN);
   const end = readme.indexOf(README_END);
-  expect(begin, "README.md is missing the macos-first-launch:begin marker").toBeGreaterThan(-1);
-  expect(end, "README.md is missing the macos-first-launch:end marker").toBeGreaterThan(begin);
+  expect(
+    begin,
+    "docs/installation.md is missing the macos-first-launch:begin marker"
+  ).toBeGreaterThan(-1);
+  expect(end, "docs/installation.md is missing the macos-first-launch:end marker").toBeGreaterThan(
+    begin
+  );
   return readme.slice(begin + README_BEGIN.length, end);
 }
 
@@ -89,13 +95,14 @@ describe("release body (release.yml)", () => {
   });
 });
 
-describe("README.md", () => {
+describe("docs/installation.md and README.md", () => {
   it("embeds exactly the canonical steps", () => {
     expect(dedent(readmeSteps())).toBe(dedent(FIRST_LAUNCH_STEPS));
   });
 
   it("does not tell macOS 15+ users to right-click → Open anywhere", () => {
     expect(unscopedRightClickOpen(readme)).toEqual([]);
+    expect(unscopedRightClickOpen(frontPage)).toEqual([]);
   });
 });
 
