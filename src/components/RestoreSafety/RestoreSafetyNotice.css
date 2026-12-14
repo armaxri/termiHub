@@ -54,3 +54,16 @@
   justify-content: flex-end;
   gap: var(--spacing-sm);
 }
+
+/* "Show safety copy" is a link under the hint (undo-1, #7524). */
+.restore-safety__link-row {
+  display: flex;
+}
+
+/* Delete sits apart from the everyday choices, on its own row, divided off. */
+.restore-safety__danger-row {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: var(--spacing-sm);
+  border-top: 1px solid var(--border-primary);
+}

@@ -89,67 +89,61 @@ export function RestoreSafetyNotice({
           {KEEP_HINT}
         </p>
       )}
+      {restored && !confirming && (
+        // Looking at the file is a side step, not a choice: a link (undo-1, #7524).
+        <div className="restore-safety__link-row">
+          <Button
+            variant="link"
+            size="sm"
+            onClick={onShowFile}
+            errorToast={false}
+            data-testid="restore-safety-show-file"
+          >
+            Show safety copy
+          </Button>
+        </div>
+      )}
       {error && (
         <p className="restore-safety__error" role="alert" data-testid="restore-safety-error">
           {error}
         </p>
       )}
-      <div className="restore-safety__actions">
-        {restored && confirming && (
-          <>
-            <Button variant="secondary" size="sm" onClick={() => setConfirming(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={onUndo}
-              errorToast={false}
-              pendingLabel="Undoing…"
-              data-testid="restore-safety-undo-confirm"
-            >
-              Undo and restart
-            </Button>
-          </>
-        )}
-        {restored && !confirming && (
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={onShowFile}
-              errorToast={false}
-              data-testid="restore-safety-show-file"
-            >
-              Show safety copy
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={onClose}
-              data-testid="restore-safety-keep"
-            >
-              Keep safety copy
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setConfirming(true)}
-              data-testid="restore-safety-undo"
-            >
-              Undo restore
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              onClick={() => setConfirmingDelete(true)}
-              data-testid="restore-safety-delete"
-            >
-              Delete safety copy…
-            </Button>
-          </>
-        )}
-        {!restored && (
+      {/* One footer per state, each with at most one primary action. */}
+      {restored && confirming && (
+        <div className="restore-safety__actions">
+          <Button variant="secondary" size="sm" onClick={() => setConfirming(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={onUndo}
+            errorToast={false}
+            pendingLabel="Undoing…"
+            data-testid="restore-safety-undo-confirm"
+          >
+            Undo and restart
+          </Button>
+        </div>
+      )}
+      {/* Undo is what the notice is for: the one primary action (undo-1, #7524). */}
+      {restored && !confirming && (
+        <div className="restore-safety__actions">
+          <Button variant="secondary" size="sm" onClick={onClose} data-testid="restore-safety-keep">
+            Keep safety copy
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setConfirming(true)}
+            data-testid="restore-safety-undo"
+          >
+            Undo restore
+          </Button>
+        </div>
+      )}
+      {!restored && (
+        <div className="restore-safety__actions">
           <Button
             variant="secondary"
             size="sm"
@@ -158,8 +152,21 @@ export function RestoreSafetyNotice({
           >
             Close
           </Button>
-        )}
-      </div>
+        </div>
+      )}
+      {restored && !confirming && (
+        // Destructive, so apart from the everyday choices on a row of its own.
+        <div className="restore-safety__danger-row">
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={() => setConfirmingDelete(true)}
+            data-testid="restore-safety-delete"
+          >
+            Delete safety copy…
+          </Button>
+        </div>
+      )}
       <ConfirmDialog
         open={restored && confirmingDelete}
         title="Delete the safety copy?"
