@@ -35,6 +35,7 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/Terminal/TerminalSearchBar.tsx": ["terminalSearch"],
   "components/TransferView/TransferView.tsx": ["transferList"],
   "components/TransferView/TransferPane.tsx": ["transferList"],
+  "components/TransferView/TransferCopyButton.tsx": ["transferList"],
   "components/WorkspaceEditor/WorkspaceEditor.tsx": ["workspaceGroupTab"],
 };
 
