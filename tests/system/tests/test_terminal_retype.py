@@ -105,6 +105,29 @@ def test_a_line_lost_twice_fails_with_the_terminal_tail() -> None:
     assert len(shell.typed) == 2
 
 
+def test_the_stress_switch_types_an_msys_line_once_so_a_loss_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The stress-repeat job counts every lost key (#6361): no retype there.
+    monkeypatch.setenv(terminal_module.NO_RETYPE_ENV, "1")
+    shell = _LossyShell(lossy=1)
+    with pytest.raises(AssertionError, match="cho: command not found"):
+        _Term(shell).run_command_for_output(
+            CMD, "TQ_SIZE:8:", msys_after_resize=True, timeout=0.1
+        )
+    assert shell.typed == [CMD]
+
+
+def test_the_stress_switch_keeps_a_shown_msys_line_passing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(terminal_module.NO_RETYPE_ENV, "1")
+    shell = _LossyShell(lossy=0)
+    text = _Term(shell).run_command_for_output(CMD, "TQ_SIZE:8:", msys_after_resize=True)
+    assert shell.typed == [CMD]
+    assert "\nTQ_SIZE:8:\n" in text
+
+
 def test_a_lost_line_outside_msys_after_a_resize_is_typed_once_and_fails() -> None:
     shell = _LossyShell(lossy=1)
     with pytest.raises(AssertionError, match="cho: command not found"):

@@ -38,6 +38,14 @@ name: Windows SSH Host
 # and tears everything down. The recipe lives in the script, so the graded
 # tree's recipe runs whatever copy of this file fired.
 #
+# Stress dispatch (#6364): `-f mode=resize-repro` runs only the `bash` leg,
+# and in it only the SSH resize-then-type repro (control without and
+# production with the resize nudge), with `resize_rounds`, `resize_waits_ms`
+# (e.g. 250, where nightly 47037918720 typed) and `resize_load=sftp-transfer`
+# (a large SFTP upload to the same sshd during both sessions). Such a run is
+# its own concurrency group, so it never cancels the nightly or another
+# dispatch. docs/testing.md -> "Stress repeat".
+#
 # Never on a PR (#5461, maintainer decision 2026-11-11: a PR gates on Build +
 # Code Quality only; a Windows build of the desktop crate costs several
 # minutes): nightly + manual + post-merge pushes to develop that touch the
@@ -56,6 +64,25 @@ on:
     # scripts/internal/scheduled-lanes.mjs.
     - cron: "17 4 * * 3"
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "full = every DefaultShell leg; resize-repro = only the #6364 SSH resize repro (bash)"
+        type: choice
+        options: [full, resize-repro]
+        default: full
+      resize_rounds:
+        description: "resize-repro: rounds per kind/wait (the app-like grid runs 4x)"
+        type: number
+        default: 10
+      resize_waits_ms:
+        description: "resize-repro: the app-like grid's waits, comma list in ms (empty = 0,250,500)"
+        type: string
+        default: ""
+      resize_load:
+        description: "resize-repro: background load during both measured sessions"
+        type: choice
+        options: [none, sftp-transfer]
+        default: none
   # Post-merge (#5461; a pull_request trigger with the same paths before).
   push:
     branches: [develop]
@@ -99,8 +126,10 @@ on:
 # instead of cancelling half-finished runs. The event name is part of the
 # group, so a push can never cancel the nightly dispatch (scheduled-dispatch.yml)
 # on develop; a re-dispatch of the same trigger still supersedes the older run.
+# A resize-repro dispatch (#6364) keys on its own run id: it never cancels
+# the nightly dispatch on develop or a parallel stress dispatch.
 concurrency:
-  group: windows-ssh-host-${{ github.event_name }}-${{ github.ref }}
+  group: windows-ssh-host-${{ github.event_name }}-${{ github.ref }}${{ inputs.mode == 'resize-repro' && format('-repro-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 # Least-privilege token (CI-010): checkout + build + test only.
@@ -115,7 +144,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        default_shell: [cmd, powershell, bash]
+        # resize-repro (#6364) runs the bash leg alone; push and schedule
+        # runs have no inputs and run all three.
+        default_shell: ${{ fromJSON(inputs.mode == 'resize-repro' && '["bash"]' || '["cmd","powershell","bash"]') }}
 
     steps:
       - name: Checkout code
@@ -142,7 +173,8 @@ jobs:
       # fails, the repro says the up-to-date runtime was not measured.
       - name: Install an up-to-date MSYS2 for the #6078 repro
         id: msys2
-        if: matrix.default_shell == 'bash'
+        # resize-repro measures the SSH leg only, which does not use it.
+        if: matrix.default_shell == 'bash' && inputs.mode != 'resize-repro'
         continue-on-error: true
         timeout-minutes: 10
         uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
@@ -159,4 +191,9 @@ jobs:
           RUST_BACKTRACE: "1"
           # Empty unless the step above installed it (bash leg only).
           TERMIHUB_TEST_MSYS2_UPDATED_ROOT: ${{ steps.msys2.outputs.msys2-location }}
+          # Stress dispatch (#6364); all empty on push, schedule and `full`.
+          TERMIHUB_WINDOWS_SSH_RESIZE_REPRO_ONLY: ${{ inputs.mode == 'resize-repro' && '1' || '' }}
+          TERMIHUB_RESIZE_INPUT_ROUNDS: ${{ inputs.mode == 'resize-repro' && inputs.resize_rounds || '' }}
+          TERMIHUB_RESIZE_INPUT_SSH_WAITS_MS: ${{ inputs.mode == 'resize-repro' && inputs.resize_waits_ms || '' }}
+          TERMIHUB_RESIZE_INPUT_SSH_LOAD: ${{ inputs.mode == 'resize-repro' && inputs.resize_load || '' }}
         run: scripts/internal/run-windows-ssh-host-suite.sh ${{ matrix.default_shell }}
