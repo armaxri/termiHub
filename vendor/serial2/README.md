@@ -30,20 +30,27 @@ See [armaxri/termiHub#3701](https://github.com/armaxri/termiHub/issues/3701).
 
 ## What this fork changes
 
-- `src/sys/unix/mod.rs` `SerialPort::set_configuration`: when the
-  `IOSSIOSPEED` ioctl fails, and `can_fall_back_to_termios_speed` allows it,
-  the settings (with the real speed) are applied with `tcsetattr` instead.
-- `src/sys/unix/apple.rs` `can_fall_back_to_termios_speed`: the fallback is
-  taken only for `ENOTTY` / `ENOTSUP` / `EOPNOTSUPP`, equal input and output
-  speeds, and a standard termios rate (`B50`..`B230400`). A non-standard rate or
-  any other error still returns the original error, so a rate is never silently
-  dropped. Devices that accept the ioctl (real USB-serial adapters) take exactly
-  the upstream path.
+The fork's code is upstream `main` (`v0.2.40`) plus the two commits of upstream pull request
+[de-vri-es/serial2-rs#72](https://github.com/de-vri-es/serial2-rs/pull/72)
+(`17fcde2` and `11fd454` on `armaxri/serial2-rs` branch `iossiospeed-fallback`), byte for
+byte. The second commit reworked the design at the upstream maintainer's request:
 
-Tests: unit tests in `src/sys/unix/apple.rs`; upstream `tests/pair.rs` now
-passes on macOS; termiHub's `core/src/backends/serial.rs` `macos_pty` tests open
-an `openpty()` slave through the serial backend. Run the fork's own tests with
-`cargo test --features unix` inside this directory.
+- `src/sys/unix/apple.rs` `needs_iossiospeed`: standard input and output rates
+  (`B50`..`B230400`, even if they differ) need no ioctl. Mismatched speeds where one is
+  non-standard return `InvalidInput`. Only equal non-standard speeds need `IOSSIOSPEED`.
+- `src/sys/unix/mod.rs` `SerialPort::set_configuration`: on Apple, standard rates are
+  applied with a plain `tcsetattr`; non-standard rates first apply a dummy 9600 and then
+  set the real speed with the `IOSSIOSPEED` ioctl, as upstream did before. A device that
+  rejects the ioctl (a pseudo-terminal) still fails for a non-standard rate, so a rate is
+  never silently dropped. Real USB-serial adapters at a custom rate take the same path as
+  before.
+- `CHANGELOG`: an `Unreleased` entry for the fix.
+
+Tests: unit tests in `src/sys/unix/apple.rs`; upstream `tests/pair.rs` (`open_pair`,
+and the new `configure_pair_with_standard_baud_rate`) passes on macOS; termiHub's
+`core/src/backends/serial.rs` `macos_pty` tests open an `openpty()` slave through the
+serial backend. Run the fork's own tests with `cargo test --features unix` inside this
+directory.
 
 The delta is small and upstream-compatible; upstreaming it lets the fork be retired.
 It was submitted on 2026-12-12 as
@@ -55,9 +62,9 @@ Re-based from `0.2.38` onto `0.2.40` on 2026-12-10 (#6944), because `serial2-tok
 `0.2.39` adds a consuming `SerialPort::close()` that reports the OS close error and makes
 `set_break` report `Unsupported` on Emscripten (reviewed earlier, #4923). `0.2.40` lets
 `set_configuration` take `&self` (upstream de-vri-es/serial2-rs#71), which `serial2-tokio`
-0.1.27 builds on; `set_on_file` now takes `&File`, so the fallback calls
-`settings.set_on_file(&self.file)`. Neither release touches the `IOSSIOSPEED` failure path,
-so the fallback is still not upstream.
+0.1.27 builds on. Neither release touches the `IOSSIOSPEED` path, so the fix is still not
+upstream. Re-synced on 2026-12-14 to the reworked #72 (the earlier error-based fallback,
+`can_fall_back_to_termios_speed`, is gone).
 
 Everything else is upstream `0.2.40`, under the original BSD-2-Clause /
 Apache-2.0 licenses (`LICENSE-BSD`, `LICENSE-APACHE`).

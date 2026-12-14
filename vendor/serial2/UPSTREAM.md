@@ -1,19 +1,25 @@
-# Upstreaming the macOS pseudo-terminal baud fallback
+# Upstreaming the macOS IOSSIOSPEED fix
 
 Submission of this fork's only code delta to
 [de-vri-es/serial2-rs](https://github.com/de-vri-es/serial2-rs), so the fork can be
 retired (#3704).
 
-- **Submitted:** 2026-12-12 as pull request
-  [de-vri-es/serial2-rs#72](https://github.com/de-vri-es/serial2-rs/pull/72), against
-  upstream `main` at `6c6e660` (`v0.2.40`), with the title, description and patch below.
-  Open, not merged yet. When it is merged and released, follow
+- **Status:** open pull request
+  [de-vri-es/serial2-rs#72](https://github.com/de-vri-es/serial2-rs/pull/72), not merged
+  yet. Submitted on 2026-12-12 as an error-based fallback (`17fcde2`). On review the
+  maintainer asked for a different design: skip `IOSSIOSPEED` whenever plain termios can
+  express the speeds, reject mismatched non-standard speeds, and keep the ioctl only for
+  equal non-standard speeds. The pull request was reworked to exactly that on
+  2026-12-14 (`11fd454`, branch `iossiospeed-fallback` on `armaxri/serial2-rs`), and the
+  vendored copy was re-synced to it the same day. When it is merged and released, follow
   [Retiring the fork](#retiring-the-fork).
 
 - **Base:** upstream `v0.2.40`, commit `6c6e66002a4a1d818f8e77acaff6e6bb2511955e` (also the
-  tip of upstream `main` on 2026-12-10). Prepared against `v0.2.38` on 2026-09-27 and re-based
-  when termiHub retired its `serial2-tokio` fork (#6944): 0.2.40 makes `set_configuration` and
-  `set_on_file` take `&self`, so the fallback now calls `settings.set_on_file(&self.file)`.
+  tip of upstream `main` on 2026-12-14). Prepared against `v0.2.38` on 2026-09-27 and re-based
+  when termiHub retired its `serial2-tokio` fork (#6944).
+- **Vendored code = upstream `main` + #72.** `src/`, `tests/` and `CHANGELOG` in this
+  directory equal upstream `6c6e660` with `17fcde2` and `11fd454` applied, with no
+  termiHub-specific markers, so retiring the fork is a pure version bump.
 - **Upstream search:** no open or closed issue/PR covers `IOSSIOSPEED` failing on
   pseudo-terminals (the related history is upstream #39, which introduced the ioctl).
 - **Verified:** the patch below applies cleanly to `v0.2.40` (`git apply --check`), and
@@ -22,7 +28,7 @@ retired (#3704).
 
 ## Suggested pull request
 
-**Title:** `Fall back to termios speed on Apple when IOSSIOSPEED is not supported`
+**Title:** `Only use the IOSSIOSPEED ioctl for non-standard baud rates on Apple`
 
 **Description:**
 
@@ -33,52 +39,74 @@ retired (#3704).
 > configured at all, even at a standard rate like 9600 that `tcsetattr` handles fine.
 > This is also why `tests/pair.rs` fails on macOS today.
 >
-> This change keeps `IOSSIOSPEED` as the primary path, so devices that accept it behave
-> exactly as before. Only when the ioctl fails with `ENOTTY`, `ENOTSUP` or `EOPNOTSUPP`,
-> the input and output speeds are equal, and the speed is a standard termios rate
-> (`B50` to `B230400`), the settings are applied again with `tcsetattr` using the real
-> speed. For a non-standard rate, split speeds or any other error, the original ioctl
-> error is returned, so a requested rate is never silently dropped. The existing
-> `matches_requested()` check still verifies the result.
+> With this change, `set_configuration()` on Apple platforms works like this:
 >
-> Unit tests cover the fallback decision; `tests/pair.rs` now passes on macOS.
+> - If both the input and output speed are standard baud rates (`B50` to `B230400`, even
+>   different ones), the settings are applied with a plain `tcsetattr` and the
+>   `IOSSIOSPEED` ioctl is skipped.
+> - Otherwise, if the two speeds differ, an `InvalidInput` error is returned, since the
+>   ioctl sets both at once.
+> - Only for equal non-standard speeds is a dummy speed applied first and the real speed
+>   then set with `IOSSIOSPEED`, as before.
+>
+> This makes standard rates work on devices without the ioctl, and saves a syscall for
+> them everywhere. The existing `matches_requested()` check still verifies the result.
+> Unit tests cover the decision, `tests/pair.rs` gains a test that configures a pty pair
+> at 115200, and both pass on macOS (`cargo test --features unix`).
+
+The pull request's title already matches; its original description still describes the
+first design and should be replaced with the text above if the maintainer asks.
 
 ## Rationale for the design
 
-- **Narrow trigger.** Only "this device does not support the ioctl" errors fall back.
-  Permission, I/O and bad-descriptor errors still surface unchanged.
-- **No silent rate change.** Termios on Apple platforms can only express the `Bxxx`
-  constants, which on Apple equal the numeric rate. A custom rate on a device that
-  rejects `IOSSIOSPEED` cannot be applied, so it stays an error instead of falling back
-  to whatever speed termios happens to keep.
-- **Equal speeds only.** `IOSSIOSPEED` sets both directions at once; the fallback keeps
-  that contract.
-- **No behaviour change for real hardware.** USB-serial adapters that accept the ioctl
-  never reach the new code.
+- **The maintainer's preference.** `IOSSIOSPEED` is undocumented apart from Apple sample
+  code, cannot set split speeds, and on Apple the `Bxxx` constants equal the numeric rate,
+  so termios handles every standard rate directly. Avoiding the ioctl when it is not
+  needed is simpler than catching its failure.
+- **No silent rate change.** A non-standard rate still needs the ioctl. On a device that
+  rejects it (a pseudo-terminal) the ioctl error is returned, never a different speed.
+- **Explicit split-speed error.** Mismatched speeds with a non-standard rate are rejected
+  up front with `InvalidInput` instead of letting the ioctl silently set one speed for
+  both directions.
+- **No behaviour change for real hardware at custom rates.** USB-serial adapters at a
+  non-standard rate take the same dummy-speed + ioctl path as before. At standard rates
+  they now get a plain `tcsetattr`, which every termios driver supports.
 
 ## The patch
 
-Against `v0.2.40`. It is the fork's delta without the termiHub-specific
-`termiHub fork delta (armaxri/termiHub#3701)` comment markers. The vendored copy's
-other differences from upstream are packaging only and are **not** part of the
-submission: `README.md` (fork notes; upstream's is kept as `README.upstream.md`), this
-file, and `/Cargo.lock` in `.gitignore`; the upstream `.github/`, `README.tpl` and
-`check-targets` are not vendored. The diff keeps upstream's tab indentation, so it applies
-as-is.
+Against `v0.2.40` (`git diff 6c6e660 11fd454` in `armaxri/serial2-rs`). It is exactly the
+vendored copy's code delta. The vendored copy's other differences from upstream are
+packaging only and are **not** part of the submission: `README.md` (fork notes; upstream's
+is kept as `README.upstream.md`), this file, and `/Cargo.lock` in `.gitignore`; the
+upstream `.github/`, `README.tpl` and `check-targets` are not vendored. The diff keeps
+upstream's tab indentation, so it applies as-is.
 
 <!-- markdownlint-disable MD010 -->
 
 ```diff
+diff --git a/CHANGELOG b/CHANGELOG
+index 76e56ae..a036413 100644
+--- a/CHANGELOG
++++ b/CHANGELOG
+@@ -1,3 +1,6 @@
++# Unreleased
++- [fix][minor] Only use the `IOSSIOSPEED` ioctl on Apple platforms for non-standard baud rates, so standard baud rates also work on devices that do not support it.
++
+ # Version 0.2.40 - 2026-12-10
+ - [change][minor] Allow configuring a `SerialPort` through a shared reference.
+
 diff --git a/src/sys/unix/apple.rs b/src/sys/unix/apple.rs
-index 2faaf68..ed314d4 100644
+index 2faaf68..5b2039a 100644
 --- a/src/sys/unix/apple.rs
 +++ b/src/sys/unix/apple.rs
-@@ -31,6 +31,49 @@ pub fn ioctl_iossiospeed(fd: RawFd, baud_rate: libc::speed_t) -> Result<(), std:
+@@ -31,6 +31,54 @@ pub fn ioctl_iossiospeed(fd: RawFd, baud_rate: libc::speed_t) -> Result<(), std:
  	}
  }
 
-+/// The baud rates that plain termios (`cfsetspeed` / `tcsetattr`) can express on Apple platforms.
-+const STANDARD_TERMIOS_SPEEDS: &[libc::speed_t] = &[
++/// The standard baud rates that can be set with `cfsetispeed` / `cfsetospeed` on Apple platforms.
++///
++/// On Apple platforms, the `B*` constants are equal to the baud rate they represent.
++const STANDARD_BAUD_RATES: &[libc::speed_t] = &[
 +	libc::B50,
 +	libc::B75,
 +	libc::B110,
@@ -103,113 +131,148 @@ index 2faaf68..ed314d4 100644
 +	libc::B230400,
 +];
 +
-+/// Decide whether a failed `IOSSIOSPEED` ioctl may fall back to setting the speed through termios.
++/// Check if we need the `IOSSIOSPEED` ioctl to apply the given input and output speed.
 +///
-+/// Pseudo-terminals (for example a `socat` pty pair)
-+/// and serial drivers without custom-speed support reject the ioctl with `ENOTTY`
-+/// ("Inappropriate ioctl for device") or `ENOTSUP`/`EOPNOTSUPP`, even though `tcsetattr` works on them.
++/// If both speeds are standard baud rates (even if they are different),
++/// they can be applied with a regular `tcsetattr` call and the ioctl is not needed.
++/// This also avoids the ioctl on devices that do not support it, such as pseudo terminals.
 +///
-+/// The fallback is only taken when the requested input and output speeds are equal and a standard
-+/// termios rate, so a non-standard rate is never silently dropped on a device that cannot apply it:
-+/// the original error is returned instead. Every other error is returned unchanged as well.
-+pub fn can_fall_back_to_termios_speed(error: &std::io::Error, input_speed: libc::speed_t, output_speed: libc::speed_t) -> bool {
-+	let unsupported_ioctl = matches!(
-+		error.raw_os_error(),
-+		Some(libc::ENOTTY) | Some(libc::ENOTSUP) | Some(libc::EOPNOTSUPP)
-+	);
-+	unsupported_ioctl && input_speed == output_speed && STANDARD_TERMIOS_SPEEDS.contains(&output_speed)
++/// Otherwise, the speeds must be equal, since the `IOSSIOSPEED` ioctl sets both the input and output speed.
++pub fn needs_iossiospeed(input_speed: libc::speed_t, output_speed: libc::speed_t) -> std::io::Result<bool> {
++	if STANDARD_BAUD_RATES.contains(&input_speed) && STANDARD_BAUD_RATES.contains(&output_speed) {
++		Ok(false)
++	} else if input_speed != output_speed {
++		Err(std::io::Error::new(
++			std::io::ErrorKind::InvalidInput,
++			"input and output baud rate must be the same when using a non-standard baud rate",
++		))
++	} else {
++		Ok(true)
++	}
 +}
 +
  pub fn enumerate() -> std::io::Result<Vec<PathBuf>> {
  	use std::os::unix::ffi::OsStrExt;
  	use std::os::unix::fs::FileTypeExt;
-@@ -56,3 +99,42 @@ fn is_tty_name(name: &[u8]) -> bool {
+@@ -56,3 +104,33 @@ fn is_tty_name(name: &[u8]) -> bool {
  	// https://learn.adafruit.com/ftdi-friend/com-slash-serial-port-name
  	name.starts_with(b"tty.") || name.starts_with(b"cu.")
  }
 +
 +#[cfg(test)]
 +mod tests {
-+	use super::can_fall_back_to_termios_speed;
++	use super::needs_iossiospeed;
++	use assert2::assert;
 +
-+	fn os_error(code: i32) -> std::io::Error {
-+		std::io::Error::from_raw_os_error(code)
++	#[test]
++	fn standard_baud_rates_do_not_need_iossiospeed() {
++		assert!(let Ok(false) = needs_iossiospeed(9600, 9600));
++		assert!(let Ok(false) = needs_iossiospeed(115200, 115200));
++		assert!(let Ok(false) = needs_iossiospeed(230400, 230400));
++		assert!(let Ok(false) = needs_iossiospeed(9600, 115200));
 +	}
 +
 +	#[test]
-+	fn falls_back_for_unsupported_ioctl_at_standard_rates() {
-+		for code in [libc::ENOTTY, libc::ENOTSUP, libc::EOPNOTSUPP] {
-+			assert!(can_fall_back_to_termios_speed(&os_error(code), 9600, 9600));
-+			assert!(can_fall_back_to_termios_speed(&os_error(code), 115200, 115200));
-+			assert!(can_fall_back_to_termios_speed(&os_error(code), 230400, 230400));
-+		}
++	fn same_non_standard_baud_rates_need_iossiospeed() {
++		assert!(let Ok(true) = needs_iossiospeed(250000, 250000));
++		assert!(let Ok(true) = needs_iossiospeed(1_000_000, 1_000_000));
 +	}
 +
 +	#[test]
-+	fn keeps_error_for_non_standard_rates() {
-+		assert!(!can_fall_back_to_termios_speed(&os_error(libc::ENOTTY), 250000, 250000));
-+		assert!(!can_fall_back_to_termios_speed(&os_error(libc::ENOTTY), 1_000_000, 1_000_000));
-+		assert!(!can_fall_back_to_termios_speed(&os_error(libc::ENOTTY), 0, 0));
-+	}
-+
-+	#[test]
-+	fn keeps_error_for_split_speeds() {
-+		assert!(!can_fall_back_to_termios_speed(&os_error(libc::ENOTTY), 9600, 115200));
-+	}
-+
-+	#[test]
-+	fn keeps_other_errors() {
-+		for code in [libc::EINVAL, libc::EIO, libc::EBADF, libc::ENXIO] {
-+			assert!(!can_fall_back_to_termios_speed(&os_error(code), 9600, 9600));
-+		}
-+		let no_os_code = std::io::Error::new(std::io::ErrorKind::Other, "boom");
-+		assert!(!can_fall_back_to_termios_speed(&no_os_code, 9600, 9600));
++	fn different_non_standard_baud_rates_are_rejected() {
++		assert!(let Err(e) = needs_iossiospeed(250000, 500000));
++		assert!(e.kind() == std::io::ErrorKind::InvalidInput);
++		assert!(let Err(e) = needs_iossiospeed(9600, 250000));
++		assert!(e.kind() == std::io::ErrorKind::InvalidInput);
++		assert!(let Err(e) = needs_iossiospeed(250000, 9600));
++		assert!(e.kind() == std::io::ErrorKind::InvalidInput);
 +	}
 +}
 diff --git a/src/sys/unix/mod.rs b/src/sys/unix/mod.rs
-index 7020d16..c183006 100644
+index 7020d16..9f706a1 100644
 --- a/src/sys/unix/mod.rs
 +++ b/src/sys/unix/mod.rs
-@@ -214,8 +214,18 @@ impl SerialPort {
- 		apply_settings.set_on_file(&self.file)?;
+@@ -197,26 +197,26 @@ impl SerialPort {
+ 	}
 
- 		// On iOS and macOS, override the speed with the IOSSIOSPEED ioctl.
-+		//
-+		// Pseudo-terminals (socat pairs, serial emulators) and drivers without custom-speed
-+		// support reject the ioctl with ENOTTY/ENOTSUP.
-+		// For a standard rate that termios can express, apply the speed with `tcsetattr` instead;
-+		// any other failure (or a non-standard rate) is still returned unchanged.
- 		#[cfg(any(target_os = "ios", target_os = "macos"))]
+ 	pub fn set_configuration(&self, settings: &Settings) -> std::io::Result<()> {
+-		// On iOS and macOS we set the baud rate with the IOSSIOSPEED ioctl.
+-		// But we also need to ensure the `set_on_file()` doesn't fail.
+-		// So fill in a safe speed in the termios struct which we will override shortly after.
+ 		cfg_if! {
+ 			if #[cfg(any(target_os = "ios", target_os = "macos"))] {
+-				let mut apply_settings = settings.clone();
+-				apply_settings.termios.c_ispeed = 9600;
+-				apply_settings.termios.c_ospeed = 9600;
+-				let apply_settings = &apply_settings;
++				// On iOS and macOS, standard baud rates can be set with the termios struct directly.
++				// Non-standard baud rates must be set with the IOSSIOSPEED ioctl.
++				// But we also need to ensure the `set_on_file()` doesn't fail.
++				// So fill in a safe speed in the termios struct which we will override shortly after.
++				if needs_iossiospeed(settings.termios.c_ispeed, settings.termios.c_ospeed)? {
++					let mut apply_settings = settings.clone();
++					apply_settings.termios.c_ispeed = 9600;
++					apply_settings.termios.c_ospeed = 9600;
++					apply_settings.set_on_file(&self.file)?;
++					ioctl_iossiospeed(self.file.as_raw_fd(), settings.termios.c_ospeed)?;
++				} else {
++					settings.set_on_file(&self.file)?;
++				}
+ 			} else {
+-				let apply_settings = settings;
++				settings.set_on_file(&self.file)?;
+ 			}
+ 		}
+
+-		apply_settings.set_on_file(&self.file)?;
+-
+-		// On iOS and macOS, override the speed with the IOSSIOSPEED ioctl.
+-		#[cfg(any(target_os = "ios", target_os = "macos"))]
 -		ioctl_iossiospeed(self.file.as_raw_fd(), settings.termios.c_ospeed)?;
-+		if let Err(error) = ioctl_iossiospeed(self.file.as_raw_fd(), settings.termios.c_ospeed) {
-+			if !can_fall_back_to_termios_speed(&error, settings.termios.c_ispeed, settings.termios.c_ospeed) {
-+				return Err(error);
-+			}
-+			settings.set_on_file(&self.file)?;
-+		}
-
+-
  		let applied_settings = self.get_configuration()?;
  		if !applied_settings.matches_requested(settings) {
+ 			Err(other_error("failed to apply some or all settings"))
+diff --git a/tests/pair.rs b/tests/pair.rs
+index bc8dcec..f808392 100644
+--- a/tests/pair.rs
++++ b/tests/pair.rs
+@@ -16,3 +16,13 @@ fn open_pair() {
+ 	assert!(let Ok(()) = a.read_exact(&mut buffer));
+ 	assert!(&buffer == b"Goodbye!");
+ }
++
++#[test]
++fn configure_pair_with_standard_baud_rate() {
++	assert!(let Ok((a, _b)) = SerialPort::pair());
++	assert!(let Ok(mut settings) = a.get_configuration());
++	assert!(let Ok(()) = settings.set_baud_rate(115200));
++	assert!(let Ok(()) = a.set_configuration(&settings));
++	assert!(let Ok(settings) = a.get_configuration());
++	assert!(let Ok(115200) = settings.get_baud_rate());
++}
 ```
 
 <!-- markdownlint-enable MD010 -->
 
 ## How to submit
 
-Done on 2026-12-12 (#72); kept as the record of how the pull request was made, and for a
-re-submission if upstream asks for changes.
+Done on 2026-12-12 (#72) and reworked on 2026-12-14; kept as the record of how the pull
+request was made, and for a re-submission if upstream asks for more changes.
 
 1. Fork `de-vri-es/serial2-rs` and branch from `main` (check that `main` still has no
-   equivalent fix; if upstream moved, re-apply by hand, since the delta is two small hunks).
-2. Save the diff above as `iossiospeed-fallback.patch` and apply it with
-   `git apply iossiospeed-fallback.patch`.
+   equivalent fix; if upstream moved, re-apply by hand, since the delta is small).
+2. Save the diff above as `iossiospeed.patch` and apply it with
+   `git apply iossiospeed.patch`.
 3. Run `cargo test --features unix` on macOS; `tests/pair.rs` and the new
    `sys::unix::apple::tests` must pass. Format with the repository's `rustfmt.toml`
    (`cargo +nightly fmt`), since it uses unstable options.
-4. Open the pull request with the title and description above, and add a line to
-   upstream's `CHANGELOG` if the maintainer asks for it.
+4. Open the pull request with the title and description above.
 5. Record the pull request link in `vendor/vendored-forks.json` (the delta's `refs`) and
    in `docs/supply-chain.md` → "Upstreaming status" (done for #72).
+6. After any upstream-requested rework, copy the changed files from the pull-request
+   branch into this directory unchanged, so the vendored code stays equal to upstream
+   `main` plus the pull request.
 
 ## Retiring the fork
 
