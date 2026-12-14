@@ -532,14 +532,6 @@ what it saw at the start of the session: `core::session::serial_trace`. It is of
   no `core.port_read`: `unsent` staying up means the bytes never left the host; `unread` staying
   up means they reached the tty and the reader did not read them; both at 0 mean they left the
   host and nothing came back to the tty, so the loss is below termiHub (adapter, USB).
-- **Output flush after a reopen (#7509).** Linux's FTDI driver loses the first write after the
-  adapter disconnected while the tty was held open: the bytes leave the host and no echo comes
-  back. A plain open after a full close does not show it; closing and opening again, waiting,
-  `tcdrain` or a zero-length write do not help, and one `tcflush(TCOFLUSH)` right after the reopen
-  does (replay script and results on #7509). So the reconnect paths (the agent's in-place reopen
-  and the desktop's direct-serial redrive) mark their connect with `reopenAfterDrop`, and the
-  serial backend flushes the reopened port's output queue (Unix only) before its reader and writer
-  start. The queue is empty then, so nothing typed is lost. A first open is unchanged.
 - **In-place reopen (#7509).** A serial port reopened in place after a replug (#5396) starts its
   first bytes over at every hop: the core backend traces each open afresh, and the daemon, the
   worker and the desktop restart their trace on the `reconnected` step.

@@ -98,8 +98,6 @@ fn absent_port_waits_for_the_device_with_a_reason() {
 fn returning_device_reopens_with_the_saved_line_settings() {
     let ports = FakePorts::new(&[("/dev/ttyUSB0", Some(adapter("A1")))]);
     let settings = serial_settings("/dev/ttyUSB0");
-    let mut expected = settings.clone();
-    termihub_core::backends::serial::mark_reopen_after_drop(&mut expected);
     assert_eq!(
         gate_serial_reconnect(
             "serial",
@@ -108,24 +106,8 @@ fn returning_device_reopens_with_the_saved_line_settings() {
             Some(&adapter("A1")),
             &ports
         ),
-        Ok(expected)
+        Ok(settings)
     );
-}
-
-/// #7509: the redrive's reopen is marked, so the backend flushes the
-/// reopened port's output queue before the first write.
-#[test]
-fn a_reopen_is_marked_for_the_output_flush() {
-    let ports = FakePorts::new(&[("/dev/ttyUSB0", Some(adapter("A1")))]);
-    let got = gate_serial_reconnect(
-        "serial",
-        None,
-        serial_settings("/dev/ttyUSB0"),
-        Some(&adapter("A1")),
-        &ports,
-    )
-    .unwrap();
-    assert!(termihub_core::backends::serial::is_reopen_after_drop(&got));
 }
 
 #[test]
