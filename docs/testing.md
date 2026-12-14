@@ -1361,7 +1361,7 @@ raise a budget for it.
 Nothing in the harness files issues. The machinery tests are in
 `tests/system/tests/test_rerun_budget.py`.
 
-### Stress repeat (#6361, #6364)
+### Stress repeat (#6361, #6364, #7520)
 
 A flake that shows up once in many nightlies cannot be counted there: the
 nightly runs a test once and absorbs a failure with `--reruns 2`. The
@@ -1382,8 +1382,12 @@ gh workflow run stress-repeat.yml --ref develop \
 
 | Input           | Meaning                                                                                                                                                                                           |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`          | `pytest` (default): system tests, as above; `cargo`: one Rust integration test target (see below)                                                                                                 |
 | `os`            | `windows-latest` (default), `ubuntu-latest` or `macos-latest`                                                                                                                                     |
-| `tests`         | pytest node ids (space-separated, relative to `tests/system`) or `-k "expr"`; `--reruns` is refused                                                                                               |
+| `tests`         | pytest node ids (space-separated, relative to `tests/system`) or `-k "expr"`; `--reruns` is refused; `cargo`: the libtest filter                                                                  |
+| `package`       | `cargo` only: the package (`cargo test -p`), e.g. `termihub-core`                                                                                                                                 |
+| `test_target`   | `cargo` only: the integration test target (`cargo test --test`), e.g. `plugin_runner_sandbox`                                                                                                     |
+| `features`      | `cargo` only: cargo features, comma-separated, e.g. `plugin`                                                                                                                                      |
 | `repeat`        | repeats in total, 1–200 (default 50)                                                                                                                                                              |
 | `load`          | `none`, `sftp-transfer` (a large file uploaded over SFTP to the native sshd fixture again and again; on macOS/Windows the SSH suites log in to that sshd) or `cpu` (busy loops on half the cores) |
 | `retype`        | `off` (default): the harness' one MSYS retype (#6361) is off, so a lost key fails; `on`: as the nightly, each retype counted                                                                      |
@@ -1409,6 +1413,31 @@ hung. Artifacts: `stress-results-merged-<os>` (the merged counts as JSON),
 duration) and `stress-failures-<os>-shard-N` (the kept repeats: `pytest.log`,
 the harness failure bundle with `screenshot.png`, `terminal.txt` and `app.log`,
 and `send-input.txt`, the app log's `Sending input` byte lines from #6365).
+
+**Rust tests (`kind=cargo`, #7520).** A flake in a Rust integration test, such
+as the macOS plugin sandbox probe of #6122, is repeated the same way: the
+driver builds the test binary once (`cargo test -p <package> --test
+<test_target> --features <features> --no-run`), then runs that binary
+`repeat` times, each a fresh process, with `tests` as the libtest filter (a
+substring, as with `cargo test`; add `--exact` for an exact match). Nothing
+else is built and no fixture comes up (the native sshd only for
+`load=sftp-transfer`); `load=cpu` works as for pytest. The table, the merged
+JSON and the artifacts are the same; node ids read
+`<package>::<test_target>::<test>`, and a kept failure holds `cargo-test.log`
+(the repeat's stdout and stderr). A filter that matches no test stops the run
+after the first repeat; so does a missing feature that compiles the tests out.
+
+```bash
+gh workflow run stress-repeat.yml --ref develop \
+  -f kind=cargo -f os=macos-latest -f package=termihub-core \
+  -f test_target=plugin_runner_sandbox -f features=plugin \
+  -f tests=escape_attempts_fail_and_positive_controls_work -f repeat=100
+```
+
+Locally, from `tests/system`: `uv run --frozen python -m
+termihub_harness.stress_repeat run --kind cargo --package termihub-core
+--test-target plugin_runner_sandbox --features plugin --repeat 5 --out
+/tmp/stress -- escape_attempts_fail_and_positive_controls_work`.
 
 **The #6364 SSH leg** runs on the Windows SSH Host lane instead, as a dispatch
 mode: only the `bash` leg's SSH resize-then-type repro
