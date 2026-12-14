@@ -22,6 +22,7 @@
 mod shared_build;
 
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 
