@@ -28,6 +28,7 @@ from termihub_harness.product_run.raspberry_pi import (
     occurrences,
     parse_holders,
     parse_resolve,
+    stale_walk_definitions,
     pi_memory_problems,
     replug_mode,
     replug_problem,
@@ -430,3 +431,27 @@ def test_saved_agent_logs_never_leave_the_destination(tmp_path):
     assert sorted(p.name for p in saved) == ["termihub-agent-evil.log", "termihub-agent-ok.log"]
     assert all(p.parent == tmp_path / "out" for p in saved)
     assert not (tmp_path / "termihub-agent-evil.log").exists()
+
+
+def test_stale_walk_definitions_selects_only_the_walk_prefix():
+    definitions = [
+        {"id": "a", "name": "sys-pr-pi-persist-1a2b3c4d"},
+        {"id": "b", "name": "sys-pr-pi-serial-5e6f7a8b"},
+        {"id": "c", "name": "My Pi shell"},
+        {"id": "d", "name": "sys-pr-local-1234"},
+        {"id": "e", "name": "prefix sys-pr-pi-later"},
+        {"id": "f", "name": "SYS-PR-PI-upper"},
+        {"id": "g", "name": "sys-pr-pi"},
+        {"name": "sys-pr-pi-no-id"},
+        {"id": "h"},
+        {"id": "i", "name": None},
+    ]
+    assert stale_walk_definitions(definitions) == [
+        ("a", "sys-pr-pi-persist-1a2b3c4d"),
+        ("b", "sys-pr-pi-serial-5e6f7a8b"),
+    ]
+
+
+def test_stale_walk_definitions_empty():
+    assert stale_walk_definitions([]) == []
+    assert stale_walk_definitions([{"id": "x", "name": "work"}]) == []
