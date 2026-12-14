@@ -38,7 +38,7 @@ from termihub_harness.product_run.raspberry_pi import (
     serial_trace_lines,
     sha256_of_line,
     ssh_argv,
-    sysfs_command,
+    port_command,
     top_screen_problems,
     trace_filter_command,
     trace_filter_removal_command,
@@ -193,13 +193,20 @@ def test_resolve_command_reads_sysfs_only():
     assert "unbind" not in command and " bind" not in command and "tee" not in command
 
 
-RESOLVED = "usb=3-1\nvid=0403\npid=6001\nserial=AB5Y7R0A\nclass=00\nsudo=yes\n"
+def test_resolve_command_names_the_hub_port():
+    # The device's own sysfs entry (and its `port` link) goes away once the
+    # port is disabled, so the port's `disable` file is resolved up front.
+    assert 'readlink -f "$u/port/disable"' in resolve_command("/dev/ttyUSB0")
+
+
+PORT = "/sys/devices/platform/axi/1000120000.pcie/1f00300000.usb/xhci-hcd.1/usb3/3-0:1.0/usb3-port1/disable"
+RESOLVED = f"usb=3-1\nvid=0403\npid=6001\nserial=AB5Y7R0A\nclass=00\nport={PORT}\nsudo=yes\n"
 
 
 def test_parse_resolve_and_allow():
     info = parse_resolve(RESOLVED)
     assert info == {"usb": "3-1", "vid": "0403", "pid": "6001", "serial": "AB5Y7R0A",
-                    "class": "00", "sudo": "yes"}
+                    "class": "00", "port": PORT, "sudo": "yes"}
     assert replug_problem(info) is None
     assert replug_problem(info, vendor="0403") is None
 
@@ -207,7 +214,9 @@ def test_parse_resolve_and_allow():
 @pytest.mark.parametrize(
     "change,needle",
     [({"usb": "3-1:1.0"}, "plain USB device"), ({"usb": "usb3"}, "plain USB device"),
-     ({"class": "09"}, "hub"), ({"vid": ""}, "vendor id"), ({"sudo": "no"}, "sudo")],
+     ({"class": "09"}, "hub"), ({"vid": ""}, "vendor id"), ({"sudo": "no"}, "sudo"),
+     ({"port": ""}, "hub port"), ({"port": "/sys/bus/usb/drivers/usb/unbind"}, "hub port"),
+     ({"port": PORT + "; reboot"}, "hub port")],
 )
 def test_replug_refusals(change, needle):
     info = {**parse_resolve(RESOLVED), **change}
@@ -218,14 +227,18 @@ def test_replug_refuses_another_vendor():
     assert "not the listed" in replug_problem(parse_resolve(RESOLVED), vendor="10c4")
 
 
-def test_sysfs_command():
-    assert sysfs_command("unbind", "3-1.2") == (
-        "echo 3-1.2 | sudo -n tee /sys/bus/usb/drivers/usb/unbind >/dev/null"
-    )
+def test_port_command_disables_and_enables_the_hub_port():
+    # #7509: a hub-port disable/enable re-enumerates the adapter with a USB
+    # reset, like a pulled cable. A driver unbind/bind does not reset it, and
+    # the FT232R then drops the first packet written after the "replug".
+    assert port_command("disable", PORT) == f"echo 1 | sudo -n tee {PORT} >/dev/null"
+    assert port_command("enable", PORT) == f"echo 0 | sudo -n tee {PORT} >/dev/null"
     with pytest.raises(ValueError):
-        sysfs_command("remove", "3-1")
+        port_command("unbind", PORT)
     with pytest.raises(ValueError):
-        sysfs_command("bind", "3-1; reboot")
+        port_command("disable", "/sys/bus/usb/drivers/usb/unbind")
+    with pytest.raises(ValueError):
+        port_command("enable", PORT + "; reboot")
 
 
 def _fake_run(outputs: list[str], calls: list[list[str]]):
@@ -236,15 +249,15 @@ def _fake_run(outputs: list[str], calls: list[list[str]]):
     return run
 
 
-def test_pi_usb_replug_unbinds_binds_and_restores(monkeypatch):
+def test_pi_usb_replug_disables_enables_the_port_and_restores(monkeypatch):
     calls: list[list[str]] = []
     monkeypatch.setattr(subprocess, "run", _fake_run([RESOLVED], calls))
     replug = PiUsbReplug(PI, "/dev/ttyUSB0")
     assert replug.probe(vendor="0403") is None and replug.usb == "3-1"
     replug.unplug()
-    assert calls[-1][-1].endswith("/usb/unbind >/dev/null")
-    replug.restore()  # a step failed while unplugged: bind it again
-    assert calls[-1][-1].endswith("/usb/bind >/dev/null")
+    assert calls[-1][-1] == f"echo 1 | sudo -n tee {PORT} >/dev/null"
+    replug.restore()  # a step failed while unplugged: enable the port again
+    assert calls[-1][-1] == f"echo 0 | sudo -n tee {PORT} >/dev/null"
     count = len(calls)
     replug.restore()  # nothing to undo
     assert len(calls) == count
