@@ -24,7 +24,8 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { GATE_JOB_ID, parseWorkflowJobs } from "./pr-gate.mjs";
+import { GATE_JOB_ID } from "./pr-gate.mjs";
+import { parseWorkflowJobs } from "./workflow-yaml.mjs";
 import { LANES } from "./scheduled-lanes.mjs";
 
 const WORKFLOWS = path.resolve(
