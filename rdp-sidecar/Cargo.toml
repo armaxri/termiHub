@@ -43,31 +43,31 @@ path = "src/main.rs"
 # their releases. Versions verified to resolve + compile in this excluded graph
 # (#1747 / #1725 spike).
 ironrdp-connector = "0.12"
-ironrdp-session = "0.13"
-ironrdp-graphics = "0.11"
-ironrdp-pdu = "0.11"
+ironrdp-session = "0.14"
+ironrdp-graphics = "0.11.1"
+ironrdp-pdu = "0.11.1"
 ironrdp-core = "0.3"
 # Display Control Virtual Channel (MS-RDPEDISP) for dynamic resize (#1755):
 # `ironrdp-dvc` provides the drdynvc static channel that carries DVCs, and
 # `ironrdp-displaycontrol` the monitor-layout resize processor that rides it.
-ironrdp-dvc = "0.10"
-ironrdp-displaycontrol = "0.10"
+ironrdp-dvc = "0.10.1"
+ironrdp-displaycontrol = "0.11"
 # Clipboard redirection static channel (MS-RDPECLIP) for bidirectional text
 # clipboard bridging (#1756): the CLIPRDR SVC processor plus its
 # `CliprdrBackend` integration seam.
-ironrdp-cliprdr = "0.9"
+ironrdp-cliprdr = "0.9.1"
 # Device redirection static channel (MS-RDPEFS) for drive redirection (#1757):
 # the RDPDR SVC processor plus its `RdpdrBackend` filesystem-IRP integration
 # seam. MS-RDPEFS requires the `rdpsnd` channel to be co-advertised for the
 # server to talk back to rdpdr, so `ironrdp-rdpsnd` is registered alongside it
 # (and plays audio, #1764).
-ironrdp-rdpdr = "0.9"
-ironrdp-rdpsnd = "0.11"
+ironrdp-rdpdr = "0.9.1"
+ironrdp-rdpsnd = "0.11.1"
 # `ironrdp-svc`'s `SvcMessage` is the return type of the `RdpdrBackend`
 # filesystem-IRP handlers (#1757).
-ironrdp-svc = "0.10"
+ironrdp-svc = "0.10.1"
 ironrdp-tokio = { version = "0.12", features = ["reqwest"] }
-ironrdp-tls = { version = "0.3", default-features = false, features = [
+ironrdp-tls = { version = "0.3.1", default-features = false, features = [
     "rustls-ring",
 ] }
 
@@ -243,28 +243,17 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring"]
 # line and features), so no new crate.
 socket2 = { version = "0.5", features = ["all"] }
 
-# Vendored forks of four IronRDP crates (three re-based onto the current releases
-# for #5117, ironrdp-session forked for #6284), patched in the same way as
-# `vendor/vnc-rs` is patched into the main app (#1714). Each carries only fixes upstream has not released yet; drop a
-# fork once a released crate carries its fix. Patching crates-io redirects every
-# `ironrdp-*` crate's dependency on the crate to the fork. This lives in the
+# Vendored fork of one IronRDP crate, patched in the same way as `vendor/vnc-rs`
+# is patched into the main app (#1714). It carries only a fix upstream has not
+# released; drop it once a released crate carries the fix. The ironrdp-pdu,
+# ironrdp-session and ironrdp-rdpsnd forks retired with the 2026-12-11 releases,
+# which contain every delta they carried (#5139). Patching crates-io redirects
+# every `ironrdp-*` crate's dependency on the crate to the fork. This lives in the
 # workspace-EXCLUDED sidecar graph with its own Cargo.lock, so it never touches
 # the desktop app's dependency graph. The register is `vendor/vendored-forks.json`;
-# each fork's README.md says exactly what changed vs upstream.
+# the fork's README.md says exactly what changed vs upstream.
 [patch.crates-io]
-# ironrdp-rdpsnd 0.11.0 + the Training Confirm's wPackSize (upstream f86e3c49,
-# #4923): GNOME Remote Desktop rejects 0.11.0's 8-byte-short value and then sends
-# no audio.
-ironrdp-rdpsnd = { path = "vendor/ironrdp-rdpsnd" }
-# ironrdp-pdu 0.11.0 + licensing secrets withheld from `Debug` (upstream
-# 5c4dcfa7, #4923), so a debug/trace sidecar log can be shared.
-ironrdp-pdu = { path = "vendor/ironrdp-pdu" }
-# ironrdp-session 0.13.0 + the VirtualBox VRDP pointer shape update kept whole
-# instead of split at its 24-byte totalLength (session half of upstream 6cdd9cc2,
-# #6284; the pdu half is in the ironrdp-pdu fork).
-ironrdp-session = { path = "vendor/ironrdp-session" }
-# ironrdp-rdpdr 0.9.0 + the drive DeviceData as 8-bit characters (upstream
-# 4cd9d4506, #4923; 0.9.0's UTF-16LE shows on Windows as the first letter only)
-# and, fork-only, Device I/O Requests with an unknown MajorFunction completed
-# instead of ending the session (#5124).
+# ironrdp-rdpdr 0.9.1 + Device I/O Requests with an unknown MajorFunction
+# completed instead of ending the session (#5124, fork-only). The 8-bit drive
+# DeviceData (upstream 4cd9d4506 / 16866d127) is in 0.9.1 (#5139).
 ironrdp-rdpdr = { path = "vendor/ironrdp-rdpdr" }

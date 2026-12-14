@@ -46,6 +46,7 @@
 use std::time::Duration;
 
 use crate::connection::SerialPortAdvisory;
+use crate::session::serial_trace::TtyQueueDepths;
 
 /// How long [`busy_port_owner`] may look for the program holding a port.
 pub const OWNER_LOOKUP_BUDGET: Duration = Duration::from_millis(750);
@@ -102,6 +103,35 @@ impl SerialPortLock {
                 error = %std::io::Error::last_os_error(),
                 "TIOCEXCL refused; the port keeps its advisory lock only"
             );
+        }
+    }
+}
+
+impl SerialPortLock {
+    /// The tty's queue depths now (#7509), for the serial first-bytes trace.
+    /// The queues belong to the tty, so the lock's own descriptor reads the
+    /// same ones as the session's. `None` where the platform does not tell.
+    pub fn queue_depths(&self) -> Option<TtyQueueDepths> {
+        #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+        {
+            use std::os::fd::AsRawFd;
+            let fd = self.fd.as_raw_fd();
+            let mut unread: libc::c_int = 0;
+            let mut unsent: libc::c_int = 0;
+            // SAFETY: the descriptor is open for the lifetime of `self`; both
+            // ioctls write one `int` through the valid pointer given.
+            let ok = unsafe {
+                libc::ioctl(fd, libc::FIONREAD as _, &mut unread) == 0
+                    && libc::ioctl(fd, libc::TIOCOUTQ as _, &mut unsent) == 0
+            };
+            ok.then(|| TtyQueueDepths {
+                unread: u32::try_from(unread).unwrap_or(0),
+                unsent: u32::try_from(unsent).unwrap_or(0),
+            })
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
+        {
+            None
         }
     }
 }

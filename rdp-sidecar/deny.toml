@@ -92,8 +92,8 @@ private = { ignore = true }
 #
 # In-tree path crates have no external source, so neither this check nor the
 # advisories gate sees them: termihub-core (../core, first-party) and the
-# vendored forks rdp-sidecar/vendor/ironrdp-{rdpsnd,pdu,rdpdr}. The forks'
-# upstream drift and advisories are monitored through vendor/vendored-forks.json.
+# vendored fork rdp-sidecar/vendor/ironrdp-rdpdr. The fork's upstream drift and
+# advisories are monitored through vendor/vendored-forks.json.
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]

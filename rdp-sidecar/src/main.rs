@@ -42,15 +42,15 @@ mod monitors;
 mod nla;
 mod panic_report;
 #[cfg(test)]
-mod pdu_fork_tests;
+mod pdu_regression_tests;
 mod rdp;
 #[cfg(test)]
-mod rdpsnd_fork_tests;
+mod rdpsnd_regression_tests;
 mod redirect;
 mod resize_gate;
 mod sandbox;
 #[cfg(test)]
-mod session_fork_tests;
+mod session_regression_tests;
 
 use anyhow::{bail, Context, Result};
 use termihub_core::backends::rdp_sidecar::protocol::SidecarMessage;

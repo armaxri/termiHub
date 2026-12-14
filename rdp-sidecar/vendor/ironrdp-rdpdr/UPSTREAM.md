@@ -53,8 +53,17 @@ be retired (termiHub #4125).
   The fork follows master: change 1 now sends UTF-8, and matches master for drive announces
   again.
 
-- **Base:** upstream `ironrdp-rdpdr` `0.9.0`, tag `ironrdp-rdpdr-v0.9.0`, commit
-  `b13befa0db86f48f523a0b2b007e399f9811e0ec` (until #5117: `0.7.0`, tag
+- **Update 2026-12-14 (#5139): re-based onto 0.9.1.** `ironrdp-rdpdr` 0.9.1 (2026-12-11)
+  contains `4cd9d4506` and `16866d127`, so the 8-bit, UTF-8 `DeviceData` is no longer a fork
+  delta. 0.9.1 still fails to decode a Device I/O Request with an unknown MajorFunction
+  (`DeviceIoRequest::decode` calls `MajorFunction::try_from(..)?`), and so does master
+  `0db28d5d`, so the fork is re-based onto 0.9.1 with that one delta (#5124, now change 1 in
+  `README.md`). It is the only change left to submit upstream; see
+  [Retiring the fork](#retiring-the-fork).
+
+- **Base:** upstream `ironrdp-rdpdr` `0.9.1`, tag `ironrdp-rdpdr-v0.9.1`, commit
+  `e16c983308897170cb5f70053d9afa5122499753` (until #5139: `0.9.0`, commit
+  `b13befa0db86f48f523a0b2b007e399f9811e0ec`; until #5117: `0.7.0`, tag
   `ironrdp-rdpdr-v0.7.0`, commit `11a0810cfbbabd8b8023875a05e3041216d4b01b`).
 - **Upstream state (checked 2026-10-06, master `38b074e4befe`):** the bug is already fixed on
   master, unreleased. `PreferredDosName::for_drive` arrived in
@@ -193,13 +202,14 @@ package are packaging only and are **not** part of the submission (see `README.m
 
 ## Retiring the fork
 
-Once an `ironrdp-rdpdr` release contains `4cd9d4506` and `16866d127` (8-bit `DeviceData`, UTF-8
-outside ASCII):
+`ironrdp-rdpdr` 0.9.1 contains `4cd9d4506` and `16866d127` (8-bit `DeviceData`, UTF-8 outside
+ASCII); the fork carries only the unknown-MajorFunction completion (#5124). Once a release has
+that too:
 
 1. Check that the release completes a Device I/O Request with an unknown MajorFunction instead
    of failing to decode it (`unknown_major_function_irp_is_completed_and_the_channel_keeps_serving`
-   in `rdp-sidecar/src/rdp.rs` shows it). If it still fails, report it upstream and keep the fork
-   re-based on that release with change 2 alone until it is fixed.
+   in `rdp-sidecar/src/rdp.rs` shows it). If it still fails, keep the fork re-based on that
+   release with the #5124 delta alone.
 2. Otherwise remove the `ironrdp-rdpdr` entry from `[patch.crates-io]` in `rdp-sidecar/Cargo.toml`,
    bump the sidecar's other `ironrdp-*` dependencies if that release needs newer siblings, and run
    `cargo update -p ironrdp-rdpdr` in `rdp-sidecar/`.

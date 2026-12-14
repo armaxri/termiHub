@@ -51,6 +51,14 @@ pub(super) fn handle_session_reconnect_notification<R: Runtime>(
         status = ?notification.status,
         "agent session reconnecting in place"
     );
+    // The reopened port starts its first bytes over (#7509), so the desktop's
+    // hops are traced again (keyed by the remote session, as on create).
+    if matches!(
+        notification.status,
+        SessionReconnectStatus::Reconnected { .. }
+    ) {
+        termihub_core::session::serial_trace::sessions().begin(&notification.session_id);
+    }
     let app = app_handle.clone();
     let agent_id = agent_id.to_string();
     // Not app-owned (#3105): one-shot fold for a single agent notification.

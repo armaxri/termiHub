@@ -38,7 +38,13 @@
 //!   host sent back right after it. `#6364 ssh mitigation:` lines (both
 //!   grids, then each) say whether the nudged session lost a byte, and how
 //!   often the shell printed the nudge as text (its ConPTY did not take it
-//!   as a key-up).
+//!   as a key-up). Two knobs serve the stress dispatch of the Windows SSH
+//!   Host lane (#6364): `TERMIHUB_RESIZE_INPUT_SSH_WAITS_MS` (comma list)
+//!   replaces the app-like grid's waits, and
+//!   `TERMIHUB_RESIZE_INPUT_SSH_LOAD=sftp-transfer` runs a large SFTP upload
+//!   to the same sshd during both measured sessions (`common/sftp_load.rs`),
+//!   as the nightly's transfer did; a `#6364 ssh load:` line says what it
+//!   moved.
 //!
 //! Each prints its report (`--show-output`) and fails when a round lost bytes
 //! or got no answer. Opt-in with `TERMIHUB_RESIZE_INPUT_REPRO=1`; the Windows
@@ -53,6 +59,10 @@ mod resize_input;
 #[cfg(all(windows, feature = "local-shell"))]
 #[path = "common/raw_conpty.rs"]
 mod raw_conpty;
+
+#[cfg(feature = "ssh")]
+#[path = "common/sftp_load.rs"]
+mod sftp_load;
 
 use resize_input::{enabled_rounds, run_rounds, wait_ready, Output, Report, Session};
 
@@ -672,6 +682,84 @@ mod ssh {
     /// rarer than locally (one resize in eight) needs more rounds to show.
     const APP_ROUNDS_FACTOR: usize = 4;
 
+    /// Replaces [`APP_WAITS_MS`] (comma-separated milliseconds), e.g. `250`
+    /// to type only where the nightly typed (#6364 stress dispatch).
+    const SSH_WAITS_ENV: &str = "TERMIHUB_RESIZE_INPUT_SSH_WAITS_MS";
+
+    /// The prefix of the load's lines: what the concurrent SFTP upload moved
+    /// while a session was measured (#6364).
+    const SSH_LOAD_PREFIX: &str = "#6364 ssh load:";
+
+    /// The waits in `value` (the [`SSH_WAITS_ENV`] value), or the default
+    /// [`APP_WAITS_MS`] when it is unset or blank. A value that is not a
+    /// comma list of milliseconds up to 10 s is refused.
+    fn parse_waits(value: Option<&str>) -> Result<Vec<u64>, String> {
+        let Some(text) = value.map(str::trim).filter(|t| !t.is_empty()) else {
+            return Ok(APP_WAITS_MS.to_vec());
+        };
+        text.split(',')
+            .map(|part| match part.trim().parse::<u64>() {
+                Ok(ms) if ms <= 10_000 => Ok(ms),
+                _ => Err(format!(
+                    "{SSH_WAITS_ENV}={text:?}: expected a comma list of milliseconds (0..=10000)"
+                )),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn waits_default_to_the_app_grid_and_take_a_comma_list() {
+        assert_eq!(parse_waits(None).unwrap(), APP_WAITS_MS.to_vec());
+        assert_eq!(parse_waits(Some(" ")).unwrap(), APP_WAITS_MS.to_vec());
+        assert_eq!(parse_waits(Some("250")).unwrap(), vec![250]);
+        assert_eq!(
+            parse_waits(Some("200, 250,300")).unwrap(),
+            vec![200, 250, 300]
+        );
+        assert!(parse_waits(Some("250ms")).is_err());
+        assert!(parse_waits(Some("20000")).is_err());
+    }
+
+    #[test]
+    fn the_load_is_sftp_transfer_or_none() {
+        use crate::sftp_load::wants_sftp_load;
+        assert_eq!(wants_sftp_load(None), Ok(false));
+        assert_eq!(wants_sftp_load(Some("none")), Ok(false));
+        assert_eq!(wants_sftp_load(Some("sftp-transfer")), Ok(true));
+        assert!(wants_sftp_load(Some("sftp")).is_err());
+    }
+
+    #[test]
+    fn the_load_uploads_into_the_scratch_home_when_there_is_one() {
+        use crate::sftp_load::{remote_path, REMOTE_NAME};
+        assert_eq!(remote_path(None), REMOTE_NAME);
+        assert_eq!(remote_path(Some("")), REMOTE_NAME);
+        assert_eq!(
+            remote_path(Some("/tmp/h/")),
+            format!("/tmp/h/{REMOTE_NAME}")
+        );
+    }
+
+    /// What one stress dispatch asked for (#6364): the app-like grid's
+    /// waits and whether the SFTP load runs.
+    #[derive(Clone)]
+    struct Knobs {
+        waits: Vec<u64>,
+        sftp_load: bool,
+    }
+
+    impl Knobs {
+        fn from_env() -> Self {
+            let waits = parse_waits(std::env::var(SSH_WAITS_ENV).ok().as_deref())
+                .unwrap_or_else(|e| panic!("{e}"));
+            let sftp_load = crate::sftp_load::wants_sftp_load(
+                std::env::var(crate::sftp_load::LOAD_ENV).ok().as_deref(),
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+            Self { waits, sftp_load }
+        }
+    }
+
     /// The login shell over SSH twice (#6364): without the resize nudge (the
     /// control, which may lose bytes on a Windows OpenSSH host into Git Bash)
     /// and as the app connects (the nudge behind each `window-change` when
@@ -688,9 +776,10 @@ mod ssh {
             return;
         };
         let sshd = require_native_sshd!();
+        let knobs = Knobs::from_env();
         probe(&sshd).await;
-        let control = measure(&sshd, SshResizeNudge::Off, rounds).await;
-        let production = measure(&sshd, SshResizeNudge::Detect, rounds).await;
+        let control = measure(&sshd, SshResizeNudge::Off, rounds, &knobs).await;
+        let production = measure(&sshd, SshResizeNudge::Detect, rounds, &knobs).await;
         let group = |reports: &[&Report]| Group {
             tally: reports
                 .iter()
@@ -719,10 +808,15 @@ mod ssh {
             line("app-like grid", &[&control.app], &[&production.app]),
         ];
         let leaked = production.leaked;
-        let trailer = format!(
+        let mut trailer = format!(
             "{}\n{SSH_MITIGATION_PREFIX} nudge text echoed by the shell: {leaked} time(s)",
             lines.join("\n")
         );
+        for (name, load) in [("control", &control.load), ("production", &production.load)] {
+            if let Some(load) = load {
+                trailer.push_str(&format!("\n{SSH_LOAD_PREFIX} {name}: {load}"));
+            }
+        }
         assert_whole(
             &[
                 (control.grid, false),
@@ -747,6 +841,8 @@ mod ssh {
         /// The app-like grid ([`ResizeKind::App`] at [`APP_WAITS_MS`]).
         app: Report,
         leaked: usize,
+        /// What the concurrent SFTP upload moved, when it ran.
+        load: Option<String>,
     }
 
     /// A connected shell session and its collected output.
@@ -772,13 +868,29 @@ mod ssh {
         Connected { ssh, output }
     }
 
-    async fn measure(sshd: &common::NativeSshd, nudge: SshResizeNudge, rounds: usize) -> Measured {
+    async fn measure(
+        sshd: &common::NativeSshd,
+        nudge: SshResizeNudge,
+        rounds: usize,
+        knobs: &Knobs,
+    ) -> Measured {
         let label = match nudge {
             SshResizeNudge::Off => "ssh login shell, no nudge (control)",
             SshResizeNudge::Detect => "ssh login shell, as the app connects",
         };
         let Connected { mut ssh, output } = connect(sshd, nudge).await;
         let all = output.clone();
+        let load = if knobs.sftp_load {
+            let load = crate::sftp_load::SftpLoad::start(
+                sshd.key_config(),
+                crate::sftp_load::remote_path(sshd.scratch_home.as_deref()),
+            );
+            // Let the upload get going before the first round.
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            Some(load)
+        } else {
+            None
+        };
         let (grid, app) = tokio::task::block_in_place(|| {
             let write = |data: &[u8]| ssh.write(data).expect("write to the shell");
             let resize = |cols: u16, rows: u16| ssh.resize(cols, rows).expect("resize");
@@ -798,13 +910,27 @@ mod ssh {
                 &session,
                 rounds * APP_ROUNDS_FACTOR,
                 &[ResizeKind::App],
-                &APP_WAITS_MS,
+                &knobs.waits,
             );
             (grid, app)
         });
+        let load = match load {
+            Some(load) => {
+                let tally = load.stop().await;
+                let line = tally.describe();
+                println!("{SSH_LOAD_PREFIX} {label}: {line}");
+                Some(line)
+            }
+            None => None,
+        };
         ssh.disconnect().await.expect("disconnect cleanly");
         let leaked = all.text().matches(NUDGE_TEXT).count();
-        Measured { grid, app, leaked }
+        Measured {
+            grid,
+            app,
+            leaked,
+            load,
+        }
     }
 
     /// What the host made of a resize, in a session of its own (no nudge),

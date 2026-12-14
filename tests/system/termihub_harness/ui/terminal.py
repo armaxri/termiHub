@@ -7,6 +7,7 @@ mix this in alongside :class:`~termihub_harness.SystemTest`.
 
 from __future__ import annotations
 
+import os
 import sys
 from typing import TYPE_CHECKING, Callable, Optional, TypeVar
 
@@ -51,6 +52,11 @@ def terminal_tail(text: str, lines: int = TAIL_LINES) -> str:
 #: a contended worker the wait's own contended deadline applies instead.
 RETYPE_AFTER = 8.0
 
+#: Set to ``1`` to turn the retype off (the stress-repeat job, #6361): an MSYS
+#: line is then typed once with the full timeout, like every other line, so a
+#: lost key fails the test instead of being typed past.
+NO_RETYPE_ENV = "TERMIHUB_STRESS_NO_RETYPE"
+
 T = TypeVar("T")
 
 
@@ -93,8 +99,14 @@ def type_until_shown(
     other lost input is a bug to diagnose, not to retype past: those lines are
     typed once and fail visibly, with the app log's ``Sending input`` line
     recording the bytes written.
+
+    With :data:`NO_RETYPE_ENV` set the line is typed once and waited for with
+    the full ``timeout``, so every loss fails (the stress-repeat job counts
+    them).
     """
     send()
+    if os.environ.get(NO_RETYPE_ENV) == "1":
+        return shown(timeout)
     try:
         return shown(RETYPE_AFTER)
     except AssertionError as exc:
