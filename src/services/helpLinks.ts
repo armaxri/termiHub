@@ -16,14 +16,14 @@ import type { Platform } from "@/utils/platform";
 /** The project's repository. */
 export const REPO_URL = "https://github.com/armaxri/termiHub";
 
-/** The README's usage guide: the documentation a user can read without a checkout. */
+/** The README's usage guide, which links every user doc: readable without a checkout. */
 export const DOCS_URL = `${REPO_URL}#usage-guide`;
 
 /**
- * The README's serial troubleshooting entries, among them the udev rule that
+ * The serial guide's troubleshooting entries (`docs/serial.md`), among them the udev rule that
  * keeps ModemManager off a USB serial adapter (#7440, #7497).
  */
-export const SERIAL_TROUBLESHOOTING_URL = `${REPO_URL}#serial-troubleshooting`;
+export const SERIAL_TROUBLESHOOTING_URL = `${REPO_URL}/blob/main/docs/serial.md#serial-troubleshooting`;
 
 /** Every release, for a build that has no release page of its own. */
 export const RELEASES_URL = `${REPO_URL}/releases`;
