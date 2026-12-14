@@ -26,9 +26,8 @@ So budget **~5 GB per checkout** — a primed-but-untested checkout starts at
 3.3 GB and grows toward 5 GB as soon as its suites run. Five parallel checkouts
 need ~25 GB of free disk, ten need ~50 GB.
 
-> Without the `[profile.dev]` setting these were **6.7 GB / 9.4 GB** — Cargo's
-> default `debug = true` emits full DWARF for every crate in the dependency
-> graph ([#1537](https://github.com/armaxri/termiHub/issues/1537)).
+> Cargo's default `debug = true` would emit full DWARF for every crate in the
+> dependency graph and roughly double these sizes.
 >
 > `debug = 0` is a deliberate trade: dev/test builds emit **no debug info**, so
 > a panic backtrace names its frames but gives **no file/line for them**. The
@@ -67,8 +66,7 @@ cp default.dev.local.json dev.local.json
 | `test_port_offset` | `0`        | Integer added to **every** published / looked-up test infrastructure port. Keep it a multiple of `1000` and unique per checkout so port ranges never overlap. |
 
 Every key is optional. An **omitted** key (or no `dev.local.json` at all) falls
-back to the default above — which reproduces the historical single-checkout
-behaviour exactly (project `termihub`, ports `2201…`, etc.), so CI and a lone
+back to the default above, which is the single-checkout setup (project `termihub`, ports `2201…`, etc.), so CI and a lone
 checkout need no config.
 
 ## Recommended per-checkout values
@@ -115,14 +113,11 @@ Prefer **`./scripts/dev.sh`**. It is the only one that also starts this
 checkout's `dev_agent_port` `sshd` and registers the dev-agent connection, frees
 a stale `dev_port`, and takes a one-off port override (`./scripts/dev.sh 1499`).
 
-`pnpm tauri dev` is isolated by construction rather than by convention
-([#1588](https://github.com/armaxri/termiHub/issues/1588)): it routes through
+`pnpm tauri dev` is isolated by construction rather than by convention: it routes through
 `scripts/internal/tauri.mjs`, which resolves `dev_port` and merges a matching
 `build.devUrl` over the static `http://localhost:1420` in `tauri.conf.json`.
 Both halves have to agree — Vite binds the port, Tauri loads the URL — so the
-wrapper and `vite.config.ts` read the same resolver. Before that, `pnpm tauri dev`
-bound **1420 in every checkout**, silently squatting on checkout 0's dev server;
-it only ever failed loudly when something already held the port.
+wrapper and `vite.config.ts` read the same resolver.
 
 ## What is isolated, and how
 
@@ -135,9 +130,8 @@ every entry point honours. The resolver lives in three mirrored forms:
   serial device paths, and `TERMIHUB_TAURI_DRIVER_PORT`. It is POSIX-sh only, so
   it can be sourced from **bash or zsh** (the macOS default shell) with the same
   result — `source "$(git rev-parse --show-toplevel)/scripts/internal/dev-local-env.sh"`
-  from an interactive zsh works. Before #5144 zsh aborted on a bash-only
-  `${!var}` with `bad substitution`, leaving every port at dev0's value;
-  `scripts/internal/dev-local-env.test.mjs` now sources it under both shells.
+  from an interactive zsh works;
+  `scripts/internal/dev-local-env.test.mjs` sources it under both shells.
 - **Python:** `termihub_harness.dev_local` — read by the bridge-harness Docker
   fixtures so the harness publishes/looks up the same offset ports and runs
   `compose` under the same project name.

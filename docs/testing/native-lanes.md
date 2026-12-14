@@ -2,11 +2,10 @@
 
 ## Agent-crate Docker Rust tests — nightly `agent-docker-integration` job
 
-Separate from the Python bridge lane above, the agent crate has **Rust**
+Separate from the Python bridge lanes, the agent crate has **Rust**
 real-daemon Docker integration suites: `agent/tests/docker_integration.rs` (7
-tests, including session monitoring of a distroless and a `/proc` container
-from #3871, and browsing files inside a container through its session daemon
-from #3242), `agent/tests/docker_deferred_update_integration.rs` (1 test), and the
+tests, including session monitoring of a distroless and a `/proc` container,
+and browsing files inside a container through its session daemon), `agent/tests/docker_deferred_update_integration.rs` (1 test), and the
 Docker case in `agent/tests/self_update_integration.rs`
 (`active_docker_session_is_never_interrupted`). Each carries a `#[ignore]`, so
 the per-PR `cargo test --workspace` gate ([`code-quality.yml`](../../.github/workflows/code-quality.yml)
@@ -59,7 +58,7 @@ print `SKIPPED:` (or fail under `TERMIHUB_REQUIRE_DOCKER=1`).
 
 The [`integration-fixtures.yml`](../../.github/workflows/integration-fixtures.yml)
 lane (nightly, post-merge on `develop` pushes touching `tests/docker`/`core/tests`/backend
-and core session-plumbing paths — never on a PR since #5461 — and via the release candidate run on every release commit — see
+and core session-plumbing paths, never on a PR, and via the release candidate run on every release commit — see
 [Release integration gate](../contributing.md#release-integration-gate)) brings the
 fixtures up and runs these suites with `TERMIHUB_REQUIRE_DOCKER=1`, so a
 missing fixture reds the lane. It brings up every profile a gated test needs
@@ -129,12 +128,10 @@ The Docker fixtures cannot run on the hosted macOS and Windows runners, so the
   installs Debian bookworm's fish 3.6 (checksum-pinned), makes it the fixture
   user's login shell, runs `native_05b..05d` with
   `TERMIHUB_NATIVE_SSHD_LOGIN_SHELL=fish3` and restores the shell. The test
-  output, with every setup byte, is uploaded as the `fish3-ssh-trace` artifact
-  . The Windows agent
+  output, with every setup byte, is uploaded as the `fish3-ssh-trace` artifact. The Windows agent
   reconnect grade uses the same fixture (see
-  [the agent reconnect grade](system-harness.md#backend-driven-agent-reconnect-across-a-prolonged-transport-drop)). Scheduled runs use
-  `main`'s copy of the workflow, so these jobs start running nightly once this
-  workflow reaches `main`. Until then, dispatch the workflow on a branch.
+  [the agent reconnect grade](system-harness.md#agent-reconnect-across-a-prolonged-transport-drop)). Scheduled runs use
+  `main`'s copy of the workflow; to grade a branch, dispatch the workflow on it.
   Nothing in the recipe lives in the workflow file, so it cannot drift from the
   code it runs.
 
@@ -203,10 +200,8 @@ takes over:
   native target instead of starting containers.
 - Only suites marked `@pytest.mark.native_sshd` (optionally
   `platforms=("darwin",)`) run. Every other test that asks for one of those
-  fixtures is skipped with `SSH suite not ported to the native sshd fixture
-`, which has its own skip budget.
-- `test_ssh_tunnels.py` uses the native fixture on Windows as well (it already
-  did on macOS).
+  fixtures is skipped with `SSH suite not ported to the native sshd fixture`, which has its own skip budget.
+- `test_ssh_tunnels.py` uses the native fixture on macOS and Windows.
 
 **Password login.** An unprivileged sshd cannot check a password. On macOS,
 `--password-login` therefore creates a dedicated local user `termihubssh` with a
@@ -260,7 +255,7 @@ passes them to Git Bash as `C:/...`. The connections run as SYSTEM, so the
 elevated PowerShell fixture lists them (`sessions`, as JSON) and ends them
 (`kill-sessions`, only direct children of its own sshd master; a PID that
 already ended between the two steps is skipped and logged, and the call waits
-until the killed connections have exited, #6353). A connection
+until the killed connections have exited). A connection
 counts when a non-sshd process runs below it and none carries the twin's own
 exec marker.
 
@@ -276,11 +271,10 @@ table, else the PID-prefixed sshd log line that logged the client port), and
 also lists every connection and established server-side socket with its
 creation time. On the runner the master owns every accepted socket and sshd
 keeps its log locked, so the harness pairs the master's connections with its
-sockets in creation order, the order the master accepts and spawns them
-. A wait for the session that times out names the app's ports, the
+sockets in creation order, the order the master accepts and spawns them. A wait for the session that times out names the app's ports, the
 connections seen and the ports mapped to them.
 
-**Deployed agent (#5424 macOS, #5511 Windows).** `remote_agent_fixtures` builds the
+**Deployed agent (macOS and Windows).** `remote_agent_fixtures` builds the
 `--features test-hooks` agent for the host
 (`scripts/internal/build-system-test-agent.sh --host`, into
 `target/system-test-agent/`) and installs it as the fixture user's
@@ -523,8 +517,7 @@ ConPTY repaints its screen.
 
 The [`windows-ssh-host.yml`](../../.github/workflows/windows-ssh-host.yml) lane
 runs the recipe once per shell: nightly, on manual dispatch, and post-merge on
-`develop` pushes that touch the deploy/connect paths (never on a PR). Like the other nightly lanes, its schedule only starts
-once the workflow is on `main`. Off Windows, or without
+`develop` pushes that touch the deploy/connect paths (never on a PR). Off Windows, or without
 `TERMIHUB_WINDOWS_SSH_DEFAULT_SHELL`, the tests print `SKIPPED:` and pass.
 
 ## Linux polkit D-Bus path
@@ -616,7 +609,7 @@ build leaves), which must read as absent, not block a switch, and be replaced
 when the same account is saved (both the dev-build and the release item
 policy). An update test re-signs a copy of the test binary ad-hoc (a new code
 directory hash, as every ad-hoc signed update has; a release signed with the stable identity
-of #5545 keeps its designated requirement instead) and runs one ignored
+keeps its designated requirement instead) and runs one ignored
 helper test in it: the copy cannot read what the original saved, gets the
 recovery message, and saves over it. They disable keychain user interaction,
 so no access prompt appears.
@@ -634,7 +627,7 @@ see [OS credential stores in the harness](#os-credential-stores-in-the-harness).
 [`test_os_credential_store.py`](../../tests/system/tests/test_os_credential_store.py)
 drives the built app through its UI and reads the OS credential store directly
 with [`termihub_harness/os_store.py`](../../tests/system/termihub_harness/os_store.py).
-It replaced the guided-manual checks MT-CRED-01/02/03 (a saved password lands in
+It grades MT-CRED-01/02/03 (a saved password lands in
 the OS store under the app's service and account `<connection-id>:password`)
 and MT-CRED-18 (a backup restore imports its credentials after the startup swap
 and leaves no `termiHub-backup-restore` seal key; a failed swap, forced by
@@ -733,10 +726,11 @@ outage: the test skips with a `network unavailable: cannot reach …` reason,
 the one skip `tests/system/skip-allowlist.d/` admits for this module. Any other answer is
 graded, so a 404 (a deleted index, a wrong default URL) fails the lane.
 
-The default index URL points at `main`. Until `main` ships plugin discovery
-(the test asks `main` for its `plugin_index.rs`), a develop or release-candidate
-grade loads the same index path from `develop` through the custom index URL
-setting; once `main` ships it, the default index must load from `main`.
+The default index URL points at `main`. While `main` does not ship plugin
+discovery yet (the test asks `main` for its `plugin_index.rs`), a develop or
+release-candidate grade loads the same index path from `develop` through the
+custom index URL setting; once `main` ships it, the default index must load from
+`main`.
 
 ## Real OS input grades
 
@@ -764,23 +758,20 @@ On the macOS and Windows legs of the nightly lane the three suites run in a
 step of their own at `-n 1`, after the bulk step's two-worker session has
 exited. Global input goes to whatever window is in front, and every test
 app is pinned always-on-top at the same spot, so under two workers the
-other worker's app took the foreground: the tab tear-off released its tab onto
-that app and never tore off. The step has its own skip-guard lanes,
+other worker's app could take the foreground and the tab tear-off would release
+its tab onto that app. The step has its own skip-guard lanes,
 `os-input-macos` and `os-input-windows`, and runs even when the bulk step
 failed. Linux needs no split: its bulk lane already runs one worker.
 
 Two guards keep the grades exclusive. An OS-input suite fails, never
-skips, in a session with more than one xdist worker. The develop nightly of
-2026-11-11 ran the suites that way: a scheduled run reads the default branch's
-copy of the workflow, and that copy did not have the split yet. Before every
+skips, in a session with more than one xdist worker. Before every
 calibration, the harness also waits up to 10 s for any other termiHub process
 to exit. That covers an app leaked by an earlier session or a crashed worker,
 a parallel worker's app and an installed termiHub. If one is still alive, the
 grade fails with `ForeignAppAlive`, which names each PID, who launched it and
 whether that pytest process still runs. The guard only reads the process
 table: it never signals a foreign process or sends it input. The
-frontmost-window refusal (`GlobalInjectionRefused`) is unchanged, and it now
-also names a foreign termiHub that holds the foreground.
+frontmost-window refusal (`GlobalInjectionRefused`) also names a foreign termiHub that holds the foreground.
 
 **One failure per environment refusal, no reruns.** The OS-input step
 runs with `--reruns 0`: a grade is honest on its first attempt. Some failures
@@ -823,14 +814,9 @@ came from the OS.
 | [`test_os_input_tearoff.py`](../../tests/system/tests/test_os_input_tearoff.py)     | Tab tear-off across windows: a tab dropped onto another window moves there with its session; torn off onto the desktop it opens under the pointer, clamped onto the work area; the only tab of a secondary window moves that window, or joins main and the window closes                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | [`test_os_input_macos_app.py`](../../tests/system/tests/test_os_input_macos_app.py) | MT-WIN-01..04 (Dock reopen, Cmd+Q, Dock / AppleScript quit and Log Out, as Apple events by PID)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
-The dead-key grade (MT-NIN-15) once lost its Enter on the Windows runner about
-one run in three. It was not the app: the frontend sent every key, the
-Enter included, to the session in order. The grade then shared the step with
-TestPerformance on a second xdist worker, whose 40 PowerShell sessions write
-the runner's shared PSReadLine history. The grade's PowerShell did not run the
-line, and its prompt showed the other app's `echo PERF05-40` (a PSReadLine
-history prediction). Since #5031 the OS-input suites run in
-their own `-n 1` step, and the grade passes there on Windows.
+The OS-input suites run in their own `-n 1` step: a second xdist worker's
+PowerShell sessions share the runner's PSReadLine history, and its history
+predictions would swallow a grade's Enter on Windows.
 
 On a missed calibration move, the Windows and macOS backends name the window
 under the pointer and list every window on the desktop. On macOS the active app
@@ -869,10 +855,9 @@ focus before typing.
 On Linux each OS-input suite starts its own openbox and stops it afterwards. An
 openbox that exited leaves the root window's `_NET_SUPPORTING_WM_CHECK` behind,
 so the harness checks that the window it names still answers before it treats a
-window manager as running. Trusting the root property alone made every suite
-after the first run without a window manager: no click-to-focus, and
-`termihub spawn` could not raise the window. That is why the injected click did
-not move the focus in #4935.
+window manager as running. Trusting the root property alone would run every
+suite after the first without a window manager: no click-to-focus, and
+`termihub spawn` could not raise the window.
 
 MT-LOCAL-08 (macOS key repeat) posts its autorepeat key-downs at the HID tap,
 not to the PID. AppKit drops every autorepeat key-down posted with
@@ -923,8 +908,8 @@ suites grade the two halves:
 | [`test_vnc_file_transfer.py`](../../tests/system/tests/test_vnc_file_transfer.py)       | MT-RD-10 (two files and a folder dropped on a tunnelled VNC session: the overlay names the folder and SSH host, the tree uploads, a second drop keeps both); MT-RD-11/12 (a direct VNC connection's linked SSH file route: picker preselect and host warning, upload, no route after delete, password asked only on action and saved)                                                                                                                       |
 
 MT-NIN-02 (a drop hits the pane under the cursor on a scaled display) runs in
-the `display-grades` job's Linux step at `GDK_SCALE=2`, so devicePixelRatio is 2
-(issue #4997): the synthetic hit-testing grade plus two real XDND drops, one
+the `display-grades` job's Linux step at `GDK_SCALE=2`, so devicePixelRatio is 2:
+the synthetic hit-testing grade plus two real XDND drops, one
 released over the far one of two split panes. The step sets
 `TERMIHUB_EXPECT_DEVICE_PIXEL_RATIO=2`, which fails it if the scale did not
 take, and keeps the XDND partner windows unscaled. Tauri's drop `position` is
@@ -1007,7 +992,7 @@ run them on a Windows machine with two distributions:
 path end to end without a release and without the real updater key. It runs after `develop`
 pushes that touch the updater path and weekly as a scheduled lane (Saturdays, dispatched by
 `scheduled-dispatch.yml`; the heartbeat fails when it has no green `develop` run for 8
-days, see #7308); never per PR.
+days); never per PR.
 
 | Step | What runs                                                                                                                                                                                                                                                                                                                |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

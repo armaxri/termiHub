@@ -15,7 +15,7 @@ The suite (`tests/system/tests/test_performance.py`) covers:
 - **PERF-03**: Terminal input still works with 40 open, and the 41st terminal opens promptly (<5s)
 - **PERF-04**: Cleanup after closing all terminals, log close timing
 
-The JS-heap check from the original WebdriverIO suite is dropped — it read a Chromium-only `performance.memory` metric via `browser.execute`, which the cross-platform bridge has no verb for (tracked back to #800).
+There is no JS-heap check: the only heap metric, `performance.memory`, is Chromium-only, and the cross-platform bridge has no verb for it.
 
 For detailed profiling instructions, baseline metrics, and memory leak detection, see the [Performance Profiling section in Contributing](../contributing.md#performance-profiling).
 

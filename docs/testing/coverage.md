@@ -24,17 +24,15 @@ the Rust tool once with `cargo install cargo-llvm-cov` (it needs the
 
 - The **frontend** vitest gate (`pnpm test:coverage`, thresholds in
   `vitest.config.ts`; in CI the Frontend Tests shards plus the merge job that checks the
-  thresholds once) counts both `.ts` and `.tsx` — the include glob was
-  `src/**/*.ts`, which silently excluded every React component from the
-  percentage; it is now `src/**/*.{ts,tsx}`.
+  thresholds once) counts both `.ts` and `.tsx` (include glob `src/**/*.{ts,tsx}`).
 - CI runs the unified report in the [`coverage.yml`](../../.github/workflows/coverage.yml)
   workflow **nightly on `develop`**, on every push to `main` (release commits) and on
   demand (`gh workflow run coverage.yml --ref <ref>`), and uploads the merged lcov +
-  summary as an artifact. It is not per PR and, since #4119, not per merge to
-  `develop` either: GitHub fires a `schedule` only on the default branch (`main`), so
+  summary as an artifact. It is not per PR and not per merge to
+  `develop`: GitHub fires a `schedule` only on the default branch (`main`), so
   [`scheduled-dispatch.yml`](../../.github/workflows/scheduled-dispatch.yml) dispatches it
-  on `develop` at 07:23 UTC once that file is on `main`, and until then a `develop` push
-  dispatches it when its newest `develop` run is older than 28 h. The job is
+  on `develop` at 07:23 UTC, and a `develop` push dispatches it when its newest
+  `develop` run is older than 28 h. The job is
   **blocking**: a ratchet failure reds the nightly `develop` (or `main`) run, which
   covers every merge since the previous night — bisect the day's merges, not just the
   newest PR.
@@ -76,7 +74,7 @@ component starts gating once its baseline is recorded.
   tests in the Run Tests legs' partition (`scripts/internal/ci-rust-tests.sh` bulk, heavy and
   serial phases under `CI_RUST_TESTS_COVERAGE=1`), so the contention-sensitive and
   live-agent-TCP tests keep their thread caps. The phases run under `cargo llvm-cov nextest`
-  with the nextest `ci` profile (on Linux since #5428), so a hung test fails by name
+  with the nextest `ci` profile, so a hung test fails by name
   within its per-test timeout and the `#[serial(key)]` test groups hold there too. The
   heartbeat names the failing job, so a Windows-only drop reads
   `ratchet drop (Unified Coverage (Windows) / Coverage ratchet)`.
@@ -89,7 +87,7 @@ component starts gating once its baseline is recorded.
   so its process writes no profile and does not count.
 - **Not gated by the ratchet:** the nightly integration overlays and function/branch
   percentages (reported only). The overlays' freshness has its own gate, see
-  [Overlay freshness](#overlay-freshness-gate).
+  [the overlay freshness gate](#overlay-freshness-gate).
 - **Raising the baseline (one command):** when coverage improves — the ratchet prints
   `ok (raise baseline)` / "lock it in" — run
 
@@ -112,8 +110,7 @@ component starts gating once its baseline is recorded.
 
 Paths that only the live-fixture suites reach (`core/tests` against the Docker
 fixtures — SSH/SFTP/telnet/FTP/VNC/RDP backends, reconnect, transfer) never run
-in the unit suite, so without this they would read as uncovered (see
-[#3656](https://github.com/armaxri/termiHub/issues/3656)).
+in the unit suite, so without this they would read as uncovered.
 
 ```mermaid
 flowchart LR
@@ -138,9 +135,9 @@ flowchart LR
   [release coverage summary](#release-coverage-summary-advisory). That artifact
   sits on the candidate run, which the nightly merge step never reads.
 - **Activation:** scheduled runs execute the workflow files of the default
-  branch (`main`), so `scheduled-dispatch.yml`'s cron fires only once that file
-  is on `main`. Until then every `develop` push dispatches this lane when its
-  newest instrumented `develop` run is older than 28 h, and the lane heartbeat
+  branch (`main`), so `scheduled-dispatch.yml`'s cron is what grades `develop`.
+  A `develop` push also dispatches this lane when its newest instrumented
+  `develop` run is older than 28 h, and the lane heartbeat
   fails when none succeeded within 36 h (see
   [Scheduled lanes](../contributing.md#scheduled-lanes-stay-dark-until-they-reach-main)).
 - **Merged:** each `coverage.yml` run fetches the newest instrumented run's
@@ -154,26 +151,11 @@ flowchart LR
   Every file that changed between that commit and the one being reported
   (`git diff --name-only`) keeps its unit-only coverage, because its line numbers
   may have moved. The gap report shows how many were skipped.
-- <a id="overlay-freshness-gate"></a>**Overlay freshness gate:** the
-  `Integration overlay freshness` step (`scripts/internal/overlay-freshness.mjs`)
-  runs after the ratchet. It adds a table to the job summary with each overlay's
-  (fixtures and harness) source sha, age in days, commits behind HEAD, changed
-  files and stale overlay files (count and share). On `develop` the step fails
-  when an overlay is missing or older than **3 days**: its nightly lane went
-  dark. The error names the lane and links its latest run. More than **10 %**
-  of an overlay's files stale is only a warning (an annotation and a
-  highlighted row), never a failure: develop takes hundreds of commits a day,
-  so even a day-old overlay can cross it, and a gate that is red most nights
-  gets ignored. The ratchet's verdict does not change, and the lane heartbeat
-  reports this failure as "integration overlay dark", not "lane broken". On
-  other branches everything only warns. To grade a branch against develop's overlays, run
-  `gh workflow run coverage.yml --ref <branch> -f overlay-branch=develop`.
 - **Reading it:** the Coverage run's job summary shows the unified number
   (unit + integration) and a table of the files with lines covered **only** by
   the integration lane. The `coverage-unified` artifact holds `merged.lcov`
   (unit + integration), `unit.lcov` (unit only), `summary.txt` and
-  `integration-gap.md`. When no instrumented run is available (none yet, or the
-  artifact expired) the report is unit-only and the summary says so.
+  `integration-gap.md`. When no instrumented run is available (the artifact expired) the report is unit-only and the summary says so.
 - **Locally:** `TERMIHUB_INTEGRATION_LCOV=<file> ./scripts/coverage.sh` merges any
   lcov you produced yourself, e.g. with
   `cargo llvm-cov --no-report -p termihub-core --all-features -- --test-threads=1`
@@ -183,12 +165,28 @@ flowchart LR
   [Harness coverage](#harness-coverage-nightly-bridge-harness-lane). The merged
   numbers stay advisory. Only the overlays' freshness is gated.
 
+### Overlay freshness gate
+
+The `Integration overlay freshness` step (`scripts/internal/overlay-freshness.mjs`)
+runs after the ratchet. It adds a table to the job summary with each overlay's
+(fixtures and harness) source sha, age in days, commits behind HEAD, changed
+files and stale overlay files (count and share). On `develop` the step fails
+when an overlay is missing or older than **3 days**: its nightly lane went
+dark. The error names the lane and links its latest run. More than **10 %**
+of an overlay's files stale is only a warning (an annotation and a
+highlighted row), never a failure: develop takes hundreds of commits a day,
+so even a day-old overlay can cross it, and a gate that is red most nights
+gets ignored. The ratchet's verdict does not change, and the lane heartbeat
+reports this failure as "integration overlay dark", not "lane broken". On
+other branches everything only warns. To grade a branch against develop's overlays, run
+`gh workflow run coverage.yml --ref <branch> -f overlay-branch=develop`.
+
 ## Harness coverage (nightly bridge harness lane)
 
 The Python bridge harness (`system-integration.yml`) drives the real app, so it
 reaches frontend components and desktop-backend (`src-tauri`) paths that no unit
-test does. Its Linux leg measures both and feeds the same unified report
-([#3657](https://github.com/armaxri/termiHub/issues/3657)). Advisory, like the
+test does. Its Linux leg measures both and feeds the same unified report.
+Advisory, like the
 fixtures overlay: its numbers gate nothing, and every coverage step is
 `continue-on-error`, so only a failing test can red the lane. A dark (missing or
 over 3 days old) harness overlay reds the Coverage run's
@@ -220,8 +218,7 @@ flowchart LR
   `frontend/<suite>-<window>-<pid>-<id>.json`. When `LLVM_PROFILE_FILE` is set it
   then asks the app to quit normally (`exitApp` → the test-bridge-only
   `test_exit_app` command → `AppHandle::exit(0)`), because a killed process never
-  writes its `.profraw`. The harness waits up to 20 s and then kills it as
-  before. Without the variable, nothing changes.
+  writes its `.profraw`. The harness waits up to 20 s and then kills it. Without the variable, nothing changes.
 - **Report:** `harness-coverage.sh report` converts the dumps to lcov
   ([`istanbul-to-lcov.mjs`](../../scripts/internal/istanbul-to-lcov.mjs):
   repo-relative `src/**` paths, the same shape as vitest's lcov), exports the
@@ -232,8 +229,8 @@ flowchart LR
   frontend was instrumented but no frontend lcov came out, `report` still writes
   the Rust half, then prints a `::error::` annotation, adds a "frontend coverage
   missing" line to the step summary and exits 1. The step stays
-  `continue-on-error`, so the lane is not red, but a Rust-only figure can no
-  longer pass as whole-app.
+  `continue-on-error`, so the lane is not red, but a Rust-only figure cannot pass
+  as whole-app.
 - **When:** scheduled and manually dispatched `system-integration.yml` runs, on
   the Linux leg only. macOS/Windows and the display-critical grades stay
   uninstrumented. The release gate (`release-candidate.yml`) also runs the harness

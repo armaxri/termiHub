@@ -135,9 +135,8 @@ renders when it does.
 
 Component tests drive React directly (`createRoot` + `act` from `"react"`).
 `src/test/setup.ts` sets `IS_REACT_ACT_ENVIRONMENT = true` once for the whole suite;
-do not toggle it per file. Before #3356 the flag was unset, and the resulting
-"not configured to support act(...)" warnings (~1 GB of stderr per run) pushed the
-Windows `Run Tests` CI log past 900 MB.
+do not toggle it per file. Without it every test logs a "not configured to
+support act(...)" warning, enough to grow the CI log by gigabytes.
 
 `src/test/consoleGuard.ts` (installed from the setup file) keeps the log from
 regrowing:

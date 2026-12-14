@@ -3,8 +3,7 @@
 **What it does**: renders the real frontend in headless Chromium at several
 window and sidebar sizes and fails on layout breakage. No baseline images.
 **Use for**: catching CSS that is not loaded, clipped controls, overflow and
-overlapping text before user testing does (#4708–#4711 all reached user
-testing because earlier UI audits read the code but never rendered it).
+overlapping text before user testing does.
 
 ```bash
 pnpm exec playwright install chromium   # once per machine
@@ -55,7 +54,7 @@ screenshots and `index.json` land in `tests/visual/test-results/screens/remote-d
   never collides with `scripts/dev.sh` or with another parallel checkout. Set
   `TERMIHUB_VISUAL_PORT` to override the port. The dev server is used on
   purpose: a lazily imported module's CSS only loads when that module loads,
-  exactly the #4708 failure mode.
+  so a stylesheet that never loads is caught.
 - **Surfaces** (`surfaces.spec.ts`). Each surface runs at 1280x800 (the default
   window), 1024x700 and 800x600 (the minimum window):
   - every Settings category the nav lists, on a fresh start with no connection
@@ -168,23 +167,22 @@ check into that fix's regression guard. After a complete run,
 `globalTeardown.ts` warns about every entry no test used (a GitHub warning
 annotation in CI), because its bug looks fixed. Never add an entry without an
 open issue. `VISUAL_STRICT=1` ignores the list and shows everything it hides.
-`VISUAL_STRICT=4708` ignores only the entries for #4708, which is how a fix PR
+`VISUAL_STRICT=<issue>` ignores only the entries for that issue, which is how a fix PR
 shows that its fix passes before it deletes them.
 
 ## CI
 
-The `Rendered Visual Checks` job in `code-quality.yml` runs post-merge only
-(lean PR lane, 2026-12-09): on every push to `develop` and `main` and on
+The `Rendered Visual Checks` job in `code-quality.yml` runs post-merge only:
+on every push to `develop` and `main` and on
 `workflow_dispatch`, never on a PR, so it is not part of the `PR Gate`. A red
 `develop` run is the alarm and is fixed right away. It runs as one job that
 uploads the complete `visual-check-screenshots` artifact and reports stale
 allowlist entries. Run `pnpm test:visual` locally before pushing a UI change, or
 dispatch Code Quality on the branch. The suite takes about an hour on the two
-CI workers (56-83 minutes for the 1821 tests in December 2026); the sidebar row
+CI workers; the sidebar row
 and overflow checks are the slowest part, because they hover every row
-and boot a fresh app per overflow action. The run is time-bounded: a
-degraded runner once made every test ~5x slower, which would have held develop's
-Code Quality for over six hours. Playwright's CI `globalTimeout` (100 minutes)
+and boot a fresh app per overflow action. The run is time-bounded, so a
+degraded runner cannot hold develop's Code Quality for hours. Playwright's CI `globalTimeout` (100 minutes)
 ends the run with a report, the step stops at 105 and the job at 120 minutes,
 and the screenshots are still uploaded. Raise all three together if the suite
 outgrows them.
@@ -195,5 +193,4 @@ The `Terminal Glyph Checks` job runs only the glyph specs on `windows-latest`
 and `macos-latest` (DirectWrite and CoreText rasterise the terminal font
 differently from Linux) and uploads the graded rows as
 `terminal-glyph-rows-<os>`. It runs post-merge only (every push to `develop`
-and `main`, and on dispatch), not on a PR and not in the `PR Gate` (CI strategy
-2026-12-08); the Linux glyph rows still gate a PR inside the visual checks.
+and `main`, and on dispatch), not on a PR and not in the `PR Gate`; the Linux glyph rows still gate a PR inside the visual checks.
