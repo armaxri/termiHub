@@ -10,11 +10,11 @@
 //! where the prompt wraps and at one where it does not, with and without the
 //! opt-in shell integration (whose typed setup is hidden and whose first
 //! prompt is replaced by the next one — #5009). It runs one command and
-//! renders the raw output on a [`Screen`] of the same width.
+//! renders the raw output on a [`screen_lines`] of the same width.
 
 use super::*;
 use crate::backends::local_shell_scratch_env::{ScratchShellEnv, ScratchShellSpawner};
-use crate::output::test_screen::Screen;
+use crate::output::test_screen::screen_lines;
 use serial_test::serial;
 use std::path::Path;
 use std::time::Duration;
@@ -115,9 +115,7 @@ impl Session {
     }
 
     fn screen(&self) -> Vec<String> {
-        let mut screen = Screen::new(usize::from(self.cols));
-        screen.feed(&self.raw);
-        screen.lines()
+        screen_lines(&self.raw, self.cols)
     }
 
     async fn close(mut self) {

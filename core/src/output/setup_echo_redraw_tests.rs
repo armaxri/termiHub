@@ -144,7 +144,7 @@ mod filter {
     //! sees.
     use super::{fish_echo, LINE};
     use crate::output::setup_echo::{HideOutcome, SetupEchoFilter, REPROMPT_CAP, SETUP_DONE_MARK};
-    use crate::output::test_screen::Screen;
+    use crate::output::test_screen::screen_lines;
     use std::time::{Duration, Instant};
 
     const COLS: usize = 40;
@@ -172,9 +172,7 @@ mod filter {
     }
 
     fn screen(bytes: &[u8]) -> Vec<String> {
-        let mut s = Screen::new(COLS);
-        s.feed(bytes);
-        s.lines()
+        screen_lines(bytes, COLS as u16)
     }
 
     #[test]
