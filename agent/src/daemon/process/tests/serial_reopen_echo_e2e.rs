@@ -289,9 +289,10 @@ fn block_on(test: impl std::future::Future<Output = ()>) {
 
 #[test]
 fn the_first_echo_after_an_in_place_reopen_comes_back() {
-    block_on(first_echo_after_reopen(Arc::new(|| {
-        Box::new(Serial::new()) as Box<dyn ConnectionType>
-    })));
+    block_on(first_echo_after_reopen(
+        "plain",
+        Arc::new(|| Box::new(Serial::new()) as Box<dyn ConnectionType>),
+    ));
 }
 
 /// #7509: on an adapter whose driver loses the first write after a reopen,
@@ -299,11 +300,13 @@ fn the_first_echo_after_an_in_place_reopen_comes_back() {
 #[test]
 fn the_first_echo_after_a_reopen_survives_a_driver_that_loses_it_unflushed() {
     block_on(first_echo_after_reopen(
+        "lossy",
         LosesFirstWriteAfterReopen::factory(),
     ));
 }
 
-async fn first_echo_after_reopen(factory: ConnectionFactory) {
+/// `name` keeps the endpoints of tests running side by side apart.
+async fn first_echo_after_reopen(name: &str, factory: ConnectionFactory) {
     let dir = tempfile::tempdir().expect("tempdir");
     let link = dir.path().join("ttyUSB0");
     let adapter = LoopbackAdapter::plug(&link);
@@ -327,7 +330,8 @@ async fn first_echo_after_reopen(factory: ConnectionFactory) {
         .connect(serde_json::json!({ "port": port, "baudRate": 115200 }))
         .await
         .expect("open the adapter");
-    let endpoint = transport::session_endpoint(&format!("itest-7509-{}", std::process::id()));
+    let endpoint =
+        transport::session_endpoint(&format!("itest-7509-{name}-{}", std::process::id()));
     let mut listener = DaemonListener::bind(&endpoint).await.expect("bind");
     let output_rx = connection.subscribe_output();
     let daemon = tokio::spawn(async move {
