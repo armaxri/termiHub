@@ -289,7 +289,7 @@ class TestProductRunImports(
         with self.step(
             "import.ssh-config-import.preview",
             "The ~/.ssh/config import lists the concrete hosts with target and jump host",
-            expect="the 'Bulk import from ~/.ssh/config' dialog with pr-bastion, pr-web and pr-db "
+            expect="the 'Import from ~/.ssh/config' dialog with pr-bastion, pr-web and pr-db "
             "(pr-db 'via bastion.example.test'), all 3 selected and 'Import 3' (#6698)",
             expect_testid="bulk-ssh-import-dialog",
         ):

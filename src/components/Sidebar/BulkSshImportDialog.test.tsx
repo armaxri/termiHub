@@ -92,6 +92,23 @@ describe("BulkSshImportDialog", () => {
     expect(mockedImport).not.toHaveBeenCalled();
   });
 
+  it("titles the dialog like the other importers (import-3, #7524)", async () => {
+    mockedImport.mockResolvedValue(CONNECTIONS);
+    render(
+      <BulkSshImportDialog
+        open
+        onOpenChange={() => {}}
+        folders={FOLDERS}
+        existingConnections={[]}
+        onImport={() => {}}
+      />
+    );
+    await flush();
+    const dialog = document.querySelector('[data-testid="bulk-ssh-import-dialog"]');
+    expect(dialog?.textContent).toContain("Import from ~/.ssh/config");
+    expect(dialog?.textContent).not.toContain("Bulk import");
+  });
+
   it("lists every host once opened", async () => {
     mockedImport.mockResolvedValue(CONNECTIONS);
     render(

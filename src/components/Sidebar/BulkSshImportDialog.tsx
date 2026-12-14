@@ -155,7 +155,7 @@ export function BulkSshImportDialog({
     <Modal
       open={open}
       onOpenChange={onOpenChange}
-      title="Bulk import from ~/.ssh/config"
+      title="Import from ~/.ssh/config"
       description="Select hosts from your OpenSSH client config and create saved SSH connections in a folder."
       size="lg"
       data-testid="bulk-ssh-import-dialog"
