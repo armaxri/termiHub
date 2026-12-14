@@ -509,6 +509,31 @@ pub fn is_reopen_after_drop(settings: &serde_json::Value) -> bool {
         .unwrap_or(false)
 }
 
+/// Flush the output queue of a port that was just reopened after a drop
+/// (#7509), before anything is written to it.
+///
+/// Linux's FTDI driver (`ftdi_sio`) loses the first write after the adapter
+/// disconnected while the tty was held open: on a Raspberry Pi with an FT232R
+/// TX↔RX loopback, the first bytes written after the in-place reopen left the
+/// host (`TIOCOUTQ` 0) and never came back, while every later write echoed. A
+/// plain open after a full close does not show it. Closing and opening again,
+/// waiting longer before the open, `tcdrain` or a zero-length write do not
+/// help; one `tcflush(TCOFLUSH)` right after the reopen does (the replay
+/// script and its results are on #7509). The queue is empty at that point, so
+/// the flush discards nothing a user typed.
+///
+/// Unix only: there is no evidence of this on Windows. Best effort: a refused
+/// flush is logged and the session goes on.
+#[cfg(unix)]
+fn flush_output_after_reopen(port: &serial2_tokio::SerialPort, path: &str) {
+    match port.discard_output_buffer() {
+        Ok(()) => debug!(port = path, "flushed the reopened port's output queue"),
+        Err(e) => {
+            warn!(port = path, error = %e, "could not flush the reopened port's output queue")
+        }
+    }
+}
+
 /// Settings key of the serial "Local echo" switch (#7110).
 pub const LOCAL_ECHO_KEY: &str = "localEcho";
 
@@ -725,6 +750,7 @@ impl ConnectionType for Serial {
         // baud/data-bits back to the default before the hardened
         // [`parse_serial_config`] gate ever saw it, mis-framing the port with no
         // error (#2351). `parse_serial_config` remains the final validation gate.
+        let reopen_after_drop = is_reopen_after_drop(&settings);
         let config: SerialConfig = serde_json::from_value(settings).map_err(|e| {
             SessionError::InvalidConfig(format!("invalid serial configuration: {e}"))
         })?;
@@ -741,6 +767,13 @@ impl ConnectionType for Serial {
             )),
         );
         let (port_handle, port_lock) = open_serial_port(&parsed)?;
+        // Before the reader and writer exist, so nothing typed can be flushed.
+        #[cfg(unix)]
+        if reopen_after_drop {
+            flush_output_after_reopen(&port_handle, &parsed.port);
+        }
+        #[cfg(not(unix))]
+        let _ = reopen_after_drop;
         // A root prober such as ModemManager can still open the port (#7497).
         let advisory = check_port_prober_advisory(&parsed.port);
         // The first bytes each way, timed from here (#7440); `None` unless the
