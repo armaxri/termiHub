@@ -1707,7 +1707,7 @@ Before creating a release, run the quality scripts and verify:
       `release-check` warns while a draft's stamp is behind `HEAD`
       (`scripts/internal/check-marketing-drafts.mjs --release`)
 - [ ] The README screenshots show the release: run `scripts/internal/readme-screenshots.sh`
-      (needs Python with Pillow), look at each PNG in `docs/images/readme/`, and commit them
+      (needs Python with Pillow), look at each PNG and GIF in `docs/images/readme/`, and commit them
       if the UI changed. They are taken in the visual harness from fixture data only
       (`tests/visual/readmeScreenshots.spec.ts`), so no real host, name or key can show up
 - [ ] No known release-blocking issues remain
