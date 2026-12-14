@@ -238,6 +238,86 @@ describe("runnerFeatureLeaks (ADR-19, #4373)", () => {
   });
 });
 
+describe("TOML forms the line readers missed (#7560)", () => {
+  it("catches the runner feature through dotted keys", () => {
+    const toml = [
+      "[dependencies]",
+      'termihub-plugin-runner.path = "../plugin-runner"',
+      'termihub-plugin-runner.features = ["runner"]',
+    ].join("\n");
+    expect(runnerFeatureLeaks(toml)).toEqual([
+      "[dependencies] termihub-plugin-runner: a normal dependency on termihub-plugin-runner must " +
+        "set `default-features = false` (its default `runner` feature is runner-only, ADR-19)",
+      "[dependencies] termihub-plugin-runner: a normal dependency on termihub-plugin-runner must " +
+        "not enable `runner` (ADR-19)",
+    ]);
+  });
+
+  it("catches a features array split over several lines inside an inline table", () => {
+    const toml = [
+      "[dependencies]",
+      'termihub-plugin-runner = { path = "../p", default-features = false, features = [',
+      '    "runner",',
+      "] }",
+    ].join("\n");
+    expect(runnerFeatureLeaks(toml)).toEqual([
+      "[dependencies] termihub-plugin-runner: a normal dependency on termihub-plugin-runner must " +
+        "not enable `runner` (ADR-19)",
+    ]);
+  });
+
+  it("catches a target table written as dotted keys and a renamed feature forward", () => {
+    const toml = [
+      "[target.'cfg(unix)']",
+      'dependencies.host = { package = "termihub-plugin-runner", path = "x" }',
+      "",
+      "[features]",
+      'plugin = ["host/runner"]',
+    ].join("\n");
+    expect(runnerFeatureLeaks(toml)).toEqual([
+      "[target.'cfg(unix)'.dependencies] host: a normal dependency on termihub-plugin-runner " +
+        "must set `default-features = false` (its default `runner` feature is runner-only, ADR-19)",
+      "[features]: must not enable termihub-plugin-runner/runner (ADR-19)",
+    ]);
+  });
+
+  it("resolves `workspace = true` entries against the root [workspace.dependencies]", () => {
+    const member = "[dependencies]\ntermihub-plugin-runner = { workspace = true }\n";
+    const safe = { "termihub-plugin-runner": { path: "p", "default-features": false } };
+    expect(runnerFeatureLeaks(member, safe)).toEqual([]);
+    const leaky = { "termihub-plugin-runner": { path: "p" } };
+    expect(runnerFeatureLeaks(member, leaky)).toHaveLength(1);
+    const plusRunner = member.replace(
+      "workspace = true",
+      'workspace = true, features = ["runner"]'
+    );
+    expect(runnerFeatureLeaks(plusRunner, safe)).toHaveLength(1);
+  });
+
+  it("ignores `#` and table-looking lines inside strings", () => {
+    const toml = [
+      "[package]",
+      'description = """',
+      "[profile.release]",
+      "overflow-checks = false",
+      '"""',
+      "",
+      "[profile.release]",
+      'strip = "a#b"',
+      "overflow-checks = true",
+      "",
+      "[[bin]]",
+      'name = "x"',
+      "[bin.metadata]",
+    ].join("\n");
+    expect(tableValue(toml, "profile.release", "overflow-checks")).toBe("true");
+    expect(tableValue(toml, "profile.release", "strip")).toBe('"a#b"');
+    expect(binPaths('[[bin]]\nname = "a"\n\n[[bin]]\nname = "b"\npath = "src/b.rs"\n')).toEqual([
+      "src/b.rs",
+    ]);
+  });
+});
+
 describe("the real repository", () => {
   it("is compliant", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");

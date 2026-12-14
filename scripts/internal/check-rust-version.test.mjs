@@ -67,6 +67,18 @@ describe("manifest helpers", () => {
     expect(inheritsRustVersion('[package]\nrust-version = "1.98.0"\n')).toBe(false);
   });
 
+  it("reads every valid TOML spelling (#7560)", () => {
+    expect(
+      literalRustVersion('[workspace]\npackage.rust-version = "1.98.0"\n', "workspace.package")
+    ).toBe("1.98.0");
+    expect(
+      inheritsRustVersion('[package]\nname = "x"\n\n[package.rust-version]\nworkspace = true\n')
+    ).toBe(true);
+    expect(inheritsRustVersion("[package]\nrust-version.workspace = false\n")).toBe(false);
+    const members = '[workspace]\nmembers = [\n  "a#b", # trailing\n  "c",\n]\n';
+    expect(workspaceMembers(members)).toEqual(["a#b", "c"]);
+  });
+
   it("lists workspace members, ignoring comments", () => {
     expect(workspaceMembers(ROOT_MANIFEST)).toEqual(["core", "vendor/vnc-rs"]);
   });

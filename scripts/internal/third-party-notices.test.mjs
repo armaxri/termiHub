@@ -77,6 +77,12 @@ describe("tomlStringArray", () => {
     expect(tomlStringArray(toml, "allow", "licenses")).toEqual(["MIT", "Apache-2.0"]);
   });
 
+  it("keeps `#` and `]` inside strings and ignores a same-named key in another table (#7560)", () => {
+    const deny =
+      '[licenses]\nallow = [\n  "LicenseRef-a#b",\n  "x]y",\n]\n\n[licenses.private]\nallow = ["no"]\n';
+    expect(tomlStringArray(deny, "allow", "licenses")).toEqual(["LicenseRef-a#b", "x]y"]);
+  });
+
   it("returns null when the key is absent", () => {
     expect(tomlStringArray(toml, "accepted")).toBeNull();
   });

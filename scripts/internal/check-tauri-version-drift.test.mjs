@@ -52,6 +52,14 @@ describe("parseCargoCrateVersion", () => {
     expect(parseCargoCrateVersion(cargoLock, "tauri")).toBe("2.11.2");
   });
 
+  it("does not assume `version` directly follows `name` (#7560)", () => {
+    const lock = '[[package]]\nname = "tauri"\nsource = "registry"\nversion = "2.11.2"\n';
+    expect(parseCargoCrateVersion(lock, "tauri")).toBe("2.11.2");
+    expect(
+      parseCargoCrateVersion('[[package]]\nversion = "1.2.3"\nname = "tauri"\n', "tauri")
+    ).toBe("1.2.3");
+  });
+
   it("returns null for an absent crate or bad input", () => {
     expect(parseCargoCrateVersion(cargoLock, "tauri-plugin-nope")).toBeNull();
     expect(parseCargoCrateVersion(null, "tauri")).toBeNull();

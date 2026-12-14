@@ -123,6 +123,12 @@ describe("cargoPackage", () => {
   it("reads name and version from [package] only", () => {
     expect(cargoPackage(CARGO_TOML)).toEqual({ name: "vnc-rs", version: "0.5.3" });
   });
+
+  it("reads [package] structurally, not lines inside a multi-line string (#7560)", () => {
+    const toml =
+      '[package]\ndescription = """\nname = "fake"\n"""\nname = "real"\nversion = "1.0.0"\n';
+    expect(cargoPackage(toml)).toEqual({ name: "real", version: "1.0.0" });
+  });
 });
 
 describe("lockedVersions", () => {
@@ -130,6 +136,11 @@ describe("lockedVersions", () => {
     const locked = lockedVersions(`${LOCK}\n\n[[package]]\nname = "russh"\nversion = "0.60.0"`);
     expect(locked.get("russh")).toEqual(["0.61.1", "0.60.0"]);
     expect(locked.get("vnc-rs")).toEqual(["0.5.3"]);
+  });
+
+  it("does not assume `version` directly follows `name` (#7560)", () => {
+    const locked = lockedVersions('[[package]]\nversion = "2.0.0"\nname = "late"\n');
+    expect(locked.get("late")).toEqual(["2.0.0"]);
   });
 });
 

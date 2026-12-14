@@ -96,7 +96,9 @@ describe("parseIssueRefs", () => {
 
   describe("blockquotes", () => {
     it("ignores keywords on quoted lines", () => {
-      const body = ["Quoting the other PR:", "", "> Closes #910", "", "This PR does not."].join("\n");
+      const body = ["Quoting the other PR:", "", "> Closes #910", "", "This PR does not."].join(
+        "\n"
+      );
       expect(parseIssueRefs(body)).toEqual([]);
     });
 
