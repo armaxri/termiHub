@@ -2,12 +2,12 @@
 //!
 //! The transcripts are the raw bytes real shells printed in a PTY when the
 //! setup line was typed at their first prompt (captured on macOS with bash
-//! 5.3 and zsh 5.9), shortened where only the length differed. A small screen
-//! model renders what the user would see, so the tests check the screen, not
-//! the byte stream ([`Screen`]).
+//! 5.3 and zsh 5.9), shortened where only the length differed. A terminal
+//! emulator renders what the user would see, so the tests check the screen,
+//! not the byte stream ([`screen_lines`]).
 
 use super::*;
-use crate::output::test_screen::Screen;
+use crate::output::test_screen::screen_lines;
 
 const T0_MS: u64 = 0;
 
@@ -55,9 +55,7 @@ fn run(before: &str, after: &str, chunk: usize) -> (Vec<u8>, SetupEchoFilter) {
 }
 
 fn screen(bytes: &[u8]) -> Vec<String> {
-    let mut s = Screen::new(80);
-    s.feed(bytes);
-    s.lines()
+    screen_lines(bytes, 80)
 }
 
 #[test]
@@ -389,10 +387,8 @@ fn run_at_width(before: &str, after: &str, cols: u16) -> Vec<u8> {
     out
 }
 
-fn screen_at(bytes: &[u8], cols: usize) -> Vec<String> {
-    let mut s = Screen::new(cols);
-    s.feed(bytes);
-    s.lines()
+fn screen_at(bytes: &[u8], cols: u16) -> Vec<String> {
+    screen_lines(bytes, cols)
 }
 
 #[test]

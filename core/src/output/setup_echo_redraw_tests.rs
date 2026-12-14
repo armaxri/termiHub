@@ -144,7 +144,7 @@ mod filter {
     //! sees.
     use super::{fish_echo, LINE};
     use crate::output::setup_echo::{HideOutcome, SetupEchoFilter, REPROMPT_CAP, SETUP_DONE_MARK};
-    use crate::output::test_screen::Screen;
+    use crate::output::test_screen::screen_lines;
     use std::time::{Duration, Instant};
 
     const COLS: usize = 40;
@@ -172,9 +172,7 @@ mod filter {
     }
 
     fn screen(bytes: &[u8]) -> Vec<String> {
-        let mut s = Screen::new(COLS);
-        s.feed(bytes);
-        s.lines()
+        screen_lines(bytes, COLS as u16)
     }
 
     #[test]
@@ -318,5 +316,50 @@ mod fish3 {
             include_str!("testdata/fish3_env_setup.trace"),
             "[it's a $HOME value]",
         );
+    }
+}
+
+mod line_edit {
+    //! The screen after the setup is hidden, when the user's first command is
+    //! edited with sequences a line editor redraws with: column moves
+    //! (`CSI n G`), deleted and inserted characters (`CSI P`, `CSI @`). The
+    //! hand-rolled screen model the tests used before #7562 ignored those, so
+    //! the edited line read as typed and stale text could not show.
+    use crate::output::setup_echo::{HideOutcome, SetupEchoFilter, REPROMPT_CAP, SETUP_DONE_MARK};
+    use crate::output::test_screen::screen_lines;
+    use std::time::{Duration, Instant};
+
+    const TYPED: &str = " __termihub_osc7(){ :; }; printf '\\e]6973;termihub-setup-done\\a'";
+
+    /// bash's echo of the setup, its done mark and next prompt, then `edit`.
+    fn run(edit: &str) -> (Vec<u8>, SetupEchoFilter) {
+        let t0 = Instant::now();
+        let mut f = SetupEchoFilter::new();
+        let mut out = f.feed(b"top\r\n$ ", t0);
+        f.arm(format!("{TYPED}\n").as_bytes(), t0);
+        let mut after = format!("{TYPED}\r\n").into_bytes();
+        after.extend(SETUP_DONE_MARK);
+        after.extend(b"\x1b]133;A\x07$ \x1b]133;B\x07");
+        after.extend(edit.as_bytes());
+        let t1 = t0 + Duration::from_millis(20);
+        out.extend(f.feed(&after, t1));
+        out.extend(f.poll(t1 + REPROMPT_CAP));
+        (out, f)
+    }
+
+    #[test]
+    fn a_deleted_character_is_gone_from_the_screen() {
+        // `lxs`, back to the `x` (column 4) and delete it.
+        let (out, f) = run("lxs\x1b[4G\x1b[P");
+        assert_eq!(f.outcome(), Some(HideOutcome::Hidden));
+        assert_eq!(screen_lines(&out, 80), vec!["top", "$ ls"]);
+    }
+
+    #[test]
+    fn an_inserted_character_shifts_the_rest_of_the_line() {
+        // `ls`, back to the `s` (column 4), open a cell there and type `x`.
+        let (out, f) = run("ls\x1b[4G\x1b[@x");
+        assert_eq!(f.outcome(), Some(HideOutcome::Hidden));
+        assert_eq!(screen_lines(&out, 80), vec!["top", "$ lxs"]);
     }
 }

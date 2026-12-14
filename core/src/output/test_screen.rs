@@ -1,111 +1,31 @@
-//! A minimal VT screen model for tests that check what the user would see.
+//! What the user would see: a byte stream rendered on a real terminal-screen
+//! emulator (`vt100`, test-only), for the setup-echo tests (#7562).
+//!
+//! The emulator understands every sequence a shell's line editor redraws with
+//! (cursor positioning, insert/delete characters, scroll regions, ...), so a
+//! filter regression that leaves stale text behind through any of them shows
+//! up here.
 
-/// A minimal VT screen: printable text, CR, LF, BS, `CSI K`, `CSI A`, `CSI B`,
-/// `CSI C`, `CSI D`, `CSI J`, autowrap. Everything else is ignored.
-pub(crate) struct Screen {
-    cols: usize,
-    rows: Vec<Vec<char>>,
-    r: usize,
-    c: usize,
-}
+use std::num::NonZeroU16;
 
-impl Screen {
-    pub(crate) fn new(cols: usize) -> Self {
-        Self {
-            cols,
-            rows: vec![Vec::new()],
-            r: 0,
-            c: 0,
-        }
+/// Rows on the emulated screen: enough that no test output scrolls, so the
+/// rendered lines are the whole session.
+const ROWS: u16 = 500;
+
+/// The screen after `bytes`, `cols` wide: one string per row with trailing
+/// blanks trimmed, without the empty rows below the last written one.
+pub(crate) fn screen_lines(bytes: &[u8], cols: u16) -> Vec<String> {
+    let rows = NonZeroU16::new(ROWS).expect("rows");
+    let width = NonZeroU16::new(cols).expect("a terminal is at least one column wide");
+    let mut parser = vt100::Parser::new(rows, width, 0);
+    parser.process(bytes);
+    let mut lines: Vec<String> = parser
+        .screen()
+        .rows(0, cols)
+        .map(|row| row.trim_end().to_string())
+        .collect();
+    while lines.last().is_some_and(|line| line.is_empty()) {
+        lines.pop();
     }
-
-    fn row(&mut self) -> &mut Vec<char> {
-        while self.rows.len() <= self.r {
-            self.rows.push(Vec::new());
-        }
-        &mut self.rows[self.r]
-    }
-
-    pub(crate) fn feed(&mut self, data: &[u8]) {
-        let text = String::from_utf8_lossy(data).to_string();
-        let mut chars = text.chars().peekable();
-        while let Some(ch) = chars.next() {
-            match ch {
-                '\r' => self.c = 0,
-                '\n' => self.r += 1,
-                '\x08' => self.c = self.c.saturating_sub(1),
-                '\x1b' => match chars.next() {
-                    Some('[') => {
-                        let mut params = String::new();
-                        let mut fin = ' ';
-                        for n in chars.by_ref() {
-                            if ('@'..='~').contains(&n) {
-                                fin = n;
-                                break;
-                            }
-                            params.push(n);
-                        }
-                        let n: usize = params.trim_start_matches('?').parse().unwrap_or(0);
-                        match fin {
-                            'K' if n == 2 => self.row().clear(),
-                            'K' => {
-                                let c = self.c;
-                                self.row().truncate(c);
-                            }
-                            'A' => self.r = self.r.saturating_sub(n.max(1)),
-                            'B' => self.r += n.max(1),
-                            'C' => self.c = (self.c + n.max(1)).min(self.cols - 1),
-                            'D' => self.c = self.c.min(self.cols - 1).saturating_sub(n.max(1)),
-                            'J' => {
-                                let (r, c) = (self.r, self.c);
-                                self.row().truncate(c);
-                                self.rows.truncate(r + 1);
-                            }
-                            _ => {}
-                        }
-                    }
-                    Some(']') => {
-                        let mut prev = ' ';
-                        for n in chars.by_ref() {
-                            if n == '\x07' || (prev == '\x1b' && n == '\\') {
-                                break;
-                            }
-                            prev = n;
-                        }
-                    }
-                    _ => {}
-                },
-                c if c.is_control() => {}
-                c => {
-                    if self.c >= self.cols {
-                        self.r += 1;
-                        self.c = 0;
-                    }
-                    let col = self.c;
-                    let row = self.row();
-                    while row.len() < col {
-                        row.push(' ');
-                    }
-                    if col < row.len() {
-                        row[col] = c;
-                    } else {
-                        row.push(c);
-                    }
-                    self.c += 1;
-                }
-            }
-        }
-    }
-
-    pub(crate) fn lines(&self) -> Vec<String> {
-        let mut lines: Vec<String> = self
-            .rows
-            .iter()
-            .map(|r| r.iter().collect::<String>().trim_end().to_string())
-            .collect();
-        while lines.last().is_some_and(|l| l.is_empty()) {
-            lines.pop();
-        }
-        lines
-    }
+    lines
 }

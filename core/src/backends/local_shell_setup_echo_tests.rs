@@ -5,12 +5,12 @@
 //! integration exactly as the app injects it) in a throwaway `HOME` whose rc
 //! file prints lines — one of them after a pause, like a slow MOTD or a
 //! `fortune` — and sets a fixed prompt. The raw stream must not contain any
-//! of the setup, and the rendered screen ([`Screen`]) must show the rc output
+//! of the setup, and the rendered screen ([`screen_lines`]) must show the rc output
 //! and exactly one prompt.
 
 use super::*;
 use crate::backends::local_shell_scratch_env::{ScratchShellEnv, ScratchShellSpawner};
-use crate::output::test_screen::Screen;
+use crate::output::test_screen::screen_lines;
 use serial_test::serial;
 use std::path::Path;
 use std::time::Duration;
@@ -114,9 +114,7 @@ impl Session {
     }
 
     fn screen(&self) -> Vec<String> {
-        let mut screen = Screen::new(80);
-        screen.feed(&self.raw);
-        screen.lines()
+        screen_lines(&self.raw, 80)
     }
 
     async fn close(mut self) {
