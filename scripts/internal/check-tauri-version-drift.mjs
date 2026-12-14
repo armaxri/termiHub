@@ -123,11 +123,16 @@ function installedNpmVersion(npmPkg) {
 export function checkRepo() {
   const packageJson = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
   const cargoLock = readFileSync(path.join(ROOT, "Cargo.lock"), "utf8");
-  const pairs = tauriPairs(packageJson).map((pair) => ({
-    ...pair,
-    npmVersion: installedNpmVersion(pair.npm),
-    crateVersion: parseCargoCrateVersion(cargoLock, pair.crate),
-  }));
+  // Without node_modules (e.g. the RDP Sidecar job) every pair is skipped
+  // anyway, so Cargo.lock is only parsed when there is an npm side to compare.
+  const pairs = tauriPairs(packageJson).map((pair) => {
+    const npmVersion = installedNpmVersion(pair.npm);
+    return {
+      ...pair,
+      npmVersion,
+      crateVersion: npmVersion === null ? null : parseCargoCrateVersion(cargoLock, pair.crate),
+    };
+  });
   return findDrift(pairs);
 }
 

@@ -5,17 +5,29 @@
 // `#` inside strings). They now parse with smol-toml (TOML 1.0) and read the
 // resulting tree structurally through these helpers.
 
-import { parse } from "smol-toml";
+// Loaded lazily so a gate that never parses TOML (e.g. the Tauri drift check
+// in a job without node_modules) still runs, and a missing install fails with
+// a clear instruction instead of ERR_MODULE_NOT_FOUND.
+const smolToml = await import("smol-toml").catch((error) => {
+  if (error?.code === "ERR_MODULE_NOT_FOUND") return null;
+  throw error;
+});
 
 /**
  * Parse TOML text into a plain object tree.
  *
  * @param {string} text - TOML document.
  * @returns {Record<string, unknown>} the parsed document.
- * @throws {Error} when the text is not valid TOML.
+ * @throws {Error} when the text is not valid TOML, or smol-toml is not installed.
  */
 export function parseToml(text) {
-  return parse(text);
+  if (smolToml === null) {
+    throw new Error(
+      "smol-toml is not installed: run `pnpm install --frozen-lockfile` first " +
+        "(the CI policy gates parse TOML with it, #7560)"
+    );
+  }
+  return smolToml.parse(text);
 }
 
 /**
