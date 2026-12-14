@@ -25,7 +25,6 @@ use ironrdp_connector::{
 use ironrdp_core::{MonotonicInstant, WriteBuf};
 use ironrdp_displaycontrol::client::DisplayControlClient;
 use ironrdp_displaycontrol::pdu::{DeviceScaleFactor, MonitorLayoutEntry};
-use ironrdp_dvc::DrdynvcClient;
 use ironrdp_graphics::image_processing::PixelFormat;
 use ironrdp_pdu::gcc::{
     ClientClusterData, ConnectionType, KeyboardType, RedirectionFlags, RedirectionVersion,
@@ -61,6 +60,7 @@ use termihub_core::connection::{
 };
 
 use crate::audio::RdpAudioBackend;
+use crate::channel_limits;
 use crate::clipboard::{ClipboardEvent, LocalClipboard, SidecarClipboardBackend};
 use crate::drive::DriveRedirectBackend;
 use crate::failure;
@@ -389,10 +389,15 @@ where
     // can request dynamic resolution changes (#1755). It rides the drdynvc
     // static channel; the capabilities callback needs to send nothing, the
     // channel just has to be ready before we encode a resize.
-    let mut connector = ClientConnector::new(connector_config.clone(), client_addr)
+    // Every static channel's reassembly is capped (#7512): the set-wide limit
+    // covers CLIPRDR, RDPSND and RDPDR, and the DRDYNVC carrier sets a tighter
+    // one of its own. See `channel_limits` for how the values were chosen.
+    let mut connector = ClientConnector::new(connector_config.clone(), client_addr);
+    channel_limits::bound_static_channels(&mut connector.static_channels);
+    let mut connector = connector
         .with_static_channel(CliprdrClient::new(Box::new(clipboard_backend)))
         .with_static_channel(
-            DrdynvcClient::new()
+            channel_limits::drdynvc_client()
                 .with_dynamic_channel(DisplayControlClient::new(|_caps| Ok(Vec::new()))),
         );
 

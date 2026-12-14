@@ -55,12 +55,14 @@ const _: () = {
 /// The DRDYNVC static channel with its carrier cap. Its own limit takes
 /// precedence over the static set's [`MAX_STATIC_CHANNEL_MESSAGE_BYTES`].
 pub fn drdynvc_client() -> DrdynvcClient {
-    DrdynvcClient::new()
+    DrdynvcClient::new().with_max_transport_message_size(MAX_DRDYNVC_CARRIER_BYTES)
 }
 
 /// Bounds every static channel in `channels` (already registered or added
 /// later) whose processor sets no tighter limit of its own.
-pub fn bound_static_channels(_channels: &mut StaticChannelSet) {}
+pub fn bound_static_channels(channels: &mut StaticChannelSet) {
+    channels.set_max_message_size(MAX_STATIC_CHANNEL_MESSAGE_BYTES);
+}
 
 #[cfg(test)]
 #[path = "channel_limits_tests.rs"]
