@@ -66,4 +66,12 @@ describe("transfer view in a narrow window (#7426)", () => {
       /transform:\s*rotate\(90deg\)/
     );
   });
+
+  it("names the target pane on the stacked copy buttons (transfer-1, #7524)", () => {
+    const { body } = stackRule();
+    expect(declarations(body, ".transfer-view__copy-label")).toMatch(/display:\s*inline/);
+    // Side by side, the arrows point at the target pane: no label.
+    const wide = css.match(/\n\.transfer-view__copy-label \{([^}]*)\}/)?.[1] ?? "";
+    expect(wide).toMatch(/display:\s*none/);
+  });
 });
