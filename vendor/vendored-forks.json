@@ -136,7 +136,7 @@
       "reviewed_commit": "6c6e66002a4a1d818f8e77acaff6e6bb2511955e",
       "deltas": [
         {
-          "summary": "macOS/iOS: fall back to a termios speed when the IOSSIOSPEED ioctl is rejected (ENOTTY/ENOTSUP/EOPNOTSUPP) for a standard rate, so pseudo-terminals and drivers without custom-speed support can be opened",
+          "summary": "macOS/iOS: set standard baud rates with plain tcsetattr and use the IOSSIOSPEED ioctl only for equal non-standard rates (mismatched non-standard speeds return InvalidInput), so pseudo-terminals and drivers without custom-speed support can be opened; equals upstream main plus de-vri-es/serial2-rs#72 (17fcde2 + 11fd454)",
           "refs": [
             "https://github.com/armaxri/termiHub/issues/3701",
             "https://github.com/de-vri-es/serial2-rs/pull/72"

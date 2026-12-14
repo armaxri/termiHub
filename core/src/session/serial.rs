@@ -263,8 +263,9 @@ fn classify_open_error_parts(
 /// Baud rates macOS termios can express without the `IOSSIOSPEED` ioctl
 /// (`B50`..`B230400` in `<sys/termios.h>`, whose values equal the rate).
 ///
-/// Mirrors the fallback set in the vendored `serial2` fork (#3701): a device
-/// that rejects the ioctl still opens at one of these rates via `tcsetattr`.
+/// Mirrors the standard-rate set in the vendored `serial2` fork (#3701): these
+/// rates are applied with plain `tcsetattr`, so a device that rejects the
+/// ioctl still opens at one of them.
 #[cfg(target_os = "macos")]
 const MACOS_TERMIOS_BAUD_RATES: &[u32] = &[
     50, 75, 110, 134, 150, 200, 300, 600, 1200, 1800, 2400, 4800, 7200, 9600, 14400, 19200, 28800,
@@ -277,8 +278,9 @@ const MACOS_TERMIOS_BAUD_RATES: &[u32] = &[
 /// macOS sets serial speeds with the `IOSSIOSPEED` ioctl, which a
 /// pseudo-terminal (a `socat` pair, a serial emulator's `tty.*`) or a driver
 /// without custom-speed support rejects with `ENOTTY`/`ENOTSUP`. The vendored
-/// `serial2` fork falls back to plain termios for a standard rate, so the
-/// ioctl error only reaches us for a rate outside [`MACOS_TERMIOS_BAUD_RATES`].
+/// `serial2` fork uses the ioctl only for a non-standard rate (plain termios
+/// otherwise), so the ioctl error only reaches us for a rate outside
+/// [`MACOS_TERMIOS_BAUD_RATES`].
 #[cfg(target_os = "macos")]
 fn is_custom_baud_rate_rejected(err: &std::io::Error, baud_rate: u32) -> bool {
     matches!(
@@ -342,8 +344,8 @@ pub fn open_serial_port(
 fn open_error(config: &ParsedSerialConfig, e: &std::io::Error) -> SessionError {
     // A device that cannot take a custom speed (a pseudo-terminal, or a
     // driver without IOSSIOSPEED support) only fails here for a non-standard
-    // rate — the vendored `serial2` fork falls back to termios for standard
-    // ones (#3701). Say so instead of the bare "Inappropriate ioctl" text.
+    // rate — the vendored `serial2` fork sets standard ones with plain termios
+    // (#3701). Say so instead of the bare "Inappropriate ioctl" text.
     #[cfg(target_os = "macos")]
     if is_custom_baud_rate_rejected(e, config.baud_rate) {
         return SessionError::SpawnFailed(format!(
@@ -1456,8 +1458,8 @@ mod tests {
     }
 
     /// On macOS a device that rejects `IOSSIOSPEED` (a pseudo-terminal) only
-    /// surfaces the ioctl error for a non-standard rate; standard rates fall
-    /// back to termios in the vendored `serial2` fork (#3701).
+    /// surfaces the ioctl error for a non-standard rate; standard rates skip
+    /// the ioctl in the vendored `serial2` fork (#3701).
     #[cfg(target_os = "macos")]
     #[test]
     fn custom_baud_rejection_only_for_non_standard_rates() {
