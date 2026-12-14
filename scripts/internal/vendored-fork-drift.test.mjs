@@ -3,8 +3,10 @@ import {
   compareVersions,
   githubSlug,
   evaluateFork,
+  evaluateWatched,
   findingsDigest,
   renderReport,
+  renderWatchedSection,
 } from "./vendored-fork-drift.mjs";
 
 const SHA = "11a0810cfbbabd8b8023875a05e3041216d4b01b";
@@ -35,6 +37,33 @@ const ADVISORY = {
   aliases: ["GHSA-aaaa-bbbb-cccc"],
   summary: "Out-of-bounds read in wave PDU",
   url: "https://rustsec.org/advisories/RUSTSEC-2099-0002",
+};
+
+const WATCHED = {
+  crate: "ironrdp-connector",
+  consumed_by: "rdp-sidecar/Cargo.toml dependency (crates.io)",
+  lockfile: "rdp-sidecar/Cargo.lock",
+  reason: "connector fixes pending a release (#5139)",
+  upstream_repo: "https://github.com/Devolutions/IronRDP",
+  upstream_branch: "master",
+  upstream_path: "crates/ironrdp-connector",
+  reviewed_version: "0.12.0",
+  reviewed_commit: SHA,
+  watch: { crates_io: "ironrdp-connector" },
+  pending: [
+    {
+      summary: "Reject out-of-range server desktop sizes",
+      upstream_commit: "9409486b6fbec130b7f90fa907d0ec64c1aa873f",
+      refs: ["https://github.com/Devolutions/IronRDP/pull/2084"],
+    },
+  ],
+};
+
+const WATCHED_COMMIT = {
+  sha: "aaaabbbbccccddddeeeeffff0000111122223333",
+  date: "2026-12-20T10:00:00Z",
+  message: "fix(connector): bound the licensing exchange",
+  url: "https://github.com/Devolutions/IronRDP/commit/aaaabbbbc",
 };
 
 describe("compareVersions", () => {
@@ -130,5 +159,101 @@ describe("renderReport", () => {
     const report = renderReport(results, { generatedAt: "2026-09-26T00:00:00Z", digest: "abc" });
     expect(report).toContain("All 1 vendored fork(s) are level");
     expect(report).not.toContain("How to resolve");
+  });
+});
+
+describe("evaluateWatched", () => {
+  it("is quiet when upstream is level with the reviewed state", () => {
+    const result = evaluateWatched(WATCHED, { latestVersion: "0.12.0", commits: [] });
+    expect(result.attention).toBe(false);
+    expect(result.reasons).toEqual([]);
+  });
+
+  it("flags a new release and new commits, never advisories", () => {
+    const result = evaluateWatched(WATCHED, {
+      latestVersion: "0.13.0",
+      commits: [WATCHED_COMMIT],
+    });
+    expect(result.attention).toBe(true);
+    expect(result.newRelease).toBe("0.13.0");
+    expect(result.reasons).toEqual(["upstream released 0.13.0", "1 new upstream commit(s)"]);
+    expect(result).not.toHaveProperty("openAdvisories");
+  });
+
+  it("does not flag an older crates.io version than the reviewed one", () => {
+    const result = evaluateWatched(
+      { ...WATCHED, reviewed_version: "0.12.1" },
+      { latestVersion: "0.12.0", commits: [] }
+    );
+    expect(result.newRelease).toBeNull();
+    expect(result.attention).toBe(false);
+  });
+});
+
+describe("watched crates in the digest and report", () => {
+  const level = [evaluateFork(FORK, { latestVersion: "0.9.0", commits: [], advisories: [] })];
+
+  it("keeps the forks-only digest when nothing is watched", () => {
+    expect(findingsDigest(level, [])).toBe(findingsDigest(level));
+  });
+
+  it("changes the digest when a watched crate moves", () => {
+    const quiet = [evaluateWatched(WATCHED, { latestVersion: "0.12.0", commits: [] })];
+    const moved = [evaluateWatched(WATCHED, { latestVersion: "0.13.0", commits: [] })];
+    expect(findingsDigest(level, quiet)).not.toBe(findingsDigest(level, moved));
+  });
+
+  it("renders no watched section when nothing is watched", () => {
+    expect(renderWatchedSection([])).toEqual([]);
+    const report = renderReport(level, { generatedAt: "2026-12-14T00:00:00Z", digest: "abc" });
+    expect(report).not.toContain("Watched upstream crates");
+  });
+
+  it("reports a moved watched crate in its own section with its pending fixes", () => {
+    const watched = [
+      evaluateWatched(WATCHED, { latestVersion: "0.13.0", commits: [WATCHED_COMMIT] }),
+    ];
+    const report = renderReport(
+      level,
+      { generatedAt: "2026-12-14T00:00:00Z", digest: "abc" },
+      watched
+    );
+    expect(report).toContain("All 1 vendored fork(s) are level");
+    expect(report).toContain("## Watched upstream crates (not forked)");
+    expect(report).toContain("**1 of 1 watched crate(s) moved upstream.**");
+    expect(report).toContain(
+      "### Watched `ironrdp-connector` — upstream released 0.13.0; 1 new upstream commit(s)"
+    );
+    expect(report).toContain("Why it is watched: connector fixes pending a release (#5139)");
+    expect(report).toContain("- Reject out-of-range server desktop sizes (`9409486b6`)");
+    expect(report).toContain("https://crates.io/crates/ironrdp-connector/0.13.0");
+    expect(report).toContain("bound the licensing exchange");
+    expect(report).toContain("### How to resolve (watched crates)");
+    // The fork resolve steps only appear when a fork needs a review.
+    expect(report).not.toContain("### How to resolve\n");
+    expect(report.indexOf("## Watched upstream crates")).toBeLessThan(
+      report.indexOf("vendored-fork-drift digest")
+    );
+  });
+
+  it("caps the listed commits of a watched crate but keeps the count", () => {
+    const commits = Array.from({ length: 12 }, (_, i) => ({
+      ...WATCHED_COMMIT,
+      sha: `${String(i).padStart(2, "0")}${WATCHED_COMMIT.sha.slice(2)}`,
+    }));
+    const lines = renderWatchedSection([
+      evaluateWatched(WATCHED, { latestVersion: "0.12.0", commits }),
+    ]);
+    expect(lines.filter((line) => line.startsWith("- [`"))).toHaveLength(10);
+    expect(lines).toContain("- … and 2 more");
+    expect(lines.join("\n")).toContain("12 new upstream commit(s)");
+  });
+
+  it("states all clear for level watched crates", () => {
+    const lines = renderWatchedSection([
+      evaluateWatched(WATCHED, { latestVersion: "0.12.0", commits: [] }),
+    ]);
+    expect(lines).toContain("All 1 watched crate(s) are level with the reviewed upstream state.");
+    expect(lines.join("\n")).not.toContain("### Watched");
   });
 });
