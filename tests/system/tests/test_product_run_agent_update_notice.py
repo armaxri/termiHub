@@ -228,7 +228,10 @@ class TestProductRunAgentUpdateNotice(
     def _narrow_layout(self) -> None:
         self.state["sidebar_width"] = self.driver.get_state("sidebarWidth")
         self.driver.resize_window(*NARROW_WINDOW)
-        self.driver.press_key("Home", SIDEBAR_HANDLE)
+        # Dragged, not Home on the handle: a keypress focuses the handle and its
+        # focus bar then shows in every shot as if it were lit at rest (#7548).
+        current = self.driver.get_state("sidebarWidth")
+        self.driver.drag(SIDEBAR_HANDLE, float(SIDEBAR_MIN_WIDTH) - float(current))
         self.wait(
             lambda: self.driver.get_state("sidebarWidth") == SIDEBAR_MIN_WIDTH,
             what="the sidebar at its narrowest width",
