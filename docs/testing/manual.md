@@ -25,11 +25,11 @@ Caps Lock and the app-switch focus check, with real OS input (see
 **[`test_guided_native_input.py`](../../tests/system/tests/test_guided_native_input.py)**
 (guided-manual, all release-gating) covers the rest.
 
-| Area          | Items          | What it checks                                                                                                                                                                                                        |
-| ------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Drag-and-drop | MT-NIN-03 … 04 | Pane hit-testing across displays with different scale factors, drop in and drag out under Wayland (quoting, the file-browser drop, X11 and drag-out are automated, #4936; a scale-2 display, #4997; the tab tear-off) |
-| IME           | MT-NIN-10 … 16 | Native preedit and candidate window per platform (IMK / TSF / IBus-Fcitx5 under Wayland and X11), the real IME's Enter / Escape order in the editor and form fields, dead keys, the OS emoji picker                   |
-| Focus         | MT-NIN-20 … 24 | Focus survives an app switch, returns after a native Save dialog, first click into an inactive window (macOS differs), per-window keyboard routing, remote-desktop key release on blur                                |
+| Area          | Items          | What it checks                                                                                                                                                                                          |
+| ------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Drag-and-drop | MT-NIN-03 … 04 | Pane hit-testing across displays with different scale factors, drop in and drag out under Wayland (quoting, the file-browser drop, X11, drag-out, a scale-2 display and the tab tear-off are automated) |
+| IME           | MT-NIN-10 … 16 | Native preedit and candidate window per platform (IMK / TSF / IBus-Fcitx5 under Wayland and X11), the real IME's Enter / Escape order in the editor and form fields, dead keys, the OS emoji picker     |
+| Focus         | MT-NIN-20 … 24 | Focus survives an app switch, returns after a native Save dialog, first click into an inactive window (macOS differs), per-window keyboard routing, remote-desktop key release on blur                  |
 
 **IME commit behaviour is automated.** The `compose` bridge verb replays
 an input method's DOM sequence (`keydown` 229, `compositionstart`,
@@ -73,16 +73,16 @@ This is the **single** manual gate for a release. Run it on each target OS (macO
 
 Every item is a guided-manual pytest (`@pytest.mark.manual`): the harness does all the setup and asks only for the irreducible look, click or physical step. From `tests/system/`: `./pytest.sh --manual -s` (or `./scripts/run-guided-manual.sh -k <suite>` from the repo root), which writes a sign-off report to `tests/reports/`. Platform-scoped tests run only on their OS (override with `--manual-platform`). See [Guided-manual tests in the Python harness](#guided-manual-tests-in-the-python-harness) for how they work.
 
-- [ ] `test_guided_native_input.py` — MT-NIN-03 … 04 (file drops across displays with different scales, under Wayland; MT-NIN-02 is automated, #4997; MT-NIN-01/05/06 are automated), MT-NIN-10 … 14 and 16 (IME, emoji picker; commit-once automated), MT-NIN-24 (remote-desktop key release; MT-NIN-22/23 are automated, #4979; MT-NIN-21, the Save-dialog focus, is automated). MT-NIN-07/15/20/30/31 are graded with real OS input
+- [ ] `test_guided_native_input.py` — MT-NIN-03 … 04 (file drops across displays with different scales, under Wayland; MT-NIN-01/02/05/06 are automated), MT-NIN-10 … 14 and 16 (IME, emoji picker; commit-once automated), MT-NIN-24 (remote-desktop key release; MT-NIN-22/23 are automated, #4979; MT-NIN-21, the Save-dialog focus, is automated). MT-NIN-07/15/20/30/31 are graded with real OS input
 - [ ] `test_guided_credentials.py` — MT-CRED-11 … 16 (Touch ID / Windows Hello / polkit export and biometric unlock). MT-CRED-01/02/03 and MT-CRED-18 are automated in `test_os_credential_store.py`, MT-CRED-17 (dialog spacing) in the rendered visual checks: check the integration lane is green on all three OSes instead
 - [ ] `test_guided_app_os.py` — MT-SHI-04 … 06 (one glance at the OS context menu; the artifacts are automated in `test_shell_integration_artifacts.py`). MT-SHI-01/03 (WSL spawn picker, saved-distro spawn) are graded on the WSL lane: check `wsl-live.yml` is green instead. MT-WIN-01 … 04 and MT-SHI-02 are graded with real OS events by PID; MT-FB-30/31 (large folder, drag out) are automated; MT-APP-05 (MobaXterm import) is graded against a committed fixture in `test_mobaxterm_import.py`
-- [ ] `test_guided_remote_desktop.py` — MT-RD-01 … 09 (real Windows RDP host, local displays, audio, OS clipboard pastes; MT-RD-10 is automated, #4936, and MT-RD-11/12) and MT-RD-13 (repaint, against the Docker fixtures)
-- [ ] `test_guided_look_and_feel.py` — MT-UI-40, 46 (legibility and font choice, judged with a native Dark | Light / WebGL | DOM contact sheet attached; the theme, layout and scrollbar items are automated since #4930, the repaint, inline images and startup flash since #4937). MT-UI-53 (sidebar rows: tooltips, hover/focus actions and overflow actions) and MT-UI-54/55 (Settings layout) are graded by the rendered visual checks and MT-UI-56 (imported workspace confirmations) by unit tests plus a visual surface
+- [ ] `test_guided_remote_desktop.py` — MT-RD-01 … 09 (real Windows RDP host, local displays, audio, OS clipboard pastes; MT-RD-10/11/12 are automated) and MT-RD-13 (repaint, against the Docker fixtures)
+- [ ] `test_guided_look_and_feel.py` — MT-UI-40, 46 (legibility and font choice, judged with a native Dark | Light / WebGL | DOM contact sheet attached; the theme, layout and scrollbar items, the repaint, inline images and startup flash are automated). MT-UI-53 (sidebar rows: tooltips, hover/focus actions and overflow actions) and MT-UI-54/55 (Settings layout) are graded by the rendered visual checks and MT-UI-56 (imported workspace confirmations) by unit tests plus a visual surface
 - [ ] `test_guided_shells_and_tools.py` — MT-LOCAL-03/31 (WSL flash, Git install; MT-LOCAL-08 key repeat is graded with real HID events), MT-SSH-51/52 (X11 install on the real desktop per OS; MT-SSH-50 is automated), MT-NET-21 (latency charts)
 - [ ] `test_guided_rust_live_smokes.py` — MT-RUST-01 (macOS: Podman machine routing; start a Podman machine when asked) and MT-RUST-02 (every OS: USB identity of a plugged-in serial adapter; only lists ports, never opens one). The harness runs each ignored core test and grades its output
-- [ ] `test_real_hardware.py` — physical serial adapter (MT-SER-09 physical variant), serial line control on that adapter (Send break, DTR, RTS, Pulse DTR, and the RTS lock under hardware flow control, #6762; watch the lines with LEDs, a meter or a board that resets on DTR, or wire the adapter DTR→DSR and RTS→CTS and set `TERMIHUB_SERIAL_LOOPBACK_LINES=1` so the harness reads DSR / CTS back and asserts the levels), the same adapter on an agent host (the agent reopens it in place, #5396; the step that plugs a second, different adapter can be skipped, which records it as not tested with the reason and goes on with the reopen and Cancel checks), agent deploy and sessions on a real Windows / arm64 host, MT-AGENT-28 Docker session from a Windows agent. Name the device / hosts with `TERMIHUB_SERIAL_DEVICE`, `TERMIHUB_AGENT_SERIAL_DEVICE` (the adapter's path on the `TERMIHUB_REAL_AGENT_HOST` host), `TERMIHUB_REAL_AGENT_HOST` (with `TERMIHUB_REAL_AGENT_KEY` / `TERMIHUB_REAL_AGENT_AUTH` for key auth, below), `TERMIHUB_WINDOWS_AGENT_HOST` and `TERMIHUB_RDP_HOST` (the RDP suite); a test whose variable is unset skips and says what to set.
+- [ ] `test_real_hardware.py` — physical serial adapter (MT-SER-09 physical variant), serial line control on that adapter (Send break, DTR, RTS, Pulse DTR, and the RTS lock under hardware flow control; watch the lines with LEDs, a meter or a board that resets on DTR, or wire the adapter DTR→DSR and RTS→CTS and set `TERMIHUB_SERIAL_LOOPBACK_LINES=1` so the harness reads DSR / CTS back and asserts the levels), the same adapter on an agent host (the agent reopens it in place, #5396; the step that plugs a second, different adapter can be skipped, which records it as not tested with the reason and goes on with the reopen and Cancel checks), agent deploy and sessions on a real Windows / arm64 host, MT-AGENT-28 Docker session from a Windows agent. Name the device / hosts with `TERMIHUB_SERIAL_DEVICE`, `TERMIHUB_AGENT_SERIAL_DEVICE` (the adapter's path on the `TERMIHUB_REAL_AGENT_HOST` host), `TERMIHUB_REAL_AGENT_HOST` (with `TERMIHUB_REAL_AGENT_KEY` / `TERMIHUB_REAL_AGENT_AUTH` for key auth, below), `TERMIHUB_WINDOWS_AGENT_HOST` and `TERMIHUB_RDP_HOST` (the RDP suite); a test whose variable is unset skips and says what to set.
 
-  The real-host agent walk asserts what the Raspberry Pi checklists (#470/#473) asked a person to check. These are: the deployed binary matches the host's `uname -m` (its ELF machine) and is statically linked (`ldd` / `file`); its `--version` is the checkout's agent version; the file browser lists the home and a scratch folder through the agent, with a create, check and delete round trip; and the status bar shows plausible CPU, memory and disk numbers. Point it at any SSH host with one command, from the repo root. You answer only the password prompt and one look at a full-screen program after a resize:
+  The real-host agent walk asserts: the deployed binary matches the host's `uname -m` (its ELF machine) and is statically linked (`ldd` / `file`); its `--version` is the checkout's agent version; the file browser lists the home and a scratch folder through the agent, with a create, check and delete round trip; and the status bar shows plausible CPU, memory and disk numbers. Point it at any SSH host with one command, from the repo root. You answer only the password prompt and one look at a full-screen program after a resize:
 
   ```bash
   TERMIHUB_REAL_AGENT_HOST=pi@raspberrypi.local:22 \
@@ -132,20 +132,20 @@ At the end of a `--manual` session a `manual-<ts>-<platform>-<arch>.{json,md}` r
 
 Guided-manual suites:
 
-| Suite                                                                                         | Covers (manual IDs)                                                                                  | The human step                                                                                                                                                     |
-| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`test_guided_native_input.py`](../../tests/system/tests/test_guided_native_input.py)         | MT-NIN-03..04/10..14/16/21..24                                                                       | the native OS drag across displays or under Wayland, IME composition, emoji picker or the focus step (harness asserts the saved name and the focus)                |
-| [`test_guided_credentials.py`](../../tests/system/tests/test_guided_credentials.py)           | MT-CRED-11..16                                                                                       | answer the Touch ID / Windows Hello / polkit sheet                                                                                                                 |
-| [`test_guided_app_os.py`](../../tests/system/tests/test_guided_app_os.py)                     | MT-SHI-04..06                                                                                        | the Dock / app-menu quit, an OS context menu (harness runs `termiHub spawn` through the instance's private rendezvous)                                             |
-| [`test_guided_remote_desktop.py`](../../tests/system/tests/test_guided_remote_desktop.py)     | MT-RD-01..09/13                                                                                      | connect a real Windows RDP host (`TERMIHUB_RDP_HOST`), judge the session, paste into the OS file manager                                                           |
-| [`test_guided_look_and_feel.py`](../../tests/system/tests/test_guided_look_and_feel.py)       | MT-UI-40/46/53                                                                                       | judge legibility and fonts from the saved native contact sheet                                                                                                     |
-| [`test_guided_shells_and_tools.py`](../../tests/system/tests/test_guided_shells_and_tools.py) | MT-LOCAL-03/31, MT-SSH-51/52, MT-NET-21                                                              | watch the WSL tab open, the X window, the chart                                                                                                                    |
-| [`test_guided_rust_live_smokes.py`](../../tests/system/tests/test_guided_rust_live_smokes.py) | MT-RUST-01/02                                                                                        | start a Podman machine if none is running, plug in a USB serial adapter (harness runs and grades the ignored Rust tests)                                           |
-| [`test_real_hardware.py`](../../tests/system/tests/test_real_hardware.py)                     | MT-SER-09 (physical), serial line control, MT-AGENT-26 (Docker half)/28, #470/#473/#474/#477 residue | provide the serial adapter or real host and unplug / look (harness asserts echo, serial line markers and ticks, shells, agent binary, files, monitoring, reattach) |
+| Suite                                                                                         | Covers (manual IDs)                                                                               | The human step                                                                                                                                                     |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`test_guided_native_input.py`](../../tests/system/tests/test_guided_native_input.py)         | MT-NIN-03..04/10..14/16/21..24                                                                    | the native OS drag across displays or under Wayland, IME composition, emoji picker or the focus step (harness asserts the saved name and the focus)                |
+| [`test_guided_credentials.py`](../../tests/system/tests/test_guided_credentials.py)           | MT-CRED-11..16                                                                                    | answer the Touch ID / Windows Hello / polkit sheet                                                                                                                 |
+| [`test_guided_app_os.py`](../../tests/system/tests/test_guided_app_os.py)                     | MT-SHI-04..06                                                                                     | the Dock / app-menu quit, an OS context menu (harness runs `termiHub spawn` through the instance's private rendezvous)                                             |
+| [`test_guided_remote_desktop.py`](../../tests/system/tests/test_guided_remote_desktop.py)     | MT-RD-01..09/13                                                                                   | connect a real Windows RDP host (`TERMIHUB_RDP_HOST`), judge the session, paste into the OS file manager                                                           |
+| [`test_guided_look_and_feel.py`](../../tests/system/tests/test_guided_look_and_feel.py)       | MT-UI-40/46/53                                                                                    | judge legibility and fonts from the saved native contact sheet                                                                                                     |
+| [`test_guided_shells_and_tools.py`](../../tests/system/tests/test_guided_shells_and_tools.py) | MT-LOCAL-03/31, MT-SSH-51/52, MT-NET-21                                                           | watch the WSL tab open, the X window, the chart                                                                                                                    |
+| [`test_guided_rust_live_smokes.py`](../../tests/system/tests/test_guided_rust_live_smokes.py) | MT-RUST-01/02                                                                                     | start a Podman machine if none is running, plug in a USB serial adapter (harness runs and grades the ignored Rust tests)                                           |
+| [`test_real_hardware.py`](../../tests/system/tests/test_real_hardware.py)                     | MT-SER-09 (physical), serial line control, MT-AGENT-26 (Docker half)/28, the real-host agent walk | provide the serial adapter or real host and unplug / look (harness asserts echo, serial line markers and ticks, shells, agent binary, files, monitoring, reattach) |
 
 ## Output-stream flash and flood grades
 
-Four former guided checks run as plain integration tests (part of #4927):
+These output-stream grades run as plain integration tests:
 
 | ID          | Test                                                                                  | Runs on                    | What it asserts                                                                                                                                                                                                           |
 | ----------- | ------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -166,9 +166,7 @@ WSL distribution.
 `measure:<test>:<name>` line in its `[termihub-test-timing]` summary (per OS,
 with the threshold as `deadline`), so they can be re-sized from CI evidence with
 `scripts/system-test-timing.py`. Current values, sized from the bulk integration
-lane (2 xdist workers on macOS/Windows): six recorded flood rounds per OS
-(dispatch runs 40053707527 and 40059671630), after three rounds per OS had
-passed looser provisional bounds in run 40047063122:
+lane (2 xdist workers on macOS/Windows):
 
 | Measurement (MT-LOCAL-32 unless noted)              | Observed max (Linux / macOS / Windows) | Threshold (Linux / macOS / Windows) |
 | --------------------------------------------------- | -------------------------------------- | ----------------------------------- |
@@ -184,53 +182,35 @@ slow leak: between runs the growth swings from −185 to +338 MiB on macOS
 (WKWebView process attribution, memory compression) and up to ~170 MiB on
 Linux.
 
-**Warm-up flood (#6353).** On macOS a single flood on a fresh app measures
-WKWebView filling a high-water mark it keeps, not a leak. Across 47 develop
-nightly rounds on the bulk-macos lane (runs 43429470285 to 49022969329), growth
-over one flood was bimodal: 27 rounds grew 53–322 MiB and 20 grew 418–646 MiB,
-two of them over the 600 MiB bound (both absorbed by the rerun). The high
-rounds all ended at 1277–1449 MiB in total, whatever they started from. The
-two reruns started at 1555 and 1524 MiB, right after a failed flood, and a
-second flood added only 4.3 and 74.8 MiB. Linux (56 rounds, −16 to 202 MiB)
-and Windows (51 rounds, 12 to 178 MiB) are unimodal. The test therefore floods
+**Warm-up flood.** On macOS a single flood on a fresh app measures WKWebView
+filling a high-water mark it keeps, not a leak: growth over one flood is
+bimodal there, while Linux and Windows are unimodal. The test therefore floods
 once ungraded (`warmup_*` measurements), then grades the growth of a second
 flood against the same bounds. A real leak grows on every flood and still
-fails. Re-size the bounds once the nightlies have recorded enough rounds of
-the new measurement. `end_by_process_mib` shows which process holds the
-memory at the end. The guided check's "prompt back within about a second" is not what CI
-runners deliver under a flood (1.3–5.3 s observed), so the bound is on the
-measured spread instead.
-
-<!-- -->
-
-> **MT-CRED-01/02/03 — OS credential stores (PR #956).** Automated since #4929
-> by [`test_os_credential_store.py`](../../tests/system/tests/test_os_credential_store.py),
-> which reads the macOS Keychain, Linux Secret Service or Windows Credential
-> Manager directly in a throwaway store (see
-> [OS credential stores in the harness](native-lanes.md#os-credential-stores-in-the-harness)).
-
-New irreducibly-manual checks are written as guided-manual pytest tests (epic [#913](https://github.com/armaxri/termiHub/issues/913)).
+fails. `end_by_process_mib` shows which process holds the memory at the end.
+CI runners under a flood do not give the prompt back within a second, so the
+Ctrl+C bounds are on the measured spread instead.
 
 ## Native window capture grades
 
 The DOM `screenshot` verb never sees the xterm WebGL canvas, the inline-image
 layer or the native window before the web view's first paint. These grades
 capture the test app's own window through the OS instead and check its pixels
-(part of #4927; on macOS the text grades read the WebGL canvas in-process, see
+(on macOS the text grades read the WebGL canvas in-process, see
 below):
 
 | ID               | Test                                                                                         | What it asserts                                                                                                                                                                     |
 | ---------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | MT-SSH-02 (both) | `test_native_capture_grades.py::test_ansi_16_colours_paint_their_palette_colour`             | each of the 16 ANSI backgrounds and `█` foregrounds paints the colour `readTerminalCells` resolves from the theme                                                                   |
 |                  | `test_native_capture_grades.py::test_256_colour_swatches_paint_without_gaps`                 | five 256-colour swatches paint the xterm cube colours, with no background-coloured pixel between cells                                                                              |
-| #4970            | `test_native_capture_grades.py::test_webgl_readback_paints_the_ansi_palette`                 | the WebGL readback the macOS grades use shows each ANSI background in its palette colour, on every OS                                                                               |
+| (readback)       | `test_native_capture_grades.py::test_webgl_readback_paints_the_ansi_palette`                 | the WebGL readback the macOS grades use shows each ANSI background in its palette colour, on every OS                                                                               |
 | MT-UI-31         | `test_native_capture_grades.py::test_box_drawing_strokes_are_continuous`                     | every border of a drawn box has an unbroken pixel row / column across the cell boundaries                                                                                           |
 | MT-SER-01/02     | `test_native_capture_grades.py::test_nerd_font_glyphs_render_from_the_bundled_font`          | Powerline / Nerd Font glyphs have ink and a different shape from an unassigned codepoint (tofu); no runner has a Nerd Font                                                          |
 | MT-SSH-01        | `test_native_capture_grades.py::test_agnoster_prompt_has_no_black_rectangle`                 | the Agnoster `user@host` segment (ANSI black background) paints the terminal background, not a black rectangle                                                                      |
 | MT-UI-01 (02/03) | `test_native_paint_grades.py::test_cold_launch_paints_no_white_frame`                        | captured in a loop from the relaunched process's first window frame, no Dark cold-launch frame is mostly near-white                                                                 |
 | MT-UI-42         | `test_native_paint_grades.py::test_zoom_unzoom_and_split_repaint_without_scrolling`          | after zoom, un-zoom and a split, every viewport row with text has ink and every empty row none, without scrolling                                                                   |
 | MT-UI-44         | `test_native_paint_grades.py::test_inline_images_paint_scroll_and_repaint_on_both_renderers` | a SIXEL and an iTerm2 image paint their colour, vanish when scrolled out and repaint when scrolled back, on WebGL and DOM                                                           |
-| #6380            | `test_terminal_glyph_geometry.py::test_hyphen_and_colon_paint_true_on_both_renderers`        | with the default font, each `-` paints under 60 % of its cell touching no neighbour and each `:` carries a period's ink, on WebGL and DOM; again at 1.5x on Windows and 2x on Linux |
+| (glyphs)         | `test_terminal_glyph_geometry.py::test_hyphen_and_colon_paint_true_on_both_renderers`        | with the default font, each `-` paints under 60 % of its cell touching no neighbour and each `:` carries a period's ink, on WebGL and DOM; again at 1.5x on Windows and 2x on Linux |
 
 **How the window is found.** Only by the PID the harness launched, never by an
 application name, bundle id or window title (the maintainer runs an installed
@@ -286,7 +266,7 @@ Dark | Light or WebGL | DOM contact sheet instead of a DOM screenshot.
 ## X11 / GUI forwarding
 
 SSH X11 forwarding renders a remote GUI app as a native window on the machine
-running termiHub; the local X server is provisioned per platform (epic #1047,
+running termiHub; the local X server is provisioned per platform (
 [X Server Provisioning](../architecture.md#x-server-provisioning-ssh-x11-forwarding),
 [ADR-10](../architecture.md#adr-10-per-platform-x-server-provisioning)).
 
@@ -304,8 +284,7 @@ running termiHub; the local X server is provisioned per platform (epic #1047,
 
 ## Theme, layout and scrollbar grades
 
-Fifteen look-and-feel checks an operator used to judge by eye are graded by the
-integration lane instead (step 3 of #4927). They read what the WebView
+Fifteen look-and-feel checks are graded by the integration lane. They read what the WebView
 resolved and judge it with WCAG maths, so no screenshot comparison is involved:
 
 | Suite                                                                                       | Grades                                                                                                                                                                                                                                                                                                                                            |

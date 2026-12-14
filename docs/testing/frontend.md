@@ -1,91 +1,31 @@
 # Frontend tests (Vitest)
 
-**What it does**: Tests React components with backend integration
-**Use for**: Terminal component, connection settings, file browser
-
-## Setup (Vitest + React Testing Library)
-
-```bash
-npm install --save-dev \
-  vitest \
-  @testing-library/react \
-  @testing-library/user-event \
-  @testing-library/jest-dom \
-  @vitest/ui
-```
-
-## Example Component Test
-
-```typescript
-// src/components/Terminal/Terminal.test.tsx
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { Terminal } from './Terminal';
-import { mockIPC } from '@tauri-apps/api/mocks';
-
-describe('Terminal Component', () => {
-  beforeEach(() => {
-    // Mock Tauri IPC
-    mockIPC((cmd, args) => {
-      if (cmd === 'create_terminal') {
-        return Promise.resolve('session-123');
-      }
-      if (cmd === 'send_input') {
-        return Promise.resolve();
-      }
-      return Promise.reject('Unknown command');
-    });
-  });
-
-  it('renders terminal and accepts input', async () => {
-    render(<Terminal sessionId="test-session" />);
-
-    const terminal = screen.getByTestId('terminal-viewport');
-    expect(terminal).toBeInTheDocument();
-
-    // Simulate typing
-    await userEvent.type(terminal, 'ls -la{Enter}');
-
-    // Verify input was sent to backend
-    await waitFor(() => {
-      expect(mockIPC).toHaveBeenCalledWith('send_input', {
-        sessionId: 'test-session',
-        data: expect.stringContaining('ls -la')
-      });
-    });
-  });
-
-  it('handles terminal resize correctly', async () => {
-    const { container } = render(<Terminal sessionId="test-session" />);
-
-    // Simulate window resize
-    window.innerWidth = 1920;
-    window.innerHeight = 1080;
-    window.dispatchEvent(new Event('resize'));
-
-    await waitFor(() => {
-      const terminal = container.querySelector('.xterm-viewport');
-      expect(terminal).toHaveStyle({ width: '100%' });
-    });
-  });
-});
-```
-
-## Running Component Tests
+Component and unit tests for the React frontend run under
+[Vitest](https://vitest.dev/) in jsdom (`vitest.config.ts`, setup file
+`src/test/setup.ts`). Tests sit next to the code as `*.test.ts` / `*.test.tsx`.
 
 ```bash
-# Run all component tests
-pnpm test
-
-# Watch mode (during development)
-pnpm test:watch
-
-# With UI (visual test runner)
-pnpm test:ui
-
-# Coverage report
-pnpm test:coverage
+pnpm exec vitest run --maxWorkers=2 src/components/TransferQueue  # one area
+pnpm test                 # the whole suite (slow and memory-hungry locally)
+pnpm test:watch           # watch mode while you work
+pnpm test:coverage        # whole suite with coverage and the vitest floors
 ```
+
+Prefer a scoped run with `--maxWorkers=2` on a laptop; CI runs the full suite
+in the sharded _Frontend Tests_ jobs and checks the coverage floors once in
+their merge job.
+
+## Writing a component test
+
+Component tests render with React directly: `createRoot` from
+`react-dom/client` and `act` from `"react"`, into a container appended to
+`document.body`. Backend calls are mocked at the service layer
+(`vi.mock("@/services/api", …)`) or, for stateful flows, with the typed fake
+backend described in [Mock external dependencies](best-practices.md#5-mock-external-dependencies).
+Shared harnesses for the bigger surfaces (connections, file browser, transfers,
+layout and settings regions, xterm) live in `src/test/`; reuse one before
+writing a new mock. See any `*.test.tsx` next to a component, for example
+`src/components/TransferQueue/revealDownload.test.tsx`, for the pattern.
 
 ## Accessibility (a11y) regression net
 
@@ -171,24 +111,11 @@ usual fixes are:
 Locally, vitest hides console output of passing tests when it detects an AI agent
 (`AI_AGENT`, `CLAUDECODE`); use `--reporter=default` to see what CI prints.
 
-## Accessibility Testing
-
-```javascript
-import { axe, toHaveNoViolations } from "jest-axe";
-expect.extend(toHaveNoViolations);
-
-it("should have no accessibility violations", async () => {
-  const { container } = render(<Terminal />);
-  const results = await axe(container);
-  expect(results).toHaveNoViolations();
-});
-```
-
-## Test Data Attributes
+## Test ids (`data-testid`)
 
 **Critical**: Add `data-testid` attributes to all interactive elements!
 
-### In React Components
+### In React components
 
 ```tsx
 // Good
@@ -213,7 +140,7 @@ it("should have no accessibility violations", async () => {
 />
 ```
 
-### Naming Convention
+### Naming convention
 
 ```text
 data-testid="<component>-<element>-<action>"
@@ -225,37 +152,12 @@ Examples:
 - file-browser-upload-btn
 ```
 
-## Test Scripts for package.json
-
-```json
-{
-  "scripts": {
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:ui": "vitest --ui",
-    "test:coverage": "vitest run --coverage",
-    "test:visual": "playwright test -c tests/visual/playwright.config.ts"
-  }
-}
-```
-
-System / E2E tests are not a `package.json` script — they run through the Python
+System / E2E tests are not a `package.json` script: they run through the Python
 bridge harness via `./scripts/test-system-py.sh` (see
-[tests/system/README.md](../../tests/system/README.md)).
+[System tests](system-harness.md)). The rendered visual checks are
+`pnpm test:visual` (see [Rendered visual checks](visual.md)).
 
-## Vitest UI
-
-```bash
-pnpm test:ui
-```
-
-Opens interactive test runner in browser with:
-
-- Live test results
-- Component inspection
-- Coverage visualization
-
-## VS Code Integration
+## VS Code integration
 
 Install the recommended VS Code extensions (already configured in `.vscode/extensions.json`):
 

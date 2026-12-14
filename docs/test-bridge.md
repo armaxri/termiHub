@@ -539,7 +539,7 @@ The buffer lives in `src/testbridge/jsErrors.ts`, so like the rest of the bridge
 it is only in a `VITE_TEST_BRIDGE=1` bundle and installs only in test mode.
 Errors thrown before the chunk loaded reach only `app.log`. The system-test
 harness diffs it per test and gates on new errors (see
-[testing.md → JS error gate](testing.md#js-error-gate)). Python:
+[testing/ci.md → JS error gate](testing/ci.md#js-error-gate)). Python:
 `driver.get_js_errors(since=None)`.
 
 ### Glyph cells and IME composition (`readTerminalCells`, `compose`)
@@ -875,7 +875,7 @@ release build. The stubbed suite is
 ### Coverage collection (`readCoverage`, `exitApp`)
 
 The harness uses these two verbs to collect coverage from an instrumented test
-build (#3657). See [testing.md → Harness coverage](testing.md#harness-coverage-nightly-bridge-harness-lane).
+build (#3657). See [testing/coverage.md → Harness coverage](testing/coverage.md#harness-coverage-nightly-bridge-harness-lane).
 
 - `{ action: "readCoverage", offset?: n }` returns one chunk of the page's
   Istanbul coverage as `{ total, offset, chunk }`. The value is `null` when the
@@ -1010,7 +1010,7 @@ per-region Tauri IPC channel, so the DOM/state verbs cannot see them. The six
 `projection_state`, `projection_drop_next`, `projection_resync` and
 `projection_unsubscribe`, and `ProjectionHarness`
 (`tests/system/termihub_harness/projection.py`) wraps them into assertions. See
-[testing.md → Projection-assertion harness](testing.md#projection-assertion-harness-2164)
+[testing/integration-fixtures.md → Projection-assertion harness](testing/integration-fixtures.md#projection-assertion-harness)
 and the [ADR-14 substrate](architecture.md#adr-14-backend-projection-regions-as-the-single-source-of-ui-state-strangler-migration).
 
 ## Programmatic use
@@ -1142,5 +1142,5 @@ drops are graded by emitting the `tauri://drag-*` window events through
 real OS input aimed at the test instance's PID (#4935); what is left is gated by
 the release-gating guided-manual
 [`test_guided_native_input.py`](../tests/system/tests/test_guided_native_input.py) matrix.
-See [testing.md → Native input the bridge cannot drive](testing.md#native-input-the-bridge-cannot-drive-tin-017-3764)
+See [testing/manual.md → Native input the bridge cannot drive](testing/manual.md#native-input-the-bridge-cannot-drive)
 for the coverage and why reviving `tauri-driver` would not close the gap.

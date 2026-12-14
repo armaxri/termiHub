@@ -360,7 +360,7 @@ Any crash of the app under test fails the run, even when a rerun passed (#6370):
 an abnormal exit, a macOS crash report, the app's own crash report or a panic in
 the app log. The terminal summary names the test, the attempt and the report,
 and the reports are copied to `artifacts/crashes/`. See
-[docs/testing.md](../../docs/testing.md#crash-guard-6370).
+[docs/testing/ci.md](../../docs/testing/ci.md#crash-guard).
 
 ## Useful flags
 
@@ -515,7 +515,7 @@ still degrade to a skip. The nightly lanes additionally fail on any skip their
 committed allowlist ([`skip-allowlist.d/`](skip-allowlist.d/), one JSON
 fragment per file) does not expect, or more skips than a lane's summed budget —
 see `termihub_harness/skip_guard.py` and
-[Adding an allowlisted skip](../../docs/testing.md#adding-an-allowlisted-skip-5033).
+[Adding an allowlisted skip](../../docs/testing/ci.md#adding-an-allowlisted-skip).
 
 **Docker or Podman** — the runtime is detected like `scripts/test-system-linux.sh`:
 a `CONTAINER_CMD` env override wins; otherwise Docker is preferred and Podman is
