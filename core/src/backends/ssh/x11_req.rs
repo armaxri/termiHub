@@ -27,6 +27,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rand::RngCore;
+use subtle::ConstantTimeEq;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
@@ -156,14 +157,6 @@ fn pad4(n: usize) -> usize {
     (n + 3) & !3
 }
 
-/// Compare without an early exit on the first differing byte.
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
-}
-
 /// Check the X11 connection setup a remote client sent over an `x11`
 /// channel and swap its fake cookie for the real local one (#5570).
 ///
@@ -203,7 +196,9 @@ pub fn rewrite_setup(buf: &[u8], cookies: &X11Cookies) -> SetupRewrite {
     if &buf[12..12 + name_len] != MIT_MAGIC_COOKIE_1.as_bytes() {
         return SetupRewrite::Rejected(SetupRejection::WrongProtocol);
     }
-    if !constant_time_eq(&buf[data_at..data_at + data_len], &cookies.fake) {
+    // Constant time over the cookie bytes; a length mismatch rejects at once
+    // (the fake cookie's length is not a secret).
+    if !bool::from(buf[data_at..data_at + data_len].ct_eq(&cookies.fake)) {
         return SetupRewrite::Rejected(SetupRejection::WrongCookie);
     }
 

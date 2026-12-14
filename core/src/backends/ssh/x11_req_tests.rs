@@ -137,6 +137,10 @@ fn setups_that_do_not_carry_the_fake_cookie_are_rejected() {
         one_off[15] ^= 1;
         assert_eq!(reject(mit(order, &one_off)), SetupRejection::WrongCookie);
         assert_eq!(reject(mit(order, &FAKE[..8])), SetupRejection::WrongCookie);
+        // A longer cookie that starts with the fake one is still a mismatch.
+        let mut longer = FAKE.to_vec();
+        longer.extend_from_slice(&[0; 4]);
+        assert_eq!(reject(mit(order, &longer)), SetupRejection::WrongCookie);
         assert_eq!(reject(mit(order, b"")), SetupRejection::WrongCookie);
         assert_eq!(
             reject(setup(order, b"", b"")),
