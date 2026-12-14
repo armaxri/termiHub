@@ -31,6 +31,7 @@ import { fileURLToPath } from "url";
 import path from "path";
 import { loadFiles } from "./check-action-pins.mjs";
 import { isMainModule } from "./is-main-module.mjs";
+import { scalarText, stepsUsingActions } from "./workflow-yaml.mjs";
 
 /** Repository root, derived from this file's location (scripts/internal/). */
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -38,34 +39,9 @@ const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 /** The one accepted spelling of the develop/main save gate. */
 export const GATE = "github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'";
 
-/** `uses: <action>@<ref>`, list or mapping form. */
-const USES_LINE = /^(\s*)(-\s+)?uses:\s*['"]?([^\s'"@]+)@/;
-
-const indentOf = (line) => line.length - line.trimStart().length;
-const isBlankOrComment = (line) => line.trim() === "" || line.trim().startsWith("#");
-
-/**
- * Read a mapping value starting at `lines[index]` (`key: value`), following a
- * `>-` / `|` block scalar onto its more-indented lines.
- *
- * @returns {string} the value, its lines joined by single spaces.
- */
-export function readValue(lines, index) {
-  const line = lines[index];
-  const inline = line.slice(line.indexOf(":") + 1).trim();
-  if (!/^[>|][-+]?$/.test(inline)) return inline;
-  const parts = [];
-  for (let i = index + 1; i < lines.length; i++) {
-    if (lines[i].trim() === "") continue;
-    if (indentOf(lines[i]) <= indentOf(line)) break;
-    parts.push(lines[i].trim());
-  }
-  return parts.join(" ");
-}
-
 /**
  * Collect every step that uses an action, with its step-level keys and its
- * `with:` inputs.
+ * `with:` inputs as strings (a block scalar is joined into one line).
  *
  * @param {Record<string, string>} files - path -> YAML text.
  * @returns {{ action: string, where: string, keys: Record<string, string>, inputs: Record<string, string> }[]}
@@ -73,53 +49,25 @@ export function readValue(lines, index) {
 export function collectSteps(files) {
   const steps = [];
   for (const [name, text] of Object.entries(files)) {
-    const lines = text.split(/\r?\n/);
-    lines.forEach((line, index) => {
-      const match = line.match(USES_LINE);
-      if (!match) return;
-      const action = match[3];
-      // The step's keys sit at `keyIndent`; its `- ` sits two columns left.
-      const keyIndent = match[1].length + (match[2] ? match[2].length : 0);
-      let start = index;
-      if (!match[2]) {
-        while (
-          start > 0 &&
-          !(indentOf(lines[start]) === keyIndent - 2 && lines[start].trimStart().startsWith("- "))
-        ) {
-          start--;
-        }
-      }
-      let end = index + 1;
-      while (
-        end < lines.length &&
-        (isBlankOrComment(lines[end]) || indentOf(lines[end]) >= keyIndent)
-      ) {
-        end++;
-      }
+    for (const step of stepsUsingActions(text)) {
+      if (!step.uses.includes("@")) continue; // a local ./action has no cache to gate
       const keys = {};
-      const inputs = {};
-      let inWith = false;
-      let withIndent = -1;
-      for (let i = start; i < end; i++) {
-        if (isBlankOrComment(lines[i])) continue;
-        const body = i === start ? lines[i].replace(/^(\s*)-\s+/, (_, s) => s + "  ") : lines[i];
-        const keyMatch = body.match(/^(\s*)([A-Za-z0-9_-]+):/);
-        if (!keyMatch) continue;
-        const indent = keyMatch[1].length;
-        if (indent === keyIndent) {
-          inWith = keyMatch[2] === "with";
-          withIndent = -1;
-          if (!inWith) keys[keyMatch[2]] = readValue(lines, i);
-        } else if (inWith && indent > keyIndent) {
-          if (withIndent === -1) withIndent = indent;
-          if (indent === withIndent) inputs[keyMatch[2]] = readValue(lines, i);
-        }
+      for (const [key, value] of Object.entries(step.keys)) {
+        if (key !== "with") keys[key] = oneLine(value);
       }
-      steps.push({ action, where: `${name}:${index + 1}`, keys, inputs });
-    });
+      const inputs = {};
+      for (const [key, value] of Object.entries(step.with)) inputs[key] = oneLine(value);
+      steps.push({ action: step.uses.split("@")[0], where: `${name}:${step.line}`, keys, inputs });
+    }
   }
   return steps;
 }
+
+/** A step setting as one line of text. */
+const oneLine = (value) =>
+  scalarText(value)
+    .replace(/\s*\n\s*/g, " ")
+    .trim();
 
 /**
  * Whether an expression saves only on develop/main: it is the gate, or ANDs

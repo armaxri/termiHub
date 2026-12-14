@@ -23,10 +23,12 @@
 // Exit codes: 0 all needed jobs passed or were skipped, 1 a needed job did not
 // pass, 2 NEEDS_JSON missing or malformed.
 //
-// The pure helpers are exported for unit testing (pr-gate.test.mjs), including
-// a minimal workflow parser the test uses to keep the gate's `needs:` in sync
-// with the workflow's jobs (a new correctness job must be added to the gate or
-// listed in GATE_EXCLUDED with a reason).
+// The pure helpers are exported for unit testing (pr-gate.test.mjs). The test
+// reads code-quality.yml with workflow-yaml.mjs's parseWorkflowJobs to keep the
+// gate's `needs:` in sync with the workflow's jobs (a new correctness job must
+// be added to the gate or listed in GATE_EXCLUDED with a reason). This script
+// itself stays free of npm imports: CI runs it from a sparse checkout with no
+// node_modules (#7561).
 
 import { appendFileSync } from "fs";
 import { isMainModule } from "./is-main-module.mjs";
@@ -171,77 +173,6 @@ export function formatReport({ ok, rows }) {
     lines.push("A needed job failed or was cancelled; `success` and `skipped` pass.", "");
   }
   return lines.join("\n");
-}
-
-function stripComment(value) {
-  return value.replace(/\s+#.*$/, "").trim();
-}
-
-function parseInlineList(value) {
-  const v = stripComment(value);
-  if (v.startsWith("[")) {
-    return v
-      .replace(/^\[|\]$/g, "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-  }
-  return v ? [v] : [];
-}
-
-/**
- * Minimal structural parser for a GitHub Actions workflow: returns each job's
- * id with its `name`, `needs`, `if`, `continue-on-error` and `timeout-minutes`
- * (a number, or the raw string when it is an expression). It relies on the
- * repository's 2-space YAML indentation (jobs at 2, job keys at 4) and handles
- * scalar, flow-list and block-list `needs`, and folded (`>-`) `if` values.
- * @param {string} text
- * @returns {Map<string, {name?: string, needs: string[], if?: string, continueOnError: boolean,
- *   timeoutMinutes?: number | string}>}
- */
-export function parseWorkflowJobs(text) {
-  const jobs = new Map();
-  const lines = text.split(/\r?\n/);
-  let inJobs = false;
-  let job = null;
-  let key = null; // the 4-indent key whose continuation lines we are reading
-  for (const line of lines) {
-    if (/^\S/.test(line)) {
-      inJobs = /^jobs:\s*(#.*)?$/.test(line);
-      job = null;
-      key = null;
-      continue;
-    }
-    if (!inJobs || /^\s*(#.*)?$/.test(line)) continue;
-    const jobMatch = line.match(/^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/);
-    if (jobMatch) {
-      job = { needs: [], continueOnError: false };
-      jobs.set(jobMatch[1], job);
-      key = null;
-      continue;
-    }
-    if (!job) continue;
-    const keyMatch = line.match(/^ {4}([A-Za-z0-9_-]+):\s*(.*)$/);
-    if (keyMatch) {
-      const [, k, raw] = keyMatch;
-      const value = stripComment(raw);
-      key = k;
-      if (k === "name") job.name = value.replace(/^(['"])(.*)\1$/, "$2");
-      else if (k === "needs") job.needs = parseInlineList(raw);
-      else if (k === "if") job.if = /^[>|]-?$/.test(value) ? "" : value;
-      else if (k === "continue-on-error") job.continueOnError = value === "true";
-      else if (k === "timeout-minutes")
-        job.timeoutMinutes = /^\d+$/.test(value) ? Number(value) : value;
-      continue;
-    }
-    // Continuation of a 4-indent key (deeper indentation).
-    if (/^ {5,}/.test(line)) {
-      const item = line.match(/^ {4,}- +(.+)$/);
-      if (key === "needs" && item) job.needs.push(stripComment(item[1]));
-      else if (key === "if") job.if = `${job.if ?? ""} ${line.trim()}`.trim();
-    }
-  }
-  return jobs;
 }
 
 /** Job ids the gate must need: every job except the gate and GATE_EXCLUDED. */

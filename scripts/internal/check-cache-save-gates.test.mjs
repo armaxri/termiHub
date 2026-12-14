@@ -43,10 +43,8 @@ describe("collectSteps", () => {
       "with:",
       "  # a comment",
       "  shared-key: x",
-      "  save-if: false",
-      "",
-      "      - run: echo next"
-    );
+      "  save-if: false"
+    ).concat("\n\n      - run: echo next");
     const [step] = collectSteps({ "a.yml": text });
     expect(step.action).toBe("Swatinem/rust-cache");
     expect(step.keys.if).toBe(`inputs.cache == 'true' && (${GATE})`);

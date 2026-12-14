@@ -14,9 +14,9 @@ import {
   formatReport,
   isUnscheduledLeg,
   main,
-  parseWorkflowJobs,
   starvationCandidates,
 } from "./pr-gate.mjs";
+import { parseWorkflowJobs } from "./workflow-yaml.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const WORKFLOW = path.join(ROOT, ".github", "workflows", "code-quality.yml");
