@@ -1,3 +1,4 @@
+import ipaddr from "ipaddr.js";
 import { parseHostPort } from "@/utils/parseHostPort";
 import type { ConnectionConfig } from "@/types/terminal";
 
@@ -56,19 +57,17 @@ export interface HostQuery {
   port?: number;
 }
 
-const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 const HOST_LABEL = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
 const USER_NAME = /^[A-Za-z0-9._-]+$/;
 
-/** A bare IPv6 address: hex groups, at least two colons, at most one `::`. */
-function isIPv6(host: string): boolean {
-  if (!/^[0-9A-Fa-f:]+$/.test(host)) return false;
-  if ((host.match(/:/g) ?? []).length < 2) return false;
-  const doubles = host.split("::").length - 1;
-  if (doubles > 1) return false;
-  const groups = host.split(":").filter((g) => g !== "");
-  if (groups.length > 8 || (doubles === 0 && groups.length !== 8)) return false;
-  return groups.every((g) => g.length <= 4);
+/**
+ * An IP address literal, checked with `ipaddr.js` (#7564): a strict dotted-quad
+ * IPv4 address, or any IPv6 form — including IPv4-mapped (`::ffff:192.0.2.1`)
+ * and a zone id (`fe80::1%en0`). The zone is kept in the host: the SSH backend
+ * resolves the host with the system resolver, which honours the scope id.
+ */
+function isIpAddress(host: string): boolean {
+  return ipaddr.IPv4.isValidFourPartDecimal(host) || ipaddr.IPv6.isValid(host);
 }
 
 /** A dotted host name whose last label is not just digits (`db01.example.com`). */
@@ -101,9 +100,8 @@ export function parseHostQuery(input: string): HostQuery | null {
   const bracketed = /^\[(.+)\]$/.exec(host);
   if (bracketed) host = bracketed[1];
 
-  const isAddress = IPV4.test(host) || isIPv6(host);
   const shaped =
-    isAddress ||
+    isIpAddress(host) ||
     isDottedHostName(host) ||
     (HOST_LABEL.test(host) && /[A-Za-z]/.test(host) && (at >= 0 || explicitPort !== null));
   if (!shaped) return null;
