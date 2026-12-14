@@ -28,6 +28,7 @@
 mod adpcm;
 mod audio;
 mod cert;
+mod channel_limits;
 mod clipboard;
 mod dib;
 mod drive;
