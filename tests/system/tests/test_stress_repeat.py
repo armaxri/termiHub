@@ -1,4 +1,4 @@
-"""Unit tests for the stress-repeat driver and its loads (#6361, #6364).
+"""Unit tests for the stress-repeat driver and its loads (#6361, #6364, #7520).
 
 Machinery group (no app). The driver runs real throwaway pytest sessions here
 (a passing, a flaky, a skipped and a "retyped" test in a temp file), so the
@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import pytest
 
+from termihub_harness import stress_cargo as sc
 from termihub_harness import stress_load as sl
 from termihub_harness import stress_repeat as sr
 
@@ -409,3 +410,263 @@ def test_the_driver_is_loaded_as_a_plugin_by_its_own_module_name() -> None:
     assert cmd[cmd.index("-p") + 1] == "termihub_harness.stress_plugin"
     assert cmd[cmd.index("-n") + 1] == "2"
     assert os.path.basename(cmd[0]).startswith("python") or cmd[0] == sys.executable
+
+
+# ---------------------------------------------------------------------------
+# Cargo mode (#7520)
+# ---------------------------------------------------------------------------
+
+PREFIX = "termihub-core::plugin_runner_sandbox"
+
+LIBTEST_FAILED = """
+running 3 tests
+test steady ... ok
+test probe ... FAILED
+test slow ... ignored, needs a display
+
+failures:
+
+---- probe stdout ----
+probe output
+thread 'probe' panicked at core/tests/plugin_runner_sandbox.rs:900:5:
+NETECHO_IO: read 2/4 hit end of stream
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    probe
+
+test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out
+"""
+
+
+def test_libtest_output_folds_into_the_plugin_report_shape() -> None:
+    tests = sc.parse_libtest_output(LIBTEST_FAILED, PREFIX)["tests"]
+    assert tests[f"{PREFIX}::steady"]["outcome"] == "passed"
+    assert tests[f"{PREFIX}::slow"]["outcome"] == "skipped"
+    probe = tests[f"{PREFIX}::probe"]
+    assert probe["outcome"] == "failed"
+    assert probe["message"] == (
+        "panicked at core/tests/plugin_runner_sandbox.rs:900:5: "
+        "NETECHO_IO: read 2/4 hit end of stream"
+    )
+
+
+def test_a_lost_result_line_is_recovered_from_the_failures_list() -> None:
+    text = LIBTEST_FAILED.replace("test probe ... FAILED\n", "")
+    assert sc.parse_libtest_output(text, PREFIX)["tests"][f"{PREFIX}::probe"][
+        "outcome"
+    ] == ("failed")
+
+
+def test_an_old_style_panic_message_is_kept() -> None:
+    text = (
+        "test t ... FAILED\n\nfailures:\n\n---- t stdout ----\n"
+        "thread 't' panicked at 'boom', src/x.rs:1:2\n"
+    )
+    entry = sc.parse_libtest_output(text, "p::t")["tests"]["p::t::t"]
+    assert entry["message"] == "panicked at 'boom', src/x.rs:1:2"
+
+
+def test_the_build_compiles_once_and_finds_the_test_executable() -> None:
+    target = sc.CargoTarget("termihub-core", "plugin_runner_sandbox", "plugin")
+    cmd = sc.build_command(target)
+    assert cmd[:2] == ["cargo", "test"] and "--no-run" in cmd
+    assert cmd[cmd.index("--features") + 1] == "plugin"
+    assert cmd[cmd.index("--test") + 1] == "plugin_runner_sandbox"
+    lib = {
+        "reason": "compiler-artifact",
+        "target": {"name": "termihub_core", "kind": ["lib"]},
+        "executable": None,
+    }
+    other = {
+        "reason": "compiler-artifact",
+        "target": {"name": "other", "kind": ["test"]},
+        "executable": "/t/other-1",
+    }
+    exe = {
+        "reason": "compiler-artifact",
+        "target": {"name": "plugin_runner_sandbox", "kind": ["test"]},
+        "executable": "/t/plugin_runner_sandbox-abc",
+        "manifest_path": "/repo/core/Cargo.toml",
+    }
+    stdout = "\n".join(
+        [json.dumps(lib), "not json", json.dumps(other), json.dumps(exe)]
+    )
+    calls: List[List[str]] = []
+
+    def fake_build(cmd: List[str], cwd: Path) -> Any:
+        calls.append(cmd)
+        return sc.subprocess.CompletedProcess(cmd, 0, stdout=stdout)
+
+    sc.build_test_binary(target, runner=fake_build)
+    assert len(calls) == 1
+    assert target.binary == Path("/t/plugin_runner_sandbox-abc")
+    assert target.cwd == Path("/repo/core")
+
+
+@pytest.mark.parametrize(
+    ("code", "stdout"), [(101, ""), (0, json.dumps({"reason": "build-finished"}))]
+)
+def test_a_failed_build_or_missing_executable_is_an_error(
+    code: int, stdout: str
+) -> None:
+    def fake_build(cmd: List[str], cwd: Path) -> Any:
+        return sc.subprocess.CompletedProcess(cmd, code, stdout=stdout)
+
+    with pytest.raises(RuntimeError):
+        sc.build_test_binary(sc.CargoTarget("p", "t"), runner=fake_build)
+
+
+def test_cargo_names_are_validated() -> None:
+    sc.CargoTarget("termihub-core", "plugin_runner_sandbox", "plugin, a/b").validate()
+    for bad in (
+        sc.CargoTarget("", "t"),
+        sc.CargoTarget("p", "t; rm -rf /"),
+        sc.CargoTarget("p", "t", "--all-features"),
+    ):
+        with pytest.raises(ValueError):
+            bad.validate()
+
+
+# A stand-in test binary: prints libtest output; fails every second process
+# (a counter file in its working directory), so each repeat must be a fresh
+# process for the counts to come out right.
+FAKE_BINARY = """
+import sys
+from pathlib import Path
+
+counter = Path("counter.txt")
+n = int(counter.read_text()) + 1 if counter.exists() else 1
+counter.write_text(str(n))
+mode = sys.argv[1]
+if mode == "none":
+    print("running 0 tests")
+    print("test result: ok. 0 passed; 0 failed")
+    sys.exit(0)
+if mode == "crash":
+    print("running 1 test", flush=True)
+    sys.exit(134)
+print("running 1 test")
+if n % 2:
+    print("test escape ... FAILED")
+    print()
+    print("failures:")
+    print()
+    print("---- escape stdout ----")
+    print(f"thread 'escape' panicked at core/tests/x.rs:1:1:")
+    print(f"NETECHO_IO in round {n}")
+    print()
+    print("failures:")
+    print("    escape")
+    print()
+    print("test result: FAILED. 0 passed; 1 failed")
+    sys.exit(101)
+print("test escape ... ok")
+print("test result: ok. 1 passed; 0 failed")
+"""
+
+
+def _cargo_config(tmp_path: Path, mode: str, repeat: int, **kw: Any) -> Any:
+    script = tmp_path / "fake_binary.py"
+    script.write_text(textwrap.dedent(FAKE_BINARY), encoding="utf-8")
+    work = tmp_path / "pkg"
+    work.mkdir(exist_ok=True)
+    target = sc.CargoTarget(
+        "termihub-core", "plugin_runner_sandbox", "plugin", binary=Path(sys.executable)
+    )
+    target.cwd = work
+    return sr.RunConfig(
+        selection=[str(script), mode],
+        repeat=repeat,
+        out=tmp_path / "out",
+        cargo=target,
+        **kw,
+    )
+
+
+def test_cargo_repeats_run_the_binary_as_fresh_processes_and_count(
+    tmp_path: Path,
+) -> None:
+    config = _cargo_config(tmp_path, "flaky", 4, keep_failures=1)
+    rc = sr.run(config)
+
+    assert rc == 1
+    results = _results(config.out)
+    assert results["kind"] == "cargo"
+    assert results["selection"][:6] == [
+        "cargo",
+        "test",
+        "-p",
+        "termihub-core",
+        "--test",
+        "plugin_runner_sandbox",
+    ]
+    row = results["tests"][f"{PREFIX}::escape"]
+    assert (row["passed"], row["failed"]) == (2, 2)
+    assert [f["iteration"] for f in row["failures"]] == [1, 3]
+    assert "NETECHO_IO in round 1" in row["failures"][0]["message"]
+    assert [r["outcome"] for r in results["iterations"]] == ["failed", "passed"] * 2
+    # The first failing repeat keeps its stdout/stderr; nothing else is kept.
+    assert sorted(p.name for p in config.out.glob("repeat-*")) == ["repeat-001"]
+    log = (config.out / "repeat-001" / "cargo-test.log").read_text(encoding="utf-8")
+    assert "NETECHO_IO in round 1" in log
+    md = sr.render_markdown(sr.merge_results([results]))
+    assert f"| `{PREFIX}::escape` | 2 | 2 | 0 | 0 | 50.0 % |" in md
+
+
+def test_a_cargo_filter_that_matches_nothing_stops_the_run(tmp_path: Path) -> None:
+    config = _cargo_config(tmp_path, "none", 5)
+    assert sr.run(config) == 2
+    assert _results(config.out)["iterations_run"] == 1
+
+
+def test_a_crashed_test_binary_counts_as_a_crashed_repeat(tmp_path: Path) -> None:
+    config = _cargo_config(tmp_path, "crash", 2)
+    assert sr.run(config) == 1
+    outcomes = [r["outcome"] for r in _results(config.out)["iterations"]]
+    assert outcomes == ["crashed", "crashed"]
+    assert (config.out / "repeat-001" / "cargo-test.log").is_file()
+
+
+def test_cargo_mode_builds_once_before_the_repeats(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    built: List[sc.CargoTarget] = []
+    ran: List[sr.RunConfig] = []
+    monkeypatch.setattr(sr, "build_test_binary", lambda t: built.append(t) or t)
+    monkeypatch.setattr(sr, "run", lambda config: ran.append(config) or 0)
+    argv = ["run", "--kind", "cargo", "--package", "termihub-core"]
+    argv += ["--test-target", "plugin_runner_sandbox", "--features", "plugin"]
+    argv += ["--repeat", "3", "--out", str(tmp_path), "--tests", "escape_attempts"]
+    assert sr.main(argv) == 0
+    assert len(built) == 1 and built[0].features == "plugin"
+    assert ran[0].cargo is built[0] and ran[0].selection == ["escape_attempts"]
+
+
+def test_a_failed_cargo_build_exits_3(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(target: sc.CargoTarget) -> sc.CargoTarget:
+        raise RuntimeError("the build failed (exit 101)")
+
+    monkeypatch.setattr(sr, "build_test_binary", broken)
+    argv = ["run", "--kind", "cargo", "--package", "p", "--test-target", "t"]
+    assert sr.main(argv + ["--repeat", "1", "--out", str(tmp_path), "--", "x"]) == 3
+
+
+def test_cargo_mode_needs_a_package_and_a_test_target(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        sr.main(
+            [
+                "run",
+                "--kind",
+                "cargo",
+                "--repeat",
+                "1",
+                "--out",
+                str(tmp_path),
+                "--",
+                "x",
+            ]
+        )

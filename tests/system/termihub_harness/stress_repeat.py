@@ -31,8 +31,22 @@ Usage (from ``tests/system``)::
     uv run --frozen python -m termihub_harness.stress_repeat summarize \\
         stress-out [more result dirs...] [--json merged.json] [--markdown out.md]
 
+**Cargo mode (#7520).** ``--kind cargo --package P --test-target T
+[--features F]`` repeats a Rust integration test instead: the driver builds
+the test binary once (``cargo test --no-run``), then runs that binary N
+times, each a fresh process, with the selection as the libtest filter (see
+``termihub_harness.stress_cargo``). The counts, the summary, the merged JSON
+and the kept failure bundles (``cargo-test.log``: the repeat's stdout and
+stderr) have the same shape; node ids are ``<package>::<target>::<test>``::
+
+    uv run --frozen python -m termihub_harness.stress_repeat run --kind cargo \\
+        --package termihub-core --test-target plugin_runner_sandbox \\
+        --features plugin --repeat 20 --out stress-out \\
+        -- escape_attempts_fail_and_positive_controls_work
+
 ``run`` exits 0 when every repeat passed, 1 when any failed, crashed or hung,
-and 2 on a usage error or when the selection ran no test. ``summarize`` merges
+2 on a usage error or when the selection ran no test, and 3 when the cargo
+build failed. ``summarize`` merges
 the results of several shards and writes the table (one row per test: passed,
 failed, skipped, retyped, failure rate) to ``--markdown`` (for example
 ``$GITHUB_STEP_SUMMARY``) and the merged counts to ``--json``.
@@ -53,6 +67,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
+from .stress_cargo import (
+    CargoTarget,
+    build_test_binary,
+    parse_libtest_output,
+    repeat_command,
+)
 from .stress_load import LOAD_PROFILES, Load, make_load
 from .stress_plugin import REPORT_ENV
 
@@ -211,6 +231,19 @@ class RunConfig:
     stop_at: Optional[float] = None
     iteration_timeout: float = 1800.0
     label: str = ""
+    #: Set for the cargo mode (#7520): the built test binary to repeat; then
+    #: ``selection`` is the libtest filter.
+    cargo: Optional[CargoTarget] = None
+
+    @property
+    def kind(self) -> str:
+        return "cargo" if self.cargo is not None else "pytest"
+
+    def display_selection(self) -> List[str]:
+        """The selection as shown in the summary (the cargo command in cargo mode)."""
+        if self.cargo is not None:
+            return self.cargo.display(self.selection)
+        return list(self.selection)
 
 
 def run(config: RunConfig, runner: Any = None) -> int:
@@ -261,11 +294,19 @@ def run(config: RunConfig, runner: Any = None) -> int:
 
 
 def _run_session(
-    cmd: List[str], env: Dict[str, str], log: Path, timeout: float
+    cmd: List[str],
+    env: Dict[str, str],
+    log: Path,
+    timeout: float,
+    cwd: Optional[Path] = None,
 ) -> Optional[int]:
     with open(log, "w", encoding="utf-8", errors="replace") as out:
         proc = subprocess.Popen(
-            cmd, cwd=str(TESTS_ROOT), env=env, stdout=out, stderr=subprocess.STDOUT
+            cmd,
+            cwd=str(cwd or TESTS_ROOT),
+            env=env,
+            stdout=out,
+            stderr=subprocess.STDOUT,
         )
         try:
             return proc.wait(timeout=timeout)
@@ -291,14 +332,26 @@ def _one_iteration(
     env[REPORT_ENV] = str(report_path)
     env[ARTIFACT_ROOT_ENV] = str(folder / "artifacts")
     begin = time.time()
-    exit_code = runner(
-        session_command(config.selection, config.workers),
-        env,
-        folder / "pytest.log",
-        config.iteration_timeout,
-    )
+    if config.cargo is not None:
+        log = folder / "cargo-test.log"
+        env.setdefault("RUST_BACKTRACE", "1")
+        exit_code = runner(
+            repeat_command(config.cargo, config.selection),
+            env,
+            log,
+            config.iteration_timeout,
+            cwd=config.cargo.cwd,
+        )
+        report = _cargo_report(log, config.cargo, report_path)
+    else:
+        exit_code = runner(
+            session_command(config.selection, config.workers),
+            env,
+            folder / "pytest.log",
+            config.iteration_timeout,
+        )
+        report = _read_json(report_path)
     seconds = time.time() - begin
-    report = _read_json(report_path)
     outcome = classify_iteration(report, exit_code)
     for nodeid, entry in (report or {}).get("tests", {}).items():
         tallies.setdefault(nodeid, OutcomeTally()).add(
@@ -325,6 +378,22 @@ def _one_iteration(
     }
 
 
+def _cargo_report(
+    log: Path, cargo: CargoTarget, report_path: Path
+) -> Optional[Dict[str, Any]]:
+    """Parse a cargo repeat's libtest output into the plugin's report shape."""
+    try:
+        text = log.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    report = parse_libtest_output(text, cargo.node_prefix())
+    if not report["tests"] and "running 0 tests" not in text:
+        # No result line and no "ran nothing": the binary crashed or was killed.
+        return None
+    _write_json(report_path, report)
+    return report
+
+
 def _write_results(
     config: RunConfig,
     tallies: Dict[str, OutcomeTally],
@@ -337,7 +406,8 @@ def _write_results(
         {
             "schema": SCHEMA,
             "label": config.label,
-            "selection": config.selection,
+            "kind": config.kind,
+            "selection": config.display_selection(),
             "repeat": config.repeat,
             "workers": config.workers,
             "iterations_run": len(iterations),
@@ -378,6 +448,7 @@ def merge_results(results: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     return {
         "schema": SCHEMA,
         "shards": len(results),
+        "kind": results[0].get("kind", "pytest") if results else "pytest",
         "selection": results[0].get("selection", []) if results else [],
         "repeat": repeat,
         "iterations_run": iterations,
@@ -501,6 +572,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     run_p.add_argument("--stop-at", type=float, default=None, help="epoch seconds")
     run_p.add_argument("--iteration-timeout", type=float, default=1800.0)
     run_p.add_argument("--label", default="")
+    run_p.add_argument("--kind", choices=("pytest", "cargo"), default="pytest")
+    run_p.add_argument("--package", default="", help="cargo mode: the package (-p)")
+    run_p.add_argument(
+        "--test-target", default="", help="cargo mode: the integration test (--test)"
+    )
+    run_p.add_argument("--features", default="", help="cargo mode: cargo features")
     run_p.add_argument(
         "--tests",
         default=None,
@@ -524,8 +601,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 raise ValueError("the selection is empty")
             if args.tests is None:
                 parse_selection(shlex.join(selection))
+            cargo = None
+            if args.kind == "cargo":
+                cargo = CargoTarget(args.package, args.test_target, args.features)
+                cargo.validate()
         except ValueError as exc:
             parser.error(str(exc))
+        if cargo is not None:
+            try:
+                build_test_binary(cargo)
+            except RuntimeError as exc:
+                print(f"[stress] {exc}", flush=True)
+                return 3
         return run(
             RunConfig(
                 selection=selection,
@@ -538,6 +625,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 stop_at=args.stop_at,
                 iteration_timeout=args.iteration_timeout,
                 label=args.label,
+                cargo=cargo,
             )
         )
 
