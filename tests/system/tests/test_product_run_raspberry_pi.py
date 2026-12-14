@@ -76,6 +76,7 @@ from termihub_harness.product_run.raspberry_pi import (
     serial_identity_problems,
     serial_trace_lines,
     sha256_of_line,
+    stale_walk_definitions,
     top_screen_problems,
     trace_filter_command,
     trace_filter_removal_command,
@@ -233,6 +234,7 @@ class TestProductRunRaspberryPi(
                 s.get("sessionId") for s in self.agent_sessions(agent["id"])
             }
             self.state["reported_version"] = caps.get("agentVersion")
+            self._delete_stale_definitions(agent["id"])
             self.evidence(f"agentVersion {caps.get('agentVersion')}; "
                           f"shells {self.agent_available_shells(self.name)}")
             assert self.agent_available_shells(self.name), "the agent reported no shells"
@@ -881,6 +883,25 @@ class TestProductRunRaspberryPi(
             if again:
                 print(f"[pi cleanup] still listed after a Stop, stopped again (#7407 if it ended only then): {again}")
             self._delete_saved_definitions(agent_id)
+
+    def _delete_stale_definitions(self, agent_id: str) -> None:
+        """Delete the ``sys-pr-pi-*`` connections earlier walks left on the agent (#7549).
+
+        Runs before the walk saves anything, so every match is stale. Only names
+        with the walk's prefix are selected (:func:`stale_walk_definitions`); a
+        row that cannot be deleted is reported, not raised.
+        """
+        stale = stale_walk_definitions(self.agent_definitions(agent_id))
+        if stale:
+            self.switch_to_connections_sidebar()
+        for def_id, name in stale:
+            try:
+                self.delete_agent_definition(agent_id, def_id)
+                print(f"[pi setup] deleted the stale saved connection {name}")
+            except (AssertionError, BridgeError) as exc:
+                print(f"[pi setup] could not delete the stale saved connection {name}: {exc}")
+        if stale:
+            self.evidence(f"deleted {len(stale)} stale sys-pr-pi-* connection(s) left by earlier runs")
 
     def _delete_saved_definitions(self, agent_id: str) -> None:
         """Delete the connections the walk saved on the agent (#7524).

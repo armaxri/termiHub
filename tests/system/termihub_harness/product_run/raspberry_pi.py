@@ -214,6 +214,28 @@ def newest_cached_agent(home: Path, asset: str = PI_AGENT_ASSET) -> Optional[Pat
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
 
 
+#: The name prefix of every connection the Pi walk saves on the agent
+#: (``unique_name("pr-pi-…")``). Only rows with this prefix are ever deleted.
+WALK_DEFINITION_PREFIX = "sys-pr-pi-"
+
+
+def stale_walk_definitions(definitions: Iterable[Mapping[str, Any]]) -> list[tuple[str, str]]:
+    """``(id, name)`` of the saved agent connections earlier Pi walks left (#7549).
+
+    The walk deletes what it saved in its cleanup (#7524), but a run that died
+    before it, or one from before that cleanup, leaves its rows on the agent.
+    At its start the walk deletes these: only rows whose name starts with
+    :data:`WALK_DEFINITION_PREFIX` and that carry an id; nothing else on the
+    agent is touched.
+    """
+    stale: list[tuple[str, str]] = []
+    for d in definitions:
+        name, def_id = d.get("name"), d.get("id")
+        if isinstance(name, str) and name.startswith(WALK_DEFINITION_PREFIX) and def_id:
+            stale.append((str(def_id), name))
+    return stale
+
+
 def sha256_of_line(text: str) -> Optional[str]:
     """The hex digest of a ``sha256sum`` output line, or ``None``."""
     match = re.search(r"\b([0-9a-f]{64})\b", text or "")
