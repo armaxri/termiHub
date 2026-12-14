@@ -1,4 +1,4 @@
-"""The product run's Raspberry Pi leg: agent, serial adapter, unplug by sysfs (#470, #473).
+"""The product run's Raspberry Pi leg: agent, serial adapter, unplug by hub port (#470, #473).
 
 ``tests/test_product_run_raspberry_pi.py`` drives the app against the real Pi
 named by ``raspberry_pi`` in ``product-run.local.json``. Everything it decides
@@ -7,14 +7,20 @@ here as plain functions, unit-tested in the normal lane
 (``tests/test_product_run_raspberry_pi_helpers.py``).
 
 **Unplug without hands.** With ``raspberry_pi.serial_device`` set, the run
-unplugs and replugs the USB-serial adapter on the Pi by unbinding and binding
-its USB device in sysfs (``/sys/bus/usb/drivers/usb/{unbind,bind}``), which
-the kernel treats like a pulled cable: the tty node goes away and comes back
-under the same name. That needs passwordless ``sudo`` on the Pi. Before it
-touches anything, :class:`PiUsbReplug` resolves the device behind the tty and
-refuses unless it is a single USB device (not a hub) whose name is a plain
-``<bus>-<port>`` path and whose vendor id matches what the app listed for the
-port. A ``finally`` always binds it again. ``raspberry_pi.serial_replug``
+unplugs and replugs the USB-serial adapter on the Pi by disabling and enabling
+the hub port it sits on (``…/<hub>-port<n>/disable``). The kernel logically
+disconnects the device, and on enable re-enumerates it with a USB reset, like
+a pulled cable: the tty node goes away and comes back under the same name.
+(Unbinding the device from its driver is *not* the same: nothing resets the
+device, so an FT232R keeps its bulk-out data toggle while the host resets its
+own, and silently drops the first packet written after the "replug" whenever
+an odd number went out before it, #7509.) That needs passwordless ``sudo`` on
+the Pi. Before it touches anything, :class:`PiUsbReplug` resolves the device
+behind the tty and its port's ``disable`` file (the device's ``port`` link
+vanishes while the port is off), and refuses unless it is a single USB device
+(not a hub) whose name is a plain ``<bus>-<port>`` path, whose port file is a
+real hub-port ``disable`` file and whose vendor id matches what the app listed
+for the port. A ``finally`` always enables the port again. ``raspberry_pi.serial_replug``
 chooses: ``auto`` (default: sysfs when it is available, else ask the
 operator), ``sysfs`` (fail the step when it is not) or ``manual`` (always ask).
 
@@ -46,6 +52,8 @@ REPLUG_MODES = ("auto", "sysfs", "manual")
 
 #: A USB device's sysfs name: ``<bus>-<port>[.<port>…]`` (no interface suffix).
 _USB_DEVICE = re.compile(r"^\d+-\d+(?:\.\d+)*$")
+#: A hub port's ``disable`` file: ``/sys/devices/…/<hub>-port<n>/disable``.
+_PORT_DISABLE = re.compile(r"^/sys/devices(?:/[\w.:-]+)+/[\w.-]+-port\d+/disable$")
 #: A tty device the run may resolve: ``/dev/ttyUSB0``, ``/dev/ttyACM1``.
 _TTY_DEVICE = re.compile(r"^/dev/tty[A-Za-z]+[0-9]+$")
 #: The hub device class (``bDeviceClass``); a hub is never unbound.
@@ -278,6 +286,7 @@ def resolve_command(device: str) -> str:
         'echo "pid=$(cat "$u/idProduct" 2>/dev/null)"; '
         'echo "serial=$(cat "$u/serial" 2>/dev/null)"; '
         'echo "class=$(cat "$u/bDeviceClass" 2>/dev/null)"; '
+        'echo "port=$(readlink -f "$u/port/disable" 2>/dev/null)"; '
         'if sudo -n true 2>/dev/null; then echo sudo=yes; else echo sudo=no; fi'
     )
 
@@ -287,13 +296,13 @@ def parse_resolve(output: str) -> dict[str, str]:
     found: dict[str, str] = {}
     for line in (output or "").splitlines():
         key, sep, value = line.strip().partition("=")
-        if sep and key in ("usb", "vid", "pid", "serial", "class", "sudo"):
+        if sep and key in ("usb", "vid", "pid", "serial", "class", "port", "sudo"):
             found[key] = value.strip()
     return found
 
 
 def replug_problem(info: Mapping[str, str], *, vendor: Optional[str] = None) -> Optional[str]:
-    """Why the run must not unbind the resolved device, or ``None`` when it may."""
+    """Why the run must not cycle the resolved device's port, or ``None`` when it may."""
     usb = info.get("usb", "")
     if not _USB_DEVICE.match(usb):
         return f"the tty does not sit on a plain USB device (sysfs name {usb!r})"
@@ -303,18 +312,21 @@ def replug_problem(info: Mapping[str, str], *, vendor: Optional[str] = None) -> 
         return f"USB device {usb} has no vendor id"
     if vendor and info.get("vid") != vendor.lower():
         return f"USB device {usb} is vendor {info.get('vid')}, not the listed {vendor}"
+    if not _PORT_DISABLE.match(info.get("port", "")):
+        return f"USB device {usb} has no hub port disable file ({info.get('port')!r})"
     if info.get("sudo") != "yes":
         return "passwordless sudo is not available on the Pi"
     return None
 
 
-def sysfs_command(action: str, usb: str) -> str:
-    """The shell line that unbinds or binds USB device ``usb`` (validated)."""
-    if action not in ("unbind", "bind"):
-        raise ValueError(f"unknown sysfs action {action!r}")
-    if not _USB_DEVICE.match(usb):
-        raise ValueError(f"{usb!r} is not a USB device name")
-    return f"echo {usb} | sudo -n tee /sys/bus/usb/drivers/usb/{action} >/dev/null"
+def port_command(action: str, port: str) -> str:
+    """The shell line that disables or enables the hub port whose ``disable`` file is ``port``."""
+    values = {"disable": "1", "enable": "0"}
+    if action not in values:
+        raise ValueError(f"unknown port action {action!r}")
+    if not _PORT_DISABLE.match(port):
+        raise ValueError(f"{port!r} is not a hub port disable file")
+    return f"echo {values[action]} | sudo -n tee {port} >/dev/null"
 
 
 #: Process names (``/proc/<pid>/comm``) of the agent's own session daemon.
@@ -367,7 +379,7 @@ def foreign_holders(holders: Iterable[tuple[str, str]]) -> list[str]:
 
 @dataclass
 class PiUsbReplug:
-    """Unplug / replug the adapter behind ``device`` on the Pi by sysfs."""
+    """Unplug / replug the adapter behind ``device`` on the Pi by its hub port."""
 
     pi: Mapping[str, Any]
     device: str
@@ -399,19 +411,19 @@ class PiUsbReplug:
         return problem
 
     def _run(self, action: str) -> None:
-        assert self.usb, "probe() first"
-        done = self._ssh(sysfs_command(action, self.usb))
+        assert self.usb and self.info, "probe() first"
+        done = self._ssh(port_command(action, self.info["port"]))
         if done.returncode != 0:
             raise AssertionError(
-                f"sysfs {action} of USB {self.usb} failed: {(done.stderr or done.stdout).strip()[:200]}"
+                f"port {action} of USB {self.usb} failed: {(done.stderr or done.stdout).strip()[:200]}"
             )
 
     def unplug(self) -> None:
         self.unplugged = True
-        self._run("unbind")
+        self._run("disable")
 
     def replug(self) -> None:
-        self._run("bind")
+        self._run("enable")
         self.unplugged = False
 
     def holders(self) -> tuple[list[tuple[str, str]], str]:
@@ -424,7 +436,7 @@ class PiUsbReplug:
         return parse_holders(done.stdout)
 
     def restore(self) -> None:
-        """Bind the device again if this object unbound it (best effort, for ``finally``)."""
+        """Enable the port again if this object disabled it (best effort, for ``finally``)."""
         if self.unplugged and self.usb:
             try:
                 self.replug()
