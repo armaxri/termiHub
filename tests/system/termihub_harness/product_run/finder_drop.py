@@ -471,13 +471,26 @@ class FinderReveal:
 
     def _cmd_w(self) -> None:
         """Cmd+W to Finder's PID only (closes its front tab)."""
+        self._cmd_key("w")
+
+    def list_view(self) -> None:
+        """Show the folder as a list (Cmd+2 to Finder's PID).
+
+        In icon view Finder keeps where it put the icon in the window it
+        opened; shrunk beside the test window, the icon fell outside it and no
+        item was found (#5093). In list view the file is the first row.
+        """
+        self._cmd_key("2")
+        time.sleep(0.5)
+
+    def _cmd_key(self, key: str) -> None:
         import Quartz  # noqa: PLC0415
 
         from ..os_input.keymap import mac_keycode  # noqa: PLC0415
         from ..os_input.macos import FLAGS  # noqa: PLC0415
 
         for down in (True, False):
-            event = Quartz.CGEventCreateKeyboardEvent(None, mac_keycode("w"), down)
+            event = Quartz.CGEventCreateKeyboardEvent(None, mac_keycode(key), down)
             Quartz.CGEventSetFlags(event, FLAGS["cmd"])
             Quartz.CGEventPostToPid(self.pid, event)
             time.sleep(0.05)

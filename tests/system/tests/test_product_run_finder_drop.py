@@ -184,6 +184,7 @@ class TestProductRunFinderDrop(ProductRunUi, OsInputUi, LayoutUi, TerminalUi, Ta
         x, y = slot_beside(display, (win.x, win.y, win.width, win.height), FINDER_SIZE)
         frame = finder.place(x, y)
         self.evidence(f"Finder window placed at {frame} beside the test window {win}")
+        finder.list_view()
         item = finder.wait_item()
         start = frame_center(item.frame)
         owner = osi.owner_at(*start)
