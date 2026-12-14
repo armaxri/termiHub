@@ -444,6 +444,8 @@ describe("running", () => {
     expect(query("automation-start-workflow-1")).toBeNull();
     // One terminal has its line too: where, and which step (A-017).
     expect(query("automation-target-r1")!.textContent).toContain("in web-1, step 1 of 1");
+    // One terminal: Stop stays beside the name, and no list head (#7548).
+    expect(query("automation-targets-head-workflow-1")).toBeNull();
     click("automation-stop-workflow-1");
     expect(storeFns.cancelWorkflowRun).toHaveBeenCalledWith();
     // The keyboard never starts it a second time.
@@ -469,8 +471,15 @@ describe("running", () => {
     });
     await render();
     expect(query("automation-running-workflow-1")!.getAttribute("aria-label")).toBe("Running 2");
-    // It ends both, so it says so; each line has its own (B-003).
-    expect(query("automation-stop-workflow-1")!.textContent).toBe("Stop all 2");
+    // It ends both, so it says so; each line has its own (B-003). It heads the
+    // terminals' list, not the name's line, so the name keeps its room (#7548).
+    expect(query("automation-stop-workflow-1")!.textContent).toBe("Stop all (2)");
+    const head = query("automation-targets-head-workflow-1")!;
+    expect(head.textContent).toBe("On 2 terminalsStop all (2)");
+    expect(head.contains(query("automation-stop-workflow-1"))).toBe(true);
+    expect(
+      query("automation-primary-workflow-1")!.contains(query("automation-stop-workflow-1"))
+    ).toBe(false);
     expect(query("automation-target-r1")!.textContent).toContain("in web-1, step 2 of 3");
     expect(query("automation-target-r2")!.textContent).toContain("in db-2, step 3 of 3");
     click("automation-target-stop-r2");

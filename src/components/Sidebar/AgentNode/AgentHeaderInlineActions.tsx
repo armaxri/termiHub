@@ -158,9 +158,9 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
       {isConnected && (
         // A connected agent's actions: "+" and one "…" menu, on the
         // name row, so four bare icons no longer take a row of their
-        // own (R-013, #5851). They show on hover and focus, over the
-        // row's end, so at rest the name has the whole row (R-033).
-        <div className="connection-list__group-actions connection-list__group-actions--inline connection-list__group-actions--reveal">
+        // own (R-013, #5851). Muted at rest, not hidden until a hover,
+        // so they are there to find, as Connect is (#7548).
+        <div className="connection-list__group-actions connection-list__group-actions--inline connection-list__group-actions--muted">
           <Tooltip content="New connection" side="top">
             <Button
               variant="ghost"

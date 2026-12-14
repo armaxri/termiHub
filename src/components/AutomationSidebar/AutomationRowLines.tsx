@@ -16,6 +16,8 @@ export interface RowLinesProps {
   name: string;
   /** The terminals it runs on right now. */
   targets: AutomationRunTarget[];
+  /** "Stop all (N)", which heads the terminals' list when there are several (#7548). */
+  stopAll?: React.ReactNode;
   /** Why it cannot run. */
   blocked: string | null;
   /** What an import left out of it, until it was saved once. */
@@ -44,6 +46,7 @@ export function RowLines({
   id,
   name,
   targets,
+  stopAll = null,
   blocked,
   importedInPart,
   missingCalleeStep = null,
@@ -58,6 +61,18 @@ export function RowLines({
   const reason = blocked === null ? null : blockedReasonParts(blocked);
   return (
     <>
+      {targets.length > 0 && stopAll ? (
+        <div
+          className="automation-item__line automation-item__line--targets-head"
+          data-testid={`automation-targets-head-${id}`}
+          {...keepOffRow}
+        >
+          <span className="automation-item__line-text">
+            {tf("automation.running.onTerminals", { count: targets.length })}
+          </span>
+          {stopAll}
+        </div>
+      ) : null}
       {targets.length > 0 && (
         <ul
           className="automation-item__targets"

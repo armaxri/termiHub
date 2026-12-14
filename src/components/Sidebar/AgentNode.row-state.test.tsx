@@ -209,14 +209,14 @@ describe("AgentNode — row state + name presentation (#5621)", () => {
     expect(connect.querySelector("svg.lucide-play")).toBeNull();
   });
 
-  it("reveals a connected agent's + and … on hover, so they never cut the name (R-033)", () => {
+  it("shows a connected agent's + and … muted at rest, not only on hover (#7548)", () => {
     renderAgent(makeAgent({ connectionState: "connected" }));
-    const plus = byTestId(`agent-new-connection-${AGENT_ID}`)!;
-    expect(
-      plus
-        .closest(".connection-list__group-actions")
-        ?.classList.contains("connection-list__group-actions--reveal")
-    ).toBe(true);
+    const group = byTestId(`agent-new-connection-${AGENT_ID}`)!.closest(
+      ".connection-list__group-actions"
+    )!;
+    expect(group.classList.contains("connection-list__group-actions--muted")).toBe(true);
+    expect(group.classList.contains("connection-list__group-actions--reveal")).toBe(false);
+    expect(group.contains(byTestId(`agent-more-${AGENT_ID}`))).toBe(true);
   });
 
   it("shows a never-connected agent as neutral with a Connect action", () => {

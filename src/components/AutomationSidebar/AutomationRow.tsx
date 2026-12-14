@@ -243,24 +243,31 @@ export function AutomationRow({
     ) : null;
   const markers = runningOnLine ? null : runningMarker;
 
+  // Several terminals: "Stop all (N)" heads their list under the name, so the
+  // name keeps its own line (#7548). One terminal: Stop stays beside the name.
+  const stopButton = (
+    <Button
+      variant="ghost"
+      size={several ? "xs" : "sm"}
+      iconOnly={!several}
+      aria-label={tf(several ? "automation.stop.allLabel" : "automation.stop.label", { name })}
+      data-testid={`automation-stop-${id}`}
+      icon={<Square size={ICON_SIZE.xs} fill="currentColor" />}
+      onClick={(e) => {
+        e.stopPropagation();
+        actions.onStop(id);
+      }}
+    >
+      {/* It ends every line below, so it says so (B-003). */}
+      {several ? tf("automation.stop.all", { count: targets.length }) : null}
+    </Button>
+  );
   const runControl = running ? (
-    <Tooltip content="Stop" side="top" disabled={several}>
-      <Button
-        variant="ghost"
-        size="sm"
-        iconOnly={!several}
-        aria-label={tf(several ? "automation.stop.allLabel" : "automation.stop.label", { name })}
-        data-testid={`automation-stop-${id}`}
-        icon={<Square size={ICON_SIZE.xs} fill="currentColor" />}
-        onClick={(e) => {
-          e.stopPropagation();
-          actions.onStop(id);
-        }}
-      >
-        {/* It ends every line below, so it says so (B-003). */}
-        {several ? tf("automation.stop.all", { count: targets.length }) : null}
-      </Button>
-    </Tooltip>
+    several ? null : (
+      <Tooltip content="Stop" side="top">
+        {stopButton}
+      </Tooltip>
+    )
   ) : blocked ? null : (
     <Tooltip
       content={
@@ -313,6 +320,7 @@ export function AutomationRow({
         id={id}
         name={name}
         targets={targets}
+        stopAll={several ? stopButton : null}
         blocked={running || blockedByMissingCallee(automation, resolve) ? null : blocked}
         importedInPart={automation.importedInPart ?? []}
         missingCalleeStep={missingCalleeStep(automation, resolve)}

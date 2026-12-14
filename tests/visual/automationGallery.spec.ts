@@ -1122,7 +1122,9 @@ for (const viewport of WINDOWS) {
           .click();
         await page.locator(id("run-targets-run")).click();
         await page.locator(id("run-targets-run")).click();
-        await expect(page.locator(id("automation-stop-typing"))).toHaveText("Stop all 2");
+        await expect(page.locator(id("automation-stop-typing"))).toHaveText("Stop all (2)");
+        // It heads the terminals' list, so the name keeps its own line (#7548).
+        await expect(page.locator(id("automation-targets-head-typing"))).toBeVisible();
         await shot(page, "sidebar--two-runs", SIDEBAR);
       });
 

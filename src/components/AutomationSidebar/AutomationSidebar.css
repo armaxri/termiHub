@@ -276,6 +276,13 @@
   }
 }
 
+/* Several terminals: "On N terminals" and their "Stop all (N)" head the list,
+   so the controls never squeeze the name beside them (#7548). */
+.automation-item__line--targets-head {
+  align-items: center;
+  padding: 0;
+}
+
 /* Where it runs: one line per terminal (#3418), each a way there. */
 .automation-item__targets {
   display: flex;

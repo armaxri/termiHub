@@ -42,3 +42,28 @@ describe("sidebar resize handle focus (update-1, #7524)", () => {
     expect(rules.some((m) => /outline:\s*none/.test(m[1]))).toBe(true);
   });
 });
+
+describe("sidebar resize handle at rest (update-divider-1, #7548)", () => {
+  const variables = readFileSync("src/styles/variables.css", "utf8");
+
+  it("shows no bar at rest", () => {
+    expect(rule(appCss, ".sidebar-resize-handle")).toMatch(
+      /background:\s*var\(--resize-handle-color\)/
+    );
+    expect(variables).toMatch(/--resize-handle-color:\s*transparent;/);
+  });
+
+  it("lights only on hover, drag or keyboard focus, never on a pointer's focus", () => {
+    const lit = [...appCss.matchAll(/([^{}]+)\{[^}]*var\(--resize-handle-hover-color\)[^}]*\}/g)]
+      .flatMap((m) => m[1].split(","))
+      .map((s) => s.trim())
+      .filter((s) => s.startsWith(".sidebar-resize-handle"));
+    expect(lit.sort()).toEqual(
+      [
+        ".sidebar-resize-handle--active",
+        ".sidebar-resize-handle:focus-visible",
+        ".sidebar-resize-handle:hover",
+      ].sort()
+    );
+  });
+});
