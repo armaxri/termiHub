@@ -61,6 +61,124 @@ Bump it only together with the other Radix layers.
 | `monaco-editor>dompurify`                                   | `>=3.5.0 <4`     | monaco-editor 0.57.0 (`3.4.15`, exact; 0.58.0 pins `3.4.17`)                                        | GHSA-hrxw-jjj6-2g2j (#6377)                                                                                                              | monaco-editor depends on dompurify >=3.5.0                                   |
 | `@radix-ui/react-tooltip>@radix-ui/react-dismissable-layer` | `1.1.11`         | @radix-ui/react-tooltip 1.2.11 (`1.1.14`, exact); Menu, Dialog and Select pin `1.1.11`              | none (behaviour): two copies keep two layer stacks, so a lingering tooltip ate the Escape meant for a menu (#6711)                       | tooltip, menu, dialog and select all depend on one dismissable-layer version |
 
+## Audit gates
+
+The npm audit runs in the **Security Audit** workflow
+([`.github/workflows/security-audit.yml`](../.github/workflows/security-audit.yml)), which
+runs on pull requests that change a dependency manifest or lockfile, on every push to
+`develop`/`main` (post-merge), and daily.
+
+- **Production tree — blocking.**
+  [`scripts/internal/pnpm-audit-prod-gate.sh`](../scripts/internal/pnpm-audit-prod-gate.sh)
+  runs `pnpm audit --prod` and fails on any high or critical advisory in the code that ships in
+  the app. It soft-passes only when the registry is unreachable, never on a real
+  advisory, and every soft-pass writes an **AUDIT SKIPPED — registry unreachable** marker to
+  the job summary. On `main`, `release/*` branches and tags — and in the Release workflow,
+  which sets `AUDIT_STRICT=1` — it runs in **strict mode**: an unreachable registry fails the
+  job instead, so an unaudited tree never ships. Re-run the job once the registry
+  is reachable.
+- **Full tree (incl. devDependencies) — advisory, except when a fix exists.** Dev/build
+  tooling does not ship, so a dev-only advisory with no patched version does not block
+  unrelated PRs. The step still writes a per-severity count to the job summary and raises a
+  warning annotation when any high or critical advisory is present, so it is visible without
+  reading the log. A high or critical advisory that **already has a patched version** fails the
+  step ([`scripts/internal/pnpm-audit-summary.mjs`](../scripts/internal/pnpm-audit-summary.mjs)):
+  take the fix by bumping the tool, running `pnpm update <pkg>`, or adding/raising an
+  override (with a row above). If the fix truly cannot be taken yet, add the advisory's GHSA id
+  to `pnpm.auditConfig.ignoreGhsas` in `package.json` and list it here with the reason and
+  what unblocks it.
+- **Rust tree at release time — blocking.** The Release workflow's **Verify Rust
+  Supply Chain** job runs `cargo audit` and `cargo deny check advisories bans licenses sources`
+  on the tagged commit for the workspace, and `cargo deny` for the RDP sidecar's own lockfile,
+  with pinned tool versions. RUSTSEC advisories and yanks are time-based, so this grades the
+  advisory database as of the tag, not as of the merge: an advisory published after the merge
+  blocks the release too. It also checks both lockfiles are fresh, and every release cargo
+  build passes `--locked`. Every build job needs this job, so nothing is built or published
+  until it passes. Accept an advisory the usual way (`deny.toml` / `.cargo/audit.toml` with a
+  row under _Accepted risks_ below), never by skipping the gate.
+
+### Accepted advisories (`pnpm.auditConfig.ignoreGhsas`)
+
+| GHSA                  | Package (path)                               | Severity | Why accepted                                                                                                    | Unblocked by                                         |
+| --------------------- | -------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `GHSA-p98j-92pf-mc4p` | dompurify 3.4.15 (`monaco-editor>dompurify`) | low      | IN_PLACE-only; Monaco never sets `IN_PLACE`, and the shipped copy is vendored (see below)                       | a monaco-editor release vendoring DOMPurify >=3.4.16 |
+| `GHSA-6688-9rhm-gjv2` | dompurify 3.4.15 (`monaco-editor>dompurify`) | low      | same as above                                                                                                   | a monaco-editor release vendoring DOMPurify >=3.4.16 |
+| `GHSA-cg2g-xh64-v4q7` | dompurify 3.4.15 (`monaco-editor>dompurify`) | critical | SAFE_FOR_TEMPLATES-only; Monaco runs its own bundled copy and never sets it; accepted by the maintainer (#4917) | a monaco-editor release vendoring DOMPurify >=3.4.17 |
+| `GHSA-mrv2-3pqr-j5jr` | dompurify 3.4.15 (`monaco-editor>dompurify`) | high     | IN_PLACE-only; Monaco runs its own bundled copy and never sets it; accepted by the maintainer (#4917)           | a monaco-editor release vendoring DOMPurify >=3.4.17 |
+
+Why these are accepted rather than overridden: monaco-editor 0.57.0 declares
+`dompurify: 3.4.15` but never imports the npm package. It ships a **vendored, pre-bundled copy**
+at `monaco-editor/esm/vs/base/browser/dompurify/dompurify.js`, imported by `domSanitize.js`.
+A `monaco-editor>dompurify` override only swaps the unused `node_modules` copy; `pnpm build`
+still emits `@license DOMPurify 3.4.15` in the Monaco chunk. It would silence the audit without
+changing a shipped byte. GHSA-p98j-92pf-mc4p, GHSA-6688-9rhm-gjv2 and GHSA-mrv2-3pqr-j5jr need
+DOMPurify's `IN_PLACE` mode, and GHSA-cg2g-xh64-v4q7 needs `SAFE_FOR_TEMPLATES`. Monaco's
+`domSanitize.js` calls `sanitize` only with `RETURN_DOM_FRAGMENT` / `RETURN_TRUSTED_TYPE`,
+neither option is set anywhere in `monaco-editor/esm`, and `src/` does not use DOMPurify
+directly, so the vendored copy is not reachable through them. Remove the first two ids when
+Monaco ships a release pinning DOMPurify >=3.4.16 and the last two when it pins >=3.4.17, then
+bump monaco-editor.
+
+### Accepted risks (Rust advisories and pre-release crates)
+
+The Rust side of the Security Audit workflow
+([`security-audit.yml`](../.github/workflows/security-audit.yml)) runs `cargo audit` (config:
+[`.cargo/audit.toml`](../.cargo/audit.toml)) and `cargo deny check` (config:
+[`deny.toml`](../deny.toml)) on the root workspace. Its **Security Audit (RDP sidecar)** job
+runs the same two tools from `rdp-sidecar/` against the sidecar's own `Cargo.lock` (config:
+[`rdp-sidecar/.cargo/audit.toml`](../rdp-sidecar/.cargo/audit.toml) and
+[`rdp-sidecar/deny.toml`](../rdp-sidecar/deny.toml)), #4357. Both run on every push to
+`develop`/`main`, daily over both branches, and on PRs that change a dependency manifest or
+lockfile. A real vulnerability or a yanked crate fails the job. The entries below are the only
+exceptions. Each is a transitive crate pinned by an upstream dependency, with no fix we can take
+today, and the maintainer accepted each as a documented risk (#3054, #3734, #5098) instead of
+waiting on upstream. The ignore lists carry the same rationale next to each ID.
+
+#### Advisories ignored in the root workspace
+
+| Advisory                              | Crate (path)                                                                                                                                      | Kind          | Why it is not exploitable in termiHub                                                                                                                                                                                                                                                     | Leaves the tree when                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `RUSTSEC-2023-0071`                   | rsa 0.10.0-rc (`russh`, `ssh-key`)                                                                                                                | vulnerability | termiHub is an SSH client only. RSA client keys sign the server-chosen session hash once per login, and host-key checks are public-key verifications. There is no RSA decryption path, and a server sees one signature per connection, far from the timed sample the Marvin attack needs. | an rsa release with a constant-time fix                        |
+| `RUSTSEC-2024-0370`                   | proc-macro-error 1.0 (`glib-macros` 0.18, Linux GTK3)                                                                                             | unmaintained  | Build-time proc-macro helper. It runs only at compile time on our own sources and ships no runtime code.                                                                                                                                                                                  | Tauri/wry move off gtk-rs 0.18                                 |
+| `RUSTSEC-2024-0429`                   | glib 0.18 (Tauri/wry Linux GTK3 stack)                                                                                                            | unsound       | The unsoundness is in `glib::VariantStrIter`'s iterator impls over GVariant string arrays, which termiHub code never calls. Our only direct glib use is GTK signal handlers in the Linux drag-out path (`src-tauri/src/files/drag_out.rs`).                                               | Tauri/wry move to glib 0.20+                                   |
+| `RUSTSEC-2026-0370`, `-0371`, `-0372` | zvariant, zbus_names, zvariant_derive (zbus 5 via `tauri-plugin-opener`/`tauri-plugin-single-instance`; zbus 4 via `keyring` -> `secret-service`) | unmaintained  | Folded into zbus 6.0 as its `wire` module, so no further standalone releases. No vulnerability is reported, only end of maintenance. Both zbus lines are pinned by upstream crates, so no in-semver upgrade clears them. Accepted 2026-11-09 (#5098).                                     | the Tauri plugins, keyring and our own zbus dep move to zbus 6 |
+
+cargo-deny lists only `RUSTSEC-2023-0071`. It never reports the transitive glib notice
+(`unsound = "workspace"`) and does not gate unmaintained crates (`unmaintained = "none"`), so an
+ignore entry for those would be stale. The rdp-sidecar keeps its own lists in
+`rdp-sidecar/.cargo/audit.toml` and `rdp-sidecar/deny.toml`.
+
+#### Pre-release crates (#3734)
+
+Most of the RustCrypto 0.7/0.10 and Dalek 3/5 lines that russh 0.65 uses are stable. A few
+crates on them are only published as release candidates (`-rc.N`): `ssh-key` (pinned
+exactly by russh), `rsa` and `pkcs1` (russh and the rdp-sidecar IronRDP stack) and `picky`
+(rdp-sidecar only). The full set is in
+[`.github/prerelease-allowlist.json`](../.github/prerelease-allowlist.json). It is accepted
+because:
+
+- `Cargo.lock` pins every exact version, so nothing moves without a reviewed lockfile change.
+- cargo-audit and cargo-deny cover these crates like any other crate. An advisory or a yank
+  against one of them fails CI.
+- We move to the stable releases when upstream publishes them, by bumping russh and IronRDP.
+
+`bollard-stubs` is also on the allowlist, but it is not a risk: it uses the Docker Engine API
+version as a permanent pre-release tag (#3735).
+
+#### How entries leave
+
+Removal is enforced, so this list cannot outlive the risk it describes:
+
+- [`scripts/internal/check-prerelease-crates.mjs`](../scripts/internal/check-prerelease-crates.mjs)
+  runs on every PR. It fails when a pre-release is locked without an allowlist entry, and when an
+  entry no longer matches any locked crate.
+- `cargo deny check` reports an `ignore` entry whose advisory no longer matches as
+  `advisory-not-detected`.
+- cargo-audit does not flag a stale ignore. When a crate leaves `Cargo.lock`, remove its ID from
+  `.cargo/audit.toml` and its row above in the same PR. To check by hand whether an ID still
+  fires, run cargo-audit outside the repo so the config is not picked up:
+  `cd /tmp && cargo audit -f <repo>/Cargo.lock`.
+
 ## Vendored forks
 
 Three third-party crates are carried as in-tree forks. A fork is consumed by **path** or

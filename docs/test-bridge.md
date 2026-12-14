@@ -43,8 +43,7 @@ flowchart TD
 The `Driver` never knows which transport is underneath, so the same test runs
 in-process or over a WebSocket to an external test runner (the Python harness in
 `tests/system/`) — the latter works on **every** platform, including headless
-macOS. (A WebDriver `browser.execute` transport existed for the retired
-WebdriverIO suite, #1027.)
+macOS.
 
 ## Cross-platform WebSocket transport
 
@@ -130,8 +129,7 @@ unchanged (TIN-014, #3720). The rules are backward compatible:
   `waitForApp()` / `awaitNextApp()` (TS) and `wait_for_app()` (Python) only ever
   hand out a `main` connection, so single-window tests are unchanged — and a
   secondary window (opened by a test, or respawned by a windowed-layout restore
-  at boot) can no longer supersede, or be mistaken for, the app. Before this, a
-  second window's socket would have replaced the main one under last-writer-wins.
+  at boot) cannot supersede, or be mistaken for, the app.
 - **An untagged connection is the main window**, so an older app build still
   works with a newer runner.
 - **A malformed label is refused** (the socket is closed with 1008) rather than
@@ -284,7 +282,7 @@ Python mirror `BRIDGE_ACTIONS` (`tests/system/termihub_harness/protocol.py`), a
 Driver verb in `bridge.py`, the fake app (`tests/system/tests/fake_app.py` —
 fake it, or list it in `UNHANDLED_ACTIONS`), and a row in the table above. The
 per-PR machinery suite's `test_bridge_protocol_contract.py` fails on drift
-between them in either direction (MOCK-010; the doc table since #4369).
+between them in either direction.
 
 ### Writing into a terminal (`terminalInput`)
 
@@ -759,8 +757,8 @@ reaches the backend.
 it drops a connected agent's russh transport in-process so the peer sees an
 abrupt EOF/RST — a faithful analog of a real transport loss — while the agent's
 I/O task stays alive and takes the reconnect path (unlike a clean
-`disconnect_agent`, which is a user-cancel). This replaces the retired
-`lsof`/process-title shell drop, which false-passed.
+`disconnect_agent`, which is a user-cancel). Dropping the agent's shell by
+`lsof` or process title would false-pass, so the bridge severs the transport.
 
 - `{ action: "severAgentTransport", agentId }` → `ok: true`, `value: true` when a
   live agent received the sever, `value: false` for an unknown/dead agent. An
@@ -950,9 +948,9 @@ native OS drag pipeline (see [Not covered](#not-covered)).
 
 - **Target on top of the source** — when both endpoints are laid out and their
   centers coincide (a virtualized list mid-re-layout can briefly stack two rows),
-  a wake "toward the target" has no direction: it used to be a zero move, so the
-  sensor stayed pending and the release aborted the press without a drag, a drop
-  or an error (#4110). `dragTo` now waits up to 30 frames for the two to separate,
+  a wake "toward the target" has no direction: a zero move would leave the
+  sensor pending, and the release would abort the press without a drag, a drop
+  or an error. `dragTo` waits up to 30 frames for the two to separate,
   re-reads the press point, and otherwise wakes in a fixed direction. Each
   `dragTo` writes one durable `test_bridge` line to `termihub.log` with both
   rects, so a failure artifact shows where the bridge pressed and aimed. A drag
@@ -1135,8 +1133,7 @@ no terminal to read) is recorded with an `error` rather than throwing.
 
 The bridge injects **synthetic** DOM events, so it faithfully tests app logic,
 rendering, terminal I/O, and state — but **not** the native OS input pipeline
-(native drag-and-drop coordinates, IME, real keyboard focus). The real-input
-`tauri-driver` path that once ran on Linux/Windows was retired (#1027). OS file
+(native drag-and-drop coordinates, IME, real keyboard focus). OS file
 drops are graded by emitting the `tauri://drag-*` window events through
 `emitEvent` plus real native drags (X11 XDND, #4936; macOS and Windows, #4998), and keys, pointer and focus by
 real OS input aimed at the test instance's PID (#4935); what is left is gated by
