@@ -75,7 +75,7 @@ test("a PuTTY import from another computer notes missing key files and finds the
   await page.locator("[data-testid=putty-import-list]").waitFor();
 
   await expect(page.locator("[data-testid=putty-import-missing-putty-0]")).toHaveText(
-    "Key file C:\\Users\\visual\\.ssh\\jump.ppk isn't on this computer. Copy it here, then set the key path after import."
+    "Key file jump.ppk isn't on this computer. Copy it here, then set the key path after import."
   );
   await expect(page.locator("[data-testid=putty-import-missing-putty-3]")).toContainText(
     "Serial port COM3 isn't on this computer."

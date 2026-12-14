@@ -145,6 +145,7 @@ test("F6 reaches the restore-safety notice", async ({ page }) => {
   await expect(notice).toHaveAccessibleName("Backup restored");
 
   await f6Into(page, notice);
-  await expect(page.locator(id("restore-safety-show-file"))).toBeFocused();
+  // F6 lands on the primary action, Undo restore (#7524).
+  await expect(page.locator(id("restore-safety-undo"))).toBeFocused();
   await shoot(page, notice, "restore-notice-focused");
 });
