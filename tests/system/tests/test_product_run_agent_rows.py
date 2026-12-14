@@ -316,7 +316,9 @@ class _FakeSavedRows(_FakeRows):
             return self.confirming is not None
         if test_id == f"agent-empty-{self.agent_id}":
             return self.expanded and not self.loading and not self.defs
-        return super().exists(test_id)
+        # Not super().exists(test_id): the testid-drift scan would take a
+        # method forwarding its argument to exists() for a testid builder.
+        return test_id in self.shown
 
     def context_menu(self, test_id: str) -> None:
         self.menus.append(test_id)
@@ -328,7 +330,9 @@ class _FakeSavedRows(_FakeRows):
         elif test_id == "confirm-delete-confirm":
             self.defs.remove(self.confirming)
             self.confirming = None
-        super().click(test_id)
+        self.clicks.append(test_id)
+        if test_id == f"agent-name-{self.agent_id}":
+            self.expanded = not self.expanded
 
 
 def _poll(ready: Any, times: int = 20) -> bool:
