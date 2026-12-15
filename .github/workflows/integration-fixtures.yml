@@ -100,10 +100,9 @@ on:
       - ".github/actions/docker-hub-mirror/**"
       - "scripts/internal/registry-mirror.sh"
 
-# A fixture run is self-contained. A develop push run is never cancelled: a newer
-# push replaces only the pending run, so develop is debounced onto its newest
-# tip (#4119, CI strategy 2026-12-08). Other events cancel an older run on the
-# same ref. `github.workflow` is the CALLER's name when this lane is called by
+# Concurrency (#4119): a push run is never cancelled. A newer push replaces only
+# the pending run, so develop is debounced onto its newest tip. Other events
+# cancel an older run on the same ref. `github.workflow` is the CALLER's name when this lane is called by
 # release-candidate.yml, so a candidate run and a nightly/push run on the same
 # ref never cancel each other; the event name keeps a develop push from
 # cancelling the nightly dispatch (scheduled-dispatch.yml).
@@ -118,45 +117,9 @@ permissions:
   contents: read
 
 jobs:
-  # Changed-area detection (#3903): the path filter above is file-level, so a
-  # comment-only Rust change (every changed .rs line a whole-line `//` comment)
-  # still triggers this workflow. The shared classifier narrows it; see
-  # .github/actions/detect-changes. Non-PR events report every area on, and the
-  # gated jobs test `!= 'false'`, so a failure here runs everything (fail-open).
-  changes:
-    name: Detect Changed Areas
-    runs-on: ubuntu-latest
-    outputs:
-      rust: ${{ steps.detect.outputs.rust }}
-      sidecar: ${{ steps.detect.outputs.sidecar }}
-      scripts: ${{ steps.detect.outputs.scripts }}
-      tests: ${{ steps.detect.outputs.tests }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          # HEAD plus its parent, so the classifier can diff HEAD^1..HEAD.
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: Classify changed files
-        id: detect
-        uses: ./.github/actions/detect-changes
-
   core-integration:
     name: core/tests against live fixtures
     runs-on: ubuntu-latest
-    needs: changes
-    # Gated on the classifier (#3903): the path filter's inputs map to rust
-    # (core/, polkit), sidecar (rdp-sidecar/) or scripts (tests/docker/). Every
-    # trigger of this lane is a non-PR event since #5461, which reports every
-    # area on, so this skips only if a PR trigger returns (comment-only Rust
-    # #3903, [skip-tests] #3915).
-    if: >-
-      ${{ !cancelled() && needs.changes.outputs.tests != 'false' &&
-      (needs.changes.outputs.rust != 'false' ||
-      needs.changes.outputs.sidecar != 'false' ||
-      needs.changes.outputs.scripts != 'false') }}
     # The instrumented (coverage) build on nightly/manual runs is slower than a
     # plain one; 75 min leaves room for it. Every suite step has a limit of its
     # own, so one that hangs does not keep the later ones from running (#6030).
@@ -789,17 +752,6 @@ jobs:
     # probe in a rust container), so it needs no Rust toolchain on the runner.
     name: polkit D-Bus verifier (Linux)
     runs-on: ubuntu-latest
-    needs: changes
-    # Gated on the classifier (#3903): the path filter's inputs map to rust
-    # (core/, polkit), sidecar (rdp-sidecar/) or scripts (tests/docker/). Every
-    # trigger of this lane is a non-PR event since #5461, which reports every
-    # area on, so this skips only if a PR trigger returns (comment-only Rust
-    # #3903, [skip-tests] #3915).
-    if: >-
-      ${{ !cancelled() && needs.changes.outputs.tests != 'false' &&
-      (needs.changes.outputs.rust != 'false' ||
-      needs.changes.outputs.sidecar != 'false' ||
-      needs.changes.outputs.scripts != 'false') }}
     timeout-minutes: 20
     steps:
       - name: Checkout code

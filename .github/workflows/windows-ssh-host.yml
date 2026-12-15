@@ -120,12 +120,11 @@ on:
       - "scripts/internal/native-sshd-fixture.*"
       - ".github/workflows/windows-ssh-host.yml"
 
-# Concurrency (#4119, CI strategy 2026-12-08): a push run is never cancelled.
-# GitHub keeps one running and one pending run per group and a newer push
-# replaces the pending one, so develop is debounced onto its newest tip
-# instead of cancelling half-finished runs. The event name is part of the
-# group, so a push can never cancel the nightly dispatch (scheduled-dispatch.yml)
-# on develop; a re-dispatch of the same trigger still supersedes the older run.
+# Concurrency (#4119): a push run is never cancelled. GitHub keeps one running
+# and one pending run per group and a newer push replaces the pending one, so
+# develop is debounced onto its newest tip. The event name is part of the group,
+# so a push never cancels the nightly dispatch (scheduled-dispatch.yml); a
+# re-dispatch of the same trigger supersedes the older run.
 # A resize-repro dispatch (#6364) keys on its own run id: it never cancels
 # the nightly dispatch on develop or a parallel stress dispatch.
 concurrency:

@@ -21,11 +21,12 @@ on:
   # Manual full run on any ref.
   workflow_dispatch:
 
-# Concurrency (#4119, CI strategy 2026-12-08): a newer commit on the same PR
-# cancels the PR's in-flight build. A push to develop/main is never cancelled:
-# GitHub keeps one running and one pending run per group and a newer push
-# replaces the pending one, so develop is debounced onto its newest tip. The
-# event name is part of the group, so a push never cancels a dispatched run.
+# Concurrency (#4119): a newer commit on the same PR cancels the PR's in-flight
+# run. A push is never cancelled: GitHub keeps one running and one pending run
+# per group and a newer push replaces the pending one, so develop is debounced
+# onto its newest tip and a develop failure may point at a batch of merges
+# (docs/contributing.md → "What a green PR proves"). The event name is part of
+# the group, so a push never cancels a scheduled or dispatched run.
 concurrency:
   group: build-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
