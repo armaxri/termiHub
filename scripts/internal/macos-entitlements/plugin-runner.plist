@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime entitlements of termihub-plugin-runner (#7577).
+  disable-library-validation: the runner dlopen()s third-party plugin
+  libraries, which are not signed by termiHub's Apple team, so library
+  validation would refuse every one of them. termiHub's own plugin trust
+  checks (core/src/plugin: publisher signature, install digest before load)
+  and the runner's OS sandbox stay in place. See app.plist.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>

@@ -47,6 +47,12 @@
 #       <dir>, swap the app into <dmg> (macos-dmg-layout.sh replace-app +
 #       check) and, with --updater-bundle, write the updater .app.tar.gz from
 #       the app in the rewritten DMG after verifying it again.
+#       Developer ID (#7577; TERMIHUB_MACOS_SIGNING_TEAM_ID and the
+#       TERMIHUB_MACOS_NOTARY_* credentials from macos-notarize.sh ci-setup,
+#       both or neither): after the re-sign it notarizes the app
+#       (macos-notarize.sh submit) and staples it, and after the DMG swap it
+#       signs, notarizes and staples the DMG; Gatekeeper (`spctl`) must accept
+#       both. Without a Developer ID the spctl check stays advisory.
 #   --help, -h  Show this help.
 #
 # Local dry run with a throwaway identity: see docs/contributing.md ->
@@ -58,12 +64,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CODESIGN_TOOL="$SCRIPT_DIR/macos-codesign.sh"
 SIGNING_TOOL="$SCRIPT_DIR/macos-signing.mjs"
 DMG_TOOL="$SCRIPT_DIR/macos-dmg-layout.sh"
+NOTARIZE_TOOL="$SCRIPT_DIR/macos-notarize.sh"
 HELPERS="termihub-rdp-helper termihub-plugin-runner"
 TARGET_RE='^(x86_64|aarch64)-apple-darwin$'
 SUMS_NAME="SHA256SUMS"
 
 usage() {
-    sed -n '3,53p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '3,59p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 die() {
@@ -72,6 +79,30 @@ die() {
 }
 
 IDENTITY="${TERMIHUB_MACOS_SIGNING_IDENTITY:-}"
+TEAM_ID="${TERMIHUB_MACOS_SIGNING_TEAM_ID:-}"
+
+# dr_check <file> <identifier>: its designated requirement names the pin.
+dr_check() {
+    if [ -n "$TEAM_ID" ]; then
+        node "$SIGNING_TOOL" check --team-id "$TEAM_ID" --identifier "$2" "$1"
+    else
+        node "$SIGNING_TOOL" check --cert-sha1 "$IDENTITY" --identifier "$2" "$1"
+    fi
+}
+
+# notarize_mode: 1 when the app is notarized, 0 when not; fails closed when
+# only half of a Developer ID setup reached this step.
+notarize_mode() {
+    if [ -n "${TERMIHUB_MACOS_NOTARY_KEY:-}" ]; then
+        [ -n "$TEAM_ID" ] ||
+            die "notarization credentials are set, but no Developer ID identity (TERMIHUB_MACOS_SIGNING_TEAM_ID)"
+        echo 1
+    elif [ -n "$TEAM_ID" ]; then
+        die "a Developer ID identity is set, but no notarization credentials (macos-notarize.sh ci-setup)"
+    else
+        echo 0
+    fi
+}
 
 sha256_of() {
     shasum -a 256 "$1" | cut -c1-64
@@ -102,7 +133,7 @@ verify_signature() {
     codesign --verify --strict --verbose=2 "$1" ||
         die "codesign --verify --strict failed for $1"
     if [ -n "$IDENTITY" ]; then
-        node "$SIGNING_TOOL" check --cert-sha1 "$IDENTITY" --identifier "$2" "$1" ||
+        dr_check "$1" "$2" ||
             die "$1 is not signed with the identity $IDENTITY as $2"
     fi
 }
@@ -193,7 +224,7 @@ extract_app() {
 }
 
 sign_app() {
-    local sums="" target="" symbols="" updater="" dmg="" work app exe bundle_id m out
+    local sums="" target="" symbols="" updater="" dmg="" work app exe bundle_id m out notarize
     while [ $# -gt 0 ]; do
         case "$1" in
         --sums) sums="${2:?--sums requires a file}" && shift 2 ;;
@@ -211,6 +242,7 @@ sign_app() {
     [ -n "$dmg" ] && [ -f "$dmg" ] || die "usage: sign-app --sums <file> --target <t> <dmg>"
     [ -n "$sums" ] && [ -f "$sums" ] || die "--sums <file> is required"
     echo "$target" | grep -Eq "$TARGET_RE" || die "--target must be a macOS target"
+    notarize="$(notarize_mode)"
 
     work="$(mktemp -d)"
     WORK_DIR="$work"
@@ -244,10 +276,26 @@ sign_app() {
             termihub-plugin-runner="$m/termihub-plugin-runner"
     fi
 
-    # Advisory only: Gatekeeper rejects any bundle without a Developer ID.
-    echo "=== Gatekeeper assessment (advisory) ==="
-    if ! spctl --assess --type exec --verbose=2 "$app" 2>&1; then
-        echo "::notice::spctl rejected the bundle (expected without a Developer ID)"
+    if [ "$notarize" -eq 1 ]; then
+        # Developer ID: notarize the app and staple its ticket, so it opens
+        # offline too; the ticket does not touch the helpers.
+        echo "=== Notarize the app ==="
+        ditto -c -k --keepParent "$app" "$work/notarize-app.zip"
+        bash "$NOTARIZE_TOOL" submit "$work/notarize-app.zip"
+        rm -f "$work/notarize-app.zip"
+        bash "$NOTARIZE_TOOL" staple "$app"
+        codesign --verify --deep --strict "$app" ||
+            die "codesign --verify --deep --strict failed for the stapled app"
+        check_app_helpers "$sums" "$target" "$app"
+        echo "=== Gatekeeper assessment (hard gate: Developer ID, notarized) ==="
+        spctl --assess --type exec --verbose=2 "$app" 2>&1 ||
+            die "Gatekeeper rejects the notarized app"
+    else
+        # Advisory only: Gatekeeper rejects any bundle without a Developer ID.
+        echo "=== Gatekeeper assessment (advisory) ==="
+        if ! spctl --assess --type exec --verbose=2 "$app" 2>&1; then
+            echo "::notice::spctl rejected the bundle (expected without a Developer ID)"
+        fi
     fi
     echo "=== Signature info ==="
     codesign -dv "$app" 2>&1
@@ -257,6 +305,18 @@ sign_app() {
     # layout, PKG2-009); the helper rewrites the DMG only once it verifies.
     bash "$DMG_TOOL" replace-app "$dmg" "$app"
     bash "$DMG_TOOL" check "$dmg"
+
+    if [ "$notarize" -eq 1 ]; then
+        # The image itself: signed, notarized and stapled, so the download
+        # passes Gatekeeper before it is even opened.
+        echo "=== Sign, notarize and staple the DMG ==="
+        bash "$CODESIGN_TOOL" sign-dmg "$dmg"
+        bash "$NOTARIZE_TOOL" submit "$dmg"
+        bash "$NOTARIZE_TOOL" staple "$dmg"
+        spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg" 2>&1 ||
+            die "Gatekeeper rejects the notarized DMG"
+        bash "$DMG_TOOL" check "$dmg"
+    fi
 
     if [ -n "$updater" ]; then
         # From the app in the rewritten image, so the updater installs exactly
@@ -268,7 +328,10 @@ sign_app() {
         check_app_helpers "$sums" "$target" "$app"
         if [ -n "$IDENTITY" ]; then
             bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
-            node "$SIGNING_TOOL" check --cert-sha1 "$IDENTITY" --identifier "$bundle_id" "$app"
+            dr_check "$app" "$bundle_id"
+        fi
+        if [ "$notarize" -eq 1 ]; then
+            bash "$NOTARIZE_TOOL" staple-check "$app"
         fi
         out="$(cd "$(dirname "$updater")" && pwd)/$(basename "$updater")"
         # No AppleDouble (._*) entries: the updater unpacks this over the app.

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime entitlements of termiHub.app's main executable (#7577).
+  Used only in the Developer ID / hardened-runtime signing mode of
+  scripts/internal/macos-codesign.sh; ad-hoc and self-signed builds carry none.
+  The app needs no runtime exception: WKWebView's JIT runs in Apple's own
+  WebContent process, plugins load in termihub-plugin-runner (never in this
+  process), and the app sends no Apple Events. Add a key only with the
+  failing case that needs it. Never add com.apple.security.get-task-allow:
+  notarization rejects it.
+-->
+<plist version="1.0">
+<dict/>
+</plist>
