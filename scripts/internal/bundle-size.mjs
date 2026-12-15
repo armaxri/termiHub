@@ -18,6 +18,7 @@ import { readdirSync, statSync, existsSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MIB = 1024 * 1024;
@@ -72,21 +73,16 @@ export function evaluate(total, budget) {
 
 /** Parse `--dist <dir>` and `--budget-mib <n>`. */
 export function parseArgs(argv) {
+  const { values } = parseCliArgs(argv, {
+    options: { dist: { type: "string" }, "budget-mib": { type: "string" } },
+    unknown: (arg) => `unknown or incomplete argument: ${arg}`,
+  });
   const opts = { dist: join(repoRoot, "dist"), budget: BUDGET_BYTES };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    const value = argv[i + 1];
-    if (arg === "--dist" && value !== undefined) {
-      opts.dist = resolve(value);
-      i++;
-    } else if (arg === "--budget-mib" && value !== undefined) {
-      const n = Number(value);
-      if (!Number.isFinite(n) || n <= 0) throw new Error(`invalid --budget-mib: ${value}`);
-      opts.budget = n * MIB;
-      i++;
-    } else {
-      throw new Error(`unknown or incomplete argument: ${arg}`);
-    }
+  if (values.dist !== undefined) opts.dist = resolve(values.dist);
+  if (values["budget-mib"] !== undefined) {
+    const n = Number(values["budget-mib"]);
+    if (!Number.isFinite(n) || n <= 0) throw new Error(`invalid --budget-mib: ${values["budget-mib"]}`);
+    opts.budget = n * MIB;
   }
   return opts;
 }

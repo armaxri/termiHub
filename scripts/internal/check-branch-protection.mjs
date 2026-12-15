@@ -52,6 +52,7 @@ import { appendFileSync, readFileSync, readdirSync } from "fs";
 import { fileURLToPath } from "url";
 import path from "path";
 import { isMainModule } from "./is-main-module.mjs";
+import { parseCliArgs } from "./cli-args.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -518,29 +519,26 @@ export function resolveToken(env = process.env, exec = execFileSync) {
 
 /** Parse CLI arguments. */
 export function parseArgs(argv) {
+  const { values } = parseCliArgs(argv, {
+    options: {
+      repo: { type: "string" },
+      file: { type: "string" },
+      branch: { type: "string", multiple: true },
+      summary: { type: "string" },
+      payload: { type: "string" },
+      target: { type: "string" },
+    },
+    unknown: (arg) => `unknown argument: ${arg}`,
+    missingValue: (flag) => `${flag} needs a value`,
+  });
   const opts = {
-    repo: DEFAULT_REPO,
-    file: DEFAULT_FILE,
-    only: [],
-    summary: "",
-    payload: "",
-    target: "protection",
+    repo: values.repo ?? DEFAULT_REPO,
+    file: values.file ?? DEFAULT_FILE,
+    only: values.branch ?? [],
+    summary: values.summary ?? "",
+    payload: values.payload ?? "",
+    target: values.target ?? "protection",
   };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    const value = () => {
-      const v = argv[++i];
-      if (v === undefined || v.startsWith("--")) throw new Error(`${arg} needs a value`);
-      return v;
-    };
-    if (arg === "--repo") opts.repo = value();
-    else if (arg === "--file") opts.file = value();
-    else if (arg === "--branch") opts.only.push(value());
-    else if (arg === "--summary") opts.summary = value();
-    else if (arg === "--payload") opts.payload = value();
-    else if (arg === "--target") opts.target = value();
-    else throw new Error(`unknown argument: ${arg}`);
-  }
   if (!TARGETS.includes(opts.target)) {
     throw new Error(`--target must be ${TARGETS.join(" or ")}, got "${opts.target}"`);
   }
