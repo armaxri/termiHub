@@ -176,7 +176,7 @@ const INERT_FILES = new Set([
 // and the shell resolver; test_native_sshd_fixture.py, test_test_script.py,
 // test_runner_script.py and test_build_system_test_agent.py read or run the
 // scripts below. Without `harness` a compose-only PR skipped all of that.
-const HARNESS_READ_ROOTS = ["tests/docker/", "examples/docker/"];
+const HARNESS_READ_ROOTS = ["tests/docker/"];
 const HARNESS_READ_FILES = new Set([
   "default.dev.local.json",
   "scripts/internal/dev-local-env.sh",

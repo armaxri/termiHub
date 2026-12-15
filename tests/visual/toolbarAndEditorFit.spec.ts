@@ -1,6 +1,5 @@
 /**
- * Layout findings of the 2026-12-07 product-run UI review (#6702), checked in
- * the rendered app:
+ * Toolbar and connection-editor fit (#6702), checked in the rendered app:
  *
  * - the toolbar's "New tab group" control reads as a button (it has a
  *   border), and its keyboard focus ring is drawn whole, not clipped by the
@@ -109,7 +108,7 @@ test.describe("toolbar New tab group control (#6702)", () => {
     expect(fit.bottom, "ring room below").toBeGreaterThanOrEqual(0);
     expect(fit.left, "ring room at the start").toBeGreaterThanOrEqual(0);
     await page.screenshot({
-      path: join(SCREENS, "layout-review-6702", "tab-group-add-focus.png"),
+      path: join(SCREENS, "toolbar-and-editor-fit", "tab-group-add-focus.png"),
       clip: { x: 0, y: 0, width: 1280, height: 120 },
     });
   });
@@ -146,7 +145,9 @@ test.describe("connection editor footer reason at 800x600 (#6702)", () => {
         footerBox.x + footerBox.width
       );
     }
-    await footer.screenshot({ path: join(SCREENS, "layout-review-6702", "editor-footer-800.png") });
+    await footer.screenshot({
+      path: join(SCREENS, "toolbar-and-editor-fit", "editor-footer-800.png"),
+    });
 
     // Once nothing is missing the row goes, and the footer is one line again.
     await editor.locator("[data-testid=field-host]").fill("build.example.com");

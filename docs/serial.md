@@ -80,8 +80,8 @@ To fix this, set the size on the device side. On a Linux or BSD console, for exa
 ```bash
 # Install socat (macOS: brew install socat, Linux: sudo apt install socat)
 cd examples/serial
-../scripts/setup-virtual-serial.sh   # Creates /tmp/termihub-serial-a and /tmp/termihub-serial-b
-python3 serial-echo-server.py        # Echo server on port B
+./setup-virtual-serial.sh           # Creates /tmp/termihub-serial-a and /tmp/termihub-serial-b
+python3 serial-echo-server.py       # Echo server on port B
 ```
 
 Connect termiHub to `/tmp/termihub-serial-a` to test.

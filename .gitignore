@@ -13,9 +13,11 @@ product-run.local.json
 coverage
 coverage-unified
 test-results
-# Guided-manual / system-test run outputs — never checked in (keep the dir).
-tests/reports/*
-!tests/reports/.gitkeep
+# Guided-manual / system-test run outputs — never checked in; the writers create the dir.
+tests/reports/
+# Patch residue (`patch`/`git apply --reject` backups and rejects).
+*.orig
+*.rej
 
 # Editor directories and files
 .vscode/*

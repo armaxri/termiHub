@@ -134,7 +134,7 @@ if errorlevel 1 set FAILED=1
 
 echo.
 echo === Privacy notice ===
-REM PRIVACY.md / docs\privacy.md links resolve; the notice names every app endpoint (#5759).
+REM docs\privacy.md links resolve; the notice names every app endpoint (#5759).
 node scripts\internal\check-privacy-notice.mjs
 if errorlevel 1 set FAILED=1
 

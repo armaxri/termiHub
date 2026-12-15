@@ -7,14 +7,14 @@ This directory contains tools for testing termiHub's serial port functionality w
 Use `socat` to create a linked pair of virtual serial ports:
 
 ```bash
-../scripts/setup-virtual-serial.sh
+./setup-virtual-serial.sh
 ```
 
 This creates two pseudo-terminals:
 
-| Path | Purpose |
-|------|---------|
-| `/tmp/termihub-serial-a` | Connect termiHub here |
+| Path                     | Purpose                                        |
+| ------------------------ | ---------------------------------------------- |
+| `/tmp/termihub-serial-a` | Connect termiHub here                          |
 | `/tmp/termihub-serial-b` | Connect the echo server (or another tool) here |
 
 ### Prerequisites

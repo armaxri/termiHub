@@ -38,16 +38,6 @@ def _committed_dev_agent_port() -> int:
     return int(json.loads(text)["dev_agent_port"])
 
 
-def _committed_e2e_ssh_base() -> int:
-    """`TERMIHUB_TEST_E2E_SSH_PORT` base from the shell resolver."""
-    text = (
-        dev_local.REPO_ROOT / "scripts" / "internal" / "dev-local-env.sh"
-    ).read_text(encoding="utf-8")
-    match = re.search(r"TERMIHUB_TEST_E2E_SSH_PORT\s+(\d+)", text)
-    assert match, "TERMIHUB_TEST_E2E_SSH_PORT not found in dev-local-env.sh"
-    return int(match.group(1))
-
-
 @pytest.fixture(autouse=True)
 def _clear_env(monkeypatch):
     # The resolver lets env vars override the file; clear them so each test starts
@@ -137,19 +127,6 @@ def test_base_ports_cover_every_compose_published_port():
     assert not mismatched, f"compose base vs BASE_PORTS: {mismatched}"
 
 
-def test_dev_agent_port_does_not_collide_with_e2e_ssh_port():
-    """Regression for #1536.
-
-    At ``test_port_offset`` 0 a fresh checkout starts both the dev agent's local
-    ``sshd`` (``dev_agent_port``) and the quick-start E2E SSH container
-    (``TERMIHUB_TEST_E2E_SSH_PORT``). Both bind a host port, so their committed
-    defaults must differ — otherwise the second to start fails with "address
-    already in use". Historically both defaulted to 2222; the E2E port now sits
-    at 2230, clear of the SSH fixture cluster (2201-2218, #4339).
-    """
-    assert _committed_dev_agent_port() != _committed_e2e_ssh_base()
-
-
 #: ``dev_agent_port`` of slot N in the documented per-checkout scheme
 #: (docs/testing/parallel-isolation.md "Parallel test isolation": 2222, step 10). It is NOT offset
 #: by ``test_port_offset``, so it must avoid every slot's fixture ports.
@@ -228,10 +205,10 @@ def test_compose_fixture_ports_do_not_share_a_host_port():
 
 
 def test_shell_resolver_ports_do_not_share_a_host_port():
-    """Every ``_thdl_port`` base of ``dev-local-env.sh``, including the shell-only
-    examples/ quick-start ports, claims its own host port.
+    """Every ``_thdl_port`` base of ``dev-local-env.sh``, including any shell-only
+    ports, claims its own host port.
 
-    Regression for #4339: the quick-start SSH target and the
+    Regression for #4339: a shell-only SSH target and the
     ``remote-agent-pending-update`` fixture both used 2214. Both get the same
     per-slot offset, so they collided in every checkout, and the compose-only
     check above could not see it.
@@ -275,7 +252,7 @@ def test_ftp_plain_passive_range_has_room_for_concurrent_transfers():
 
 def test_python_and_shell_resolvers_agree_on_every_base():
     """``dev_local.BASE_PORTS`` and ``dev-local-env.sh`` offset the same vars from
-    the same bases (the shell side additionally owns the examples/ E2E ports)."""
+    the same bases."""
     shell = _shell_port_bases()
     missing = sorted(var for var in dev_local.BASE_PORTS if var not in shell)
     assert not missing, f"BASE_PORTS vars not offset by dev-local-env.sh: {missing}"

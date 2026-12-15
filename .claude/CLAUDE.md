@@ -115,7 +115,7 @@ docs/                         # All documentation
 tests/system/                 # Python bridge system/E2E harness (WebSocket-driven; supersedes the retired wdio suite)
 tests/docker/                 # Comprehensive Docker test containers (SSH variants, telnet, serial, SFTP, fault injection)
 tests/fixtures/               # Test fixtures (SSH keys, config samples)
-examples/                     # Quick-start dev environment (SSH, Telnet, virtual serial)
+examples/                     # Example plugins + virtual serial loopback (examples/serial/)
 ```
 
 ---

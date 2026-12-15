@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 // Keep the privacy notice honest (#5759).
 //
-// PRIVACY.md (repo root) is a short summary that links the full notice,
-// docs/privacy.md. Settings ▸ About opens the full notice on GitHub. This check
-// fails when:
+// docs/privacy.md is the privacy notice; Settings ▸ About opens it on GitHub.
+// This check fails when:
 //
-//  1. a relative link in either file points at a file that does not exist, or at
+//  1. a relative link in the notice points at a file that does not exist, or at
 //     a `#heading` the target file does not have;
 //  2. the About page's privacy URL names a repo path that does not exist;
 //  3. an endpoint termiHub contacts on its own (ENDPOINTS: update check, in-app
@@ -29,7 +28,6 @@ import { isMainModule } from "./is-main-module.mjs";
 /** Repository root, derived from this file's location (scripts/internal/). */
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-export const SUMMARY_FILE = "PRIVACY.md";
 export const NOTICE_FILE = "docs/privacy.md";
 export const ABOUT_FILE = "src/components/Settings/AboutSettings.tsx";
 
@@ -395,7 +393,6 @@ export function checkRepo(root) {
   if (!existsSync(noticePath)) return [`${NOTICE_FILE}: missing`];
   const notice = readFileSync(noticePath, "utf8");
   return [
-    ...checkLinks(root, SUMMARY_FILE),
     ...checkLinks(root, NOTICE_FILE),
     ...checkAboutLink(root),
     ...checkEndpoints(root, notice),
@@ -415,6 +412,6 @@ if (isMainModule(import.meta.url)) {
     process.exit(1);
   }
   console.log(
-    `${SUMMARY_FILE} and ${NOTICE_FILE} links resolve, the notice names every endpoint, and every control it names exists.`
+    `${NOTICE_FILE} links resolve, the notice names every endpoint, and every control it names exists.`
   );
 }
