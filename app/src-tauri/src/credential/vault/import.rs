@@ -89,17 +89,14 @@ pub fn open(file: &VaultExportFile, passphrase: &str) -> Result<OpenedVault, Vau
         }
     }
 
-    let plaintext = Zeroizing::new(decrypt_with_password(passphrase, &file.envelope).map_err(
-        |e| match e {
-            DecryptError::WrongPassword => VaultError::WrongPassphrase {
-                message:
-                    "Wrong passphrase, or the file has been modified or corrupted.".to_string(),
-            },
-            DecryptError::Other(inner) => {
-                VaultError::invalid(format!("The vault export is damaged: {inner}"))
-            }
+    let plaintext = decrypt_with_password(passphrase, &file.envelope).map_err(|e| match e {
+        DecryptError::WrongPassword => VaultError::WrongPassphrase {
+            message: "Wrong passphrase, or the file has been modified or corrupted.".to_string(),
         },
-    )?);
+        DecryptError::Other(inner) => {
+            VaultError::invalid(format!("The vault export is damaged: {inner}"))
+        }
+    })?;
 
     let payload: VaultPayload = serde_json::from_slice(&plaintext)
         .map_err(|_| VaultError::invalid("The decrypted vault contents are malformed."))?;

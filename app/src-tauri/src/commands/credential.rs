@@ -948,6 +948,8 @@ pub fn store_credential<R: Runtime>(
     connection_manager: State<'_, ConnectionManager>,
 ) -> Result<(), String> {
     let cred_type = parse_credential_type(&credential_type)?;
+    // Wiped when the command returns (#7677).
+    let value = zeroize::Zeroizing::new(value);
     let prompted = matches!(
         cred_type,
         CredentialType::Password | CredentialType::KeyPassphrase

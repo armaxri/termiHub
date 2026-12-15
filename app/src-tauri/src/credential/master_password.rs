@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::RwLock;
+use std::sync::{Mutex, MutexGuard, RwLock};
 
 use aes_gcm::aead::Aead;
 use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
@@ -91,6 +91,11 @@ pub struct MasterPasswordStore {
     /// persisted on the next save always agree even if the compiled-in
     /// constants change under an existing vault (#2362).
     kdf_cost: RwLock<Option<Argon2Cost>>,
+    /// Serializes every change to the vault (#7675). Held across "change the
+    /// in-memory state, snapshot, seal, write, adopt the key", so a save can
+    /// never seal under a key a concurrent password change is replacing, and
+    /// a password change can never write a snapshot that misses a save.
+    write_gate: Mutex<()>,
     /// Test-only fault injection: when set, every vault write fails before
     /// touching the disk, as a full disk or a locked file would (#4295).
     #[cfg(test)]
@@ -114,6 +119,7 @@ impl MasterPasswordStore {
             credentials: RwLock::new(None),
             derived_key: RwLock::new(None),
             kdf_cost: RwLock::new(None),
+            write_gate: Mutex::new(()),
             #[cfg(test)]
             fail_writes: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
@@ -138,11 +144,18 @@ impl MasterPasswordStore {
             .unwrap_or_else(|e| e.into_inner()) = Some(hook);
     }
 
+    /// Take the vault write gate (#7675). A poisoned gate is still usable: it
+    /// guards no data of its own.
+    fn write_gate(&self) -> MutexGuard<'_, ()> {
+        self.write_gate.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Create the initial encrypted credentials file with an empty credential
     /// map. Leaves the store in the unlocked state.
     ///
     /// Returns an error if a credentials file already exists.
     pub fn setup(&self, password: &str) -> Result<()> {
+        let _gate = self.write_gate();
         if self.has_credentials_file() {
             bail!("Credentials file already exists at {:?}", self.file_path);
         }
@@ -150,9 +163,8 @@ impl MasterPasswordStore {
         let mut salt = vec![0u8; SALT_LEN];
         OsRng.fill_bytes(&mut salt);
 
-        let mut raw_key = derive_key(password, &salt)?;
-        let mut key = raw_key.to_vec();
-        raw_key.zeroize();
+        // The derived array is wiped when the temporary drops (#7677).
+        let mut key = derive_key(password, &salt)?.to_vec();
         let cost = Argon2Cost::current();
 
         // Write the file first and adopt the key only once it is on disk, so a
@@ -372,6 +384,7 @@ impl MasterPasswordStore {
             }
         };
 
+        let _gate = self.write_gate();
         self.adopt_key(sealed.salt, key, sealed.cost);
         {
             let mut creds_guard = self.credentials.write().unwrap_or_else(|e| e.into_inner());
@@ -414,6 +427,7 @@ impl MasterPasswordStore {
 
     /// Zeroize all secrets and clear the in-memory credential map.
     pub fn lock(&self) {
+        let _gate = self.write_gate();
         if let Ok(mut key_guard) = self.derived_key.write() {
             if let Some(ref mut key) = *key_guard {
                 key.zeroize();
@@ -478,6 +492,9 @@ impl MasterPasswordStore {
     }
 
     pub fn change_password(&self, current_password: &str, new_password: &str) -> Result<()> {
+        // Held to the end: no save may seal under the key being replaced, or
+        // write between this snapshot and the key adoption (#7675).
+        let _gate = self.write_gate();
         // Verify the current password by re-deriving the key and comparing.
         let verified = self
             .verify_password(current_password)
@@ -491,9 +508,7 @@ impl MasterPasswordStore {
         // upgrades the vault to any strengthened KDF parameters.
         let mut new_salt = vec![0u8; SALT_LEN];
         OsRng.fill_bytes(&mut new_salt);
-        let mut raw_key = derive_key(new_password, &new_salt)?;
-        let mut new_key = raw_key.to_vec();
-        raw_key.zeroize();
+        let mut new_key = derive_key(new_password, &new_salt)?.to_vec();
         let new_cost = Argon2Cost::current();
 
         // Seal and write the vault under the new key *before* touching the
@@ -527,7 +542,10 @@ impl MasterPasswordStore {
     }
 
     /// Encrypt the in-memory credential map and write it to disk atomically.
-    fn save_to_disk(&self) -> Result<()> {
+    ///
+    /// The caller must hold the write gate across its in-memory change and
+    /// this save (#7675); the guard parameter makes that explicit.
+    fn save_to_disk(&self, _gate: &MutexGuard<'_, ()>) -> Result<()> {
         let salt = {
             let salt_guard = self.salt.read().unwrap_or_else(|e| e.into_inner());
             salt_guard
@@ -654,17 +672,47 @@ impl CredentialStore for MasterPasswordStore {
     }
 
     fn set(&self, key: &CredentialKey, value: &str) -> Result<()> {
-        {
+        let gate = self.write_gate();
+        let map_key = key.to_string();
+        let previous = {
             let mut creds_guard = self.credentials.write().unwrap_or_else(|e| e.into_inner());
             let map = creds_guard
                 .as_mut()
                 .context("Store is locked — unlock before accessing credentials")?;
-            map.insert(key.to_string(), value.to_string());
+            map.insert(map_key.clone(), value.to_string())
+        };
+        match self.save_to_disk(&gate) {
+            Ok(()) => {
+                if let Some(mut replaced) = previous {
+                    replaced.zeroize();
+                }
+                Ok(())
+            }
+            Err(e) => {
+                // The value never reached the disk: restore the previous state
+                // so connections don't use it and the next save doesn't
+                // persist it (#7675).
+                if let Some(map) = self
+                    .credentials
+                    .write()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .as_mut()
+                {
+                    let rejected = match previous {
+                        Some(old_value) => map.insert(map_key, old_value),
+                        None => map.remove(&map_key),
+                    };
+                    if let Some(mut rejected) = rejected {
+                        rejected.zeroize();
+                    }
+                }
+                Err(e)
+            }
         }
-        self.save_to_disk()
     }
 
     fn remove(&self, key: &CredentialKey) -> Result<()> {
+        let gate = self.write_gate();
         let map_key = key.to_string();
         let removed = {
             let mut creds_guard = self.credentials.write().unwrap_or_else(|e| e.into_inner());
@@ -673,8 +721,8 @@ impl CredentialStore for MasterPasswordStore {
                 .context("Store is locked — unlock before accessing credentials")?;
             map.remove(&map_key)
         };
-        if let Some(value) = removed {
-            if let Err(e) = self.save_to_disk() {
+        if let Some(mut value) = removed {
+            if let Err(e) = self.save_to_disk(&gate) {
                 // The entry is still on disk: put it back in memory so the
                 // store keeps reflecting what is actually stored (#3323).
                 if let Some(map) = self
@@ -687,12 +735,14 @@ impl CredentialStore for MasterPasswordStore {
                 }
                 return Err(e);
             }
+            value.zeroize();
         }
         Ok(())
     }
 
     fn remove_all_for_connection(&self, connection_id: &str) -> Result<()> {
-        let changed = {
+        let gate = self.write_gate();
+        let mut removed: Vec<(String, String)> = {
             let mut creds_guard = self.credentials.write().unwrap_or_else(|e| e.into_inner());
             let map = creds_guard
                 .as_mut()
@@ -703,14 +753,28 @@ impl CredentialStore for MasterPasswordStore {
                 .filter(|k| k.starts_with(&prefix))
                 .cloned()
                 .collect();
-            let had_keys = !keys_to_remove.is_empty();
-            for k in keys_to_remove {
-                map.remove(&k);
-            }
-            had_keys
+            keys_to_remove
+                .into_iter()
+                .filter_map(|k| map.remove(&k).map(|v| (k, v)))
+                .collect()
         };
-        if changed {
-            self.save_to_disk()?;
+        if removed.is_empty() {
+            return Ok(());
+        }
+        if let Err(e) = self.save_to_disk(&gate) {
+            // The entries are still on disk: put them back in memory (#7675).
+            if let Some(map) = self
+                .credentials
+                .write()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_mut()
+            {
+                map.extend(removed);
+            }
+            return Err(e);
+        }
+        for (_, value) in removed.iter_mut() {
+            value.zeroize();
         }
         Ok(())
     }
@@ -734,6 +798,7 @@ impl CredentialStore for MasterPasswordStore {
     /// to its previous values so memory and disk stay consistent — the store
     /// never ends up half-imported.
     fn set_many(&self, entries: &[(CredentialKey, String)]) -> Result<()> {
+        let gate = self.write_gate();
         let mut previous: Vec<(String, Option<String>)> = Vec::with_capacity(entries.len());
         {
             let mut creds_guard = self.credentials.write().unwrap_or_else(|e| e.into_inner());
@@ -747,7 +812,7 @@ impl CredentialStore for MasterPasswordStore {
             }
         }
 
-        let outcome = self.save_to_disk();
+        let outcome = self.save_to_disk(&gate);
 
         if outcome.is_err() {
             let mut creds_guard = self.credentials.write().unwrap_or_else(|e| e.into_inner());
