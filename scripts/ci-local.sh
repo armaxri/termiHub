@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reproduce the per-PR CI gate locally with ONE command (issue TOOL-006).
+# Reproduce the per-PR CI gate locally with ONE command.
 #
 # Run from anywhere:
 #   ./scripts/ci-local.sh            # full gate — the per-PR CI it can reproduce
@@ -21,7 +21,7 @@
 # scripts/internal/ci-local.mjs maps every code-quality.yml job to its gates
 # here (or to why it is not reproduced, e.g. the Windows-only jobs), and the
 # closing summary prints that list; ci-local.test.mjs keeps the map in sync
-# with the workflow (#4358, TOOL2-004).
+# with the workflow (#4358).
 #
 # Like CI (fail-fast: false) every gate runs to completion and its own verdict
 # is recorded, so one red gate never hides another — the full list is printed at

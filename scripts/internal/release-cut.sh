@@ -199,7 +199,7 @@ abort_branch() {
 
 # Push the current branch $1 and verify it on origin. Not --quiet: the pre-push
 # hook (scripts/hooks/pre-push -> ci-local.sh --quick) runs for minutes and its
-# output is the only explanation of a refusal (#7311, R-12).
+# output is the only explanation of a refusal (#7311).
 push_branch() {
   local branch="$1" remote_head local_head
   if [ "$DRY_RUN" = true ]; then

@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableDelayedExpansion
-REM Reproduce the per-PR CI gate locally with ONE command (issue TOOL-006).
+REM Reproduce the per-PR CI gate locally with ONE command.
 REM
 REM Run from the repo root:
 REM   scripts\ci-local.cmd            REM full gate - the per-PR CI it can reproduce
@@ -15,7 +15,7 @@ REM rustdoc, shellcheck/parity/headless, actionlint, tests, the machinery suite,
 REM the testid drift guard, plugin packaging, audits, commitlint).
 REM scripts\internal\ci-local.mjs maps every code-quality.yml job to these gate
 REM titles (or to why it is not reproduced) and ci-local.test.mjs keeps that map
-REM in sync with the workflow and with both scripts (#4358, TOOL2-004).
+REM in sync with the workflow and with both scripts (#4358).
 REM Like CI (fail-fast: false) every gate runs to completion; the full failure
 REM list prints at the end. Optional tools (cargo-audit, cargo-deny,
 REM cargo-machete, uv, shellcheck, actionlint, bash) are SKIPPED with a warning

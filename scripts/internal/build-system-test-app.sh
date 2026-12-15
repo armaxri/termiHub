@@ -35,13 +35,13 @@
 #   into the run report.
 #
 # What the recipe needs, and why:
-#   --features test-bridge + VITE_TEST_BRIDGE=1 (SEC-005): the WebSocket test
+#   --features test-bridge + VITE_TEST_BRIDGE=1: the WebSocket test
 #       bridge and its runtime CSP relaxation are compiled out of normal builds.
 #       The frontend also ignores the bridge activation signals unless it was
 #       built with VITE_TEST_BRIDGE=1. The harness needs BOTH, or the app boots
 #       fine and never dials the bridge. There is no --config CSP overlay
 #       (#3628): the bridge adds its loopback ws:// connect-src at startup.
-#   --features mock-remote-desktop (DEAD-001): the mock graphical backend left
+#   --features mock-remote-desktop: the mock graphical backend left
 #       the crate's default features. The integration lane uses it to test the
 #       remote-desktop layer without a real VNC/RDP server.
 #   The RDP sidecar (termihub-rdp-helper, every OS, #5175): the app decodes

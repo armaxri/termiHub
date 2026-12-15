@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Native loopback sshd fixture for the SSH/SFTP live suites (CI-020, TIN-007).
+# Native loopback sshd fixture for the SSH/SFTP live suites.
 #
 # The Docker SSH fixtures (tests/docker) only run on Linux: the GitHub-hosted
 # macOS runners have no container runtime and the Windows runners only run

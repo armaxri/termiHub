@@ -7,7 +7,7 @@ nothing checked them before a merge:
 * **UI copy** — a string the harness compares with *rendered text*
   (``driver.get_text(...) == "failed after 2 tries"``). When the app's wording
   changes on purpose, the harness goes red in a later nightly, never in the PR
-  that changed it (four such episodes in six days, audit 2026-12 T-03).
+  that changed it (four such episodes in six days).
 * **Store keys** — ``driver.get_state("<key>")`` names a field of the app store.
   A renamed or removed field resolves to nothing at run time only.
 

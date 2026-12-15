@@ -1,5 +1,5 @@
-// Structural guard for the install-smoke gate on mark-latest (CI2-006, PKG2-004,
-// #4281).
+// Structural guard for the install-smoke gate on mark-latest
+// (#4281).
 //
 // release.yml calls every platform install smoke (.github/workflows/
 // release-*-smoke.yml) as a reusable workflow after verify-release, and

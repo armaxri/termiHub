@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Draft-then-publish helper for the tag release (release.yml, PKG2-006, #4361).
+# Draft-then-publish helper for the tag release (release.yml, #4361).
 #
 # release.yml used to create the (pre)release as PUBLISHED before anything was
 # built, and the build legs uploaded without --clobber. A leg that uploaded and

@@ -90,7 +90,7 @@ describe("isShellScript", () => {
   });
 });
 
-// The drift guard (#4358, TOOL2-004): ci-local had silently fallen behind
+// The drift guard (#4358): ci-local had silently fallen behind
 // code-quality.yml while still printing "ALL CI GATES PASSED".
 describe("ci-local stays in sync with code-quality.yml", () => {
   const sh = read("scripts/ci-local.sh");

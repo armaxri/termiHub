@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Keep package.json `pnpm.overrides` documented and free of dead entries
-// (WA-CI-020, SUP-008).
+// Keep package.json `pnpm.overrides` documented and free of dead entries.
 //
 // Every override force-resolves a transitive dependency to an advisory-patched
 // version. Undocumented, they rot: nobody knows which advisory a pin answers or

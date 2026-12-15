@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Coverage for the Python bridge system-test harness (TOOL-005 follow-up, #3657).
+# Coverage for the Python bridge system-test harness (#3657).
 #
 # The nightly system-integration workflow's Linux leg uses this, and it works the
 # same locally. It lives in the checked-out tree, not in the workflow, for the

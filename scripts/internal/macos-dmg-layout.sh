@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Keep Tauri's DMG layout when the macOS app is re-signed (PKG2-009, #4361).
+# Keep Tauri's DMG layout when the macOS app is re-signed (#4361).
 #
 # release.yml and dev-build.yml copy the .app out of Tauri's DMG, re-sign it
 # ad-hoc inside-out, and used to rebuild the image with

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Git pre-commit hook (issue TOOL-007). Fast, staged-only formatting/lint gate —
+# Git pre-commit hook. Fast, staged-only formatting/lint gate —
 # must stay in the "seconds" range so it never gets in the way. Enabled via
 # `git config core.hooksPath scripts/hooks` (done by scripts/setup.sh).
 #

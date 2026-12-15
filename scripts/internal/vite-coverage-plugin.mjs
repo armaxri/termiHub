@@ -1,5 +1,5 @@
 // Opt-in Istanbul instrumentation of the frontend for the Python bridge harness
-// (TOOL-005 follow-up, #3657). vite.config.ts calls `coveragePlugins()`.
+// (#3657). vite.config.ts calls `coveragePlugins()`.
 //
 // OFF BY DEFAULT, and off means absent: unless TERMIHUB_FRONTEND_COVERAGE=1 is
 // set, `coveragePlugins()` returns an empty list and istanbul-lib-instrument is

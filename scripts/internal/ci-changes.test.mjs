@@ -161,7 +161,7 @@ describe("classify", () => {
     ]);
   });
 
-  // #4357 (SUP2-004): rdp-sidecar depends on termihub-core by path, core pulls
+  // #4357: rdp-sidecar depends on termihub-core by path, core pulls
   // win-security by path and inherits versions from the root Cargo.toml, so a
   // change there alters the shipped sidecar graph and must run its cargo-deny gate.
   it("runs the sidecar job for what the sidecar compiles from outside rdp-sidecar/", () => {
@@ -239,7 +239,7 @@ describe("classify", () => {
     expect(on(classify(["src/testbridge/protocol.ts"]))).toEqual(["frontend", "harness"]);
   });
 
-  it("runs the machinery suite for files its isolation tests read (#4358, TIN2-003)", () => {
+  it("runs the machinery suite for files its isolation tests read (#4358)", () => {
     // test_dev_local.py parses the compose files and the shell resolver; a PR
     // touching only these used to skip the machinery job and merge untested.
     expect(on(classify(["tests/docker/docker-compose.yml"]))).toEqual(["scripts", "harness"]);
@@ -287,7 +287,7 @@ describe("classify", () => {
   });
 });
 
-describe("agent.yml path filter (#4358, CI2-008)", () => {
+describe("agent.yml path filter (#4358)", () => {
   // No YAML parser is a direct dependency, so read the `push` `paths:` list
   // line-wise (the workflow is post-merge only since #5461; no pull_request): `  <event>:` at indent 2, then `    paths:`, then `      - '…'`
   // items (comments skipped) until the first other line.

@@ -1,4 +1,4 @@
-// Guards for the draft-then-publish tag release (PKG2-006, #4361).
+// Guards for the draft-then-publish tag release (#4361).
 //
 // release.yml used to publish the release before anything was built, and the
 // build legs uploaded without --clobber: a leg that uploaded and then failed

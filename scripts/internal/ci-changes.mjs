@@ -25,7 +25,7 @@
  *   sidecar   the workspace-excluded rdp-sidecar crate (own lockfile), plus
  *             what it compiles from outside rdp-sidecar/: termihub-core (a path
  *             dependency), core's path dependency win-security, and the
- *             workspace manifest core inherits from (#4357, SUP2-004)
+ *             workspace manifest core inherits from (#4357)
  *   scripts   shell/cmd scripts (ShellCheck, .sh<->.cmd parity, --help smoke)
  *   harness   the Python system-test harness (tests/system, its generators)
  *   markdown  docs/** and *.md (Prettier + markdownlint in Frontend Code Quality)
@@ -112,7 +112,7 @@ const RUST_FILES = new Set(["Cargo.toml", "Cargo.lock", "deny.toml", "Cross.toml
 //
 // Exported because .github/workflows/agent.yml's workflow-level `paths` filter
 // must cover every one of them, or the workflow never starts and the job-level
-// `agent` gate never gets a say (#4358, CI2-008). ci-changes.test.mjs pins the
+// `agent` gate never gets a say (#4358). ci-changes.test.mjs pins the
 // two lists together.
 export const AGENT_ROOTS = [
   "agent/",
@@ -135,7 +135,7 @@ const PLUGIN_FUZZ_ROOTS = ["plugin-runner/", "plugin-api/", "win-security/", ".c
 const PLUGIN_FUZZ_FILES = new Set(["Cargo.toml"]);
 
 // What the workspace-excluded rdp-sidecar crate compiles from outside its own
-// directory (#4357, SUP2-004): termihub-core is a path dependency
+// directory (#4357): termihub-core is a path dependency
 // (rdp-sidecar/Cargo.toml), core always pulls win-security by path, and core
 // inherits `workspace = true` dependency versions and rust-version from the root
 // Cargo.toml. A change here can alter the shipped sidecar's dependency graph, so
@@ -170,8 +170,8 @@ const INERT_FILES = new Set([
   "commitlint.config.js",
 ]);
 
-// Files outside tests/system/ that the per-PR machinery suite reads (#4358,
-// TIN2-003). test_dev_local.py is the only gate for the per-checkout port
+// Files outside tests/system/ that the per-PR machinery suite reads (#4358).
+// test_dev_local.py is the only gate for the per-checkout port
 // isolation invariants (#4004, #4007, #4094, #4339) and parses the compose files
 // and the shell resolver; test_native_sshd_fixture.py, test_test_script.py,
 // test_runner_script.py and test_build_system_test_agent.py read or run the

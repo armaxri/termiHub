@@ -1,4 +1,4 @@
-// The reusable Linux test app and its two consumers (#7310, audit 2026-12 T-03).
+// The reusable Linux test app and its two consumers (#7310).
 //
 // Pins:
 //   - which pushes are worth a test app and a smoke (fail-open);

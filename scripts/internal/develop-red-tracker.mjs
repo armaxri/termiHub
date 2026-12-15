@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// What is red on develop, job by job (#7309, audit 2026-12 T-02).
+// What is red on develop, job by job (#7309).
 //
 // Develop is graded after the merge (#5465, CI strategy 2026-12-08), so a red
 // develop run is the alarm. With several jobs red for different reasons a new

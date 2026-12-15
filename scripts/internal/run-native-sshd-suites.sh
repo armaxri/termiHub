@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Run the native-sshd SSH/SFTP core suites end to end (CI-020, TIN-007).
+# Run the native-sshd SSH/SFTP core suites end to end.
 #
 # Stands up the native loopback sshd fixture (native-sshd-fixture.sh, which
 # hands over to native-sshd-fixture.ps1 on Windows), runs

@@ -1,5 +1,5 @@
 // Guards the macOS first-launch steps against drift between the release body,
-// dev-build.yml's release body and docs/installation.md (#4279, PKG2-005, #4472).
+// dev-build.yml's release body and docs/installation.md (#4279, #4472).
 import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";

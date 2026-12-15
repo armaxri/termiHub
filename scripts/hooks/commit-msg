@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Git commit-msg hook (issue TOOL-007). Runs commitlint on the message being
+# Git commit-msg hook. Runs commitlint on the message being
 # written, so a bad type/case or an over-long header (the failures the team keeps
 # hitting in the Lint Commit Messages CI job) is caught at commit time, not after
 # a push. Config: commitlint.config.js. Enabled via core.hooksPath (scripts/setup.sh).

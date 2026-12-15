@@ -27,7 +27,7 @@ echo "=== Building RDP sidecar for bundling ==="
 echo "=== Building plugin runner for bundling ==="
 "$(dirname "$0")/build-plugin-runner.sh" --release --tauri-externalbin
 
-# Third-party license notices (PKG-009): bundled as an app resource via the
+# Third-party license notices: bundled as an app resource via the
 # tauri.notices.conf.json fragment when the pinned cargo-about is installed
 # (release.yml always generates them). Without it the build still succeeds;
 # About -> Third-Party Licenses then points to the online attribution page.

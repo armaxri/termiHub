@@ -1,5 +1,5 @@
 /**
- * Copy style lint (#5391, UX-028): an ESLint rule for the mechanically
+ * Copy style lint (#5391): an ESLint rule for the mechanically
  * checkable parts of docs/copy-style.md.
  *
  * Checks (the id in brackets is what the baseline is keyed by):

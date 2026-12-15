@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Convert the system-test harness's frontend coverage dumps to one lcov file
-// (TOOL-005 follow-up, #3657).
+// (#3657).
 //
 // Each harness app launch writes one Istanbul coverage JSON per window
 // (`window.__coverage__`, see tests/system/termihub_harness/coverage.py) into

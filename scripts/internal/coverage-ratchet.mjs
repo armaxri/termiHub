@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Coverage ratchet — fail-on-decrease gate against a committed baseline
-// (audit findings CI-011, TBE-007, TOOL-011; #3740).
+// (#3740).
 //
 // Reads the UNIT-test lcov tracefiles that scripts/coverage.sh produces (the
 // vitest frontend report and the cargo-llvm-cov Rust report), computes the line
@@ -21,7 +21,7 @@
 // gated, so a new component starts gating once its baseline is recorded.
 //
 // A component fails when its line % drops more than `tolerance` percentage
-// points below its baseline. The nightly integration overlay (TOOL-005) is
+// points below its baseline. The nightly integration overlay is
 // deliberately NOT gated: whether a fresh integration lcov exists, and which of
 // its files are stale, varies run to run, so it would make the gate flaky.
 //

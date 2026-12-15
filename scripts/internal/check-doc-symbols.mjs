@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Verify the symbol-based code references in opted-in docs (DOC2-008, #4369).
+// Verify the symbol-based code references in opted-in docs (#4369).
 //
 // Some docs ("current, authoritative reference" docs such as
 // docs/architecture/session-lifecycle.md) cite code as `file` → `Symbol`

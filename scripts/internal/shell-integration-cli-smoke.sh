@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CLI smoke for `termiHub install-shell-integration` /
-# `termiHub uninstall-shell-integration` on Linux (#4010, SI-5/6/7).
+# `termiHub uninstall-shell-integration` on Linux (#4010).
 #
 # Usage: scripts/internal/shell-integration-cli-smoke.sh <path-to-termihub-binary>
 #

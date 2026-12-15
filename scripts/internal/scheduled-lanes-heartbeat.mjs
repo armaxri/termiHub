@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Scheduled-lane heartbeat and dispatcher (#4277, audit TOOL2-001 / CI2-004).
+// Scheduled-lane heartbeat and dispatcher (#4277).
 //
 // For each lane in scripts/internal/scheduled-lanes.mjs it reads the lane's
 // recent runs from the Actions API and keeps the ones that count as "ran on
@@ -81,7 +81,7 @@ export function runCounts(lane, run) {
  * The API paths that cover a lane's sources: one listing per source, filtered
  * by that source's event (and branch).
  *
- * The event filter matters (#7309, audit T-10): `code-quality.yml` gets about
+ * The event filter matters (#7309): `code-quality.yml` gets about
  * 50 develop push runs in 31 hours, so an unfiltered `branch=develop` page held
  * no dispatched run at all and the heartbeat printed "newest success: never"
  * for a lane whose nightly grade had been green.

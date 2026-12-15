@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build the GitHub release body for a tag from CHANGELOG.md (#4278, PKG2-001).
+// Build the GitHub release body for a tag from CHANGELOG.md (#4278).
 //
 // release.yml used to extract the version's section with an awk range whose
 // end pattern (`## [`) also matched the start line, so the range was only the

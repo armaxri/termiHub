@@ -112,8 +112,7 @@ describe("parseExpected", () => {
     expect(restPending).toEqual(restCurrent);
   });
 
-  // Audit 2026-12 R-04 (#7312): the file said it mirrored live while live had
-  // moved on, and live required a check name no job reports any more.
+  // #7312: a required check name that no job reports can never be satisfied.
   it("requires only check names a workflow job really reports, in every set it would apply", () => {
     const { main, develop } = parseExpected(readFileSync(DEFAULT_FILE, "utf8"));
     const jobs = readJobNames();

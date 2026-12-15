@@ -5,12 +5,12 @@
 # and the Rust backend/agent/core crates, plus a merged lcov file and the
 # per-language HTML reports as artifacts. This is the flagship tooling the
 # maintainer asked for: a full-coverage (frontend + backend, unified) picture.
-# Addresses audit findings TOOL-001 (unified number), TOOL-002 (the .tsx glob
-# fix lives in vitest.config.ts), and TOOL-003 (Rust coverage via cargo-llvm-cov).
+# It gives one unified number, includes .tsx files (the glob lives in
+# vitest.config.ts) and covers Rust via cargo-llvm-cov.
 #
 # Run from anywhere: ./scripts/coverage.sh
 #
-# BLOCKING RATCHET (#3740 — CI-011, TBE-007, TOOL-011): after reporting, the
+# BLOCKING RATCHET (#3740): after reporting, the
 # per-component UNIT line coverage (frontend, core, agent, src-tauri,
 # plugin-runner, plugin-api, rdp-sidecar, unified; #4341) is compared with the committed per-platform baseline in
 # scripts/coverage-baseline.json by scripts/internal/coverage-ratchet.mjs. A drop
@@ -18,7 +18,7 @@
 # integration overlay below is reported but NOT gated (it varies run to run).
 # When coverage improves, lock it in with: ./scripts/coverage.sh --update-baseline
 #
-# Nightly integration coverage (TOOL-005, #3656): when TERMIHUB_INTEGRATION_LCOV
+# Nightly integration coverage (#3656): when TERMIHUB_INTEGRATION_LCOV
 # names an lcov file from the nightly integration-fixtures lane, it is merged
 # into the unified report per source file (lcov-merge.mjs), so paths only the
 # live-fixture suites reach count as covered. TERMIHUB_INTEGRATION_STALE names an
@@ -89,7 +89,7 @@ mkdir -p "$OUT_DIR"
 
 # ---------------------------------------------------------------------------
 # 1. Frontend coverage (vitest v8 → lcov). The include glob in vitest.config.ts
-#    is src/**/*.{ts,tsx} so React components count toward the number (TOOL-002).
+#    is src/**/*.{ts,tsx} so React components count toward the number.
 echo "=== Frontend coverage (vitest v8 → lcov) ==="
 if [ "$DRY_RUN" -eq 1 ]; then
     echo "  [dry-run] skipping: pnpm test:coverage"
@@ -99,7 +99,7 @@ fi
 
 # ---------------------------------------------------------------------------
 # 2. Rust coverage (cargo-llvm-cov → lcov) across the whole workspace with all
-#    features (TOOL-003). cargo-llvm-cov is installed in CI via
+#    features. cargo-llvm-cov is installed in CI via
 #    taiki-e/install-action; locally: `cargo install cargo-llvm-cov` (needs the
 #    llvm-tools-preview rustup component).
 echo "=== Rust coverage (cargo llvm-cov → lcov) ==="
@@ -131,7 +131,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 2b. RDP sidecar coverage (#4341, TOOL2-003). rdp-sidecar is excluded from the
+# 2b. RDP sidecar coverage (#4341). rdp-sidecar is excluded from the
 #     workspace (its own Cargo.lock), so `--workspace` never instruments it.
 #     A second pass measures it; the filter keeps only its own sources, since
 #     the pass also reports its path dependencies (core, the vendored IronRDP

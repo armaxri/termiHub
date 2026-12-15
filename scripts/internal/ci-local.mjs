@@ -1,6 +1,6 @@
 /**
- * Shared helper for scripts/ci-local.sh and scripts/ci-local.cmd (#4358,
- * TOOL2-004). Both halves call it, so anything that would otherwise be a
+ * Shared helper for scripts/ci-local.sh and scripts/ci-local.cmd (#4358).
+ * Both halves call it, so anything that would otherwise be a
  * hand-maintained list in two places lives here once:
  *
  *   node scripts/internal/ci-local.mjs core-features

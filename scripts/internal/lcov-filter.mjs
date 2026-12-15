@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Keep only the lcov records under one repo directory (#4341, TOOL2-003).
+// Keep only the lcov records under one repo directory (#4341).
 //
 // The RDP sidecar is excluded from the workspace and gets its own
 // `cargo llvm-cov` pass in scripts/coverage.sh / coverage.cmd. That pass also

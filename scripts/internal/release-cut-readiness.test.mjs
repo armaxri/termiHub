@@ -80,7 +80,7 @@ describe("evaluateDryRun", () => {
     expect(verdict.problems[0]).toContain("no release dry run has ever run");
   });
 
-  it("refuses a green dry run that predates the last release change (R-01)", () => {
+  it("refuses a green dry run that predates the last release change", () => {
     const verdict = evaluate({ runs: [dryRun({ headSha: STALE })] });
     expect(verdict.ok).toBe(false);
     expect(verdict.problems[0]).toContain("is older than aaaaaaaaa");
@@ -181,7 +181,7 @@ describe("evaluateLane", () => {
     expect(evaluateLane([laneRun({ event: "push" })], rehearsal, NOW).ok).toBe(true);
   });
 
-  it("refuses a red newest run (R-02)", () => {
+  it("refuses a red newest run", () => {
     const verdict = evaluateLane(
       [
         laneRun({ databaseId: 8, conclusion: "failure" }),

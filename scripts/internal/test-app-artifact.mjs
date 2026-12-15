@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The reusable Linux test app that Dev Build stages (#7310, audit 2026-12 T-03).
+// The reusable Linux test app that Dev Build stages (#7310).
 //
 // dev-build.yml builds the desktop app with the test bridge once per develop
 // push (job `test-app-build`) and uploads it as the WORKFLOW artifact

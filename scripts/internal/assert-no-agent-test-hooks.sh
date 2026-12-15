@@ -7,9 +7,9 @@
 # `cargo build --release` agent must contain neither the hooks nor the env-var
 # names that arm them, so nothing in a user's environment can trigger them:
 #   - TERMIHUB_TEST_PARENT_PID: the parent-death watchdog that hard-exits the
-#     agent when a PID disappears (#3641, WA-RS2-003)
-#   - TERMIHUB_TEST_STARTUP_DELAY_MS: the #1579 listener startup delay (WA-RS-009)
-#   - TERMIHUB_AGENT_TEST_PENDING_UPDATE: the self-update test hook (AGT-008)
+#     agent when a PID disappears (#3641)
+#   - TERMIHUB_TEST_STARTUP_DELAY_MS: the #1579 listener startup delay
+#   - TERMIHUB_AGENT_TEST_PENDING_UPDATE: the self-update test hook
 # The names are read from their Rust definitions, so the guard cannot drift
 # from the code. A name appearing in a binary means the hook was compiled in.
 #

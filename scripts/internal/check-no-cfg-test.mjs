@@ -43,7 +43,7 @@ export const ALLOWED = [
   {
     file: "agent/src/handler/dispatch.rs",
     fn: "docker_probe_skipped",
-    reason: "unit tests skip the Docker probe (CI-013, #3350)",
+    reason: "unit tests skip the Docker probe (#3350)",
   },
 ];
 

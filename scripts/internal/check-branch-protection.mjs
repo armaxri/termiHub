@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Branch protection drift check (audit finding CI-017, #3675).
+// Branch protection drift check (#3675).
 //
 // Compares the live protection of each branch in .github/branch-protection.json
 // with the committed expectation and prints a readable report. Dependency-free
@@ -10,7 +10,7 @@
 // GITHUB_TOKEN cannot be granted that scope, so without the
 // BRANCH_PROTECTION_TOKEN secret the API answers 401/403/404. The script then
 // reports the branch as NOT CHECKED, with a warning annotation in CI (exit 0):
-// an unread branch must never read as "no drift" (audit 2026-12 R-04, #7312).
+// an unread branch must never read as "no drift" (#7312).
 //
 // Dead checks (#7312): a required check name that no workflow job reports blocks
 // every PR forever (GitHub waits for it). The report names every such name in

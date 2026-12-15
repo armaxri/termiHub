@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Apply the committed branch protection to GitHub (audit finding CI-017, #3675).
+# Apply the committed branch protection to GitHub (#3675).
 #
 # Reads .github/branch-protection.json, shows the current drift for the branch
 # and the exact REST PUT body, and -- only with --apply -- writes it with

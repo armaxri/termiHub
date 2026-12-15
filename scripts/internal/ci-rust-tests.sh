@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Split Rust test run for CI (audit finding CI-013, #3350).
+# Split Rust test run for CI (#3350).
 #
 # `cargo test --workspace` runs every test binary at the default parallelism
 # (one thread per core). A handful of suites are contention-sensitive: they

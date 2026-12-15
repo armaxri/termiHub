@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Release coverage summary (TOOL-005 follow-up, #3658). ADVISORY: never blocks.
+// Release coverage summary (#3658). ADVISORY: never blocks.
 //
 // A release run shows, for the EXACT release commit:
 //

@@ -1,5 +1,5 @@
 /**
- * Map a release version to the numeric Windows MSI version (#4283, PKG2-003).
+ * Map a release version to the numeric Windows MSI version (#4283).
  *
  * Tauri's WiX bundler only accepts major.minor.patch[.revision] with
  * major/minor <= 255 and patch/revision <= 65535; it rejects a semver

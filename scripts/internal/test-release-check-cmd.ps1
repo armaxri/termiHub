@@ -162,7 +162,7 @@ if ($RealBundle) {
     Assert-Result 'versions-only --expect-version mismatch' (Invoke-Raw '--versions-only --expect-version 0.0.0-harness') 1 `
         -Expect @("does not match the expected version '0.0.0-harness'", 'RESULT: version checks FAILED')
 
-    # A shipped sidecar crate left behind on a bump must fail the gate (DOC2-007).
+    # A shipped sidecar crate left behind on a bump must fail the gate.
     $sidecarManifest = Join-Path $RepoRoot 'rdp-sidecar\Cargo.toml'
     $sidecarOriginal = [IO.File]::ReadAllText($sidecarManifest)
     try {

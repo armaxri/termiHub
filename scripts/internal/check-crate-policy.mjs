@@ -1,27 +1,27 @@
 #!/usr/bin/env node
 // Keep every first-party Rust crate under the workspace's safety policy
-// (ERR2-005, TOOL2-002, PKG2-008 — #4343).
+// (#4343).
 //
 // Two policies are declared in one place but must hold for crates that the
 // root workspace cannot reach, so a crate added later (or a workspace-excluded
 // one) silently escapes them. This check fails if:
 //
 //   1. the root `[profile.release]` does not set `overflow-checks = true`
-//      (ERR-010: a silent integer wrap is worse than a fail-fast panic);
+//      (a silent integer wrap is worse than a fail-fast panic);
 //   2. a workspace-excluded crate (`rdp-sidecar`, which has its own Cargo.lock
 //      and therefore its own profiles) declares a `[profile.release]`
 //      `overflow-checks` or `strip` that differs from the root's — the root
 //      profile does NOT apply to it;
 //   3. a first-party crate root — `src/lib.rs`, `src/main.rs` and every
 //      `[[bin]] path` of each workspace member outside `vendor/`, `examples/`
-//      and `tests/`, plus the excluded crates — does not carry the TOOL-010
+//      and `tests/`, plus the excluded crates — does not carry the
 //      no-panic header
 //        #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 //      Clippy's restriction lints are off by default, so a root without it is
 //      linted with none of them even under CI's `clippy -D warnings`;
 //   4. a first-party crate other than the runner itself turns on the plugin
 //      runner's `runner` feature (dlopen + self-confinement) for a normal
-//      dependency (ADR-19, ARCH2-004 — #4373): a `[dependencies]` /
+//      dependency (ADR-19, #4373): a `[dependencies]` /
 //      `[target.*.dependencies]` entry on `termihub-plugin-runner` that does
 //      not set `default-features = false` or that lists `runner` in its
 //      `features`, or a `[features]` entry naming `termihub-plugin-runner/runner`.
@@ -83,7 +83,7 @@ export function tableValue(toml, table, key) {
 }
 
 /**
- * Whether a crate-root source carries the TOOL-010 no-panic header.
+ * Whether a crate-root source carries the no-panic header.
  *
  * Requires an inner `#![cfg_attr(not(test), deny(...))]` naming all three of
  * `clippy::unwrap_used`, `clippy::expect_used` and `clippy::panic` (any order,
@@ -297,7 +297,7 @@ export function findProblems(repo) {
   const rootOverflow = tableValue(repo.rootManifest, "profile.release", "overflow-checks");
   if (rootOverflow !== "true") {
     problems.push(
-      `Cargo.toml [profile.release] must set \`overflow-checks = true\` (ERR-010), got ${JSON.stringify(
+      `Cargo.toml [profile.release] must set \`overflow-checks = true\`, got ${JSON.stringify(
         rootOverflow
       )}`
     );
@@ -408,9 +408,7 @@ if (isMainModule(import.meta.url)) {
   const repo = loadRepo(root);
   const problems = findProblems(repo);
   if (problems.length > 0) {
-    console.error(
-      "First-party crate policy drift (ERR-010 / TOOL-010 / ADR-19, see #4343, #4373):"
-    );
+    console.error("First-party crate policy drift (ADR-19, see #4343, #4373):");
     for (const problem of problems) console.error(`  - ${problem}`);
     process.exit(1);
   }

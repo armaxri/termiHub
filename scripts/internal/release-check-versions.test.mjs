@@ -1,5 +1,5 @@
-// Behavioural guard for release-check.sh's version-consistency gate (DOC2-007,
-// #4340).
+// Behavioural guard for release-check.sh's version-consistency gate
+// (#4340).
 //
 // The gate must cover every crate that ships with a release: the five original
 // sources plus plugin-runner and rdp-sidecar (both bundled as sidecars and

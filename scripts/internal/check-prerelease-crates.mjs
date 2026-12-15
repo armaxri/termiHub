@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Pre-release crate tripwire (SUP-002).
+// Pre-release crate tripwire.
 //
 // The SSH stack (russh 0.61) and the rdp-sidecar's IronRDP stack pull a set of
 // pre-release RustCrypto / Dalek crates. That set is an accepted, documented
@@ -164,7 +164,7 @@ if (isMainModule(import.meta.url)) {
   const { lockfiles, allowlist } = loadRepo(root);
   const problems = findProblems(lockfiles, allowlist);
   if (problems.length > 0) {
-    console.error("Pre-release crate tripwire (SUP-002):");
+    console.error("Pre-release crate tripwire:");
     for (const problem of problems) console.error(`  - ${problem}`);
     process.exit(1);
   }

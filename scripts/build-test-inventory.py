@@ -51,7 +51,7 @@ Usage::
     python scripts/build-test-inventory.py --check-baseline   # ratchet gate
     python scripts/build-test-inventory.py --update-baseline  # shrink-only update
 
-**Ratchet (#3755, CI-012).** ``tests/system/test-inventory-baseline.json`` is a
+**Ratchet (#3755).** ``tests/system/test-inventory-baseline.json`` is a
 committed list of today's gaps: the feature areas the per-PR merge gate does not
 exercise (``per_pr_gaps``) and the areas with no test at all
 (``coverage_gaps``). Two more lists make the ratchet see features the curated
@@ -94,7 +94,7 @@ SYSTEM_DIR = REPO_ROOT / "tests" / "system"
 TESTS_DIR = SYSTEM_DIR / "tests"
 MD_PATH = SYSTEM_DIR / "test-inventory.md"
 JSON_PATH = SYSTEM_DIR / "test-inventory.json"
-# Committed ratchet baseline (#3755, CI-012): the gap lists CI may not grow past.
+# Committed ratchet baseline (#3755): the gap lists CI may not grow past.
 BASELINE_PATH = SYSTEM_DIR / "test-inventory-baseline.json"
 # Per-branch change fragments (``docs/changes/README.md``): a fragment with an
 # ``### Added`` section announces a feature (#7325).
@@ -172,7 +172,7 @@ FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     "input routing": ("input_routing", "os_input_pointer", "os_file_drop", "finder_drop"),
     "native dialogs": ("native_dialogs",),
     "external app": ("external_app",),
-    # Areas the map did not know until the 2026-12 audit (T-04, #7325): each
+    # Areas added to the map in #7325: each
     # shipped with tests, but a feature in one of them could lose all of them
     # without the ratchet noticing.
     "remote desktop": ("rdp", "vnc", "remote_desktop", "product_run_desktop"),
@@ -959,7 +959,7 @@ def render_markdown(records: "list[dict]") -> str:
 
 
 # ---------------------------------------------------------------------------
-# Ratchet against the committed baseline (#3755, CI-012)
+# Ratchet against the committed baseline (#3755)
 # ---------------------------------------------------------------------------
 
 

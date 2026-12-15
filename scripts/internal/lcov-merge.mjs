@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Merge the nightly integration-lane lcov into the unified unit-test lcov
-// (TOOL-005, #3656). Used by scripts/coverage.sh and scripts/coverage.cmd.
+// (#3656). Used by scripts/coverage.sh and scripts/coverage.cmd.
 //
-// The unified report (TOOL-001) is a plain concatenation of the frontend and
+// The unified report is a plain concatenation of the frontend and
 // Rust lcov files — valid because the two never share a source file. The
 // integration lcov DOES share files with the Rust unit report (core/src/**), so
 // concatenating it would count every core line twice. This script merges

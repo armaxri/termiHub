@@ -1,4 +1,4 @@
-// Structural guard for the release version gate (CI-009, #3901) and the Rust
+// Structural guard for the release version gate (#3901) and the Rust
 // supply-chain gate (#4282).
 //
 // release.yml's verify-version job runs `release-check.sh --versions-only

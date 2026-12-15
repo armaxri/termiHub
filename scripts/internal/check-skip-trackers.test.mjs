@@ -1,4 +1,4 @@
-// Tests for the closed-tracker check of skip reasons (#7322, audit T-09).
+// Tests for the closed-tracker check of skip reasons (#7322).
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
