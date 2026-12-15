@@ -751,7 +751,7 @@ mod tests {
     // characters. If any field were run through shell/env/tilde expansion the
     // `${VAR}` would resolve to the process-environment value (a secret-leak
     // channel) and the leading `~` would become a home path (corruption), so a
-    // verbatim round-trip is the guarantee this locks (TBE-013 / SEC-001).
+    // verbatim round-trip is the guarantee this locks.
     const SECRET_WITH_METACHARS: &str = "~p@$$${TERMIHUB_TEST_SECRET_LEAK}w0rd";
 
     #[test]

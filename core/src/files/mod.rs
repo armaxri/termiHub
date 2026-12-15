@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use crate::errors::FileError;
 
 /// Hard ceiling on the number of bytes a single in-memory remote file read may
-/// buffer (CORE-013).
+/// buffer.
 ///
 /// The remote file readers (SFTP and Docker) pull the whole file into a `Vec`,
 /// so an unbounded read of a huge — or hostile — file can exhaust host memory
@@ -222,7 +222,7 @@ mod tests {
         assert!(!entry.hidden);
     }
 
-    // --- read-size cap (CORE-013) ---
+    // --- read-size cap ---
 
     use super::{check_read_size, MAX_REMOTE_READ_BYTES};
     use crate::errors::FileError;

@@ -891,7 +891,7 @@ impl ConnectionType for Vnc {
 
     /// Connect, aborting transport setup (direct TCP or SSH tunnel), VeNCrypt
     /// TLS negotiation and RFB handshake promptly when `cancel` fires instead
-    /// of waiting them out (PARITY-007). Nothing is stored on `self` until
+    /// of waiting them out. Nothing is stored on `self` until
     /// [`connect`](Self::connect) fully succeeds, and the transport/tunnel are
     /// held in locals whose `Drop` tears them down, so dropping the in-flight
     /// connect on cancel leaks nothing.
@@ -1754,7 +1754,7 @@ mod tests {
 
     /// A pre-cancelled token aborts the connect before any transport / TLS / RFB
     /// I/O (the config names a would-be-real host) and surfaces the shared
-    /// cancellation error, leaving the backend disconnected (PARITY-007).
+    /// cancellation error, leaving the backend disconnected.
     #[tokio::test]
     async fn connect_cancellable_precancelled_aborts_before_connecting() {
         let mut v = Vnc::new();

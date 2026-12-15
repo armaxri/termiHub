@@ -1,4 +1,4 @@
-//! The accept side of the local and dynamic forwarders (#7297, REL-19).
+//! The accept side of the local and dynamic forwarders (#7297).
 //!
 //! An `accept()` error is nearly always about the one connection being
 //! accepted or a passing shortage, not the listener: a client that reset
@@ -65,10 +65,10 @@ impl AcceptBackoff {
 /// Accept connections from `listener` and serve each with `serve` until the
 /// listener is unusable or the task is aborted.
 ///
-/// At most `max_concurrent` connections are served at once (CORE-027); one
+/// At most `max_concurrent` connections are served at once; one
 /// over that is closed at once. The served connections belong to this loop:
 /// aborting its task (a stop) aborts them all, so established connections
-/// close with the forwarder (#7297, REL-20). `label` names the forwarder in
+/// close with the forwarder (#7297). `label` names the forwarder in
 /// the log.
 pub(crate) async fn accept_loop<A, F, Fut>(
     listener: A,
@@ -113,7 +113,7 @@ pub(crate) async fn accept_loop<A, F, Fut>(
                 });
             }
             // A failed accept is about that one connection or a passing
-            // shortage, not the listener (REL-19): wait, then go on.
+            // shortage, not the listener: wait, then go on.
             Err(e) => match backoff.after(&e) {
                 Some(delay) => {
                     tracing::warn!("{label} accept error, retrying: {e}");

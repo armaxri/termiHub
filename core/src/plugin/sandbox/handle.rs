@@ -15,7 +15,7 @@
 //! hang, out of memory, invalid data) is charged to the plugin's
 //! [`CrashBudget`]. While it lasts the runner is respawned at once, so new
 //! sessions work (crashed sessions are not recreated: plugin types have no
-//! resume protocol, PLG-004); the crash that exceeds it auto-disables the
+//! resume protocol); the crash that exceeds it auto-disables the
 //! plugin and reports the reason to the host, which persists it.
 
 use std::path::PathBuf;

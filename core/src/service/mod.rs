@@ -128,7 +128,7 @@ impl Default for EventChannel {
 /// value received in order.
 ///
 /// This centralizes the `Lagged`/`Closed` contract that every service event
-/// bridge shares (DUP-021), so consumers no longer hand-roll the drain loop:
+/// bridge shares, so consumers no longer hand-roll the drain loop:
 ///
 /// - **`Lagged`** — the receiver fell behind and the channel dropped the oldest
 ///   buffered values. Service status/stats events are advisory (see
@@ -232,7 +232,7 @@ pub trait Service: Send {
     fn subscribe_events(&self) -> ServiceEventReceiver;
 
     /// Read the service's access log (entries newer than `since`) plus its
-    /// detailed statistics (PROD-034/036). `None` for a service that keeps no
+    /// detailed statistics. `None` for a service that keeps no
     /// access log — the default; the embedded HTTP/FTP/TFTP servers override
     /// it. Lets a host that holds services as `dyn Service` (the agent, #3453)
     /// reach the log without downcasting.

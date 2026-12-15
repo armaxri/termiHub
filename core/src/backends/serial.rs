@@ -78,7 +78,7 @@ struct ConnectedState {
 }
 
 impl Drop for ConnectedState {
-    /// Best-effort synchronous teardown for CORE-020: guarantees the detached
+    /// Best-effort synchronous teardown: guarantees the detached
     /// reader/writer tasks are aborted (releasing the serial port they hold via
     /// their `Arc<SerialPort>` clones) even when the connected state is dropped
     /// WITHOUT a graceful [`disconnect()`](ConnectionType::disconnect) — a panic
@@ -408,7 +408,7 @@ impl SerialByteWriter for serial2_tokio::SerialPort {
 /// (`if port_writer.write_all(&data).await.is_err() { break; }`) and exited
 /// silently, leaving `alive` set and the stored output sender in place — so
 /// [`is_connected`](ConnectionType::is_connected) kept reporting the session live
-/// while every byte written vanished into a dead port ([CORE-018], the same
+/// while every byte written vanished into a dead port (the same
 /// silent-input-loss mode as the SSH shell-write finding).
 ///
 /// Now a failed write tears the session down the same way a lost read does: mark
@@ -420,8 +420,6 @@ impl SerialByteWriter for serial2_tokio::SerialPort {
 ///
 /// `trace` logs the first bytes written to the port (#7440, [`SerialTrace`])
 /// and the tty's queues after each of them (#7509, [`WriteTrace`]).
-///
-/// [CORE-018]: silent serial write-error swallowing.
 async fn run_serial_writer<W: SerialByteWriter>(
     port_writer: Arc<W>,
     mut write_rx: mpsc::Receiver<Vec<u8>>,
@@ -768,7 +766,7 @@ impl ConnectionType for Serial {
         // Writer task: drains the write channel and sends to the serial port. On
         // a write failure it marks the session dead and drops the output sender
         // so a lost/errored port surfaces as a disconnect instead of silently
-        // swallowing input (see `run_serial_writer`, CORE-018).
+        // swallowing input (see `run_serial_writer`).
         let port_writer = port.clone();
         let (write_tx, write_rx) = mpsc::channel::<Vec<u8>>(WRITE_CHANNEL_CAPACITY);
         let writer_task = tokio::spawn(run_serial_writer(
@@ -795,7 +793,7 @@ impl ConnectionType for Serial {
         Ok(())
     }
 
-    /// Connect, honoring the cancellation token (PARITY-007). Opening a serial
+    /// Connect, honoring the cancellation token. Opening a serial
     /// port is fast and synchronous, so there is no long await to interrupt
     /// mid-connect; an *already*-cancelled token still short-circuits before
     /// the port is opened, so cancellation is uniform across every backend.
@@ -811,7 +809,7 @@ impl ConnectionType for Serial {
         if let Some(mut state) = self.state.take() {
             // Mark the graceful path so the `Drop` guard on `state` (which runs
             // when it goes out of scope at the end of this block) does not abort
-            // the tasks a second time (CORE-020 double-teardown guard).
+            // the tasks a second time (double-teardown guard).
             state.disconnected = true;
             state.alive.store(false, Ordering::SeqCst);
             state.reader_task.abort();
@@ -1189,7 +1187,7 @@ mod tests {
 
     /// A pre-cancelled token short-circuits before the port is opened (so no
     /// serial hardware is touched) and surfaces the shared cancellation error,
-    /// leaving the backend disconnected (PARITY-007).
+    /// leaving the backend disconnected.
     #[tokio::test]
     async fn connect_cancellable_precancelled_aborts_before_open() {
         let mut serial = Serial::new();
@@ -1280,7 +1278,7 @@ mod tests {
             .expect("disconnect should not fail");
     }
 
-    // --- Drop guard (CORE-020) --------------------------------------------
+    // --- Drop guard -------------------------------------------------------
 
     /// Sets a shared flag when dropped. A task holding one of these as a local
     /// runs the `Drop` when the task's future is dropped — which is exactly what
@@ -1447,7 +1445,7 @@ mod tests {
         serial.disconnect().await.unwrap();
     }
 
-    /// Regression for CORE-020. Dropping a connected serial state WITHOUT a
+    /// Regression test. Dropping a connected serial state WITHOUT a
     /// graceful `disconnect()` must still abort the detached reader/writer tasks
     /// (releasing the serial port they hold) via the `Drop` guard, so the tasks
     /// and the port never leak.
@@ -1479,11 +1477,11 @@ mod tests {
 
         assert!(
             flag_became_true(&reader_flag).await,
-            "reader task must be aborted by the Drop guard (CORE-020)"
+            "reader task must be aborted by the Drop guard"
         );
         assert!(
             flag_became_true(&writer_flag).await,
-            "writer task must be aborted by the Drop guard (CORE-020)"
+            "writer task must be aborted by the Drop guard"
         );
         assert!(
             !alive.load(Ordering::SeqCst),
@@ -1491,7 +1489,7 @@ mod tests {
         );
     }
 
-    /// Double-teardown guard for CORE-020. A graceful `disconnect()` already
+    /// Double-teardown guard. A graceful `disconnect()` already
     /// aborts the tasks and sets `disconnected = true`; the subsequent drop of
     /// the taken state must be a pure no-op — it must NOT abort tasks again nor
     /// touch `alive`. Here the state carries `disconnected = true`, so its Drop
@@ -1751,7 +1749,7 @@ mod tests {
         assert_eq!(Serial::new().end_cause(), None);
     }
 
-    // --- run_serial_writer / swallowed-write-error disconnect (CORE-018) ----
+    // --- run_serial_writer / swallowed-write-error disconnect ----
 
     /// Scripted async writer: records each successful write and, once `fail_at`
     /// successful writes have happened, fails every subsequent write.
@@ -1796,7 +1794,7 @@ mod tests {
         }
     }
 
-    /// Regression test for CORE-018: when a write to the port fails (device
+    /// Regression test: when a write to the port fails (device
     /// removed / cable unplugged), the writer must mark the session dead and drop
     /// the stored output sender — that is what makes the desktop surface the
     /// disconnect instead of silently swallowing input while the tab stays green.
@@ -1825,7 +1823,7 @@ mod tests {
         assert_eq!(writer.recorded(), vec![b"ok".to_vec()]);
         assert!(
             !alive.load(Ordering::SeqCst),
-            "a failed write must mark the port dead (CORE-018)"
+            "a failed write must mark the port dead"
         );
         assert!(
             output_tx.lock().expect("lock").is_none(),

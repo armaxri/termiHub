@@ -1,5 +1,4 @@
-//! Local-machine monitoring provider implementing [`MonitoringProvider`]
-//! (PROD-0022).
+//! Local-machine monitoring provider implementing [`MonitoringProvider`].
 //!
 //! Wraps a [`LocalCollector`] and drives it on a periodic loop, mirroring the
 //! SSH provider's observable lifecycle

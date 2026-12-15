@@ -1,6 +1,6 @@
 //! Remote→remote copy executor — streams a file from one session straight into
 //! another **through the desktop**, with no local staging file, as ONE tracked
-//! transfer (product feature PROD-0013, generalised by #3586).
+//! transfer (generalised by #3586).
 //!
 //! Either end can be an SFTP session (a dedicated channel per attempt), a
 //! Docker session (a streaming `docker exec` per attempt) or a ranged session
@@ -67,7 +67,7 @@ use crate::backends::ssh::SftpFileBrowser;
 /// Log label for the shared attempt orchestration.
 const BACKEND: &str = "remote-to-remote";
 
-/// Resume protocol for streaming transfers (PROD-0012).
+/// Resume protocol for streaming transfers.
 ///
 /// **Maintainer default: [`DEFAULT_RESUME_MODE`] = [`ResumeMode::Resume`].**
 /// A resumed transfer byte-verifies the destination and continues from the
@@ -84,7 +84,7 @@ pub enum ResumeMode {
     RestartOnly,
 }
 
-/// The maintainer-selectable default resume protocol (PROD-0012). See
+/// The maintainer-selectable default resume protocol. See
 /// [`ResumeMode`].
 pub const DEFAULT_RESUME_MODE: ResumeMode = ResumeMode::Resume;
 
@@ -634,7 +634,7 @@ async fn run_attempts(
             warn!(transfer_id = %handle.transfer_id, offset = cursor.offset, "destination cannot verify a resume; restarting from zero");
             (Ok(AttemptOutcome::ResumeRejected), ends.dst.peer())
         } else {
-            // Re-verify the resume point on this attempt's access (PARITY-004).
+            // Re-verify the resume point on this attempt's access.
             let resuming = cursor.offset > 0;
             // A destination partial past the checkpoint (a crash kept writing
             // after the last persisted one) is trimmed back to it first, so
@@ -694,7 +694,7 @@ pub(crate) async fn run_copy(
     start_offset: u64,
 ) {
     // Establish the source identity + total up front so progress/ETA are
-    // meaningful and a later resume can detect a changed source (PARITY-004).
+    // meaningful and a later resume can detect a changed source.
     // A failed open is retried by the first attempt.
     // The probe is cancel-aware and bounded (#4672): a cancel or a dead peer
     // leaves the source unknown and falls through to `drive_transfer`, which
@@ -780,7 +780,7 @@ pub(crate) async fn run_copy(
 }
 
 /// Drive a queued **remote→remote** copy to a terminal state on the rich queue
-/// model, emitting `transfer-progress` throughout (PROD-0013, #3586).
+/// model, emitting `transfer-progress` throughout (#3586).
 ///
 /// Streams `src_path` on `src` directly into `dst_path` on `dst` **through the
 /// desktop** — no local staging file — as ONE tracked transfer. Either end may

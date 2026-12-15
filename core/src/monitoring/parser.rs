@@ -50,7 +50,7 @@ macro_rules! darwin_stats_script {
 /// in a single round-trip.
 ///
 /// The leading `export LC_ALL=C LANG=C;` pins a stable machine locale for the
-/// whole compound command (I18N-005). A bare `LC_ALL=C cmd` prefix would only
+/// whole compound command. A bare `LC_ALL=C cmd` prefix would only
 /// affect the first `hostname`, so the locale is `export`ed once for the exec'd
 /// shell instead — keeping `df`'s numbers ungrouped and dot-decimal and
 /// `uname`'s text stable even on a remote whose `$LANG` localizes numeric
@@ -510,7 +510,7 @@ mod tests {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     use crate::monitoring::types::StatsMetric;
 
-    /// I18N-005: the monitoring command must pin a stable machine locale for the
+    /// The monitoring command must pin a stable machine locale for the
     /// whole compound command so `df`/`uname` (and any future parsed leg) are not
     /// at the mercy of the remote's `$LANG`. An `export` (not a bare `LC_ALL=C`
     /// prefix) is required so the locale applies past the first `&&`.

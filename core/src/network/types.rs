@@ -1,7 +1,7 @@
 //! Serializable result types for all network diagnostic tools.
 //!
 //! The frontend DTOs (`src/types/network.ts`) are generated from these via
-//! ts-rs (audit DUP-030, #3802). `u64` fields are mapped to `number`. `Option`
+//! ts-rs (#3802). `u64` fields are mapped to `number`. `Option`
 //! fields serialize as `null` when unset, so they are typed `field?: T | null`
 //! via `ts(optional = nullable)` (#3821) and consumers must treat `null` and
 //! `undefined` alike.

@@ -67,7 +67,7 @@ pub(crate) fn parse_mlsd_line(raw: &[u8], dir: &str) -> Option<FileEntry> {
     let mut size: u64 = 0;
     let mut modified = String::new();
     // POSIX mode bits, only when the server sends a `UNIX.mode` fact. Absent
-    // otherwise — never fabricated (PROD-015: a made-up `rwxrwxrwx` claimed
+    // otherwise — never fabricated (a made-up `rwxrwxrwx` claimed
     // every entry writable).
     let mut permissions: Option<String> = None;
     // The RFC 3659 `perm` fact: the logged-in user's own rights on the entry.
@@ -193,7 +193,7 @@ fn parse_mlsx_time(value: &str) -> String {
 /// Returns `None` for unparseable lines, `total …` summary lines and
 /// `.` / `..` entries.
 ///
-/// **Locale limitation (I18N-006):** the Unix `ls -l` date column uses
+/// **Locale limitation:** the Unix `ls -l` date column uses
 /// abbreviated month names rendered in the *FTP server's* locale. Unlike the
 /// SSH/Docker parsers, this text is produced by the remote server's `LIST`
 /// implementation, not by a shell command this client runs, so there is no
@@ -507,7 +507,7 @@ mod tests {
     fn parses_mlsd_lines() {
         let cases = [
             // File with neither `perm` nor `UNIX.mode` → permissions and
-            // writability are unknown, never fabricated (PROD-015).
+            // writability are unknown, never fabricated.
             Case {
                 line: b"type=file;size=8192;modify=20181105163248; omar.txt",
                 name: Some("omar.txt"),
@@ -661,7 +661,7 @@ mod tests {
         }
     }
 
-    /// PROD-015: the RFC 3659 `perm` fact is the preferred writability signal;
+    /// The RFC 3659 `perm` fact is the preferred writability signal;
     /// `UNIX.mode` bits are only the fallback, and neither → unknown.
     #[test]
     fn mlsd_perm_fact_drives_writability() {
@@ -743,7 +743,7 @@ mod tests {
         assert!(!writable_from_mlsd_perm("c", false));
     }
 
-    /// I18N-006: a `LIST` line with a localized (non-English) month name cannot
+    /// A `LIST` line with a localized (non-English) month name cannot
     /// be locale-forced — the text comes from the FTP server, not a shell this
     /// client runs — so `suppaftp` rejects the line and the entry is skipped.
     /// The English form of the same line parses, and MLSD (the preferred path)

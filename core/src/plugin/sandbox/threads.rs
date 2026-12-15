@@ -1,4 +1,4 @@
-//! Named supervision threads for a runner (#4335, ERR2-004).
+//! Named supervision threads for a runner (#4335).
 //!
 //! Every thread the host starts around a runner — stderr forwarder, frame
 //! reader, watchdog, idle reaper, crash-recovery follow-up, bridge proxy pump

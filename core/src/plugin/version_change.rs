@@ -1,4 +1,4 @@
-//! Version comparison for plugin install/update (PLG-012).
+//! Version comparison for plugin install/update.
 //!
 //! Installing a plugin whose id is already installed *replaces* the installed
 //! copy. Before this module that replace was blind: an **older** build could
@@ -129,7 +129,7 @@ pub enum InstalledSnapshot<'a> {
         /// The installed manifest's `version`.
         version: &'a str,
         /// The `sha256:`-prefixed digest of the package it was installed from,
-        /// if one was recorded (installs predating PLG-012 have none).
+        /// if one was recorded (older installs have none).
         package_sha256: Option<&'a str>,
     },
 }

@@ -172,7 +172,7 @@ impl ConnectionTypeRegistry {
 }
 
 /// The error text for a [`ConnectionTypeRegistry::create`] of an unregistered
-/// type. A namespaced plugin id (PLG-007) names the plugin the connection needs,
+/// type. A namespaced plugin id names the plugin the connection needs,
 /// so a connection saved against an uninstalled or disabled plugin says which
 /// plugin is missing instead of an opaque "unknown type".
 fn unknown_type_message(type_id: &str) -> String {
@@ -196,7 +196,7 @@ impl Default for ConnectionTypeRegistry {
 /// The desktop (`src-tauri`) and the remote agent both create the same set of
 /// core connection types — local shell, serial, SSH, telnet, Docker, plus WSL
 /// on Windows — so this is the single source both call at startup instead of
-/// maintaining parallel copy-pasted lists (DUP-013). Each registration is gated
+/// maintaining parallel copy-pasted lists. Each registration is gated
 /// on the core feature that provides its backend module, so a host that builds
 /// core without a given feature simply does not register that type (both hosts
 /// enable all of these features today, so the registered set is unchanged).

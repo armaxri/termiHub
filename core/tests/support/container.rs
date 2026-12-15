@@ -52,7 +52,7 @@ pub fn runtime_required(name: &str) -> bool {
 
 /// Report a container dependency found missing (no daemon, an image that cannot
 /// be pulled, a container that will not start): skip with a visible `SKIPPED:`
-/// line, or panic under `TERMIHUB_REQUIRE_DOCKER` (#4338, TBE2-003). The caller
+/// line, or panic under `TERMIHUB_REQUIRE_DOCKER` (#4338). The caller
 /// returns after it.
 pub fn docker_missing(what: &str) {
     super::fixture_env::missing(

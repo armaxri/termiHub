@@ -1,4 +1,4 @@
-//! Host side of the ABI 1.1 **host context** (PLG-014, #3576): the per-plugin
+//! Host side of the ABI 1.1 **host context** (#3576): the per-plugin
 //! data directory and the target-tagged log pipeline behind the
 //! [`PluginHostContext`](termihub_plugin_api::PluginHostContext) a native
 //! backend receives.

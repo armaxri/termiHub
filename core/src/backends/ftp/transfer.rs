@@ -27,7 +27,7 @@ use super::establish;
 
 /// Chunk size for the FTP copy loop. Sourced from the single canonical
 /// [`crate::files::copy::CHUNK_SIZE`] so the SFTP and FTP paths share one 256 KiB
-/// tuning value (audit finding DUP-025) rather than each declaring their own.
+/// tuning value rather than each declaring their own.
 pub const FTP_CHUNK_SIZE: usize = crate::files::copy::CHUNK_SIZE;
 
 /// Direction of an FTP transfer.
@@ -430,7 +430,7 @@ mod tests {
         assert_ne!(StopReason::Pause, StopReason::Cancel);
     }
 
-    /// DUP-025: the FTP chunk size is not an independent literal — it is the one
+    /// The FTP chunk size is not an independent literal — it is the one
     /// canonical `core::files::copy::CHUNK_SIZE`, so it can never silently drift
     /// from the value the SFTP path uses.
     #[test]

@@ -1,5 +1,5 @@
 //! Streaming `docker exec` primitives for the queued Docker transfer executor
-//! ([`crate::files::transfer::docker`], PARITY-004 / #3567).
+//! ([`crate::files::transfer::docker`], #3567).
 //!
 //! The browsing path ([`DockerFileBrowser`](super::file_browser::DockerFileBrowser))
 //! moves whole files as one base64 blob. A queued transfer instead streams the

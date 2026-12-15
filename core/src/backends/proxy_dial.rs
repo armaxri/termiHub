@@ -51,7 +51,7 @@ pub async fn connect_tcp(
 ) -> Result<TcpStream, SessionError> {
     let Some(proxy) = proxy else {
         // Typed, locale-independent discriminant so consumers classify an
-        // unreachable host structurally (I18N-002 / ERR-003).
+        // unreachable host structurally.
         // `host:port` text, as before #4867, so a bracketed IPv6 literal works.
         // Resolve first, then connect, so the two stages report separately
         // (#5068); together this is what `TcpStream::connect("host:port")` does.

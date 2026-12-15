@@ -78,7 +78,7 @@ pub struct Wsl {
     /// can hand it out — the agent's session daemon runs it (#3871).
     monitoring_provider: Option<Arc<ExecMonitoringProvider>>,
     /// Process manager (list / kill via `wsl.exe -d <distro>`), created on
-    /// connect (PROD-0028).
+    /// connect.
     process_manager: Option<Arc<ExecProcessManager>>,
 }
 
@@ -102,7 +102,7 @@ struct ConnectedState {
 }
 
 impl Drop for ConnectedState {
-    /// Best-effort synchronous teardown for CORE-020: guarantees the `wsl.exe`
+    /// Best-effort synchronous teardown: guarantees the `wsl.exe`
     /// child process is killed even when the connected state is dropped WITHOUT a
     /// graceful [`disconnect()`](ConnectionType::disconnect) — a panic between
     /// spawn and store, an early `?` return, or a manager that forgets.
@@ -112,7 +112,7 @@ impl Drop for ConnectedState {
     /// awaited, and nothing blocks — which is mandatory because `Drop` can run on
     /// a tokio worker thread where a `block_on` would panic or deadlock. The kill
     /// error is swallowed, so this can never panic. This mirrors the local-shell
-    /// backend's CORE-020 guard.
+    /// backend's guard.
     ///
     /// When [`disconnect()`](ConnectionType::disconnect) already ran it set
     /// `disconnected = true` and this is a no-op, so the graceful path and this
@@ -737,7 +737,7 @@ fn build_wslenv(existing: Option<&str>, names: &[String]) -> String {
 /// Generate a per-session Linux path for the transient WSL setup script:
 /// `/tmp/.termihub_init-<uuid-v4>`.
 ///
-/// # Why a fresh UUID per session (CORE-019)
+/// # Why a fresh UUID per session
 ///
 /// A fixed, world-readable path like `/tmp/.termihub_init` is a classic
 /// symlink/pre-creation race: another local user or process inside the distro
@@ -859,7 +859,7 @@ fn create_init_script_in_distro(
     write_result
 }
 
-/// Legacy Windows-side write over the UNC path (CORE-019), used only when the
+/// Legacy Windows-side write over the UNC path, used only when the
 /// distro-side `0600` create fails.
 ///
 /// `create_new` (CREATE_NEW / O_EXCL semantics) makes the open fail if the path
@@ -935,8 +935,8 @@ async fn wsl_setup(
         return;
     }
 
-    // Phase 2 — create the setup script. The path is unpredictable per session
-    // (CORE-019); the script self-cleans via its trailing `rm -f`.
+    // Phase 2 — create the setup script. The path is unpredictable per session;
+    // the script self-cleans via its trailing `rm -f`.
     let init_path = init_script_linux_path();
     let script = init_script_contents(setup_cmd, &init_path);
     // e.g. /tmp/.termihub_init-<uuid> → \\wsl.localhost\Ubuntu\tmp\.termihub_init-<uuid>
@@ -1107,7 +1107,7 @@ impl ProcStatsSource for WslProcStatsSource {
 }
 
 /// A [`ProcessExecSource`] that runs process commands (`ps` / `kill`) inside a
-/// WSL distribution via `wsl.exe -d <distro> --exec sh -c …` (PROD-0028),
+/// WSL distribution via `wsl.exe -d <distro> --exec sh -c …`,
 /// spawned with `CREATE_NO_WINDOW` (#3313).
 ///
 /// Unlike monitoring (stdout only), a kill needs stderr and the exit status, so
@@ -1372,7 +1372,7 @@ impl ConnectionType for Wsl {
                         // across it would stall any path that needs the same lock
                         // (teardown clearing the sender, or a disconnect) behind
                         // a reader that is itself blocked — a lockup where the
-                        // session can neither drain nor be torn down (CONC-010).
+                        // session can neither drain nor be torn down.
                         // Senders are cheap to clone.
                         let sender = match output_tx_clone.lock() {
                             Ok(guard) => match guard.as_ref() {
@@ -1476,7 +1476,7 @@ impl ConnectionType for Wsl {
         Ok(())
     }
 
-    /// Connect, honoring the cancellation token (PARITY-007). Spawning the WSL
+    /// Connect, honoring the cancellation token. Spawning the WSL
     /// PTY is fast and synchronous, so there is no long await to interrupt
     /// mid-connect; an *already*-cancelled token still short-circuits before
     /// the PTY is spawned, so cancellation is uniform across every backend.
@@ -1492,7 +1492,7 @@ impl ConnectionType for Wsl {
         if let Some(mut state) = self.state.take() {
             // Mark the graceful path so the `Drop` guard on `state` (which runs
             // when it goes out of scope at the end of this block) does not kill
-            // the child a second time (CORE-020 double-teardown guard).
+            // the child a second time (double-teardown guard).
             state.disconnected = true;
             state.alive.store(false, Ordering::SeqCst);
             state.exit.mark_deliberate();
@@ -1669,8 +1669,7 @@ mod tests {
     }
 
     /// A pre-cancelled token short-circuits before the WSL PTY is spawned and
-    /// surfaces the shared cancellation error, leaving the backend disconnected
-    /// (PARITY-007).
+    /// surfaces the shared cancellation error, leaving the backend disconnected.
     #[tokio::test]
     async fn connect_cancellable_precancelled_aborts_before_spawn() {
         let mut wsl = Wsl::new();
@@ -1719,7 +1718,7 @@ mod tests {
 
     #[test]
     fn write_and_flush_surfaces_write_error() {
-        // Regression for WA-RS-008: a failed PTY write must be surfaced (an error
+        // Regression: a failed PTY write must be surfaced (an error
         // the caller can log), not silently discarded.
         let mut w = FailingWriter;
         let err = super::write_and_flush(&mut w, b"hello").unwrap_err();
@@ -1956,7 +1955,7 @@ mod tests {
         assert!(wsl.file_browser_handle().is_none());
     }
 
-    // --- Drop guard (CORE-020) --------------------------------------------
+    // --- Drop guard -------------------------------------------------------
 
     use std::sync::atomic::AtomicUsize;
 
@@ -2004,7 +2003,7 @@ mod tests {
         }
     }
 
-    /// Regression for CORE-020. Dropping a connected WSL state WITHOUT a graceful
+    /// Regression test. Dropping a connected WSL state WITHOUT a graceful
     /// `disconnect()` must still kill the child process best-effort via the
     /// `Drop` guard, so the `wsl.exe` process never leaks.
     #[tokio::test]
@@ -2019,7 +2018,7 @@ mod tests {
         assert_eq!(
             kills.load(Ordering::SeqCst),
             1,
-            "Drop must kill the child best-effort when disconnect() was skipped (CORE-020)"
+            "Drop must kill the child best-effort when disconnect() was skipped"
         );
         assert!(
             !alive.load(Ordering::SeqCst),
@@ -2027,7 +2026,7 @@ mod tests {
         );
     }
 
-    /// Double-teardown guard for CORE-020. A graceful `disconnect()` already
+    /// Double-teardown guard. A graceful `disconnect()` already
     /// killed the child and set `disconnected = true`; the subsequent drop of the
     /// taken state must be a pure no-op — it must NOT kill again nor touch
     /// `alive`.
@@ -2173,7 +2172,7 @@ mod tests {
         );
     }
 
-    /// Regression test for CORE-019: the WSL init script must use an
+    /// Regression test: the WSL init script must use an
     /// unpredictable, per-session path (not the old fixed `/tmp/.termihub_init`),
     /// which defeats the symlink/pre-creation race and the concurrent-session
     /// clobber.

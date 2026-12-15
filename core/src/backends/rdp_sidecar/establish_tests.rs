@@ -1,5 +1,5 @@
 //! `wait_until_established` — the definitive connect verdict Test connection
-//! awaits for RDP (#4320, PARITY2-001). Driven over an in-memory pipe standing
+//! awaits for RDP (#4320). Driven over an in-memory pipe standing
 //! in for the sidecar's stdout, so no helper binary or RDP server is needed.
 
 use std::time::Duration;

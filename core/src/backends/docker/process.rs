@@ -1,4 +1,4 @@
-//! Docker container process listing + termination (PROD-0028).
+//! Docker container process listing + termination.
 //!
 //! A container is Linux with `/proc`, so its process table and kills are
 //! gathered exactly like the SSH backend's — running `ps` / `kill` and parsing

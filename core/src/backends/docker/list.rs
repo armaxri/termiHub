@@ -1,4 +1,4 @@
-//! Container discovery — a `docker ps -a`-style listing (PROD-017).
+//! Container discovery — a `docker ps -a`-style listing.
 //!
 //! Backs the container picker in the Docker connection editor: instead of
 //! typing an exact container name or ID for

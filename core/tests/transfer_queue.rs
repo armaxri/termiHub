@@ -1,4 +1,4 @@
-//! Integration coverage for the pure transfer machinery moved to core (DUP-026).
+//! Integration coverage for the pure transfer machinery moved to core.
 //!
 //! These tests exercise the state machine, per-session scheduler, and
 //! retry/backoff math *together*, driving a small queue lifecycle end to end

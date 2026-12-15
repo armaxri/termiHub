@@ -1,4 +1,4 @@
-//! The host's startup checks on the untrusted runner (#4335, TBE2-002): the
+//! The host's startup checks on the untrusted runner (#4335): the
 //! handshake driven over an in-memory channel scripted with forged runner
 //! frames, each refused with its specific [`HostError`]. The same checks
 //! against a real (fake) runner process live in `fake_runner_tests.rs`.

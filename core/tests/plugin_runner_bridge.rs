@@ -131,7 +131,7 @@ fn load(
 }
 
 /// A manifest `connectionPolicy` opting in to local-network targets, so the
-/// loopback echo server is reachable (SEC2-005).
+/// loopback echo server is reachable.
 fn local_network() -> Option<serde_json::Value> {
     Some(serde_json::json!({ "allowLocalNetwork": true }))
 }
@@ -209,7 +209,7 @@ async fn a_connection_without_the_network_permission_is_denied() {
     assert_eq!(denials[0].reason, DenialReason::Permission);
 }
 
-/// SEC2-005: `network` alone does not reach loopback — without the manifest's
+/// `network` alone does not reach loopback — without the manifest's
 /// `allowLocalNetwork` opt-in the host refuses the dial-out as a permission
 /// denial and never connects.
 #[tokio::test(flavor = "multi_thread")]
@@ -412,7 +412,7 @@ async fn a_directory_larger_than_one_frame_lists_every_entry() {
     assert!(plugin.runner().bridge_denials().is_empty());
 }
 
-/// Escape probe for PLG2-001 / SEC2-001: a manifest whose `filesystemPaths`
+/// Escape probe: a manifest whose `filesystemPaths`
 /// reached the loader unvalidated (a pre-fix install, a hand-edited plugin
 /// folder) with an empty, `.` or relative root must not load. Before the fix
 /// such a root normalised to the empty path, which `Path::starts_with` treats

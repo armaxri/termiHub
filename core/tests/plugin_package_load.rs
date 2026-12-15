@@ -1,4 +1,4 @@
-//! Package-then-load round trip for native plugins (PLG-011).
+//! Package-then-load round trip for native plugins.
 //!
 //! Drives the whole distribution path a user's plugin takes, with the real
 //! host on whichever OS the test runs: a `.termihub-plugin` package is
@@ -162,7 +162,7 @@ async fn load_and_echo(
         .create(&type_id)
         .expect("the plugin's connection type is registered");
 
-    // The 0.1 capability ceiling (PLG-004): a plugin backend is terminal-only.
+    // The 0.1 capability ceiling: a plugin backend is terminal-only.
     // Asserted on the packaged artifact, so the app never offers file-browser,
     // monitoring, graphical or persistent/reconnect surfaces for it.
     let caps = conn.capabilities();

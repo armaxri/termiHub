@@ -1,4 +1,4 @@
-//! One rule for file names that come from somewhere else (#7293, SEC-01).
+//! One rule for file names that come from somewhere else (#7293).
 //!
 //! A remote listing (SFTP, FTP, Docker, an agent) names its entries, and the
 //! copy engines join those names onto a folder the user chose. A name is only

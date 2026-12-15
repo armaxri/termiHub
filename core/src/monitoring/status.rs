@@ -147,7 +147,7 @@ pub const PRE_LIVE_FAILURE_LIMIT_FACTOR: u32 = 3;
 const _: () = assert!(PRE_LIVE_FAILURE_LIMIT_FACTOR > 1);
 
 /// The monitoring collectors' re-dial policy — the shared `RECONNECT_POLICY`
-/// (SM-020, #3730), the same one terminal tabs, tunnels, the agent transport
+/// (#3730), the same one terminal tabs, tunnels, the agent transport
 /// and graphical sessions follow. [`BackoffSchedule::default`] uses it.
 pub const MONITORING_RECONNECT_POLICY: BackoffConfig = policy_for(ReconnectKind::Monitoring);
 
@@ -178,7 +178,7 @@ pub const DEFAULT_MAX_RECONNECT_ATTEMPTS: u32 = MONITORING_RECONNECT_POLICY.max_
 ///
 /// Bounds a stalled collect (half-dropped TCP, unresponsive remote) so a loop
 /// returns to its `select!` — where cancellation is honoured — instead of
-/// awaiting the collect forever (#1228, gap G3). The agent's collect loop uses
+/// awaiting the collect forever (#1228). The agent's collect loop uses
 /// it directly; the desktop uses it to size [`agent_recovery_budget`].
 pub const DEFAULT_COLLECT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -218,7 +218,7 @@ pub fn agent_recovery_budget(interval: Duration) -> Duration {
 /// Capped exponential-backoff schedule for reconnect attempts.
 ///
 /// A thin wrapper over the canonical reconnect engine
-/// ([`crate::reconnect_backoff`], SM-020): it drives [`reconnect_reducer`] with a
+/// ([`crate::reconnect_backoff`]): it drives [`reconnect_reducer`] with a
 /// [`BackoffConfig`] and reads the armed backoff delay off each `Waiting`
 /// phase, so monitoring shares one reconnect model with the rest of the
 /// workspace instead of hand-rolling the math.
@@ -487,7 +487,7 @@ impl CollectLoopState {
     /// desktop's inference. Sets the status and reason, resets both failure runs
     /// (the report is fresher than any missed-sample count), and returns
     /// `Some(status)` only when the status changed. A `Paused` loop ignores
-    /// reports — pause is owned by the local side (SM-013).
+    /// reports — pause is owned by the local side.
     pub fn apply_reported(
         &mut self,
         status: MonitorStatus,
@@ -1448,7 +1448,7 @@ mod tests {
         );
     }
 
-    // ── Golden vector: monitoring on the shared policy (SM-020, #3730) ──
+    // ── Golden vector: monitoring on the shared policy (#3730) ──
     //
     // These pin the nominal (worst-case) delay sequence the monitoring backoff
     // produces: the shared policy's 1,2,4,8,16,30,30,30,30,30 s, then give up.

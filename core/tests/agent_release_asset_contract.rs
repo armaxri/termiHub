@@ -1,5 +1,5 @@
 //! Contract test: the workflows publish exactly the agent asset names the
-//! desktop deployer and the agent self-updater resolve (#4302, PKG2-002).
+//! desktop deployer and the agent self-updater resolve (#4302).
 //!
 //! `termihub_core::agent_release_asset` is the single source of the agent
 //! release-asset naming scheme. This test reads the release and dev-build
@@ -82,7 +82,7 @@ fn release_sign_and_verify_lists_match_the_core_asset_names() {
 
 #[test]
 fn dev_build_matrix_publishes_exactly_the_core_asset_names() {
-    // Includes both Windows agents (PKG2-007): dev desktops must be able to
+    // Includes both Windows agents: dev desktops must be able to
     // deploy to Windows hosts, and the release gate relies on Dev Build to
     // compile every agent target before tag time.
     assert_eq!(

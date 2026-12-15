@@ -76,7 +76,7 @@ pub(super) async fn forward_exec_output<S, E>(
 /// A failed write means the exec's connection is gone. The session is then
 /// marked dead and its stored output sender dropped, so the session owner sees
 /// the output end and reports the disconnect — as the serial writer does
-/// (CORE-018) — instead of a live-looking tab that swallows input.
+/// — instead of a live-looking tab that swallows input.
 pub(super) async fn run_stdin_writer<W>(
     mut input: W,
     mut stdin_rx: Receiver<Vec<u8>>,

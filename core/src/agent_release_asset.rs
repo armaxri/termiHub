@@ -5,8 +5,7 @@
 //! self-updater resolves the same asset from a GitHub release. Both used to
 //! build that file name independently and drifted apart: the desktop asked for
 //! `termihub-agent-windows-x64` while `release.yml` publishes
-//! `termihub-agent-windows-x64.exe`, so every Windows deploy hit a 404 (audit
-//! findings PKG2-002 / DUP2-009).
+//! `termihub-agent-windows-x64.exe`, so every Windows deploy hit a 404.
 //!
 //! Every producer and consumer of an agent asset name goes through this
 //! module:

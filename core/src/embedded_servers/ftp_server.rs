@@ -5,7 +5,7 @@
 //! Authentication and optional read-only mode are preserved.
 //!
 //! Every login attempt and file operation is recorded in the server's access
-//! log (PROD-034) with the client IP and username — never the password.
+//! log with the client IP and username — never the password.
 //!
 //! libunftp does not face the network directly: termiHub's front relay
 //! ([`super::ftp_relay`]) owns the public control port and the passive ports,
@@ -52,7 +52,7 @@ use super::shutdown::ShutdownSignal;
 /// already spawned. `ready` is signalled exactly once, with the control
 /// listener's real bound address once it is bound (or with the error if binding
 /// fails), so the manager only reports `Running` for a socket the server
-/// actually serves on (GAP G3 #1145, #3549).
+/// actually serves on (#1145, #3549).
 pub fn start_ftp_server(
     config: &EmbeddedServerConfig,
     shutdown: ShutdownSignal,
@@ -108,7 +108,7 @@ const REPLY_TOO_MANY_CLIENT_SESSIONS: &[u8] =
 const REPLY_THROTTLED: &[u8] = b"421 Too many failed logins, try again later.\r\n";
 
 /// The effective session cap for `config` (at least one session; the shared
-/// default when unset, CORE2-002 / #4292). Each session holds a libunftp
+/// default when unset, #4292). Each session holds a libunftp
 /// server, a loopback listener and the relay's sockets, so the cap bounds what
 /// unauthenticated connections can make the server hold.
 pub(super) fn session_cap(config: &EmbeddedServerConfig) -> usize {
@@ -118,7 +118,7 @@ pub(super) fn session_cap(config: &EmbeddedServerConfig) -> usize {
 /// The connection limits the accept loop and the relay enforce.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct FtpLimits {
-    /// Server-wide concurrent-session cap (CORE2-002, #4292).
+    /// Server-wide concurrent-session cap (#4292).
     pub session_cap: usize,
     /// Concurrent sessions one client IP may hold (#4398).
     pub per_client_cap: usize,
@@ -148,7 +148,7 @@ pub(super) struct SessionSlot {
 
 /// Configure a libunftp server for `config`. `client` is the session's real
 /// client address, which the authenticator and the session user carry for the
-/// access log (PROD-034): behind the relay, libunftp's own view of the peer
+/// access log: behind the relay, libunftp's own view of the peer
 /// (and so `Credentials::source_ip`) is the relay's loopback address.
 fn server_builder(
     config: &EmbeddedServerConfig,
@@ -210,7 +210,7 @@ async fn run_ftp_server(
     // Validate the server configuration before binding, so a bad config fails
     // the start instead of every later connection.
     // One throttle for the whole run, shared by every session's libunftp
-    // server, so failed logins add up across reconnects (CORE2-003).
+    // server, so failed logins add up across reconnects.
     let throttle = Arc::new(LoginThrottle::new());
     if let Err(e) = server_builder(config, &stats, &throttle, IpAddr::from([0, 0, 0, 0]))
         .build()
@@ -223,7 +223,7 @@ async fn run_ftp_server(
     // The relay owns the public control port (#3996). Bind it once and keep
     // the listener: the socket confirmed here is the one the server serves on,
     // so there is no probe-then-rebind window another process could win, and a
-    // port-0 config reports the port it actually got (GAP G3 #1145, #3549).
+    // port-0 config reports the port it actually got (#1145, #3549).
     let listener = match tokio::net::TcpListener::bind(&addr).await {
         Ok(listener) => listener,
         Err(e) => {
@@ -272,7 +272,7 @@ async fn run_ftp_server(
             },
             Some(_) = sessions.join_next(), if !sessions.is_empty() => {}
             // Event-driven: park until the signal fires, then drop the listener
-            // at once — no fixed-interval poll (WA-RS-001 / CORE-001).
+            // at once — no fixed-interval poll.
             _ = shutdown.wait() => {
                 tracing::info!("FTP server shutting down");
                 break;
@@ -492,7 +492,7 @@ pub(super) async fn serve_session(
 
 /// The authenticated FTP session user: the login name and the client address,
 /// carried into every storage call so file operations can be attributed in the
-/// access log (PROD-034). Deliberately holds no password.
+/// access log. Deliberately holds no password.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FtpUser {
     username: String,
@@ -841,14 +841,14 @@ impl<R> Drop for TransferReader<R> {
 struct FtpAuthenticator {
     auth: Option<FtpAuth>,
     /// Every login attempt is recorded (client IP + username, never the
-    /// password) in the server's access log (PROD-034).
+    /// password) in the server's access log.
     activity: Arc<ServerActivity>,
     /// The session's real client address. One authenticator is built per
     /// session: behind the relay, `Credentials::source_ip` is the relay's
     /// loopback address, not the client's (#3996).
     client: IpAddr,
     /// The server-wide failed-login throttle, shared by every session
-    /// (CORE2-003, #4292).
+    /// (#4292).
     throttle: Arc<LoginThrottle>,
 }
 
@@ -1016,7 +1016,7 @@ mod tests {
     use super::*;
     use crate::embedded_servers::config::AtomicServerStats;
 
-    // ── Event-driven shutdown (WA-RS-001 / #2782) ─────────────────────────────
+    // ── Event-driven shutdown (#2782) ─────────────────────────────────────────
 
     pub(super) fn ftp_test_config(root: &Path) -> EmbeddedServerConfig {
         use crate::embedded_servers::config::ServerType;
@@ -1520,7 +1520,7 @@ mod tests {
         handle.join().expect("no panic").expect("clean exit");
     }
 
-    // ── Access log (PROD-034) ────────────────────────────────────────────────
+    // ── Access log ───────────────────────────────────────────────────────────
 
     fn ftp_user(name: &str) -> FtpUser {
         FtpUser {

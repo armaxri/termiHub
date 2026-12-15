@@ -5,10 +5,10 @@
 //!
 //! The provider establishes the SSH connection **synchronously** inside
 //! [`MonitoringProvider::subscribe`] so a connect failure surfaces as an
-//! `Err` to the caller instead of a false "connected" state (#1228, gap G4).
+//! `Err` to the caller instead of a false "connected" state (#1228).
 //! Each collect is bounded by a [`tokio::time::timeout`] so a stalled exec
-//! becomes a collect failure rather than hanging the loop forever (#1228,
-//! gap G3). The single sequential collect loop is the in-flight guard — no
+//! becomes a collect failure rather than hanging the loop forever (#1228).
+//! The single sequential collect loop is the in-flight guard — no
 //! overlapping collects.
 
 use std::sync::{Arc, Mutex, Weak};
@@ -48,7 +48,7 @@ const MONITORING_STATUS_CHANNEL_CAPACITY: usize = 8;
 /// Maximum time a single collect may take before it is treated as a failure.
 ///
 /// Bounds the exec against a half-dropped TCP peer or an unresponsive remote
-/// so the collect loop cannot hang indefinitely (#1228, gap G3).
+/// so the collect loop cannot hang indefinitely (#1228).
 const COLLECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Abstraction over the SSH connect + collect steps used by the monitoring
@@ -65,7 +65,7 @@ pub(crate) trait MonitoringTransport: Send + Sync + 'static {
     /// Establish the monitoring session, honoring `cancel`.
     ///
     /// Awaited synchronously inside [`MonitoringProvider::subscribe`] so the
-    /// real connect result reaches the caller (#1228, gap G4).
+    /// real connect result reaches the caller (#1228).
     async fn connect(&self, cancel: CancellationToken) -> Result<Self::Session, CoreError>;
 
     /// Run one collection over an established session, returning raw stdout.
@@ -160,7 +160,7 @@ pub(crate) struct SshMonitoringProviderImpl<T: MonitoringTransport> {
     interval: Duration,
     /// Consecutive collect failures tolerated before the loop reports `Stale`.
     stale_threshold: u32,
-    /// Backoff schedule template for the bounded reconnect campaign (#1230, G2).
+    /// Backoff schedule template for the bounded reconnect campaign (#1230).
     reconnect_backoff: BackoffSchedule,
     task: Arc<Mutex<Option<MonitoringTask>>>,
 }
@@ -216,8 +216,7 @@ async fn ssh_exec(session: &SshSession, command: &str) -> Result<String, CoreErr
 /// Run a single collect bounded by `timeout`.
 ///
 /// A stalled exec (half-dropped TCP, unresponsive remote) elapses and is
-/// mapped to a collect failure instead of hanging the loop forever (#1228,
-/// gap G3).
+/// mapped to a collect failure instead of hanging the loop forever (#1228).
 async fn collect_once<T: MonitoringTransport>(
     transport: &T,
     session: &T::Session,
@@ -251,7 +250,7 @@ enum TickOutcome {
     Unsupported,
 }
 
-/// Re-dial the transport under a bounded exponential backoff (#1230, gap G2).
+/// Re-dial the transport under a bounded exponential backoff (#1230).
 ///
 /// Called once the collect loop has gone `Stale`. Emits `Reconnecting`, then
 /// for each attempt sleeps the next backoff delay and re-runs
@@ -299,7 +298,7 @@ impl<T: MonitoringTransport> MonitoringProvider for SshMonitoringProviderImpl<T>
 
         // Establish the connection *before* returning so the caller sees the
         // real connect result. A failure propagates as `Err` — no false
-        // "connected" and no receiver that waits forever (#1228, gap G4).
+        // "connected" and no receiver that waits forever (#1228).
         let session = self.transport.connect(cancel.clone()).await?;
 
         let (tx, rx): (MonitoringSender, MonitoringReceiver) =
@@ -316,10 +315,10 @@ impl<T: MonitoringTransport> MonitoringProvider for SshMonitoringProviderImpl<T>
 
         // The loop owns the session and re-dials it in place. It tracks its own
         // status via `CollectLoopState`: the first successful collect emits
-        // `Live`; `stale_threshold` consecutive failures emit `Stale` (#1229,
-        // gap G1); once `Stale`, a bounded exponential backoff re-runs
+        // `Live`; `stale_threshold` consecutive failures emit `Stale` (#1229);
+        // once `Stale`, a bounded exponential backoff re-runs
         // `connect`, emitting `Reconnecting` then `Live` (recovered) or
-        // `Offline` (exhausted) (#1230, gap G2).
+        // `Offline` (exhausted) (#1230).
         tokio::spawn(async move {
             let mut session = session;
             let mut cpu_tracker = CpuDeltaTracker::new();
@@ -416,7 +415,7 @@ impl<T: MonitoringTransport> MonitoringProvider for SshMonitoringProviderImpl<T>
                 }
 
                 // A sustained drop (now `Stale`) triggers a bounded reconnect
-                // campaign that re-dials the transport in place (#1230, G2).
+                // campaign that re-dials the transport in place (#1230).
                 if loop_state.should_begin_reconnect() {
                     match reconnect_with_backoff(
                         &*transport,
@@ -550,7 +549,7 @@ Filesystem     1024-blocks      Used Available Capacity Mounted on
 /dev/sda1        50000000  20000000  28000000      42% /
 Linux 5.15.0";
 
-    // ── Degraded / malformed collect payloads (MOCK-009) ───────────────────
+    // ── Degraded / malformed collect payloads ──────────────────────────────
     //
     // These model the fault modes a real remote produces that the earlier fakes
     // never covered: an exec cut short, garbage interleaved with valid lines, a
@@ -636,7 +635,7 @@ Inter-|   Receive                                                |  Transmit
     /// failure at runtime to exercise the Live↔Stale status transitions.
     /// `connect_should_fail` does the same for re-dials, so a test can hold a
     /// reconnect campaign in `Reconnecting` (and drive it to `Offline`) or let
-    /// it recover to `Live` (#1230, gap G2).
+    /// it recover to `Live` (#1230).
     struct FakeTransport {
         connect_ok: bool,
         collect_delay: Duration,
@@ -662,7 +661,7 @@ Inter-|   Receive                                                |  Transmit
 
         /// A transport whose every `collect` returns a fixed, caller-supplied
         /// payload — the hook for driving degraded / malformed parser inputs
-        /// through the real `collect_once` + `parse_stats` path (MOCK-009).
+        /// through the real `collect_once` + `parse_stats` path.
         ///
         /// Connect always succeeds and collects never delay, so the only
         /// variable under test is the shape of the collected output.
@@ -749,7 +748,7 @@ Inter-|   Receive                                                |  Transmit
             .expect("stats channel should stay open")
     }
 
-    /// G4: a connect failure must surface as `Err` from `subscribe`, so the
+    /// A connect failure must surface as `Err` from `subscribe`, so the
     /// caller never sees a false "connected".
     #[tokio::test]
     async fn subscribe_returns_err_when_connect_fails() {
@@ -764,7 +763,7 @@ Inter-|   Receive                                                |  Transmit
         );
     }
 
-    /// G4: a successful connect yields a live subscription.
+    /// A successful connect yields a live subscription.
     #[tokio::test]
     async fn subscribe_returns_ok_when_connect_succeeds() {
         let transport = FakeTransport::new(true, Duration::ZERO);
@@ -779,7 +778,7 @@ Inter-|   Receive                                                |  Transmit
         provider.unsubscribe().await.expect("unsubscribe");
     }
 
-    /// G1/G2: a mid-stream collect drop flips the status channel to `Stale`,
+    /// A mid-stream collect drop flips the status channel to `Stale`,
     /// the loop enters `Reconnecting`, and a successful re-dial + collect flips
     /// it back to `Live` — all observed through the real collect loop.
     #[tokio::test]
@@ -833,7 +832,7 @@ Inter-|   Receive                                                |  Transmit
         provider.unsubscribe().await.expect("unsubscribe");
     }
 
-    /// G2: when every re-dial fails, the bounded backoff is exhausted and the
+    /// When every re-dial fails, the bounded backoff is exhausted and the
     /// loop resolves to `Offline`.
     #[tokio::test]
     async fn collect_loop_emits_offline_when_reconnect_exhausted() {
@@ -955,7 +954,7 @@ Inter-|   Receive                                                |  Transmit
         provider.unsubscribe().await.expect("unsubscribe");
     }
 
-    /// G3: a stalled collect must time out and be reported as a failure rather
+    /// A stalled collect must time out and be reported as a failure rather
     /// than hanging forever.
     #[tokio::test]
     async fn collect_once_times_out_as_failure() {
@@ -1085,7 +1084,7 @@ Inter-|   Receive                                                |  Transmit
         provider.unsubscribe().await.expect("unsubscribe");
     }
 
-    // ── Degraded-input fault modes through the real parser (MOCK-009) ──────
+    // ── Degraded-input fault modes through the real parser ──────
     //
     // Each test drives a degraded collect payload through the real
     // `collect_once` + `parse_stats` collect-loop path (never a mock parser) and

@@ -4,8 +4,7 @@
 //! (`-R`), or dynamic (`-D`, SOCKS5) — each backed by its own concrete core
 //! forwarder. Both the desktop tunnel manager (`src-tauri`) and the agent tunnel
 //! registry (`agent`) hold their running forwarders in this one enum and
-//! dispatch over it uniformly, instead of each maintaining a parallel copy
-//! (DUP-017).
+//! dispatch over it uniformly, instead of each maintaining a parallel copy.
 
 use super::{DynamicForwarder, LocalForwarder, RemoteForwarder, TunnelStats};
 

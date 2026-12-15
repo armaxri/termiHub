@@ -203,7 +203,7 @@ fn a_live_file_deleted_underneath_the_writer_is_recreated() {
 #[cfg(unix)]
 #[test]
 fn a_writer_whose_file_another_writer_rotated_follows_the_live_path() {
-    // OBS2-002: two writers sharing one path. When A rotates, B's handle points
+    // Two writers sharing one path. When A rotates, B's handle points
     // at the archive; B's next write must land in the new live file, and no
     // line may be lost even after enough rotations to delete B's old inode.
     let dir = tempfile::tempdir().unwrap();

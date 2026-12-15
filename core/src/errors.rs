@@ -68,7 +68,7 @@ pub fn with_code(code: &str, message: impl std::fmt::Display) -> String {
     format!("{CODE_MARKER_OPEN}{code}] {message}")
 }
 
-/// Typed, locale-independent category of a connect/spawn failure (I18N-009).
+/// Typed, locale-independent category of a connect/spawn failure.
 ///
 /// Chosen where the failure is detected — from `io::ErrorKind`, a raw OS error
 /// code, or the control flow that raised it (a timeout future elapsing, the
@@ -261,7 +261,7 @@ pub enum SessionError {
     /// when the remote could not be contacted at all. Consumers classify an
     /// "unreachable host" by matching this variant rather than by parsing the
     /// English "Connection failed" text, which is one localization or rewording
-    /// away from silently misclassifying (I18N-002 / ERR-003).
+    /// away from silently misclassifying.
     #[error("Connection failed: {0}")]
     ConnectionFailed(String),
 
@@ -273,7 +273,7 @@ pub enum SessionError {
     /// that merely occurred during the authentication exchange. Consumers must
     /// classify auth failures by matching this variant — never by parsing the
     /// human-readable message text, which is English today and one localization
-    /// or rewording away from silently misclassifying (I18N-001).
+    /// or rewording away from silently misclassifying.
     #[error("Authentication failed")]
     AuthFailed,
 
@@ -318,8 +318,7 @@ pub enum SessionError {
     #[error("Session ended by the server: {0}")]
     ServerClosed(String),
 
-    /// A connect/spawn failure carrying a typed [`ConnectFailureKind`]
-    /// (I18N-009).
+    /// A connect/spawn failure carrying a typed [`ConnectFailureKind`].
     ///
     /// Renders exactly like [`SpawnFailed`](Self::SpawnFailed) (`"Spawn failed:
     /// …"`), so every message consumer sees the same text as before; the kind is
@@ -447,7 +446,7 @@ pub enum FileError {
     OperationFailed(String),
 
     /// A read was rejected because the file exceeds the maximum in-memory size
-    /// allowed for a single read (CORE-013). Defense-in-depth against OOM: the
+    /// allowed for a single read. Defense-in-depth against OOM: the
     /// read path buffers the whole file, so a pathological/hostile multi-GB file
     /// is rejected cleanly here instead of exhausting host memory.
     #[error("file too large: {size} bytes exceeds the {limit} byte limit")]
@@ -707,7 +706,7 @@ mod tests {
     }
 
     /// A classified failure renders like `SpawnFailed` (so message consumers
-    /// are unaffected) while exposing its typed kind (I18N-009).
+    /// are unaffected) while exposing its typed kind.
     #[test]
     fn classified_failure_keeps_spawn_failed_text_and_exposes_kind() {
         let err = SessionError::classified(ConnectFailureKind::Timeout, "Connection timed out");
@@ -875,8 +874,7 @@ mod tests {
     }
 
     /// The typed auth-failure variant renders a stable human message and is a
-    /// distinct discriminant that callers can match on without parsing text
-    /// (I18N-001).
+    /// distinct discriminant that callers can match on without parsing text.
     #[test]
     fn auth_failed_is_a_distinct_typed_variant() {
         let err = SessionError::AuthFailed;
@@ -919,7 +917,7 @@ mod tests {
 
     /// The typed connection-failure variant renders a stable human message and
     /// is a distinct discriminant callers can match on without parsing text — it
-    /// must never collapse into `SpawnFailed` (I18N-002 / ERR-003).
+    /// must never collapse into `SpawnFailed`.
     #[test]
     fn connection_failed_is_a_distinct_typed_variant() {
         let err = SessionError::ConnectionFailed("timed out".into());

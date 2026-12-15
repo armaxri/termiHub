@@ -1,5 +1,5 @@
 //! The single semantic-version parser and agent-compatibility rule
-//! (DUP2-010, #4363).
+//! (#4363).
 //!
 //! The desktop, the agent and the protocol layer each used to parse versions
 //! their own way; the desktop's split-on-`.` parser rejected every pre-release
@@ -192,7 +192,7 @@ mod tests {
         );
     }
 
-    /// Regression (DUP2-010): a pre-release agent was `InvalidVersion`.
+    /// Regression: a pre-release agent was `InvalidVersion`.
     #[test]
     fn pre_release_agent_is_compatible() {
         assert_eq!(

@@ -288,7 +288,7 @@ fn export_machine_roots(folder: &Path) {
 }
 
 /// A file in the user's home folder whose metadata the plugin must not see
-/// (#4342, SEC2-006): `None` where the home folder is not writable.
+/// (#4342): `None` where the home folder is not writable.
 fn home_canary() -> Option<tempfile::NamedTempFile> {
     tempfile::Builder::new()
         .prefix(".termihub-stat-canary-")
@@ -833,7 +833,7 @@ async fn escape_attempts_fail_and_positive_controls_work() {
         let (allowed, line) = probe(conn.as_ref(), &mut rx, op, arg).await;
         assert!(allowed, "positive control failed: {line}");
     }
-    // TLS needs the trust store (#4342, PLG2-004).
+    // TLS needs the trust store (#4342).
     if expect_confined() {
         for (op, arg) in trust_store_reads(&data_dir) {
             let (allowed, line) = probe(conn.as_ref(), &mut rx, op, &arg).await;
@@ -893,7 +893,7 @@ async fn escape_attempts_fail_and_positive_controls_work() {
             snapshot.with_file_name("planted.pem").display().to_string(),
         ));
     }
-    // The metadata of a file in the home folder (#4342, SEC2-006): Seatbelt
+    // The metadata of a file in the home folder (#4342): Seatbelt
     // denies it; on Linux landlock does not mediate `stat`, so it is hidden
     // only where the namespace layer masks the home folder.
     let home_file = home_canary();
@@ -976,7 +976,7 @@ fn os_escape_attempts(canary: &Canaries) -> Vec<(&'static str, String)> {
     if cfg!(target_os = "macos") {
         attempts.extend([
             // The process table and the host's arguments, environment and
-            // path (SEC2-008): `(deny default)` alone does not deny them.
+            // path: `(deny default)` alone does not deny them.
             ("proclist", String::new()),
             ("procargs", host_pid.to_string()),
             ("pidpath", host_pid.to_string()),
@@ -986,8 +986,8 @@ fn os_escape_attempts(canary: &Canaries) -> Vec<(&'static str, String)> {
 }
 
 /// Linux attempts that must fail in reduced isolation too (#4342): writing
-/// into the host's memory (SEC2-003) and watching folders outside the
-/// plugin's own (SEC2-006).
+/// into the host's memory and watching folders outside the
+/// plugin's own.
 #[cfg(unix)]
 fn linux_host_attempts(canary: &Canaries) -> Vec<(&'static str, String)> {
     vec![
@@ -1227,14 +1227,14 @@ async fn without_landlock_the_runner_reports_reduced_isolation() {
         let (allowed, line) = probe(conn.as_ref(), &mut rx, op, arg).await;
         assert!(!allowed, "seccomp must deny {op}: {line}");
     }
-    // #4342: no write access to the host's memory (SEC2-003) and no inotify
-    // (SEC2-006), even without landlock.
+    // #4342: no write access to the host's memory and no inotify,
+    // even without landlock.
     for (op, arg) in linux_host_attempts(&canary) {
         let (allowed, line) = probe(conn.as_ref(), &mut rx, op, &arg).await;
         assert!(!allowed, "{op} must be denied in reduced isolation: {line}");
     }
     // With the namespace layer the home folder is masked: neither its files'
-    // metadata nor their contents are reachable (SEC2-003, SEC2-006).
+    // metadata nor their contents are reachable.
     if netns_available() {
         if let Some(file) = home_canary() {
             for op in ["stat", "read"] {
@@ -1249,7 +1249,7 @@ async fn without_landlock_the_runner_reports_reduced_isolation() {
     conn.disconnect().await.unwrap();
 }
 
-/// Linux (#4342, SEC2-003): without landlock **and** without the namespace
+/// Linux (#4342): without landlock **and** without the namespace
 /// layer, only Yama keeps a same-user plugin from writing into the host's
 /// memory through `/proc/<pid>/mem`. With `ptrace_scope` ≥ 1 the plugin loads
 /// with reduced isolation and the write access is refused; with

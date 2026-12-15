@@ -1,5 +1,5 @@
 //! VNC clipboard state: text and — through the RFB Extended Clipboard's `dib`
-//! format (#3472, PROD-021) — images.
+//! format (#3472) — images.
 //!
 //! `vnc-rs` negotiates the Extended Clipboard pseudo-encoding and hands over
 //! the server's clipboard as [`VncEvent::Text`] (UTF-8, lossless when the

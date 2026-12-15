@@ -183,7 +183,7 @@ pub fn stat_sync(path: &str) -> Result<FileEntry, FileError> {
 // [`LocalFileBrowser`] (which offloads each to `spawn_blocking`) and the
 // desktop's synchronous Tauri command wrappers (`src-tauri/src/files/local.rs`).
 // Each op used to exist as a sync copy in `src-tauri` and an async copy here, and
-// the two drifted (DUP-023/024); both now route through these. Every function
+// the two drifted; both now route through these. Every function
 // returns the raw [`std::io::Error`] so each caller keeps its own error mapping —
 // the browser to [`FileError`] via [`map_io_error`], the desktop wrapper to
 // `TerminalError::Io` — preserving the exact error each surfaced before.
@@ -447,7 +447,7 @@ pub fn create_symlink_sync(target: &str, link_path: &str) -> std::io::Result<()>
     std::os::unix::fs::symlink(target, link_path)
 }
 
-/// Copy a file or directory tree to a new location (DUP-024).
+/// Copy a file or directory tree to a new location.
 ///
 /// For a file, uses [`std::fs::copy`], first creating any missing parent
 /// directories of `dest`. For a directory, recursively copies the tree via
@@ -458,7 +458,7 @@ pub fn create_symlink_sync(target: &str, link_path: &str) -> std::io::Result<()>
 /// abstraction and therefore unreachable + untested elsewhere. It is a free
 /// function (like [`list_dir_sync`] / [`stat_sync`]) rather than a trait method:
 /// only the local filesystem needs it, and the remote backends' chunked copy is
-/// a separate transport concern (DUP-025).
+/// a separate transport concern.
 ///
 /// A copy of a file onto itself (by any spelling, a symlink or a hard link) or
 /// of a folder onto or into itself is refused with an
@@ -927,7 +927,7 @@ mod tests {
         }
     }
 
-    // ── Shared sync mutation ops (DUP-023) ───────────────────────────
+    // ── Shared sync mutation ops ─────────────────────────────────────
     //
     // The single implementation behind both the async `LocalFileBrowser` and the
     // desktop's sync Tauri wrappers. Covered here so the shared ops are tested
@@ -1094,7 +1094,7 @@ mod tests {
         assert_eq!(mode & 0o7777, 0o755);
     }
 
-    // ── Recursive local copy (DUP-024) ───────────────────────────────
+    // ── Recursive local copy ─────────────────────────────────────────
 
     #[test]
     fn copy_sync_file_preserves_content_and_source() {
@@ -1446,7 +1446,7 @@ mod tests {
         );
     }
 
-    /// Full CORE-037 fixture: a real dir, a symlink→dir, a symlink→file and a
+    /// Full fixture: a real dir, a symlink→dir, a symlink→file and a
     /// dangling symlink must each be labelled correctly, and the single bad
     /// (dangling) link must never abort the whole listing.
     #[cfg(unix)]

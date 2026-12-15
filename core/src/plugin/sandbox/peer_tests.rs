@@ -298,7 +298,7 @@ fn killed() -> std::process::ExitStatus {
 
 #[test]
 fn a_host_stop_still_records_whether_the_process_exited_cleanly() {
-    // TBE2-004 (#4341): the cause of a host stop is `Stopped` however the
+    // #4341: the cause of a host stop is `Stopped` however the
     // runner ended, so the clean-exit flag is what exposes a teardown crash.
     let clean = shared();
     assert_eq!(clean.exited_cleanly(), None, "not reaped yet");
@@ -342,7 +342,7 @@ fn a_reported_allocation_failure_followed_by_an_abort_is_out_of_memory() {
 
 #[test]
 fn a_plugin_written_allocation_failure_alone_does_not_change_the_exit() {
-    // #4335 (PLG2-006): the text is the plugin's; without host-side evidence
+    // #4335: the text is the plugin's; without host-side evidence
     // the exit keeps the classification its status gives it.
     let shared = measured(false);
     shared.expect_stderr();

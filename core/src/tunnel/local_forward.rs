@@ -153,7 +153,7 @@ impl LocalForwarder {
     }
 
     /// Like [`start_with_opener`](Self::start_with_opener) but with an explicit
-    /// cap on concurrently-relayed connections (CORE-027).
+    /// cap on concurrently-relayed connections.
     ///
     /// The public entry points use [`MAX_CONCURRENT_FORWARDED_CONNECTIONS`];
     /// tests inject a low cap to exercise the at-capacity drop and the
@@ -241,7 +241,7 @@ impl LocalForwarder {
     }
 
     /// Stop the forwarder: abort the accept task, and with it every relay it
-    /// started, so established connections close too (#7297, REL-20).
+    /// started, so established connections close too (#7297).
     pub fn stop(&mut self) {
         if let Some(handle) = self.task_handle.take() {
             handle.abort();
@@ -469,7 +469,7 @@ mod tests {
 
     #[tokio::test]
     async fn caps_concurrent_relays_and_frees_permit_after_relay_ends() {
-        // Regression for CORE-027: the forwarder must bound in-flight relays.
+        // Regression: the forwarder must bound in-flight relays.
         // With a cap of 1, a second connection arriving while one relay is in
         // flight is dropped (closed) without opening another channel; once the
         // first relay ends its permit frees and a later connection proceeds.

@@ -124,7 +124,7 @@ impl FtpFileBrowser {
     /// launch a queued FTP transfer on its own connection — mirroring how the
     /// SFTP path clones its browser to run a transfer without holding the session
     /// lock. The settings never leave the backend: they are resolved server-side
-    /// so credentials are never round-tripped through the frontend (PROD-010).
+    /// so credentials are never round-tripped through the frontend.
     pub(crate) fn config(&self) -> FtpConfig {
         self.config.clone()
     }
@@ -468,7 +468,7 @@ impl FileBrowser for FtpFileBrowser {
     /// Expose the concrete browser so a session-scoped caller holding only a
     /// `&dyn FileBrowser` can recover the [`FtpConfig`] (via
     /// [`ftp_config_of`](super::ftp_config_of)) needed to launch a queued FTP
-    /// transfer, mirroring the SFTP browser's downcast hook (PROD-010).
+    /// transfer, mirroring the SFTP browser's downcast hook.
     fn as_any(&self) -> Option<&dyn Any> {
         Some(self)
     }

@@ -1,5 +1,4 @@
-//! Multi-monitor layouts for graphical remote-desktop sessions (#3696,
-//! audit PROD-018).
+//! Multi-monitor layouts for graphical remote-desktop sessions (#3696).
 //!
 //! A graphical connection either uses one monitor (the default, and the only
 //! behavior before #3696) or spans several. The **Monitors** row of the

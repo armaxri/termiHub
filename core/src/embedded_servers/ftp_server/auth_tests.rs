@@ -1,4 +1,4 @@
-//! Regression tests for the FTP credential check (CORE2-003, #4292): the
+//! Regression tests for the FTP credential check (#4292): the
 //! comparison runs through the constant-time path, and failed logins are
 //! throttled per client IP across sessions.
 

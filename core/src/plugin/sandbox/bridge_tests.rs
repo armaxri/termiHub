@@ -432,7 +432,7 @@ fn network_without_the_permission_is_denied_and_recorded() {
     assert_eq!(denials[0].target, "127.0.0.1:9");
 }
 
-/// SEC2-005: a target the blocked-address guard refuses is a recorded
+/// A target the blocked-address guard refuses is a recorded
 /// permission denial, never a dial-out — loopback without the opt-in, and cloud
 /// metadata regardless.
 #[test]

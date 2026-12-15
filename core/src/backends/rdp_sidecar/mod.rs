@@ -115,7 +115,7 @@ pub const HELPER_BIN_NAME: &str = "termihub-rdp-helper";
 ///
 /// Resolving the bare-name fallback to an absolute path here — rather than
 /// deferring it to the OS at spawn — is a security requirement, not a
-/// convenience (CORE-011). The pre-spawn integrity check hashes this exact path
+/// convenience. The pre-spawn integrity check hashes this exact path
 /// and `Command::new` spawns it: if it were a bare name, `sha256_hex_of_file`
 /// would open it **relative to CWD** while spawn resolves it via **`PATH`** —
 /// potentially two different files, so the digest would verify one binary and a
@@ -155,7 +155,7 @@ struct HelperSearch {
 }
 
 /// Pure core of [`resolve_helper_binary`]; see there for the resolution order
-/// and why the fallback must be absolute (CORE-011).
+/// and why the fallback must be absolute.
 fn resolve_helper_binary_with(search: &HelperSearch) -> PathBuf {
     if let Some(p) = &search.override_path {
         let p = PathBuf::from(p);
@@ -174,7 +174,7 @@ fn resolve_helper_binary_with(search: &HelperSearch) -> PathBuf {
         }
     }
     // Resolve the bare name to the absolute path `Command::new` would execute, so
-    // hashing and spawning reference the same file (CORE-011). Fall back to the
+    // hashing and spawning reference the same file. Fall back to the
     // bare name only when it is on no `PATH` entry (fail-closed, see above).
     let cwd = search.cwd.clone().unwrap_or_default();
     which::which_in(HELPER_BIN_NAME, search.search_path.as_ref(), cwd)
@@ -203,7 +203,7 @@ fn spawn_helper(
     command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        // Piped, not inherited (#4320, OBS2-003): a bundled GUI app has no
+        // Piped, not inherited (#4320): a bundled GUI app has no
         // stderr, so the sidecar's logs and panics would vanish. The connect
         // path forwards it into the desktop log via [`sidecar_log`].
         .stderr(Stdio::piped())
@@ -237,7 +237,7 @@ fn io_error(message: impl Into<String>) -> SessionError {
 }
 
 /// Hard ceiling on the number of chunks a single clipboard fetch may consume
-/// before it is treated as an abusive stream (CORE-014). Bounds the loop even
+/// before it is treated as an abusive stream. Bounds the loop even
 /// when the remote advertised no size; with 8 MiB chunks this still allows an
 /// enormous legitimate transfer while stopping an endless stream dead.
 const MAX_CLIPBOARD_FETCH_CHUNKS: u64 = 1_000_000;
@@ -255,7 +255,7 @@ enum ChunkPlan {
 /// Validate an incoming clipboard-fetch chunk before any bytes touch disk and
 /// decide whether it completes the transfer.
 ///
-/// This is the guard that keeps the fetch loop from hanging (CORE-014). Every
+/// This is the guard that keeps the fetch loop from hanging. Every
 /// non-final chunk must make forward progress — a zero-length non-final chunk
 /// is rejected outright, so a buggy or hostile sidecar cannot stream endless
 /// empty chunks that never trip the size cap and never set `last`. As a further
@@ -378,7 +378,7 @@ struct SidecarShared {
     /// Notified on every remote CLIPRDR text copy the sidecar forwards, so the
     /// desktop can push it into an open clipboard panel (#4836).
     clipboard_changes: tokio::sync::watch::Sender<String>,
-    /// The image the remote most recently copied (PROD-021), validated against
+    /// The image the remote most recently copied, validated against
     /// the clipboard-image caps; cleared when the remote copies text or files
     /// instead, so a stale image is never offered for the newer copy.
     clipboard_image: Mutex<Option<ClipboardImage>>,
@@ -723,7 +723,7 @@ async fn route_messages<R>(
                 shared.clipboard_changes.send_replace(text);
             }
             Ok(SidecarMessage::ClipboardImage(image)) => {
-                // Re-validate at the trust boundary (PROD-021): the sidecar
+                // Re-validate at the trust boundary: the sidecar
                 // already capped it, but the desktop never trusts the pipe.
                 match image.validate() {
                     Ok(()) => {
@@ -967,7 +967,7 @@ impl ConnectionType for SidecarRdp {
 
         // Resolve to a single ABSOLUTE path once, then hash and spawn *that same
         // path* — never the bare name — so the integrity check verifies the exact
-        // file `Command::new` executes (CORE-011). See [`resolve_helper_binary`].
+        // file `Command::new` executes. See [`resolve_helper_binary`].
         let helper = resolve_helper_binary();
         // Refuse to launch a sidecar whose bytes do not match the SHA-256
         // embedded at build time (#1762) — a tampered/corrupted/wrong-arch
@@ -1029,8 +1029,8 @@ impl ConnectionType for SidecarRdp {
         if let Some(live) = &ssh_tunnel {
             live.close_with(&cancel);
         }
-        // Forward the helper's logs and panics into the desktop log (#4320,
-        // OBS2-003). Runs to the pipe's EOF, which follows the helper's exit,
+        // Forward the helper's logs and panics into the desktop log (#4320).
+        // Runs to the pipe's EOF, which follows the helper's exit,
         // so a dying sidecar's last words are still captured; it is detached
         // rather than aborted on teardown for the same reason.
         if let Some(stderr) = stderr {
@@ -1052,7 +1052,7 @@ impl ConnectionType for SidecarRdp {
     }
 
     /// Connect, aborting sidecar launch and the connect-request handshake
-    /// promptly when `cancel` fires (PARITY-007). The helper child is spawned
+    /// promptly when `cancel` fires. The helper child is spawned
     /// with `kill_on_drop(true)` and nothing is stored on `self` until
     /// [`connect`](Self::connect) fully succeeds, so dropping the in-flight
     /// connect on cancel kills the helper and leaks nothing. (The RDP transport
@@ -1128,7 +1128,7 @@ impl GraphicalBackend for SidecarRdp {
             // Text clipboard bridges bidirectionally over the CLIPRDR channel in
             // the sidecar (#1756).
             supports_clipboard: true,
-            // Images bridge both ways as CF_DIB over CLIPRDR (PROD-021).
+            // Images bridge both ways as CF_DIB over CLIPRDR.
             supports_clipboard_image: true,
             view_only_capable: true,
             // The client monitor layout goes out in the GCC Conference Create
@@ -1269,7 +1269,7 @@ impl GraphicalBackend for SidecarRdp {
             .validate()
             .map_err(|v| SessionError::InvalidConfig(format!("clipboard image rejected: {v}")))?;
         // Forwarded to the sidecar, which advertises CF_DIB to the remote and
-        // serves the image when the remote pastes (PROD-021).
+        // serves the image when the remote pastes.
         rt.update(HostMessage::SetClipboardImage(image)).await
     }
 
@@ -1358,7 +1358,7 @@ impl GraphicalBackend for SidecarRdp {
                     last,
                 }) => {
                     // Validate ordering, forward progress and the size cap before
-                    // writing anything (CORE-014): an empty non-final chunk or an
+                    // writing anything: an empty non-final chunk or an
                     // unbounded chunk stream is refused instead of hanging.
                     let plan = plan_clipboard_chunk(
                         position,
@@ -1539,7 +1539,7 @@ mod tests {
         }
     }
 
-    // ── clipboard-fetch progress guard (CORE-014) ─────────────────────────────
+    // ── clipboard-fetch progress guard ────────────────────────────────────────
 
     /// Replays a chunk stream through `plan_clipboard_chunk` exactly as the fetch
     /// loop does (advancing `written`/`chunk_index`, stopping on `Finish`), so
@@ -1696,7 +1696,7 @@ mod tests {
 
     /// A pre-cancelled token aborts the connect before the sidecar helper is
     /// launched and surfaces the shared cancellation error, leaving the backend
-    /// disconnected (PARITY-007). The config is otherwise valid, so only the
+    /// disconnected. The config is otherwise valid, so only the
     /// token stops it.
     #[tokio::test]
     async fn connect_cancellable_precancelled_aborts_before_spawn() {
@@ -1772,7 +1772,7 @@ mod tests {
         assert_eq!(resolved, fake);
     }
 
-    /// CORE-011: the bare-name fallback must resolve to the ABSOLUTE path the OS
+    /// The bare-name fallback must resolve to the ABSOLUTE path the OS
     /// would execute from PATH, so the pre-spawn integrity check hashes the exact
     /// file `Command::new` later spawns.
     ///
@@ -2550,7 +2550,7 @@ mod tests {
         assert!(SidecarRdp::new().set_monitor_layout(layout).await.is_err());
     }
 
-    // ── image clipboard (PROD-021) ────────────────────────────────────────────
+    // ── image clipboard ───────────────────────────────────────────────────────
 
     fn rdp_with_channel(view_only: bool) -> (SidecarRdp, mpsc::Receiver<HostMessage>) {
         let (to_sidecar, rx) = mpsc::channel(CHANNEL_DEPTH);

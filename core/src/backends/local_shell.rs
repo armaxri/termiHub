@@ -429,7 +429,7 @@ struct ConnectedState {
 }
 
 impl Drop for ConnectedState {
-    /// Best-effort synchronous teardown for CORE-020: guarantees the child
+    /// Best-effort synchronous teardown: guarantees the child
     /// process is killed even when the connected state is dropped WITHOUT a
     /// graceful [`disconnect()`](ConnectionType::disconnect) — a panic between
     /// spawn and store, an early `?` return, or a manager that forgets.
@@ -484,7 +484,7 @@ pub struct LocalShell<S: LocalShellSpawner = NativeLocalShellSpawner> {
     exit_status: Arc<ExitStatusSlot>,
     /// Local file browser capability.
     file_backend: LocalFileBrowser,
-    /// Local-machine monitoring provider (PROD-0022). Held in an `Arc` so
+    /// Local-machine monitoring provider. Held in an `Arc` so
     /// [`monitoring_handle`](ConnectionType::monitoring_handle) can hand out an
     /// owned clone. Monitoring the local host needs no live session, so this is
     /// always present rather than created on `connect`.
@@ -773,7 +773,7 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
 
     fn capabilities(&self) -> Capabilities {
         Capabilities {
-            // Local-machine monitoring via the sysinfo-backed provider (PROD-0022).
+            // Local-machine monitoring via the sysinfo-backed provider.
             monitoring: true,
             file_browser: true,
             graphical: false,
@@ -975,7 +975,7 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
                         // the same lock (teardown clearing the sender, or a
                         // disconnect) behind a reader that is itself blocked —
                         // a lockup where the session can neither drain nor be
-                        // torn down (CORE-016). Senders are cheap to clone.
+                        // torn down. Senders are cheap to clone.
                         let sender = match output_tx_clone.lock() {
                             Ok(guard) => match guard.as_ref() {
                                 Some(sender) => sender.clone(),
@@ -1111,7 +1111,7 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
         Ok(())
     }
 
-    /// Connect, honoring the cancellation token (PARITY-007). Spawning a local
+    /// Connect, honoring the cancellation token. Spawning a local
     /// PTY is fast and synchronous, so there is no long await to interrupt
     /// mid-connect; an *already*-cancelled token still short-circuits before
     /// the PTY is spawned, so cancellation is uniform across every backend.
@@ -1127,7 +1127,7 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
         if let Some(mut state) = self.state.take() {
             // Mark the graceful path so the `Drop` guard on `state` (which runs
             // when it goes out of scope at the end of this block) does not kill
-            // the child a second time (CORE-020 double-teardown guard).
+            // the child a second time (double-teardown guard).
             state.disconnected = true;
             state.alive.store(false, Ordering::SeqCst);
             (state.kill)();
@@ -1246,7 +1246,7 @@ impl<S: LocalShellSpawner> ConnectionType for LocalShell<S> {
         &self,
     ) -> Option<std::sync::Arc<dyn crate::monitoring::ProcessManager + Send + Sync>> {
         // The local process manager is stateless (each call builds a fresh
-        // `sysinfo::System`), so a fresh handle per request is fine (PROD-0028).
+        // `sysinfo::System`), so a fresh handle per request is fine.
         Some(std::sync::Arc::new(
             crate::monitoring::LocalProcessManager::new(),
         ))
@@ -1703,7 +1703,7 @@ mod tests {
         let shell = LocalShell::new();
         let caps = shell.capabilities();
         assert!(caps.resize);
-        // Local-machine monitoring is now supported (PROD-0022).
+        // Local-machine monitoring is now supported.
         assert!(caps.monitoring);
         assert!(caps.file_browser);
         // Persistent so the agent runs local shells inside the daemon
@@ -1718,7 +1718,7 @@ mod tests {
         assert!(shell.file_browser().is_some());
     }
 
-    // Local-machine monitoring provider (PROD-0022). Inverse of docker's
+    // Local-machine monitoring provider. Inverse of docker's
     // `monitoring_always_none`: the local shell now exposes a provider, and the
     // owned handle contract (a `Some` from `monitoring` implies a `Some` here)
     // must hold.
@@ -2166,8 +2166,7 @@ mod tests {
     }
 
     /// A pre-cancelled token short-circuits before the shell is spawned and
-    /// surfaces the shared cancellation error, leaving the backend disconnected
-    /// (PARITY-007).
+    /// surfaces the shared cancellation error, leaving the backend disconnected.
     #[tokio::test]
     async fn connect_cancellable_precancelled_aborts_before_spawn() {
         let mut shell = LocalShell::with_spawner(MockLocalShellSpawner::new());
@@ -2307,7 +2306,7 @@ mod tests {
         }
     }
 
-    /// PROD-052: the desktop merges a workspace's session defaults into a new
+    /// The desktop merges a workspace's session defaults into a new
     /// local shell's settings as *leading* `envVars` entries plus a
     /// `startingDirectory`. The spawned process must see both, and a
     /// connection entry of the same name (placed after) must win.
@@ -2425,7 +2424,7 @@ mod tests {
         );
     }
 
-    /// Regression for CORE-020. When a connected `LocalShell` is dropped WITHOUT
+    /// Regression test. When a connected `LocalShell` is dropped WITHOUT
     /// a graceful `disconnect()` — a panic between spawn and store, an early `?`
     /// return, or a manager that forgets — the child process must still be killed
     /// by the `Drop` guard on `ConnectedState`, so the OS resource never leaks.
@@ -2444,7 +2443,7 @@ mod tests {
 
         assert!(
             killed.load(Ordering::SeqCst),
-            "Drop must kill the child best-effort when disconnect() was skipped (CORE-020)"
+            "Drop must kill the child best-effort when disconnect() was skipped"
         );
         assert_eq!(
             kill_count.load(Ordering::SeqCst),
@@ -2453,7 +2452,7 @@ mod tests {
         );
     }
 
-    /// Double-teardown guard for CORE-020. A graceful `disconnect()` already
+    /// Double-teardown guard. A graceful `disconnect()` already
     /// kills the child; the subsequent drop of the taken `ConnectedState` must
     /// NOT kill again. Asserting the kill count stays at 1 across disconnect +
     /// drop proves the guard (`disconnected` flag) makes Drop a no-op on the
@@ -2695,7 +2694,7 @@ mod tests {
         shell.disconnect().await.ok();
     }
 
-    /// Regression for CORE-016. The PTY reader thread must NOT hold the
+    /// Regression test. The PTY reader thread must NOT hold the
     /// `output_tx` mutex while parked in `blocking_send` under backpressure
     /// (a full output channel with a slow/absent consumer). If it did, any
     /// other path needing that lock — teardown clearing the sender, or a
@@ -2758,7 +2757,7 @@ mod tests {
         assert!(
             acquired,
             "output_tx must be acquirable while the reader is parked in \
-             blocking_send — the lock must not be held across the send (CORE-016)"
+             blocking_send — the lock must not be held across the send"
         );
 
         // Teardown: dropping the receiver unblocks the parked send, and

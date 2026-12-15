@@ -197,7 +197,7 @@ pub enum PluginPackageError {
     },
 
     /// The manifest maps a target triple to a library path the archive does not
-    /// contain (PLG-011).
+    /// contain.
     #[error("plugin package maps platform `{triple}` to `{path}`, which is not in the package")]
     MissingPlatformLibrary {
         /// The target triple whose library is missing.
@@ -207,7 +207,7 @@ pub enum PluginPackageError {
     },
 
     /// The package is well-formed but ships no native library for this host's
-    /// platform (PLG-011), so it cannot be installed here.
+    /// platform, so it cannot be installed here.
     #[error(
         "plugin `{id}` is not available for this platform ({host}); it ships native libraries \
          for: {available}"
@@ -222,7 +222,7 @@ pub enum PluginPackageError {
     },
 }
 
-/// Refuse a multi-platform package (PLG-011) that carries no native library for
+/// Refuse a multi-platform package that carries no native library for
 /// this host's target triple, with a clear "not available for this platform"
 /// error. Legacy single-platform packages (no `libraries` map) and packages
 /// without a native backend always pass: their platform is not declared by
@@ -314,8 +314,8 @@ fn validate_package_with_limits(
     let manifest = parse_manifest(&manifest_json)?;
     manifest.validate()?;
 
-    // Every platform library the manifest maps must be a file in the archive
-    // (PLG-011), so a fat package can never name a library it does not carry.
+    // Every platform library the manifest maps must be a file in the archive,
+    // so a fat package can never name a library it does not carry.
     if let Some(backend) = &manifest.extensions.terminal_backend {
         for (triple, path) in &backend.libraries {
             let present = archive.by_name(path).map(|e| e.is_file()).unwrap_or(false);

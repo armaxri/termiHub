@@ -22,20 +22,19 @@ pub const DEFAULT_SSH_CONNECT_TIMEOUT_SECS: u64 = 45;
 /// configure its own `keepaliveIntervalSecs`. russh sends a keepalive request
 /// this often on an otherwise idle session so a half-open transport is detected
 /// promptly. Preserves the historical hardcoded 30 s the SSH backend used before
-/// the interval became configurable (PROD-024).
+/// the interval became configurable.
 pub const DEFAULT_SSH_KEEPALIVE_INTERVAL_SECS: u64 = 30;
 
 /// Default number of consecutive unanswered SSH keepalives tolerated before the
 /// session is torn down, when a connection does not configure its own
 /// `keepaliveMaxCount`. Preserves the historical hardcoded 3 the SSH backend used
-/// before it became configurable (PROD-024).
+/// before it became configurable.
 pub const DEFAULT_SSH_KEEPALIVE_MAX_COUNT: u32 = 3;
 
 /// Default telnet connect timeout (seconds) when a connection does not configure
 /// its own `connectTimeoutSecs`. Bounds how long a connect to an unreachable
 /// telnet host may block before failing. Preserves the historical hardcoded 10 s
-/// budget the telnet backend used before the timeout became configurable
-/// (PARITY-006).
+/// budget the telnet backend used before the timeout became configurable.
 pub const DEFAULT_TELNET_CONNECT_TIMEOUT_SECS: u64 = 10;
 
 /// Default FTP connect timeout (seconds) when a connection does not configure its
@@ -383,7 +382,7 @@ pub enum ContainerRuntime {
 /// execs an interactive shell into a container the user already started
 /// (identified by [`DockerConfig::existing_container`]) — the image is not pulled,
 /// no container is created, and the container is never stopped or removed on
-/// disconnect (PROD-016). [`Compose`](ContainerMode::Compose) is like
+/// disconnect. [`Compose`](ContainerMode::Compose) is like
 /// `Existing`, but names a Docker Compose service
 /// ([`DockerConfig::compose_service`]) that is resolved to that service's
 /// running container at connect time (#3784), so a recreate or scale change
@@ -471,10 +470,10 @@ impl Default for DockerConfig {
 ///
 /// Core only uses the inline connection fields here. A hop sourced from a saved
 /// connection (referenced by `connection_id`) is resolved to these inline values
-/// by the desktop layer *before* the config reaches core (Phase 4) — `connection_id`
+/// by the desktop layer *before* the config reaches core — `connection_id`
 /// is carried only so the stored config round-trips.
 ///
-/// The TypeScript DTO is generated from this struct via ts-rs (audit DUP-030).
+/// The TypeScript DTO is generated from this struct via ts-rs.
 /// The `skip_serializing_if` fields are absent (not `null`) on the wire, so they
 /// are emitted as optional `field?: T`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -613,12 +612,12 @@ pub struct SshConfig {
     /// SSH-level keepalive interval (seconds). `None` falls back to
     /// [`DEFAULT_SSH_KEEPALIVE_INTERVAL_SECS`] (30 s), the value the backend used
     /// before this became configurable, so existing saved connections are
-    /// unchanged (PROD-024). Omitted from the serialized form when unset.
+    /// unchanged. Omitted from the serialized form when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keepalive_interval_secs: Option<u64>,
     /// Number of consecutive unanswered SSH keepalives tolerated before the
     /// session is torn down. `None` falls back to
-    /// [`DEFAULT_SSH_KEEPALIVE_MAX_COUNT`] (3) (PROD-024). Omitted from the
+    /// [`DEFAULT_SSH_KEEPALIVE_MAX_COUNT`] (3). Omitted from the
     /// serialized form when unset so existing saved connections stay byte-stable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keepalive_max_count: Option<u32>,
@@ -847,7 +846,7 @@ pub struct TelnetConfig {
     /// Maximum time (seconds) to wait for the TCP connect before failing. `None`
     /// falls back to [`DEFAULT_TELNET_CONNECT_TIMEOUT_SECS`]. Named and shaped to
     /// match [`SshConfig::connect_timeout_secs`] so the connect-timeout surface
-    /// is consistent across backends (PARITY-006). Omitted from the serialized
+    /// is consistent across backends. Omitted from the serialized
     /// form when unset, so existing saved connections stay byte-stable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connect_timeout_secs: Option<u64>,
@@ -865,8 +864,7 @@ impl Default for TelnetConfig {
 
 impl TelnetConfig {
     /// Connect timeout, falling back to the default when unset. Mirrors
-    /// [`SshConfig::connect_timeout`] so all backends expose the same accessor
-    /// (PARITY-006).
+    /// [`SshConfig::connect_timeout`] so all backends expose the same accessor.
     pub fn connect_timeout(&self) -> Duration {
         Duration::from_secs(
             self.connect_timeout_secs
@@ -946,7 +944,7 @@ pub struct FtpConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial_directory: Option<String>,
     /// Connect timeout in seconds, under the unified `connectTimeoutSecs` name
-    /// shared with SSH/telnet (PARITY-006, #2901). The historical FTP key
+    /// shared with SSH/telnet (#2901). The historical FTP key
     /// `timeoutSecs` is still accepted on read (alias) so settings saved by
     /// older builds keep loading; only the unified key is written. A bag with
     /// both keys must be normalized first
@@ -966,7 +964,7 @@ pub struct FtpConfig {
     /// keepalive shared by the SSH/telnet stream backends
     /// (`crate::net::TcpKeepalivePolicy`): idle FTP control connections are
     /// commonly dropped by servers, so a protocol-level probe is required. See
-    /// the per-backend liveness policy documented in `crate::net` (PARITY-012).
+    /// the per-backend liveness policy documented in `crate::net`.
     #[serde(default = "default_ftp_keep_alive_secs")]
     pub keep_alive_secs: u64,
     /// When set, the plain-FTP insecure-connection warning is suppressed for
@@ -999,7 +997,7 @@ impl Default for FtpConfig {
 impl FtpConfig {
     /// Connect timeout as a [`Duration`]. Named to match
     /// [`SshConfig::connect_timeout`] / [`TelnetConfig::connect_timeout`] so all
-    /// backends expose the same accessor (PARITY-006).
+    /// backends expose the same accessor.
     pub fn connect_timeout(&self) -> Duration {
         Duration::from_secs(self.connect_timeout_secs)
     }
@@ -1084,7 +1082,7 @@ impl SshConfig {
     /// environment value, leaking it into the credential sent to the remote
     /// host — an env-var exfiltration channel against a malicious server.
     /// `key_path` is a *path* to a key file, not the key itself, so it still
-    /// expands. (CORE-031 / SEC-001 / PER-007.)
+    /// expands.
     pub fn expand(mut self) -> Self {
         self.host = expand_config_value(&self.host);
         self.username = expand_config_value(&self.username);
@@ -1647,7 +1645,7 @@ mod tests {
         assert!(cfg.working_directory.is_none());
         assert!(cfg.remove_on_exit);
         assert!(cfg.env.is_empty());
-        // Back-compat: default mode creates a fresh container (PROD-016).
+        // Back-compat: default mode creates a fresh container.
         assert_eq!(cfg.container_mode, ContainerMode::New);
         assert!(cfg.existing_container.is_none());
     }
@@ -1672,8 +1670,8 @@ mod tests {
 
     #[test]
     fn docker_config_omits_container_mode_defaults_to_new() {
-        // A stored config from before PROD-016 has neither field; it must
-        // deserialize as the new-container mode so it behaves exactly as before.
+        // A stored config without either field must deserialize as the
+        // new-container mode.
         let json = r#"{"image":"alpine"}"#;
         let cfg: DockerConfig = serde_json::from_str(json).unwrap();
         assert_eq!(cfg.container_mode, ContainerMode::New);
@@ -1899,7 +1897,7 @@ mod tests {
         assert_eq!(back.connect_timeout_secs, Some(20));
     }
 
-    // --- PARITY-006: unified connect-timeout across backends ---
+    // --- Unified connect-timeout across backends ---
 
     #[test]
     fn telnet_connect_timeout_defaults_when_unset() {
@@ -2069,7 +2067,7 @@ mod tests {
         assert!(back.forward_agent);
     }
 
-    // --- configurable keepalive tests (PROD-024) ---
+    // --- configurable keepalive tests ---
 
     #[test]
     fn ssh_config_keepalive_roundtrip() {
@@ -2307,7 +2305,7 @@ mod tests {
         });
     }
 
-    // --- secret fields must NOT be env/tilde-expanded (CORE-031 / SEC-001 / PER-007) ---
+    // --- secret fields must NOT be env/tilde-expanded ---
     //
     // A password is opaque secret material: `$`, `${VAR}`, and a leading `~` are
     // all valid password characters and must survive `expand()` byte-for-byte.
@@ -2664,7 +2662,7 @@ mod tests {
         assert_eq!(cfg.connect_timeout_secs, 45);
     }
 
-    // --- PARITY-006: FTP connect-timeout back-compat + unified-name alias ---
+    // --- FTP connect-timeout back-compat + unified-name alias ---
 
     #[test]
     fn ftp_config_legacy_timeout_secs_still_loads() {

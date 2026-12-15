@@ -41,7 +41,7 @@ struct TrackingState {
 }
 
 /// Tower middleware that tracks active and total HTTP connections and records
-/// one access-log entry per request (PROD-034).
+/// one access-log entry per request.
 ///
 /// The entry is finalised when the response body is fully streamed (or
 /// dropped), so it carries the real byte count and the time to the last byte;
@@ -150,7 +150,7 @@ impl PendingAccess {
 }
 
 /// Response body wrapper that counts streamed bytes and records the request's
-/// access-log entry when the body ends or is dropped (PROD-034).
+/// access-log entry when the body ends or is dropped.
 struct LoggedBody {
     inner: Body,
     finished: bool,
@@ -200,7 +200,7 @@ impl Drop for LoggedBody {
     }
 }
 
-/// State shared with the Basic-auth middleware (PROD-0035).
+/// State shared with the Basic-auth middleware.
 #[derive(Clone)]
 struct AuthState {
     /// The credentials a request must present.
@@ -208,7 +208,7 @@ struct AuthState {
     /// Pre-rendered `WWW-Authenticate` header value naming the server's realm.
     challenge: HeaderValue,
     /// Failed-login throttle shared by every connection of this server run
-    /// (#4399), keyed by client IP like the FTP server's (CORE2-003).
+    /// (#4399), keyed by client IP like the FTP server's.
     throttle: Arc<LoginThrottle>,
 }
 
@@ -217,7 +217,7 @@ struct AuthState {
 #[derive(Clone, Copy)]
 struct AuthThrottled;
 
-/// Tower middleware enforcing optional HTTP Basic authentication (PROD-0035).
+/// Tower middleware enforcing optional HTTP Basic authentication.
 ///
 /// A request whose `Authorization: Basic` credentials match is passed through
 /// untouched; any other request (missing, malformed, or wrong credentials) is
@@ -328,8 +328,8 @@ fn decode_basic_credentials(headers: &HeaderMap) -> Option<(String, String)> {
 /// Entity-encodes the five HTML-significant characters (`& < > " '`) so an
 /// attacker-controlled filename or reflected request path — e.g. a file literally
 /// named `"><img src=x onerror=alert(1)>`, a legal name on Unix — cannot break out
-/// of the `href` attribute or the surrounding markup and inject script
-/// (SEC-007 / CORE-025). `&` is replaced first (it is the escape introducer) so
+/// of the `href` attribute or the surrounding markup and inject script.
+/// `&` is replaced first (it is the escape introducer) so
 /// already-escaped output is never double-mangled beyond the intended entities.
 fn html_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
@@ -351,7 +351,7 @@ fn html_escape(input: &str) -> String {
 /// The name is HTML-escaped before it is interpolated into both the `href`
 /// attribute and the anchor text, so a hostile filename (e.g. one literally
 /// named `<img src=x onerror=alert(1)>`, a legal name on Unix) cannot inject
-/// HTML into the generated listing (SEC-007 / CORE-025). Directories get a
+/// HTML into the generated listing. Directories get a
 /// trailing `/`. Kept as a pure `&str` -> `String` function so the escaping
 /// can be exercised in tests without creating real (and, on Windows, illegal)
 /// files on disk.
@@ -462,7 +462,7 @@ fn requested_path(root: &std::path::Path, url_path: &str) -> Option<PathBuf> {
     Some(path)
 }
 
-/// Confinement gate in front of the file service (#7315, audit SEC-04).
+/// Confinement gate in front of the file service (#7315).
 ///
 /// [`ServeDir`] opens the requested path and follows symbolic links, so a link
 /// in the shared folder that points outside it would be served. The gate
@@ -494,7 +494,7 @@ async fn confine_to_root(
 /// directories. Index-file auto-serving is disabled so directories always render
 /// the generated listing. When disabled, only [`ServeDir`] is used.
 ///
-/// When `auth` is `Some`, a Basic-auth gate (PROD-0035) is mounted in front of
+/// When `auth` is `Some`, a Basic-auth gate is mounted in front of
 /// the file service, challenging every request with the `realm`-named
 /// `WWW-Authenticate` header until valid credentials are supplied; `None` leaves
 /// the server unauthenticated exactly as before. The auth gate sits *inside* the
@@ -545,7 +545,7 @@ fn build_router(
 /// The function must be called from within a dedicated std thread that builds
 /// its own tokio runtime. `ready` is signalled exactly once as soon as the
 /// listening socket is bound (or if binding fails), so the manager only reports
-/// `Running` after the bind is confirmed (GAP G3, #1145).
+/// `Running` after the bind is confirmed (#1145).
 pub fn start_http_server(
     config: &EmbeddedServerConfig,
     shutdown: ShutdownSignal,
@@ -565,7 +565,7 @@ pub fn start_http_server(
 
     let root = PathBuf::from(&config.root_directory);
     let directory_listing = config.directory_listing.unwrap_or(false);
-    // Optional Basic auth (PROD-0035): `None` serves unauthenticated as before.
+    // Optional Basic auth: `None` serves unauthenticated as before.
     // The realm shown in the browser prompt is the server's display name.
     let auth = config.http_auth.clone();
     let realm = config.name.clone();
@@ -610,7 +610,7 @@ pub fn start_http_server(
 
         // The capped accept loop (#4399) attaches each request's peer address
         // as connect info for the access log and the login throttle, and stops
-        // on the shutdown signal without polling (WA-RS-001).
+        // on the shutdown signal without polling.
         serve::serve(listener, router, limits, stats, shutdown).await;
         Ok(())
     })
@@ -628,8 +628,8 @@ mod tests {
         router_with_hello_auth(directory_listing, None)
     }
 
-    /// As [`router_with_hello`], but with optional Basic-auth credentials mounted
-    /// (PROD-0035). The realm is a fixed test string.
+    /// As [`router_with_hello`], but with optional Basic-auth credentials mounted.
+    /// The realm is a fixed test string.
     fn router_with_hello_auth(
         directory_listing: bool,
         auth: Option<HttpBasicAuth>,
@@ -748,7 +748,7 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
-    // ─── HTTP Basic auth (PROD-0035) ────────────────────────────────────────
+    // ─── HTTP Basic auth ────────────────────────────────────────────────────
 
     /// With auth configured, a request carrying no credentials is challenged
     /// with `401` and a `WWW-Authenticate: Basic realm="…"` header.
@@ -919,7 +919,7 @@ mod tests {
         );
     }
 
-    // ─── Access log (PROD-034) ──────────────────────────────────────────────
+    // ─── Access log ─────────────────────────────────────────────────────────
 
     #[tokio::test]
     async fn access_log_records_successful_download() {
@@ -1087,7 +1087,7 @@ mod tests {
         assert_eq!(html_escape("hello.txt"), "hello.txt");
     }
 
-    /// SEC-007 / CORE-025 regression: a hostile filename must be HTML-escaped in
+    /// Regression: a hostile filename must be HTML-escaped in
     /// the generated directory listing so it cannot inject a live tag.
     ///
     /// This exercises the listing-entry renderer directly with a synthetic name
@@ -1123,7 +1123,7 @@ mod tests {
         );
     }
 
-    /// WA-RS-001 / CORE-001 regression: triggering the shutdown signal must stop
+    /// Regression: triggering the shutdown signal must stop
     /// the running server promptly via the event-driven path, not after the old
     /// fixed 100 ms poll interval.
     ///
@@ -1184,7 +1184,7 @@ mod tests {
         );
     }
 
-    /// SEC-007 regression: the reflected request path must be HTML-escaped in the
+    /// Regression: the reflected request path must be HTML-escaped in the
     /// `<title>`/`<h1>` so a crafted URL cannot reflect script into the page.
     #[test]
     fn directory_listing_escapes_reflected_url_path() {
@@ -1201,7 +1201,7 @@ mod tests {
         );
     }
 
-    // ── #7315: the served folder is the limit, links included (SEC-04) ─────────
+    // ── #7315: the served folder is the limit, links included ──────────────────
 
     /// A router over `shared/`, with a secret next to it (`outside/secret.txt`)
     /// and, in the root, a link to that file (`leak.txt`), a link to its folder

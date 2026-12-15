@@ -141,7 +141,7 @@ impl DynamicForwarder {
     }
 
     /// Stop the forwarder: abort the accept task, and with it every relay it
-    /// started, so established connections close too (#7297, REL-20).
+    /// started, so established connections close too (#7297).
     pub fn stop(&mut self) {
         if let Some(handle) = self.task_handle.take() {
             handle.abort();
@@ -609,7 +609,7 @@ mod tests {
 
     #[tokio::test]
     async fn ipv6_connect_parses_target_and_relays() {
-        // Regression for #4337 (LIBBE2-001): ATYP 0x04 used to be rejected.
+        // Regression for #4337: ATYP 0x04 used to be rejected.
         let (forwarder, mut client, targets) = start_and_connect(EchoChannelOpener::new()).await;
         greet_no_auth(&mut client).await;
 

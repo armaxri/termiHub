@@ -1,4 +1,4 @@
-//! Tests for multi-platform package building (PLG-011).
+//! Tests for multi-platform package building.
 
 use std::collections::BTreeMap;
 use std::fs;

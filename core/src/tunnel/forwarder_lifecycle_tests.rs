@@ -1,5 +1,5 @@
-//! A forwarder outlives a failed `accept()` (REL-19), and its stop closes
-//! the connections it is relaying (REL-20), both part of #7297.
+//! A forwarder outlives a failed `accept()`, and its stop closes
+//! the connections it is relaying, both part of #7297.
 
 use std::sync::atomic::AtomicUsize;
 use std::time::Duration;

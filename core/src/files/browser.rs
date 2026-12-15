@@ -106,7 +106,7 @@ pub trait FileBrowser: Send {
     ///
     /// This is a same-backend copy only — both paths live on the connection this
     /// browser serves. Cross-backend / remote↔remote copy is a separate transport
-    /// concern handled by the transfer subsystem (PROD-0013), not this method.
+    /// concern handled by the transfer subsystem, not this method.
     /// Directories are copied recursively; the entry kind is self-detected via
     /// `stat`, so callers pass no `is_directory` flag (matching `delete`).
     ///

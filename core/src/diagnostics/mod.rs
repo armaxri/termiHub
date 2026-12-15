@@ -1,4 +1,4 @@
-//! Local-only crash diagnosability (OBS-010).
+//! Local-only crash diagnosability.
 //!
 //! termiHub never phones home. When something goes wrong, the evidence stays on
 //! the user's machine: a bounded directory of redacted crash reports, plus the

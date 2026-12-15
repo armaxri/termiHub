@@ -71,9 +71,9 @@ const DEFAULT_PORT: u16 = 23;
 /// **rejected** rather than silently rewritten: the numeric branch uses a
 /// checked [`u16::try_from`] instead of a wrapping `as` cast, so a numeric
 /// `70000` falls back to the default exactly as the string `"70000"` already
-/// did — the two branches now agree (#2916, the `as`-cast half of ERR-010).
+/// did — the two branches now agree (#2916).
 /// Previously `n as u16` truncated (`65536` → `0`, `70000` → `4464`), silently
-/// targeting the wrong port. Mirrors the SSH backend's CORE-006 fix.
+/// targeting the wrong port. Mirrors the SSH backend's fix.
 fn parse_port_setting(port: Option<&serde_json::Value>) -> u16 {
     port.and_then(|v| {
         v.as_u64()
@@ -121,7 +121,7 @@ struct ConnectedState {
 }
 
 impl Drop for ConnectedState {
-    /// Best-effort synchronous teardown for CORE-020: guarantees the reader
+    /// Best-effort synchronous teardown: guarantees the reader
     /// thread is stopped and the TCP socket is shut down even when the connected
     /// state is dropped WITHOUT a graceful
     /// [`disconnect()`](ConnectionType::disconnect) — a panic between spawn and
@@ -378,7 +378,7 @@ fn parse_session_options(settings: &serde_json::Value) -> SessionOptions {
 /// blocking thread and is raced against cancellation (`biased`, so an
 /// already-cancelled token wins immediately), returning the shared
 /// [`connect_cancelled`](super::connect_cancelled) error promptly instead of
-/// blocking until the connect timeout (PARITY-007). A cancelled connect leaves
+/// blocking until the connect timeout. A cancelled connect leaves
 /// the orphaned blocking task to finish and drop its socket on its own.
 async fn connect_tcp_cancellable(
     host: String,
@@ -540,7 +540,7 @@ impl ConnectionType for Telnet {
     }
 
     /// Connect, aborting the (blocking) DNS-resolve + TCP-connect promptly when
-    /// `cancel` fires instead of waiting out the connect timeout (PARITY-007).
+    /// `cancel` fires instead of waiting out the connect timeout.
     /// Nothing is stored on `self` until the connect fully succeeds. When
     /// `cancel` is `None` the connect runs inline exactly as before.
     async fn connect_cancellable(
@@ -586,7 +586,7 @@ impl ConnectionType for Telnet {
         // Resolve the host via DNS before connecting. `connect_timeout` requires
         // an already-resolved `SocketAddr`, so a hostname (`router.local`,
         // `bbs.example.com`) must be resolved first — a bare IP-literal parse
-        // would reject every hostname (CORE-015).
+        // would reject every hostname.
         connect_progress::report(
             ConnectStage::Resolve,
             Some(format!("Resolving {}", config.host)),
@@ -673,7 +673,7 @@ impl ConnectionType for Telnet {
         if let Some(mut state) = self.state.take() {
             // Mark the graceful path so the `Drop` guard on `state` (which runs
             // when it goes out of scope at the end of this block) does not shut
-            // the socket down a second time (CORE-020 double-teardown guard).
+            // the socket down a second time (double-teardown guard).
             state.disconnected = true;
             state.alive.store(false, Ordering::SeqCst);
             // Shut down the socket to unblock the reader thread.

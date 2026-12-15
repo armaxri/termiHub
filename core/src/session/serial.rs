@@ -179,7 +179,7 @@ fn classify_open_error(err: &std::io::Error) -> SerialOpenError {
 /// The OS error *message* is localized to the display language (on Windows it
 /// comes from `FormatMessage`; e.g. "Access is denied" → "Zugriff verweigert"
 /// on German Windows), so matching English substrings silently misclassifies on
-/// non-English systems (I18N-007). Instead this prefers locale-invariant
+/// non-English systems. Instead this prefers locale-invariant
 /// signals, best first:
 ///
 /// 1. The **raw OS error code** — errno on Unix, `GetLastError` on Windows,
@@ -189,7 +189,7 @@ fn classify_open_error(err: &std::io::Error) -> SerialOpenError {
 ///    `ERROR_ACCESS_DENIED` (5), which std maps to `PermissionDenied`. Standard
 ///    users have no per-port ACL problem on COM ports, so for a serial open
 ///    that code means exclusive use in practice and is classified as
-///    [`SerialOpenError::Busy`] (WA-RS2-002, #4368).
+///    [`SerialOpenError::Busy`] (#4368).
 /// 2. [`std::io::ErrorKind`] — already normalized by the standard library.
 /// 3. English-substring matching, kept **only** as a last-resort fallback for
 ///    the "busy" / "not found" cases when there is neither an OS code nor a
@@ -357,9 +357,9 @@ fn open_error(config: &ParsedSerialConfig, e: &std::io::Error) -> SessionError {
     }
 
     // Classify by locale-invariant signals (ErrorKind / raw OS code) rather
-    // than the localized OS message text (I18N-007), and carry the result as
+    // than the localized OS message text, and carry the result as
     // a typed kind so the UI picks its (localized) remediation hint from the
-    // kind rather than from this text (I18N-009). The message therefore
+    // kind rather than from this text. The message therefore
     // states only the fact — no appended remediation clause to split off.
     let port = &config.port;
     match classify_open_error(e) {
@@ -1266,7 +1266,7 @@ mod tests {
 
     // --- open_serial_port tests ------------------------------------------
 
-    /// A missing port surfaces the typed `NotFound` kind (I18N-009), and the
+    /// A missing port surfaces the typed `NotFound` kind, and the
     /// message states only the fact — the remediation lives in the UI hint.
     #[cfg(unix)]
     #[test]
@@ -1313,8 +1313,8 @@ mod tests {
     // --- classify_open_error tests ---------------------------------------
     //
     // The classifier must bucket a failed open by locale-invariant signals
-    // (io::ErrorKind + raw OS error code), NOT by the localized OS message text
-    // (I18N-007). Errors built via `from_raw_os_error` carry only the numeric
+    // (io::ErrorKind + raw OS error code), NOT by the localized OS message text.
+    // Errors built via `from_raw_os_error` carry only the numeric
     // code — their `Display` string is the OS's own (localized) strerror — so a
     // correct classification of these proves the mapping does not depend on
     // English text.
@@ -1362,7 +1362,7 @@ mod tests {
         assert_eq!(classify_code(3, win), SerialOpenError::NotFound);
     }
 
-    /// WA-RS2-002 (#4368): a COM port held open by another process fails
+    /// #4368: a COM port held open by another process fails
     /// `CreateFile` with ERROR_ACCESS_DENIED (5), which std maps to
     /// `ErrorKind::PermissionDenied`. The raw code must win over that kind so
     /// the user sees "in use", not "permission denied".

@@ -1,4 +1,4 @@
-//! Plugin settings migration on update (PROD-051 / PLG-012).
+//! Plugin settings migration on update.
 //!
 //! A plugin's user settings live in the host's `plugin-settings.json`, keyed by
 //! plugin id and then by the setting names the manifest declares under

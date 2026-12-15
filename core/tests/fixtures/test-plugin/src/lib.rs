@@ -18,7 +18,7 @@
 //!   default), so a `--no-default-features` build omits it and exercises the
 //!   loader's missing-symbol path.
 //! * `TERMIHUB_TEST_PLUGIN_RUSTC` / `TERMIHUB_TEST_PLUGIN_PANIC` override the
-//!   build toolchain reported in `PluginInfo` (ABI 1.1, PLG-013), to simulate a
+//!   build toolchain reported in `PluginInfo` (ABI 1.1), to simulate a
 //!   plugin built with another compiler or panic strategy.
 //! * The `abi-1-0` feature builds a faithful **ABI 1.0** plugin: it reports
 //!   ABI 1.0, writes only the frozen 1.0 `PluginInfo` prefix (no toolchain
@@ -26,7 +26,7 @@
 //!   before #3576.
 //! * The `context` probe (ABI 1.1 builds) reports the host context it received
 //!   and logs through it; writing `?cancelled` to such a session reports the
-//!   cancellation flag (PLG-014).
+//!   cancellation flag.
 //! * The `crash-commands` feature adds input commands that misbehave on
 //!   purpose, for the out-of-process isolation tests (#4184): see
 //!   [`crash_command`].
@@ -683,7 +683,7 @@ pub unsafe extern "C" fn termihub_plugin_create_backend(
         std::thread::sleep(std::time::Duration::from_millis(cfg.stall_create_ms));
     }
     if cfg.probe == "settings" {
-        // Report the plugin-level settings the host delivered (PLG-008) as a
+        // Report the plugin-level settings the host delivered as a
         // single line, so a test can assert they crossed the real ABI boundary.
         let settings_json = if config.is_null() {
             ""

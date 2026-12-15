@@ -4,7 +4,7 @@
 //! returning [`SystemStats`] for the machine the process runs on. It is shared
 //! by the agent (self-monitoring, `host = "self"`) and the desktop's
 //! [`LocalMonitoringProvider`](crate::monitoring::LocalMonitoringProvider) so a
-//! locally-run session can surface system stats without an agent (PROD-0022).
+//! locally-run session can surface system stats without an agent.
 //!
 //! Cross-platform: `sysinfo` presents a uniform API on Linux, macOS, Windows,
 //! and every other platform it supports, so no `#[cfg]` gating is needed here.

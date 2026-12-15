@@ -1,5 +1,5 @@
 //! SSH `keyboard-interactive` authentication (RFC 4256) — OTP / 2FA / PAM
-//! challenge prompts answered through an in-app dialog (#3371, PARITY-010).
+//! challenge prompts answered through an in-app dialog (#3371).
 //!
 //! ## When it runs
 //!

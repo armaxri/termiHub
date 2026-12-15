@@ -1,4 +1,4 @@
-//! Local-machine process listing + termination via `sysinfo` (PROD-0028).
+//! Local-machine process listing + termination via `sysinfo`.
 //!
 //! [`LocalProcessManager`] implements [`ProcessManager`] for the machine the
 //! process runs on. It is used by the desktop's local-shell backend and by the

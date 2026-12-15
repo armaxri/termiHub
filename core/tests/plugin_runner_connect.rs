@@ -1,5 +1,5 @@
 //! Plugin connect / disconnect run off the async runtime's worker threads and
-//! honour the connect cancel token (#4323, audit finding CORE2-001).
+//! honour the connect cancel token (#4323).
 //!
 //! A plugin's `create_backend` runs in its sandboxed runner (ADR-19) and may
 //! take seconds (it connects to its device); the host waits for the answer.

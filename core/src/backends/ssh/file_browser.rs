@@ -386,7 +386,7 @@ impl SftpTransferChannel {
     }
 
     /// Open an existing remote file for streaming reads, seeked to `offset`
-    /// (the resume source for a download, PROD-0012).
+    /// (the resume source for a download).
     ///
     /// Opens read-only and positions the file pointer at `offset` so the copy
     /// loop reads only the not-yet-fetched tail. `offset == 0` is equivalent to
@@ -407,8 +407,7 @@ impl SftpTransferChannel {
     }
 
     /// Open a remote file for streaming writes at `offset`, **without
-    /// truncating** an existing partial (the resume destination for an upload,
-    /// PROD-0012).
+    /// truncating** an existing partial (the resume destination for an upload).
     ///
     /// Opens with `CREATE | WRITE` (never `TRUNCATE`) and seeks to `offset`, so
     /// a resumed upload writes to byte `offset` onward and preserves the bytes
@@ -438,7 +437,7 @@ impl SftpTransferChannel {
     }
 
     /// Best-effort size (in bytes) of a remote file via SFTP `stat`, used to
-    /// byte-verify a resume offset before appending (PROD-0012).
+    /// byte-verify a resume offset before appending.
     ///
     /// Returns `None` when the size is unavailable or the file does not exist,
     /// so the caller treats an un-stattable destination as "cannot trust the
@@ -472,8 +471,8 @@ impl SftpTransferChannel {
     }
 
     /// Best-effort identity (size + mtime) of a remote file via SFTP `stat`, used
-    /// to detect a **source** that changed between resumed attempts (PARITY-004,
-    /// #3567). `None` when the file is absent or reports no size, so the caller
+    /// to detect a **source** that changed between resumed attempts
+    /// (#3567). `None` when the file is absent or reports no size, so the caller
     /// cannot trust a resume against it and restarts from zero.
     pub async fn remote_fingerprint(&self, path: &str) -> Option<SourceFingerprint> {
         let meta = self.sftp.metadata(path).await.ok()?;
@@ -532,7 +531,7 @@ impl FileBrowser for SftpFileBrowser {
         let state = guard.as_ref().ok_or_else(not_connected)?;
 
         // Reject an oversized file up front so a multi-GB / hostile file is never
-        // streamed into memory (CORE-013). `stat` may not report a size (returns
+        // streamed into memory. `stat` may not report a size (returns
         // `None`), in which case the bounded read below is the backstop.
         if let Ok(meta) = state.sftp.metadata(path).await {
             if let Some(size) = meta.size {
@@ -741,7 +740,7 @@ impl FileBrowser for SftpFileBrowser {
 
         // Same-backend server-side copy: stream the bytes over this SFTP session.
         // Cross-backend / remote↔remote copy is the transfer subsystem's job
-        // (PROD-0013) and is deliberately not routed here.
+        // and is deliberately not routed here.
         let src_is_dir = state
             .sftp
             .metadata(src)

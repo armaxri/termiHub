@@ -3,8 +3,8 @@
 //!
 //! Wraps an [`AtomicBool`] (so synchronous pollers can still cheaply check the
 //! flag) with a [`tokio::sync::Notify`] so an async listener can *await* shutdown
-//! and wake the instant it is triggered — no busy-poll, no fixed latency
-//! (WA-RS-001 / CORE-001). All three servers await [`ShutdownSignal::wait`]: HTTP
+//! and wake the instant it is triggered — no busy-poll, no fixed latency.
+//! All three servers await [`ShutdownSignal::wait`]: HTTP
 //! inside its `with_graceful_shutdown` closure, FTP in its `select!` against the
 //! listener, and TFTP in every `select!` around a socket receive (accept loop and
 //! each in-flight transfer) — none of them sleeps in a fixed-interval loop.

@@ -1,4 +1,4 @@
-//! The unified **connect-timeout** connection setting (PARITY-006, #2901).
+//! The unified **connect-timeout** connection setting (#2901).
 //!
 //! Every connection type with a configurable connect timeout exposes it under
 //! **one** settings key, [`CONNECT_TIMEOUT_KEY`] (`"connectTimeoutSecs"`) — SSH,

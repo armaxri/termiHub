@@ -94,8 +94,8 @@ pub struct Docker {
     /// Shared (`Arc`) so [`monitoring_handle`](ConnectionType::monitoring_handle)
     /// can hand it out — the agent's session daemon runs it (#3871).
     monitoring_provider: Option<Arc<ExecMonitoringProvider>>,
-    /// Process manager (list / kill via `docker exec`), created on connect
-    /// (PROD-0028). Held in an `Arc` so [`process_manager`](ConnectionType::process_manager)
+    /// Process manager (list / kill via `docker exec`), created on connect.
+    /// Held in an `Arc` so [`process_manager`](ConnectionType::process_manager)
     /// hands out an owned clone.
     process_manager: Option<Arc<ExecProcessManager>>,
 }
@@ -111,7 +111,7 @@ struct ConnectedState {
     /// Whether this session owns the container's lifecycle. `true` for a
     /// container this connect created ([`ContainerMode::New`]); `false` when the
     /// session merely exec'd into a user-provided running container
-    /// ([`ContainerMode::Existing`], PROD-016). When `false` the container is
+    /// ([`ContainerMode::Existing`]). When `false` the container is
     /// NEVER stopped or removed on disconnect/drop — it belongs to the user.
     manage_container: bool,
     /// Whether to remove the container on disconnect. Only honoured when
@@ -165,7 +165,7 @@ async fn teardown_container(client: &bollard::Docker, container_id: &str, remove
 }
 
 impl Drop for ConnectedState {
-    /// Best-effort teardown for CORE-020: guarantees the container is stopped
+    /// Best-effort teardown: guarantees the container is stopped
     /// (and removed when `remove_on_exit`) even when the connected state is
     /// dropped WITHOUT a graceful [`disconnect()`](ConnectionType::disconnect) —
     /// a panic/early-return before it could run, or a manager that forgets.
@@ -180,7 +180,7 @@ impl Drop for ConnectedState {
     /// panic; full container teardown then remains
     /// [`disconnect()`](ConnectionType::disconnect)'s job (the graceful path).
     /// The started-then-failed-connect leak window is already closed separately
-    /// by [`cleanup_container`] (CORE-009).
+    /// by [`cleanup_container`].
     ///
     /// When [`disconnect()`](ConnectionType::disconnect) already ran it set
     /// `disconnected = true` and this is a no-op, so the container is never torn
@@ -192,7 +192,7 @@ impl Drop for ConnectedState {
         self.alive.store(false, Ordering::SeqCst);
 
         // A container the user owns (exec-into-existing) is never torn down — we
-        // only exec'd into it, we did not create it (PROD-016). Signal the reader
+        // only exec'd into it, we did not create it. Signal the reader
         // task to stop (done above) but leave the container running.
         if !self.manage_container {
             return;
@@ -205,7 +205,7 @@ impl Drop for ConnectedState {
             warn!(
                 container_id = %self.container_id,
                 "Docker connected state dropped without disconnect and no tokio \
-                 runtime is available; container may leak (CORE-020)"
+                 runtime is available; container may leak"
             );
             return;
         };
@@ -582,7 +582,7 @@ fn parse_docker_settings(settings: &serde_json::Value) -> DockerConfig {
         .unwrap_or_default();
 
     // How to obtain the container. Unknown / absent falls back to `New` so a
-    // config from before PROD-016 creates a fresh container exactly as before.
+    // config without `containerMode` creates a fresh container.
     let container_mode = settings
         .get("containerMode")
         .and_then(|v| v.as_str())
@@ -611,7 +611,7 @@ fn parse_docker_settings(settings: &serde_json::Value) -> DockerConfig {
 
 /// Visibility for fields that only apply when the session creates its own
 /// container (#6644): `containerMode` is neither `existing` nor `compose`. A
-/// saved connection without `containerMode` (from before PROD-016) or one whose
+/// saved connection without `containerMode` or one whose
 /// mode was cleared on a type switch is New mode, as the parser treats it, so
 /// the test is "not existing and not compose" rather than "equals new".
 fn new_container_mode_only() -> Condition {
@@ -651,7 +651,7 @@ fn generate_container_name() -> String {
 /// on the shared machine. This label makes them attributable: the pre-run
 /// reaper (`tests/system/termihub_harness/fixtures.py`,
 /// `scripts/test-system-linux.sh`) removes only the containers carrying *this*
-/// checkout's value (TIN-011 follow-up, #3049).
+/// checkout's value (#3049).
 const CHECKOUT_LABEL_KEY: &str = "com.termihub.checkout";
 
 /// Environment variables (in precedence order) naming the owning checkout.
@@ -726,8 +726,7 @@ pub(crate) fn build_volume_binds(volumes: &[VolumeMount]) -> Vec<String> {
         .collect()
 }
 
-/// Best-effort teardown of a container started during a failed `connect`
-/// (CORE-009).
+/// Best-effort teardown of a container started during a failed `connect`.
 ///
 /// `connect` starts the container before wiring up the interactive exec; a
 /// failure in a later step returns early without storing a `ConnectedState`, so
@@ -826,8 +825,8 @@ impl ConnectionType for Docker {
                                     .to_string(),
                             ),
                             help_text: None,
-                            // Picker populated from the runtime's container list
-                            // (PROD-017); the value stays a plain name/ID string.
+                            // Picker populated from the runtime's container list;
+                            // the value stays a plain name/ID string.
                             field_type: FieldType::DockerContainer,
                             required: true,
                             default: None,
@@ -1081,13 +1080,13 @@ impl ConnectionType for Docker {
     }
 
     /// Connect, aborting the multi-step runtime-connect → image-pull →
-    /// create/start → exec flow promptly when `cancel` fires (PARITY-007).
+    /// create/start → exec flow promptly when `cancel` fires.
     ///
     /// The two slow, resource-free steps — connecting to the runtime and
     /// pulling the image — are raced against the token (bollard futures cancel
     /// on drop). Once a container has been *created*, every exit path — a later
     /// error **or** cancellation — routes through `cleanup_container`, so a
-    /// cancelled connect never leaks a container on the host (CORE-009).
+    /// cancelled connect never leaks a container on the host.
     ///
     /// When `cancel` is `None` the flow is byte-for-byte the previous connect.
     async fn connect_cancellable(
@@ -1115,7 +1114,7 @@ impl ConnectionType for Docker {
 
         // Obtain the container to exec into. `New` mode (default) pulls the image
         // and creates + starts a fresh container; `Existing` mode targets a
-        // container the user already started (PROD-016). `manage_container`
+        // container the user already started. `manage_container`
         // records ownership: only a container this connect created is ever torn
         // down on disconnect/drop.
         let (container_id, manage_container): (String, bool) = match config.container_mode {
@@ -1194,7 +1193,7 @@ impl ConnectionType for Docker {
 
                 // A container now exists. From here every exit path must tear it
                 // down before returning, or a failed/cancelled connect leaks a
-                // running container on the host (CORE-009).
+                // running container on the host.
                 if let Err(e) = client.start_container::<String>(&container_id, None).await {
                     cleanup_container(&client, &container_id).await;
                     return Err(SessionError::SpawnFailed(format!(
@@ -1217,7 +1216,7 @@ impl ConnectionType for Docker {
                 info!(container = %name, "Attaching to existing container");
 
                 // Verify the container exists and is running. Never create one as
-                // a fallback (PROD-016): a missing or stopped target is a typed
+                // a fallback: a missing or stopped target is a typed
                 // error, not a silent new-container spawn. A stopped target is
                 // started only when the user asked for it on the failure screen
                 // (#6993); it stays the user's container either way.
@@ -1255,7 +1254,7 @@ impl ConnectionType for Docker {
         // Wire up the interactive exec against the resolved container (shared by
         // both modes). Until a `ConnectedState` is stored `disconnect` will not
         // run, so a failure here must clean up a container this connect *created*
-        // (CORE-009) — but must NOT touch a user-owned existing container.
+        // — but must NOT touch a user-owned existing container.
         let setup: Result<ConnectedState, SessionError> = async {
             if cancel.as_ref().is_some_and(|t| t.is_cancelled()) {
                 return Err(super::connect_cancelled());
@@ -1384,8 +1383,8 @@ impl ConnectionType for Docker {
 
         // If exec setup failed, tear down the container we created before
         // surfacing the error so a partial connect never leaks a running
-        // container on the host (CORE-009). A user-owned existing container is
-        // left untouched (PROD-016).
+        // container on the host. A user-owned existing container is
+        // left untouched.
         let state = match setup {
             Ok(state) => state,
             Err(e) => {
@@ -1409,7 +1408,7 @@ impl ConnectionType for Docker {
             container_id.clone(),
         )));
 
-        // Create the process manager (PROD-0028): lists / kills via `docker exec`.
+        // Create the process manager: lists / kills via `docker exec`.
         self.process_manager = Some(Arc::new(docker_process_manager(
             client.clone(),
             container_id.clone(),
@@ -1428,7 +1427,7 @@ impl ConnectionType for Docker {
         if let Some(mut state) = self.state.take() {
             // Mark the graceful path so the `Drop` guard on `state` (which runs
             // when it goes out of scope at the end of this block) does not tear
-            // the container down a second time (CORE-020 double-teardown guard).
+            // the container down a second time (double-teardown guard).
             state.disconnected = true;
             state.alive.store(false, Ordering::SeqCst);
 
@@ -1446,7 +1445,7 @@ impl ConnectionType for Docker {
             // logged not propagated. Shared with the `Drop` guard so both paths
             // tear a container down identically. Skipped entirely for an
             // exec-into-existing session: that container belongs to the user and
-            // must survive disconnect (PROD-016).
+            // must survive disconnect.
             if state.manage_container {
                 teardown_container(&state.client, &state.container_id, state.remove_on_exit).await;
             }
@@ -1845,7 +1844,7 @@ mod tests {
             .iter()
             .find(|f| f.key == "existingContainer")
             .expect("existingContainer field present");
-        // A container picker (PROD-017), still stored as a plain string.
+        // A container picker, still stored as a plain string.
         assert!(matches!(field.field_type, FieldType::DockerContainer));
         assert!(field.required);
         let cond = field
@@ -2521,7 +2520,7 @@ mod tests {
         assert_eq!(first.recv().await.as_deref(), Some(&b"root@box:/# "[..]));
     }
 
-    /// Double-teardown guard for CORE-020: a `ConnectedState` already torn down
+    /// Double-teardown guard: a `ConnectedState` already torn down
     /// by a graceful `disconnect()` (which sets `disconnected = true`) must Drop
     /// as a pure no-op — no detached teardown task, no panic. Constructing and
     /// dropping such a state must be safe even with no container behind it.
@@ -2534,7 +2533,7 @@ mod tests {
         drop(state);
     }
 
-    /// PROD-016: dropping a session that exec'd into a user-owned *existing*
+    /// Dropping a session that exec'd into a user-owned *existing*
     /// container (`manage_container == false`) must be a pure no-op even without a
     /// graceful disconnect — the container belongs to the user and must never be
     /// stopped or removed. Constructing and dropping such a state must be safe and
@@ -2550,7 +2549,7 @@ mod tests {
         tokio::task::yield_now().await;
     }
 
-    /// CORE-020: dropping a connected state WITHOUT a graceful disconnect, while
+    /// Dropping a connected state WITHOUT a graceful disconnect, while
     /// a tokio runtime IS available, must not panic. The guard detaches a
     /// best-effort stop/remove onto the runtime; because the container id does
     /// not exist the task fails harmlessly (logged, never propagated). The point
@@ -2578,7 +2577,7 @@ mod tests {
         assert!(result.is_err());
     }
 
-    /// PROD-016: existing-container mode with no container name fails validation
+    /// Existing-container mode with no container name fails validation
     /// up front — before any runtime contact, so no daemon is required — with the
     /// typed `InvalidConfig` error, and leaves the backend disconnected.
     #[tokio::test]
@@ -2613,7 +2612,7 @@ mod tests {
         }
     }
 
-    /// PROD-016: disconnecting a session that exec'd into a user-owned existing
+    /// Disconnecting a session that exec'd into a user-owned existing
     /// container must succeed without tearing the container down. With
     /// `manage_container == false` the teardown call is skipped entirely, so no
     /// daemon round-trip happens and the container is left running.
@@ -2634,7 +2633,7 @@ mod tests {
     /// A pre-cancelled token aborts the connect at its first step — before the
     /// runtime is even contacted, so no Docker daemon is required — and surfaces
     /// the shared cancellation error, leaving the backend disconnected. The
-    /// config is otherwise valid, so only the token stops it (PARITY-007).
+    /// config is otherwise valid, so only the token stops it.
     #[tokio::test]
     async fn connect_cancellable_precancelled_aborts_before_runtime() {
         let mut docker = Docker::new();
@@ -2673,7 +2672,7 @@ mod tests {
     /// The *endpoint-resolution decision* this exercises is now unit-covered in
     /// `runtime::tests` (`choose_docker_endpoint`, `resolve_podman_socket_uri`),
     /// which run in normal CI without a daemon; this stays as an end-to-end smoke
-    /// for the real I/O path (WA-RS-013).
+    /// for the real I/O path.
     #[cfg(unix)]
     #[tokio::test]
     #[ignore = "needs a live Docker daemon and a Podman API socket; \
@@ -2746,7 +2745,7 @@ mod tests {
     ///
     /// The socket-selection decision is now unit-covered cross-platform via
     /// `runtime::tests::podman_macos_machine_socket_is_last_resort` and the
-    /// `podman_machine_socket_in` fixtures; this stays as a live smoke (WA-RS-013).
+    /// `podman_machine_socket_in` fixtures; this stays as a live smoke.
     #[cfg(target_os = "macos")]
     #[tokio::test]
     #[ignore = "needs a macOS host with a running Podman machine; manual: MT-RUST-01"]

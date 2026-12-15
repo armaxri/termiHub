@@ -1,5 +1,5 @@
 //! End-to-end regression tests for the FTP server's resource and brute-force
-//! limits (CORE2-002, CORE2-003, #4292): the concurrent-session cap and the
+//! limits (#4292): the concurrent-session cap and the
 //! cross-session failed-login throttle, both enforced at the relay's accept.
 
 use std::io::{BufReader, Read};
@@ -49,7 +49,7 @@ fn default_session_cap_is_documented_value() {
     assert_eq!(session_cap(&custom), 5);
 }
 
-/// Regression for CORE2-002: a connection beyond the cap gets `421` and is
+/// Regression: a connection beyond the cap gets `421` and is
 /// closed, while the sessions holding the slots keep working, and a slot frees
 /// up again once a session ends.
 #[test]
@@ -96,7 +96,7 @@ fn connections_beyond_the_session_cap_get_421() {
     server.stop();
 }
 
-/// Regression for CORE2-003: failed logins on separate control connections
+/// Regression: failed logins on separate control connections
 /// add up, and once the limit is reached that client is refused at connect.
 #[test]
 fn repeated_failed_logins_are_throttled_across_sessions() {

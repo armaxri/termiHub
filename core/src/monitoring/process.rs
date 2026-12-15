@@ -1,5 +1,5 @@
 //! Process listing and termination — types, parsers, and the cross-backend
-//! [`ProcessManager`] seam (PROD-0028).
+//! [`ProcessManager`] seam.
 //!
 //! The monitoring subsystem surfaces aggregate [`SystemStats`](super::SystemStats)
 //! per backend but has no per-process view and no way to terminate a process.

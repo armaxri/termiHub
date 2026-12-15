@@ -1,6 +1,5 @@
 //! `termihub-plugin-pack` — command-line wrapper around
-//! [`termihub_core::plugin::pack_plugin`] and the multi-platform helpers
-//! (PLG-011).
+//! [`termihub_core::plugin::pack_plugin`] and the multi-platform helpers.
 //!
 //! Packages a plugin *source directory* into a validated `.termihub-plugin`
 //! archive. It does **not** build a backend crate itself — the
@@ -16,7 +15,7 @@
 //! termihub-plugin-pack --inspect <pkg>
 //! ```
 
-// TOOL-010: enforce the "no `.unwrap()`/`.expect()`/`panic!` in production Rust"
+// Enforce the "no `.unwrap()`/`.expect()`/`panic!` in production Rust"
 // policy (see `.claude/CLAUDE.md` -> Rust). Denied for non-test builds; test code
 // (`#[cfg(test)]` modules and `tests/` crates) is exempt via `not(test)`.
 // scripts/internal/check-crate-policy.mjs fails CI if a crate root drops it.

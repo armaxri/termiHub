@@ -69,7 +69,7 @@ pub struct PluginConnectionType {
     /// from the plugin's manifest via [`with_connection_policy`](Self::with_connection_policy).
     connection_policy: ConnectionPolicy,
     /// The plugin-level user settings JSON delivered to every session of this
-    /// plugin at connect (PLG-008) — the manifest `settings` with the user's
+    /// plugin at connect — the manifest `settings` with the user's
     /// stored overrides applied. Defaults to `"{}"` (no settings); the host
     /// resolves it once at load time via
     /// [`with_plugin_settings`](Self::with_plugin_settings).
@@ -114,7 +114,7 @@ impl PluginConnectionType {
     }
 
     /// Set the plugin-level user settings delivered to every session of this
-    /// type at connect (PLG-008).
+    /// type at connect.
     ///
     /// The host resolves the effective settings — the manifest `settings`
     /// defaults overlaid with the user's stored overrides — once at load time

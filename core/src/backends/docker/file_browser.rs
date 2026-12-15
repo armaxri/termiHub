@@ -32,7 +32,7 @@ impl DockerFileBrowser {
     }
 
     /// A cloneable handle to the same container for a background streaming
-    /// transfer that must not hold the session lock (PARITY-004, #3567).
+    /// transfer that must not hold the session lock (#3567).
     pub(crate) fn transfer_target(&self) -> super::transfer::DockerTransferTarget {
         super::transfer::DockerTransferTarget::new(self.client.clone(), self.container_id.clone())
     }
@@ -47,11 +47,10 @@ impl DockerFileBrowser {
 ///
 /// * `stat`'s `%F` file-type text stays English (`directory` / `symbolic link`)
 ///   instead of a localized `Verzeichnis` / `répertoire` / `目录`, so the
-///   directory/symlink detection in [`parse_stat_output`] keeps working
-///   (I18N-003);
+///   directory/symlink detection in [`parse_stat_output`] keeps working;
 /// * `find`'s `%T@` epoch uses a `.` decimal separator instead of a locale
 ///   comma (`1700000000,5`) that would fail the `f64` parse and reset every
-///   mtime to 1970 (I18N-004);
+///   mtime to 1970;
 /// * command error text (`No such file`, `Permission denied`) stays English so
 ///   [`map_docker_error`] classifies it into the right [`FileError`] variant.
 ///
@@ -70,7 +69,7 @@ pub(super) fn with_c_locale(cmd: Vec<&str>) -> Vec<&str> {
 }
 
 /// Portable directory-listing shell script run once per `list_dir`, replacing
-/// the GNU-only `find -printf` (CORE-012).
+/// the GNU-only `find -printf`.
 ///
 /// `find -printf` is a GNU findutils extension that BusyBox `find` — the `find`
 /// in Alpine and most minimal container images — does not implement, so the old
@@ -92,8 +91,7 @@ pub(super) fn with_c_locale(cmd: Vec<&str>) -> Vec<&str> {
 /// rest-of-line final field (so a target may itself contain tabs). Records are
 /// newline-separated, so an entry whose name holds a newline or a tab, or whose
 /// link target holds a newline, is skipped: such a value would split its
-/// record and could forge another row, with a name like `../../x` (#7293,
-/// SEC-05).
+/// record and could forge another row, with a name like `../../x` (#7293).
 ///
 /// The per-entry `stat` is guarded: an entry that vanishes between the `find`
 /// enumeration and the `stat` (a TOCTOU race) is skipped rather than emitted
@@ -113,7 +111,7 @@ for f in "$@"; do
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$y" "$1" "$2" "$3" "$yy" "$t"
 done"#;
 
-/// Build the portable `list_dir` command argv (CORE-012).
+/// Build the portable `list_dir` command argv.
 ///
 /// `find` enumerates the direct children of `path` (excluding the directory
 /// itself) and hands them to the portable [`LIST_DIR_SCRIPT`] via
@@ -191,7 +189,7 @@ pub(super) async fn exec_command(
             }
 
             // Check exec exit code to detect errors. A failed inspect is
-            // propagated rather than swallowed (CORE-010): treating an unknown
+            // propagated rather than swallowed: treating an unknown
             // result as success would report a failed command with empty/partial
             // stdout as OK — silent data corruption for file operations.
             let inspect = client
@@ -271,7 +269,7 @@ async fn exec_command_stdin(
             }
 
             // Propagate a failed inspect and treat an unknown exit code as a
-            // failure (CORE-010) — a silently-dropped write must never look done.
+            // failure — a silently-dropped write must never look done.
             let inspect = client
                 .inspect_exec(&exec.id)
                 .await
@@ -294,8 +292,8 @@ impl FileBrowser for DockerFileBrowser {
     }
 
     async fn read_file(&self, path: &str) -> Result<Vec<u8>, FileError> {
-        // Reject an oversized file before streaming its base64 into memory
-        // (CORE-013): the `base64` exec accumulates the whole (~1.33x) stream plus
+        // Reject an oversized file before streaming its base64 into memory:
+        // the `base64` exec accumulates the whole (~1.33x) stream plus
         // the decoded buffer, so a multi-GB / hostile file would OOM the app.
         // `stat` first and reject cleanly above the shared cap.
         let meta = self.stat(path).await?;
@@ -306,7 +304,7 @@ impl FileBrowser for DockerFileBrowser {
         // `base64` wraps its output at 76 columns, so strip whitespace before
         // decoding with the strict STANDARD engine (which, unlike the old
         // hand-rolled reader, surfaces a decode error on a non-alphabet byte
-        // instead of silently dropping it — LIBBE-001).
+        // instead of silently dropping it).
         let cleaned: String = output.chars().filter(|c| !c.is_whitespace()).collect();
         let data = base64::engine::general_purpose::STANDARD
             .decode(cleaned.as_bytes())
@@ -410,15 +408,15 @@ impl FileBrowser for DockerFileBrowser {
 /// integer seconds), but this stays defensive against a fractional value with a
 /// locale comma (e.g. `1700000000,5` — as the retired `find -printf '%T@'` could
 /// emit under a comma-decimal locale) so a stray localized value can never
-/// silently reset the mtime to 1970 the way a bare `f64::from_str` would
-/// (I18N-004). The fractional part is discarded — the browser reports
+/// silently reset the mtime to 1970 the way a bare `f64::from_str` would.
+/// The fractional part is discarded — the browser reports
 /// whole-second mtimes.
 fn parse_epoch_seconds(field: &str) -> u64 {
     field.replace(',', ".").parse::<f64>().unwrap_or(0.0) as u64
 }
 
 /// Parse the tab-separated listing records emitted by [`LIST_DIR_SCRIPT`]:
-/// `name\town-type\tsize\tmtime-epoch\tmode\tfollowed-type\ttarget` (CORE-012).
+/// `name\town-type\tsize\tmtime-epoch\tmode\tfollowed-type\ttarget`.
 ///
 /// This is the same 7-field layout the retired GNU `find -printf
 /// '%f\t%y\t%s\t%T@\t%m\t%Y\t%l\n'` produced, so the parser is shared. The
@@ -426,7 +424,7 @@ fn parse_epoch_seconds(field: &str) -> u64 {
 /// the browser distinguish symlinks from the own-type field and report the link
 /// target, matching the FTP/local behavior (#1513, #1523). The portable script
 /// emits whole-second mtimes (no fractional part), but the parse stays robust to
-/// a fractional/comma-decimal value for defence-in-depth (I18N-004).
+/// a fractional/comma-decimal value for defence-in-depth.
 fn parse_find_output(output: &str, parent_path: &str) -> Result<Vec<FileEntry>, FileError> {
     let mut entries = Vec::new();
     let parent = if parent_path.ends_with('/') {
@@ -528,7 +526,7 @@ fn parse_stat_output(output: &str, path: &str) -> Result<FileEntry, FileError> {
     })
 }
 
-/// Map a finished `docker exec`'s inspected exit code to a result (CORE-010).
+/// Map a finished `docker exec`'s inspected exit code to a result.
 ///
 /// bollard reports the exit code as `Option<i64>`: `Some(code)` once the exec
 /// has finished, `None` if it could not be determined (e.g. still running or an
@@ -625,7 +623,7 @@ mod tests {
 
     #[test]
     fn parse_find_output_survives_comma_decimal_mtime() {
-        // Regression for I18N-004: under a comma-decimal container locale
+        // Regression: under a comma-decimal container locale
         // `find`'s `%T@` is emitted as e.g. `1700000000,5`. A bare `f64` parse
         // rejects the comma and resets the mtime to the 1970 epoch. The robust
         // parse recovers the real timestamp (defence-in-depth on top of the
@@ -649,7 +647,7 @@ mod tests {
         assert_eq!(parse_epoch_seconds("not-a-number"), 0);
     }
 
-    // --- C-locale forcing (I18N-003/004/005) ---
+    // --- C-locale forcing ---
 
     #[test]
     fn with_c_locale_prepends_env_prefix() {
@@ -718,7 +716,7 @@ mod tests {
         assert_eq!(link.symlink_target, None);
     }
 
-    // --- list_dir portability (CORE-012) ---
+    // --- list_dir portability ---
 
     #[test]
     fn list_dir_argv_is_busybox_portable() {
@@ -896,7 +894,7 @@ mod tests {
         assert!(matches!(err, FileError::OperationFailed(_)));
     }
 
-    // --- check_exec_exit_code tests (CORE-010) ---
+    // --- check_exec_exit_code tests ---
 
     #[test]
     fn check_exec_exit_code_zero_is_success() {
@@ -925,7 +923,7 @@ mod tests {
 
     #[test]
     fn check_exec_exit_code_none_is_failure_not_success() {
-        // Regression for CORE-010: an unknown exit code (failed/absent inspect)
+        // Regression: an unknown exit code (failed/absent inspect)
         // was previously `unwrap_or(0)`-ed into success, silently reporting a
         // failed command as OK. It must now be treated as a failure.
         assert!(check_exec_exit_code(None, b"").is_err());
@@ -934,7 +932,7 @@ mod tests {
         assert!(matches!(err, Err(FileError::NotFound(_))));
     }
 
-    // --- base64 tests (LIBBE-001: now over the `base64` crate) ---
+    // --- base64 tests (now over the `base64` crate) ---
 
     /// Encode via the same STANDARD engine the browser now uses on the write
     /// path, mirroring `write_file`.
@@ -1007,7 +1005,7 @@ mod tests {
 
     #[test]
     fn base64_decode_rejects_non_alphabet_byte() {
-        // Regression for LIBBE-001: the old hand-rolled reader silently dropped
+        // Regression: the old hand-rolled reader silently dropped
         // any byte outside the alphabet, so corruption in the exec output passed
         // through as "successfully decoded". The strict crate surfaces an error.
         //
@@ -1016,7 +1014,7 @@ mod tests {
         assert!(b64_decode("SGVs*bG8=").is_err());
     }
 
-    // --- hostile names (#7293, SEC-05) ---
+    // --- hostile names (#7293) ---
 
     #[test]
     fn parse_find_output_drops_rows_that_are_not_one_component() {

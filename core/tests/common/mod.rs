@@ -49,7 +49,7 @@ pub fn is_port_reachable(host: &str, port: u16) -> bool {
 }
 
 /// Name of the env var that turns a missing fixture from a *silent skip* into a
-/// *hard failure* (TBE-006). Set it (`=1`) in a CI lane that brings the Docker
+/// *hard failure*. Set it (`=1`) in a CI lane that brings the Docker
 /// fixtures up, so an absent/broken fixture reds the lane instead of the
 /// integration test skipping to a false green.
 pub const REQUIRE_DOCKER_ENV: &str = fixture_env::REQUIRE_DOCKER_ENV;
@@ -74,7 +74,7 @@ pub fn docker_required() -> bool {
 /// after printing a visible `SKIPPED:` line when the fixture is absent and not
 /// required (local / per-PR runs). **Panics** when the fixture is absent but
 /// required (`TERMIHUB_REQUIRE_DOCKER` set) — so a lane that expects Docker
-/// reds loudly instead of skipping to a false green (TBE-006).
+/// reds loudly instead of skipping to a false green.
 ///
 /// `what` names the fixture for the message (e.g. `"Docker container"`); `hint`
 /// is a short "how to start it" suffix.
@@ -97,8 +97,8 @@ pub fn require_fixture(reachable: bool, required: bool, what: &str, port: u16, h
 /// When the container is not reachable this normally prints a visible
 /// `SKIPPED:` line and returns early — but under `TERMIHUB_REQUIRE_DOCKER=1`
 /// (set by the Docker-backed integration lane) it panics instead, so an
-/// absent/broken fixture reds CI rather than skipping to a false green
-/// (TBE-006). See [`require_fixture`].
+/// absent/broken fixture reds CI rather than skipping to a false green.
+/// See [`require_fixture`].
 // Not every test binary that includes this shared module uses the macro, so
 // allow it to go unused there without tripping `-D warnings`.
 #[allow(unused_macros)]
@@ -127,7 +127,7 @@ macro_rules! require_docker {
 pub(crate) use require_docker;
 
 /// Name of the env var that marks a **native** loopback sshd fixture as present
-/// AND required (CI-020, TIN-007). `scripts/internal/native-sshd-fixture.{sh,ps1}`
+/// AND required. `scripts/internal/native-sshd-fixture.{sh,ps1}`
 /// exports it (`=1`) together with the `TERMIHUB_NATIVE_SSHD_*` connection
 /// details below, on the runners that have no Linux Docker (macOS, Windows) as
 /// well as Linux. It is the native-sshd twin of [`REQUIRE_DOCKER_ENV`]: set, an
@@ -522,7 +522,7 @@ pub fn apply_fault(args: &[&str]) -> Result<(), String> {
 // precedence as `scripts/internal/dev-local-env.sh` and the Python harness, so
 // a plain `cargo test` in any checkout targets that checkout's containers. In a
 // parallel `dev*/termiHub` tree without `dev.local.json` the resolver panics
-// rather than silently using checkout 0's ports (#4338, MOCK2-001). See
+// rather than silently using checkout 0's ports (#4338). See
 // `docs/testing/parallel-isolation.md` → "Parallel test isolation".
 
 /// Resolve a container host port (see [`fixture_env::fixture_port`]).

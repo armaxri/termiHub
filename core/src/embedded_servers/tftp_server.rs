@@ -6,13 +6,13 @@
 //! The server runs on a single-threaded tokio runtime: the accept loop and every
 //! in-flight transfer are async tasks whose socket receives are `select!`ed
 //! against the [`ShutdownSignal`]. Stopping the server therefore wakes all of them
-//! at once — there is no fixed read-timeout poll re-checking a flag (WA-RS-001,
-//! #2782). The only remaining timer is the RFC 1350 retransmit timeout while an
+//! at once — there is no fixed read-timeout poll re-checking a flag
+//! (#2782). The only remaining timer is the RFC 1350 retransmit timeout while an
 //! RRQ waits for an ACK (and a WRQ waits for the next DATA block), which is
 //! protocol behaviour, not shutdown polling.
 //!
 //! Every RRQ/WRQ — including refused ones — is recorded in the server's access
-//! log (PROD-034) and listed as a current transfer while in flight.
+//! log and listed as a current transfer while in flight.
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -53,15 +53,15 @@ const ACK_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Default ceiling on the size of a single TFTP transfer when the server config
 /// does not specify one. TFTP is unauthenticated, so an uncapped WRQ lets any
-/// client stream an arbitrarily large file and OOM/fill the host (CORE-021);
+/// client stream an arbitrarily large file and OOM/fill the host;
 /// this default bounds a single transfer to 100 MiB, comfortably above typical
 /// firmware/config payloads while still preventing an unbounded write.
 const DEFAULT_MAX_TRANSFER_BYTES: u64 = 100 * 1024 * 1024;
 
 /// Maximum number of transfers served concurrently. Each accepted RRQ/WRQ runs
 /// as its own task with its own socket; without a cap an unauthenticated client
-/// can flood the server with datagrams and open transfers without bound
-/// (CORE-022). Requests arriving while this many transfers are already in flight
+/// can flood the server with datagrams and open transfers without bound.
+/// Requests arriving while this many transfers are already in flight
 /// are rejected with a TFTP ERROR rather than starting another transfer.
 const MAX_CONCURRENT_TRANSFERS: usize = 64;
 
@@ -119,7 +119,7 @@ fn transfer_record(kind: &str, result: &Result<TransferEnd>) -> AccessRecord {
 /// server can run inside the OS thread the `EmbeddedServerManager` already
 /// spawned. `ready` is signalled exactly once as soon as the listening UDP socket
 /// is bound (or if binding fails), so the manager only reports `Running` after
-/// the bind is confirmed (GAP G3, #1145).
+/// the bind is confirmed (#1145).
 pub fn start_tftp_server(
     config: &EmbeddedServerConfig,
     shutdown: ShutdownSignal,
@@ -170,7 +170,7 @@ async fn run_tftp_server(
         .max_transfer_bytes
         .unwrap_or(DEFAULT_MAX_TRANSFER_BYTES);
 
-    // In-flight transfer counter, used to cap concurrency (CORE-022). Only the
+    // In-flight transfer counter, used to cap concurrency. Only the
     // accept loop increments it (single task), so the reserve check below cannot
     // overshoot the cap; each transfer releases its slot when it finishes.
     let in_flight = Arc::new(AtomicUsize::new(0));
@@ -288,7 +288,7 @@ async fn run_tftp_server(
     Ok(())
 }
 
-/// One reserved concurrent-transfer slot (CORE-022).
+/// One reserved concurrent-transfer slot.
 ///
 /// Reserving bumps the in-flight and connection counters; dropping the guard
 /// releases the slot and the active-connection count, so a transfer that errors,
@@ -349,7 +349,7 @@ async fn handle_rrq(
 
     // Open the file and stream it block-by-block rather than reading the whole
     // thing into memory, so a large served file cannot balloon host memory
-    // (CORE-021, read side).
+    // (read side).
     let file = confine::open_resolved(&path)
         .await
         .with_context(|| format!("Cannot read {}", path.display()))?;
@@ -392,7 +392,7 @@ async fn handle_rrq(
 /// `start_block` and waiting (up to `ack_timeout` per attempt) for each block's
 /// ACK before sending the next.
 ///
-/// Two RFC 1350 correctness properties this guarantees (CORE-023):
+/// Two RFC 1350 correctness properties this guarantees:
 ///
 /// * **Block-number rollover.** The `u16` block counter is advanced with
 ///   [`u16::wrapping_add`], so it wraps `65535 → 0` instead of overflowing.
@@ -449,7 +449,7 @@ async fn stream_file<R: AsyncRead + Unpin>(
         {
             AckOutcome::Acked => {}
             // Server was stopped mid-transfer: abort at once instead of burning
-            // the remaining retry budget (up to ~25s). (#1145 / G1, #2782)
+            // the remaining retry budget (up to ~25s). (#1145 / #2782)
             AckOutcome::Aborted => return Ok(TransferEnd::Aborted),
             // The client gave up (RFC 1350 §7): it is gone, so stop at once
             // instead of retransmitting to it for ~25s while it still counts
@@ -557,7 +557,7 @@ enum AckOutcome {
 ///
 /// Each wait is `select!`ed against `shutdown`, so a stopped server aborts an
 /// in-flight transfer the instant the signal fires rather than after the current
-/// retransmit timeout (#1145 / G1, #2782). Returns [`AckOutcome::Aborted`] on
+/// retransmit timeout (#1145 / #2782). Returns [`AckOutcome::Aborted`] on
 /// shutdown, [`AckOutcome::Acked`] on success, or an error if the retry budget is
 /// exhausted.
 async fn wait_for_ack(
@@ -592,7 +592,7 @@ async fn wait_for_ack(
         };
         match received {
             Ok(Ok((len, src))) if len >= 4 => {
-                // Enforce the transfer's TID (RFC 1350 §4, CORE-024): only the
+                // Enforce the transfer's TID (RFC 1350 §4): only the
                 // peer that started the transfer may ACK it. A datagram from any
                 // other source is a stray/spoofed packet — reply with ERROR
                 // "unknown transfer ID" to that sender and ignore it, without
@@ -658,11 +658,11 @@ async fn handle_wrq(
         .context("Cannot bind transfer socket")?;
 
     // Stream each received DATA block straight to disk instead of buffering the
-    // whole upload in memory, so an unauthenticated client cannot OOM the host
-    // (CORE-021). The transfer is capped at `max_bytes`.
+    // whole upload in memory, so an unauthenticated client cannot OOM the host.
+    // The transfer is capped at `max_bytes`.
     //
     // The blocks go into a new temporary file next to the destination, which
-    // replaces it only after the last block (#7315, SEC-03). Until then the
+    // replaces it only after the last block (#7315). Until then the
     // destination holds what it held before: TFTP has no login, so a WRQ
     // followed by silence must not be able to truncate or delete a file. Every
     // way out of this function that is not a completed upload removes the
@@ -690,7 +690,7 @@ async fn handle_wrq(
     loop {
         let received = tokio::select! {
             // Abort the instant the server is stopped mid-transfer, even while
-            // parked on a stalled client. (#1145 / G1, #2782)
+            // parked on a stalled client. (#1145 / #2782)
             _ = shutdown.wait() => {
                 upload.discard().await;
                 return Ok(TransferEnd::Aborted);
@@ -717,7 +717,7 @@ async fn handle_wrq(
                 continue;
             }
         };
-        // Enforce the transfer's TID (RFC 1350 §4, CORE-024): only the peer that
+        // Enforce the transfer's TID (RFC 1350 §4): only the peer that
         // issued the WRQ may send DATA for it. A datagram from any other source
         // is a stray/spoofed packet — reply with ERROR "unknown transfer ID" to
         // that sender and drop it, so it can neither be written to disk nor
@@ -751,7 +751,7 @@ async fn handle_wrq(
 
         // Enforce the maximum transfer size before writing this block. Once the
         // cap would be exceeded, send a TFTP ERROR, discard the partial file and
-        // stop — never keep buffering/writing (CORE-021).
+        // stop — never keep buffering/writing.
         if total_written + data_slice.len() as u64 > max_bytes {
             let _ = send_error(
                 &socket,
@@ -802,7 +802,7 @@ async fn handle_wrq(
     Ok(TransferEnd::Completed)
 }
 
-/// The temporary file an upload is written into (#7315, SEC-03): a new hidden
+/// The temporary file an upload is written into (#7315): a new hidden
 /// sibling of the destination ([`crate::files::partial`]), renamed over it by
 /// [`promote`](Self::promote) once the last block has arrived.
 ///
@@ -1023,7 +1023,7 @@ mod tests {
 
     #[tokio::test]
     async fn wait_for_ack_aborts_immediately_when_shutdown_set() {
-        // Regression for #1145 (G1): an in-flight transfer must abort promptly
+        // Regression for #1145: an in-flight transfer must abort promptly
         // when the server is stopped, instead of burning its full retry budget.
         let socket = test_socket().await;
         let (_peer_guard, peer) = closed_peer();
@@ -1135,13 +1135,13 @@ mod tests {
         assert_eq!(read_block(&mut cursor, &mut buf).await.unwrap(), 0);
     }
 
-    // ── Concurrency cap (CORE-022) ─────────────────────────────────────────────
+    // ── Concurrency cap ────────────────────────────────────────────────────────
 
     #[test]
     fn try_reserve_slot_enforces_cap() {
         // The concurrency cap must admit exactly `cap` in-flight transfers and
         // refuse the rest without inflating the counter, so an unauthenticated
-        // flood cannot spawn threads without bound (CORE-022).
+        // flood cannot spawn threads without bound.
         let in_flight = AtomicUsize::new(0);
         let cap = 3;
 
@@ -1165,7 +1165,7 @@ mod tests {
         assert_eq!(in_flight.load(Ordering::SeqCst), cap);
     }
 
-    // ── WRQ streaming + size cap (CORE-021) ────────────────────────────────────
+    // ── WRQ streaming + size cap ───────────────────────────────────────────────
 
     /// Spawn `handle_wrq` for `filename` under `root` and act as the TFTP client:
     /// returns the bound client socket, the server's transfer address (learned
@@ -1287,7 +1287,7 @@ mod tests {
 
     #[test]
     fn wrq_oversize_upload_is_aborted_and_discarded() {
-        // Regression for CORE-021: an upload exceeding the cap must be aborted
+        // Regression: an upload exceeding the cap must be aborted
         // with a TFTP ERROR and must NOT be buffered/written to disk.
         let dir = tempfile::tempdir().expect("temp dir");
         let (client, server_addr, _shutdown, handle) =
@@ -1318,7 +1318,7 @@ mod tests {
         );
     }
 
-    // ── RRQ streaming + size cap (CORE-021, read side) ─────────────────────────
+    // ── RRQ streaming + size cap (read side) ───────────────────────────────────
 
     #[test]
     fn rrq_normal_download_is_streamed() {
@@ -1348,7 +1348,7 @@ mod tests {
     #[test]
     fn rrq_oversize_file_is_rejected() {
         // A served file larger than the cap must be rejected up front with a
-        // TFTP ERROR rather than read into memory (CORE-021, read side).
+        // TFTP ERROR rather than read into memory (read side).
         let dir = tempfile::tempdir().expect("temp dir");
         std::fs::write(dir.path().join("huge.bin"), vec![0u8; 100]).expect("write served file");
 
@@ -1368,11 +1368,11 @@ mod tests {
         assert!(result.is_ok(), "handle_rrq errored: {result:?}");
     }
 
-    // ── CORE-023: block-number rollover + exact-multiple EOF ───────────────────
+    // ── Block-number rollover + exact-multiple EOF ─────────────────────────────
 
     #[test]
     fn rrq_exact_multiple_file_sends_empty_terminating_block() {
-        // Regression for CORE-023: a file whose size is an exact multiple of
+        // Regression: a file whose size is an exact multiple of
         // BLOCK_SIZE must be followed by an explicit empty DATA block so the
         // client sees EOF instead of waiting forever.
         let dir = tempfile::tempdir().expect("temp dir");
@@ -1412,7 +1412,7 @@ mod tests {
 
     #[test]
     fn stream_file_wraps_block_number_past_u16_max() {
-        // Regression for CORE-023: the u16 block counter must wrap 65535 -> 0
+        // Regression: the u16 block counter must wrap 65535 -> 0
         // so a transfer larger than 65535 x 512 (~32 MiB) keeps progressing.
         // Rather than move 32 MiB over the socket, start the counter near the
         // boundary via stream_file's injectable start block and verify the
@@ -1475,11 +1475,11 @@ mod tests {
         assert!(result.is_ok(), "stream_file errored: {result:?}");
     }
 
-    // ── CORE-024: peer TID validation ──────────────────────────────────────────
+    // ── Peer TID validation ────────────────────────────────────────────────────
 
     #[test]
     fn wrq_data_from_wrong_tid_is_rejected() {
-        // Regression for CORE-024: a DATA datagram from a source other than the
+        // Regression: a DATA datagram from a source other than the
         // transfer's peer must be answered with ERROR and dropped, never written
         // or ACKed, while the legitimate peer's upload still completes.
         let dir = tempfile::tempdir().expect("temp dir");
@@ -1527,7 +1527,7 @@ mod tests {
 
     #[test]
     fn rrq_ack_from_wrong_tid_is_rejected() {
-        // Regression for CORE-024: an ACK from a source other than the transfer's
+        // Regression: an ACK from a source other than the transfer's
         // peer must be answered with ERROR and ignored — it must not complete or
         // advance the transfer — while the legitimate peer's download still
         // completes.
@@ -1572,7 +1572,7 @@ mod tests {
         assert!(result.is_ok(), "handle_rrq errored: {result:?}");
     }
 
-    // ── Event-driven shutdown (WA-RS-001 / #2782) ──────────────────────────────
+    // ── Event-driven shutdown (#2782) ──────────────────────────────────────────
 
     /// Generous bound for the wall-clock shutdown tests. The old blocking design
     /// only re-checked the flag after its 5 s transfer read timeout, so a stalled
@@ -1808,7 +1808,7 @@ mod tests {
         );
     }
 
-    // ── Access log (PROD-034) ──────────────────────────────────────────────────
+    // ── Access log ─────────────────────────────────────────────────────────────
 
     /// Poll the access log until `n` entries are present (the entry is written
     /// by the transfer task right after the last packet).
@@ -2098,7 +2098,7 @@ mod tests {
         assert_eq!(acks, MAX_RETRIES as usize);
     }
 
-    // ── #7315: an upload never destroys the file it replaces (SEC-03) ──────────
+    // ── #7315: an upload never destroys the file it replaces ───────────────────
 
     /// What the folder held under the uploaded name before the upload began.
     const ORIGINAL: &[u8] = b"the last good config backup";
@@ -2252,7 +2252,7 @@ mod tests {
         assert_eq!(names_in(dir.path()), ["router.cfg"], "no temp file left");
     }
 
-    // ── #7315: the served folder is the limit, links included (SEC-04) ─────────
+    // ── #7315: the served folder is the limit, links included ──────────────────
 
     /// A served root with a secret next to it: `outside/secret.txt`, and in the
     /// root a link to that file (`leak.txt`), a link to its folder (`away`), a

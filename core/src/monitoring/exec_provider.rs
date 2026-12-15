@@ -1,5 +1,5 @@
 //! Exec-based monitoring provider implementing [`MonitoringProvider`]
-//! (PROD-0022, #3182).
+//! (#3182).
 //!
 //! Docker containers and WSL distributions are Linux with `/proc`, so their
 //! monitoring reuses the exact same `MONITORING_COMMAND` and
@@ -62,7 +62,7 @@ const MONITORING_STATUS_CHANNEL_CAPACITY: usize = 8;
 /// Maximum time a single collect may take before it is treated as a failure.
 ///
 /// Bounds the exec against an unresponsive container/distro so the collect loop
-/// cannot hang indefinitely (mirrors the SSH collect timeout, #1228 gap G3).
+/// cannot hang indefinitely (mirrors the SSH collect timeout, #1228).
 const COLLECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Async source of raw monitoring output for an exec-based backend.
@@ -447,7 +447,7 @@ impl MonitoringProvider for ExecMonitoringProvider {
         // Probe once up front so an unmonitorable target surfaces as an honest
         // `Err` (the UI shows a failed connect + retry) rather than a monitor that
         // sits forever "connecting" — mirroring the SSH provider establishing its
-        // session inside `subscribe` (#1228, gap G4). The probe also selects the
+        // session inside `subscribe` (#1228). The probe also selects the
         // source (#3202): `/proc` when it parses, else the container-stats
         // fallback when one is attached. The probe sample is discarded: the
         // loop's first collect is the priming sample (CPU 0).

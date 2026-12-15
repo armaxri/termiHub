@@ -1,4 +1,4 @@
-//! Local crash reports: write, list, bound, and "notify once" (OBS-010).
+//! Local crash reports: write, list, bound, and "notify once".
 //!
 //! A panic hook (desktop `utils::panic_hook`, agent `panic_hook`) calls
 //! [`write_report`] to leave one small, redacted text file per crash in a

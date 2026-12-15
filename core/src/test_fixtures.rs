@@ -1,5 +1,5 @@
 //! Fixture addressing and skip-or-fail gating for the Rust integration tests
-//! (#4338, audit findings MOCK2-001, TBE2-003 and TBE2-006).
+//! (#4338).
 //!
 //! Every crate's integration tests reach the same `tests/docker` fixtures and
 //! the same kinds of optional host dependencies (a Docker daemon, a local

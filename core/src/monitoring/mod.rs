@@ -7,17 +7,17 @@
 pub mod http_monitor;
 // The local-host collector + monitoring provider live behind `local-shell`:
 // they pull `sysinfo`, and the desktop/agent that surface local monitoring both
-// enable that feature (PROD-0022).
+// enable that feature.
 #[cfg(feature = "local-shell")]
 pub mod local_collector;
 #[cfg(feature = "local-shell")]
 pub mod local_provider;
-// Local-machine process listing + kill via `sysinfo` (PROD-0028), behind
+// Local-machine process listing + kill via `sysinfo`, behind
 // `local-shell` alongside the local collector.
 #[cfg(feature = "local-shell")]
 pub mod local_process;
 // Process listing + termination types, `ps` parser, and the cross-backend
-// `ProcessManager` seam (PROD-0028). Pure logic — always compiled.
+// `ProcessManager` seam. Pure logic — always compiled.
 pub mod process;
 // Exec-based monitoring provider for Docker containers + WSL distributions
 // (#3182): both are Linux with `/proc`, so they run `MONITORING_COMMAND` via

@@ -1,4 +1,4 @@
-//! Per-user runtime directory for local IPC endpoints (unix, #7298 / SEC-02).
+//! Per-user runtime directory for local IPC endpoints (unix, #7298).
 //!
 //! The agent binds every per-session daemon socket, the registry endpoint and
 //! the ssh-agent / keyboard-interactive relay sockets inside one per-user

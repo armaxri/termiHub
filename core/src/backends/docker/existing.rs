@@ -1,5 +1,5 @@
-//! Resolving the existing container an attach connect targets (PROD-016,
-//! #6588), and starting it when the user asked for that (#6993).
+//! Resolving the existing container an attach connect targets
+//! (#6588), and starting it when the user asked for that (#6993).
 //!
 //! An attach to a stopped container fails with the typed
 //! [`ConnectFailureKind::NotRunning`](crate::errors::ConnectFailureKind)

@@ -3,13 +3,13 @@
 //! Both the desktop runtime and the remote agent read raw PTY/transport output
 //! off a bounded [`tokio::sync::mpsc`] channel and forward it to their frontend.
 //! The *mechanics* of that forwarding — a coalescing streaming loop with the
-//! PERF-012 zero-copy fast path — are identical across both runtimes. Only the delivery target differs,
+//! zero-copy fast path — are identical across both runtimes. Only the delivery target differs,
 //! and that difference is already abstracted behind [`OutputSink`].
 //!
 //! [`run_output_pump`] owns the loop; consumers inject *where* the bytes go via
 //! [`OutputSink`] and decide *how* to frame them via [`PumpOptions`]. This is a
-//! behaviour-preserving extraction of the desktop `run_output_reader` loop
-//! (finding DUP-011): the byte framing and the `biased` cancel-first selects
+//! behaviour-preserving extraction of the desktop `run_output_reader` loop:
+//! the byte framing and the `biased` cancel-first selects
 //! are preserved exactly — the pump reports *why* it ended via [`PumpEnd`] and
 //! leaves the tier-specific "settle" (exit event + drop-fold) to the caller.
 //!
@@ -29,7 +29,7 @@ use crate::session::traits::OutputSink;
 #[derive(Debug, Clone)]
 pub struct PumpOptions {
     /// Coalesce already-queued chunks into one batch per send (desktop IPC
-    /// reduction, PERF-012). When `false`, every received chunk is delivered as
+    /// reduction). When `false`, every received chunk is delivered as
     /// its own `send_output` call — required by transports whose on-wire
     /// notification framing must mirror the chunk boundaries (the agent path).
     pub coalesce: bool,
@@ -42,7 +42,7 @@ pub struct PumpOptions {
     /// as the readiness signal for a connection's initial command (#4345).
     /// `None` skips the scan. The output itself is never delayed.
     pub prompt_ready: Option<Arc<Notify>>,
-    /// Frontend flow control (PERF2-002). While the gate is paused the
+    /// Frontend flow control. While the gate is paused the
     /// streaming phase stops reading `rx`, so the bounded channel fills and the
     /// producer (the PTY reader thread) blocks — the OS PTY buffer then
     /// backpressures the program. `None` never pauses. Only wire this up when
@@ -52,7 +52,7 @@ pub struct PumpOptions {
 }
 
 /// Pause/resume switch the frontend flips when xterm.js falls behind
-/// (PERF2-002, the xterm write-callback watermark pattern).
+/// (the xterm write-callback watermark pattern).
 ///
 /// Clones share one state: the session manager keeps one to apply the
 /// frontend's pause/resume, the pump holds another and waits on it. Pausing
@@ -135,7 +135,7 @@ async fn paused(gate: Option<&OutputFlowGate>) {
 pub enum PumpEnd {
     /// The output channel closed (the process's output ended). Normal exit.
     Eof,
-    /// The cancellation token fired (deterministic teardown, CONC-011).
+    /// The cancellation token fired (deterministic teardown).
     Cancelled,
     /// The sink rejected a batch (e.g. the webview closed).
     StreamSinkClosed,
@@ -156,8 +156,8 @@ async fn cancelled(cancel: Option<&CancellationToken>) {
 /// Pump output from `rx` into `sink` until the stream ends, cancels, or the
 /// sink closes.
 ///
-/// This is the shared body of the desktop `run_output_reader` (finding
-/// DUP-011): coalescing streaming with the PERF-012 zero-copy fast path. An
+/// This is the shared body of the desktop `run_output_reader`:
+/// coalescing streaming with the zero-copy fast path. An
 /// owned chunk with nothing queued behind it is handed to the sink uncopied;
 /// 2+ queued chunks concatenate into one contiguous batch (bounded by
 /// `max_coalesce_bytes`); a first chunk already at/over the cap is delivered
@@ -183,7 +183,7 @@ pub async fn run_output_pump<S: OutputSink>(
 
     // Streaming with coalescing.
     //
-    // Fast path (the common case, PERF-012): when a chunk arrives and no
+    // Fast path (the common case): when a chunk arrives and no
     // further chunk is already buffered, the owned `Vec` received from the
     // channel is handed straight to the sink — it is never copied through the
     // coalescer's pending buffer. The coalescer only takes a copy when 2+ chunks
@@ -198,7 +198,7 @@ pub async fn run_output_pump<S: OutputSink>(
     // delivery mirrors one received chunk (the agent's on-wire framing).
     let mut coalescer = OutputCoalescer::new();
     loop {
-        // Flow control (PERF2-002): while the frontend reports xterm is
+        // Flow control: while the frontend reports xterm is
         // backlogged, do not read the channel. Cancel still wins so teardown
         // is never held up by a paused stream.
         if let Some(gate) = opts.flow.as_ref().filter(|g| g.is_paused()) {
@@ -209,7 +209,7 @@ pub async fn run_output_pump<S: OutputSink>(
             }
         }
         // Normal delivery is the `recv` arm; the `cancel` arm only fires on
-        // deterministic teardown (CONC-011). `biased` checks cancel first, but
+        // deterministic teardown. `biased` checks cancel first, but
         // it is never ready during normal streaming, so a chunk is always taken
         // when one is available — delivery/coalescing is unchanged. Both futures
         // are cancel-safe, so no pending chunk is lost.
@@ -577,7 +577,7 @@ mod tests {
 
     #[tokio::test]
     async fn paused_gate_stops_reading_until_resumed() {
-        // PERF2-002: while the frontend reports xterm is backlogged, the pump
+        // While the frontend reports xterm is backlogged, the pump
         // must not read the channel at all, so the bounded channel fills and
         // backpressures the PTY reader.
         let (tx, mut rx) = mpsc::channel::<Vec<u8>>(2);

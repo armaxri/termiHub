@@ -1,4 +1,4 @@
-//! The single RFC 3339 UTC timestamp formatter for core (LIBBE2-004, #4363).
+//! The single RFC 3339 UTC timestamp formatter for core (#4363).
 //!
 //! Core used to carry three hand-copied `civil_from_days` date algorithms, one
 //! each for file-listing mtimes, plugin signature/trust timestamps and crash

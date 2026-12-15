@@ -61,7 +61,7 @@ pub enum HostError {
     #[error("no backend library found in `{0}`")]
     LibraryNotFound(PathBuf),
 
-    /// A multi-platform package (PLG-011) ships no native library for this
+    /// A multi-platform package ships no native library for this
     /// host's target triple, so the plugin cannot run here.
     #[error(
         "plugin is not available for this platform ({host}); it ships native libraries for: \
@@ -165,7 +165,7 @@ pub enum HostError {
 
     /// The plugin's manifest `apiVersion` does not mirror the ABI version its
     /// backend library actually reports. The library is the authoritative
-    /// number (PLG-002); a package whose two disagree is inconsistent (typically
+    /// number; a package whose two disagree is inconsistent (typically
     /// a stale manifest or a library rebuilt against another SDK) and is refused
     /// rather than loaded under a version it does not declare.
     #[error(
@@ -199,7 +199,7 @@ pub enum HostError {
 
     /// The plugin reports a build toolchain (ABI 1.1+) that does not match this
     /// host's exactly — a different rustc or panic strategy — or reports none
-    /// despite claiming an ABI that records it (PLG-013, ADR-15). Refused: the
+    /// despite claiming an ABI that records it (ADR-15). Refused: the
     /// host's panic containment and FFI assumptions are only validated for its
     /// own toolchain. The message names both toolchains.
     #[error("{0}")]
@@ -207,7 +207,7 @@ pub enum HostError {
 
     /// The plugin was built for ABI 1.0, which predates the toolchain record,
     /// so its build toolchain cannot be verified, and the user has not
-    /// explicitly accepted that for this exact library (PLG-013, ADR-15).
+    /// explicitly accepted that for this exact library (ADR-15).
     /// Refused (fail closed).
     #[error(
         "plugin was built for ABI {abi}, which does not record its build toolchain, so termiHub \
@@ -220,7 +220,7 @@ pub enum HostError {
     },
 
     /// The plugin's private data directory could not be prepared (ABI 1.1 host
-    /// context, PLG-014).
+    /// context).
     #[error("{0}")]
     DataDir(#[from] PluginDataDirError),
 
@@ -237,8 +237,8 @@ pub enum HostError {
     Panicked(&'static str),
 
     /// Native plugins are globally disabled, so no native backend is
-    /// loaded regardless of any per-plugin acknowledgment (SEC-002 / PLG-006 /
-    /// ARCH-008). The default state; the user must explicitly enable native
+    /// loaded regardless of any per-plugin acknowledgment.
+    /// The default state; the user must explicitly enable native
     /// plugins first. Fail-closed: this is checked before the library is even
     /// located. The Plugins view recognises this text and shows the plugin as
     /// waiting for the switch (#6922); keep it in step with `pluginGateWait`.
@@ -249,8 +249,8 @@ pub enum HostError {
     /// acknowledgment for the exact library on disk and the access its manifest
     /// requests — it was never acknowledged, its library changed since it was,
     /// its manifest now requests different access (#4294), or the
-    /// acknowledgment predates access binding. Refused rather than loaded
-    /// (SEC-002 / PLG-006 / ARCH-008). The Plugins view recognises this text and
+    /// acknowledgment predates access binding. Refused rather than loaded.
+    /// The Plugins view recognises this text and
     /// shows the plugin as waiting for trust (#6922).
     #[error(
         "native plugin `{id}` is not trusted for its current library and access; review and \
@@ -358,7 +358,7 @@ impl From<LoadError> for HostError {
 
 impl HostError {
     /// Whether this failure is specifically an ABI/version incompatibility (or a
-    /// multi-platform package lacking this host's platform, PLG-011), as
+    /// multi-platform package lacking this host's platform), as
     /// opposed to a load or initialization error. The management layer maps the
     /// two to different plugin states.
     #[must_use]
@@ -383,7 +383,7 @@ impl HostError {
 /// ([`std::env::consts::DLL_EXTENSION`] — `dll` / `so` / `dylib`). A package may
 /// ship all three; this picks the one this OS can load.
 ///
-/// Selection is **deterministic** and **ambiguity-rejecting** (CORE-034): a
+/// Selection is **deterministic** and **ambiguity-rejecting**: a
 /// `read_dir` scan has no defined order, so returning the *first* match made
 /// which library loaded unpredictable when more than one matched — both a
 /// reproducibility problem and a swap vector. Candidates are collected and
@@ -420,8 +420,8 @@ pub fn find_backend_library(plugin_dir: &Path) -> Result<PathBuf, HostError> {
         .ok_or(HostError::LibraryNotFound(backend_dir))
 }
 
-/// Select the backend library an installed plugin must load **on this host**
-/// (PLG-011), honouring a multi-platform package's manifest mapping.
+/// Select the backend library an installed plugin must load **on this host**,
+/// honouring a multi-platform package's manifest mapping.
 ///
 /// * When the terminal backend declares a `libraries` map, the entry for
 ///   [`host_target_triple`](super::platform::host_target_triple) is the one and
@@ -507,7 +507,7 @@ struct SignedBackend {
 }
 
 /// Re-verify the *extracted* plugin against its co-located `signature.json`
-/// (CORE-034) and return who signed it and the signed digest of the library.
+/// and return who signed it and the signed digest of the library.
 ///
 /// Returns `Ok(None)` when the plugin is unsigned (no `signature.json`). For a
 /// signed plugin it recomputes the digest of every extracted file and re-runs
@@ -676,7 +676,7 @@ pub(super) fn rel_to_slash(rel: &Path) -> String {
 }
 
 /// Register a plugin's terminal backend into `registry` under its **stable,
-/// namespaced** type id and return that id (PLG-007).
+/// namespaced** type id and return that id.
 ///
 /// The id is `plugin:<plugin-id>:<connectionType>` — a pure function of the
 /// plugin's own manifest, never of load order or of what else is registered.
@@ -762,7 +762,7 @@ pub struct PluginHost {
     /// Per-plugin error-recovery counters. Keyed by plugin id; created lazily on first failure.
     recovery: Mutex<HashMap<String, RestartTracker>>,
     /// The application version handed to ABI 1.1 plugins in their host
-    /// context (PLG-014). Defaults to this crate's version; the desktop sets the
+    /// context. Defaults to this crate's version; the desktop sets the
     /// app's own via [`with_host_version`](Self::with_host_version).
     host_version: String,
     /// How native plugins are run: every one in its own sandboxed
@@ -818,7 +818,7 @@ impl PluginHost {
     }
 
     /// Set the application version reported to plugins in their ABI 1.1 host
-    /// context (PLG-014).
+    /// context.
     #[must_use]
     pub fn with_host_version(mut self, version: impl Into<String>) -> Self {
         self.host_version = version.into();
@@ -909,7 +909,7 @@ impl PluginHost {
         // a currently-loaded native plugin down rather than leaving it live.
         self.unload(&id);
 
-        // --- Native-plugin trust gate (SEC-002 / PLG-006 / ARCH-008). ---
+        // --- Native-plugin trust gate. ---
         //
         // A native backend is third-party native code. Even though it runs in its
         // own sandboxed runner process (ADR-19), it loads only when the user has
@@ -923,7 +923,7 @@ impl PluginHost {
         }
 
         let plugin_dir = self.root.join(&id);
-        // A multi-platform package resolves to THIS host's entry only (PLG-011);
+        // A multi-platform package resolves to THIS host's entry only;
         // the trust hash and signed digest below bind to that selected file.
         let lib_path = select_backend_library(&plugin_dir, backend)?;
 
@@ -944,7 +944,7 @@ impl PluginHost {
         }
         // An ABI 1.0 plugin cannot prove its build toolchain; the loader refuses
         // it unless this same hash-bound acknowledgment records the user's
-        // explicit acceptance of that (PLG-013, ADR-15). Never relaxes the
+        // explicit acceptance of that (ADR-15). Never relaxes the
         // exact-match check for a plugin that does report its toolchain.
         let accept_unverified_toolchain = trust.accepts_unverified_toolchain(&id, &binding);
         // Reduced sandbox isolation loads only with the same hash-bound
@@ -952,7 +952,7 @@ impl PluginHost {
         // runner and the host both refuse it otherwise.
         let accept_reduced_isolation = trust.accepts_reduced_isolation(&id, &binding);
 
-        // Bind the exact library bytes about to be loaded (CORE-034, #2796):
+        // Bind the exact library bytes about to be loaded (#2796):
         // re-verify the extracted plugin against its co-located signature, anchor
         // that signature to the trust store and the install record persisted in
         // `plugin-state.json`, and have the runner re-check the library through
@@ -977,7 +977,7 @@ impl PluginHost {
         }
         .inspect_err(|e| self.record_refusal(&id, e))?;
 
-        // ABI 1.1 host context (PLG-014): a private, host-created data directory
+        // ABI 1.1 host context: a private, host-created data directory
         // handed to every session (the runner supplies the app version and
         // plugin-wide cancellation). Only for a plugin that can read it — a 1.0
         // plugin gets no directory and exactly the 1.0 call.
@@ -1005,14 +1005,14 @@ impl PluginHost {
         // Resolve the plugin-level settings once at load time: the manifest
         // `settings` defaults overlaid with the user's stored overrides. Every
         // session delivers them to the backend so a declared setting (e.g.
-        // `defaultNamespace`) takes effect (PLG-008). A plugin that declares no
+        // `defaultNamespace`) takes effect. A plugin that declares no
         // settings and has none stored resolves to `"{}"`, leaving old plugin
         // sessions unchanged.
         let settings_for_factory =
             super::manager::resolve_plugin_settings_json(&self.root, &plugin.manifest);
 
         // Register under the stable namespaced id `plugin:<id>:<connectionType>`
-        // (PLG-007) — never a load-order-dependent disambiguation.
+        // — never a load-order-dependent disambiguation.
         let connection_type = {
             let mut registry = self.registry.lock().unwrap_or_else(|e| e.into_inner());
             register_backend_type(
@@ -1447,7 +1447,7 @@ mod tests {
         }
     }
 
-    /// Defence in depth for PLG2-001 / SEC2-001: a manifest that reaches the
+    /// Defence in depth: a manifest that reaches the
     /// loader without validation (a pre-fix install, a hand-edited folder) still
     /// cannot declare a root that grants the whole disk.
     #[test]
@@ -1493,7 +1493,7 @@ mod tests {
         }
     }
 
-    // --- Native-plugin trust gate (SEC-002 / PLG-006 / ARCH-008) ---
+    // --- Native-plugin trust gate ---
 
     use super::super::native_trust::NativeTrustStore;
     use super::super::signature::sha256_digest;
@@ -1676,7 +1676,7 @@ mod tests {
         }
     }
 
-    /// SEC2-002 / PLG2-005 (#4294): an update or reinstall that keeps the same
+    /// #4294: an update or reinstall that keeps the same
     /// library but widens the manifest's access is refused until the user
     /// trusts it again; an update requesting identical access keeps loading.
     #[test]
@@ -1739,7 +1739,7 @@ mod tests {
         assert!(!host.is_loaded("host-sec"));
     }
 
-    // --- Multi-platform packages (PLG-011) ---
+    // --- Multi-platform packages ---
 
     /// A foreign target triple no host running these tests can be.
     const FOREIGN_TRIPLE: &str = "riscv64gc-unknown-none-elf";
@@ -2055,7 +2055,7 @@ mod tests {
     #[test]
     fn registered_type_ids_do_not_depend_on_load_order() {
         let reference = register_in_order(&[0, 1, 2, 3]);
-        // Every permutation of the four plugins yields identical ids (PLG-007).
+        // Every permutation of the four plugins yields identical ids.
         let mut order = [0usize, 1, 2, 3];
         let mut permutations = 0;
         loop {
@@ -2188,7 +2188,7 @@ mod tests {
     fn find_backend_library_rejects_ambiguous_candidates() {
         // Two files matching the current platform's extension make the pick
         // ambiguous: rather than load a nondeterministically-chosen one, the
-        // loader refuses (CORE-034).
+        // loader refuses.
         let tmp = tempfile::TempDir::new().unwrap();
         let backend = tmp.path().join("backend");
         std::fs::create_dir_all(&backend).unwrap();
@@ -2492,7 +2492,7 @@ mod tests {
         .is_incompatible());
     }
 
-    // --- ABI gate compatibility matrix (#3367, PLG-001/002/003) ---
+    // --- ABI gate compatibility matrix (#3367) ---
 
     /// A simulated newer host, so "older minor" is expressible while the real
     /// ABI is still 1.0.
@@ -2549,7 +2549,7 @@ mod tests {
         );
     }
 
-    // --- Toolchain rule (PLG-013, #3576) ---
+    // --- Toolchain rule (#3576) ---
 
     fn info_with(abi: AbiVersion, toolchain: Option<Toolchain>) -> LoadedPluginInfo {
         LoadedPluginInfo {

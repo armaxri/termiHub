@@ -151,7 +151,7 @@ const SUDO_AUTHORIZED_MARKER: &str = "termihub-sudo-authorized";
 const ELEVATED_WRITE_SCRIPT: &str =
     r#"echo termihub-sudo-authorized && cat "$1" > "$2" && rm -f "$1""#;
 
-/// Pins sudo's *own* message locale (#4290, I18N2-001).
+/// Pins sudo's *own* message locale (#4290).
 ///
 /// sudo and PAM translate their messages — and PAM's password prompt — through
 /// gettext under the remote user's locale. Exec'ing sudo through `env` with

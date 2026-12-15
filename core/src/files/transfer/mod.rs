@@ -1,5 +1,4 @@
-//! Backend-agnostic, pure file-transfer machinery (issue #1336; audit finding
-//! DUP-026).
+//! Backend-agnostic, pure file-transfer machinery (issue #1336).
 //!
 //! This module holds the *brains* of the transfer queue — the pieces that carry
 //! no I/O, no async, and no dependency on the desktop app (Tauri, `AppHandle`,
@@ -15,15 +14,15 @@
 //! - [`progress`] — the backend-agnostic progress model: `TransferDirection`,
 //!   `TransferPhase`, the `transfer-progress` payload (`TransferProgress`), the
 //!   injected [`progress::ProgressSink`] callback, and the shared copy-loop
-//!   tuning constants (DUP-026).
+//!   tuning constants.
 //! - [`registry`] — the in-memory registry of in-flight transfers
 //!   (`TransferHandle`/`TransferRegistry`/`TransferSnapshot`): the queue /
-//!   concurrency / pause / resume / retry control state (DUP-026).
+//!   concurrency / pause / resume / retry control state.
 //!
 //! The desktop side (`src-tauri`) keeps its command handlers, Tauri event
 //! emission, projection wiring, and durable persistence, injecting those
 //! side-effects around this pure core. The chunked-copy byte primitive lives in
-//! the sibling [`crate::files::copy`] module (DUP-025).
+//! the sibling [`crate::files::copy`] module.
 
 pub mod progress;
 pub mod registry;
@@ -31,13 +30,13 @@ pub mod retry;
 pub mod scheduler;
 pub mod state;
 
-// The transport-specific transfer executors (DUP-026 slice 2b). Each drives the
+// The transport-specific transfer executors. Each drives the
 // pure queue machinery above around one backend's streaming primitive, so both
 // the desktop backend and the remote agent reuse one implementation. Gated on
 // the backend feature they depend on: `ftp` (`crate::backends::ftp`) and `ssh`
 // (`crate::backends::ssh`); the local-disk executor on `local-transfer`. The
 // public executors return `()` — no error escapes.
-// Shared attempt orchestration for the offset-resuming executors (PARITY-004).
+// Shared attempt orchestration for the offset-resuming executors.
 #[cfg(any(
     feature = "ssh",
     feature = "docker",
@@ -56,7 +55,7 @@ pub mod local_folder;
 // Chunked transfers over offset-addressed slices — agent-hosted sessions (#3587).
 #[cfg(feature = "local-transfer")]
 pub mod ranged;
-// Remote→remote copies between SFTP and/or Docker sessions (PROD-0013, #3586).
+// Remote→remote copies between SFTP and/or Docker sessions (#3586).
 #[cfg(any(feature = "ssh", feature = "docker"))]
 pub mod remote_copy;
 #[cfg(feature = "ssh")]
