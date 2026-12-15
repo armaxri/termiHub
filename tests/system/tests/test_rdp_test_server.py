@@ -53,11 +53,11 @@ def test_parse_line(line: str, event):
 
 def test_find_prefers_the_debug_build(tmp_path: Path):
     assert find_rdp_test_server(tmp_path) is None
-    release = tmp_path / "rdp-sidecar" / "target" / "release" / "examples"
+    release = tmp_path / "crates" / "rdp-sidecar" / "target" / "release" / "examples"
     release.mkdir(parents=True)
     (release / RDP_TEST_SERVER_NAME).write_bytes(b"")
     assert find_rdp_test_server(tmp_path) == release / RDP_TEST_SERVER_NAME
-    debug = tmp_path / "rdp-sidecar" / "target" / "debug" / "examples"
+    debug = tmp_path / "crates" / "rdp-sidecar" / "target" / "debug" / "examples"
     debug.mkdir(parents=True)
     (debug / RDP_TEST_SERVER_NAME).write_bytes(b"")
     assert find_rdp_test_server(tmp_path) == debug / RDP_TEST_SERVER_NAME

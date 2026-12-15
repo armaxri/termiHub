@@ -259,13 +259,13 @@ def _git(repo: Path, *args: str) -> str:
 
 def _repo_with_pr(tmp_path: Path) -> tuple[Path, str, str]:
     repo = tmp_path / "repo"
-    (repo / "src" / "components").mkdir(parents=True)
+    (repo / "app" / "src" / "components").mkdir(parents=True)
     _git(repo.parent, "init", "-q", "-b", "develop", str(repo))
     _git(repo, "config", "user.email", "t@example.invalid")
     _git(repo, "config", "user.name", "t")
-    chooser = repo / "src" / "components" / "CredentialChooser.tsx"
+    chooser = repo / "app" / "src" / "components" / "CredentialChooser.tsx"
     chooser.write_text("v1\n")
-    (repo / "src" / "Other.tsx").write_text("v1\n")
+    (repo / "app" / "src" / "Other.tsx").write_text("v1\n")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "chore: base")
     base = _git(repo, "rev-parse", "HEAD")
@@ -273,7 +273,7 @@ def _repo_with_pr(tmp_path: Path) -> tuple[Path, str, str]:
     chooser.write_text("v2\n")
     _git(repo, "commit", "-qam", "fix(ui): shorten the chooser hint")
     _git(repo, "checkout", "-q", "develop")
-    (repo / "src" / "Other.tsx").write_text("v2\n")
+    (repo / "app" / "src" / "Other.tsx").write_text("v2\n")
     _git(repo, "commit", "-qam", "fix(ui): unrelated (#7)")
     _git(repo, "merge", "-q", "--no-ff", "-m", "Merge pull request #42 from x/dev1/fix/1-chooser",
          "dev1/fix/1-chooser")
@@ -287,7 +287,7 @@ def test_touched_prs_between_two_commits(tmp_path):
                      "app/src/components/CredentialChooser.tsx"]
     prs = loop.touched_prs(repo, base, head, files)
     assert [p["pr"] for p in prs] == [42]
-    other = loop.touched_prs(repo, base, head, ["src/Other.tsx"])
+    other = loop.touched_prs(repo, base, head, ["app/src/Other.tsx"])
     assert [p["pr"] for p in other] == [7]  # first parent: the merge did not touch it
     assert loop.touched_prs(repo, None, head, files) == []
     assert loop.touched_prs(repo, "not-a-commit", head, files) == []

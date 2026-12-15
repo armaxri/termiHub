@@ -122,7 +122,7 @@ def test_forwarding_prop_boundary_no_false_substring():
 
 
 def test_collect_attributes_forwarded_prop_to_consumer_file(tmp_path, monkeypatch):
-    src = tmp_path / "src" / "components" / "Foo"
+    src = tmp_path / "app" / "src" / "components" / "Foo"
     src.mkdir(parents=True)
     consumer = src / "FooItem.tsx"
     consumer.write_text(
@@ -136,7 +136,7 @@ def test_collect_attributes_forwarded_prop_to_consumer_file(tmp_path, monkeypatc
     )
     # collect() renders source paths relative to REPO_ROOT; point it at tmp_path.
     monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
-    literal = mod.collect(tmp_path / "src")["literal"]
+    literal = mod.collect(tmp_path / "app" / "src")["literal"]
     rel = "app/src/components/Foo/FooItem.tsx"
     for tid in ("foo-item", "foo-name", "foo-type", "foo-status"):
         assert tid in literal, f"{tid} not cataloged"
