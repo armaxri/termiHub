@@ -3,17 +3,17 @@
 //!
 //! Each edit gets its own owner-only folder `<root>/<id>/` holding the copy
 //! (under the remote file's own name, `0600`) and a record,
-//! [`RECORD_FILE`], of where it came from and what the server held then:
+//! `RECORD_FILE`, of where it came from and what the server held then:
 //!
 //! - an unchanged copy is not uploaded;
 //! - a file that changed on the server (or was deleted) since the download is
-//!   a [`EditOutcome::Conflict`]: nothing is written until the user says so;
+//!   a `EditOutcome::Conflict`: nothing is written until the user says so;
 //! - the upload goes through the file browser's whole-file save, which writes
 //!   a partial and renames it over the file (#7725), so a dropped upload never
 //!   leaves the server's file truncated;
 //! - a copy whose upload failed, or that conflicts, is kept and marked
-//!   [`EditState::Kept`], so the edits are never lost;
-//! - [`sweep`] runs at start and removes the copies a quit left behind,
+//!   `EditState::Kept`, so the edits are never lost;
+//! - `sweep` runs at start and removes the copies a quit left behind,
 //!   keeping every copy with edits that never reached the server.
 
 use std::collections::HashMap;
@@ -90,7 +90,7 @@ pub enum EditOutcome {
     Failed(String),
 }
 
-/// What a [`sweep`] did.
+/// What a `sweep` did.
 #[derive(Debug, Default)]
 pub struct SweepReport {
     /// Copies (and stray entries) removed.
@@ -345,7 +345,7 @@ pub type PendingEdit = (Arc<SftpFileBrowser>, EditSession);
 
 /// Edits whose copy was kept after a failed or conflicting upload, by id:
 /// what a retry or an overwrite of the `vscode_edit_upload` command picks up
-/// (#7726). Gone at exit; the copies on disk stay and the start [`sweep`]
+/// (#7726). Gone at exit; the copies on disk stay and the start `sweep`
 /// keeps them.
 #[derive(Default)]
 pub struct PendingEdits(Mutex<HashMap<String, PendingEdit>>);
