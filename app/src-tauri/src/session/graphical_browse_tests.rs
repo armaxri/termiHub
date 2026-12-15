@@ -236,11 +236,13 @@ async fn agent_host_browses_the_host_file_system_without_a_connection_id() {
     assert!(browser.stat("/home/pi/Desktop/report.pdf").await.is_err());
     assert!(browser.ranged().is_some(), "queued downloads need slices");
 
-    // Every request was host-level: the fake refuses a scoped one.
+    // Every request was host-level: the fake refuses a scoped one. A read
+    // stats first, to pick a whole-file read or ranged slices (#7663).
     assert_eq!(
         host.methods(),
         [
             CONNECTION_FILES_LIST,
+            CONNECTION_FILES_STAT,
             CONNECTION_FILES_READ,
             CONNECTION_FILES_STAT,
             CONNECTION_FILES_MKDIR,

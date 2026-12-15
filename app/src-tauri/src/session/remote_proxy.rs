@@ -1188,7 +1188,21 @@ impl FileBrowser for RemoteFileBrowserProxy {
         parse_files_list_reply(result)
     }
 
+    /// One whole-file read, or ranged slices for a file over the whole-file
+    /// limit (#7663): an agent refuses a whole-file read over 8 MiB, since
+    /// its reply line would pass the desktop's line cap.
     async fn read_file(&self, path: &str) -> Result<Vec<u8>, FileError> {
+        if let Some(ranged) = self.ranged() {
+            // A failed stat leaves the whole-file read to answer.
+            if let Ok(entry) = FileBrowser::stat(self, path).await {
+                if !entry.is_directory
+                    && termihub_core::files::check_whole_file_read(entry.size).is_err()
+                {
+                    termihub_core::files::check_read_size(entry.size)?;
+                    return termihub_core::files::whole_file::read_in_ranges(ranged, path).await;
+                }
+            }
+        }
         let result = self
             .rpc(
                 termihub_core::protocol::methods::CONNECTION_FILES_READ,
@@ -1202,8 +1216,17 @@ impl FileBrowser for RemoteFileBrowserProxy {
         base64_decode(&parsed.data)
     }
 
+    /// One whole-file write, or ranged slices for content over the
+    /// whole-file limit (#7663): one request line cannot carry it. Without
+    /// ranged access that is too large, refused before anything is sent.
     async fn write_file(&self, path: &str, data: &[u8]) -> Result<(), FileError> {
         use base64::Engine;
+        if let Err(too_large) = termihub_core::files::check_whole_file_write(data.len() as u64) {
+            if self.ranged().is_none() {
+                return Err(too_large);
+            }
+            return termihub_core::files::whole_file::write_in_ranges(self, path, data).await;
+        }
         let encoded = base64::engine::general_purpose::STANDARD.encode(data);
         self.rpc(
             termihub_core::protocol::methods::CONNECTION_FILES_WRITE,

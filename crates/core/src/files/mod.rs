@@ -13,11 +13,16 @@ pub(crate) mod replace_sh;
 pub mod shared_fs;
 pub mod transfer;
 pub mod utils;
+pub mod whole_file;
 
 pub use browser::FileBrowser;
 pub use local::LocalFileBrowser;
 pub use ranged::{RangedFileAccess, MAX_RANGE_BYTES};
 pub use replace::ReplacePlan;
+pub use whole_file::{
+    check_whole_file_read, check_whole_file_write, MAX_AGENT_REQUEST_LINE_BYTES,
+    MAX_WHOLE_FILE_READ_BYTES, MAX_WHOLE_FILE_WRITE_BYTES,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -36,7 +41,8 @@ use crate::errors::FileError;
 /// instead of a panic or an out-of-memory crash.
 ///
 /// Shared by every remote backend so the size policy can never drift between
-/// the SFTP and Docker paths (the finding's "share one size policy" point).
+/// the SFTP and Docker paths (the finding's "share one size policy" point),
+/// and by the local whole-file read an agent serves (#7663).
 pub const MAX_REMOTE_READ_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Reject an in-memory read whose size exceeds [`MAX_REMOTE_READ_BYTES`].

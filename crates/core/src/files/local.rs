@@ -125,6 +125,76 @@ fn map_io_error(e: std::io::Error, path: &str) -> FileError {
     FileError::from_io_at(e, path)
 }
 
+/// Open `path` for reading without blocking on a FIFO that has no writer.
+/// `O_NONBLOCK` changes nothing for a regular file.
+fn open_for_read(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    options.open(path)
+}
+
+/// Read the whole regular file `path`, at most `cap` bytes (#7663).
+///
+/// A directory fails as one; any other file that is not regular — a device
+/// such as `/dev/zero` that never ends, a FIFO, a socket — is refused, so a
+/// read can neither run until memory is gone nor block forever. The size is
+/// checked before reading, and the read itself stops one byte past `cap`,
+/// so a file that grows while it is read cannot run past it either. Over
+/// `cap` is [`FileError::TooLarge`].
+pub fn read_regular_file(path: &str, cap: u64) -> Result<Vec<u8>, FileError> {
+    use std::io::Read;
+
+    let normalized = normalize_platform_path(path);
+    let p = Path::new(&normalized);
+    // Refuse before opening: opening a FIFO for reading blocks without
+    // `O_NONBLOCK`, which only Unix has.
+    let meta = std::fs::metadata(p).map_err(|e| map_io_error(e, path))?;
+    check_regular(&meta, path)?;
+    let file = open_for_read(p).map_err(|e| map_io_error(e, path))?;
+    // The path may have been swapped between the stat and the open: check
+    // what was actually opened.
+    let meta = file.metadata().map_err(|e| map_io_error(e, path))?;
+    check_regular(&meta, path)?;
+    if meta.len() > cap {
+        return Err(FileError::TooLarge {
+            size: meta.len(),
+            limit: cap,
+        });
+    }
+    let mut data = Vec::with_capacity(meta.len() as usize);
+    file.take(cap.saturating_add(1))
+        .read_to_end(&mut data)
+        .map_err(|e| map_io_error(e, path))?;
+    if data.len() as u64 > cap {
+        return Err(FileError::TooLarge {
+            size: data.len() as u64,
+            limit: cap,
+        });
+    }
+    Ok(data)
+}
+
+/// Refuse anything but a regular file for a whole-file read.
+fn check_regular(meta: &std::fs::Metadata, path: &str) -> Result<(), FileError> {
+    if meta.is_dir() {
+        return Err(map_io_error(
+            std::io::Error::from(std::io::ErrorKind::IsADirectory),
+            path,
+        ));
+    }
+    if !meta.is_file() {
+        return Err(FileError::OperationFailed(format!(
+            "{path}: not a regular file; refusing to read it"
+        )));
+    }
+    Ok(())
+}
+
 /// Synchronous stat for a single path.
 pub fn stat_sync(path: &str) -> Result<FileEntry, FileError> {
     let normalized = normalize_platform_path(path);
@@ -621,11 +691,9 @@ impl super::browser::FileBrowser for LocalFileBrowser {
 
     async fn read_file(&self, path: &str) -> Result<Vec<u8>, FileError> {
         let path = expand_tilde_only(path);
-        tokio::task::spawn_blocking(move || {
-            std::fs::read(&path).map_err(|e| map_io_error(e, &path))
-        })
-        .await
-        .map_err(|e| FileError::OperationFailed(e.to_string()))?
+        tokio::task::spawn_blocking(move || read_regular_file(&path, super::MAX_REMOTE_READ_BYTES))
+            .await
+            .map_err(|e| FileError::OperationFailed(e.to_string()))?
     }
 
     async fn write_file(&self, path: &str, data: &[u8]) -> Result<(), FileError> {

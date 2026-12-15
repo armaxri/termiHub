@@ -1297,7 +1297,7 @@ mod replace_tests;
 // ── whole-file size contract (#7663) ───────────────────────────────
 
 /// The whole-file read cap: its base64 reply must fit one desktop line.
-const WHOLE_READ_CAP: usize = 8 * 1024 * 1024;
+const WHOLE_READ_CAP: usize = termihub_core::files::MAX_WHOLE_FILE_READ_BYTES as usize;
 
 /// A session holding `path` with `len` bytes.
 async fn handler_holding(path: &str, len: usize) -> AgentHandler {

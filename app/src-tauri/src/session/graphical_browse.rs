@@ -250,8 +250,18 @@ impl FileBrowser for AgentHostFiles {
         parse::<FilesListResult>(value).map(|r| r.entries)
     }
 
+    /// One whole-file read, or ranged slices for a file over the whole-file
+    /// limit (#7663), as for an agent-hosted session.
     async fn read_file(&self, path: &str) -> Result<Vec<u8>, FileError> {
         use base64::Engine;
+        if let Ok(entry) = FileBrowser::stat(self, path).await {
+            if !entry.is_directory
+                && termihub_core::files::check_whole_file_read(entry.size).is_err()
+            {
+                termihub_core::files::check_read_size(entry.size)?;
+                return termihub_core::files::whole_file::read_in_ranges(self, path).await;
+            }
+        }
         let (connection_id, path) = path_params(path);
         let value = self
             .call(
@@ -268,8 +278,13 @@ impl FileBrowser for AgentHostFiles {
             .map_err(|e| FileError::OperationFailed(format!("Base64 decode failed: {e}")))
     }
 
+    /// One whole-file write, or ranged slices for content over the
+    /// whole-file limit (#7663).
     async fn write_file(&self, path: &str, data: &[u8]) -> Result<(), FileError> {
         use base64::Engine;
+        if termihub_core::files::check_whole_file_write(data.len() as u64).is_err() {
+            return termihub_core::files::whole_file::write_in_ranges(self, path, data).await;
+        }
         let (connection_id, path) = path_params(path);
         self.call(
             CONNECTION_FILES_WRITE,

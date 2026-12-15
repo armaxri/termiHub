@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use termihub_core::errors::FileErrorKind;
 use termihub_core::files::MAX_RANGE_BYTES;
 
-use super::ranged_tests::{contents, mock_agent, owned_proxy, serve_files};
+use super::ranged_tests::{contents, mock_agent, owned_proxy};
 use super::replace_tests::{serve_replace, Files};
 use super::*;
 
@@ -87,9 +87,11 @@ async fn a_large_write_is_staged_through_ranges() {
         .await
         .expect("write");
 
-    let files = files.lock().unwrap();
-    assert!(files["/srv/edit.txt"] == data, "byte-exact");
-    assert_eq!(files.len(), 1, "no partial left behind: {:?}", files.keys());
+    {
+        let files = files.lock().unwrap();
+        assert!(files["/srv/edit.txt"] == data, "byte-exact");
+        assert_eq!(files.len(), 1, "no partial left behind: {:?}", files.keys());
+    }
     assert!(sent(&mock, "connection.files.write").is_empty());
     let slices = sent(&mock, "connection.files.write_range");
     assert!(!slices.is_empty());
