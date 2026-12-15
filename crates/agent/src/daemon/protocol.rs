@@ -326,15 +326,19 @@ pub struct Frame {
 
 /// Read a single frame from a blocking reader.
 ///
-/// Returns `Ok(None)` on clean EOF (0 bytes read for the header).
+/// Returns `Ok(None)` on clean EOF (0 bytes read for the header). EOF inside
+/// the header is a truncated frame and an `UnexpectedEof` error.
 #[cfg(test)]
 pub fn read_frame(reader: &mut impl Read) -> io::Result<Option<Frame>> {
     let mut header = [0u8; HEADER_SIZE];
-    match reader.read_exact(&mut header) {
+    match reader.read_exact(&mut header[..1]) {
         Ok(()) => {}
         Err(ref e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
         Err(e) => return Err(e),
     }
+    reader
+        .read_exact(&mut header[1..])
+        .map_err(truncated_header_error)?;
 
     let msg_type = header[0];
     let length = u32::from_be_bytes([header[1], header[2], header[3], header[4]]);
@@ -377,7 +381,8 @@ pub fn write_frame(writer: &mut impl Write, msg_type: u8, payload: &[u8]) -> io:
 /// Generic over [`AsyncRead`] so the same code drives a Unix domain socket
 /// on unix and a Windows named pipe on windows (see [`crate::daemon::transport`]).
 ///
-/// Returns `Ok(None)` on clean EOF. Enforces the session-daemon payload ceiling
+/// Returns `Ok(None)` on clean EOF (before the first header byte); EOF inside a
+/// header or payload is an error. Enforces the session-daemon payload ceiling
 /// of [`MAX_PAYLOAD_SIZE`] (16 MiB) — session frames carry PTY buffer replays and
 /// are legitimately large.
 pub async fn read_frame_async<R>(reader: &mut R) -> io::Result<Option<Frame>>
@@ -403,11 +408,17 @@ where
     R: AsyncRead + Unpin + ?Sized,
 {
     let mut header = [0u8; HEADER_SIZE];
-    match reader.read_exact(&mut header).await {
+    // Only EOF before the first header byte is a clean disconnect between
+    // frames; EOF after it cut a frame off and is an error (#7730).
+    match reader.read_exact(&mut header[..1]).await {
         Ok(_) => {}
         Err(ref e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
         Err(e) => return Err(e),
     }
+    reader
+        .read_exact(&mut header[1..])
+        .await
+        .map_err(truncated_header_error)?;
     read_frame_body(reader, header, max_payload).await.map(Some)
 }
 
@@ -441,7 +452,10 @@ where
     let rest = async {
         let mut header = [0u8; HEADER_SIZE];
         header[0] = first[0];
-        reader.read_exact(&mut header[1..]).await?;
+        reader
+            .read_exact(&mut header[1..])
+            .await
+            .map_err(truncated_header_error)?;
         read_frame_body(reader, header, max_payload).await
     };
     match tokio::time::timeout(mid_frame_timeout, rest).await {
@@ -467,6 +481,17 @@ where
     R: AsyncRead + Unpin + ?Sized,
 {
     read_frame_async_capped_timeout(reader, MAX_PAYLOAD_SIZE, SESSION_MID_FRAME_TIMEOUT).await
+}
+
+/// Map an EOF while reading the rest of a frame header (after its first byte)
+/// to a "Truncated frame header" error, so every reader reports a partial header
+/// the same way. Other errors pass through unchanged.
+fn truncated_header_error(e: io::Error) -> io::Error {
+    if e.kind() == io::ErrorKind::UnexpectedEof {
+        io::Error::new(io::ErrorKind::UnexpectedEof, "Truncated frame header")
+    } else {
+        e
+    }
 }
 
 /// Validate a frame header against `max_payload` and read its payload.
