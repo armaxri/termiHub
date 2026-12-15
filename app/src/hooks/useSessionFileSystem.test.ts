@@ -423,6 +423,39 @@ describe("useSessionFileSystem — SFTP-backed transport (probe resolves)", () =
     );
   });
 
+  // An upload replaces an existing file only once the user confirmed it
+  // (#7734); a refusal reaches the caller, whose prompt then re-opens.
+  it("uploads without replacing unless Replace was confirmed (#7734)", async () => {
+    const api = await mountHook();
+    await act(async () => {
+      await api.uploadFileFromPath("/local/data.csv");
+      await api.uploadFileFromPath("/local/data.csv", { overwrite: true });
+    });
+    expect(vi.mocked(sessionUpload).mock.calls.map((c) => c[3])).toEqual([false, true]);
+  });
+
+  it("hands a no-clobber refusal back to the caller (#7734)", async () => {
+    const api = await mountHook();
+    vi.mocked(sessionUpload).mockRejectedValueOnce(
+      new Error("/remote/dir/data.csv already exists; it was not replaced")
+    );
+    let refusal: unknown = null;
+    await act(async () => {
+      await api.uploadFileFromPath("/local/data.csv").catch((err: unknown) => {
+        refusal = err;
+      });
+    });
+    expect(String(refusal)).toMatch(/already exists/);
+  });
+
+  it("downloads to a Save-as path the dialog already confirmed (#7734)", async () => {
+    const api = await mountHook();
+    await act(async () => {
+      await api.downloadFile("/remote/dir/file.txt", "file.txt");
+    });
+    expect(vi.mocked(sessionDownload).mock.calls[0][3]).toBe(true);
+  });
+
   it("wires openInVscode to session_vscode_open_remote", async () => {
     const api = await mountHook();
     await act(async () => {

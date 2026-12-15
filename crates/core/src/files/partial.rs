@@ -326,6 +326,65 @@ mod tests {
         assert_eq!(std::fs::read(&existing).expect("read"), b"incoming");
     }
 
+    #[test]
+    fn promote_new_never_replaces_an_existing_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("report.txt");
+        std::fs::write(&dest, b"keep").expect("seed");
+        let part = partial_path(&dest, "n1");
+        std::fs::write(&part, b"incoming").expect("part");
+
+        let err = promote_new_sync(&part, &dest).expect_err("refused");
+
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert!(err.to_string().contains("already exists"), "{err}");
+        assert_eq!(std::fs::read(&dest).expect("read"), b"keep");
+        assert!(part.exists(), "the partial is kept");
+    }
+
+    #[test]
+    fn promote_new_never_replaces_a_file_spelled_in_another_case() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        if !folds_case(dir.path()) {
+            return; // Readme.md and README.md are two files here.
+        }
+        let existing = dir.path().join("README.md");
+        std::fs::write(&existing, b"keep").expect("seed");
+        let dest = dir.path().join("Readme.md");
+        let part = partial_path(&dest, "n2");
+        std::fs::write(&part, b"incoming").expect("part");
+
+        let err = promote_new_sync(&part, &dest).expect_err("refused");
+
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&existing).expect("read"), b"keep");
+        assert!(part.exists(), "the partial is kept");
+    }
+
+    #[test]
+    fn promote_new_moves_the_partial_to_a_free_name() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("fresh.bin");
+        let part = partial_path(&dest, "n3");
+        std::fs::write(&part, b"incoming").expect("part");
+
+        promote_new_sync(&part, &dest).expect("promote");
+
+        assert_eq!(std::fs::read(&dest).expect("read"), b"incoming");
+        assert!(!part.exists(), "the partial is gone");
+    }
+
+    #[test]
+    fn ensure_absent_refuses_an_existing_destination() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("there.txt");
+        ensure_absent_sync(&dest).expect("free");
+        std::fs::write(&dest, b"keep").expect("seed");
+        let err = ensure_absent_sync(&dest).expect_err("refused");
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert!(err.to_string().contains("already exists"), "{err}");
+    }
+
     #[cfg(unix)]
     #[test]
     fn promote_keeps_the_permissions_of_the_file_it_replaces() {

@@ -593,3 +593,70 @@ describe("names that are not valid UTF-8 on their host (#7728)", () => {
     expect(api.sessionDownloadToLocalFile).not.toHaveBeenCalled();
   });
 });
+
+describe("no-clobber unless Replace was confirmed (#7734)", () => {
+  /** The `overwrite` argument of every call to an api mock. */
+  const overwriteOf = (mock: { mock: { calls: unknown[][] } }) => mock.mock.calls.map((c) => c[3]);
+
+  it("asks the queued legs not to replace an existing file by default", async () => {
+    await uploadLocalFile(queued, "/l/a", "/r/a", false);
+    await downloadToLocal(queued, "/r/b", "/l/b", false);
+    expect(overwriteOf(api.sessionUpload)).toEqual([false]);
+    expect(overwriteOf(api.sessionDownload)).toEqual([false]);
+  });
+
+  it("asks the byte-based legs not to replace an existing file by default", async () => {
+    await uploadLocalFile(byteBased, "/l/a", "/r/a", false);
+    await downloadToLocal(byteBased, "/r/b", "/l/b", false);
+    expect(api.sessionUploadLocalFile).toHaveBeenCalledWith("s1", "/l/a", "/r/a", false);
+    expect(api.sessionDownloadToLocalFile).toHaveBeenCalledWith("s1", "/r/b", "/l/b", false);
+  });
+
+  it("passes a confirmed Replace down to every leg", async () => {
+    await uploadLocalFile(queued, "/l/a", "/r/a", true);
+    await downloadToLocal(byteBased, "/r/b", "/l/b", true);
+    expect(overwriteOf(api.sessionUpload)).toEqual([true]);
+    expect(api.sessionDownloadToLocalFile).toHaveBeenCalledWith("s1", "/r/b", "/l/b", true);
+  });
+
+  it("copies between the panes without replacing unless the request says so", async () => {
+    await copyBetweenPanes({
+      from: "local",
+      entries: [file("/l/a")],
+      destDir: "/r",
+      remote: queued,
+    });
+    await copyBetweenPanes({
+      from: "remote",
+      entries: [file("/r/b")],
+      destDir: "/l",
+      remote: queued,
+      overwrite: true,
+    });
+    expect(overwriteOf(api.sessionUpload)).toEqual([false]);
+    expect(overwriteOf(api.sessionDownload)).toEqual([true]);
+  });
+
+  it("hands the decision to every file of a folder copy", async () => {
+    api.localListDir.mockImplementation(async (path: string) =>
+      path === "/l/proj" ? [file("/l/proj/x"), dir("/l/proj/sub")] : [file("/l/proj/sub/y")]
+    );
+    await copyPaneEntry("local", dir("/l/proj"), "/r", queued, { overwrite: true });
+    expect(overwriteOf(api.sessionUpload)).toEqual([true, true]);
+    api.sessionUpload.mockClear();
+    await copyPaneEntry("local", dir("/l/proj"), "/r", queued);
+    expect(overwriteOf(api.sessionUpload)).toEqual([false, false]);
+  });
+
+  it("lets a continued folder paste rewrite the files it left partly copied", async () => {
+    api.localListDir.mockResolvedValue([file("/l/proj/x")]);
+    api.sessionListFiles.mockResolvedValue([]);
+    await copyPaneFolder("local", "/l/proj", "/r/proj", queued, { continueExisting: true });
+    expect(overwriteOf(api.sessionUpload)).toEqual([true]);
+  });
+
+  it("seeds a drag-out staging download that may replace its own staging file", async () => {
+    await startQueuedDownload("s1", "/r/b", "/tmp/stage/b", true, undefined, false);
+    expect(overwriteOf(api.sessionDownload)).toEqual([true]);
+  });
+});

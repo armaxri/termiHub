@@ -648,6 +648,31 @@ mod tests {
         );
     }
 
+    /// The no-clobber decision (#7734) survives progress checkpoints and
+    /// rehydration, so a relaunched transfer keeps it; recording it for an
+    /// unknown id never fabricates a record.
+    #[test]
+    fn no_clobber_survives_progress_and_rehydration() {
+        let (_d, m) = mgr();
+        register(&m, "t1");
+        register(&m, "t2");
+        m.record_no_clobber("t1");
+        m.record_no_clobber("ghost");
+        m.note_progress(
+            "t1",
+            PersistedTransferStatus::Active,
+            CHECKPOINT_BYTES + 1,
+            2048,
+            false,
+            None,
+        );
+        let mut rehydrated = m.load_incomplete_as_paused();
+        rehydrated.sort_by(|a, b| a.transfer_id.cmp(&b.transfer_id));
+        assert_eq!(rehydrated.len(), 2, "no record fabricated for `ghost`");
+        assert!(rehydrated[0].no_clobber);
+        assert!(!rehydrated[1].no_clobber, "only the transfer it was recorded for");
+    }
+
     /// The Docker container identity (#3585) survives progress checkpoints and
     /// rehydration; attaching it to an unknown id never fabricates a record.
     #[test]
