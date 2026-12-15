@@ -13,8 +13,10 @@ import {
   checkSameRequirement,
   extractDesignatedRequirement,
   normalizeSha1,
+  normalizeTeamId,
   parseRequirement,
   readPinned,
+  readPinnedTeam,
   runCli,
   PIN_FILE,
 } from "./macos-signing.mjs";
@@ -37,6 +39,20 @@ const ADHOC =
   '# designated => cdhash H"16d27672ff8fa3f47006b47cfa7112450df2fae3"\n';
 const APPLE =
   'Executable=/usr/bin/true\ndesignated => identifier "com.apple.true" and anchor apple\n';
+
+// A Developer ID signature (#7577), in the shape codesign prints for any
+// Developer ID Application certificate: the DR names the Team ID, so a renewed
+// certificate of the same team keeps it.
+const TEAM = "ABCDE12345";
+const devId = (identifier, team = TEAM, quoted = false) =>
+  `Executable=/tmp/d/${identifier}\ndesignated => identifier "${identifier}" and anchor apple generic ` +
+  "and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate " +
+  "leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = " +
+  `${quoted ? `"${team}"` : team}\n`;
+const DEVID_APP = devId("com.termihub.app");
+const DEVID_APP_RENEWED = devId("com.termihub.app", TEAM, true);
+const DEVID_HELPER = devId("termihub-rdp-helper");
+const DEVID_OTHER_TEAM = devId("com.termihub.app", "ZZZZZ99999");
 
 describe("extractDesignatedRequirement / parseRequirement", () => {
   it("reads a self-signed certificate DR", () => {
@@ -84,6 +100,29 @@ describe("extractDesignatedRequirement / parseRequirement", () => {
     ).toBe("other");
   });
 
+  it("reads a Developer ID DR (quoted or bare Team ID)", () => {
+    expect(parseRequirement(extractDesignatedRequirement(DEVID_APP))).toEqual({
+      kind: "developer-id",
+      identifier: "com.termihub.app",
+      teamId: TEAM,
+    });
+    expect(parseRequirement(extractDesignatedRequirement(DEVID_APP_RENEWED))).toMatchObject({
+      kind: "developer-id",
+      teamId: TEAM,
+    });
+  });
+
+  it("does not take a Developer ID DR with a missing marker for one", () => {
+    const noLeafMarker = extractDesignatedRequirement(DEVID_APP).replace(
+      " and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */",
+      ""
+    );
+    expect(parseRequirement(noLeafMarker).kind).toBe("other");
+    expect(
+      parseRequirement(`anchor apple generic and certificate leaf[subject.OU] = ${TEAM}`).kind
+    ).toBe("other");
+  });
+
   it("returns null when codesign printed no DR", () => {
     expect(extractDesignatedRequirement("code object is not signed at all\n")).toBeNull();
   });
@@ -127,6 +166,47 @@ describe("checkDesignatedRequirement", () => {
   });
 });
 
+describe("checkDesignatedRequirement with a Developer ID team (#7577)", () => {
+  it("accepts the pinned team and identifier", () => {
+    expect(
+      checkDesignatedRequirement(DEVID_APP, { teamId: TEAM, identifier: "com.termihub.app" })
+    ).toContain(`certificate leaf[subject.OU] = ${TEAM}`);
+    expect(
+      checkDesignatedRequirement(DEVID_HELPER, { teamId: TEAM, identifier: "termihub-rdp-helper" })
+    ).toContain("termihub-rdp-helper");
+  });
+
+  it("rejects another team, a self-signed DR, ad hoc and a wrong identifier", () => {
+    expect(() => checkDesignatedRequirement(DEVID_OTHER_TEAM, { teamId: TEAM })).toThrow(
+      /team ZZZZZ99999, expected the pinned ABCDE12345/
+    );
+    expect(() => checkDesignatedRequirement(BUILD_A, { teamId: TEAM })).toThrow(
+      /not a Developer ID/
+    );
+    expect(() => checkDesignatedRequirement(ADHOC, { teamId: TEAM })).toThrow(/ad-hoc/);
+    expect(() =>
+      checkDesignatedRequirement(DEVID_HELPER, { teamId: TEAM, identifier: "com.termihub.app" })
+    ).toThrow(/signing identifier/);
+  });
+
+  it("a certificate pin does not accept a Developer ID DR", () => {
+    expect(() => checkDesignatedRequirement(DEVID_APP, { certSha1: CERT })).toThrow(
+      /unexpected designated requirement/
+    );
+  });
+
+  it("needs exactly one of a certificate and a team, and a well-formed team", () => {
+    expect(() => checkDesignatedRequirement(DEVID_APP, {})).toThrow(/exactly one/);
+    expect(() => checkDesignatedRequirement(DEVID_APP, { certSha1: CERT, teamId: TEAM })).toThrow(
+      /exactly one/
+    );
+    expect(() => checkDesignatedRequirement(DEVID_APP, { teamId: "abcde12345" })).toThrow(
+      /Team ID/
+    );
+    expect(normalizeTeamId(` ${TEAM} `)).toBe(TEAM);
+  });
+});
+
 describe("checkSameRequirement (two builds, one identity => one DR)", () => {
   it("passes for two builds signed by the same identity", () => {
     expect(
@@ -135,6 +215,15 @@ describe("checkSameRequirement (two builds, one identity => one DR)", () => {
         { label: "release N+1", output: BUILD_B },
       ])
     ).toBe(`identifier "com.termihub.app" and certificate root = H"${CERT}"`);
+  });
+
+  it("passes for two Developer ID builds of one team, even across certificate renewal", () => {
+    expect(
+      checkSameRequirement([
+        { label: "a", output: DEVID_APP },
+        { label: "b", output: devId("com.termihub.app") },
+      ])
+    ).toContain(TEAM);
   });
 
   it("fails when the certificate changed between builds", () => {
@@ -158,7 +247,7 @@ describe("checkSameRequirement (two builds, one identity => one DR)", () => {
 });
 
 describe("runCli", () => {
-  const fixtures = { a: BUILD_A, b: BUILD_B, helper: HELPER, adhoc: ADHOC };
+  const fixtures = { a: BUILD_A, b: BUILD_B, helper: HELPER, adhoc: ADHOC, dev: DEVID_APP };
   const read = (target) => fixtures[target];
 
   it("check passes and fails like the library", () => {
@@ -167,6 +256,13 @@ describe("runCli", () => {
     ).toMatch(/^ok {2}a: .*\nok {2}b: /);
     expect(() => runCli(["check", "--cert-sha1", CERT, "adhoc"], read)).toThrow(/ad-hoc/);
     expect(() => runCli(["check", "a"], read)).toThrow(/--cert-sha1/);
+    expect(
+      runCli(["check", "--team-id", TEAM, "--identifier", "com.termihub.app", "dev"], read)
+    ).toMatch(/^ok {2}dev: /);
+    expect(() => runCli(["check", "--team-id", TEAM, "a"], read)).toThrow(/Developer ID/);
+    expect(() => runCli(["check", "--team-id", TEAM, "--cert-sha1", CERT, "a"], read)).toThrow(
+      /exactly one/
+    );
     expect(() => runCli(["check", "--cert-sha1", CERT], read)).toThrow(/path/);
     expect(() => runCli(["check", "--bogus", "a"], read)).toThrow(/unknown option/);
   });
@@ -186,6 +282,28 @@ describe("pin file", () => {
   it("is valid and either empty or a SHA-1", () => {
     const pinned = readPinned();
     expect(pinned === "" || /^[0-9a-f]{40}$/.test(pinned)).toBe(true);
+  });
+
+  it("pins at most one of a certificate and a Developer ID team", () => {
+    const team = readPinnedTeam();
+    expect(team === "" || /^[A-Z0-9]{10}$/.test(team)).toBe(true);
+    expect(readPinned() !== "" && team !== "").toBe(false);
+  });
+
+  it("reads a set team pin and refuses a malformed one", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "macos-pin-"));
+    try {
+      const file = path.join(dir, "pin.json");
+      writeFileSync(file, JSON.stringify({ certificateSha1: "", teamId: TEAM }));
+      expect(readPinnedTeam(file)).toBe(TEAM);
+      expect(runCli(["pinned-team", "--file", file])).toBe(`${TEAM}\n`);
+      writeFileSync(file, JSON.stringify({ certificateSha1: "" }));
+      expect(readPinnedTeam(file)).toBe("");
+      writeFileSync(file, JSON.stringify({ teamId: "team" }));
+      expect(() => readPinnedTeam(file)).toThrow(/Team ID/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("reads a set pin in any notation", () => {

@@ -1,5 +1,6 @@
 {
-  "$comment": "macOS signing identity (#5545): the SHA-1 of termiHub's self-signed code-signing certificate, the hash every release's designated requirement names (certificate root/leaf = H\"<sha1>\"), so keychain access survives updates. Public data. Written by scripts/internal/setup-macos-signing-identity.sh; release.yml signs with the MACOS_SIGNING_P12_BASE64 secret only while this is set and refuses a secret holding another certificate. Empty = not set up yet: releases stay ad-hoc signed.",
+  "$comment": "macOS signing identity (#5545, #7577). Public data. EITHER certificateSha1: the SHA-1 of termiHub's self-signed code-signing certificate, the hash every release's designated requirement names (certificate root/leaf = H\"<sha1>\"), written by scripts/internal/setup-macos-signing-identity.sh; OR teamId: the Apple Team ID of a Developer ID Application certificate, which every release's designated requirement names (certificate leaf[subject.OU] = <teamId>); with it release.yml also notarizes. Never both. release.yml signs with the MACOS_SIGNING_P12_BASE64 secret only while one is set and refuses a secret holding another certificate or team. Both empty = not set up yet: releases stay ad-hoc signed.",
   "certificateSha1": "",
-  "subject": ""
+  "subject": "",
+  "teamId": ""
 }
