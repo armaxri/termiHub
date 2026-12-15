@@ -92,13 +92,6 @@ range). With offset `1000` the SSH containers move to `3201…3211`, telnet to
 `3301`, and the network-tools HTTP target to `9080`; offset `2000` moves them to
 `4201…`, `4301`, `10080`; offset `3000` to `5201…`, `5301`, `11080`.
 
-Rather than hand-editing values, copy a ready-made row from the committed
-examples — one fully-filled, non-colliding file per checkout:
-
-```bash
-cp examples/dev0.dev.local.json dev.local.json   # or dev1 / dev2 / dev3
-```
-
 ## Running the app in a parallel checkout
 
 Both launch paths honour this checkout's `dev_port`, so neither one collides
