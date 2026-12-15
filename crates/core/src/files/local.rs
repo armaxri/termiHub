@@ -1743,3 +1743,7 @@ mod copy_self_tests;
 #[cfg(test)]
 #[path = "local_read_bound_tests.rs"]
 mod read_bound_tests;
+
+#[cfg(test)]
+#[path = "local_undecodable_name_tests.rs"]
+mod undecodable_name_tests;

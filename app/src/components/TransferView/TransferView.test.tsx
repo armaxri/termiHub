@@ -22,6 +22,12 @@ vi.mock("@/services/api", async () => {
   return { ...actual, ...api };
 });
 
+const platform = vi.hoisted(() => ({ mac: false }));
+vi.mock("@/utils/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/utils/platform")>();
+  return { ...actual, isMac: () => platform.mac || actual.isMac() };
+});
+
 const engine = vi.hoisted(() => ({ copyBetweenPanes: vi.fn() }));
 vi.mock("@/services/paneTransfer", () => engine);
 
@@ -257,6 +263,29 @@ describe("TransferView", () => {
     expect(document.body.textContent).toContain("a.txt already exists in /srv/app");
     await click("transfer-view-replace-confirm");
     expect(engine.copyBetweenPanes).toHaveBeenCalledTimes(1);
+  });
+
+  it("confirms before Readme.md replaces README.md on a Mac (#7728)", async () => {
+    platform.mac = true;
+    try {
+      api.sessionListFiles.mockImplementation(async () => [entry("/srv/app/Readme.md")]);
+      api.localListDir.mockImplementation(async () => [entry("/home/me/README.md")]);
+      await render({ remoteTabId: "tab-ssh" });
+      await click("transfer-pane-remote-row-Readme.md");
+      await click("transfer-view-copy-to-local");
+      expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain("Readme.md already exists in /home/me");
+      await click("transfer-view-replace-confirm");
+      // The confirmed download lands on the file that is there, by its name.
+      expect(engine.copyBetweenPanes).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: "remote",
+          destNames: { "/srv/app/Readme.md": "README.md" },
+        })
+      );
+    } finally {
+      platform.mac = false;
+    }
   });
 
   it("navigates and copies from the keyboard", async () => {

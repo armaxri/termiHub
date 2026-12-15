@@ -238,6 +238,37 @@ mod tests {
         assert_eq!(std::fs::read(&dest).expect("read"), b"old");
     }
 
+    /// Whether `dir` is on a case-insensitive filesystem (macOS, Windows).
+    fn folds_case(dir: &Path) -> bool {
+        std::fs::write(dir.join("CaseProbe"), b"").expect("probe");
+        let folds = dir.join("caseprobe").exists();
+        std::fs::remove_file(dir.join("CaseProbe")).expect("probe");
+        folds
+    }
+
+    #[test]
+    fn promote_never_replaces_a_file_spelled_in_another_case() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        if !folds_case(dir.path()) {
+            return; // Readme.md and README.md are two files here.
+        }
+        let existing = dir.path().join("README.md");
+        std::fs::write(&existing, b"keep").expect("seed");
+        let dest = dir.path().join("Readme.md");
+        let part = partial_path(&dest, "t5");
+        std::fs::write(&part, b"incoming").expect("part");
+
+        let err = promote_sync(&part, &dest).expect_err("refused");
+
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert!(err.to_string().contains("README.md"), "{err}");
+        assert_eq!(std::fs::read(&existing).expect("read"), b"keep");
+        assert!(part.exists(), "the partial is kept");
+        // The same spelling still replaces it.
+        promote_sync(&part, &existing).expect("promote");
+        assert_eq!(std::fs::read(&existing).expect("read"), b"incoming");
+    }
+
     #[cfg(unix)]
     #[test]
     fn promote_keeps_the_permissions_of_the_file_it_replaces() {
