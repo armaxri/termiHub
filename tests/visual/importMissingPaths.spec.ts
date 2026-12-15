@@ -81,8 +81,13 @@ test("a PuTTY import from another computer notes missing key files and finds the
     "Serial port COM3 isn't on this computer."
   );
   await expect(page.locator("[data-testid=putty-import-missing-keys]")).toContainText(
-    "3 sessions use key files from C:\\Users\\visual\\.ssh, which isn't on this computer."
+    "3 sessions use key files from a folder that isn't on this computer:"
   );
+  // The folder on its own line, cut in its middle like the source path, the
+  // whole path in its tooltip once it is cut (#7622).
+  const folderLine = page.locator("[data-testid=putty-import-missing-keys-folder]");
+  await expect(folderLine).toHaveText("C:\\Users\\visual\\.ssh");
+  await expect(folderLine.locator(".ui-truncate")).toHaveCount(1);
   // The notes are warnings: every session can still be imported.
   await expect(page.locator("[data-testid=putty-import-submit]")).toHaveText("Import 4");
   await captureThemes(page, testInfo, "preview");
@@ -101,8 +106,9 @@ test("a PuTTY import from another computer notes missing key files and finds the
   await expect(page.locator("[data-testid=putty-import-missing-putty-1]")).toHaveCount(0);
   await expect(page.locator("[data-testid=putty-import-missing-putty-2]")).toBeVisible();
   await expect(page.locator("[data-testid=putty-import-missing-keys]")).toContainText(
-    "1 session uses key files from C:\\Users\\visual\\.ssh"
+    "1 session uses key files from a folder that isn't on this computer:"
   );
+  await expect(folderLine).toHaveText("C:\\Users\\visual\\.ssh");
   await expect(page.locator("[data-testid=putty-import-submit]")).toHaveText("Import 4");
   await captureThemes(page, testInfo, "after-look-for-keys");
 });
