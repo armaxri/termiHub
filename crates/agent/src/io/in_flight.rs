@@ -320,7 +320,7 @@ impl Route {
 }
 
 /// Which notifications a request in flight holds.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 enum Concerns {
     /// Every notification.
     Everything,
@@ -342,7 +342,7 @@ impl Concerns {
 }
 
 /// What one request line concerns: where it runs and what it holds.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub(super) struct RequestScope {
     route: Route,
     concerns: Concerns,
