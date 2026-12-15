@@ -774,16 +774,10 @@ The desktop crate and MSVC-only code are linted on `windows-latest` after the me
 
 ### Test Environment
 
-**Quick dev testing** — The `examples/` directory provides a simple Docker-based test setup:
+Launch the app with `./scripts/dev.sh` (it applies this checkout's `dev.local.json` ports). For
+virtual serial ports without hardware, see [examples/serial/README.md](../examples/serial/README.md).
 
-```bash
-./examples/scripts/start-test-environment.sh   # Start SSH + Telnet servers, launch the app
-./examples/scripts/stop-test-environment.sh    # Stop servers
-```
-
-See [examples/README.md](../examples/README.md) for details on SSH (port 2230), Telnet (port 2323), virtual serial ports, and X11 forwarding.
-
-**Comprehensive system testing** — The `tests/docker/` directory provides purpose-built Docker containers for thorough system testing:
+**System testing** — The `tests/docker/` directory provides purpose-built Docker containers for SSH, Telnet, serial, SFTP and more:
 
 ```bash
 docker compose -f tests/docker/docker-compose.yml up -d             # Core containers
@@ -1040,7 +1034,7 @@ The frontend discovers connection types from the registry and renders the settin
 ### 5. Test
 
 - Add unit tests next to the backend in `core/src/backends/`
-- Use the comprehensive test containers in `tests/docker/` for system testing, or the quick-start environment in `examples/` for basic dev testing
+- Use the test containers in `tests/docker/` for system testing
 - Test on your target platform
 - Run `cargo clippy` and `pnpm build` to check for errors
 

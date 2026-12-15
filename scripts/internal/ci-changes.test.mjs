@@ -248,8 +248,6 @@ describe("classify", () => {
       "scripts",
       "harness",
     ]);
-    expect(classify(["examples/docker/docker-compose.yml"])).toMatchObject({ harness: true });
-    expect(classify(["examples/docker/entrypoint.sh"])).toMatchObject({ harness: true });
     for (const fixture of ["sh", "ps1"]) {
       expect(classify([`scripts/internal/native-sshd-fixture.${fixture}`])).toMatchObject({
         harness: true,
