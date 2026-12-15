@@ -225,10 +225,20 @@ refuse_with "ci-import with a certificate and a team pinned" '^::error::.*pins b
     MACOS_SIGNING_P12_BASE64="$P12_B64" MACOS_SIGNING_P12_PASSWORD="$P12_PW"
 refuse_with "ci-import with a team pin but no secret" '^::error::.*Developer ID team.*secrets are missing' \
     ci_import "$W/runner-team-nosecret" "$W/id/team-pin.json"
+# Its own self-signed identity, never the one the signing phases use: this
+# import lands in a second keychain that is deleted on refusal, and deleting a
+# keychain that holds the same private key made codesign report "no identity
+# found" for the first keychain's copy on the macOS 15 runner (#7577).
+openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 2 -config "$W/id/cert.cnf" \
+    -keyout "$W/id/other-key.pem" -out "$W/id/other-cert.pem" 2>/dev/null
+openssl pkcs12 -export -inkey "$W/id/other-key.pem" -in "$W/id/other-cert.pem" -name selftest-other \
+    -out "$W/id/other.p12" -passout "file:$W/id/password" \
+    -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+OTHER_B64="$(base64 <"$W/id/other.p12" | tr -d '\n')"
 refuse_with "ci-import with a team pin and a self-signed certificate" \
     '^::error::.*not a Developer ID Application certificate' \
     ci_import "$W/runner-team-selfsigned" "$W/id/team-pin.json" \
-    MACOS_SIGNING_P12_BASE64="$P12_B64" MACOS_SIGNING_P12_PASSWORD="$P12_PW"
+    MACOS_SIGNING_P12_BASE64="$OTHER_B64" MACOS_SIGNING_P12_PASSWORD="$P12_PW"
 
 # A stand-in "Developer ID Application" certificate: issued by a throwaway CA
 # with the Developer ID CA's name, subject OU = the team. ci-import checks
@@ -520,6 +530,16 @@ run_phases() {
 }
 
 ID_ENV=(TERMIHUB_MACOS_SIGNING_IDENTITY="$IDENTITY" TERMIHUB_MACOS_SIGNING_KEYCHAIN="$KEYCHAIN")
+# The identity must still be usable after the decision tests above; if not,
+# show what its keychain holds, so a failure names the keychain, not codesign.
+if [ -n "$IDENTITY" ]; then
+    if security find-identity -p codesigning "$KEYCHAIN" 2>&1 | grep -qi "$IDENTITY"; then
+        ok "the identity is still in its temporary keychain before the signing phases"
+    else
+        fail "the identity $IDENTITY is gone from $KEYCHAIN before the signing phases"
+        security find-identity -p codesigning "$KEYCHAIN" 2>&1 | sed 's/^/    | /'
+    fi
+fi
 if [ -n "$IDENTITY" ]; then
     run_phases identity "${ID_ENV[@]}"
     app="$W/identity/check/termiHub.app"
