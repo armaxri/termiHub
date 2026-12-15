@@ -431,3 +431,82 @@ fn the_host_locations_cover_the_running_executable() {
         "install folder",
     );
 }
+
+// ── Install preview (#7699) ─────────────────────────────────────────────────
+
+/// A theme plugin requesting `filesystem` access to `roots`.
+fn manifest_with_roots(roots: &[PathBuf]) -> super::PluginManifest {
+    let paths: Vec<String> = roots
+        .iter()
+        .map(|r| r.to_string_lossy().into_owned())
+        .collect();
+    serde_json::from_value(serde_json::json!({
+        "id": "acme-tool", "name": "Acme Tool", "version": "1.0.0",
+        "author": "t", "description": "d", "license": "MIT", "apiVersion": "1.0",
+        "platforms": ["linux", "macos", "windows"], "permissions": ["filesystem"],
+        "filesystemPaths": paths,
+        "extensions": { "theme": { "themes": [
+            { "id": "dark", "name": "Dark", "file": "themes/dark.json" }
+        ] } }
+    }))
+    .unwrap()
+}
+
+#[test]
+fn the_install_preview_lists_a_protected_root_before_approval() {
+    let fake = FakeHome::new();
+    fake.touch(".ssh/config");
+    let ssh = fake.at(".ssh");
+    let captures = fake.at("captures");
+    let plugins_root = fake.tmp.path().join("config").join("plugins");
+    let manifest = manifest_with_roots(&[captures, ssh.clone()]);
+
+    let refused = super::refused_filesystem_paths(
+        &manifest,
+        &plugins_root,
+        Some(&fake.home()),
+        &ProtectedLocations::new(Some(&fake.home()), None),
+    );
+
+    assert_eq!(refused.len(), 1, "only `.ssh` is refused: {refused:?}");
+    assert_eq!(refused[0].declared, ssh.to_string_lossy());
+    assert!(
+        refused[0].reason.contains("outside the sandbox"),
+        "unexpected reason: {}",
+        refused[0].reason
+    );
+}
+
+#[test]
+fn the_install_preview_refuses_nothing_for_a_safe_root() {
+    let fake = FakeHome::new();
+    let plugins_root = fake.tmp.path().join("config").join("plugins");
+    let manifest = manifest_with_roots(&[fake.at("captures")]);
+
+    let refused = super::refused_filesystem_paths(
+        &manifest,
+        &plugins_root,
+        Some(&fake.home()),
+        &ProtectedLocations::new(Some(&fake.home()), None),
+    );
+
+    assert!(refused.is_empty(), "a safe root is refused: {refused:?}");
+}
+
+#[test]
+fn the_install_preview_refuses_termihubs_own_plugins_folder() {
+    let fake = FakeHome::new();
+    let plugins_root = fake.tmp.path().join("config").join("plugins");
+    std::fs::create_dir_all(&plugins_root).unwrap();
+    let manifest = manifest_with_roots(&[plugins_root.join("other-plugin")]);
+
+    let refused = super::refused_filesystem_paths(
+        &manifest,
+        &plugins_root,
+        Some(&fake.home()),
+        &ProtectedLocations::new(Some(&fake.home()), None),
+    );
+
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(refused[0].reason.contains("plugins folder"));
+}

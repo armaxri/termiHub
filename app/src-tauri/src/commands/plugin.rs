@@ -1219,4 +1219,57 @@ mod tests {
         );
         assert!(json["accessDiff"]["connectionPolicy"].is_null());
     }
+
+    /// #7699: the install preview of a plugin whose filesystem root is a
+    /// protected folder (`~/.ssh` in a fake home) lists it as refused, so the
+    /// dialog blocks it before the user approves anything.
+    #[test]
+    fn preview_refuses_a_protected_root_before_approval() {
+        use serde_json::json;
+        use termihub_core::plugin::ProtectedLocations;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let home = tmp.path().join("home").join("alice");
+        std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        let ssh = home.join(".ssh").to_string_lossy().into_owned();
+        let mgr = PluginManager::new(tmp.path().join("plugins"));
+        let pkg = pack_access(tmp.path(), "1.0.0", json!(["filesystem"]), json!([ssh]));
+
+        let protected = ProtectedLocations::new(Some(&home), None);
+        let preview = preview_package_with(&pkg, &mgr, Some(&home), &protected).unwrap();
+
+        assert_eq!(preview.refused_filesystem_paths.len(), 1);
+        assert_eq!(preview.refused_filesystem_paths[0].declared, ssh);
+        let json = serde_json::to_value(&preview).unwrap();
+        assert_eq!(json["refusedFilesystemPaths"][0]["declared"], json!(ssh));
+        assert!(json["refusedFilesystemPaths"][0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("outside the sandbox"));
+    }
+
+    /// #7699: a safe root carries no refusal and still installs.
+    #[test]
+    fn preview_of_a_safe_root_refuses_nothing_and_installs() {
+        use serde_json::json;
+        use termihub_core::plugin::ProtectedLocations;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let home = tmp.path().join("home").join("alice");
+        std::fs::create_dir_all(&home).unwrap();
+        let captures = home.join("captures").to_string_lossy().into_owned();
+        let mgr = PluginManager::new(tmp.path().join("plugins"));
+        let pkg = pack_access(tmp.path(), "1.0.0", json!(["filesystem"]), json!([captures]));
+
+        let protected = ProtectedLocations::new(Some(&home), None);
+        let preview = preview_package_with(&pkg, &mgr, Some(&home), &protected).unwrap();
+        assert!(preview.refused_filesystem_paths.is_empty());
+        let json = serde_json::to_value(&preview).unwrap();
+        assert!(json.get("refusedFilesystemPaths").is_none());
+
+        let opts = InstallOptions {
+            accept_untrusted: true,
+            ..InstallOptions::default()
+        };
+        mgr.install_with(&pkg, opts).unwrap();
+        assert_eq!(mgr.get("acme-tool").unwrap().manifest.version, "1.0.0");
+    }
 }
